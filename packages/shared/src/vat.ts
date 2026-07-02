@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 
-Decimal.set({ rounding: Decimal.ROUND_HALF_UP });
+// Pas de Decimal.set() global (mutation partagée = smell) : chaque calcul passe son arrondi
+// explicitement (toDecimalPlaces(2, ROUND_HALF_UP)). L'arrondi ne dépend jamais d'un état global.
 
 /**
  * TVA d'un groupe de lignes de même taux. Arrondi sur la somme du groupe (pas ligne par ligne), ROUND_HALF_UP.
@@ -90,6 +91,10 @@ export function computeVatTotals(
   }
 
   const ttc = ht.plus(totalTva).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+  // Ordre déterministe par taux croissant : rateMap itère en ordre d'insertion (dépend de l'ordre
+  // des lignes), ce qui rendrait tva[] non reproductible entre l'émission API et la régénération PDF.
+  tva.sort((a, b) => a.rate - b.rate);
 
   return { ht: ht.toFixed(2), tva, ttc: ttc.toFixed(2), regime, legalMention: null };
 }

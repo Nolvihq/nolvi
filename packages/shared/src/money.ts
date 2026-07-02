@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 
-Decimal.set({ rounding: Decimal.ROUND_HALF_UP });
+// Pas de Decimal.set() global : toCents passe son arrondi explicitement (ROUND_HALF_UP),
+// fromCents fait une division exacte de centimes entiers. Aucun état global partagé.
 
 /** Convertit un montant en unité monétaire (ex. 33.33) en centimes entiers, sans dérive float. */
 export function toCents(amount: number | string | Decimal): number {
