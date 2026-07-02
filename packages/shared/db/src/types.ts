@@ -47,6 +47,13 @@ export const ProjectStatus = {
     CANCELLED: "CANCELLED"
 } as const;
 export type ProjectStatus = (typeof ProjectStatus)[keyof typeof ProjectStatus];
+export const TimeEntryStatus = {
+    DRAFT: "DRAFT",
+    SUBMITTED: "SUBMITTED",
+    APPROVED: "APPROVED",
+    REJECTED: "REJECTED"
+} as const;
+export type TimeEntryStatus = (typeof TimeEntryStatus)[keyof typeof TimeEntryStatus];
 export const PaymentKind = {
     DEPOSIT: "DEPOSIT",
     BALANCE: "BALANCE"
@@ -77,6 +84,7 @@ export type ClientOrg = {
     id: string;
     orgId: string;
     name: string;
+    siren: string | null;
     createdAt: Generated<Timestamp>;
 };
 export type Contact = {
@@ -183,6 +191,7 @@ export type Project = {
     title: string;
     status: Generated<ProjectStatus>;
     budgetSnapshot: unknown;
+    hourlyRate: Generated<string>;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
@@ -251,6 +260,23 @@ export type Task = {
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
+export type TimeEntry = {
+    id: string;
+    orgId: string;
+    projectId: string;
+    taskId: string | null;
+    userId: string;
+    date: Timestamp;
+    durationMinutes: number;
+    description: string;
+    billable: Generated<boolean>;
+    hourlyRate: string;
+    status: Generated<TimeEntryStatus>;
+    approvedById: string | null;
+    approvedAt: Timestamp | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
+};
 export type WebhookDelivery = {
     id: string;
     webhookEndpointId: string;
@@ -293,6 +319,7 @@ export type DB = {
     QuoteLine: QuoteLine;
     Signature: Signature;
     Task: Task;
+    TimeEntry: TimeEntry;
     WebhookDelivery: WebhookDelivery;
     WebhookEndpoint: WebhookEndpoint;
 };
