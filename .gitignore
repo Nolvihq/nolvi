@@ -39,3 +39,11 @@ graphify-out/
 
 # Private materials (contents intentionally not listed)
 /private/
+
+# NLnet grant working docs (private — contain personal data, never commit)
+/_nlnet-grant/
+/2026-06-24_candidature-nlnet-ngi-taler.md
+/kessel-taler-genai-prompt-log.txt
+
+# Funding / ecosystem research (private)
+/_funding-ecosystem/
