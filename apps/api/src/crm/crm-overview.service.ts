@@ -125,7 +125,7 @@ export class CrmOverviewService {
       .selectFrom("ClientOrg")
       .where("ClientOrg.id", "=", clientOrgId)
       .where("ClientOrg.orgId", "=", orgId)
-      .select(["ClientOrg.id", "ClientOrg.name", "ClientOrg.createdAt"])
+      .select(["ClientOrg.id", "ClientOrg.name", "ClientOrg.siren", "ClientOrg.createdAt"])
       .executeTakeFirst();
 
     if (!clientOrgRow) {
@@ -135,6 +135,7 @@ export class CrmOverviewService {
     const clientOrg: ClientOrgDto = {
       id: clientOrgRow.id,
       name: clientOrgRow.name,
+      siren: clientOrgRow.siren ?? null,
       createdAt:
         clientOrgRow.createdAt instanceof Date
           ? clientOrgRow.createdAt.toISOString()
