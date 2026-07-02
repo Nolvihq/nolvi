@@ -59,12 +59,11 @@ export class DealsController {
     const deal = await this.crm.createDeal(orgId, dto);
     // WEBHOOKS (API-04, FOUND-05) : émission deal.created depuis la couche orchestration apps/api.
     // @kessel/crm ne connaît pas EventEmitter2 (domain->infrastructure interdit).
-    // emitAsync() attend la résolution de tous les handlers async (@OnEvent) avant de retourner,
-    // ce qui garantit que la WebhookDelivery est tracée avant la réponse HTTP (comportement attendu
-    // par webhook-dispatch.spec.ts test 1 qui vérifie le statut sans sleep après waitForRequest).
-    // Timeout implicite via AbortSignal.timeout(10_000) dans deliverOne — le handler ne bloque pas
-    // indéfiniment même si l'endpoint cible est lent.
-    await this.events.emitAsync("deal.created", {
+    // emit() (fire-and-forget) : la réponse HTTP de création de deal NE DOIT PAS attendre la livraison
+    // réseau du webhook (jusqu'à AbortSignal.timeout(10_000) sur un endpoint lent/tombé). Le listener
+    // @OnEvent trace la WebhookDelivery (PENDING -> DELIVERED/FAILED) de façon asynchrone, hors du
+    // cycle requête (cf. webhook-dispatch.spec.ts qui poll le statut terminal après waitForRequest).
+    this.events.emit("deal.created", {
       dealId: deal.id,
       orgId,
       title: deal.title,

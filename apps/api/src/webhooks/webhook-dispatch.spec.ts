@@ -27,6 +27,24 @@ function cookieFrom(res: Response): string {
     .join("; ");
 }
 
+/**
+ * Poll une requête DB jusqu'à un statut terminal (≠ PENDING) ou timeout.
+ * La livraison webhook est tracée de façon asynchrone hors du cycle requête (deal.created émis en
+ * fire-and-forget) : on attend donc activement le statut DELIVERED/FAILED plutôt qu'une lecture unique.
+ */
+async function pollUntilTerminal<T extends { status: string } | null>(
+  query: () => Promise<T>,
+  timeoutMs = 5000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  let last = await query();
+  while ((!last || last.status === "PENDING") && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 50));
+    last = await query();
+  }
+  return last;
+}
+
 /** Démarre un serveur HTTP local qui capture la première requête reçue. */
 function startCaptureServer(opts: { statusCode?: number } = {}): Promise<{
   url: string;
@@ -177,11 +195,13 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       expect(payload.status).toBeDefined();
       expect(payload.createdAt).toBeDefined();
 
-      // Verify WebhookDelivery row is DELIVERED
-      const delivery = await app.basePrisma.webhookDelivery.findFirst({
-        where: { payload: { path: ["dealId"], equals: deal.id } },
-      });
-      expect(delivery ?? delivery).toBeDefined();
+      // Verify WebhookDelivery row is DELIVERED (livraison async tracée hors cycle requête).
+      const delivery = await pollUntilTerminal(() =>
+        app.basePrisma.webhookDelivery.findFirst({
+          where: { payload: { path: ["dealId"], equals: deal.id } },
+        }),
+      );
+      expect(delivery).toBeDefined();
       expect(delivery?.status).toBe("DELIVERED");
     } finally {
       capture.close();
@@ -190,7 +210,7 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
 
   it("org-B endpoint receives NOTHING for an org-A deal.created event (cross-org isolation)", async () => {
     const captureB = await startCaptureServer();
-    let receivedByB = false;
+    const receivedByB = false;
 
     // Register endpoint for org-B
     const keyBRes = await fetch(`${app.baseUrl}/api/settings/api-keys`, {
@@ -267,13 +287,14 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
 
       // Wait for dispatch attempt
       await failServer.waitForRequest().catch(() => {/* timeout ok */});
-      await new Promise((r) => setTimeout(r, 500));
 
-      // Delivery should be FAILED, attemptCount >= 1
-      const delivery = await app.basePrisma.webhookDelivery.findFirst({
-        where: { webhookEndpointId: endpointId },
-        orderBy: { createdAt: "desc" },
-      });
+      // Delivery should be FAILED, attemptCount >= 1 (livraison async tracée hors cycle requête).
+      const delivery = await pollUntilTerminal(() =>
+        app.basePrisma.webhookDelivery.findFirst({
+          where: { webhookEndpointId: endpointId },
+          orderBy: { createdAt: "desc" },
+        }),
+      );
       expect(delivery).toBeDefined();
       expect(delivery?.status).toBe("FAILED");
       expect(delivery?.attemptCount).toBeGreaterThanOrEqual(1);
