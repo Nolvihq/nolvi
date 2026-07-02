@@ -25,6 +25,19 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
+// Cache des Intl.NumberFormat par devise : instancier un formatter dans .map() le recrée à CHAQUE
+// render (coûteux). Un formatter par devise, réutilisé (perf, code-review 2026-06-26).
+const currencyFormatters = new Map<string, Intl.NumberFormat>();
+function formatCents(amountCents: number, currency: string): string {
+  const cur = currency || "EUR";
+  let fmt = currencyFormatters.get(cur);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat("fr-FR", { style: "currency", currency: cur });
+    currencyFormatters.set(cur, fmt);
+  }
+  return fmt.format(amountCents / 100);
+}
+
 // Icône lucide selon le contentType du fichier (UI-SPEC Surface 2 file icon pattern).
 function FileIcon({ contentType }: { contentType: string }) {
   if (contentType.startsWith("image/")) {
@@ -213,10 +226,7 @@ export function DashboardPage() {
               {paymentsQuery.data.map((payment) => {
                 const kindLabel = payment.kind === "DEPOSIT" ? "Acompte" : "Solde";
                 const meta = PAYMENT_STATUS_META[payment.status];
-                const formattedAmount = new Intl.NumberFormat("fr-FR", {
-                  style: "currency",
-                  currency: payment.currency || "EUR",
-                }).format(payment.amountCents / 100);
+                const formattedAmount = formatCents(payment.amountCents, payment.currency);
 
                 return (
                   <li
