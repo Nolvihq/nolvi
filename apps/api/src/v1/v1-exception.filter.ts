@@ -2,9 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from
 
 // V1ExceptionFilter (API-02) — transforme les HttpException de la zone /api/v1/* en enveloppe
 // { success:false, error:{ code, message } } (05-CONTEXT.md format erreur uniforme).
-//
-// Alias de l'ApiExceptionFilter existant (apps/api/src/v1/filters/api-exception.filter.ts) —
-// les deux coexistent ; les nouveaux controllers v1 (plan 03) utilisent V1ExceptionFilter.
+// Filtre unique de la zone v1 (l'ancien ApiExceptionFilter dupliqué a été supprimé).
 //
 // Codes HTTP → codes d'erreur sémantiques (lowercase, T-5-v1-enum) :
 //   401 → "unauthorized"   (message toujours "Unauthorized" — anti-énumération)
