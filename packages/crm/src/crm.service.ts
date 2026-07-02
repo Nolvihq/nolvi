@@ -300,24 +300,28 @@ export class CrmService {
     // Insérer l'id du deal déplacé à la position cible.
     filtered.splice(pos, 0, { id } as (typeof filtered)[number]);
 
-    // Construire les updates : 1 update status+position pour le deal déplacé + updates de position
+    // Construire les updates via le client SCOPÉ (forOrg injecte orgId dans le where — Prisma 7
+    // extendedWhereUnique) : 1 update status+position pour le deal déplacé + updates de position
     // pour tous les autres deals de la colonne cible (réindexation 0..n sans collision).
+    // basePrisma nu est proscrit pour des données tenant (T-6-08) : l'isolation repose sur le
+    // mécanisme central forOrg, pas sur la correction de la query d'IDs précédente.
+    const scoped = forOrg(orgId);
     const updates = filtered.map((d, i) => {
       const dealId = (d as { id: string }).id;
       if (dealId === id) {
-        return basePrisma.deal.update({
+        return scoped.deal.update({
           where: { id: dealId },
           data: { status: input.status, position: i },
         });
       }
-      return basePrisma.deal.update({
+      return scoped.deal.update({
         where: { id: dealId },
         data: { position: i },
       });
     });
 
-    // Exécuter tous les updates en une seule transaction atomique (T-6-10).
-    await basePrisma.$transaction(updates);
+    // Exécuter tous les updates en une seule transaction atomique scopée (T-6-10).
+    await scoped.$transaction(updates);
 
     // Relire le deal mis à jour via forOrg pour respecter l'isolation tenant.
     const updated = await forOrg(orgId).deal.findFirst({ where: { id } });
