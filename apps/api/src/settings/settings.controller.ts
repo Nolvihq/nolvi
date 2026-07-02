@@ -2,6 +2,7 @@ import { Body, Controller, Post } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
 import { forOrg } from "@kessel/db";
+import { requireOrg } from "../shared/require-org";
 
 // POST /settings — action OWNER-ONLY (FOUND-03 / T-1-02 : escalade de privilège bloquée).
 //
@@ -20,10 +21,9 @@ export class SettingsController {
   ): Promise<{ orgId: string; noteId: string }> {
     // activeOrganizationId = id canonique de l'org active (Better Auth). C'est CET id qui alimente
     // forOrg — donc l'orgId filtré/écrit à l'ORM === l'orgId vérifié par @OrgRoles au contrôleur.
-    const orgId = session.session.activeOrganizationId;
-    if (!orgId) {
-      throw new Error("No active organization in session (activeOrganizationId missing).");
-    }
+    // requireOrg : échec à la frontière en 400 (BadRequestException) plutôt qu'un `throw new Error`
+    // brut qui remonterait en 500 avec un message interne exposé au client.
+    const orgId = requireOrg(session);
 
     const created = await forOrg(orgId).orgNote.create({
       data: { body: body?.note ?? "settings updated" } as never,
