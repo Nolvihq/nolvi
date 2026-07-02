@@ -7,7 +7,6 @@
   "types": "src/index.ts",
   "dependencies": {
     "@nestjs/common": "11.1.26",
-    "@kessel/db": "workspace:*",
-    "@kessel/shared": "workspace:*"
+    "@kessel/db": "workspace:*"
   }
 }

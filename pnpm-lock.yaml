@@ -126,6 +126,9 @@ importers:
       '@kessel/proposals':
         specifier: workspace:*
         version: link:../../packages/proposals
+      '@kessel/timetrack':
+        specifier: workspace:*
+        version: link:../../packages/timetrack
       '@nestjs/common':
         specifier: 11.1.26
         version: 11.1.26(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.1)
@@ -589,6 +592,15 @@ importers:
       prisma-kysely:
         specifier: 3.1.1
         version: 3.1.1(magicast@0.3.5)(prisma@7.8.0(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(magicast@0.3.5)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(typescript@5.9.3))
+
+  packages/timetrack:
+    dependencies:
+      '@kessel/db':
+        specifier: workspace:*
+        version: link:../shared/db
+      '@nestjs/common':
+        specifier: 11.1.26
+        version: 11.1.26(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.1)
 
 packages:
 

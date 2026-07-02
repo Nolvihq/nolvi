@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
-import { TimeEntryStatus, type TimeEntryDto, type TimeEntryInput } from "@kessel/shared";
+import {
+  ALLOWED_TRANSITIONS,
+  TimeEntryStatus,
+  type TimeEntryDto,
+  type TimeEntryInput,
+} from "@kessel/shared";
 
 // TimetrackService — logique domaine time-tracking (@kessel/timetrack, type:domain scope:timetrack).
 //
@@ -101,6 +106,43 @@ export class TimetrackService {
   // TIME-01 : supprime une entrée de l'org (scopée forOrg — une entrée d'une autre org est invisible).
   async deleteTimeEntry(orgId: string, id: string): Promise<void> {
     await forOrg(orgId).timeEntry.delete({ where: { id } });
+  }
+
+  // TIME-08 : transition d'état GÉNÉRIQUE du workflow d'approbation, scopée org.
+  //
+  // FRONTIÈRE (FOUND-05) : ce service domaine ne connaît PAS les rôles (getMemberRole vit dans apps/api).
+  // Le check owner (owner-only pour APPROVED/REJECTED) est fait EXPLICITEMENT dans le controller AVANT
+  // cet appel. Ici on ne fait respecter QUE la légalité de la transition (ALLOWED_TRANSITIONS) — garde
+  // anti-régression (T-01-09 : APPROVED est terminal, on ne peut pas rouvrir une entrée approuvée).
+  //
+  // La lecture de l'état courant et l'update vivent dans la MÊME $transaction forOrg : pas de fenêtre de
+  // course (deux décideurs concurrents). Un id absent DANS l'org (autre org ou inexistant) -> 404 (IDOR).
+  // approverId (fourni par le controller = session.user.id) est figé sur approvedById quand la cible est
+  // APPROVED ou REJECTED, avec approvedAt = maintenant.
+  async transitionStatus(
+    orgId: string,
+    id: string,
+    target: TimeEntryStatus,
+    approverId?: string,
+  ): Promise<TimeEntryDto> {
+    return forOrg(orgId).$transaction(async (tx) => {
+      const entry = await tx.timeEntry.findFirst({ where: { id } });
+      if (!entry) {
+        throw new NotFoundException("Saisie de temps introuvable dans l'organisation.");
+      }
+      const current = (entry as TimeEntryRow).status;
+      const allowed = ALLOWED_TRANSITIONS[current] ?? [];
+      if (!allowed.includes(target)) {
+        throw new BadRequestException(`Transition ${current} -> ${target} non autorisée.`);
+      }
+      const data: Record<string, unknown> = { status: target };
+      if (target === TimeEntryStatus.APPROVED || target === TimeEntryStatus.REJECTED) {
+        data.approvedById = approverId ?? null;
+        data.approvedAt = new Date();
+      }
+      const row = await tx.timeEntry.update({ where: { id }, data: data as never });
+      return this.toDto(row as TimeEntryRow);
+    });
   }
 
   // Map ligne brute -> DTO au boundary : Decimal -> string (Pitfall 2, précision monétaire), dates -> ISO.
