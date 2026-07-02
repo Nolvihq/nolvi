@@ -3,6 +3,28 @@
 // SOURCE DE VÉRITÉ UNIQUE : validation SIREN/SIRET côté serveur ET web, TypeScript PUR,
 // AUCUN import de framework. Implémente l'algorithme de Luhn (INSEE standard) + l'exception
 // réglementaire La Poste (tout SIRET 14 chiffres dont la somme des chiffres est divisible par 5).
+// Y vivent aussi l'enum de workflow TimeEntryStatus + sa table de transitions (anti-drift front/back)
+// et les shapes d'input/réponse consommés par les Plans 02/03/04.
+
+// === Workflow d'approbation (TIME-08) — enum const-object, pattern DealStatus ===
+// Ordre fixe (les migrations Prisma et les plans suivants en dépendent).
+export const TimeEntryStatus = {
+  DRAFT: "DRAFT",
+  SUBMITTED: "SUBMITTED",
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+} as const;
+export type TimeEntryStatus = (typeof TimeEntryStatus)[keyof typeof TimeEntryStatus];
+export const TIME_ENTRY_STATUS_VALUES = Object.values(TimeEntryStatus) as TimeEntryStatus[];
+
+// Transitions autorisées (source unique, dérivée par api ET web). Tout le reste = rejeté.
+// REJECTED -> DRAFT autorisé : l'auteur corrige et re-soumet après un rejet (Open Question 3 = OUI).
+export const ALLOWED_TRANSITIONS: Record<TimeEntryStatus, TimeEntryStatus[]> = {
+  DRAFT: ["SUBMITTED"],
+  SUBMITTED: ["APPROVED", "REJECTED"],
+  APPROVED: [],
+  REJECTED: ["DRAFT"],
+};
 
 // Longueurs légales INSEE.
 const SIREN_LENGTH = 9;
@@ -57,4 +79,43 @@ function digitSum(value: string): number {
     sum += parseInt(ch, 10);
   }
   return sum;
+}
+
+// === Shapes d'input/réponse (boundary) — TypeScript PUR, dérivés par api et web (anti-drift) ===
+
+// Input d'écriture d'une saisie de temps (TIME-01). billable défaut true côté domaine (opt-out, TIME-03).
+export interface TimeEntryInput {
+  projectId: string;
+  taskId?: string | null;
+  date: string; // ISO date string au boundary
+  durationMinutes: number;
+  description: string;
+  billable?: boolean; // défaut true côté domaine
+}
+
+// Réponse API d'une saisie de temps. Decimal -> string au boundary (Pitfall 2), dates ISO string.
+export interface TimeEntryDto {
+  id: string;
+  projectId: string;
+  taskId: string | null;
+  userId: string;
+  date: string;
+  durationMinutes: number;
+  description: string;
+  billable: boolean;
+  hourlyRate: string; // Decimal -> string au boundary (snapshot figé, TIME-04)
+  status: TimeEntryStatus;
+  approvedById: string | null;
+  approvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Agrégat par projet (TIME-06) : minutes + coût, split billable/non-billable. Coûts Decimal -> string.
+export interface ProjectTimeAggregateDto {
+  projectId: string;
+  billableMinutes: number;
+  nonBillableMinutes: number;
+  billableCost: string; // Decimal -> string
+  nonBillableCost: string; // Decimal -> string
 }
