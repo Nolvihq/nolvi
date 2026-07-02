@@ -9,8 +9,8 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { PageError } from "@/shared/ui/page-states";
 import { useOutcomes } from "@/entities/outcome/api";
 import { OUTCOME_KIND_META } from "@/entities/outcome/status";
 
@@ -63,7 +63,7 @@ export function DatasetPage() {
         {isPending ? (
           <LoadingState />
         ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
+          <PageError onRetry={() => refetch()} />
         ) : outcomes.length === 0 ? (
           <EmptyState />
         ) : (
@@ -138,18 +138,6 @@ function EmptyState() {
         Signez une proposition ou marquez un deal perdu — le jeu de données se remplira
         automatiquement.
       </p>
-    </div>
-  );
-}
-
-function ErrorState({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-sm font-semibold text-red-600">Impossible de charger les données.</p>
-      <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
-      <Button variant="outline" onClick={onRetry} className="mt-1">
-        Réessayer
-      </Button>
     </div>
   );
 }

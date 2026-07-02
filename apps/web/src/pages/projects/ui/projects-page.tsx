@@ -10,8 +10,8 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { PageError } from "@/shared/ui/page-states";
 import { useProjects } from "@/entities/project/api";
 import { PROJECT_STATUS_META } from "@/entities/project/status";
 
@@ -58,7 +58,7 @@ export function ProjectsPage() {
         {isPending ? (
           <LoadingState />
         ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
+          <PageError onRetry={() => refetch()} heading="Impossible de charger les projets." />
         ) : projects.length === 0 ? (
           <EmptyState />
         ) : (
@@ -135,18 +135,6 @@ function EmptyState() {
       <p className="max-w-sm text-sm text-slate-500">
         Les projets sont créés automatiquement à la signature d&apos;une proposition.
       </p>
-    </div>
-  );
-}
-
-function ErrorState({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-sm font-semibold text-red-600">Impossible de charger les projets.</p>
-      <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
-      <Button variant="outline" onClick={onRetry} className="mt-1">
-        Réessayer
-      </Button>
     </div>
   );
 }

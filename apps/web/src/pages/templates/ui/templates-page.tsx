@@ -44,6 +44,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { PageError } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
 import {
   useTemplates,
@@ -101,7 +102,7 @@ export function TemplatesPage() {
         {isPending ? (
           <LoadingState />
         ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
+          <PageError onRetry={() => refetch()} />
         ) : templates.length === 0 ? (
           <EmptyState
             onCreate={() => createTemplate.mutate("Nouveau template")}
@@ -413,18 +414,6 @@ function EmptyState({ onCreate, disabled }: { onCreate: () => void; disabled: bo
       </p>
       <Button onClick={onCreate} disabled={disabled} className="mt-1">
         Nouveau template
-      </Button>
-    </div>
-  );
-}
-
-function ErrorState({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-sm font-semibold text-red-600">Impossible de charger les données.</p>
-      <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
-      <Button variant="outline" onClick={onRetry} className="mt-1">
-        Réessayer
       </Button>
     </div>
   );

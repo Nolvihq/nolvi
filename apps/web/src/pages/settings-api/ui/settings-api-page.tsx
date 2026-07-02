@@ -5,6 +5,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
+import { PageError } from "@/shared/ui/page-states";
 import {
   Table,
   TableBody,
@@ -82,7 +83,7 @@ function ApiKeysPanel({ isViewer }: ApiKeysPanelProps) {
         {isPending ? (
           <KeysLoadingState />
         ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
+          <PageError onRetry={() => refetch()} />
         ) : !keys || keys.length === 0 ? (
           <EmptyState
             icon={<Key className="h-10 w-10 text-slate-300" />}
@@ -166,7 +167,7 @@ function EndpointsPanel({ isViewer }: EndpointsPanelProps) {
         {isPending ? (
           <EndpointsLoadingState />
         ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
+          <PageError onRetry={() => refetch()} />
         ) : !endpoints || endpoints.length === 0 ? (
           <EmptyState
             icon={<Globe className="h-10 w-10 text-slate-300" />}
@@ -257,7 +258,7 @@ function DeliveriesPanel({ isViewer }: DeliveriesPanelProps) {
         {isPending ? (
           <DeliveriesLoadingState />
         ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
+          <PageError onRetry={() => refetch()} />
         ) : !deliveries || deliveries.length === 0 ? (
           <EmptyState
             icon={<Activity className="h-10 w-10 text-slate-300" />}
@@ -383,20 +384,6 @@ function EmptyState({ icon, heading, body }: EmptyStateProps) {
       {icon}
       <h2 className="text-base font-semibold text-slate-900">{heading}</h2>
       <p className="max-w-sm text-sm text-slate-500">{body}</p>
-    </div>
-  );
-}
-
-function ErrorState({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-sm font-semibold text-red-600">
-        Impossible de charger les données.
-      </p>
-      <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
-      <Button variant="outline" onClick={onRetry} className="mt-1">
-        Réessayer
-      </Button>
     </div>
   );
 }

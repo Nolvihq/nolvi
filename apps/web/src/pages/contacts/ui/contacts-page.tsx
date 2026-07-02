@@ -11,6 +11,7 @@ import {
 } from "@/shared/ui/table";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { PageError } from "@/shared/ui/page-states";
 import { ContactDialog } from "@/features/create-contact/ui/contact-dialog";
 import { CsvImportDialog } from "@/features/csv-import/ui/csv-import-dialog";
 import { useContacts } from "@/entities/contact/api";
@@ -55,7 +56,7 @@ export function ContactsPage() {
         {isPending ? (
           <LoadingState />
         ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
+          <PageError onRetry={() => refetch()} />
         ) : contacts.length === 0 ? (
           <EmptyState onCreate={openCreate} />
         ) : (
@@ -119,18 +120,6 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
       </p>
       <Button onClick={onCreate} className="mt-1">
         Nouveau contact
-      </Button>
-    </div>
-  );
-}
-
-function ErrorState({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-sm font-semibold text-red-600">Impossible de charger les données.</p>
-      <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
-      <Button variant="outline" onClick={onRetry} className="mt-1">
-        Réessayer
       </Button>
     </div>
   );

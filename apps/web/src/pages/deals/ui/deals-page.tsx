@@ -14,6 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { PageError } from "@/shared/ui/page-states";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -134,7 +135,7 @@ export function DealsPage() {
         {isPending ? (
           <LoadingState />
         ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
+          <PageError onRetry={() => refetch()} />
         ) : deals.length === 0 ? (
           activeStatus ? (
             <FilteredEmptyState />
@@ -294,18 +295,6 @@ function FilteredEmptyState() {
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Briefcase className="h-10 w-10 text-slate-300" />
       <h2 className="text-base font-semibold text-slate-900">Aucun deal avec ce statut</h2>
-    </div>
-  );
-}
-
-function ErrorState({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-sm font-semibold text-red-600">Impossible de charger les données.</p>
-      <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
-      <Button variant="outline" onClick={onRetry} className="mt-1">
-        Réessayer
-      </Button>
     </div>
   );
 }

@@ -35,6 +35,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { PageError } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
 import { useProposals, useCreateProposal } from "@/entities/proposal/api";
 import { PROPOSAL_STATUS_META } from "@/entities/proposal/status";
@@ -100,7 +101,7 @@ export function ProposalsPage() {
         {isPending ? (
           <LoadingState />
         ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
+          <PageError onRetry={() => refetch()} />
         ) : proposals.length === 0 ? (
           <EmptyState onCreate={() => openManual(undefined)} />
         ) : (
@@ -293,18 +294,6 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
       </p>
       <Button onClick={onCreate} className="mt-1">
         Nouvelle proposition
-      </Button>
-    </div>
-  );
-}
-
-function ErrorState({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-sm font-semibold text-red-600">Impossible de charger les données.</p>
-      <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
-      <Button variant="outline" onClick={onRetry} className="mt-1">
-        Réessayer
       </Button>
     </div>
   );

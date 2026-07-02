@@ -5,6 +5,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { PageError } from "@/shared/ui/page-states";
 import {
   Select,
   SelectContent,
@@ -62,23 +63,6 @@ function SkeletonForm() {
         </div>
       ))}
       <Skeleton className="h-10 w-28" />
-    </div>
-  );
-}
-
-function ErrorState({ onRetry, heading, body, retry }: {
-  onRetry: () => void;
-  heading: string;
-  body: string;
-  retry: string;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-sm font-semibold text-red-600">{heading}</p>
-      <p className="text-sm text-slate-500">{body}</p>
-      <Button variant="outline" onClick={onRetry} className="mt-1">
-        {retry}
-      </Button>
     </div>
   );
 }
@@ -240,11 +224,11 @@ export function SettingsVatPage() {
       {isPending ? (
         <SkeletonForm />
       ) : isError ? (
-        <ErrorState
+        <PageError
           onRetry={() => void refetch()}
           heading={t("settings_vat.load_error_heading")}
           body={t("settings_vat.load_error_body")}
-          retry={t("settings_vat.retry")}
+          retryLabel={t("settings_vat.retry")}
         />
       ) : (
         <VatForm initial={data} isViewer={isViewer} />
