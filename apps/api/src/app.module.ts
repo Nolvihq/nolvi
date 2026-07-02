@@ -41,6 +41,7 @@ import { PortalIssueController } from "./portal/portal-issue.controller";
 import { PortalController } from "./portal/portal.controller";
 import { PortalFilesController } from "./contacts/portal-files.controller";
 import { TimeEntriesController } from "./time-entries/time-entries.controller";
+import { TimeAggregateService } from "./time-entries/time-aggregate.service";
 import { PortalAuthService } from "./portal/portal-auth.service";
 import { PortalDataService } from "./portal/portal-data.service";
 import { ClientPortalGuard } from "./portal/guards/client-portal.guard";
@@ -115,6 +116,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     AiProposalService,
     ProjectsService,
     TimetrackService,
+    TimeAggregateService,
     PaymentService,
     stripeProvider,
     { provide: PROPOSAL_GENERATOR, useClass: AnthropicProposalGenerator },

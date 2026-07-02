@@ -13,9 +13,14 @@ import {
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
 import { TimetrackService } from "@kessel/timetrack";
-import { TimeEntryStatus, type TimeEntryDto } from "@kessel/shared";
+import {
+  TimeEntryStatus,
+  type ProjectTimeAggregateDto,
+  type TimeEntryDto,
+} from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { getMemberRole } from "../rbac/member-role";
+import { TimeAggregateService } from "./time-aggregate.service";
 import { CreateTimeEntryDto } from "./dto/create-time-entry.dto";
 import { UpdateTimeEntryDto } from "./dto/update-time-entry.dto";
 
@@ -33,7 +38,10 @@ import { UpdateTimeEntryDto } from "./dto/update-time-entry.dto";
 @Controller("api/time-entries")
 export class TimeEntriesController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
-  constructor(@Inject(TimetrackService) private readonly timetrack: TimetrackService) {}
+  constructor(
+    @Inject(TimetrackService) private readonly timetrack: TimetrackService,
+    @Inject(TimeAggregateService) private readonly aggregate: TimeAggregateService,
+  ) {}
 
   @Post()
   async create(
@@ -49,6 +57,17 @@ export class TimeEntriesController {
     @Query("projectId") projectId?: string,
   ): Promise<TimeEntryDto[]> {
     return this.timetrack.listByOrg(requireOrg(session), projectId ? { projectId } : undefined);
+  }
+
+  // TIME-06 : agrégation du temps par projet (split billable/non-billable), scopée à l'org active.
+  // Segment littéral "aggregate" : NestJS matche les routes statiques avant les params, et aucune
+  // route @Get(":id") n'existe ici — pas de capture accidentelle. Read-model consommé par la
+  // facturation (Phase 2) et la rentabilité (Phase 4).
+  @Get("aggregate")
+  async aggregateByProject(
+    @Session() session: UserSession<typeof auth>,
+  ): Promise<ProjectTimeAggregateDto[]> {
+    return this.aggregate.aggregateByProject(requireOrg(session));
   }
 
   @Patch(":id")
