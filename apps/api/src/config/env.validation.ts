@@ -5,7 +5,10 @@ import Joi from "joi";
 // allowUnknown laissé par défaut : on ne valide QUE ce qui nous concerne, sans bloquer les autres env.
 export const envValidationSchema = Joi.object({
   DATABASE_URL: Joi.string().required(),
-  BETTER_AUTH_SECRET: Joi.string().optional(),
+  BETTER_AUTH_SECRET: Joi.string().min(32).required().messages({
+    "any.required": "BETTER_AUTH_SECRET is required — set it in your .env (>= 32 chars). Sans lui, les sessions Better Auth ne sont pas signées de façon sûre.",
+    "string.min": "BETTER_AUTH_SECRET must be at least 32 characters",
+  }),
   STRIPE_SECRET_KEY: Joi.string().required().messages({
     "any.required": "STRIPE_SECRET_KEY is required — set it in your .env",
     "string.empty": "STRIPE_SECRET_KEY cannot be empty",
