@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { I18nValidationPipe, I18nValidationExceptionFilter } from "nestjs-i18n";
 import bodyParser from "body-parser";
 import { AppModule } from "./app.module";
@@ -23,7 +24,12 @@ function rawBodyBuffer(
 // Better Auth consomme le raw body des routes auth ; un body-parser global le casserait.
 // Le module @thallesp/nestjs-better-auth réinstalle ses propres parsers sur les routes non-auth.
 export async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+
+  // trust proxy — l'API tourne derrière Caddy (reverse-proxy). Sans ceci, req.ip = IP de Caddy
+  // (jamais celle du client) et X-Forwarded-For est ignoré : audit RGPD et IP de signature PAdES
+  // seraient faux. "1" = faire confiance au premier proxy (Caddy) uniquement.
+  app.set("trust proxy", 1);
 
   // Réinstaller bodyParser.json avec verify callback (RESEARCH Pattern 3) :
   //   - capture req.rawBody = Buffer si stripe-signature header présent (webhook route)
