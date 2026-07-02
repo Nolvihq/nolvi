@@ -35,11 +35,11 @@ export function buildBudgetSnapshot(lines: SnapshotLineInput[], signedAt: Date):
     };
   });
 
-  const total = snapshotLines.length === 0
-    ? "0.00"
-    : snapshotLines
-        .reduce((acc, l) => acc.plus(new Decimal(l.qty).mul(new Decimal(l.unitPrice))), new Decimal(0))
-        .toFixed(2);
+  // total = somme des lineTotal DÉJÀ ARRONDIS (pas un recalcul qty×price brut) : garantit que
+  // la somme des lignes affichées sur le document figé == le total affiché (anti-dérive de centime).
+  const total = snapshotLines
+    .reduce((acc, l) => acc.plus(new Decimal(l.lineTotal)), new Decimal(0))
+    .toFixed(2);
 
   return {
     total,
