@@ -60,7 +60,7 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
   // Fixer DATABASE_URL AVANT tout import des modules db/auth (URL lue à la construction du module).
   process.env.DATABASE_URL = pg.uri;
   // Secret de test déterministe (jamais un vrai secret ; CLAUDE.md security).
-  process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod";
+  process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
   // STRIPE_SECRET_KEY requis au boot par ConfigModule (env.validation, SC4). Clé factice de test
   // (jamais un vrai secret) pour que l'AppModule s'instancie en e2e — la prod l'exige toujours.
   process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";

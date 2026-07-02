@@ -188,7 +188,7 @@ describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PA
   beforeAll(async () => {
     const pg = await startPostgres();
     process.env.DATABASE_URL = pg.uri;
-    process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod";
+    process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
     process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
     process.env.BETTER_AUTH_URL = "http://localhost";
 
