@@ -178,12 +178,11 @@ export class DeliveryService {
     return (row as unknown as ResolvedProposalRow) ?? null;
   }
 
-  // getByToken : rendu lecture seule public. Renvoie un DTO public minimal (corps + devis + total +
-  // nom d'org + statut). null -> le controller renvoie 404. AUCUN orgId/dealId brut exposé.
-  async getByToken(token: string): Promise<PublicProposalDto | null> {
-    const row = await this.resolveByToken(token);
-    if (!row) return null;
-
+  // buildRenderInput — bloc partagé (DRY, code-review 2026-06-26) : trie + mappe les lignes,
+  // résout le nom + régime TVA de l'org (basePrisma, orgId jamais exposé au client) et calcule
+  // les totaux TVA + grand total. Utilisé par getByToken, renderPdfByToken et renderPdfForSigning
+  // (rendu strictement identique — évite la divergence des 3 copies précédentes).
+  private async buildRenderInput(row: ResolvedProposalRow) {
     const lines = [...row.lines]
       .sort((a, b) => a.position - b.position)
       .map((l) => {
@@ -200,7 +199,6 @@ export class DeliveryService {
         };
       });
 
-    // Le nom et le régime TVA de l'org sont résolus par l'orgId (basePrisma, pas exposé au client).
     const org = (await basePrisma.organization.findUnique({
       where: { id: row.orgId },
       select: { name: true, vatRegime: true } as never,
@@ -211,14 +209,26 @@ export class DeliveryService {
       lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity, vatRate: Number(l.vatRate) })),
       vatRegime,
     );
+    const grand = grandTotal(lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice })));
+
+    return { lines, orgName: org?.name ?? "", vatTotals, grandTotal: grand };
+  }
+
+  // getByToken : rendu lecture seule public. Renvoie un DTO public minimal (corps + devis + total +
+  // nom d'org + statut). null -> le controller renvoie 404. AUCUN orgId/dealId brut exposé.
+  async getByToken(token: string): Promise<PublicProposalDto | null> {
+    const row = await this.resolveByToken(token);
+    if (!row) return null;
+
+    const { lines, orgName, vatTotals, grandTotal: grand } = await this.buildRenderInput(row);
 
     return {
       title: row.title,
       bodyJson: row.bodyJson,
       lines,
-      grandTotal: grandTotal(lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice }))),
+      grandTotal: grand,
       vatTotals,
-      orgName: org?.name ?? "",
+      orgName,
       status: row.status,
     };
   }
@@ -229,40 +239,15 @@ export class DeliveryService {
     const row = await this.resolveByToken(token);
     if (!row) return null;
 
-    const lines = [...row.lines]
-      .sort((a, b) => a.position - b.position)
-      .map((l) => {
-        const quantity = l.quantity.toString();
-        const unitPrice = l.unitPrice.toString();
-        return {
-          id: l.id,
-          description: l.description,
-          quantity,
-          unitPrice,
-          lineTotal: lineTotal(quantity, unitPrice),
-          position: l.position,
-          vatRate: l.vatRate.toString(),
-        };
-      });
-
-    const org = (await basePrisma.organization.findUnique({
-      where: { id: row.orgId },
-      select: { name: true, vatRegime: true } as never,
-    })) as { name: string; vatRegime: string } | null;
-
-    const vatRegime = (org?.vatRegime ?? "NORMAL") as "FRANCHISE" | "NORMAL" | "INTRACOM";
-    const vatTotals = computeVatTotals(
-      lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity, vatRate: Number(l.vatRate) })),
-      vatRegime,
-    );
+    const { lines, orgName, vatTotals, grandTotal: grand } = await this.buildRenderInput(row);
 
     return this.pdf.renderProposalPdf({
       title: row.title,
       bodyJson: row.bodyJson,
       lines,
-      grandTotal: grandTotal(lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice }))),
+      grandTotal: grand,
       vatTotals,
-      org: { name: org?.name ?? "" },
+      org: { name: orgName },
     });
   }
 
@@ -344,7 +329,7 @@ export class DeliveryService {
     const effectiveDepositPercent = proposal.depositPercent ?? proposal.org.defaultDepositPercent;
 
     // 1. Générer le PDF À SIGNER (PdfService, données résolues par hash en interne — jamais exposées).
-    const pdf = await this.renderPdfForSigning(proposal.id, proposal.orgId);
+    const pdf = await this.renderPdfForSigning(proposal.id);
 
     // 2. Signer en PAdES (cert via env, SigningService). Cert absent -> erreur typée propagée.
     const { signedPdf, documentHash } = await this.signing.signWithConfiguredCert(pdf, {
@@ -496,9 +481,9 @@ export class DeliveryService {
     };
   }
 
-  // renderPdfForSigning : génère le PDF d'une proposition résolue (par id + orgId déjà connus en
+  // renderPdfForSigning : génère le PDF d'une proposition résolue (par id ; l'org est lu depuis
   // interne lors du sign). Réutilise PdfService (Phase 3) — même rendu que le PDF non signé.
-  private async renderPdfForSigning(proposalId: string, orgId: string): Promise<Buffer> {
+  private async renderPdfForSigning(proposalId: string): Promise<Buffer> {
     const row = (await basePrisma.proposal.findUnique({
       where: { id: proposalId },
       include: PUBLIC_INCLUDE_LINES as never,
@@ -506,39 +491,16 @@ export class DeliveryService {
     if (!row) {
       throw new NotFoundException();
     }
-    const lines = [...row.lines]
-      .sort((a, b) => a.position - b.position)
-      .map((l) => {
-        const quantity = l.quantity.toString();
-        const unitPrice = l.unitPrice.toString();
-        return {
-          id: l.id,
-          description: l.description,
-          quantity,
-          unitPrice,
-          lineTotal: lineTotal(quantity, unitPrice),
-          position: l.position,
-          vatRate: l.vatRate.toString(),
-        };
-      });
-    const org = (await basePrisma.organization.findUnique({
-      where: { id: orgId },
-      select: { name: true, vatRegime: true } as never,
-    })) as { name: string; vatRegime: string } | null;
 
-    const vatRegime = (org?.vatRegime ?? "NORMAL") as "FRANCHISE" | "NORMAL" | "INTRACOM";
-    const vatTotals = computeVatTotals(
-      lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity, vatRate: Number(l.vatRate) })),
-      vatRegime,
-    );
+    const { lines, orgName, vatTotals, grandTotal: grand } = await this.buildRenderInput(row);
 
     return this.pdf.renderProposalPdf({
       title: row.title,
       bodyJson: row.bodyJson,
       lines,
-      grandTotal: grandTotal(lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice }))),
+      grandTotal: grand,
       vatTotals,
-      org: { name: org?.name ?? "" },
+      org: { name: orgName },
     });
   }
 
