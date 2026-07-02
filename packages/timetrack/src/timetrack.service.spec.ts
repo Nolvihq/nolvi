@@ -104,7 +104,8 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
       description: "Dev feature X",
     });
 
-    expect(dto.hourlyRate).toBe("100.00");
+    // Prisma.Decimal.toString() normalise "100.00" -> "100" (decimal.js) — value préservée, pattern crm.service.
+    expect(dto.hourlyRate).toBe("100");
     expect(dto.status).toBe("DRAFT");
     expect(dto.billable).toBe(true); // défaut opt-out (TIME-03)
     expect(dto.durationMinutes).toBe(90);
@@ -119,7 +120,7 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
       durationMinutes: 60,
       description: "Entrée snapshot",
     });
-    expect(dto.hourlyRate).toBe("100.00");
+    expect(dto.hourlyRate).toBe("100");
 
     // 2. Changer le taux du projet APRÈS coup (100.00 -> 200.00).
     await forOrg(ORG_A).project.update({
@@ -130,7 +131,7 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
     // 3. Relire l'entrée : son snapshot reste figé à 100.00 (jamais 200.00).
     const reread = await forOrg(ORG_A).timeEntry.findFirst({ where: { id: dto.id } });
     expect(reread).not.toBeNull();
-    expect((reread as { hourlyRate: { toString(): string } }).hourlyRate.toString()).toBe("100.00");
+    expect((reread as { hourlyRate: { toString(): string } }).hourlyRate.toString()).toBe("100");
 
     // Remettre le taux à 100.00 pour ne pas polluer les autres tests.
     await forOrg(ORG_A).project.update({
@@ -184,7 +185,7 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
     });
     expect(updated.description).toBe("après");
     expect(updated.durationMinutes).toBe(120);
-    expect(updated.hourlyRate).toBe("100.00"); // inchangé
+    expect(updated.hourlyRate).toBe("100"); // inchangé (snapshot figé)
   });
 
   it("deleteTimeEntry supprime l'entrée de l'org", async () => {
