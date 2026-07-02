@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Inject, NotFoundException, Param, Post } from "@nestjs/common";
+import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
 import { CrmService } from "@kessel/crm";
 import type { ClientOrgDto, ClientOrgOverviewDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { CreateClientOrgDto } from "./dto/create-client-org.dto";
+import { UpdateClientOrgDto } from "./dto/update-client-org.dto";
 import { CrmOverviewService } from "../crm/crm-overview.service";
 
 // GET/POST /api/client-orgs (CRM-05) — derrière l'AuthGuard global.
@@ -36,6 +37,18 @@ export class ClientOrgsController {
   @Get()
   async list(@Session() session: UserSession<typeof auth>): Promise<ClientOrgDto[]> {
     return this.crm.listClientOrgs(requireOrg(session));
+  }
+
+  // CRM-05 / FX-04 : met à jour une ClientOrg (name et/ou siren). Le SIREN/SIRET est validé au
+  // boundary (DTO IsSirenSiret, Luhn) — une valeur invalide -> 400 avant d'atteindre le service.
+  // IDOR : une ClientOrg d'une autre org -> 404 (assertClientOrgInOrg dans le service).
+  @Patch(":id")
+  async update(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+    @Body() dto: UpdateClientOrgDto,
+  ): Promise<ClientOrgDto> {
+    return this.crm.updateClientOrg(requireOrg(session), id, dto);
   }
 
   @Get(":id")

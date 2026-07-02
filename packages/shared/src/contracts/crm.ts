@@ -104,10 +104,12 @@ export interface DealActivityDto {
   createdAt: string;
 }
 
-// CRM-05 : organisation cliente
+// CRM-05 : organisation cliente. siren (FX-04) : SIREN 9 / SIRET 14 chiffres, nullable
+// (orgs existantes restent NULL). Validé au boundary (Luhn + exception La Poste, isValidSirenSiret).
 export interface ClientOrgDto {
   id: string;
   name: string;
+  siren: string | null;
   createdAt: string;
 }
 

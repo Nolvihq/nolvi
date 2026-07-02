@@ -40,6 +40,7 @@ type ContactRow = {
 type ClientOrgRow = {
   id: string;
   name: string;
+  siren: string | null;
   createdAt: Date;
 };
 
@@ -83,6 +84,7 @@ function toClientOrgDto(row: ClientOrgRow): ClientOrgDto {
   return {
     id: row.id,
     name: row.name,
+    siren: row.siren ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -193,6 +195,28 @@ export class CrmService {
   async getClientOrg(orgId: string, id: string): Promise<ClientOrgDto | null> {
     const row = await forOrg(orgId).clientOrg.findFirst({ where: { id } });
     return row ? toClientOrgDto(row as ClientOrgRow) : null;
+  }
+
+  // CRM-05 / FX-04 : met à jour une organisation cliente (name et/ou siren) — scopé forOrg.
+  // Le SIREN/SIRET est validé au boundary (DTO IsSirenSiret, Luhn) AVANT d'atteindre ce service.
+  // IDOR : une ClientOrg d'une autre org est invisible (forOrg injecte orgId) -> update -> 404 côté
+  // Prisma (P2025). On vérifie d'abord l'appartenance pour renvoyer un 404 propre (pas de leak 500).
+  async updateClientOrg(
+    orgId: string,
+    id: string,
+    patch: { name?: string; siren?: string },
+  ): Promise<ClientOrgDto> {
+    await this.assertClientOrgInOrg(orgId, id);
+
+    const data: Record<string, unknown> = {};
+    if (patch.name !== undefined) data.name = patch.name;
+    if (patch.siren !== undefined) data.siren = patch.siren;
+
+    const row = await forOrg(orgId).clientOrg.update({
+      where: { id },
+      data: data as never,
+    });
+    return toClientOrgDto(row as ClientOrgRow);
   }
 
   // findOrCreateClientOrg : utilisé par l'import CSV (Plan 04) pour associer la colonne "organisation"
