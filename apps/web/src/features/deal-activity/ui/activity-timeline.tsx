@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { TimelineItem } from "@/shared/ui/timeline-item";
+import { TimelineItem } from "@/entities/deal-activity/ui/timeline-item";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import {

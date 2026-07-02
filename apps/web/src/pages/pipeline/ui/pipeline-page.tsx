@@ -14,8 +14,8 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { KanbanColumn } from "@/shared/ui/kanban-column";
-import { DealCard, DealCardOverlay } from "@/shared/ui/deal-card";
+import { KanbanColumn } from "@/entities/deal/ui/kanban-column";
+import { DealCard, DealCardOverlay } from "@/entities/deal/ui/deal-card";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
 import { useDeals, useMoveDeal } from "@/entities/deal/api";
