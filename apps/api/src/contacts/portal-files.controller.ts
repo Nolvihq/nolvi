@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, HttpCode, Inject, Param, Post, Req, UseInterceptors, UploadedFile } from "@nestjs/common";
+import { BadRequestException, Controller, HttpCode, Inject, NotFoundException, Param, Post, Req, UseInterceptors, UploadedFile } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
@@ -73,6 +73,16 @@ export class PortalFilesController {
     }
 
     const orgId = requireOrg(session);
+
+    // IDOR : le contactId doit appartenir à l'org AVANT tout upload (T-8-crosstenant).
+    // Sans ce guard, forOrg injecte orgId sur la ligne PortalFile mais le contactId reste libre :
+    // un PortalFile orphelin (orgId courant, contact d'une autre org) et un objet MinIO seraient créés.
+    // Même pattern que portal-auth.service.ts (vérif contact.orgId avant émission du magic-link).
+    const contact = await forOrg(orgId).contact.findFirst({ where: { id: contactId } });
+    if (!contact) {
+      throw new NotFoundException("Contact introuvable dans cette organisation.");
+    }
+
     const fileId = crypto.randomUUID();
 
     // Upload vers MinIO bucket kessel-portal-files (non public).
