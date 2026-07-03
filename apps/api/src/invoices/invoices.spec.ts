@@ -94,6 +94,24 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     });
   }
 
+  // Crée un DRAFT avec une échéance FUTURE (non overdue) — pour les gardes de relance.
+  async function createFutureDraft(cookie: string): Promise<{ id: string }> {
+    const res = await fetch(`${app.baseUrl}/api/invoices`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ ...DRAFT_BODY, dueDate: "2035-01-01T00:00:00.000Z" }),
+    });
+    expect(res.status).toBe(201);
+    return (await res.json()) as { id: string };
+  }
+
+  async function reminder(cookie: string, id: string): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/invoices/${id}/reminder`, {
+      method: "POST",
+      headers: { cookie },
+    });
+  }
+
   beforeAll(async () => {
     app = await bootTestApp();
     const owner = await signup("inv-owner");
@@ -189,5 +207,44 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect(item).toBeDefined();
     expect(item!.status).toBe("ISSUED");
     expect(item!.overdue).toBe(true);
+  });
+
+  it("INV-10 : relance sur facture ÉMISE EN RETARD -> 201, lastReminderAt + reminderCount incrémenté", async () => {
+    // DRAFT_BODY porte une dueDate 2020 (passée) -> ISSUED = overdue.
+    const draft = await createDraft(ownerCookie);
+    const issued = await issue(ownerCookie, draft.id);
+    expect(issued.status).toBe(201);
+
+    const first = await reminder(ownerCookie, draft.id);
+    expect(first.status).toBe(201);
+    const body1 = (await first.json()) as { lastReminderAt: string | null; reminderCount: number };
+    expect(body1.lastReminderAt).toBeTruthy();
+    expect(body1.reminderCount).toBe(1);
+
+    const second = await reminder(ownerCookie, draft.id);
+    expect(second.status).toBe(201);
+    const body2 = (await second.json()) as { reminderCount: number };
+    expect(body2.reminderCount).toBe(2);
+
+    // La liste surface l'état de relance (INV-10).
+    const listRes = await fetch(`${app.baseUrl}/api/invoices`, { headers: { cookie: ownerCookie } });
+    const list = (await listRes.json()) as { id: string; reminderCount: number; lastReminderAt: string | null }[];
+    const item = list.find((i) => i.id === draft.id);
+    expect(item?.reminderCount).toBe(2);
+    expect(item?.lastReminderAt).toBeTruthy();
+  });
+
+  it("INV-10 : relance sur facture DRAFT -> 400", async () => {
+    const draft = await createDraft(ownerCookie);
+    const res = await reminder(ownerCookie, draft.id);
+    expect(res.status).toBe(400);
+  });
+
+  it("INV-10 : relance sur facture ÉMISE NON échue -> 400", async () => {
+    const draft = await createFutureDraft(ownerCookie);
+    const issued = await issue(ownerCookie, draft.id);
+    expect(issued.status).toBe(201);
+    const res = await reminder(ownerCookie, draft.id);
+    expect(res.status).toBe(400);
   });
 });
