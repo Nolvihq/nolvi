@@ -54,6 +54,34 @@ export const TimeEntryStatus = {
     REJECTED: "REJECTED"
 } as const;
 export type TimeEntryStatus = (typeof TimeEntryStatus)[keyof typeof TimeEntryStatus];
+export const InvoiceStatus = {
+    DRAFT: "DRAFT",
+    ISSUED: "ISSUED",
+    PAID: "PAID"
+} as const;
+export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
+export const InvoiceDocType = {
+    INVOICE: "INVOICE",
+    CREDIT_NOTE: "CREDIT_NOTE"
+} as const;
+export type InvoiceDocType = (typeof InvoiceDocType)[keyof typeof InvoiceDocType];
+export const InvoiceSeries = {
+    FA: "FA",
+    AV: "AV"
+} as const;
+export type InvoiceSeries = (typeof InvoiceSeries)[keyof typeof InvoiceSeries];
+export const InvoiceSource = {
+    BUDGET: "BUDGET",
+    TIME: "TIME",
+    FREE: "FREE"
+} as const;
+export type InvoiceSource = (typeof InvoiceSource)[keyof typeof InvoiceSource];
+export const FacturxStatus = {
+    PENDING: "PENDING",
+    FAILED: "FAILED",
+    DONE: "DONE"
+} as const;
+export type FacturxStatus = (typeof FacturxStatus)[keyof typeof FacturxStatus];
 export const PaymentKind = {
     DEPOSIT: "DEPOSIT",
     BALANCE: "BALANCE"
@@ -116,6 +144,50 @@ export type DealActivity = {
     content: string;
     createdAt: Generated<Timestamp>;
 };
+export type Invoice = {
+    id: string;
+    orgId: string;
+    projectId: string | null;
+    clientOrgId: string | null;
+    docType: Generated<InvoiceDocType>;
+    series: Generated<InvoiceSeries>;
+    status: Generated<InvoiceStatus>;
+    invoiceNumber: string | null;
+    issuedAt: Timestamp | null;
+    dueDate: Timestamp | null;
+    correctedInvoiceId: string | null;
+    vatSnapshot: unknown | null;
+    sellerSnapshot: unknown | null;
+    buyerSnapshot: unknown | null;
+    htTotal: string | null;
+    vatTotal: string | null;
+    ttcTotal: string | null;
+    currency: Generated<string>;
+    facturxStatus: FacturxStatus | null;
+    paidAt: Timestamp | null;
+    lastReminderAt: Timestamp | null;
+    reminderCount: Generated<number>;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
+};
+export type InvoiceCounter = {
+    id: string;
+    orgId: string;
+    year: number;
+    series: InvoiceSeries;
+    last: Generated<number>;
+};
+export type InvoiceLine = {
+    id: string;
+    invoiceId: string;
+    sourceType: Generated<InvoiceSource>;
+    timeEntryId: string | null;
+    description: string;
+    quantity: string;
+    unitPrice: string;
+    vatRate: Generated<string>;
+    position: number;
+};
 export type Organization = {
     id: string;
     name: string;
@@ -147,6 +219,7 @@ export type Payment = {
     amountCents: number;
     currency: Generated<string>;
     paymentTokenHash: string | null;
+    invoiceId: string | null;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
@@ -274,6 +347,8 @@ export type TimeEntry = {
     status: Generated<TimeEntryStatus>;
     approvedById: string | null;
     approvedAt: Timestamp | null;
+    invoicedAt: Timestamp | null;
+    invoiceId: string | null;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
@@ -304,6 +379,9 @@ export type DB = {
     Contact: Contact;
     Deal: Deal;
     DealActivity: DealActivity;
+    Invoice: Invoice;
+    InvoiceCounter: InvoiceCounter;
+    InvoiceLine: InvoiceLine;
     organization: Organization;
     OrgNote: OrgNote;
     Payment: Payment;
