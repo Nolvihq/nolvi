@@ -26,3 +26,7 @@ export {
   type IssueInvoiceRow,
   type IssueLineRow,
 } from "./invoice-issue.service";
+
+// Avoir (CREDIT_NOTE, INV-09) — seule correction légale : nouvelle facture série AV (compteur
+// indépendant), lignes miroir négatées, pointant l'originale (correctedInvoiceId). Original immuable.
+export { CreditNoteService } from "./credit-note.service";
