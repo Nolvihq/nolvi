@@ -207,4 +207,47 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       expect((still as { status: string }).status).toBe("DRAFT");
     });
   });
+
+  describe("concurrence gapless + rollback-safe (real Postgres)", () => {
+    // Extrait le suffixe NNNN d'un numéro "FA-YYYY-NNNN" (entier).
+    function suffix(invoiceNumber: string | null): number {
+      const parts = (invoiceNumber ?? "").split("-");
+      return Number(parts[parts.length - 1]);
+    }
+
+    it("10 émissions parallèles -> 10 numéros FA séquentiels distincts [1..10] (T-02-15)", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draftIds = await Promise.all(
+        Array.from({ length: 10 }, () => seedDraft(orgId, [line("50.00")])),
+      );
+
+      // Promise.all : 10 émissions racent sur la MÊME ligne compteur (orgId, year, FA). Le
+      // SELECT ... FOR UPDATE dans allocateNextNumber les sérialise -> aucun doublon, aucun trou.
+      const issued = await Promise.all(draftIds.map((id) => issue.issueInvoice(orgId, id)));
+
+      const suffixes = issued.map((i) => suffix(i.invoiceNumber)).sort((a, b) => a - b);
+      expect(suffixes).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      // @@unique([orgId, invoiceNumber]) : aucun numéro partagé.
+      expect(new Set(issued.map((i) => i.invoiceNumber)).size).toBe(10);
+    });
+
+    it("rollback relâche le numéro : l'émission suivante est N+1, PAS N+2 (T-02-15)", async () => {
+      const orgId = await seedOrg("NORMAL");
+
+      // (a) Émission committée -> FA-YYYY-0001 (compteur last=1).
+      const first = await issue.issueInvoice(orgId, await seedDraft(orgId, [line("50.00")]));
+      const year = new Date().getFullYear();
+      expect(first.invoiceNumber).toBe(`FA-${year}-0001`);
+
+      // (b) Émission vouée à l'échec APRÈS allocation : deux lignes à 9 999 999 999,99 € font déborder
+      //     htTotal Decimal(12,2) (somme = 11 chiffres entiers) -> l'UPDATE throw APRÈS allocateNextNumber
+      //     (qui a réservé le numéro 2 en interne). Le rollback de la tx annule l'avancée du compteur.
+      const badDraft = await seedDraft(orgId, [line("9999999999.99"), line("9999999999.99")]);
+      await expect(issue.issueInvoice(orgId, badDraft)).rejects.toBeDefined();
+
+      // (c) Émission committée suivante -> DOIT être FA-YYYY-0002 (= N+1), PAS 0003 (N+2). Preuve gapless.
+      const third = await issue.issueInvoice(orgId, await seedDraft(orgId, [line("50.00")]));
+      expect(third.invoiceNumber).toBe(`FA-${year}-0002`);
+    });
+  });
 });
