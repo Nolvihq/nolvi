@@ -28,6 +28,8 @@ export interface InvoiceListItem {
   ttcTotal: string | null;
   currency: string;
   overdue: boolean;
+  lastReminderAt: string | null;
+  reminderCount: number;
   createdAt: string;
 }
 
@@ -44,6 +46,8 @@ type ListRow = {
   ttcTotal: string | null;
   currency: string;
   overdue: boolean;
+  lastReminderAt: Date | string | null;
+  reminderCount: number;
   createdAt: Date | string;
 };
 
@@ -74,6 +78,8 @@ export class InvoicesReadService {
         "Invoice.vatTotal",
         "Invoice.ttcTotal",
         "Invoice.currency",
+        "Invoice.lastReminderAt",
+        "Invoice.reminderCount",
         "Invoice.createdAt",
         overdueExpr.as("overdue"),
       ])
@@ -112,6 +118,8 @@ export class InvoicesReadService {
       ttcTotal: r.ttcTotal ?? null,
       currency: r.currency,
       overdue: r.overdue,
+      lastReminderAt: toIso(r.lastReminderAt),
+      reminderCount: r.reminderCount,
       createdAt: toIso(r.createdAt) ?? new Date(0).toISOString(),
     };
   }
