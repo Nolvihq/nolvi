@@ -1,0 +1,113 @@
+// @kessel/shared/contracts/invoicing — Contrats partagés du moteur de facturation (Phase 2 v1.2, INV-*).
+//
+// SOURCE DE VÉRITÉ UNIQUE front/back : enums const-object (miroirs des enums Prisma, anti-drift,
+// pattern DealStatus/TimeEntryStatus), et shapes Input/Dto consommés par les controllers NestJS
+// (dérivés en DTO class-validator) ET le front web. TypeScript PUR — AUCUN import de framework.
+//
+// Règle Decimal-boundary : tout montant monétaire (quantity, unitPrice, ht/vat/ttc) transite en
+// STRING au boundary (jamais Number — dérive float, Pitfall répété v1.1). vatRate est un nombre
+// (ex. 0.20) côté Input pour l'appel computeVatTotals, string côté Dto (reflet de la colonne Decimal).
+
+import type { VatTotals } from "../vat";
+
+// === Enums const-object (miroirs des enums Prisma) ===
+
+// Cycle de vie UNI-DIRECTIONNEL : DRAFT -> ISSUED -> PAID (ISSUED immuable, INV-05).
+export const InvoiceStatus = {
+  DRAFT: "DRAFT",
+  ISSUED: "ISSUED",
+  PAID: "PAID",
+} as const;
+export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
+export const INVOICE_STATUS_VALUES = Object.values(InvoiceStatus) as InvoiceStatus[];
+
+// Provenance d'une ligne : budget projet, temps facturable (T&M), ou saisie libre.
+export const InvoiceSource = {
+  BUDGET: "BUDGET",
+  TIME: "TIME",
+  FREE: "FREE",
+} as const;
+export type InvoiceSource = (typeof InvoiceSource)[keyof typeof InvoiceSource];
+export const INVOICE_SOURCE_VALUES = Object.values(InvoiceSource) as InvoiceSource[];
+
+// Série séquentielle : FA (factures), AV (avoirs) — compteurs distincts (INV-04/09).
+export const InvoiceSeries = {
+  FA: "FA",
+  AV: "AV",
+} as const;
+export type InvoiceSeries = (typeof InvoiceSeries)[keyof typeof InvoiceSeries];
+export const INVOICE_SERIES_VALUES = Object.values(InvoiceSeries) as InvoiceSeries[];
+
+// Type de document : facture ou avoir (seule correction légale, INV-09).
+export const InvoiceDocType = {
+  INVOICE: "INVOICE",
+  CREDIT_NOTE: "CREDIT_NOTE",
+} as const;
+export type InvoiceDocType = (typeof InvoiceDocType)[keyof typeof InvoiceDocType];
+export const INVOICE_DOC_TYPE_VALUES = Object.values(InvoiceDocType) as InvoiceDocType[];
+
+// === Shapes Input (boundary d'écriture) ===
+
+// Ligne libre/temps/budget fournie à la création. Montants en string (Decimal-boundary).
+export interface InvoiceLineInput {
+  sourceType: InvoiceSource;
+  timeEntryId?: string | null;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  vatRate: number; // ex. 0.20 pour 20% (consommé par computeVatTotals)
+  position: number;
+}
+
+// Payload de création d'une facture DRAFT (INV-01/02/03). Combine budget projet, temps réclamé
+// (timeEntryIds — claim POOL "bill-what-you-can"), et lignes libres.
+export interface CreateInvoiceInput {
+  projectId?: string | null;
+  clientOrgId?: string | null;
+  dueDate?: string | null;
+  budgetLines?: boolean; // true => matérialise les lignes depuis Project.budgetSnapshot
+  timeEntryIds?: string[];
+  freeLines?: InvoiceLineInput[];
+}
+
+// === Shapes Dto (boundary de lecture) — Decimal -> string, dates ISO string ===
+
+export interface InvoiceLineDto {
+  id: string;
+  sourceType: InvoiceSource;
+  timeEntryId: string | null;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  vatRate: string; // Decimal(5,4) -> string
+  position: number;
+}
+
+export interface InvoiceDto {
+  id: string;
+  orgId: string;
+  projectId: string | null;
+  clientOrgId: string | null;
+  docType: InvoiceDocType;
+  series: InvoiceSeries;
+  status: InvoiceStatus;
+  invoiceNumber: string | null;
+  issuedAt: string | null;
+  dueDate: string | null;
+  correctedInvoiceId: string | null;
+  vatSnapshot: VatTotals | null; // figé à l'émission (INV-06)
+  sellerSnapshot: unknown | null; // identité org figée (name, vatNumber, country, regime)
+  buyerSnapshot: unknown | null; // identité client figée (name, siren)
+  htTotal: string | null;
+  vatTotal: string | null;
+  ttcTotal: string | null;
+  currency: string;
+  facturxStatus: string | null;
+  paidAt: string | null;
+  lastReminderAt: string | null;
+  reminderCount: number;
+  overdue: boolean; // DÉRIVÉ (ISSUED + dueDate < now, INV-10) — jamais stocké
+  lines: InvoiceLineDto[];
+  createdAt: string;
+  updatedAt: string;
+}

@@ -38,3 +38,7 @@ export * from "./branding";
 // Contrats module time-tracking (FX-04) : validation SIREN/SIRET (Luhn + exception La Poste),
 // TypeScript pur, source de vérité unique front/back.
 export * from "./contracts/timetrack";
+
+// Contrats moteur de facturation (Phase 2 v1.2, INV-*) : enums InvoiceStatus/Source/Series/DocType +
+// InvoiceLineInput/CreateInvoiceInput/InvoiceLineDto/InvoiceDto, TypeScript pur (anti-drift front/back).
+export * from "./contracts/invoicing";
