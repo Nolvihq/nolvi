@@ -7,8 +7,19 @@ import {
   type CreateInvoiceInput,
   type InvoiceDto,
   type InvoiceLineDto,
+  type InvoiceLineInput,
   type VatTotals,
 } from "@kessel/shared";
+import { assertDraft } from "./invoice-guards";
+
+// Champs éditables d'une facture DRAFT. status/invoiceNumber/snapshots/totaux sont VOLONTAIREMENT
+// exclus : ils ne sont posés qu'à l'émission (Plan 04) et figés (INV-05/06). freeLines remplace
+// intégralement les lignes FREE existantes (les lignes BUDGET/TIME dérivées côté serveur sont préservées).
+export type UpdateInvoicePatch = {
+  dueDate?: string | null;
+  clientOrgId?: string | null;
+  freeLines?: InvoiceLineInput[];
+};
 
 // InvoicingService — write-path du moteur de facturation (@kessel/invoicing, type:domain scope:invoicing).
 //
@@ -209,6 +220,77 @@ export class InvoicingService {
         include: { lines: true },
       })) as InvoiceRow;
       return this.toDto(full);
+    });
+  }
+
+  // INV-05 — édition d'une facture DRAFT uniquement (assertDraft -> 403 si ISSUED). Remplace les
+  // lignes FREE en bloc et met à jour dueDate/clientOrgId. Les lignes BUDGET/TIME (dérivées serveur)
+  // et les champs légaux (status/invoiceNumber/snapshots) ne sont jamais patchables ici.
+  async updateDraft(orgId: string, id: string, patch: UpdateInvoicePatch): Promise<InvoiceDto> {
+    const existing = await forOrg(orgId).invoice.findFirst({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    assertDraft(existing as { status: string });
+
+    return forOrg(orgId).$transaction(async (tx) => {
+      const data: Record<string, unknown> = {};
+      if (patch.dueDate !== undefined) {
+        data.dueDate = patch.dueDate ? new Date(patch.dueDate) : null;
+      }
+      if (patch.clientOrgId !== undefined) {
+        data.clientOrgId = patch.clientOrgId ?? null;
+      }
+      if (Object.keys(data).length) {
+        await tx.invoice.update({ where: { id }, data: data as never });
+      }
+
+      if (patch.freeLines !== undefined) {
+        // Remplacement intégral des lignes FREE ; BUDGET/TIME conservées et repositionnées après.
+        await tx.invoiceLine.deleteMany({ where: { invoiceId: id, sourceType: InvoiceSource.FREE } });
+        const remaining = (await tx.invoiceLine.findMany({
+          where: { invoiceId: id },
+        })) as { position: number }[];
+        let position = remaining.reduce((max, l) => Math.max(max, l.position), -1) + 1;
+        const freeLines = patch.freeLines.map((fl) => ({
+          invoiceId: id,
+          sourceType: InvoiceSource.FREE,
+          timeEntryId: null,
+          description: fl.description,
+          quantity: fl.quantity,
+          unitPrice: fl.unitPrice,
+          vatRate: fl.vatRate,
+          position: position++,
+        }));
+        if (freeLines.length) {
+          await tx.invoiceLine.createMany({ data: freeLines as never });
+        }
+      }
+
+      const full = (await tx.invoice.findFirst({
+        where: { id },
+        include: { lines: true },
+      })) as InvoiceRow;
+      return this.toDto(full);
+    });
+  }
+
+  // INV-05 / Pitfall 3 — suppression d'une facture DRAFT uniquement (assertDraft -> 403 si ISSUED).
+  // RELÂCHE les verrous TimeEntry (invoicedAt/invoiceId -> null) DANS la même transaction AVANT de
+  // supprimer la facture, sinon les entrées resteraient définitivement non-facturables (strand).
+  async deleteDraft(orgId: string, id: string): Promise<void> {
+    const existing = await forOrg(orgId).invoice.findFirst({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    assertDraft(existing as { status: string });
+
+    await forOrg(orgId).$transaction(async (tx) => {
+      await tx.timeEntry.updateMany({
+        where: { invoiceId: id },
+        data: { invoicedAt: null, invoiceId: null } as never,
+      });
+      await tx.invoice.delete({ where: { id } });
     });
   }
 
