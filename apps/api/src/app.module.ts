@@ -18,6 +18,12 @@ import {
 import { AiProposalService, AnthropicProposalGenerator, PROPOSAL_GENERATOR } from "@kessel/ai";
 import { ProjectsService } from "@kessel/projects";
 import { TimetrackService } from "@kessel/timetrack";
+import {
+  CreditNoteService,
+  InvoiceIssueService,
+  InvoicePdfService,
+  InvoicingService,
+} from "@kessel/invoicing";
 import { PaymentService, stripeProvider } from "@kessel/payments";
 import { HealthController } from "./health/health.controller";
 import { ProjectsController } from "./projects/projects.controller";
@@ -42,6 +48,8 @@ import { PortalController } from "./portal/portal.controller";
 import { PortalFilesController } from "./contacts/portal-files.controller";
 import { TimeEntriesController } from "./time-entries/time-entries.controller";
 import { TimeAggregateService } from "./time-entries/time-aggregate.service";
+import { InvoicesController } from "./invoices/invoices.controller";
+import { InvoicesReadService } from "./invoices/invoices-read.service";
 import { PortalAuthService } from "./portal/portal-auth.service";
 import { PortalDataService } from "./portal/portal-data.service";
 import { ClientPortalGuard } from "./portal/guards/client-portal.guard";
@@ -101,6 +109,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     PortalController,
     PortalFilesController,
     TimeEntriesController,
+    InvoicesController,
   ],
   // PROPOSAL_GENERATOR (token DI Symbol) bindé à l'impl Anthropic en prod. En test e2e, on l'override
   // par FakeProposalGenerator (.overrideProvider) — la SEULE I/O fakée (la DB reste réelle).
@@ -117,6 +126,11 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     ProjectsService,
     TimetrackService,
     TimeAggregateService,
+    InvoicingService,
+    InvoiceIssueService,
+    CreditNoteService,
+    InvoicePdfService,
+    InvoicesReadService,
     PaymentService,
     stripeProvider,
     { provide: PROPOSAL_GENERATOR, useClass: AnthropicProposalGenerator },

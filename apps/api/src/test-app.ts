@@ -147,6 +147,18 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
       if (!buf) throw new Error(`objet absent: ${key}`);
       return buf;
     }
+    // INV-07 : stub des PDF de facture (clé invoices/{orgId}/{invoiceId}/invoice.pdf). getInvoicePdf
+    // throw si absent -> déclenche le fallback render-on-demand du InvoicePdfService (comme en prod).
+    async putInvoicePdf(orgId: string, invoiceId: string, pdf: Buffer): Promise<string> {
+      const key = `invoices/${orgId}/${invoiceId}/invoice.pdf`;
+      this.store.set(key, pdf);
+      return key;
+    }
+    async getInvoicePdf(key: string): Promise<Buffer> {
+      const buf = this.store.get(key);
+      if (!buf) throw new Error(`objet absent: ${key}`);
+      return buf;
+    }
     async putPortalFile(
       orgId: string,
       contactId: string,
