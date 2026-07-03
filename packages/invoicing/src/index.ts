@@ -14,3 +14,15 @@ export {
 // d'immuabilité. createDraft assemble budget/temps/lignes libres avec claim atomique anti double-billing.
 export { InvoicingService } from "./invoicing.service";
 export { assertDraft } from "./invoice-guards";
+
+// Émission DRAFT->ISSUED (INV-05/06) — alloue le numéro FA gapless, gèle TVA (computeVatTotals verbatim)
+// + identités seller/buyer, persiste les totaux, flip ISSUED, le tout dans UNE basePrisma.$transaction.
+export {
+  InvoiceIssueService,
+  buildIssuanceData,
+  toInvoiceDto,
+  type OrgIdentity,
+  type ClientIdentity,
+  type IssueInvoiceRow,
+  type IssueLineRow,
+} from "./invoice-issue.service";

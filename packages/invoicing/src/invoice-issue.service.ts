@@ -1,0 +1,239 @@
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import Decimal from "decimal.js";
+import { basePrisma } from "@kessel/db";
+import {
+  InvoiceStatus,
+  computeVatTotals,
+  type InvoiceDto,
+  type InvoiceLineDto,
+  type InvoiceSource,
+  type VatTotals,
+} from "@kessel/shared";
+import {
+  allocateNextNumber,
+  formatInvoiceNumber,
+  type InvoiceSeriesCode,
+} from "./invoice-numbering";
+
+// InvoiceIssueService — L'ÉMISSION (DRAFT -> ISSUED), le moment légal de la facturation (INV-05/06/09).
+//
+// INVARIANT CENTRAL : la transition alloue le numéro FA gapless (allocateNextNumber, SELECT FOR UPDATE),
+// calcule la TVA UNE SEULE FOIS via computeVatTotals (réutilisé VERBATIM — arrondi par groupe audité),
+// gèle l'identité vendeur/acheteur en snapshot JSONB, persiste les totaux Decimal, et flip le statut —
+// le TOUT dans UNE basePrisma.$transaction. Rollback -> le numéro est relâché (N+1, jamais N+2 : le
+// verrou de ligne du compteur vit dans CETTE transaction).
+//
+// POURQUOI basePrisma (non scopé) et non forOrg : allocateNextNumber s'appuie sur du raw SQL
+// ($queryRaw/$executeRaw) que forOrg NE scope PAS (Pitfall 2). La sécurité cross-org est donc assurée
+// EXPLICITEMENT : la facture est lue avec { id, orgId } et le WHERE raw du compteur inclut orgId.
+//
+// MONNAIE (Pitfall répété v1.1) : toute l'arithmétique passe par decimal.js. Le SEUL Number() autorisé
+// porte sur vatRate (un TAUX, ex. 0.20 — jamais un montant), consommé par computeVatTotals.
+
+// Identité vendeur figée à l'émission (source : Organization). Immuable ensuite (T-02-17).
+export interface OrgIdentity {
+  name: string;
+  vatNumber: string | null;
+  country: string;
+  vatRegime: "FRANCHISE" | "NORMAL" | "INTRACOM";
+}
+
+// Identité acheteur figée à l'émission (source : ClientOrg). Null si la facture n'a pas de client.
+export interface ClientIdentity {
+  name: string;
+  siren: string | null;
+}
+
+// Ligne brute (Decimal = objet .toString()) — sous-ensemble nécessaire au calcul de TVA.
+export type IssueLineRow = {
+  id: string;
+  sourceType: InvoiceSource;
+  timeEntryId: string | null;
+  description: string;
+  quantity: { toString(): string };
+  unitPrice: { toString(): string };
+  vatRate: { toString(): string };
+  position: number;
+};
+
+// Facture brute (avec ses lignes) renvoyée par Prisma.
+export type IssueInvoiceRow = {
+  id: string;
+  orgId: string;
+  projectId: string | null;
+  clientOrgId: string | null;
+  docType: string;
+  series: string;
+  status: string;
+  invoiceNumber: string | null;
+  issuedAt: Date | null;
+  dueDate: Date | null;
+  correctedInvoiceId: string | null;
+  vatSnapshot: unknown;
+  sellerSnapshot: unknown;
+  buyerSnapshot: unknown;
+  htTotal: { toString(): string } | null;
+  vatTotal: { toString(): string } | null;
+  ttcTotal: { toString(): string } | null;
+  currency: string;
+  facturxStatus: string | null;
+  paidAt: Date | null;
+  lastReminderAt: Date | null;
+  reminderCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+  lines: IssueLineRow[];
+};
+
+// Données d'émission à écrire sur la facture (status/numéro/snapshots/totaux). Purement calculées :
+// aucune I/O — le numéro alloué (next) est fourni par l'appelant DANS sa transaction.
+export function buildIssuanceData(params: {
+  lines: IssueLineRow[];
+  org: OrgIdentity;
+  client: ClientIdentity | null;
+  series: InvoiceSeriesCode;
+  year: number;
+  next: number;
+}): {
+  status: string;
+  invoiceNumber: string;
+  issuedAt: Date;
+  vatSnapshot: VatTotals;
+  sellerSnapshot: OrgIdentity;
+  buyerSnapshot: ClientIdentity | undefined;
+  htTotal: string;
+  vatTotal: string;
+  ttcTotal: string;
+} {
+  const { lines, org, client, series, year, next } = params;
+
+  // TVA calculée UNE SEULE FOIS (computeVatTotals verbatim). Number(vatRate) = un TAUX, pas un montant.
+  const vatSnapshot = computeVatTotals(
+    lines.map((l) => ({
+      unitPrice: l.unitPrice.toString(),
+      quantity: l.quantity.toString(),
+      vatRate: Number(l.vatRate.toString()),
+    })),
+    org.vatRegime,
+  );
+
+  // Total TVA = somme des montants par groupe (decimal.js, jamais Number sur un montant).
+  const vatTotal = vatSnapshot.tva
+    .reduce((acc, t) => acc.plus(new Decimal(t.amount)), new Decimal(0))
+    .toFixed(2);
+
+  return {
+    status: InvoiceStatus.ISSUED,
+    invoiceNumber: formatInvoiceNumber(series, year, next),
+    issuedAt: new Date(),
+    vatSnapshot,
+    sellerSnapshot: {
+      name: org.name,
+      vatNumber: org.vatNumber,
+      country: org.country,
+      vatRegime: org.vatRegime,
+    },
+    buyerSnapshot: client ? { name: client.name, siren: client.siren } : undefined,
+    htTotal: vatSnapshot.ht,
+    vatTotal,
+    ttcTotal: vatSnapshot.ttc,
+  };
+}
+
+// Map facture brute -> DTO au boundary : Decimal -> string (toString brut, cohérent avec le reste du
+// codebase — [01-02]), dates -> ISO, overdue DÉRIVÉ (ISSUED + dueDate < now, jamais stocké).
+export function toInvoiceDto(inv: IssueInvoiceRow): InvoiceDto {
+  const overdue =
+    inv.status === InvoiceStatus.ISSUED &&
+    inv.dueDate != null &&
+    inv.dueDate.getTime() < Date.now();
+
+  const lineDto = (l: IssueLineRow): InvoiceLineDto => ({
+    id: l.id,
+    sourceType: l.sourceType,
+    timeEntryId: l.timeEntryId ?? null,
+    description: l.description,
+    quantity: l.quantity.toString(),
+    unitPrice: l.unitPrice.toString(),
+    vatRate: l.vatRate.toString(),
+    position: l.position,
+  });
+
+  return {
+    id: inv.id,
+    orgId: inv.orgId,
+    projectId: inv.projectId ?? null,
+    clientOrgId: inv.clientOrgId ?? null,
+    docType: inv.docType as InvoiceDto["docType"],
+    series: inv.series as InvoiceDto["series"],
+    status: inv.status as InvoiceDto["status"],
+    invoiceNumber: inv.invoiceNumber ?? null,
+    issuedAt: inv.issuedAt != null ? inv.issuedAt.toISOString() : null,
+    dueDate: inv.dueDate != null ? inv.dueDate.toISOString() : null,
+    correctedInvoiceId: inv.correctedInvoiceId ?? null,
+    vatSnapshot: (inv.vatSnapshot as VatTotals | null) ?? null,
+    sellerSnapshot: inv.sellerSnapshot ?? null,
+    buyerSnapshot: inv.buyerSnapshot ?? null,
+    htTotal: inv.htTotal != null ? inv.htTotal.toString() : null,
+    vatTotal: inv.vatTotal != null ? inv.vatTotal.toString() : null,
+    ttcTotal: inv.ttcTotal != null ? inv.ttcTotal.toString() : null,
+    currency: inv.currency,
+    facturxStatus: inv.facturxStatus ?? null,
+    paidAt: inv.paidAt != null ? inv.paidAt.toISOString() : null,
+    lastReminderAt: inv.lastReminderAt != null ? inv.lastReminderAt.toISOString() : null,
+    reminderCount: inv.reminderCount,
+    overdue,
+    lines: [...inv.lines].sort((a, b) => a.position - b.position).map(lineDto),
+    createdAt: inv.createdAt.toISOString(),
+    updatedAt: inv.updatedAt.toISOString(),
+  };
+}
+
+@Injectable()
+export class InvoiceIssueService {
+  // INV-05/06 — émet une facture DRAFT : alloue le numéro FA, gèle TVA + identités, persiste les totaux,
+  // flip ISSUED. UNE basePrisma.$transaction (rollback-safe). Cross-org : { id, orgId } explicite (404).
+  async issueInvoice(orgId: string, id: string): Promise<InvoiceDto> {
+    return basePrisma.$transaction(async (tx) => {
+      // Fetch scopé EXPLICITEMENT par { id, orgId } (forOrg ne scope pas la tx raw — Pitfall 2, T-02-19).
+      const inv = (await tx.invoice.findFirst({
+        where: { id, orgId },
+        include: { lines: true },
+      })) as unknown as IssueInvoiceRow | null;
+      if (!inv) {
+        throw new NotFoundException("Facture introuvable dans l'organisation.");
+      }
+      // Immuabilité (T-02-18) : seule une facture DRAFT est émissible. Déjà ISSUED/PAID -> 403.
+      if (inv.status !== InvoiceStatus.DRAFT) {
+        throw new ForbiddenException("Facture déjà émise (immuable).");
+      }
+
+      const org = (await tx.organization.findUnique({
+        where: { id: orgId },
+      })) as unknown as OrgIdentity | null;
+      if (!org) {
+        throw new NotFoundException("Organisation introuvable.");
+      }
+
+      const client = inv.clientOrgId
+        ? ((await tx.clientOrg.findFirst({
+            where: { id: inv.clientOrgId, orgId },
+          })) as unknown as ClientIdentity | null)
+        : null;
+
+      // Numéro alloué UNIQUEMENT ici, DANS la tx (rollback -> relâché). Année = émission courante.
+      const year = new Date().getFullYear();
+      const series = inv.series as InvoiceSeriesCode;
+      const next = await allocateNextNumber(tx, orgId, year, series);
+
+      const data = buildIssuanceData({ lines: inv.lines, org, client, series, year, next });
+      const updated = (await tx.invoice.update({
+        where: { id },
+        data: data as never,
+        include: { lines: true },
+      })) as unknown as IssueInvoiceRow;
+
+      return toInvoiceDto(updated);
+    });
+  }
+}
