@@ -50,6 +50,7 @@ import { TimeEntriesController } from "./time-entries/time-entries.controller";
 import { TimeAggregateService } from "./time-entries/time-aggregate.service";
 import { InvoicesController } from "./invoices/invoices.controller";
 import { InvoicesReadService } from "./invoices/invoices-read.service";
+import { InvoicePayService } from "./invoices/invoice-pay.service";
 import { PortalAuthService } from "./portal/portal-auth.service";
 import { PortalDataService } from "./portal/portal-data.service";
 import { ClientPortalGuard } from "./portal/guards/client-portal.guard";
@@ -131,6 +132,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     CreditNoteService,
     InvoicePdfService,
     InvoicesReadService,
+    InvoicePayService,
     PaymentService,
     stripeProvider,
     { provide: PROPOSAL_GENERATOR, useClass: AnthropicProposalGenerator },

@@ -45,7 +45,7 @@ export interface ProjectCreatedEvent {
   createdAt: string | Date;
 }
 
-/** Payload émis après qu'un paiement passe à l'état PAID (PAY-01/05). */
+/** Payload émis après qu'un paiement passe à l'état PAID (PAY-01/05 ; v1.2 INV-08 : invoiceId). */
 export interface PaymentReceivedEvent {
   paymentId: string;
   orgId: string;
@@ -53,4 +53,5 @@ export interface PaymentReceivedEvent {
   amountCents: number;
   currency: string;
   projectId?: string;
+  invoiceId?: string;
 }

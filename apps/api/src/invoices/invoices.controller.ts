@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -13,6 +14,7 @@ import {
 } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
+import { forOrg } from "@kessel/db";
 import {
   CreditNoteService,
   InvoiceIssueService,
@@ -22,6 +24,7 @@ import {
 import type { InvoiceDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { InvoicesReadService, type InvoiceListItem } from "./invoices-read.service";
+import { InvoicePayService } from "./invoice-pay.service";
 import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
 
@@ -41,6 +44,7 @@ export class InvoicesController {
     @Inject(CreditNoteService) private readonly creditNote: CreditNoteService,
     @Inject(InvoicePdfService) private readonly invoicePdf: InvoicePdfService,
     @Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService,
+    @Inject(InvoicePayService) private readonly invoicePay: InvoicePayService,
   ) {}
 
   // INV-07/10 : liste des factures de l'org, plus récentes d'abord, avec overdue dérivé.
@@ -104,6 +108,50 @@ export class InvoicesController {
     @Param("id") id: string,
   ): Promise<InvoiceDto> {
     return this.creditNote.createCreditNote(requireOrg(session), id);
+  }
+
+  // INV-08 (CONTEXT Q2) : lien de paiement À LA DEMANDE d'une facture ÉMISE. Crée/réutilise un
+  // PaymentIntent Stripe pour ttcTotal (Payment.invoiceId) — la capture (payment_intent.succeeded)
+  // transitionnera la facture ISSUED->PAID. 404 cross-org, 400 si non ISSUED. client_secret non loggé.
+  @Post(":id/pay-link")
+  async payLink(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+  ): Promise<{ clientSecret: string }> {
+    return this.invoicePay.createPayLink(requireOrg(session), id);
+  }
+
+  // INV-10 (CONTEXT Q3) : relance RECORD-ONLY sur une facture ÉMISE EN RETARD. Aucun email (pas de
+  // mailer dans le stack — envoi réel déféré). Enregistre lastReminderAt = now + reminderCount++.
+  // Rejette (400) toute relance sur une facture DRAFT/PAID ou non échue (guard status + dueDate).
+  @Post(":id/reminder")
+  async sendReminder(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+  ): Promise<InvoiceDto> {
+    const orgId = requireOrg(session);
+    const invoice = (await forOrg(orgId).invoice.findFirst({ where: { id } })) as
+      | { status: string; dueDate: Date | null }
+      | null;
+    if (!invoice) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    const overdue = invoice.dueDate != null && invoice.dueDate.getTime() < Date.now();
+    if (invoice.status !== "ISSUED" || !overdue) {
+      throw new BadRequestException(
+        "Relance possible uniquement sur une facture émise en retard.",
+      );
+    }
+    // Record-only : lastReminderAt + reminderCount (increment: 1) — surfacés dans la liste (INV-10).
+    await forOrg(orgId).invoice.update({
+      where: { id },
+      data: { lastReminderAt: new Date(), reminderCount: { increment: 1 } } as never,
+    });
+    const dto = await this.invoicesRead.getForOrg(orgId, id);
+    if (!dto) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    return dto;
   }
 
   // INV-07 : téléchargement du PDF. GARDE IDOR (T-02-20) — getForOrg AVANT tout accès MinIO : une

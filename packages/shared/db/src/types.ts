@@ -212,7 +212,7 @@ export type OrgNote = {
 export type Payment = {
     id: string;
     orgId: string;
-    projectId: string;
+    projectId: string | null;
     stripePaymentIntentId: string;
     kind: Generated<PaymentKind>;
     status: Generated<PaymentStatus>;

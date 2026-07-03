@@ -58,6 +58,18 @@ export interface CreateBalanceResult {
   paymentToken: string;
 }
 
+export interface CreateInvoicePayLinkArgs {
+  orgId: string;
+  invoiceId: string;
+  projectId: string | null; // null pour une facture free-line (sans projet)
+  amountCents: number; // ttcTotal en centimes — calculé server-side (T-3-amount)
+}
+
+export interface CreateInvoicePayLinkResult {
+  paymentId: string;
+  clientSecret: string;
+}
+
 export interface PublicPaymentView {
   clientSecret: string;
   kind: string;
@@ -78,6 +90,9 @@ export interface PaymentReceivedPayload {
   amountCents: number;
   currency: string;
   projectId?: string;
+  // v1.2 INV-08 : présent quand le PaymentIntent est lié à une facture (pay-link) — permet à
+  // l'orchestration apps/api de transitionner la facture ISSUED->PAID. Résolu via Payment (T-3-iso).
+  invoiceId?: string;
 }
 
 export interface PaymentWebhookResult {
@@ -196,6 +211,51 @@ export class PaymentService {
     });
 
     return { paymentId: (payment as unknown as { id: string }).id, paymentToken };
+  }
+
+  /**
+   * Crée (à la demande) un PaymentIntent Stripe pour le paiement d'une facture ÉMISE et persiste le
+   * Payment row lié via invoiceId (INV-08, CONTEXT Q2 — pay-link on-demand, jamais à l'émission).
+   *
+   * Appel réseau Stripe HORS $transaction (T-3-resilience). metadata.invoiceId/orgId = cross-check
+   * uniquement — l'autorité reste Payment.stripePaymentIntentId (T-3-iso). client_secret JAMAIS loggé
+   * (T-3-card). projectId nullable : une facture free-line n'a pas de projet.
+   */
+  async createInvoicePayLink(
+    args: CreateInvoicePayLinkArgs,
+  ): Promise<CreateInvoicePayLinkResult> {
+    const { orgId, invoiceId, projectId, amountCents } = args;
+
+    const pi = await this.stripe.paymentIntents.create({
+      amount: amountCents,
+      currency: "eur",
+      automatic_payment_methods: { enabled: true, allow_redirects: "never" },
+      metadata: { invoiceId, orgId, ...(projectId ? { projectId } : {}) },
+    });
+    if (!pi.client_secret) {
+      throw new Error("Stripe PaymentIntent client_secret is null");
+    }
+
+    const paymentToken = generatePaymentToken();
+    const paymentTokenHash = hashPaymentToken(paymentToken);
+
+    const prisma = await getBasePrisma();
+    const payment = await prisma.payment.create({
+      data: {
+        orgId,
+        projectId,
+        invoiceId,
+        kind: "BALANCE",
+        status: "PENDING",
+        amountCents,
+        currency: "EUR",
+        stripePaymentIntentId: pi.id,
+        paymentTokenHash,
+      } as never,
+    });
+
+    // T-3-card : client_secret JAMAIS loggé.
+    return { paymentId: (payment as unknown as { id: string }).id, clientSecret: pi.client_secret };
   }
 
   /**
@@ -329,7 +389,7 @@ export class PaymentService {
 
     // PAY-05 : si DEPOSIT PAID → créer le BALANCE PaymentIntent APRÈS commit de la $transaction.
     // Appel Stripe réseau hors $transaction (Pitfall 4 RESEARCH.md — évite verrous + race condition).
-    if (newStatus === "PAID" && payment.kind === "DEPOSIT") {
+    if (newStatus === "PAID" && payment.kind === "DEPOSIT" && payment.projectId) {
       try {
         // Lire le budgetSnapshot du projet pour calculer le solde.
         const project = await kysely
@@ -369,6 +429,7 @@ export class PaymentService {
           amountCents: payment.amountCents,
           currency: payment.currency,
           projectId: payment.projectId ?? undefined,
+          invoiceId: payment.invoiceId ?? undefined,
         },
       };
     }

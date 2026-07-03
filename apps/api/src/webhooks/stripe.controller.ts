@@ -9,6 +9,7 @@ import {
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { PaymentService, STRIPE_CLIENT, type StripeLike } from "@kessel/payments";
+import { InvoicePayService } from "../invoices/invoice-pay.service";
 
 // StripeWebhookController — POST /api/webhooks/stripe
 //
@@ -37,6 +38,7 @@ export class StripeWebhookController {
   constructor(
     @Inject(STRIPE_CLIENT) private readonly stripe: StripeLike,
     @Inject(PaymentService) private readonly payments: PaymentService,
+    @Inject(InvoicePayService) private readonly invoicePay: InvoicePayService,
     @Inject(EventEmitter2) private readonly events: EventEmitter2,
   ) {}
 
@@ -78,6 +80,12 @@ export class StripeWebhookController {
     // L'émission EventEmitter2 reste dans la couche apps/api — jamais dans @kessel/payments.
     const result = await this.payments.handleWebhookEvent(event);
     if (result) {
+      // INV-08 (T-02-25) : si le Payment porte un invoiceId, synchroniser la facture ISSUED->PAID
+      // (forward-only, idempotent). Org résolue via le Payment (result.payload.orgId) — jamais via
+      // metadata (T-3-iso). Exécuté APRÈS le commit de la $transaction webhook (hors section critique).
+      if (result.payload.invoiceId) {
+        await this.invoicePay.markInvoicePaid(result.payload.orgId, result.payload.invoiceId);
+      }
       this.events.emit(result.event, result.payload);
     }
   }
