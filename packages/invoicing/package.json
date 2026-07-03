@@ -8,6 +8,7 @@
   "dependencies": {
     "@nestjs/common": "11.1.26",
     "@kessel/db": "workspace:*",
-    "@kessel/shared": "workspace:*"
+    "@kessel/shared": "workspace:*",
+    "decimal.js": "10.6.0"
   }
 }
