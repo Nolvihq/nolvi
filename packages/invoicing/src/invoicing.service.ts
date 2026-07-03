@@ -1,0 +1,265 @@
+import { Injectable, NotFoundException } from "@nestjs/common";
+import Decimal from "decimal.js";
+import { forOrg } from "@kessel/db";
+import {
+  InvoiceSource,
+  InvoiceStatus,
+  type CreateInvoiceInput,
+  type InvoiceDto,
+  type InvoiceLineDto,
+  type VatTotals,
+} from "@kessel/shared";
+
+// InvoicingService — write-path du moteur de facturation (@kessel/invoicing, type:domain scope:invoicing).
+//
+// FRONTIÈRES (FOUND-05) : ce service consomme @kessel/db via forOrg(orgId) UNIQUEMENT — jamais le
+// client Prisma brut non scopé. Le contrat de DTO vient de @kessel/shared. L'orgId reçu =
+// session.activeOrganizationId (source canonique de l'identité org).
+//
+// INVARIANT CENTRAL (TIME-07, anti double-billing) : createDraft réclame les entrées de temps dans la
+// MÊME $transaction que la création de la facture, via un `updateMany where invoicedAt:null` gardé
+// (POOL "bill-what-you-can", CONTEXT Q1). La facture est créée D'ABORD pour disposer d'un id UNIQUE,
+// puis le lot est étiqueté `invoiceId = invoice.id` — ce id (jamais un timestamp) est le discriminant
+// collision-safe du lot. Deux factures concurrentes sur le même pool obtiennent donc des lots DISJOINTS.
+//
+// MONNAIE (Pitfall 2) : toute arithmétique monétaire passe par decimal.js — JAMAIS Number() sur
+// hourlyRate/unitPrice/quantity (dérive float IEEE-754). Au boundary, Decimal -> string.
+
+// Taux de TVA par défaut appliqué aux lignes BUDGET et TIME (20 % standard FR). Les lignes FREE
+// portent leur propre taux fourni par l'utilisateur. Miroir du default Prisma InvoiceLine.vatRate.
+const DEFAULT_VAT_RATE = 0.2;
+
+// Forme brute d'une ligne de facture telle que renvoyée par Prisma (Decimal = objet .toString()).
+type InvoiceLineRow = {
+  id: string;
+  sourceType: InvoiceSource;
+  timeEntryId: string | null;
+  description: string;
+  quantity: { toString(): string };
+  unitPrice: { toString(): string };
+  vatRate: { toString(): string };
+  position: number;
+};
+
+// Forme brute d'une facture (avec ses lignes incluses) renvoyée par forOrg(orgId).invoice.* .
+type InvoiceRow = {
+  id: string;
+  orgId: string;
+  projectId: string | null;
+  clientOrgId: string | null;
+  docType: string;
+  series: string;
+  status: string;
+  invoiceNumber: string | null;
+  issuedAt: Date | null;
+  dueDate: Date | null;
+  correctedInvoiceId: string | null;
+  vatSnapshot: unknown;
+  sellerSnapshot: unknown;
+  buyerSnapshot: unknown;
+  htTotal: { toString(): string } | null;
+  vatTotal: { toString(): string } | null;
+  ttcTotal: { toString(): string } | null;
+  currency: string;
+  facturxStatus: string | null;
+  paidAt: Date | null;
+  lastReminderAt: Date | null;
+  reminderCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+  lines: InvoiceLineRow[];
+};
+
+// Entrée de temps réclamée (sous-ensemble nécessaire à la construction d'une ligne TIME).
+type ClaimedTimeEntryRow = {
+  id: string;
+  description: string;
+  durationMinutes: number;
+  hourlyRate: { toString(): string };
+};
+
+// Forme d'un budgetSnapshot JSONB (Project.budgetSnapshot) — seules les lignes nous intéressent ici.
+type BudgetSnapshotShape = {
+  lines?: { label: string; qty: string; unitPrice: string; lineTotal: string }[];
+};
+
+// Payload nested pour la création d'une ligne (montants string au boundary Prisma Decimal).
+type LineCreate = {
+  sourceType: InvoiceSource;
+  timeEntryId: string | null;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  vatRate: number;
+  position: number;
+};
+
+@Injectable()
+export class InvoicingService {
+  // INV-01/02/03 — crée une facture DRAFT depuis 3 sources (budget projet, temps facturable, lignes
+  // libres) et réclame atomiquement les entrées de temps encore libres, le tout dans UNE $transaction.
+  //
+  // POOL "bill-what-you-can" (CONTEXT Q1) : AUCUN 409. Parmi les timeEntryIds demandés, seules les
+  // entrées encore libres (APPROVED + billable + invoicedAt:null) sont réclamées ; celles déjà prises
+  // par une facture concurrente/antérieure sont simplement ignorées. La facture est bâtie sur le lot
+  // que CETTE transaction a réellement réclamé.
+  //
+  // userId est reçu pour cohérence avec le contrat du controller (traçabilité future) ; Invoice ne
+  // porte pas encore de colonne createdBy — il n'est donc pas persisté ici.
+  async createDraft(
+    orgId: string,
+    userId: string,
+    input: CreateInvoiceInput,
+  ): Promise<InvoiceDto> {
+    void userId;
+    return forOrg(orgId).$transaction(async (tx) => {
+      // 1. Validation d'appartenance projet (findFirst scopé forOrg -> 404 si cross-org / inexistant).
+      let project: { budgetSnapshot: unknown } | null = null;
+      if (input.projectId) {
+        project = (await tx.project.findFirst({
+          where: { id: input.projectId },
+        })) as { budgetSnapshot: unknown } | null;
+        if (!project) {
+          throw new NotFoundException("Projet introuvable dans l'organisation.");
+        }
+      }
+
+      // 2. Lignes BUDGET + FREE : connues SANS rien réclamer -> construites en amont de la facture.
+      const lines: LineCreate[] = [];
+      let position = 0;
+
+      if (input.budgetLines && project) {
+        const snap = (project.budgetSnapshot ?? {}) as BudgetSnapshotShape;
+        for (const l of snap.lines ?? []) {
+          lines.push({
+            sourceType: InvoiceSource.BUDGET,
+            timeEntryId: null,
+            description: l.label,
+            quantity: l.qty,
+            unitPrice: l.unitPrice,
+            vatRate: DEFAULT_VAT_RATE,
+            position: position++,
+          });
+        }
+      }
+
+      if (input.freeLines) {
+        for (const fl of input.freeLines) {
+          lines.push({
+            sourceType: InvoiceSource.FREE,
+            timeEntryId: null,
+            description: fl.description,
+            quantity: fl.quantity,
+            unitPrice: fl.unitPrice,
+            vatRate: fl.vatRate,
+            position: position++,
+          });
+        }
+      }
+
+      // 3. Créer la facture D'ABORD (DRAFT, invoiceNumber null) : son id UNIQUE devient le discriminant
+      //    collision-safe du lot de temps. orgId est injecté par forOrg (withOrgData) — jamais dans data.
+      const invoice = (await tx.invoice.create({
+        data: {
+          status: InvoiceStatus.DRAFT,
+          projectId: input.projectId ?? null,
+          clientOrgId: input.clientOrgId ?? null,
+          dueDate: input.dueDate ? new Date(input.dueDate) : null,
+          lines: { create: lines },
+        } as never,
+        include: { lines: true },
+      })) as InvoiceRow;
+
+      // 4. Claim atomique POOL (TIME-07). Le filtre `invoicedAt: null` + les verrous de ligne rendent
+      //    deux claims concurrents disjoints. On étiquette avec invoice.id (UNIQUE) DANS le même update.
+      const ids = input.timeEntryIds ?? [];
+      if (ids.length) {
+        await tx.timeEntry.updateMany({
+          where: { id: { in: ids }, status: "APPROVED", billable: true, invoicedAt: null },
+          data: { invoicedAt: new Date(), invoiceId: invoice.id } as never,
+        });
+
+        // Relire UNIQUEMENT les entrées que CETTE facture possède (invoiceId === invoice.id) : une
+        // facture concurrente a étiqueté SON lot avec un id DIFFÉRENT -> lots prouvablement disjoints.
+        const entries = (await tx.timeEntry.findMany({
+          where: { invoiceId: invoice.id },
+          orderBy: { createdAt: "asc" },
+        })) as ClaimedTimeEntryRow[];
+
+        const timeLines = entries.map((e) => ({
+          invoiceId: invoice.id,
+          sourceType: InvoiceSource.TIME,
+          timeEntryId: e.id,
+          description: e.description,
+          // quantité = minutes / 60 arrondi 2 décimales via decimal.js — JAMAIS Number().
+          quantity: new Decimal(e.durationMinutes).div(60).toDecimalPlaces(2).toString(),
+          unitPrice: e.hourlyRate.toString(),
+          vatRate: DEFAULT_VAT_RATE,
+          position: position++,
+        }));
+
+        if (timeLines.length) {
+          // InvoiceLine hors SCOPED_MODELS (scoped-via-parent) : createMany direct sans injection orgId.
+          await tx.invoiceLine.createMany({ data: timeLines as never });
+        }
+      }
+
+      const full = (await tx.invoice.findFirst({
+        where: { id: invoice.id },
+        include: { lines: true },
+      })) as InvoiceRow;
+      return this.toDto(full);
+    });
+  }
+
+  // Map ligne brute -> DTO : Decimal -> string (Pitfall 2, précision monétaire).
+  private toLineDto(l: InvoiceLineRow): InvoiceLineDto {
+    return {
+      id: l.id,
+      sourceType: l.sourceType,
+      timeEntryId: l.timeEntryId ?? null,
+      description: l.description,
+      quantity: l.quantity.toString(),
+      unitPrice: l.unitPrice.toString(),
+      vatRate: l.vatRate.toString(),
+      position: l.position,
+    };
+  }
+
+  // Map facture brute -> DTO au boundary : Decimal -> string, dates -> ISO, overdue DÉRIVÉ (jamais stocké).
+  private toDto(inv: InvoiceRow): InvoiceDto {
+    const overdue =
+      inv.status === InvoiceStatus.ISSUED &&
+      inv.dueDate != null &&
+      inv.dueDate.getTime() < Date.now();
+
+    return {
+      id: inv.id,
+      orgId: inv.orgId,
+      projectId: inv.projectId ?? null,
+      clientOrgId: inv.clientOrgId ?? null,
+      docType: inv.docType as InvoiceDto["docType"],
+      series: inv.series as InvoiceDto["series"],
+      status: inv.status as InvoiceDto["status"],
+      invoiceNumber: inv.invoiceNumber ?? null,
+      issuedAt: inv.issuedAt != null ? inv.issuedAt.toISOString() : null,
+      dueDate: inv.dueDate != null ? inv.dueDate.toISOString() : null,
+      correctedInvoiceId: inv.correctedInvoiceId ?? null,
+      vatSnapshot: (inv.vatSnapshot as VatTotals | null) ?? null,
+      sellerSnapshot: inv.sellerSnapshot ?? null,
+      buyerSnapshot: inv.buyerSnapshot ?? null,
+      htTotal: inv.htTotal != null ? inv.htTotal.toString() : null,
+      vatTotal: inv.vatTotal != null ? inv.vatTotal.toString() : null,
+      ttcTotal: inv.ttcTotal != null ? inv.ttcTotal.toString() : null,
+      currency: inv.currency,
+      facturxStatus: inv.facturxStatus ?? null,
+      paidAt: inv.paidAt != null ? inv.paidAt.toISOString() : null,
+      lastReminderAt: inv.lastReminderAt != null ? inv.lastReminderAt.toISOString() : null,
+      reminderCount: inv.reminderCount,
+      overdue,
+      lines: [...inv.lines].sort((a, b) => a.position - b.position).map((l) => this.toLineDto(l)),
+      createdAt: inv.createdAt.toISOString(),
+      updatedAt: inv.updatedAt.toISOString(),
+    };
+  }
+}

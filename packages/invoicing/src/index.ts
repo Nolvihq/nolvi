@@ -9,3 +9,8 @@ export {
   type InvoiceSeriesCode,
   type RawTransaction,
 } from "./invoice-numbering";
+
+// Write-path facturation (INV-01/02/03/05, TIME-07) — création/édition/suppression de DRAFT + garde
+// d'immuabilité. createDraft assemble budget/temps/lignes libres avec claim atomique anti double-billing.
+export { InvoicingService } from "./invoicing.service";
+export { assertDraft } from "./invoice-guards";
