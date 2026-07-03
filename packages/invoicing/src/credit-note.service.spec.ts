@@ -1,0 +1,158 @@
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { startPostgres } from "../../../tests/setup/testcontainers";
+
+// Test d'INTÉGRATION de l'avoir (CREDIT_NOTE, INV-09) — real Postgres via Testcontainers, AUCUN mock.
+// L'avoir est la SEULE correction légale d'une facture émise (jamais d'édition en place). Prouve :
+//   - CRÉATION : un avoir contre une facture ISSUED/PAID -> nouvelle Invoice docType=CREDIT_NOTE,
+//     series=AV, correctedInvoiceId=original.id, lignes miroir à quantité NÉGATÉE, émis (ISSUED) ;
+//   - SÉRIE AV INDÉPENDANTE : le 1er avoir de l'année -> AV-YYYY-0001 même si FA est déjà à 0005 ;
+//   - IMMUTABILITÉ : la facture d'origine reste ISSUED, son invoiceNumber intact (jamais touchée) ;
+//   - GARDE : un avoir contre un DRAFT -> 403 (seuls les documents émis se corrigent) ;
+//   - ISOLATION : un avoir contre la facture d'une AUTRE org -> 404.
+
+const here = dirname(fileURLToPath(import.meta.url)); // packages/invoicing/src
+const dbPackageDir = resolve(here, "../../shared/db"); // packages/shared/db
+
+type ForOrg = typeof import("@kessel/db").forOrg;
+type BasePrisma = typeof import("@kessel/db").basePrisma;
+type CloseDb = typeof import("@kessel/db").closeDb;
+type InvoicingServiceCtor = typeof import("./invoicing.service").InvoicingService;
+type InvoiceIssueServiceCtor = typeof import("./invoice-issue.service").InvoiceIssueService;
+type CreditNoteServiceCtor = typeof import("./credit-note.service").CreditNoteService;
+
+function line(unitPrice: string, vatRate = 0.2, description = "Prestation") {
+  return { sourceType: "FREE" as const, description, quantity: "1", unitPrice, vatRate, position: 0 };
+}
+
+describe("CreditNoteService: avoir série AV contre facture émise (real Postgres)", () => {
+  let pg: { uri: string; stop: () => Promise<void> };
+  let forOrg: ForOrg;
+  let basePrisma: BasePrisma;
+  let closeDb: CloseDb;
+  let invoicing: InstanceType<InvoicingServiceCtor>;
+  let issue: InstanceType<InvoiceIssueServiceCtor>;
+  let credit: InstanceType<CreditNoteServiceCtor>;
+
+  let orgSeq = 0;
+
+  async function seedOrg(regime: "NORMAL" | "FRANCHISE" | "INTRACOM" = "NORMAL"): Promise<string> {
+    const id = `org-credit-${regime}-${++orgSeq}`;
+    await basePrisma.organization.create({
+      data: {
+        id,
+        name: `Org ${regime}`,
+        slug: id,
+        vatRegime: regime,
+        vatNumber: "FR12345678901",
+        country: "FR",
+      } as never,
+    });
+    return id;
+  }
+
+  // Crée un DRAFT puis l'émet -> renvoie la facture ISSUED.
+  async function seedIssued(orgId: string, lines = [line("50.00")]) {
+    const draft = await invoicing.createDraft(orgId, "user", { freeLines: lines });
+    return issue.issueInvoice(orgId, draft.id);
+  }
+
+  beforeAll(async () => {
+    pg = await startPostgres();
+
+    const require = createRequire(import.meta.url);
+    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
+    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
+    execFileSync(
+      process.execPath,
+      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
+      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
+    );
+
+    process.env.DATABASE_URL = pg.uri;
+    ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));
+    const { InvoicingService } = await import("./invoicing.service");
+    const { InvoiceIssueService } = await import("./invoice-issue.service");
+    const { CreditNoteService } = await import("./credit-note.service");
+    invoicing = new InvoicingService();
+    issue = new InvoiceIssueService();
+    credit = new CreditNoteService();
+  });
+
+  afterAll(async () => {
+    await closeDb?.();
+    await pg?.stop();
+  });
+
+  it("crée un avoir CREDIT_NOTE série AV, correctedInvoiceId=original, lignes négatées, émis (ISSUED)", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const original = await seedIssued(orgId, [line("50.00")]); // ht 50, tva 10, ttc 60
+
+    const cn = await credit.createCreditNote(orgId, original.id);
+    const year = new Date().getFullYear();
+
+    expect(cn.docType).toBe("CREDIT_NOTE");
+    expect(cn.series).toBe("AV");
+    expect(cn.status).toBe("ISSUED");
+    expect(cn.correctedInvoiceId).toBe(original.id);
+    expect(cn.invoiceNumber).toBe(`AV-${year}-0001`);
+    // Lignes miroir à quantité négatée (même description/unitPrice).
+    expect(cn.lines).toHaveLength(1);
+    expect(cn.lines[0]).toMatchObject({ description: "Prestation", unitPrice: "50", quantity: "-1" });
+    // Totaux négatifs (l'avoir crédite le client).
+    expect(cn.htTotal).toBe("-50");
+    expect(cn.vatTotal).toBe("-10");
+    expect(cn.ttcTotal).toBe("-60");
+    expect(cn.vatSnapshot?.ht).toBe("-50.00");
+    expect(cn.vatSnapshot?.tva[0]).toEqual({ rate: 20, amount: "-10.00" });
+  });
+
+  it("série AV indépendante de FA : 1er avoir -> AV-YYYY-0001 même si FA est déjà à 0005", async () => {
+    const orgId = await seedOrg("NORMAL");
+    // Émettre 5 factures -> FA-YYYY-0001..0005.
+    let fifth = await seedIssued(orgId);
+    for (let i = 1; i < 5; i++) {
+      fifth = await seedIssued(orgId);
+    }
+    const year = new Date().getFullYear();
+    expect(fifth.invoiceNumber).toBe(`FA-${year}-0005`);
+
+    // Le compteur AV est vierge -> le 1er avoir est AV-YYYY-0001 (n'hérite PAS de l'avancement FA).
+    const cn = await credit.createCreditNote(orgId, fifth.id);
+    expect(cn.invoiceNumber).toBe(`AV-${year}-0001`);
+  });
+
+  it("la facture d'origine reste ISSUED et son invoiceNumber intact (immuable après avoir)", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const original = await seedIssued(orgId);
+    const originalNumber = original.invoiceNumber;
+
+    await credit.createCreditNote(orgId, original.id);
+
+    const still = (await forOrg(orgId).invoice.findFirst({ where: { id: original.id } })) as {
+      status: string;
+      invoiceNumber: string | null;
+    };
+    expect(still.status).toBe("ISSUED");
+    expect(still.invoiceNumber).toBe(originalNumber);
+  });
+
+  it("avoir contre un DRAFT (non émis) -> ForbiddenException (403)", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const draft = await invoicing.createDraft(orgId, "user", { freeLines: [line("50.00")] });
+
+    await expect(credit.createCreditNote(orgId, draft.id)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("avoir contre la facture d'une AUTRE org -> NotFoundException (404)", async () => {
+    const orgA = await seedOrg("NORMAL");
+    const orgB = await seedOrg("NORMAL");
+    const original = await seedIssued(orgA);
+
+    await expect(credit.createCreditNote(orgB, original.id)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
