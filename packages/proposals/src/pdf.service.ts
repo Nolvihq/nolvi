@@ -87,6 +87,16 @@ export class PdfService implements OnModuleInit, OnModuleDestroy {
       vatTotals: input.vatTotals,
     });
 
+    return this.renderHtmlPdf(html);
+  }
+
+  // Rend un document HTML AUTONOME (inline, aucune ressource réseau) en PDF A4 via le Browser partagé.
+  // Générique (Plan 02-05) : réutilisé par @kessel/invoicing pour le PDF de facture. Le HTML DOIT être
+  // autonome (CSS inline, jamais de navigation URL externe — T-3-pdf-ssrf). Retourne un Buffer "%PDF".
+  async renderHtmlPdf(html: string): Promise<Buffer> {
+    if (!this.browser) {
+      throw new Error("PdfService: browser non initialisé (onModuleInit non appelé).");
+    }
     const page = await this.browser.newPage();
     try {
       // HTML autonome inline (CSS inline, aucune ressource réseau) -> "load" suffit (Pitfall 3).

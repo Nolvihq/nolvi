@@ -1,0 +1,189 @@
+// invoice-template.ts — document HTML AUTONOME (CSS inline, AUCUN fetch externe) du PDF de facture
+// (INV-07). Reproduit un layout facture légal FR : en-tête vendeur (name/vatNumber/country) +
+// acheteur (name/siren), numéro FA-YYYY-NNNN, date d'émission + échéance (fr-FR), tableau des lignes
+// (description, quantité, prix unitaire, taux TVA), puis le bloc HT/TVA/TTC + mention légale.
+//
+// SÉCURITÉ (T-02-23 / T-3-pdf-xss) : TOUT champ utilisateur (description, name, siren, vatNumber) est
+// échappé via escapeHtml AVANT injection. AUCUNE ressource réseau (pas de <link>/<img src=http>/@import) :
+// le HTML est autonome, rendu par page.setContent(...{waitUntil:"load"}) — jamais de navigation URL (SSRF).
+//
+// RÉUTILISATION (Plan 02-05) : escapeHtml + renderVatBlock viennent VERBATIM de @kessel/proposals —
+// le bloc HT/TVA/TTC + mention légale est identique au PDF de proposition (source unique, zéro dérive).
+//
+// LOCALE (Pitfall 6) : montants EUR + dates hardcodés "fr-FR" (rendu serveur, aucun contexte locale user).
+// MONNAIE (Pitfall 2) : lineTotal = quantity × unitPrice calculé via decimal.js (jamais Number sur un
+// montant). Number() est réservé au FORMATAGE d'affichage (Intl.NumberFormat / taux TVA en %).
+
+import Decimal from "decimal.js";
+import { escapeHtml, renderVatBlock } from "@kessel/proposals";
+import type { VatTotals } from "@kessel/shared";
+
+// Formateurs fr-FR — locale serveur hardcodée (Pitfall 6 : pas de contexte locale utilisateur).
+const EUR_FR = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+const DATE_FR = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+
+function formatEurFr(amount: string): string {
+  const n = Number(amount);
+  return Number.isFinite(n) ? EUR_FR.format(n) : escapeHtml(amount);
+}
+
+function formatDateFr(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? escapeHtml(iso) : DATE_FR.format(d);
+}
+
+// Taux TVA (ex "0.2000") -> "20 %" pour l'affichage. Number() = formatage seulement (un taux, pas un montant).
+function formatVatRate(rate: string): string {
+  const n = Number(rate);
+  return Number.isFinite(n) ? `${new Decimal(n).mul(100).toDecimalPlaces(2).toString()} %` : escapeHtml(rate);
+}
+
+// Identité vendeur figée (sellerSnapshot). country obligatoire ; vatNumber optionnel (franchise).
+export interface InvoiceSellerView {
+  name: string;
+  vatNumber: string | null;
+  country: string;
+}
+
+// Identité acheteur figée (buyerSnapshot). Absente si la facture n'a pas de client.
+export interface InvoiceBuyerView {
+  name: string;
+  siren: string | null;
+}
+
+// Ligne de facture (montants string au boundary Decimal). vatRate = string Decimal(5,4).
+export interface InvoiceTemplateLine {
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  vatRate: string;
+}
+
+// Entrées de rendu du PDF de facture — dérivées d'un InvoiceDto ÉMIS (snapshots figés source de vérité).
+export interface InvoicePdfInput {
+  invoiceNumber: string | null;
+  issuedAt: string | null;
+  dueDate: string | null;
+  seller: InvoiceSellerView | null;
+  buyer: InvoiceBuyerView | null;
+  lines: InvoiceTemplateLine[];
+  vatTotals: VatTotals | undefined; // bloc HT/TVA/TTC figé à l'émission (INV-06)
+}
+
+function renderPartyBlock(label: string, name: string, details: string[]): string {
+  const detailRows = details
+    .filter((d) => d.trim().length > 0)
+    .map((d) => `<div class="party-detail">${escapeHtml(d)}</div>`)
+    .join("");
+  return `
+    <div class="party">
+      <div class="party-label">${escapeHtml(label)}</div>
+      <div class="party-name">${escapeHtml(name)}</div>
+      ${detailRows}
+    </div>`;
+}
+
+function renderLinesTable(lines: InvoiceTemplateLine[]): string {
+  const rows = lines
+    .map((l) => {
+      const lineTotal = new Decimal(l.unitPrice).mul(new Decimal(l.quantity)).toDecimalPlaces(2).toString();
+      return `
+        <tr>
+          <td class="desc">${escapeHtml(l.description)}</td>
+          <td class="num">${escapeHtml(l.quantity)}</td>
+          <td class="num">${escapeHtml(formatEurFr(l.unitPrice))}</td>
+          <td class="num">${escapeHtml(formatVatRate(l.vatRate))}</td>
+          <td class="num">${escapeHtml(formatEurFr(lineTotal))}</td>
+        </tr>`;
+    })
+    .join("");
+  return `
+    <table>
+      <thead>
+        <tr>
+          <th class="desc">Description</th>
+          <th class="num">Qté</th>
+          <th class="num">Prix unit.</th>
+          <th class="num">TVA</th>
+          <th class="num">Total HT</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// Construit le document HTML complet imprimé par Puppeteer (A4, printBackground). CSS 100% inline,
+// aucune ressource externe. Réutilise renderVatBlock (@kessel/proposals) pour HT/TVA/TTC + mention légale.
+export function renderInvoiceHtml(input: InvoicePdfInput): string {
+  const { invoiceNumber, issuedAt, dueDate, seller, buyer, lines, vatTotals } = input;
+
+  const sellerBlock = seller
+    ? renderPartyBlock("Émetteur", seller.name, [
+        seller.vatNumber ? `TVA : ${seller.vatNumber}` : "",
+        `Pays : ${seller.country}`,
+      ])
+    : "";
+  const buyerBlock = buyer
+    ? renderPartyBlock("Client", buyer.name, [buyer.siren ? `SIREN : ${buyer.siren}` : ""])
+    : "";
+
+  const numberLabel = invoiceNumber ? escapeHtml(invoiceNumber) : "Brouillon";
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #0f172a;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .page { padding: 32px 40px; }
+  .doc-head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .doc-title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
+  .doc-meta { text-align: right; font-size: 11px; color: #475569; }
+  .doc-meta .num { font-size: 14px; font-weight: 600; color: #0f172a; }
+  .hairline { border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0 20px; }
+  .parties { display: flex; justify-content: space-between; gap: 32px; margin-bottom: 24px; }
+  .party { flex: 1; }
+  .party-label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 10px; color: #64748b; margin-bottom: 4px; }
+  .party-name { font-weight: 600; font-size: 13px; }
+  .party-detail { color: #475569; font-size: 11px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  thead th { text-align: left; font-size: 10px; font-weight: 500; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid #e2e8f0; padding: 6px 8px; }
+  tbody td { padding: 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  td.desc, th.desc { text-align: left; }
+  tfoot .total-label { text-align: right; font-weight: 600; padding: 12px 8px 0; }
+  tfoot .total-value { font-weight: 700; color: #0f172a; padding: 12px 8px 0; font-size: 13px; }
+  .vat-block { margin-top: 16px; }
+  .vat-block tfoot .total-ttc { color: #0f172a; font-size: 14px; border-top: 1px solid #e2e8f0; padding-top: 8px; }
+  .legal-mention { margin-top: 10px; font-size: 10px; color: #64748b; font-style: italic; }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="doc-head">
+      <h1 class="doc-title">Facture</h1>
+      <div class="doc-meta">
+        <div class="num">${numberLabel}</div>
+        <div>Émise le ${formatDateFr(issuedAt)}</div>
+        <div>Échéance : ${formatDateFr(dueDate)}</div>
+      </div>
+    </div>
+    <hr class="hairline" />
+    <div class="parties">
+      ${sellerBlock}
+      ${buyerBlock}
+    </div>
+    ${renderLinesTable(lines)}
+    ${renderVatBlock(vatTotals)}
+  </div>
+</body>
+</html>`;
+}

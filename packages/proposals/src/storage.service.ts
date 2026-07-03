@@ -25,6 +25,12 @@ function portalFileKey(orgId: string, contactId: string, fileId: string, filenam
   return `portal/${orgId}/${contactId}/${fileId}-${filename}`;
 }
 
+// Clé déterministe du PDF de facture (Plan 02-05, INV-07) — scopée org (IDOR : la garde forOrg vit
+// dans le controller AVANT tout getObject). Un re-render idempotent ÉCRASE la même clé.
+export function invoicePdfKey(orgId: string, invoiceId: string): string {
+  return `invoices/${orgId}/${invoiceId}/invoice.pdf`;
+}
+
 @Injectable()
 export class StorageService implements OnModuleInit {
   private readonly client: Minio.Client;
@@ -79,6 +85,28 @@ export class StorageService implements OnModuleInit {
 
   // Relit le PDF signé (stream MinIO -> Buffer).
   async getSignedPdf(key: string): Promise<Buffer> {
+    const stream = await this.client.getObject(BUCKET, key);
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+    }
+    return Buffer.concat(chunks);
+  }
+
+  // INV-07 : stocke le PDF d'une facture sous une clé déterministe scopée org
+  // (invoices/{orgId}/{invoiceId}/invoice.pdf) et renvoie la clé. Bucket signé (non public) — le
+  // re-download est médié par un endpoint authentifié forOrg (IDOR gardé côté controller, T-02-20).
+  async putInvoicePdf(orgId: string, invoiceId: string, pdf: Buffer): Promise<string> {
+    const key = invoicePdfKey(orgId, invoiceId);
+    await this.client.putObject(BUCKET, key, pdf, pdf.length, {
+      "Content-Type": "application/pdf",
+    });
+    return key;
+  }
+
+  // Relit le PDF de facture (stream MinIO -> Buffer). La clé est dérivée/résolue par l'appelant APRÈS
+  // la garde forOrg (jamais de getObject cross-org — l'ownership est vérifié en amont, T-02-20).
+  async getInvoicePdf(key: string): Promise<Buffer> {
     const stream = await this.client.getObject(BUCKET, key);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {

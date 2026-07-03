@@ -30,3 +30,8 @@ export {
 // Avoir (CREDIT_NOTE, INV-09) — seule correction légale : nouvelle facture série AV (compteur
 // indépendant), lignes miroir négatées, pointant l'originale (correctedInvoiceId). Original immuable.
 export { CreditNoteService } from "./credit-note.service";
+
+// PDF de facture (INV-07) — template HTML autonome (escapeHtml + renderVatBlock réutilisés de
+// @kessel/proposals) + service de rendu/stockage MinIO (clé invoices/{orgId}/{invoiceId}/invoice.pdf).
+export { renderInvoiceHtml, type InvoicePdfInput } from "./invoice-template";
+export { InvoicePdfService } from "./invoice-pdf.service";

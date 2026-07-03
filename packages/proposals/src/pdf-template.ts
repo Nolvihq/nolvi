@@ -59,7 +59,9 @@ export function escapeHtml(value: string): string {
 //   FRANCHISE  → "Article 293B du CGI — TVA non applicable"
 //   INTRACOM   → "Autoliquidation — TVA due par le preneur"
 // Retourne "" si vatTotals absent (rétro-compat) ou si la section DEVIS est vide (0 lignes).
-function renderVatBlock(vatTotals: VatTotalsDto | undefined): string {
+// EXPORTÉ (Plan 02-05) : réutilisé VERBATIM par @kessel/invoicing (invoice-template) pour le bloc
+// HT/TVA/TTC + mention légale conditionnelle identique — source unique, aucune divergence de rendu.
+export function renderVatBlock(vatTotals: VatTotalsDto | undefined): string {
   if (!vatTotals) return "";
 
   const htFormatted = escapeHtml(formatEurFr(vatTotals.ht));
