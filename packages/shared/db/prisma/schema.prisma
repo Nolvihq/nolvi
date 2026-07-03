@@ -64,6 +64,9 @@ model Organization {
   portalFiles       PortalFile[]
   // v1.2 TIME-01 — relation inverse TimeEntry[] (SCOPED_MODEL orgId direct)
   timeEntries       TimeEntry[]
+  // v1.2 Phase 2 — relations inverses facturation (SCOPED_MODELS orgId direct)
+  invoices          Invoice[]
+  invoiceCounters   InvoiceCounter[]
 
   @@map("organization")
 }
@@ -351,6 +354,42 @@ enum TimeEntryStatus {
   REJECTED
 }
 
+// === Facturation légale FR (Phase 2 v1.2, INV-*) — enums miroirs des const-objects @kessel/shared ===
+// InvoiceStatus : cycle de vie UNI-DIRECTIONNEL DRAFT -> ISSUED -> PAID (ISSUED immuable, INV-05).
+//   OVERDUE n'existe PAS comme statut — il est DÉRIVÉ (ISSUED + dueDate < now, INV-10).
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+}
+
+// InvoiceDocType : facture (INVOICE) ou avoir (CREDIT_NOTE, seule correction légale, INV-09).
+enum InvoiceDocType {
+  INVOICE
+  CREDIT_NOTE
+}
+
+// InvoiceSeries : deux séries séquentielles distinctes par org/an — FA (factures), AV (avoirs).
+//   Détermine le compteur (InvoiceCounter @@unique([orgId, year, series])) et le préfixe du numéro.
+enum InvoiceSeries {
+  FA
+  AV
+}
+
+// InvoiceSource : provenance d'une ligne de facture — budget projet, temps facturable (T&M), ou libre.
+enum InvoiceSource {
+  BUDGET
+  TIME
+  FREE
+}
+
+// FacturxStatus : état de génération Factur-X (Phase 3). Colonne posée NOW (forward-compat, nullable).
+enum FacturxStatus {
+  PENDING
+  FAILED
+  DONE
+}
+
 // Project : entité centrale du milestone v1.1. orgId FK -> Organization.id (SCOPED_MODELS v1.1).
 // proposalId @unique = idempotence PROJ-01 : une seule conversion proposition → projet possible.
 // budgetSnapshot Json JSONB immuable : snapshot du total devis signé à la création (PROJ-02).
@@ -373,6 +412,7 @@ model Project {
   tasks          Task[]
   payments       Payment[]
   timeEntries    TimeEntry[]
+  invoices       Invoice[] // v1.2 Phase 2 — factures rattachées au projet (nullable côté Invoice)
 
   @@index([orgId])
   @@index([dealId])
@@ -396,13 +436,99 @@ model TimeEntry {
   status          TimeEntryStatus @default(DRAFT)
   approvedById    String?
   approvedAt      DateTime?
+  // v1.2 TIME-07 — verrou de facturation : posé atomiquement à l'ajout dans une facture DRAFT.
+  //   invoicedAt non-null => l'entrée est verrouillée (403 sur PATCH/DELETE). La suppression d'un
+  //   DRAFT DOIT relâcher ce verrou (invoicedAt=null) sinon strand permanent (Pitfall 3).
+  invoicedAt      DateTime?
+  invoiceId       String?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
   org             Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
   project         Project         @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  invoice         Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
   @@index([orgId])
   @@index([projectId])
+  @@index([orgId, projectId, invoicedAt]) // sélecteur "temps facturable non encore facturé" (INV-02)
+}
+
+// === Facturation (Phase 2 v1.2) ===
+// Invoice : facture légale FR. SCOPED_MODEL (orgId direct). Numéro alloué UNIQUEMENT à l'émission
+// (DRAFT -> ISSUED) via compteur row-locked (INV-04). ISSUED immuable (INV-05). Totaux + identités
+// vendeur/acheteur figés en snapshot JSONB à l'émission (INV-06, Factur-X Phase 3 source de vérité).
+// @@unique([orgId, invoiceNumber]) = garde-fou DB anti-doublon de numéro légal (INV-04).
+model Invoice {
+  id                 String         @id @default(uuid())
+  orgId              String
+  projectId          String?
+  clientOrgId        String?
+  docType            InvoiceDocType @default(INVOICE)
+  series             InvoiceSeries  @default(FA)
+  status             InvoiceStatus  @default(DRAFT)
+  invoiceNumber      String? // NULL jusqu'à ISSUED ; format FA-YYYY-NNNN / AV-YYYY-NNNN
+  issuedAt           DateTime?
+  dueDate            DateTime?
+  correctedInvoiceId String? // avoir -> facture d'origine (self relation, INV-09)
+  vatSnapshot        Json? // VatTotals figé à l'émission (INV-06)
+  sellerSnapshot     Json? // identité org figée (name, vatNumber, country, regime)
+  buyerSnapshot      Json? // identité client figée (name, siren) — immuabilité légale
+  htTotal            Decimal?       @db.Decimal(12, 2)
+  vatTotal           Decimal?       @db.Decimal(12, 2)
+  ttcTotal           Decimal?       @db.Decimal(12, 2)
+  currency           String         @default("EUR")
+  facturxStatus      FacturxStatus? // Phase 3 (forward-compat, nullable)
+  paidAt             DateTime?
+  lastReminderAt     DateTime?
+  reminderCount      Int            @default(0)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  org                Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project            Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  clientOrg          ClientOrg?     @relation(fields: [clientOrgId], references: [id], onDelete: SetNull)
+  correctedInvoice   Invoice?       @relation("InvoiceCorrection", fields: [correctedInvoiceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creditNotes        Invoice[]      @relation("InvoiceCorrection")
+  lines              InvoiceLine[]
+  timeEntries        TimeEntry[]
+  payments           Payment[]
+
+  @@unique([orgId, invoiceNumber])
+  @@index([orgId])
+  @@index([orgId, status])
+  @@index([projectId])
+}
+
+// InvoiceLine : ligne de facture. SCOPED-VIA-PARENT (Invoice) — PAS de colonne orgId, PAS dans
+// SCOPED_MODELS (pattern QuoteLine). timeEntryId = provenance d'audit d'une ligne TIME (le verrou
+// réel est sur TimeEntry.invoicedAt, pas ici).
+model InvoiceLine {
+  id          String        @id @default(uuid())
+  invoiceId   String
+  sourceType  InvoiceSource @default(FREE)
+  timeEntryId String?
+  description String
+  quantity    Decimal       @db.Decimal(12, 2)
+  unitPrice   Decimal       @db.Decimal(12, 2)
+  vatRate     Decimal       @default("0.20") @db.Decimal(5, 4)
+  position    Int
+  invoice     Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+// InvoiceCounter : compteur séquentiel gapless par org/an/série (INV-04). SCOPED_MODEL pour les ops
+// normales, mais l'allocation du numéro se fait via raw SELECT ... FOR UPDATE (forOrg NE scope PAS le
+// raw SQL — orgId doit être explicite dans le WHERE, Pitfall 2). @@unique([orgId, year, series]) :
+// FA et AV ont des séquences distinctes (Pitfall 7 — [orgId, year] seul serait insuffisant).
+model InvoiceCounter {
+  id     String        @id @default(uuid())
+  orgId  String
+  year   Int
+  series InvoiceSeries
+  last   Int           @default(0)
+  org    Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, year, series])
+  @@index([orgId])
 }
 
 // === Paiements Stripe (Phase 3, PAY-04) ===
@@ -434,10 +560,12 @@ model Payment {
   amountCents           Int // centimes — decimal.js à l'I/O (NEVER Float)
   currency              String        @default("EUR")
   paymentTokenHash      String?       @unique // SHA-256 (hex) du payment token public (PAY-02, Phase 3) — jamais le token brut
+  invoiceId             String? // v1.2 INV-08 — lie le PaymentIntent -> facture pour ISSUED->PAID à la capture
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   org                   Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   project               Project       @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  invoice               Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
   @@index([orgId])
   @@index([projectId])
@@ -550,6 +678,7 @@ model ClientOrg {
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   contacts  Contact[]
   deals     Deal[]
+  invoices  Invoice[] // v1.2 Phase 2 — factures adressées à ce client (nullable côté Invoice)
 
   @@index([orgId])
 }

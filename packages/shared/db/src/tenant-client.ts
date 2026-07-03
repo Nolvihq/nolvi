@@ -49,6 +49,14 @@ const SCOPED_MODELS = new Set<string>([
   "PortalFile",
   // v1.2 — orgId direct (isolation cross-tenant TimeEntry)
   "TimeEntry",
+  // v1.2 Phase 2 — orgId direct (isolation cross-tenant facturation, T-02-01/T-02-03)
+  "Invoice",
+  "InvoiceCounter",
+  // InvoiceLine est VOLONTAIREMENT ABSENT de ce Set (T-02-02) : il n'a PAS de colonne orgId — il est
+  // scopé-via-parent Invoice (pattern QuoteLine). L'y ajouter injecterait un orgId fantôme dans le
+  // where/data et casserait les requêtes. Son isolation est prouvée via l'inaccessibilité du parent
+  // Invoice (invoice-isolation.spec.ts). NE PAS ajouter "InvoiceLine".
+  //
   // Task, WebhookDelivery, PortalSession sont VOLONTAIREMENT ABSENTS de ce Set :
   // ces modèles n'ont PAS de colonne orgId (scopés via leur parent orgId-scopé, pattern QuoteLine v1.0).
   // Les ajouter ici injecterait un orgId inexistant et casserait les requêtes (Pitfall 1, RESEARCH.md).
