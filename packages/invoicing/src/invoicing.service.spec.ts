@@ -202,4 +202,108 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       expect(inv.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(0);
     });
   });
+
+  describe("updateDraft / deleteDraft", () => {
+    it("updateDraft remplace les lignes FREE et met à jour dueDate (draft-only)", async () => {
+      const inv = await service.createDraft(ORG_A, "user-A", {
+        freeLines: [
+          { sourceType: "FREE", description: "Ancienne ligne", quantity: "1", unitPrice: "100.00", vatRate: 0.2, position: 0 },
+        ],
+      });
+
+      const updated = await service.updateDraft(ORG_A, inv.id, {
+        dueDate: "2026-08-31",
+        freeLines: [
+          { sourceType: "FREE", description: "Nouvelle ligne A", quantity: "2", unitPrice: "50.00", vatRate: 0.2, position: 0 },
+          { sourceType: "FREE", description: "Nouvelle ligne B", quantity: "1", unitPrice: "75.00", vatRate: 0.1, position: 1 },
+        ],
+      });
+
+      const free = updated.lines.filter((l) => l.sourceType === "FREE");
+      expect(free).toHaveLength(2);
+      expect(free.map((l) => l.description).sort()).toEqual(["Nouvelle ligne A", "Nouvelle ligne B"]);
+      expect(updated.dueDate).not.toBeNull();
+    });
+
+    it("deleteDraft relâche les verrous TimeEntry : l'entrée redevient sélectionnable (invoicedAt null)", async () => {
+      const id = await seedEntry(ORG_A, projectAId, { minutes: 90 });
+      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      expect(inv.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(1);
+
+      await service.deleteDraft(ORG_A, inv.id);
+
+      // La facture n'existe plus, et l'entrée est déverrouillée.
+      const gone = await forOrg(ORG_A).invoice.findFirst({ where: { id: inv.id } });
+      expect(gone).toBeNull();
+      const entry = await forOrg(ORG_A).timeEntry.findFirst({ where: { id } });
+      expect((entry as { invoicedAt: Date | null }).invoicedAt).toBeNull();
+      expect((entry as { invoiceId: string | null }).invoiceId).toBeNull();
+
+      // Preuve de re-sélectionnabilité : une nouvelle facture peut la réclamer à nouveau.
+      const inv2 = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      expect(inv2.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(1);
+    });
+
+    it("immuabilité (INV-05) : updateDraft et deleteDraft d'une facture ISSUED -> 403", async () => {
+      const inv = await service.createDraft(ORG_A, "user-A", { budgetLines: true, projectId: projectAId });
+      // Simuler l'émission (Plan 04) : flip DRAFT -> ISSUED.
+      await forOrg(ORG_A).invoice.update({ where: { id: inv.id }, data: { status: "ISSUED" } as never });
+
+      await expect(service.updateDraft(ORG_A, inv.id, { dueDate: "2026-09-01" })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(service.deleteDraft(ORG_A, inv.id)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it("updateDraft / deleteDraft d'une facture inexistante -> 404", async () => {
+      const ghost = "00000000-0000-0000-0000-000000000000";
+      await expect(service.updateDraft(ORG_A, ghost, { dueDate: "2026-09-01" })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(service.deleteDraft(ORG_A, ghost)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe("concurrence POOL : 2 factures parallèles sur le même pool (real Postgres)", () => {
+    it("les deux réussissent, lots DISJOINTS, union == pool, aucun double-billing", async () => {
+      // Pool de 4 entrées APPROVED billable libres.
+      const pool = [
+        await seedEntry(ORG_A, projectAId, { minutes: 60 }),
+        await seedEntry(ORG_A, projectAId, { minutes: 60 }),
+        await seedEntry(ORG_A, projectAId, { minutes: 60 }),
+        await seedEntry(ORG_A, projectAId, { minutes: 60 }),
+      ];
+
+      // Deux créations parallèles réclamant TOUTES les 4 mêmes entrées (chevauchement total).
+      const [inv1, inv2] = await Promise.all([
+        service.createDraft(ORG_A, "user-A", { timeEntryIds: [...pool] }),
+        service.createDraft(ORG_A, "user-A", { timeEntryIds: [...pool] }),
+      ]);
+
+      // Les deux factures réussissent (aucune n'a levé) et sont des DRAFT distincts.
+      expect(inv1.status).toBe("DRAFT");
+      expect(inv2.status).toBe("DRAFT");
+      expect(inv1.id).not.toBe(inv2.id);
+
+      const lot1 = inv1.lines.filter((l) => l.sourceType === "TIME").map((l) => l.timeEntryId as string);
+      const lot2 = inv2.lines.filter((l) => l.sourceType === "TIME").map((l) => l.timeEntryId as string);
+
+      // DISJOINTS : aucune entrée n'apparaît sur les deux factures (pas de double-billing).
+      const intersection = lot1.filter((id) => lot2.includes(id));
+      expect(intersection).toEqual([]);
+
+      // UNION == pool : chaque entrée réclamable a exactement un propriétaire.
+      expect([...lot1, ...lot2].sort()).toEqual([...pool].sort());
+
+      // Preuve DB : chaque entrée pointe vers exactement une des deux factures, cohérente avec son lot.
+      for (const id of pool) {
+        const entry = (await forOrg(ORG_A).timeEntry.findFirst({ where: { id } })) as {
+          invoiceId: string | null;
+        };
+        expect([inv1.id, inv2.id]).toContain(entry.invoiceId);
+        const owner = entry.invoiceId === inv1.id ? lot1 : lot2;
+        expect(owner).toContain(id);
+      }
+    });
+  });
 });
