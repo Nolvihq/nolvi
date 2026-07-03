@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
 import {
   ALLOWED_TRANSITIONS,
@@ -85,6 +85,12 @@ export class TimetrackService {
 
   // TIME-01 : met à jour une entrée (champs éditables seulement). Le snapshot hourlyRate et le status
   // ne sont JAMAIS modifiables ici (snapshot figé ; status géré par le workflow d'approbation Plan 03).
+  //
+  // VERROU DE FACTURATION (TIME-07, Pitfall 4) : une entrée FACTURÉE (invoicedAt non-null) est un
+  // élément d'un document légal figé -> lecture seule (403). On utilise un `updateMany where
+  // invoicedAt:null` count-checké plutôt qu'un read-then-write : la garde vit dans la clause WHERE de
+  // l'écriture elle-même (pas de fenêtre de course avec un claim concurrent). count===0 distingue
+  // ensuite 404 (entrée inexistante dans l'org) de 403 (entrée verrouillée).
   async updateTimeEntry(
     orgId: string,
     id: string,
@@ -96,16 +102,34 @@ export class TimetrackService {
     if (patch.billable !== undefined) data.billable = patch.billable;
     if (patch.date !== undefined) data.date = new Date(patch.date);
 
-    const row = await forOrg(orgId).timeEntry.update({
-      where: { id },
+    const res = await forOrg(orgId).timeEntry.updateMany({
+      where: { id, invoicedAt: null },
       data: data as never,
     });
+    if (res.count === 0) {
+      const exists = await forOrg(orgId).timeEntry.findFirst({ where: { id } });
+      if (!exists) {
+        throw new NotFoundException("Saisie de temps introuvable dans l'organisation.");
+      }
+      throw new ForbiddenException("Saisie facturée : verrouillée (TIME-07).");
+    }
+    const row = await forOrg(orgId).timeEntry.findFirst({ where: { id } });
     return this.toDto(row as TimeEntryRow);
   }
 
   // TIME-01 : supprime une entrée de l'org (scopée forOrg — une entrée d'une autre org est invisible).
+  //
+  // VERROU DE FACTURATION (TIME-07) : même garde count-checkée que updateTimeEntry — une entrée
+  // facturée ne peut PAS être supprimée (403). deleteMany where invoicedAt:null ; count===0 -> 404 vs 403.
   async deleteTimeEntry(orgId: string, id: string): Promise<void> {
-    await forOrg(orgId).timeEntry.delete({ where: { id } });
+    const res = await forOrg(orgId).timeEntry.deleteMany({ where: { id, invoicedAt: null } });
+    if (res.count === 0) {
+      const exists = await forOrg(orgId).timeEntry.findFirst({ where: { id } });
+      if (!exists) {
+        throw new NotFoundException("Saisie de temps introuvable dans l'organisation.");
+      }
+      throw new ForbiddenException("Saisie facturée : verrouillée (TIME-07).");
+    }
   }
 
   // TIME-08 : transition d'état GÉNÉRIQUE du workflow d'approbation, scopée org.
