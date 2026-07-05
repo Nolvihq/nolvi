@@ -27,12 +27,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fonts-dejavu \
         # Ghostscript fallback engine (OQ-1)
         ghostscript \
-        # JRE for saxonche (schematron) and veraPDF
-        default-jre-headless \
         # install helpers
         curl \
         unzip \
+        gnupg \
         ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- JRE (Eclipse Temurin) -------------------------------------------------
+# NOTE: Debian's own OpenJDK (default-jre / -headless) crashes the veraPDF
+# IzPack installer with an ArrayIndexOutOfBoundsException during unpacking.
+# Eclipse Temurin runs both the installer and veraPDF/saxonche cleanly.
+RUN mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://packages.adoptium.net/artifactory/api/gpg/key/public \
+        | gpg --dearmor -o /etc/apt/keyrings/adoptium.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb $(. /etc/os-release && echo $VERSION_CODENAME) main" \
+        > /etc/apt/sources.list.d/adoptium.list \
+    && apt-get update && apt-get install -y --no-install-recommends temurin-17-jre \
     && rm -rf /var/lib/apt/lists/*
 
 # --- veraPDF CLI (headless IzPack auto-install into /opt/verapdf) -----------
@@ -45,13 +56,7 @@ RUN curl -fsSL "https://software.verapdf.org/rel/${VERAPDF_VERSION%.*}/verapdf-g
         '  <com.izforge.izpack.panels.target.TargetPanel id="install_dir">' \
         '    <installpath>/opt/verapdf</installpath>' \
         '  </com.izforge.izpack.panels.target.TargetPanel>' \
-        '  <com.izforge.izpack.panels.packs.PacksPanel id="sdk_pack_select">' \
-        '    <pack index="0" name="veraPDF GUI" selected="true"/>' \
-        '    <pack index="1" name="veraPDF Batch files" selected="true"/>' \
-        '    <pack index="2" name="veraPDF Mac and *nix Scripts" selected="true"/>' \
-        '    <pack index="3" name="veraPDF Documentation" selected="false"/>' \
-        '    <pack index="4" name="veraPDF Sample Plugins" selected="false"/>' \
-        '  </com.izforge.izpack.panels.packs.PacksPanel>' \
+        '  <com.izforge.izpack.panels.packs.PacksPanel id="sdk_pack_select"/>' \
         '  <com.izforge.izpack.panels.install.InstallPanel id="install"/>' \
         '  <com.izforge.izpack.panels.finish.FinishPanel id="finish"/>' \
         '</AutomatedInstallation>' > /tmp/verapdf-auto-install.xml \
