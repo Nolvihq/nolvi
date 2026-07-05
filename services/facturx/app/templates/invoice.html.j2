@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Facture {{ invoiceNumber }}</title>
+    <style>
+      /* Inline-only CSS, ZERO external resources (SSRF discipline, T-3-01).
+         Use an embeddable base-14 / DejaVu font family for PDF/A font embedding. */
+      @page { size: A4; margin: 2cm; }
+      * { font-family: "DejaVu Sans", sans-serif; color: #111; }
+      body { font-size: 11pt; }
+      h1 { font-size: 18pt; margin: 0 0 4pt; }
+      .muted { color: #555; font-size: 10pt; }
+      .parties { display: flex; justify-content: space-between; margin: 16pt 0; }
+      .party { width: 48%; }
+      .party h2 { font-size: 11pt; margin: 0 0 4pt; }
+      table { width: 100%; border-collapse: collapse; margin-top: 12pt; }
+      th, td { border: 1px solid #999; padding: 4pt 6pt; text-align: left; }
+      th { background: #eee; }
+      td.num, th.num { text-align: right; }
+      .totals { margin-top: 12pt; width: 40%; margin-left: auto; }
+      .totals td { border: none; padding: 2pt 6pt; }
+      .totals .grand { font-weight: bold; border-top: 1px solid #111; }
+    </style>
+  </head>
+  <body>
+    <h1>Facture {{ invoiceNumber }}</h1>
+    <p class="muted">
+      Date d'émission : {{ issuedAt }} &middot; Échéance : {{ dueDate }} &middot;
+      Devise : {{ currency }}
+    </p>
+
+    <div class="parties">
+      <div class="party">
+        <h2>Vendeur</h2>
+        {{ seller.name }}<br />
+        SIREN {{ seller.siren }}<br />
+        {% if seller.vatNumber %}TVA {{ seller.vatNumber }}<br />{% endif %}
+        {{ seller.street }}<br />
+        {{ seller.postalCode }} {{ seller.city }} ({{ seller.country }})
+      </div>
+      <div class="party">
+        <h2>Acheteur</h2>
+        {{ buyer.name }}<br />
+        {% if buyer.siren %}SIREN {{ buyer.siren }}<br />{% endif %}
+        {{ buyer.street }}<br />
+        {{ buyer.postalCode }} {{ buyer.city }} ({{ buyer.country }})
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Description</th>
+          <th class="num">Qté</th>
+          <th class="num">PU HT</th>
+          <th class="num">TVA %</th>
+          <th class="num">Total HT</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+        <tr>
+          <td>{{ line.description }}</td>
+          <td class="num">{{ line.quantity }}</td>
+          <td class="num">{{ line.unitPrice }}</td>
+          <td class="num">{{ line.vatRate }}</td>
+          <td class="num">{{ line.lineTotal }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <table class="totals">
+      <tr><td>Total HT</td><td class="num">{{ htTotal }} {{ currency }}</td></tr>
+      <tr><td>TVA</td><td class="num">{{ vatTotal }} {{ currency }}</td></tr>
+      <tr class="grand"><td>Total TTC</td><td class="num">{{ ttcTotal }} {{ currency }}</td></tr>
+    </table>
+  </body>
+</html>
