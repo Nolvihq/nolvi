@@ -1,0 +1,79 @@
+# Kessel Factur-X microservice image.
+#
+# Bundles everything the PDF/A-3b conformance gate needs and that must NOT live
+# on the dev host:
+#   - WeasyPrint system libs (pango/cairo/gdk-pixbuf) for the base PDF/A-3b
+#   - Ghostscript             the OQ-1 fallback base engine (-dPDFA=3)
+#   - default-jre-headless    runtime for saxonche (schematron) + veraPDF
+#   - veraPDF CLI             the real `verapdf -f 3b` gate (FX-01)
+#
+# CMD runs uvicorn; the CI/test entrypoint is `uv run pytest`.
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    VERAPDF_VERSION=1.26.2
+
+# --- System dependencies ---------------------------------------------------
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        # WeasyPrint runtime (base PDF/A-3b render)
+        libpango-1.0-0 \
+        libpangocairo-1.0-0 \
+        libcairo2 \
+        libgdk-pixbuf-2.0-0 \
+        libffi-dev \
+        fonts-dejavu \
+        # Ghostscript fallback engine (OQ-1)
+        ghostscript \
+        # JRE for saxonche (schematron) and veraPDF
+        default-jre-headless \
+        # install helpers
+        curl \
+        unzip \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- veraPDF CLI (headless IzPack auto-install into /opt/verapdf) -----------
+RUN curl -fsSL "https://software.verapdf.org/rel/${VERAPDF_VERSION%.*}/verapdf-greenfield-${VERAPDF_VERSION}-installer.zip" -o /tmp/verapdf.zip \
+    && unzip -q /tmp/verapdf.zip -d /tmp/verapdf-installer \
+    && printf '%s\n' \
+        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>' \
+        '<AutomatedInstallation langpack="eng">' \
+        '  <com.izforge.izpack.panels.htmlhello.HTMLHelloPanel id="welcome"/>' \
+        '  <com.izforge.izpack.panels.target.TargetPanel id="install_dir">' \
+        '    <installpath>/opt/verapdf</installpath>' \
+        '  </com.izforge.izpack.panels.target.TargetPanel>' \
+        '  <com.izforge.izpack.panels.packs.PacksPanel id="sdk_pack_select">' \
+        '    <pack index="0" name="veraPDF GUI" selected="true"/>' \
+        '    <pack index="1" name="veraPDF Batch files" selected="true"/>' \
+        '    <pack index="2" name="veraPDF Mac and *nix Scripts" selected="true"/>' \
+        '    <pack index="3" name="veraPDF Documentation" selected="false"/>' \
+        '    <pack index="4" name="veraPDF Sample Plugins" selected="false"/>' \
+        '  </com.izforge.izpack.panels.packs.PacksPanel>' \
+        '  <com.izforge.izpack.panels.install.InstallPanel id="install"/>' \
+        '  <com.izforge.izpack.panels.finish.FinishPanel id="finish"/>' \
+        '</AutomatedInstallation>' > /tmp/verapdf-auto-install.xml \
+    && java -jar /tmp/verapdf-installer/verapdf-greenfield-${VERAPDF_VERSION}/verapdf-izpack-installer-${VERAPDF_VERSION}.jar /tmp/verapdf-auto-install.xml \
+    && ln -s /opt/verapdf/verapdf /usr/local/bin/verapdf \
+    && rm -rf /tmp/verapdf.zip /tmp/verapdf-installer \
+    && verapdf --version
+
+# --- uv --------------------------------------------------------------------
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+WORKDIR /app
+
+# Dependency layer (cached unless lock/pyproject change)
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --frozen --no-install-project
+
+# Application code
+COPY app ./app
+COPY tests ./tests
+
+EXPOSE 8000
+
+# Default: serve the API. Test entrypoint (CI): `uv run pytest`.
+CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
