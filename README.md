@@ -190,4 +190,4 @@ Open an issue to discuss larger changes before starting.
 
 ---
 
-Maintainer: [@assinscreedFC](https://github.com/assinscreedFC) · Issues and pull requests welcome.
+Built and maintained by [SolidScale](https://solidscale.tech), the applied-AI studio for European companies, and [@assinscreedFC](https://github.com/assinscreedFC). Issues and pull requests welcome.
