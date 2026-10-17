@@ -492,6 +492,21 @@ importers:
         specifier: ^5.5.2
         version: 5.5.2
 
+  packages/invoicing:
+    dependencies:
+      '@kessel/db':
+        specifier: workspace:*
+        version: link:../shared/db
+      '@kessel/proposals':
+        specifier: workspace:*
+        version: link:../proposals
+      '@nestjs/common':
+        specifier: 11.1.26
+        version: 11.1.26(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.1)
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
+
   packages/payments:
     dependencies:
       '@kessel/db':
