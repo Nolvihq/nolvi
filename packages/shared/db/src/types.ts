@@ -113,6 +113,10 @@ export type ClientOrg = {
     orgId: string;
     name: string;
     siren: string | null;
+    country: Generated<string>;
+    street: string | null;
+    postalCode: string | null;
+    city: string | null;
     createdAt: Generated<Timestamp>;
 };
 export type Contact = {
@@ -200,6 +204,11 @@ export type Organization = {
     vatNumber: string | null;
     country: Generated<string>;
     defaultLocale: Generated<string>;
+    siren: string | null;
+    legalStreet: string | null;
+    legalPostalCode: string | null;
+    legalCity: string | null;
+    legalCountry: Generated<string>;
     brandColor: string | null;
 };
 export type OrgNote = {
