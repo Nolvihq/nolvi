@@ -254,18 +254,20 @@ describe("ProfitabilityReadService: rentabilité par projet en une requête (rea
     });
   });
 
-  it("P3 : projet sans saisie ni facture apparaît avec des zéros et un pourcentage null", async () => {
+  it("P3 : projet sans saisie apparaît avec des montants à zéro mais coût et marges null (pas de marge fictive)", async () => {
     const list = await service.listProjects(ORG_A);
     const dto = list.find((p) => p.projectId === p3);
     expect(dto).toBeDefined();
     expect(dto).toMatchObject({
       minutes: 0,
       uncostedMinutes: 0,
-      cost: "0.00",
+      cost: null, // aucune saisie : coût inconnu, jamais 0 (D-06)
       invoiced: "0.00",
       timeValue: "0.00",
-      marginRealized: "0.00",
-      marginRealizedPct: null, // base facturée = 0
+      marginPlanned: null,
+      marginPlannedPct: null,
+      marginRealized: null,
+      marginRealizedPct: null,
     });
   });
 

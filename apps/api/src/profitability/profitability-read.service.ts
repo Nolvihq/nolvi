@@ -83,17 +83,18 @@ export class ProfitabilityReadService {
   }
 
   private toDto(row: ProfitabilityRow): ProjectProfitabilityDto {
+    const minutes = Number(row.minutes);
     const uncostedMinutes = Number(row.uncosted_minutes);
     return {
       projectId: row.id,
       title: row.title,
       status: row.status,
       budgeted: row.budgeted,
-      minutes: Number(row.minutes),
+      minutes,
       uncostedMinutes,
       timeValue: row.time_value,
       invoiced: row.invoiced,
-      ...computeMargins({ budgeted: row.budgeted, invoiced: row.invoiced, cost: row.cost, uncostedMinutes }),
+      ...computeMargins({ budgeted: row.budgeted, invoiced: row.invoiced, cost: row.cost, minutes, uncostedMinutes }),
     };
   }
 }

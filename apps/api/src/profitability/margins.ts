@@ -18,6 +18,7 @@ export interface MarginInput {
   budgeted: string | null;
   invoiced: string;
   cost: string;
+  minutes: number;
   uncostedMinutes: number;
 }
 
@@ -43,9 +44,11 @@ function percentOf(value: Decimal, base: Decimal | null): string | null {
 /**
  * Marges prévue (budget - coût) et réalisée (facturé - coût).
  * Dès qu'un temps n'a pas de coût interne, coût et marges sont null : jamais un 0 fictif (D-06).
+ * Un projet sans aucune saisie de temps (minutes = 0) n'a pas de coût connu : mêmes null, jamais une marge
+ * réalisée de 100 % fictive.
  */
 export function computeMargins(row: MarginInput): MarginFields {
-  if (row.uncostedMinutes > 0) {
+  if (row.uncostedMinutes > 0 || row.minutes === 0) {
     return { cost: null, marginPlanned: null, marginPlannedPct: null, marginRealized: null, marginRealizedPct: null };
   }
 

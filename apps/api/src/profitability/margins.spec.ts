@@ -4,7 +4,7 @@ import { computeMargins, occupancyRates } from "./margins";
 describe("computeMargins", () => {
   it("calcule marges prévue et réalisée avec leurs pourcentages", () => {
     expect(
-      computeMargins({ budgeted: "10000.00", invoiced: "6000.00", cost: "2500.00", uncostedMinutes: 0 }),
+      computeMargins({ budgeted: "10000.00", invoiced: "6000.00", cost: "2500.00", minutes: 120, uncostedMinutes: 0 }),
     ).toEqual({
       cost: "2500.00",
       marginPlanned: "7500.00",
@@ -16,7 +16,7 @@ describe("computeMargins", () => {
 
   it("ne calcule aucune marge quand du temps n'a pas de coût interne (D-06)", () => {
     expect(
-      computeMargins({ budgeted: "10000.00", invoiced: "6000.00", cost: "2500.00", uncostedMinutes: 30 }),
+      computeMargins({ budgeted: "10000.00", invoiced: "6000.00", cost: "2500.00", minutes: 120, uncostedMinutes: 30 }),
     ).toEqual({
       cost: null,
       marginPlanned: null,
@@ -27,38 +27,38 @@ describe("computeMargins", () => {
   });
 
   it("laisse la marge prévue à null sans budget, la réalisée reste calculée", () => {
-    const result = computeMargins({ budgeted: null, invoiced: "6000.00", cost: "2500.00", uncostedMinutes: 0 });
+    const result = computeMargins({ budgeted: null, invoiced: "6000.00", cost: "2500.00", minutes: 120, uncostedMinutes: 0 });
     expect(result.marginPlanned).toBeNull();
     expect(result.marginPlannedPct).toBeNull();
     expect(result.marginRealized).toBe("3500.00");
   });
 
   it("n'affiche jamais 0 % quand rien n'est facturé : pourcentage null, marge négative", () => {
-    const result = computeMargins({ budgeted: "10000.00", invoiced: "0.00", cost: "2500.00", uncostedMinutes: 0 });
+    const result = computeMargins({ budgeted: "10000.00", invoiced: "0.00", cost: "2500.00", minutes: 120, uncostedMinutes: 0 });
     expect(result.marginRealized).toBe("-2500.00");
     expect(result.marginRealizedPct).toBeNull();
   });
 
   it("pourcentage null quand le budget est nul", () => {
-    const result = computeMargins({ budgeted: "0.00", invoiced: "100.00", cost: "10.00", uncostedMinutes: 0 });
+    const result = computeMargins({ budgeted: "0.00", invoiced: "100.00", cost: "10.00", minutes: 120, uncostedMinutes: 0 });
     expect(result.marginPlanned).toBe("-10.00");
     expect(result.marginPlannedPct).toBeNull();
   });
 
-  it("sans entrée de temps (coût 0.00) les marges valent budget et facturé", () => {
+  it("sans aucune saisie de temps, coût et marges sont null : jamais une marge de 100 % fictive (D-06)", () => {
     expect(
-      computeMargins({ budgeted: "10000.00", invoiced: "4000.00", cost: "0.00", uncostedMinutes: 0 }),
+      computeMargins({ budgeted: "10000.00", invoiced: "4000.00", cost: "0.00", minutes: 0, uncostedMinutes: 0 }),
     ).toEqual({
-      cost: "0.00",
-      marginPlanned: "10000.00",
-      marginPlannedPct: "100.0",
-      marginRealized: "4000.00",
-      marginRealizedPct: "100.0",
+      cost: null,
+      marginPlanned: null,
+      marginPlannedPct: null,
+      marginRealized: null,
+      marginRealizedPct: null,
     });
   });
 
   it("garde la précision décimale exacte (pas de dérive flottante)", () => {
-    const result = computeMargins({ budgeted: "0.30", invoiced: "0.30", cost: "0.10", uncostedMinutes: 0 });
+    const result = computeMargins({ budgeted: "0.30", invoiced: "0.30", cost: "0.10", minutes: 120, uncostedMinutes: 0 });
     expect(result.marginPlanned).toBe("0.20");
     expect(result.marginRealizedPct).toBe("66.7");
   });
