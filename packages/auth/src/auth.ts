@@ -57,6 +57,13 @@ export const auth = betterAuth({
     // dérive de l'id user (unicité garantie par la contrainte user.id). Fail-closed : l'erreur est
     // re-propagée pour que le signup échoue proprement plutôt que de créer un user sans membership.
     // Colonnes Better Auth en camelCase -> identifiants SQL quotés.
+    // ORDRE (piège Better Auth) : le signup s'exécute dans runWithTransaction ; ce hook est mis en
+    // file (queueAfterTransactionHook) et ne s'exécute QU'APRÈS le COMMIT — donc APRÈS la création de
+    // la session. session.create.before (ci-dessous) s'exécute dans la transaction, sur une autre
+    // connexion : il ne voit ni le member ni l'org encore absents → activeOrganizationId null au signup.
+    // D'où le UPDATE session ci-dessous (même transaction que les INSERT) : la session du signup,
+    // désormais committée, reçoit l'org bootstrap. session.create.before reste le chemin des logins
+    // ultérieurs et des créations hors transaction.
     user: {
       create: {
         after: async (user) => {
@@ -74,6 +81,11 @@ export const auth = betterAuth({
               `INSERT INTO member (id, "organizationId", "userId", role, "createdAt")
                VALUES ($1, $2, $3, $4, now())`,
               [randomUUID(), orgId, user.id, "owner"],
+            );
+            await client.query(
+              `UPDATE session SET "activeOrganizationId" = $1
+               WHERE "userId" = $2 AND "activeOrganizationId" IS NULL`,
+              [orgId, user.id],
             );
             await client.query("COMMIT");
           } catch (err) {

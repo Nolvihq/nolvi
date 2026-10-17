@@ -6,9 +6,11 @@ import { bootTestApp } from "../test-app";
 // — SANS appel à organization/create ni set-active — suffit à atteindre une route forOrg en 200.
 //
 // Mécanisme testé :
-//   1. user.create.after crée org + membership owner de façon ATOMIQUE (BEGIN/COMMIT/ROLLBACK).
-//   2. session.create.before injecte activeOrganizationId dans le cookie de session posé par signup.
-//   3. Ces 2 hooks seuls (pas de bootstrap manuel) permettent d'atteindre GET /api/contacts (200).
+//   1. user.create.after crée org + membership owner + session.activeOrganizationId de façon ATOMIQUE
+//      (BEGIN/COMMIT/ROLLBACK). Ce hook tourne APRÈS le COMMIT du signup (runWithTransaction), d'où
+//      le UPDATE session : session.create.before, lui, s'exécute dans la transaction, avant le member.
+//   2. Le cookie posé par signup porte donc une session avec activeOrganizationId.
+//   3. Ces hooks seuls (pas de bootstrap manuel) permettent d'atteindre GET /api/contacts (200).
 //
 // Note : le test IDOR cross-org pour /api/contacts est déjà couvert dans contacts.spec.ts — inutile
 // de le dupliquer ici. Ce spec ne couvre QUE le chemin signup-seul → route forOrg.

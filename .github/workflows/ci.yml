@@ -108,9 +108,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run --root apps/api src/invoices
 
-      # Suite API complete. Echec connu et anterieur a la phase 3 :
-      # src/auth/bootstrap-org.e2e-spec.ts (400 sur GET /api/contacts apres un signup nu, commit
-      # WIP 2d62a40). Volontairement NON saute : le job reste rouge tant qu'il n'est pas corrige.
+      # Suite API complete.
       - name: API full suite
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run --root apps/api
