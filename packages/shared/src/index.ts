@@ -45,3 +45,6 @@ export * from "./contracts/invoicing";
 
 // Contrats rentabilité (Phase 4 v1.2, PROFIT-*)
 export * from "./contracts/profitability";
+
+// Contrats timer + grille hebdomadaire (Phase 5 v1.2, TIME-02/05)
+export * from "./contracts/time-grid";

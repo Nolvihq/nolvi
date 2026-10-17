@@ -41,7 +41,7 @@ const MONTHS_PER_YEAR = 12;
 const LAST90_OFFSET_DAYS = DEFAULT_WINDOW_DAYS - 1;
 const MS_PER_DAY = 86_400_000;
 
-interface Ymd {
+export interface Ymd {
   y: number;
   m: number; // 1..12
   d: number;
@@ -51,7 +51,7 @@ function pad(n: number, width: number): string {
   return String(n).padStart(width, "0");
 }
 
-function formatYmd({ y, m, d }: Ymd): string {
+export function formatYmd({ y, m, d }: Ymd): string {
   return `${pad(y, 4)}-${pad(m, 2)}-${pad(d, 2)}`;
 }
 
@@ -60,7 +60,7 @@ function parseYmd(s: string): Ymd {
 }
 
 /** Parse une date YYYY-MM-DD en vérifiant qu'elle existe réellement (aller-retour Date.UTC). */
-function parseValidYmd(s: string | undefined): Ymd | null {
+export function parseValidYmd(s: string | undefined): Ymd | null {
   if (s === undefined || !YMD_PATTERN.test(s)) return null;
   const parts = parseYmd(s);
   const ts = Date.UTC(parts.y, parts.m - 1, parts.d);
@@ -79,7 +79,7 @@ function lastDayOfMonth(y: number, m: number): number {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
-function addDays(parts: Ymd, days: number): Ymd {
+export function addDays(parts: Ymd, days: number): Ymd {
   const back = new Date(Date.UTC(parts.y, parts.m - 1, parts.d) + days * MS_PER_DAY);
   return { y: back.getUTCFullYear(), m: back.getUTCMonth() + 1, d: back.getUTCDate() };
 }
