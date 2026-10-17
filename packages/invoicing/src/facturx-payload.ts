@@ -86,10 +86,11 @@ interface LineForTotal {
 // sum(lineTotal d'un taux) == tva[].base (BR-S-08).
 //
 // computeVatTotals additionne les produits quantité x prix SANS arrondi intermédiaire puis arrondit UNE
-// fois (ROUND_HALF_UP) l'HT et chaque base de taux. On applique le même arrondi en cumulé : la ligne i
-// reçoit round(cumul exact jusqu'à i) - round(cumul exact jusqu'à i-1), par groupe de taux en NORMAL
-// (un seul groupe sinon). Chaque ligne reste à moins d'un centime de son produit exact et la somme du
-// groupe tombe exactement sur l'arrondi du groupe — jamais une dérive d'un centime.
+// fois (ROUND_HALF_UP) chaque base de taux ; en NORMAL l'HT est défini comme Σ de ces bases arrondies
+// (D-GAP-01). On applique le même arrondi en cumulé : la ligne i reçoit round(cumul exact jusqu'à i) -
+// round(cumul exact jusqu'à i-1), par groupe de taux en NORMAL (un seul groupe sinon). Chaque ligne reste
+// à moins d'un centime de son produit exact, Σ groupe == base et donc Σ toutes lignes == HT — jamais
+// une dérive d'un centime.
 export function allocateLineTotals(
   lines: readonly LineForTotal[],
   regime: VatTotals["regime"],
@@ -127,7 +128,8 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
     .reduce((acc, t) => acc.plus(new Decimal(t)), new Decimal(0))
     .toFixed(MONEY_SCALE);
   if (lineSum !== dto.vatSnapshot.ht) {
-    // Cas pathologique (sous-centimes répartis sur plusieurs taux) : refuser plutôt que d'émettre un
+    // Depuis D-GAP-01 (HT = Σ bases par taux) cette garde ne se déclenche plus que sur un snapshot émis
+    // AVANT le correctif CR-01 : jamais recalculé (D-GAP-03), il reste FAILED plutôt que d'émettre un
     // Factur-X que le schematron rejetterait (BR-CO-10). La facture légale reste intacte.
     throw new Error(`BR-CO-10 : somme des lignes ${lineSum} != HT figé ${dto.vatSnapshot.ht}`);
   }

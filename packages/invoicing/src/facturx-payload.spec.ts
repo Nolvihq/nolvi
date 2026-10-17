@@ -121,6 +121,13 @@ describe("allocateLineTotals (BR-CO-10 / BR-S-08)", () => {
     }
   });
 
+  it("CR-01 : 0.25 x 33.33 à 20 % + 5,5 % -> [8.33, 8.33], somme == HT figé 16.66", () => {
+    const lines = [dtoLine(0, "0.25", "33.33", "0.2000"), dtoLine(1, "0.25", "33.33", "0.0550")];
+    const totals = allocateLineTotals(lines, "NORMAL");
+    expect(totals).toEqual(["8.33", "8.33"]);
+    expect(sum(totals)).toBe(issuedDto(lines).vatSnapshot!.ht);
+  });
+
   it("avoir : montants négatifs conservés verbatim, somme == HT négatif", () => {
     const lines = [dtoLine(0, "-2", "50", "0.2000"), dtoLine(1, "1", "-19.99", "0.2000")];
     const totals = allocateLineTotals(lines, "NORMAL");
@@ -234,9 +241,37 @@ describe("toFacturxPayload", () => {
     expect(() => toFacturxPayload(draft)).toThrow(/non émise/);
   });
 
-  it("lève (BR-CO-10) quand la répartition par taux ne peut pas égaler l'HT figé", () => {
-    // 2 taux x 0.005 : chaque base arrondit à 0.01 (somme 0.02) alors que l'HT figé = round(0.01) = 0.01.
+  it("2 taux x 0.005 : HT = Σ bases (0.02), plus de BR-CO-10", () => {
+    // Chaque base arrondit à 0.01 ; depuis D-GAP-01 l'HT figé = Σ bases = 0.02 (avant : round(0.01) = 0.01).
     const lines = [dtoLine(0, "1", "0.005", "0.2000"), dtoLine(1, "1", "0.005", "0.1000")];
-    expect(() => toFacturxPayload(issuedDto(lines))).toThrow(/BR-CO-10/);
+    const p = toFacturxPayload(issuedDto(lines));
+    expect(p.htTotal).toBe("0.02");
+    expect(sum(p.lines.map((l) => l.lineTotal))).toBe("0.02");
+  });
+
+  it("CR-01 : 0.25 x 33.33 à 20 % + 5,5 % -> payload valide, HT 16.66 = Σ lineTotal", () => {
+    // Arrange
+    const lines = [dtoLine(0, "0.25", "33.33", "0.2000"), dtoLine(1, "0.25", "33.33", "0.0550")];
+    // Act
+    const p = toFacturxPayload(issuedDto(lines));
+    // Assert
+    expect([p.htTotal, p.vatTotal, p.ttcTotal]).toEqual(["16.66", "2.13", "18.79"]);
+    expect(p.lines.map((l) => l.lineTotal)).toEqual(["8.33", "8.33"]);
+    expect(sum(p.lines.map((l) => l.lineTotal))).toBe(p.htTotal);
+    expect(p.vatSnapshot.tva.map((t) => t.base)).toEqual(["8.33", "8.33"]);
+  });
+
+  it("snapshot émis AVANT le correctif CR-01 (ht 16.67, bases 8.33 + 8.33) -> BR-CO-10 conservé (D-GAP-03)", () => {
+    // Arrange : snapshot figé à l'ancienne règle, jamais recalculé.
+    const lines = [dtoLine(0, "0.25", "33.33", "0.2000"), dtoLine(1, "0.25", "33.33", "0.0550")];
+    const fixed = issuedDto(lines);
+    const legacy = {
+      ...fixed,
+      vatSnapshot: { ...fixed.vatSnapshot!, ht: "16.67", ttc: "18.80" },
+      htTotal: "16.67",
+      ttcTotal: "18.80",
+    };
+    // Act / Assert
+    expect(() => toFacturxPayload(legacy)).toThrow(/BR-CO-10/);
   });
 });

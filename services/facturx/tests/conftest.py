@@ -1,12 +1,13 @@
 """Shared pytest fixtures for the Factur-X microservice.
 
-Four regime payloads mirror what the NestJS side sends (InvoiceDto snapshots +
+Five regime payloads mirror what the NestJS side sends (InvoiceDto snapshots +
 `computeVatTotals` output incl. the per-rate `base`, BT-116). Every monetary
 value is a string precomputed the way decimal.js does (ROUND_HALF_UP on each
 rate group sum) — the Python service never recomputes them, tests included:
 the numbers below are hard-coded literals.
 
-Fixtures: NORMAL mono-rate, NORMAL multi-rate, FRANCHISE, INTRACOM.
+Fixtures: NORMAL mono-rate, NORMAL multi-rate, NORMAL multi-rate with fractional cents
+(CR-01 non-regression), FRANCHISE, INTRACOM.
 """
 
 from __future__ import annotations
@@ -16,7 +17,13 @@ from typing import Any
 
 import pytest
 
-REGIME_FIXTURE_IDS = ("normal_mono", "normal_multi", "franchise", "intracom")
+REGIME_FIXTURE_IDS = (
+    "normal_mono",
+    "normal_multi",
+    "normal_multi_fractional",
+    "franchise",
+    "intracom",
+)
 
 _FRANCHISE_MENTION = "Article 293B du CGI — TVA non applicable"
 _INTRACOM_MENTION = "Autoliquidation — TVA due par le preneur"
@@ -139,6 +146,41 @@ def _payload_normal_multi() -> dict[str, Any]:
     )
 
 
+def _payload_normal_multi_fractional() -> dict[str, Any]:
+    # CR-01 non-regression (D-GAP-02) : 0.25 x 33.33 @ 20% et @ 5.5%. Chaque base exacte vaut 8.3325
+    # -> 8.33 ; HT = somme des bases arrondies = 16.66 (D-GAP-01) ; TVA 1.67 + 0.46 = 2.13 ; TTC 18.79.
+    return _payload(
+        invoice_number="FA-2026-0005",
+        seller=_seller(vat_number="FR12912345678"),
+        buyer=_buyer(),
+        lines=[
+            {
+                "description": "Conseil (quart d'heure)",
+                "quantity": "0.25",
+                "unitPrice": "33.33",
+                "vatRate": 20,
+                "lineTotal": "8.33",
+            },
+            {
+                "description": "Support (quart d'heure)",
+                "quantity": "0.25",
+                "unitPrice": "33.33",
+                "vatRate": 5.5,
+                "lineTotal": "8.33",
+            },
+        ],
+        ht="16.66",
+        vat="2.13",
+        ttc="18.79",
+        regime="NORMAL",
+        tva=[
+            {"rate": 5.5, "amount": "0.46", "base": "8.33"},
+            {"rate": 20, "amount": "1.67", "base": "8.33"},
+        ],
+        legal_mention=None,
+    )
+
+
 def _payload_franchise() -> dict[str, Any]:
     # Franchise en base : pas de TVA, tva[] vide, TTC == HT. Pas de numero de TVA vendeur.
     return _payload(
@@ -190,6 +232,7 @@ def _payload_intracom() -> dict[str, Any]:
 _BUILDERS = {
     "normal_mono": _payload_normal_mono,
     "normal_multi": _payload_normal_multi,
+    "normal_multi_fractional": _payload_normal_multi_fractional,
     "franchise": _payload_franchise,
     "intracom": _payload_intracom,
 }
@@ -197,7 +240,7 @@ _BUILDERS = {
 
 @pytest.fixture(params=REGIME_FIXTURE_IDS)
 def regime_payload(request: pytest.FixtureRequest) -> dict[str, Any]:
-    """Each of the four regime payloads in turn (parametrized fixture)."""
+    """Each of the five regime payloads in turn (parametrized fixture)."""
     return _BUILDERS[request.param]()
 
 
