@@ -110,6 +110,11 @@ export interface ClientOrgDto {
   id: string;
   name: string;
   siren: string | null;
+  // FX-01 : identité acheteur EN16931 — pays ISO-2 (défaut "FR") + adresse postale nullable.
+  country: string;
+  street: string | null;
+  postalCode: string | null;
+  city: string | null;
   createdAt: string;
 }
 

@@ -125,7 +125,16 @@ export class CrmOverviewService {
       .selectFrom("ClientOrg")
       .where("ClientOrg.id", "=", clientOrgId)
       .where("ClientOrg.orgId", "=", orgId)
-      .select(["ClientOrg.id", "ClientOrg.name", "ClientOrg.siren", "ClientOrg.createdAt"])
+      .select([
+        "ClientOrg.id",
+        "ClientOrg.name",
+        "ClientOrg.siren",
+        "ClientOrg.country",
+        "ClientOrg.street",
+        "ClientOrg.postalCode",
+        "ClientOrg.city",
+        "ClientOrg.createdAt",
+      ])
       .executeTakeFirst();
 
     if (!clientOrgRow) {
@@ -136,6 +145,10 @@ export class CrmOverviewService {
       id: clientOrgRow.id,
       name: clientOrgRow.name,
       siren: clientOrgRow.siren ?? null,
+      country: clientOrgRow.country ?? "FR",
+      street: clientOrgRow.street ?? null,
+      postalCode: clientOrgRow.postalCode ?? null,
+      city: clientOrgRow.city ?? null,
       createdAt:
         clientOrgRow.createdAt instanceof Date
           ? clientOrgRow.createdAt.toISOString()

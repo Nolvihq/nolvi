@@ -238,4 +238,85 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
   it("setup sanity : orgAId et orgBId sont bien séparés", () => {
     expect(orgAId).not.toBe(orgBId);
   });
+
+  // === Phase 3 (FX-01) : identité acheteur EN16931 (pays + adresse) ===
+
+  async function createClientOrg(cookie: string, name: string): Promise<{ id: string; country: string }> {
+    const res = await fetch(`${app.baseUrl}/api/client-orgs`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ name }),
+    });
+    expect(res.status).toBe(201);
+    return (await res.json()) as { id: string; country: string };
+  }
+
+  function patchClientOrg(cookie: string, id: string, body: unknown): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/client-orgs/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("FX-01 : un ClientOrg neuf a country='FR' par défaut et adresse null", async () => {
+    const created = (await createClientOrg(cookieA, "Buyer Default")) as Record<string, unknown>;
+    expect(created["country"]).toBe("FR");
+    expect(created["street"]).toBeNull();
+    expect(created["postalCode"]).toBeNull();
+    expect(created["city"]).toBeNull();
+  });
+
+  it("FX-01 : PATCH { country, street, postalCode, city } -> 200 + persisté (réponse, GET, DB)", async () => {
+    const { id } = await createClientOrg(cookieA, "Buyer Addr");
+    const addr = { country: "BE", street: "Rue Neuve 1", postalCode: "1000", city: "Bruxelles" };
+    const res = await patchClientOrg(cookieA, id, addr);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject(addr);
+
+    const getRes = await fetch(`${app.baseUrl}/api/client-orgs/${id}`, { headers: { cookie: cookieA } });
+    expect(await getRes.json()).toMatchObject(addr);
+
+    const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+    expect(row).toMatchObject(addr);
+
+    // L'overview 360 expose aussi l'identité acheteur.
+    const ov = (await (
+      await fetch(`${app.baseUrl}/api/client-orgs/${id}/overview`, { headers: { cookie: cookieA } })
+    ).json()) as { clientOrg: Record<string, unknown> };
+    expect(ov.clientOrg).toMatchObject(addr);
+  });
+
+  it("FX-01 : country en minuscules est normalisé ('de' -> 'DE')", async () => {
+    const { id } = await createClientOrg(cookieA, "Buyer Lower");
+    const res = await patchClientOrg(cookieA, id, { country: "de" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { country: string }).country).toBe("DE");
+  });
+
+  it("FX-01 : country hors ISO-2 ('FRA', 'ZZ9') -> 400, valeur inchangée", async () => {
+    const { id } = await createClientOrg(cookieA, "Buyer Bad Country");
+    for (const country of ["FRA", "ZZ9", "1"]) {
+      const res = await patchClientOrg(cookieA, id, { country });
+      expect(res.status).toBe(400);
+    }
+    const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+    expect((row as { country: string }).country).toBe("FR");
+  });
+
+  it("FX-01 : PATCH adresse ne modifie ni name ni siren (comportement existant inchangé)", async () => {
+    const { id } = await createClientOrg(cookieA, "Buyer Keep");
+    expect((await patchClientOrg(cookieA, id, { siren: "552100554" })).status).toBe(200);
+    const res = await patchClientOrg(cookieA, id, { city: "Lyon" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ name: "Buyer Keep", siren: "552100554", city: "Lyon" });
+  });
+
+  it("FX-01 IDOR : PATCH country/adresse d'un ClientOrg d'une AUTRE org -> 404, rien modifié (T-3-09)", async () => {
+    const { id } = await createClientOrg(cookieB, "Buyer Of B");
+    const res = await patchClientOrg(cookieA, id, { country: "US", city: "Hacked" });
+    expect(res.status).toBe(404);
+    const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+    expect(row).toMatchObject({ country: "FR", city: null });
+  });
 });

@@ -41,6 +41,10 @@ type ClientOrgRow = {
   id: string;
   name: string;
   siren: string | null;
+  country: string;
+  street: string | null;
+  postalCode: string | null;
+  city: string | null;
   createdAt: Date;
 };
 
@@ -85,6 +89,10 @@ function toClientOrgDto(row: ClientOrgRow): ClientOrgDto {
     id: row.id,
     name: row.name,
     siren: row.siren ?? null,
+    country: row.country ?? "FR",
+    street: row.street ?? null,
+    postalCode: row.postalCode ?? null,
+    city: row.city ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -197,20 +205,31 @@ export class CrmService {
     return row ? toClientOrgDto(row as ClientOrgRow) : null;
   }
 
-  // CRM-05 / FX-04 : met à jour une organisation cliente (name et/ou siren) — scopé forOrg.
-  // Le SIREN/SIRET est validé au boundary (DTO IsSirenSiret, Luhn) AVANT d'atteindre ce service.
+  // CRM-05 / FX-04 / FX-01 : met à jour une organisation cliente (name, siren, pays + adresse acheteur)
+  // — scopé forOrg. SIREN/SIRET (Luhn) et pays (ISO-2) sont validés au boundary (DTO) AVANT ce service.
   // IDOR : une ClientOrg d'une autre org est invisible (forOrg injecte orgId) -> update -> 404 côté
   // Prisma (P2025). On vérifie d'abord l'appartenance pour renvoyer un 404 propre (pas de leak 500).
   async updateClientOrg(
     orgId: string,
     id: string,
-    patch: { name?: string; siren?: string },
+    patch: {
+      name?: string;
+      siren?: string;
+      country?: string;
+      street?: string;
+      postalCode?: string;
+      city?: string;
+    },
   ): Promise<ClientOrgDto> {
     await this.assertClientOrgInOrg(orgId, id);
 
     const data: Record<string, unknown> = {};
     if (patch.name !== undefined) data.name = patch.name;
     if (patch.siren !== undefined) data.siren = patch.siren;
+    if (patch.country !== undefined) data.country = patch.country;
+    if (patch.street !== undefined) data.street = patch.street;
+    if (patch.postalCode !== undefined) data.postalCode = patch.postalCode;
+    if (patch.city !== undefined) data.city = patch.city;
 
     const row = await forOrg(orgId).clientOrg.update({
       where: { id },
