@@ -108,7 +108,7 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       expect(issued.status).toBe("ISSUED");
       expect(issued.vatSnapshot?.regime).toBe("NORMAL");
       expect(issued.vatSnapshot?.tva).toHaveLength(1);
-      expect(issued.vatSnapshot?.tva[0]).toEqual({ rate: 20, amount: "19.99" });
+      expect(issued.vatSnapshot?.tva[0]).toEqual({ rate: 20, amount: "19.99", base: "99.95" });
       expect(issued.vatSnapshot?.ht).toBe("99.95");
       expect(issued.vatSnapshot?.ttc).toBe("119.94");
       expect(issued.vatSnapshot?.legalMention).toBeNull();

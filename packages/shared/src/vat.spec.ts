@@ -48,7 +48,7 @@ describe("computeVatTotals — régimes TVA + calcul par groupe", () => {
     const result = computeVatTotals(lines, "NORMAL");
     // Assert
     expect(result.ht).toBe("99.99");
-    expect(result.tva).toEqual([{ rate: 20, amount: "20.00" }]);
+    expect(result.tva).toEqual([{ rate: 20, amount: "20.00", base: "99.99" }]);
     expect(result.ttc).toBe("119.99");
     expect(result.legalMention).toBeNull();
   });
@@ -92,5 +92,34 @@ describe("computeVatTotals — régimes TVA + calcul par groupe", () => {
     const tva55 = result.tva.find((t) => t.rate === 5.5);
     expect(tva55?.amount).toBe("11.00");
     expect(result.legalMention).toBeNull();
+  });
+});
+
+describe("computeVatTotals — base HT par taux (BT-116, FX-02)", () => {
+  it("NORMAL 5×19.99@20% → tva:[{rate:20, amount:19.99, base:99.95}]", () => {
+    const lines = Array.from({ length: 5 }, () => ({ unitPrice: 19.99, quantity: 1, vatRate: 0.2 }));
+    const result = computeVatTotals(lines, "NORMAL");
+    expect(result.tva).toEqual([{ rate: 20, amount: "19.99", base: "99.95" }]);
+  });
+
+  it("NORMAL multi-taux → chaque entrée porte sa base, Σ base == ht", () => {
+    const lines = [
+      { unitPrice: 100, quantity: 1, vatRate: 0.2 },
+      { unitPrice: 200, quantity: 1, vatRate: 0.055 },
+      { unitPrice: 50, quantity: 2, vatRate: 0.2 },
+    ];
+    const result = computeVatTotals(lines, "NORMAL");
+    expect(result.tva).toEqual([
+      { rate: 5.5, amount: "11.00", base: "200.00" },
+      { rate: 20, amount: "40.00", base: "200.00" },
+    ]);
+    const sum = result.tva.reduce((acc, t) => acc + Number(t.base), 0);
+    expect(sum.toFixed(2)).toBe(result.ht);
+  });
+
+  it("FRANCHISE / INTRACOM → tva reste vide (pas de groupe par taux)", () => {
+    const lines = [{ unitPrice: 100, quantity: 1, vatRate: 0.2 }];
+    expect(computeVatTotals(lines, "FRANCHISE").tva).toEqual([]);
+    expect(computeVatTotals(lines, "INTRACOM").tva).toEqual([]);
   });
 });

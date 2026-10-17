@@ -28,7 +28,8 @@ export interface VatLine {
 
 export interface VatTotals {
   ht: string;                              // "99.99"
-  tva: { rate: number; amount: string }[]; // [{ rate: 20, amount: "20.00" }] — taux en %
+  // [{ rate: 20, amount: "20.00", base: "100.00" }] — taux en %, base = HT du groupe (BT-116, NORMAL seul)
+  tva: { rate: number; amount: string; base: string }[];
   ttc: string;                             // "119.99"
   regime: "FRANCHISE" | "NORMAL" | "INTRACOM";
   legalMention: string | null;
@@ -81,12 +82,16 @@ export function computeVatTotals(
     rateMap.set(rate, (rateMap.get(rate) ?? new Decimal(0)).plus(lineHt));
   }
 
-  const tva: { rate: number; amount: string }[] = [];
+  const tva: { rate: number; amount: string; base: string }[] = [];
   let totalTva = new Decimal(0);
 
   for (const [rate, groupHt] of rateMap) {
     const vatAmount = groupHt.mul(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-    tva.push({ rate: rate * 100, amount: vatAmount.toFixed(2) });
+    tva.push({
+      rate: rate * 100,
+      amount: vatAmount.toFixed(2),
+      base: groupHt.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
+    });
     totalTva = totalTva.plus(vatAmount);
   }
 

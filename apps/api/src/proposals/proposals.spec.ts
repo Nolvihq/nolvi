@@ -282,7 +282,7 @@ describe("e2e /api/proposals (PROP-01/02/03 : CRUD, from-template, IDOR, total d
     };
 
     expect(full.vatTotals.ht).toBe("99.99");
-    expect(full.vatTotals.tva).toEqual([{ rate: 20, amount: "20.00" }]);
+    expect(full.vatTotals.tva).toEqual([{ rate: 20, amount: "20.00", base: "99.99" }]);
     expect(full.vatTotals.ttc).toBe("119.99");
     expect(full.vatTotals.regime).toBe("NORMAL");
     expect(full.vatTotals.legalMention).toBeNull();

@@ -108,7 +108,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     expect(cn.vatTotal).toBe("-10");
     expect(cn.ttcTotal).toBe("-60");
     expect(cn.vatSnapshot?.ht).toBe("-50.00");
-    expect(cn.vatSnapshot?.tva[0]).toEqual({ rate: 20, amount: "-10.00" });
+    expect(cn.vatSnapshot?.tva[0]).toEqual({ rate: 20, amount: "-10.00", base: "-50.00" });
   });
 
   it("série AV indépendante de FA : 1er avoir -> AV-YYYY-0001 même si FA est déjà à 0005", async () => {
