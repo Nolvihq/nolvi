@@ -42,7 +42,13 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
   async function seedEntry(
     orgId: string,
     projectId: string,
-    opts?: { minutes?: number; billable?: boolean; status?: string },
+    opts?: {
+      minutes?: number;
+      billable?: boolean;
+      status?: string;
+      description?: string | null;
+      taskId?: string | null;
+    },
   ): Promise<string> {
     const e = await forOrg(orgId).timeEntry.create({
       data: {
@@ -50,7 +56,8 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         userId: "user-A",
         date: new Date("2026-07-01"),
         durationMinutes: opts?.minutes ?? 90,
-        description: "Travail facturable",
+        description: opts && "description" in opts ? opts.description : "Travail facturable",
+        taskId: opts?.taskId ?? null,
         billable: opts?.billable ?? true,
         hourlyRate: "100.00",
         status: opts?.status ?? "APPROVED",
@@ -154,6 +161,29 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       const e1 = await forOrg(ORG_A).timeEntry.findFirst({ where: { id: id1 } });
       expect((e1 as { invoicedAt: Date | null }).invoicedAt).not.toBeNull();
       expect((e1 as { invoiceId: string | null }).invoiceId).toBe(inv.id);
+    });
+
+    it("time sans description : libelle 'Projet - JJ/MM/AAAA' (D-08, jamais vide)", async () => {
+      const id = await seedEntry(ORG_A, projectAId, { description: null });
+      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const line = inv.lines.find((l) => l.timeEntryId === id);
+      expect(line?.description).toBe("Project A - 01/07/2026");
+    });
+
+    it("time sans description avec tache : libelle 'Projet - Tache - JJ/MM/AAAA'", async () => {
+      const task = await basePrisma.task.create({
+        data: { projectId: projectAId, title: "Design", position: 0 },
+      });
+      const id = await seedEntry(ORG_A, projectAId, { description: null, taskId: task.id });
+      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const line = inv.lines.find((l) => l.timeEntryId === id);
+      expect(line?.description).toBe("Project A - Design - 01/07/2026");
+    });
+
+    it("time avec description : libelle conserve verbatim", async () => {
+      const id = await seedEntry(ORG_A, projectAId, { description: "Atelier" });
+      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      expect(inv.lines.find((l) => l.timeEntryId === id)?.description).toBe("Atelier");
     });
 
     it("free: ajoute les lignes libres verbatim en sourceType FREE", async () => {

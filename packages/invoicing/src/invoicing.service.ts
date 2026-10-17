@@ -9,6 +9,7 @@ import {
   type InvoiceLineDto,
   type InvoiceLineInput,
   type VatTotals,
+  timeEntryInvoiceLabel,
 } from "@kessel/shared";
 import { assertDraft } from "./invoice-guards";
 
@@ -85,7 +86,10 @@ type InvoiceRow = {
 // Entrée de temps réclamée (sous-ensemble nécessaire à la construction d'une ligne TIME).
 type ClaimedTimeEntryRow = {
   id: string;
-  description: string;
+  projectId: string;
+  taskId: string | null;
+  date: Date;
+  description: string | null;
   durationMinutes: number;
   hourlyRate: { toString(): string };
 };
@@ -198,11 +202,35 @@ export class InvoicingService {
           orderBy: { createdAt: "asc" },
         })) as ClaimedTimeEntryRow[];
 
+        // Libellé de repli (D-08) : titres lus via la tx forOrg (projets scopés org) ; les tâches sont
+        // filtrées par les projectIds déjà scopés -> aucune fuite cross-tenant.
+        const projectIds = [...new Set(entries.map((e) => e.projectId))];
+        const taskIds = [...new Set(entries.flatMap((e) => (e.taskId ? [e.taskId] : [])))];
+        const projects = projectIds.length
+          ? ((await tx.project.findMany({
+              where: { id: { in: projectIds } },
+              select: { id: true, title: true },
+            })) as { id: string; title: string }[])
+          : [];
+        const tasks = taskIds.length
+          ? ((await tx.task.findMany({
+              where: { id: { in: taskIds }, projectId: { in: projectIds } },
+              select: { id: true, title: true },
+            })) as { id: string; title: string }[])
+          : [];
+        const projectTitles = new Map(projects.map((p) => [p.id, p.title]));
+        const taskTitles = new Map(tasks.map((t) => [t.id, t.title]));
+
         const timeLines = entries.map((e) => ({
           invoiceId: invoice.id,
           sourceType: InvoiceSource.TIME,
           timeEntryId: e.id,
-          description: e.description,
+          description: timeEntryInvoiceLabel({
+            description: e.description,
+            projectTitle: projectTitles.get(e.projectId) ?? "",
+            taskTitle: e.taskId ? (taskTitles.get(e.taskId) ?? null) : null,
+            date: e.date.toISOString(),
+          }),
           // quantité = minutes / 60 arrondi 2 décimales via decimal.js — JAMAIS Number().
           quantity: new Decimal(e.durationMinutes).div(60).toDecimalPlaces(2).toString(),
           unitPrice: e.hourlyRate.toString(),
