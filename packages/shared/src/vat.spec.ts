@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Decimal from "decimal.js";
-import { computeVat, computeVatTotals } from "./vat";
+import { computeVat, computeVatTotals, negateVatTotals } from "./vat";
 
 // Wave 0 — RED stubs. vat.ts n'existe pas encore → ces tests DOIVENT échouer.
 // L'implémentation est livrée en Wave 1, plan 03.
@@ -182,5 +182,56 @@ describe("computeVatTotals — CR-01 : HT = Σ des bases par taux arrondies (D-G
     expect(result.ht).toBe("16.67");
     expect(result.ttc).toBe("16.67");
     expect(result.tva).toEqual([]);
+  });
+});
+
+// CR-01 avoir : la négation d'un snapshot figé est exacte (jamais de recalcul), zéro sans "-0.00".
+describe("negateVatTotals — négation exacte du snapshot figé (avoir)", () => {
+  it("négate ht, ttc et chaque tva[] (amount, base) ; taux, régime et mention recopiés", () => {
+    const frozen = {
+      ht: "16.67",
+      tva: [
+        { rate: 5.5, amount: "0.46", base: "8.33" },
+        { rate: 20, amount: "1.67", base: "8.33" },
+      ],
+      ttc: "18.80",
+      regime: "NORMAL" as const,
+      legalMention: null,
+    };
+    expect(negateVatTotals(frozen)).toEqual({
+      ht: "-16.67",
+      tva: [
+        { rate: 5.5, amount: "-0.46", base: "-8.33" },
+        { rate: 20, amount: "-1.67", base: "-8.33" },
+      ],
+      ttc: "-18.80",
+      regime: "NORMAL",
+      legalMention: null,
+    });
+  });
+
+  it("zéro reste \"0.00\" (jamais \"-0.00\") et la mention légale FRANCHISE est recopiée", () => {
+    const frozen = {
+      ht: "0.00",
+      tva: [],
+      ttc: "0.00",
+      regime: "FRANCHISE" as const,
+      legalMention: "Article 293B du CGI — TVA non applicable",
+    };
+    expect(negateVatTotals(frozen)).toEqual({ ...frozen, legalMention: frozen.legalMention });
+    expect(negateVatTotals(frozen).ht).toBe("0.00");
+  });
+
+  it("négation == recalcul pour une facture post-correctif (CR-01 : 16.66 / 18.79)", () => {
+    const lines = [
+      { unitPrice: "33.33", quantity: "0.25", vatRate: 0.2 },
+      { unitPrice: "33.33", quantity: "0.25", vatRate: 0.055 },
+    ];
+    const original = computeVatTotals(lines, "NORMAL");
+    const recomputed = computeVatTotals(
+      lines.map((l) => ({ ...l, quantity: `-${l.quantity}` })),
+      "NORMAL",
+    );
+    expect(negateVatTotals(original)).toEqual(recomputed);
   });
 });

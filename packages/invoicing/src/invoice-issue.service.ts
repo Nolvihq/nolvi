@@ -99,6 +99,8 @@ export type IssueInvoiceRow = {
 
 // Données d'émission à écrire sur la facture (status/numéro/snapshots/totaux). Purement calculées :
 // aucune I/O — le numéro alloué (next) est fourni par l'appelant DANS sa transaction.
+// frozenVat : totaux DÉJÀ figés, repris tels quels (avoir = négation exacte de l'original). Absent ->
+// TVA recalculée via computeVatTotals (émission d'un DRAFT).
 export function buildIssuanceData(params: {
   lines: IssueLineRow[];
   org: OrgIdentity;
@@ -106,6 +108,7 @@ export function buildIssuanceData(params: {
   series: InvoiceSeriesCode;
   year: number;
   next: number;
+  frozenVat?: VatTotals;
 }): {
   status: string;
   invoiceNumber: string;
@@ -117,17 +120,20 @@ export function buildIssuanceData(params: {
   vatTotal: string;
   ttcTotal: string;
 } {
-  const { lines, org, client, series, year, next } = params;
+  const { lines, org, client, series, year, next, frozenVat } = params;
 
-  // TVA calculée UNE SEULE FOIS (computeVatTotals verbatim). Number(vatRate) = un TAUX, pas un montant.
-  const vatSnapshot = computeVatTotals(
-    lines.map((l) => ({
-      unitPrice: l.unitPrice.toString(),
-      quantity: l.quantity.toString(),
-      vatRate: Number(l.vatRate.toString()),
-    })),
-    org.vatRegime,
-  );
+  // TVA calculée UNE SEULE FOIS (computeVatTotals verbatim), sauf snapshot figé fourni (avoir).
+  // Number(vatRate) = un TAUX, pas un montant.
+  const vatSnapshot =
+    frozenVat ??
+    computeVatTotals(
+      lines.map((l) => ({
+        unitPrice: l.unitPrice.toString(),
+        quantity: l.quantity.toString(),
+        vatRate: Number(l.vatRate.toString()),
+      })),
+      org.vatRegime,
+    );
 
   // Total TVA = somme des montants par groupe (decimal.js, jamais Number sur un montant).
   const vatTotal = vatSnapshot.tva

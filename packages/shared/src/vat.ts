@@ -111,3 +111,21 @@ export function computeVatTotals(
 
   return { ht: ht.toFixed(2), tva, ttc: ttc.toFixed(2), regime, legalMention: null };
 }
+
+/**
+ * Négation exacte d'un snapshot TVA figé (avoir, INV-09) : chaque montant (ht, ttc, amount, base) est
+ * l'opposé de l'original, sans aucun recalcul. Taux, régime et mention légale sont recopiés tels quels.
+ * Decimal.toFixed sur zéro donne "0.00" (jamais "-0.00").
+ * @param totals - Snapshot figé de la facture d'origine
+ * @returns Snapshot négaté, mêmes clés et même ordre de tva[]
+ */
+export function negateVatTotals(totals: VatTotals): VatTotals {
+  const negate = (amount: string): string => new Decimal(amount).negated().toFixed(2);
+  return {
+    ht: negate(totals.ht),
+    tva: totals.tva.map((t) => ({ rate: t.rate, amount: negate(t.amount), base: negate(t.base) })),
+    ttc: negate(totals.ttc),
+    regime: totals.regime,
+    legalMention: totals.legalMention,
+  };
+}

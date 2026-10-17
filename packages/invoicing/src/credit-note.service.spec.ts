@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import Decimal from "decimal.js";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 
 // Test d'INTÉGRATION de l'avoir (CREDIT_NOTE, INV-09) — real Postgres via Testcontainers, AUCUN mock.
@@ -28,6 +29,12 @@ type CreditNoteServiceCtor = typeof import("./credit-note.service").CreditNoteSe
 function line(unitPrice: string, vatRate = 0.2, description = "Prestation") {
   return { sourceType: "FREE" as const, description, quantity: "1", unitPrice, vatRate, position: 0 };
 }
+
+// CR-01 : 0.25 x 33.33 à 20 % et à 5,5 % (HT 16.66 post-correctif, 16.67 avant).
+const CR01_LINES = [
+  { sourceType: "FREE" as const, description: "Conseil", quantity: "0.25", unitPrice: "33.33", vatRate: 0.2, position: 0 },
+  { sourceType: "FREE" as const, description: "Support", quantity: "0.25", unitPrice: "33.33", vatRate: 0.055, position: 1 },
+];
 
 describe("CreditNoteService: avoir série AV contre facture émise (real Postgres)", () => {
   let pg: { uri: string; stop: () => Promise<void> };
@@ -126,13 +133,10 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     expect(cn.invoiceNumber).toBe(`AV-${year}-0001`);
   });
 
-  it("avoir sur une facture multi-taux à fractions (CR-01) -> ht -16.66, annule l'originale au centime", async () => {
+  it("post-correctif CR-01 : avoir sur facture multi-taux à fractions -> ht -16.66, annule l'originale au centime", async () => {
     const orgId = await seedOrg("NORMAL");
     // 0.25 x 33.33 à 20 % et à 5,5 % : chaque base vaut 8.3325 -> 8.33, ht = Σ bases = 16.66 (D-GAP-01).
-    const original = await seedIssued(orgId, [
-      { sourceType: "FREE" as const, description: "Conseil", quantity: "0.25", unitPrice: "33.33", vatRate: 0.2, position: 0 },
-      { sourceType: "FREE" as const, description: "Support", quantity: "0.25", unitPrice: "33.33", vatRate: 0.055, position: 1 },
-    ]);
+    const original = await seedIssued(orgId, CR01_LINES);
     expect(original.vatSnapshot?.ht).toBe("16.66");
 
     const cn = await credit.createCreditNote(orgId, original.id);
@@ -140,6 +144,50 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     expect(cn.vatSnapshot?.ht).toBe("-16.66");
     expect(cn.vatSnapshot?.ttc).toBe("-18.79");
     expect(cn.htTotal).toBe("-16.66");
+    // Annulation au centime : facture + avoir = 0 sur HT, TVA et TTC.
+    expect(new Decimal(cn.htTotal ?? 0).plus(original.htTotal ?? 0).toFixed(2)).toBe("0.00");
+    expect(new Decimal(cn.vatTotal ?? 0).plus(original.vatTotal ?? 0).toFixed(2)).toBe("0.00");
+    expect(new Decimal(cn.ttcTotal ?? 0).plus(original.ttcTotal ?? 0).toFixed(2)).toBe("0.00");
+  });
+
+  it("snapshot antérieur au correctif CR-01 (HT 16.67 / TTC 18.80) : l'avoir est la négation exacte du snapshot figé", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const original = await seedIssued(orgId, CR01_LINES);
+
+    // Simule une facture émise AVANT le correctif : HT/TTC arrondis sur la somme exacte (16.67 / 18.80),
+    // bases par taux inchangées (8.33 + 8.33) — même forçage que invoices-facturx.spec.ts.
+    const row = (await basePrisma.invoice.findUnique({ where: { id: original.id } })) as {
+      vatSnapshot: Record<string, unknown>;
+    };
+    await basePrisma.invoice.update({
+      where: { id: original.id },
+      data: {
+        vatSnapshot: { ...row.vatSnapshot, ht: "16.67", ttc: "18.80" },
+        htTotal: "16.67",
+        ttcTotal: "18.80",
+      } as never,
+    });
+
+    const cn = await credit.createCreditNote(orgId, original.id);
+
+    expect(cn.vatSnapshot?.ht).toBe("-16.67");
+    expect(cn.vatSnapshot?.ttc).toBe("-18.80");
+    expect(cn.htTotal).toBe("-16.67");
+    // Colonnes Decimal Prisma : toString() sans zéro final (convention existante, cf. "-60" plus haut).
+    expect(cn.ttcTotal).toBe("-18.8");
+    expect(cn.vatTotal).toBe("-2.13");
+    // tva[] négaté par taux, ordre croissant conservé (5.5 puis 20), bases et montants exacts.
+    expect(cn.vatSnapshot?.tva).toEqual([
+      { rate: 5.5, amount: "-0.46", base: "-8.33" },
+      { rate: 20, amount: "-1.67", base: "-8.33" },
+    ]);
+    expect(cn.vatSnapshot?.regime).toBe("NORMAL");
+    expect(cn.vatSnapshot?.legalMention).toBeNull();
+    // Le snapshot de l'original n'est jamais touché par l'émission de l'avoir.
+    const still = (await basePrisma.invoice.findUnique({ where: { id: original.id } })) as {
+      htTotal: { toString(): string } | null;
+    };
+    expect(still.htTotal?.toString()).toBe("16.67");
   });
 
   it("la facture d'origine reste ISSUED et son invoiceNumber intact (immuable après avoir)", async () => {

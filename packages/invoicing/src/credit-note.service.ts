@@ -1,7 +1,14 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { basePrisma } from "@kessel/db";
-import { InvoiceDocType, InvoiceSeries, InvoiceStatus, type InvoiceDto } from "@kessel/shared";
+import {
+  InvoiceDocType,
+  InvoiceSeries,
+  InvoiceStatus,
+  negateVatTotals,
+  type InvoiceDto,
+  type VatTotals,
+} from "@kessel/shared";
 import { allocateNextNumber } from "./invoice-numbering";
 import {
   buildIssuanceData,
@@ -38,6 +45,12 @@ export class CreditNoteService {
       // Seul un document ÉMIS se corrige par avoir (un DRAFT s'édite/se supprime directement).
       if (original.status !== InvoiceStatus.ISSUED && original.status !== InvoiceStatus.PAID) {
         throw new ForbiddenException("Seule une facture émise peut être corrigée par un avoir.");
+      }
+      // L'avoir annule le snapshot FIGÉ de l'original (négation exacte), jamais une TVA recalculée avec
+      // les règles actuelles : une facture émise avant le correctif CR-01 divergerait d'un centime.
+      const originalVat = original.vatSnapshot as VatTotals | null;
+      if (originalVat == null) {
+        throw new Error(`Facture ${original.id} émise sans snapshot TVA : avoir impossible.`);
       }
 
       // Créer l'avoir (DRAFT) avec les lignes miroir à quantité NÉGATÉE. orgId explicite (basePrisma
@@ -89,6 +102,7 @@ export class CreditNoteService {
         series: InvoiceSeries.AV,
         year,
         next,
+        frozenVat: negateVatTotals(originalVat),
       });
       const issued = (await tx.invoice.update({
         where: { id: cn.id },
