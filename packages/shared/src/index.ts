@@ -42,3 +42,6 @@ export * from "./contracts/timetrack";
 // Contrats moteur de facturation (Phase 2 v1.2, INV-*) : enums InvoiceStatus/Source/Series/DocType +
 // InvoiceLineInput/CreateInvoiceInput/InvoiceLineDto/InvoiceDto, TypeScript pur (anti-drift front/back).
 export * from "./contracts/invoicing";
+
+// Contrats rentabilité (Phase 4 v1.2, PROFIT-*)
+export * from "./contracts/profitability";
