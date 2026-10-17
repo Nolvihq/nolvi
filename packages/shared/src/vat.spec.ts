@@ -222,6 +222,20 @@ describe("negateVatTotals — négation exacte du snapshot figé (avoir)", () =>
     expect(negateVatTotals(frozen).ht).toBe("0.00");
   });
 
+  it("snapshot Phase 2 sans base par taux : négation sans planter, base non inventée", () => {
+    const legacy = {
+      ht: "100.00",
+      tva: [{ rate: 20, amount: "20.00" }],
+      ttc: "120.00",
+      regime: "NORMAL",
+      legalMention: null,
+    } as unknown as Parameters<typeof negateVatTotals>[0];
+    const negated = negateVatTotals(legacy);
+    expect(negated.ht).toBe("-100.00");
+    expect(negated.ttc).toBe("-120.00");
+    expect(negated.tva).toEqual([{ rate: 20, amount: "-20.00" }]);
+  });
+
   it("négation == recalcul pour une facture post-correctif (CR-01 : 16.66 / 18.79)", () => {
     const lines = [
       { unitPrice: "33.33", quantity: "0.25", vatRate: 0.2 },

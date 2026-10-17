@@ -123,7 +123,12 @@ export function negateVatTotals(totals: VatTotals): VatTotals {
   const negate = (amount: string): string => new Decimal(amount).negated().toFixed(2);
   return {
     ht: negate(totals.ht),
-    tva: totals.tva.map((t) => ({ rate: t.rate, amount: negate(t.amount), base: negate(t.base) })),
+    // base absente des snapshots émis avant l'ajout de BT-116 (Phase 2) : on ne l'invente pas.
+    tva: totals.tva.map((t) => ({
+      rate: t.rate,
+      amount: negate(t.amount),
+      ...(t.base != null ? { base: negate(t.base) } : {}),
+    })) as VatTotals["tva"],
     ttc: negate(totals.ttc),
     regime: totals.regime,
     legalMention: totals.legalMention,
