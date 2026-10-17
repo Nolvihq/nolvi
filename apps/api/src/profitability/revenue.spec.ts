@@ -19,6 +19,7 @@ const dbPackageDir = resolve(here, "../../../../packages/shared/db");
 const ORG_A = "org-revenue-A";
 const ORG_B = "org-revenue-B";
 const ORG_NEG = "org-revenue-neg";
+const ORG_ZERO = "org-revenue-zero";
 
 type BasePrisma = typeof import("@kessel/db").basePrisma;
 type CloseDb = typeof import("@kessel/db").closeDb;
@@ -85,6 +86,7 @@ describe("RevenueReadService: CA mensuel HT en Europe/Paris (real Postgres)", ()
       [ORG_A, "a"],
       [ORG_B, "b"],
       [ORG_NEG, "neg"],
+      [ORG_ZERO, "zero"],
     ]) {
       await basePrisma.organization.create({ data: { id, name: id, slug: `org-revenue-${s}` } });
     }
@@ -133,6 +135,17 @@ describe("RevenueReadService: CA mensuel HT en Europe/Paris (real Postgres)", ()
       status: "ISSUED",
       htTotal: "-250.00",
       issuedAt: "2026-05-20T10:00:00Z",
+    });
+
+    // Facture et avoir du même mois qui s'annulent (net 0.00) : l'activité existe malgré un total nul.
+    const cancelledId = await addInvoice(ORG_ZERO, { status: "ISSUED", htTotal: "1000.00", issuedAt: "2026-06-05T10:00:00Z" });
+    await addInvoice(ORG_ZERO, {
+      docType: "CREDIT_NOTE",
+      series: "AV",
+      status: "ISSUED",
+      htTotal: "-1000.00",
+      issuedAt: "2026-06-20T10:00:00Z",
+      correctedInvoiceId: cancelledId,
     });
   }, 120_000);
 
@@ -220,9 +233,23 @@ describe("RevenueReadService: CA mensuel HT en Europe/Paris (real Postgres)", ()
     expect(b.totals).toEqual({ invoiced: "8484.00", collected: "4242.00" });
   });
 
-  it("organisation inconnue -> série continue de zéros", async () => {
+  it("organisation inconnue -> série continue de zéros, hasActivity false", async () => {
     const dto = await service.getRevenue("org-revenue-none", WINDOW);
     expect(dto.points).toHaveLength(4);
     expect(dto.totals).toEqual({ invoiced: "0.00", collected: "0.00" });
+    expect(dto.hasActivity).toBe(false);
+  });
+
+  it("hasActivity true quand des documents existent, false si la fenêtre n'en contient aucun", async () => {
+    expect((await service.getRevenue(ORG_A, WINDOW)).hasActivity).toBe(true);
+    // ORG_A a des factures, mais aucune en juillet-août : fenêtre sans activité.
+    expect((await service.getRevenue(ORG_A, { from: "2026-07-01", to: "2026-08-31" })).hasActivity).toBe(false);
+  });
+
+  it("facture + avoir du même mois qui s'annulent : totaux 0.00 mais hasActivity true (pas d'état vide)", async () => {
+    const dto = await service.getRevenue(ORG_ZERO, { from: "2026-06-01", to: "2026-06-30" });
+    expect(dto.points).toEqual([{ month: "2026-06", invoiced: "0.00", collected: "0.00", partial: false }]);
+    expect(dto.totals).toEqual({ invoiced: "0.00", collected: "0.00" });
+    expect(dto.hasActivity).toBe(true);
   });
 });

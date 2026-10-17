@@ -182,6 +182,11 @@ export interface RevenueDto {
   to: string;
   points: RevenuePointDto[];
   totals: { invoiced: string; collected: string };
+  /**
+   * Au moins une facture/un avoir émis, ou une facture encaissée, dans la fenêtre. Distinct des montants :
+   * une facture et son avoir du même mois s'annulent (net 0.00) mais l'activité existe.
+   */
+  hasActivity: boolean;
 }
 
 export interface MemberOccupancyDto {

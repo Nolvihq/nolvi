@@ -21,7 +21,7 @@ import { isPartialMonth } from "./window";
 // Tout est lié via le template `sql` (T-04-16) ; le fuseau vient d'une constante.
 // Les factures libres (sans projet) comptent dans le CA de l'organisation.
 
-type RevenueRow = { month: string; invoiced: string; collected: string };
+type RevenueRow = { month: string; invoiced: string; collected: string; documents: number };
 
 const AMOUNT_DECIMALS = 2;
 
@@ -38,7 +38,7 @@ export class RevenueReadService {
           interval '1 month'
         ) g
       ), issued AS (
-        SELECT date_trunc('month', x.d)::date AS m, SUM(x.v) AS v
+        SELECT date_trunc('month', x.d)::date AS m, SUM(x.v) AS v, COUNT(*) AS n
         FROM (
           SELECT (("issuedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${ORG_TIMEZONE})::date AS d, "htTotal" AS v
           FROM "Invoice"
@@ -47,7 +47,7 @@ export class RevenueReadService {
         WHERE x.d BETWEEN ${from}::date AND ${to}::date
         GROUP BY 1
       ), paid AS (
-        SELECT date_trunc('month', x.d)::date AS m, SUM(x.v) AS v
+        SELECT date_trunc('month', x.d)::date AS m, SUM(x.v) AS v, COUNT(*) AS n
         FROM (
           SELECT (("paidAt" AT TIME ZONE 'UTC') AT TIME ZONE ${ORG_TIMEZONE})::date AS d, "htTotal" AS v
           FROM "Invoice"
@@ -58,7 +58,8 @@ export class RevenueReadService {
       )
       SELECT to_char(months.m, 'YYYY-MM') AS month,
         round(COALESCE(issued.v, 0), 2)::text AS invoiced,
-        round(COALESCE(paid.v, 0), 2)::text AS collected
+        round(COALESCE(paid.v, 0), 2)::text AS collected,
+        (COALESCE(issued.n, 0) + COALESCE(paid.n, 0))::int AS documents
       FROM months
       LEFT JOIN issued USING (m)
       LEFT JOIN paid USING (m)
@@ -71,7 +72,10 @@ export class RevenueReadService {
       partial: isPartialMonth(row.month, from, to),
     }));
 
-    return { from, to, points, totals: this.totals(points) };
+    // L'état vide dépend de la présence de documents, pas des montants nets (facture + avoir = 0.00).
+    const hasActivity = rows.some((row) => row.documents > 0);
+
+    return { from, to, points, totals: this.totals(points), hasActivity };
   }
 
   private totals(points: RevenuePointDto[]): RevenueDto["totals"] {

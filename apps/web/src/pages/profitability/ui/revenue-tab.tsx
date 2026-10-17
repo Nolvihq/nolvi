@@ -33,7 +33,6 @@ const CHART_HEIGHT_CLASS = "h-[280px] w-full";
 const Y_AXIS_WIDTH = 64;
 const BAR_GAP = 4;
 const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
-const ZERO_AMOUNT_PATTERN = /^-?0+(\.0+)?$/;
 const ZERO_LINE_STROKE = "#cbd5e1"; // slate-300
 const GRID_STROKE = "#e2e8f0"; // slate-200
 
@@ -89,12 +88,6 @@ function toChartData(points: RevenuePointDto[]): ChartDatum[] {
   }));
 }
 
-function isEmptyRevenue(points: RevenuePointDto[]): boolean {
-  return points.every(
-    (point) => ZERO_AMOUNT_PATTERN.test(point.invoiced) && ZERO_AMOUNT_PATTERN.test(point.collected),
-  );
-}
-
 interface RevenueTabProps {
   window: DateWindow | null;
   onForbidden: () => void;
@@ -116,7 +109,9 @@ export function RevenueTab({ window, onForbidden }: RevenueTabProps) {
       <PageError onRetry={() => refetch()} heading="Impossible de charger le chiffre d'affaires." />
     );
   }
-  if (isEmptyRevenue(data.points)) return <EmptyState />;
+  // État vide = aucun document sur la période (flag serveur), pas des montants nets à 0 : une facture et son
+  // avoir du même mois s'annulent mais le graphique et le tableau doivent rester visibles.
+  if (!data.hasActivity) return <EmptyState />;
 
   const chartData = toChartData(data.points);
 
