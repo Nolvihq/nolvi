@@ -3,7 +3,10 @@ import { forOrg } from "@kessel/db";
 import {
   ALLOWED_TRANSITIONS,
   TIME_ENTRY_ERRORS,
+  TIMER_ERRORS,
   TimeEntryStatus,
+  type SubmitWeekInput,
+  type SubmitWeekResultDto,
   type TimeEntryDto,
   type TimeEntryInput,
 } from "@kessel/shared";
@@ -43,7 +46,7 @@ type TimeEntryRow = {
 // (géré par le workflow d'approbation, Plan 03) sont VOLONTAIREMENT exclus.
 type TimeEntryPatch = Partial<Pick<TimeEntryInput, "description" | "durationMinutes" | "billable" | "date">>;
 
-// Client transactionnel forOrg (dérivé, sans import @prisma/client — FOUND-05).
+// Client transactionnel forOrg, dérivé du type de forOrg (aucun import du client Prisma brut — FOUND-05).
 export type Tx = Parameters<Parameters<ReturnType<typeof forOrg>["$transaction"]>[0]>[0];
 
 // D-08 : description facultative — vide / blanche => null, sinon trim.
@@ -54,37 +57,47 @@ function normalizeDescription(value: string | null | undefined): string | null {
 @Injectable()
 export class TimetrackService {
   // TIME-01 / TIME-04 : crée une saisie de temps en figeant le taux du projet (snapshot atomique).
-  // La lecture du Project ET la création de la TimeEntry vivent dans la MÊME $transaction forOrg :
-  // orgId est injecté automatiquement par forOrg sur le create (withOrgData) — ne PAS le mettre dans data.
-  // Un projectId inexistant DANS l'org (ou appartenant à une autre org) -> findFirst scopé null -> 404 (IDOR).
+  // Enveloppe transactionnelle de createWithin (lecture Project + create dans la MÊME $transaction forOrg).
   async createTimeEntry(
     orgId: string,
     userId: string,
     input: TimeEntryInput,
   ): Promise<TimeEntryDto> {
-    return forOrg(orgId).$transaction(async (tx) => {
-      const project = await tx.project.findFirst({ where: { id: input.projectId } });
-      if (!project) {
-        throw new NotFoundException("Projet introuvable dans l'organisation.");
+    return forOrg(orgId).$transaction((tx) => this.createWithin(tx, userId, input));
+  }
+
+  // D-05 : chemin de création UNIQUE avec snapshot (hourlyRate + costRate), réutilisable par le timer
+  // dans SA transaction (pas de transaction propre ici). orgId est injecté par forOrg (withOrgData) — ne
+  // PAS le mettre dans data. Un projectId hors org -> findFirst scopé null -> 404 (IDOR). Un taskId doit
+  // appartenir au projet (Task n'est pas scopée org : le contrôle projet ci-dessus prouve l'org).
+  async createWithin(tx: Tx, userId: string, input: TimeEntryInput): Promise<TimeEntryDto> {
+    const project = await tx.project.findFirst({ where: { id: input.projectId } });
+    if (!project) {
+      throw new NotFoundException(TIMER_ERRORS.PROJECT_NOT_FOUND);
+    }
+    if (input.taskId) {
+      const task = await tx.task.findFirst({ where: { id: input.taskId, projectId: input.projectId } });
+      if (!task) {
+        throw new BadRequestException(TIME_ENTRY_ERRORS.TASK_NOT_IN_PROJECT);
       }
-      const profile = await tx.memberProfile.findFirst({ where: { userId } });
-      const entry = await tx.timeEntry.create({
-        data: {
-          projectId: input.projectId,
-          taskId: input.taskId ?? null,
-          userId,
-          date: new Date(input.date),
-          durationMinutes: input.durationMinutes,
-          description: input.description,
-          billable: input.billable ?? true,
-          hourlyRate: project.hourlyRate, // SNAPSHOT figé — Prisma.Decimal, jamais Number()
-          // SNAPSHOT coût interne du membre (D-02) — Prisma.Decimal verbatim, null si absent, JAMAIS 0
-          costRate: profile?.costRate ?? null,
-          status: TimeEntryStatus.DRAFT,
-        } as never,
-      });
-      return this.toDto(entry as TimeEntryRow);
+    }
+    const profile = await tx.memberProfile.findFirst({ where: { userId } });
+    const entry = await tx.timeEntry.create({
+      data: {
+        projectId: input.projectId,
+        taskId: input.taskId ?? null,
+        userId,
+        date: new Date(input.date),
+        durationMinutes: input.durationMinutes,
+        description: normalizeDescription(input.description),
+        billable: input.billable ?? true,
+        hourlyRate: project.hourlyRate, // SNAPSHOT figé — Prisma.Decimal, jamais Number()
+        // SNAPSHOT coût interne du membre (D-02) — Prisma.Decimal verbatim, null si absent, JAMAIS 0
+        costRate: profile?.costRate ?? null,
+        status: TimeEntryStatus.DRAFT,
+      } as never,
     });
+    return this.toDto(entry as TimeEntryRow);
   }
 
   // TIME-01 : liste les entrées de l'org (scopées forOrg), triées date desc. Filtre projectId côté DB.
@@ -203,6 +216,22 @@ export class TimetrackService {
       const row = await tx.timeEntry.update({ where: { id }, data: data as never });
       return this.toDto(row as TimeEntryRow);
     });
+  }
+
+  // D-13 : soumet en un seul UPDATE les saisies DRAFT non facturées de l'appelant dans [from, to]
+  // (YYYY-MM-DD, fenêtre déjà validée par le controller). Scopé org (forOrg) + userId : jamais celles
+  // d'un autre membre. Les REJECTED ne sont pas soumises ici (elles repassent DRAFT à l'édition).
+  async submitWeek(orgId: string, userId: string, input: SubmitWeekInput): Promise<SubmitWeekResultDto> {
+    const res = await forOrg(orgId).timeEntry.updateMany({
+      where: {
+        userId,
+        status: TimeEntryStatus.DRAFT,
+        invoicedAt: null,
+        date: { gte: new Date(input.from), lte: new Date(input.to) },
+      },
+      data: { status: TimeEntryStatus.SUBMITTED } as never,
+    });
+    return { submitted: res.count };
   }
 
   // Map ligne brute -> DTO au boundary : Decimal -> string (Pitfall 2, précision monétaire), dates -> ISO.

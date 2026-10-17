@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { NotFoundException } from "@nestjs/common";
+import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { TIME_ENTRY_ERRORS } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 
 // Test d'INTÉGRATION du domaine TimeEntry (TIME-01/TIME-04) — real Postgres via Testcontainers, AUCUN mock.
@@ -255,5 +256,102 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
     await service.deleteTimeEntry(ORG_A, "user-A", created.id);
     const gone = await forOrg(ORG_A).timeEntry.findFirst({ where: { id: created.id } });
     expect(gone).toBeNull();
+  });
+
+  describe("Plan 05-03 : description nullable, tâche, createWithin, submitWeek", () => {
+    const base = (extra: Record<string, unknown> = {}) => ({
+      projectId: projectAId,
+      date: "2026-10-13",
+      durationMinutes: 30,
+      ...extra,
+    });
+
+    async function seedProject(title: string): Promise<string> {
+      const contact = await forOrg(ORG_A).contact.create({
+        data: { name: `Client ${title}`, email: `${title}@org-a.test` } as never,
+      });
+      const deal = await forOrg(ORG_A).deal.create({
+        data: { title, contactId: (contact as { id: string }).id, status: "WON" } as never,
+      });
+      const proposal = await forOrg(ORG_A).proposal.create({
+        data: {
+          dealId: (deal as { id: string }).id,
+          title,
+          bodyJson: { type: "doc", content: [] },
+          status: "SIGNED",
+        } as never,
+      });
+      const project = await forOrg(ORG_A).project.create({
+        data: {
+          dealId: (deal as { id: string }).id,
+          proposalId: (proposal as { id: string }).id,
+          title,
+          budgetSnapshot: { total: 1 },
+          hourlyRate: "50.00",
+        } as never,
+      });
+      return (project as { id: string }).id;
+    }
+
+    it("description absente -> null ; blanche -> null ; rognée sinon", async () => {
+      const none = await service.createTimeEntry(ORG_A, "user-desc", base());
+      expect(none.description).toBeNull();
+      expect(none.invoicedAt).toBeNull();
+      const blank = await service.createTimeEntry(ORG_A, "user-desc", base({ description: "  " }));
+      expect(blank.description).toBeNull();
+      const trimmed = await service.createTimeEntry(ORG_A, "user-desc", base({ description: " Maquettes " }));
+      expect(trimmed.description).toBe("Maquettes");
+      expect("costRate" in trimmed).toBe(false);
+    });
+
+    it("taskId d'un autre projet -> 400 TASK_NOT_IN_PROJECT ; tâche du projet -> persistée", async () => {
+      const otherProject = await seedProject("autre-projet");
+      const foreign = await basePrisma.task.create({
+        data: { projectId: otherProject, title: "Etrangere", position: 0 },
+      });
+      const own = await basePrisma.task.create({
+        data: { projectId: projectAId, title: "Design", position: 0 },
+      });
+      const attempt = service.createTimeEntry(ORG_A, "user-task", base({ taskId: foreign.id }));
+      await expect(attempt).rejects.toBeInstanceOf(BadRequestException);
+      await expect(attempt).rejects.toThrow(TIME_ENTRY_ERRORS.TASK_NOT_IN_PROJECT);
+      const ok = await service.createTimeEntry(ORG_A, "user-task", base({ taskId: own.id }));
+      expect(ok.taskId).toBe(own.id);
+    });
+
+    it("createWithin utilise la transaction de l'appelant : rollback => aucune saisie", async () => {
+      await expect(
+        forOrg(ORG_A).$transaction(async (tx) => {
+          await service.createWithin(tx, "user-rollback", base());
+          throw new Error("boom");
+        }),
+      ).rejects.toThrow("boom");
+      const rows = await basePrisma.timeEntry.findMany({ where: { userId: "user-rollback" } });
+      expect(rows).toHaveLength(0);
+    });
+
+    it("submitWeek ne soumet que les DRAFT non facturées de l'appelant dans la fenêtre", async () => {
+      const mk = (userId: string, date: string) => service.createTimeEntry(ORG_A, userId, base({ date }));
+      const in1 = await mk("user-sw", "2026-10-12");
+      const in2 = await mk("user-sw", "2026-10-18");
+      const outside = await mk("user-sw", "2026-10-19");
+      const rejected = await mk("user-sw", "2026-10-14");
+      const foreign = await mk("user-sw-B", "2026-10-14");
+      const invoiced = await mk("user-sw", "2026-10-15");
+      await forOrg(ORG_A).timeEntry.update({ where: { id: rejected.id }, data: { status: "REJECTED" } as never });
+      await forOrg(ORG_A).timeEntry.update({ where: { id: invoiced.id }, data: { invoicedAt: new Date() } as never });
+
+      const res = await service.submitWeek(ORG_A, "user-sw", { from: "2026-10-12", to: "2026-10-18" });
+      expect(res).toEqual({ submitted: 2 });
+
+      const statusOf = async (id: string) =>
+        ((await basePrisma.timeEntry.findFirst({ where: { id } })) as unknown as { status: string }).status;
+      expect(await statusOf(in1.id)).toBe("SUBMITTED");
+      expect(await statusOf(in2.id)).toBe("SUBMITTED");
+      expect(await statusOf(outside.id)).toBe("DRAFT");
+      expect(await statusOf(rejected.id)).toBe("REJECTED");
+      expect(await statusOf(foreign.id)).toBe("DRAFT");
+      expect(await statusOf(invoiced.id)).toBe("DRAFT");
+    });
   });
 });
