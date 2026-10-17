@@ -48,6 +48,12 @@ export function isRetryable(failureCount: number, error: unknown): boolean {
 
 const CAPACITY_MESSAGE = `La capacité doit être supérieure à 0 et ne pas dépasser ${MAX_WEEKLY_CAPACITY_HOURS} h.`;
 const COST_MESSAGE = "Le coût horaire doit être un nombre positif ou nul.";
+const CAPACITY_DECIMALS_MESSAGE = "La capacité accepte deux décimales au maximum.";
+const COST_DECIMALS_MESSAGE = "Le coût horaire accepte deux décimales au maximum.";
+const DECIMAL_SCALE = 100; // 2 décimales, comme `maxDecimalPlaces: 2` côté API (UpdateMemberProfileDto)
+
+// Miroir de `maxDecimalPlaces: 2` : le serveur répond 400 au-delà, sans message exploitable côté formulaire.
+const hasAtMostTwoDecimals = (n: number): boolean => Math.round(n * DECIMAL_SCALE) / DECIMAL_SCALE === n;
 
 // Accepte la virgule décimale française ("3,5" -> "3.5") ; l'API reçoit toujours un nombre à point.
 function normalizeDecimal(value: unknown): unknown {
@@ -59,11 +65,16 @@ function normalizeDecimal(value: unknown): unknown {
 export const memberProfileFormSchema = z.object({
   weeklyCapacityHours: z.preprocess(
     normalizeDecimal,
-    z.coerce.number({ message: CAPACITY_MESSAGE }).gt(0, CAPACITY_MESSAGE).max(MAX_WEEKLY_CAPACITY_HOURS, CAPACITY_MESSAGE),
+    z.coerce.number({ message: CAPACITY_MESSAGE }).gt(0, CAPACITY_MESSAGE).max(MAX_WEEKLY_CAPACITY_HOURS, CAPACITY_MESSAGE)
+      .refine(hasAtMostTwoDecimals, CAPACITY_DECIMALS_MESSAGE),
   ),
   costRate: z.preprocess(
     (value) => (value === "" || value === undefined ? null : normalizeDecimal(value)),
-    z.coerce.number({ message: COST_MESSAGE }).min(0, COST_MESSAGE).nullable(),
+    z.coerce
+      .number({ message: COST_MESSAGE })
+      .min(0, COST_MESSAGE)
+      .refine(hasAtMostTwoDecimals, COST_DECIMALS_MESSAGE)
+      .nullable(),
   ),
 });
 

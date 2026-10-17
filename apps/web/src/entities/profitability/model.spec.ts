@@ -16,6 +16,8 @@ const plain = (value: string): string => value.replace(/[\u202F\u00A0]/g, " ");
 
 const CAPACITY_MESSAGE = "La capacité doit être supérieure à 0 et ne pas dépasser 80 h.";
 const COST_MESSAGE = "Le coût horaire doit être un nombre positif ou nul.";
+const CAPACITY_DECIMALS_MESSAGE = "La capacité accepte deux décimales au maximum.";
+const COST_DECIMALS_MESSAGE = "Le coût horaire accepte deux décimales au maximum.";
 
 describe("formatEur", () => {
   it("formate un montant positif en EUR fr-FR", () => {
@@ -91,6 +93,31 @@ describe("memberProfileFormSchema", () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues.map((issue) => issue.message)).toContain(COST_MESSAGE);
+    }
+  });
+});
+
+describe("memberProfileFormSchema : 2 décimales maximum (miroir de l'API)", () => {
+  it("accepte 2 décimales sur le coût et la capacité", () => {
+    const parsed = memberProfileFormSchema.parse({ weeklyCapacityHours: "37,25", costRate: "45,55" });
+    expect(parsed).toEqual({ weeklyCapacityHours: 37.25, costRate: 45.55 });
+  });
+
+  it.each(["45,555", "45.555", "0,001"])("rejette le coût %j avec un message de champ", (cost) => {
+    const result = memberProfileFormSchema.safeParse({ weeklyCapacityHours: "35", costRate: cost });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.map((issue) => issue.message)).toContain(COST_DECIMALS_MESSAGE);
+      expect(result.error.issues.every((issue) => issue.path[0] === "costRate")).toBe(true);
+    }
+  });
+
+  it.each(["35,555", "12.345"])("rejette la capacité %j avec un message de champ", (capacity) => {
+    const result = memberProfileFormSchema.safeParse({ weeklyCapacityHours: capacity, costRate: "" });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.map((issue) => issue.message)).toContain(CAPACITY_DECIMALS_MESSAGE);
+      expect(result.error.issues.every((issue) => issue.path[0] === "weeklyCapacityHours")).toBe(true);
     }
   });
 });
