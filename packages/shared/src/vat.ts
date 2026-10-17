@@ -38,6 +38,8 @@ export interface VatTotals {
 /**
  * Calcule les totaux TVA d'un ensemble de lignes selon le régime de l'org.
  * ROUND_HALF_UP sur la somme de chaque groupe de taux (anti-dérive de centime).
+ * NORMAL : ht = Σ des bases par taux arrondies (D-GAP-01) — garantit Σ base == ht
+ * (BT-109 == Σ BT-116), ttc = ht + Σ TVA. FRANCHISE / INTRACOM : ht = arrondi de la somme exacte.
  * @param lines - Lignes de devis avec unitPrice, quantity, vatRate
  * @param regime - Régime TVA de l'organisation
  */
@@ -45,8 +47,9 @@ export function computeVatTotals(
   lines: VatLine[],
   regime: "FRANCHISE" | "NORMAL" | "INTRACOM",
 ): VatTotals {
-  // HT = somme des lineTotals (sans arrondi intermédiaire)
-  const ht = lines
+  // FRANCHISE / INTRACOM : HT = arrondi de la somme exacte des lineTotals (sans arrondi intermédiaire).
+  // NORMAL ne l'utilise pas : son HT est la somme des bases par taux arrondies (voir plus bas).
+  const exactHt = lines
     .reduce(
       (acc, l) =>
         acc.plus(new Decimal(l.unitPrice.toString()).mul(new Decimal(l.quantity.toString()))),
@@ -56,9 +59,9 @@ export function computeVatTotals(
 
   if (regime === "FRANCHISE") {
     return {
-      ht: ht.toFixed(2),
+      ht: exactHt.toFixed(2),
       tva: [],
-      ttc: ht.toFixed(2),
+      ttc: exactHt.toFixed(2),
       regime,
       legalMention: "Article 293B du CGI — TVA non applicable",
     };
@@ -66,9 +69,9 @@ export function computeVatTotals(
 
   if (regime === "INTRACOM") {
     return {
-      ht: ht.toFixed(2),
+      ht: exactHt.toFixed(2),
       tva: [],
-      ttc: ht.toFixed(2),
+      ttc: exactHt.toFixed(2),
       regime,
       legalMention: "Autoliquidation — TVA due par le preneur",
     };
@@ -84,15 +87,20 @@ export function computeVatTotals(
 
   const tva: { rate: number; amount: string; base: string }[] = [];
   let totalTva = new Decimal(0);
+  // D-GAP-01 : HT = Σ des bases par taux arrondies (et non l'arrondi de la somme exacte), sinon
+  // Σ base != ht d'un centime sur un multi-taux à fractions (CR-01 -> BR-CO-10 permanent).
+  let ht = new Decimal(0);
 
   for (const [rate, groupHt] of rateMap) {
     const vatAmount = groupHt.mul(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    const base = groupHt.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
     tva.push({
       rate: rate * 100,
       amount: vatAmount.toFixed(2),
-      base: groupHt.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
+      base: base.toFixed(2),
     });
     totalTva = totalTva.plus(vatAmount);
+    ht = ht.plus(base);
   }
 
   const ttc = ht.plus(totalTva).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);

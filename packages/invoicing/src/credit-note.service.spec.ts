@@ -126,6 +126,22 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     expect(cn.invoiceNumber).toBe(`AV-${year}-0001`);
   });
 
+  it("avoir sur une facture multi-taux à fractions (CR-01) -> ht -16.66, annule l'originale au centime", async () => {
+    const orgId = await seedOrg("NORMAL");
+    // 0.25 x 33.33 à 20 % et à 5,5 % : chaque base vaut 8.3325 -> 8.33, ht = Σ bases = 16.66 (D-GAP-01).
+    const original = await seedIssued(orgId, [
+      { sourceType: "FREE" as const, description: "Conseil", quantity: "0.25", unitPrice: "33.33", vatRate: 0.2, position: 0 },
+      { sourceType: "FREE" as const, description: "Support", quantity: "0.25", unitPrice: "33.33", vatRate: 0.055, position: 1 },
+    ]);
+    expect(original.vatSnapshot?.ht).toBe("16.66");
+
+    const cn = await credit.createCreditNote(orgId, original.id);
+
+    expect(cn.vatSnapshot?.ht).toBe("-16.66");
+    expect(cn.vatSnapshot?.ttc).toBe("-18.79");
+    expect(cn.htTotal).toBe("-16.66");
+  });
+
   it("la facture d'origine reste ISSUED et son invoiceNumber intact (immuable après avoir)", async () => {
     const orgId = await seedOrg("NORMAL");
     const original = await seedIssued(orgId);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import Decimal from "decimal.js";
 import { computeVat, computeVatTotals } from "./vat";
 
 // Wave 0 — RED stubs. vat.ts n'existe pas encore → ces tests DOIVENT échouer.
@@ -121,5 +122,65 @@ describe("computeVatTotals — base HT par taux (BT-116, FX-02)", () => {
     const lines = [{ unitPrice: 100, quantity: 1, vatRate: 0.2 }];
     expect(computeVatTotals(lines, "FRANCHISE").tva).toEqual([]);
     expect(computeVatTotals(lines, "INTRACOM").tva).toEqual([]);
+  });
+});
+
+// CR-01 (D-GAP-01) : en NORMAL, ht = Σ des bases par taux arrondies => Σ base == ht par construction
+// (BT-109 == Σ BT-116). Cas de non-regression D-GAP-02 : 0.25 x 33.33 a 20 % et 5,5 %.
+describe("computeVatTotals — CR-01 : HT = Σ des bases par taux arrondies (D-GAP-01)", () => {
+  const cr01Lines = [
+    { unitPrice: "33.33", quantity: "0.25", vatRate: 0.2 },
+    { unitPrice: "33.33", quantity: "0.25", vatRate: 0.055 },
+  ];
+
+  it("NORMAL 0.25x33.33 @20% + @5.5% -> ht:16.66, bases 8.33+8.33, ttc:18.79", () => {
+    // Arrange / Act
+    const result = computeVatTotals(cr01Lines, "NORMAL");
+    // Assert
+    expect(result.ht).toBe("16.66");
+    expect(result.tva).toEqual([
+      { rate: 5.5, amount: "0.46", base: "8.33" },
+      { rate: 20, amount: "1.67", base: "8.33" },
+    ]);
+    expect(result.ttc).toBe("18.79");
+    expect(result.legalMention).toBeNull();
+  });
+
+  it("NORMAL CR-01 : Σ base == ht et ttc == ht + Σ TVA", () => {
+    // Arrange / Act
+    const result = computeVatTotals(cr01Lines, "NORMAL");
+    // Assert
+    const sumBases = result.tva.reduce((acc, t) => acc.plus(t.base), new Decimal(0));
+    const sumVat = result.tva.reduce((acc, t) => acc.plus(t.amount), new Decimal(0));
+    expect(sumBases.toFixed(2)).toBe(result.ht);
+    expect(new Decimal(result.ht).plus(sumVat).toFixed(2)).toBe(result.ttc);
+  });
+
+  it("NORMAL mono-taux a fractions inchange : 3 x 0.335 @20% -> ht:1.01", () => {
+    // Arrange
+    const lines = Array.from({ length: 3 }, () => ({ unitPrice: "0.335", quantity: 1, vatRate: 0.2 }));
+    // Act
+    const result = computeVatTotals(lines, "NORMAL");
+    // Assert
+    expect(result.ht).toBe("1.01");
+    expect(result.tva).toEqual([{ rate: 20, amount: "0.20", base: "1.01" }]);
+  });
+
+  it("FRANCHISE inchange : meme jeu de lignes -> ht:16.67, ttc:16.67, tva:[]", () => {
+    // Arrange / Act
+    const result = computeVatTotals(cr01Lines, "FRANCHISE");
+    // Assert
+    expect(result.ht).toBe("16.67");
+    expect(result.ttc).toBe("16.67");
+    expect(result.tva).toEqual([]);
+  });
+
+  it("INTRACOM inchange : meme jeu de lignes -> ht:16.67, ttc:16.67, tva:[]", () => {
+    // Arrange / Act
+    const result = computeVatTotals(cr01Lines, "INTRACOM");
+    // Assert
+    expect(result.ht).toBe("16.67");
+    expect(result.ttc).toBe("16.67");
+    expect(result.tva).toEqual([]);
   });
 });
