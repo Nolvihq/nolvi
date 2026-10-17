@@ -57,6 +57,7 @@ export class TimetrackService {
       if (!project) {
         throw new NotFoundException("Projet introuvable dans l'organisation.");
       }
+      const profile = await tx.memberProfile.findFirst({ where: { userId } });
       const entry = await tx.timeEntry.create({
         data: {
           projectId: input.projectId,
@@ -67,6 +68,8 @@ export class TimetrackService {
           description: input.description,
           billable: input.billable ?? true,
           hourlyRate: project.hourlyRate, // SNAPSHOT figé — Prisma.Decimal, jamais Number()
+          // SNAPSHOT coût interne du membre (D-02) — Prisma.Decimal verbatim, null si absent, JAMAIS 0
+          costRate: profile?.costRate ?? null,
           status: TimeEntryStatus.DRAFT,
         } as never,
       });

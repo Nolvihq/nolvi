@@ -188,6 +188,63 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
     expect(updated.hourlyRate).toBe("100"); // inchangé (snapshot figé)
   });
 
+  describe("SNAPSHOT coût interne (D-02)", () => {
+    const entryInput = (description: string) => ({
+      projectId: projectAId,
+      date: "2026-07-03",
+      durationMinutes: 60,
+      description,
+    });
+    const readCost = async (id: string): Promise<string | null> => {
+      const row = await basePrisma.timeEntry.findFirst({ where: { id } });
+      const cost = (row as unknown as { costRate: { toString(): string } | null }).costRate;
+      return cost === null ? null : cost.toString();
+    };
+
+    it("fige MemberProfile.costRate sur l'entrée, et un changement ultérieur ne réécrit pas l'historique", async () => {
+      await forOrg(ORG_A).memberProfile.create({
+        data: { userId: "user-cost", costRate: "42.50" } as never,
+      });
+      const first = await service.createTimeEntry(ORG_A, "user-cost", entryInput("coût initial"));
+      expect(await readCost(first.id)).toBe("42.5");
+
+      await forOrg(ORG_A).memberProfile.update({
+        where: { orgId_userId: { orgId: ORG_A, userId: "user-cost" } },
+        data: { costRate: "99.00" },
+      });
+      expect(await readCost(first.id)).toBe("42.5"); // historique intact
+      const second = await service.createTimeEntry(ORG_A, "user-cost", entryInput("coût modifié"));
+      expect(await readCost(second.id)).toBe("99");
+    });
+
+    it("membre sans MemberProfile -> costRate null (jamais 0)", async () => {
+      const dto = await service.createTimeEntry(ORG_A, "user-no-profile", entryInput("sans profil"));
+      expect(await readCost(dto.id)).toBeNull();
+    });
+
+    it("profil avec costRate null -> costRate null", async () => {
+      await forOrg(ORG_A).memberProfile.create({ data: { userId: "user-null-cost" } as never });
+      const dto = await service.createTimeEntry(ORG_A, "user-null-cost", entryInput("profil sans coût"));
+      expect(await readCost(dto.id)).toBeNull();
+    });
+
+    it("le profil du même userId dans une AUTRE org n'est jamais utilisé", async () => {
+      await forOrg(ORG_B).memberProfile.create({
+        data: { userId: "user-shared", costRate: "11.00" } as never,
+      });
+      const dto = await service.createTimeEntry(ORG_A, "user-shared", entryInput("profil autre org"));
+      expect(await readCost(dto.id)).toBeNull();
+    });
+
+    it("le DTO (create + list) n'expose jamais costRate", async () => {
+      const dto = await service.createTimeEntry(ORG_A, "user-cost", entryInput("dto sans coût"));
+      expect("costRate" in dto).toBe(false);
+      const list = await service.listByOrg(ORG_A);
+      expect(list.length).toBeGreaterThan(0);
+      expect(list.every((e) => !("costRate" in e))).toBe(true);
+    });
+  });
+
   it("deleteTimeEntry supprime l'entrée de l'org", async () => {
     const created = await service.createTimeEntry(ORG_A, "user-A", {
       projectId: projectAId,
