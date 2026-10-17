@@ -54,6 +54,13 @@ export interface FacturxPayload {
   ttcTotal: string;
 }
 
+// Les totaux persistés (colonne Decimal) reviennent de Prisma via Decimal.toString() : "100", pas "100.00".
+// Python exige exactement 2 décimales (regex Money, et htTotal == vatSnapshot.ht au caractère près).
+// Mise en forme seulement : ces montants sont déjà arrondis à 2 décimales à l'émission, rien n'est recalculé.
+function money(value: string): string {
+  return new Decimal(value).toFixed(MONEY_SCALE);
+}
+
 // Chaîne vide -> null : Python refuse les textes vides (XmlText min_length=1).
 function textOrNull(value: string | null | undefined): string | null {
   return value != null && value.trim() !== "" ? value : null;
@@ -159,8 +166,8 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
       lineTotal: lineTotals[i],
     })),
     vatSnapshot: dto.vatSnapshot,
-    htTotal: dto.htTotal,
-    vatTotal: dto.vatTotal,
-    ttcTotal: dto.ttcTotal,
+    htTotal: money(dto.htTotal),
+    vatTotal: money(dto.vatTotal),
+    ttcTotal: money(dto.ttcTotal),
   };
 }

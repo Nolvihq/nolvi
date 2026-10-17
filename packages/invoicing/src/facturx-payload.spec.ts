@@ -143,6 +143,17 @@ describe("toFacturxPayload", () => {
     expect(p.buyer).toMatchObject({ name: "Client SARL", country: "FR", city: "Lyon" });
   });
 
+  it("totaux Prisma (Decimal.toString : \"100\", \"0\") remis à 2 décimales, sans recalcul", () => {
+    const dto = issuedDto([dtoLine(0, "2", "50", "0.2000")], "FRANCHISE", {
+      htTotal: "100",
+      vatTotal: "0",
+      ttcTotal: "100",
+    });
+    const p = toFacturxPayload(dto);
+    expect([p.htTotal, p.vatTotal, p.ttcTotal]).toEqual(["100.00", "0.00", "100.00"]);
+    expect(p.htTotal).toBe(p.vatSnapshot.ht);
+  });
+
   it("convertit le taux stocké (fraction) en pourcentage sans dérive flottante", () => {
     const p = toFacturxPayload(
       issuedDto([dtoLine(0, "1", "100", "0.0700"), dtoLine(1, "1", "100", "0.0550")]),
