@@ -7,7 +7,7 @@ import type { TeamMemberDto, TimeEntryStatus, TimeEntryViewDto } from "@kessel/s
 //
 // SQL brut hors forOrg (jointures user / member Better Auth absentes des types Prisma) ->
 // ISOLATION explicite : `te."orgId" = ${orgId}` partout, Project joint sur le même orgId.
-// Colonnes ÉNUMÉRÉES uniquement : jamais `te.*`, jamais de coût interne (donnée de salaire).
+// Colonnes ÉNUMÉRÉES uniquement, jamais de coût interne (donnée de salaire).
 // Toutes les valeurs sont liées en paramètres via le template `sql` (aucune concaténation).
 
 const LIST_LIMIT = 1000;

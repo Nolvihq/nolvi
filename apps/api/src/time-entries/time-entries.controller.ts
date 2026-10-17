@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   ForbiddenException,
   Get,
+  HttpCode,
   Inject,
   Param,
   Patch,
@@ -14,19 +16,34 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
 import { TimetrackService } from "@kessel/timetrack";
 import {
+  TIME_ENTRY_ERRORS,
   TimeEntryStatus,
+  validateWindow,
   type ProjectTimeAggregateDto,
+  type SubmitWeekResultDto,
+  type TeamMemberDto,
   type TimeEntryDto,
+  type TimeEntryViewDto,
 } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { getMemberRole } from "../rbac/member-role";
 import { TimeAggregateService } from "./time-aggregate.service";
+import { TimeEntriesReadService } from "./time-entries-read.service";
 import { CreateTimeEntryDto } from "./dto/create-time-entry.dto";
 import { UpdateTimeEntryDto } from "./dto/update-time-entry.dto";
+import { ListTimeEntriesQuery } from "./dto/list-time-entries.query";
+import { SubmitWeekDto } from "./dto/submit-week.dto";
+
+const APPROVE_REJECT_MESSAGE = "Seul l'owner peut approuver ou rejeter une saisie de temps.";
+const TEAM_MESSAGE = "Seul l'owner peut consulter l'équipe.";
+const INVALID_WINDOW_MESSAGE = "Période invalide.";
 
 // GET/POST/PATCH/DELETE /api/time-entries (TIME-01/08) — derrière l'AuthGuard global, préfixe "api/".
 // Scoping org via TimetrackService -> forOrg(requireOrg(session)) : l'org active de la session est
 // l'unique source de vérité. Aucune restriction de rôle sur le CRUD (member autorisé).
+//
+// LECTURE (D-10) : la liste est PAR UTILISATEUR par défaut (l'appelant). Lire le temps d'un autre
+// membre, la file d'approbation et la liste d'équipe sont des lectures owner-only EXPLICITES.
 //
 // WORKFLOW D'APPROBATION (TIME-08, menace HIGH T-01-08) : l'approbation/rejet est owner-only. Le
 // RolesGuard global ne bloque QUE le rôle viewer sur les writes — il N'IMPOSE PAS owner. Le check
@@ -41,6 +58,7 @@ export class TimeEntriesController {
   constructor(
     @Inject(TimetrackService) private readonly timetrack: TimetrackService,
     @Inject(TimeAggregateService) private readonly aggregate: TimeAggregateService,
+    @Inject(TimeEntriesReadService) private readonly read: TimeEntriesReadService,
   ) {}
 
   @Post()
@@ -51,12 +69,54 @@ export class TimeEntriesController {
     return this.timetrack.createTimeEntry(requireOrg(session), session.user.id, dto);
   }
 
+  // D-10/D-11 : sans userId, uniquement les saisies de l'appelant (ferme la fuite org-wide).
+  // Un autre userId est réservé à l'owner.
   @Get()
   async list(
     @Session() session: UserSession<typeof auth>,
-    @Query("projectId") projectId?: string,
-  ): Promise<TimeEntryDto[]> {
-    return this.timetrack.listByOrg(requireOrg(session), projectId ? { projectId } : undefined);
+    @Query() query: ListTimeEntriesQuery,
+  ): Promise<TimeEntryViewDto[]> {
+    const orgId = requireOrg(session);
+    const target = query.userId ?? session.user.id;
+    if (target !== session.user.id) {
+      await this.assertOwner(orgId, session.user.id, TIME_ENTRY_ERRORS.OWNER_ONLY_READ);
+    }
+    if (query.from !== undefined || query.to !== undefined) {
+      this.assertValidWindow(query.from, query.to);
+    }
+    return this.read.list(orgId, {
+      userId: target,
+      from: query.from,
+      to: query.to,
+      projectId: query.projectId,
+      status: query.status,
+    });
+  }
+
+  // D-14 : file À approuver (SUBMITTED de toute l'org), owner-only.
+  @Get("approvals")
+  async approvals(@Session() session: UserSession<typeof auth>): Promise<TimeEntryViewDto[]> {
+    const orgId = requireOrg(session);
+    await this.assertOwner(orgId, session.user.id, TEAM_MESSAGE);
+    return this.read.approvals(orgId);
+  }
+
+  @Get("members")
+  async members(@Session() session: UserSession<typeof auth>): Promise<TeamMemberDto[]> {
+    const orgId = requireOrg(session);
+    await this.assertOwner(orgId, session.user.id, TEAM_MESSAGE);
+    return this.read.members(orgId);
+  }
+
+  // D-13 : soumission atomique des DRAFT de l'appelant sur la fenêtre. Viewer bloqué par le RolesGuard (POST).
+  @Post("submit-week")
+  @HttpCode(200)
+  async submitWeek(
+    @Session() session: UserSession<typeof auth>,
+    @Body() dto: SubmitWeekDto,
+  ): Promise<SubmitWeekResultDto> {
+    this.assertValidWindow(dto.from, dto.to);
+    return this.timetrack.submitWeek(requireOrg(session), session.user.id, dto);
   }
 
   // TIME-06 : agrégation du temps par projet (split billable/non-billable), scopée à l'org active.
@@ -109,7 +169,7 @@ export class TimeEntriesController {
     @Param("id") id: string,
   ): Promise<TimeEntryDto> {
     const orgId = requireOrg(session);
-    await this.assertOwner(orgId, session.user.id);
+    await this.assertOwner(orgId, session.user.id, APPROVE_REJECT_MESSAGE);
     return this.timetrack.transitionStatus(orgId, id, TimeEntryStatus.APPROVED, session.user.id);
   }
 
@@ -120,7 +180,7 @@ export class TimeEntriesController {
     @Param("id") id: string,
   ): Promise<TimeEntryDto> {
     const orgId = requireOrg(session);
-    await this.assertOwner(orgId, session.user.id);
+    await this.assertOwner(orgId, session.user.id, APPROVE_REJECT_MESSAGE);
     return this.timetrack.transitionStatus(orgId, id, TimeEntryStatus.REJECTED, session.user.id);
   }
 
@@ -128,10 +188,14 @@ export class TimeEntriesController {
   // (fail-closed — les erreurs de lookup propagent). Tout rôle != "owner" (member/admin/viewer/null) ->
   // 403. Le RolesGuard ne couvre PAS ce cas (il ne bloque que viewer) : l'escalade d'approbation par un
   // membre non-owner DOIT être refusée ici.
-  private async assertOwner(orgId: string, userId: string): Promise<void> {
+  private async assertOwner(orgId: string, userId: string, message: string): Promise<void> {
     const role = await getMemberRole(orgId, userId);
     if (role !== "owner") {
-      throw new ForbiddenException("Seul l'owner peut approuver ou rejeter une saisie de temps.");
+      throw new ForbiddenException(message);
     }
+  }
+
+  private assertValidWindow(from: string | undefined, to: string | undefined): void {
+    if (!validateWindow(from, to).ok) throw new BadRequestException(INVALID_WINDOW_MESSAGE);
   }
 }

@@ -49,6 +49,7 @@ import { PortalController } from "./portal/portal.controller";
 import { PortalFilesController } from "./contacts/portal-files.controller";
 import { TimeEntriesController } from "./time-entries/time-entries.controller";
 import { TimeAggregateService } from "./time-entries/time-aggregate.service";
+import { TimeEntriesReadService } from "./time-entries/time-entries-read.service";
 import { ProfitabilityController } from "./profitability/profitability.controller";
 import { ProfitabilityReadService } from "./profitability/profitability-read.service";
 import { RevenueReadService } from "./profitability/revenue-read.service";
@@ -135,6 +136,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     ProjectsService,
     TimetrackService,
     TimeAggregateService,
+    TimeEntriesReadService,
     ProfitabilityReadService,
     RevenueReadService,
     OccupancyReadService,
