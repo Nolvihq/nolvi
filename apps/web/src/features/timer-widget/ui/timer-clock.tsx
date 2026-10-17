@@ -5,7 +5,7 @@ import { displayedSeconds, formatClock } from "@/entities/timer/model";
 
 // Compteur feuille : seul ce composant se re-rend chaque seconde (le shell reste stable). La valeur est
 // dérivée de l'écoulé serveur + secondes depuis la dernière réponse ; rien n'est envoyé à l'API.
-// Pas d'aria-live : une annonce par seconde serait inutilisable avec un lecteur d'écran.
+// Aucune région live : une annonce par seconde serait inutilisable avec un lecteur d'écran.
 
 const TICK_INTERVAL_MS = 1000;
 
