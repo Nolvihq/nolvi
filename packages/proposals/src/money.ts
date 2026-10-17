@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { computeVatTotals } from "@kessel/shared";
 
 // Money math (PROP-03). TOUT calcul monétaire passe par decimal.js — JAMAIS par l'arithmétique
 // float JS (0.1 + 0.2 !== 0.3 en IEEE-754). Le calcul fait AUTORITÉ côté serveur (totaux non stockés,
@@ -10,9 +11,17 @@ export function lineTotal(quantity: string, unitPrice: string): string {
   return new Decimal(quantity).mul(new Decimal(unitPrice)).toFixed(2);
 }
 
-/** Total du devis = somme des (quantity × unitPrice), en string à 2 décimales. */
-export function grandTotal(lines: { quantity: string; unitPrice: string }[]): string {
-  return lines
-    .reduce((acc, l) => acc.plus(new Decimal(l.quantity).mul(new Decimal(l.unitPrice))), new Decimal(0))
-    .toFixed(2);
+/**
+ * Total HT du devis : MÊME règle que la facture (D-GAP-01/04), déléguée à computeVatTotals — jamais
+ * dupliquée. NORMAL : Σ des bases par taux arrondies ; FRANCHISE / INTRACOM : arrondi de la somme exacte.
+ * String à 2 décimales. Garantit « Total » == « Total HT » sur le devis, son PDF et l'acompte.
+ */
+export function grandTotal(
+  lines: { quantity: string; unitPrice: string; vatRate: string | number }[],
+  regime: "FRANCHISE" | "NORMAL" | "INTRACOM",
+): string {
+  return computeVatTotals(
+    lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice, vatRate: Number(l.vatRate) })),
+    regime,
+  ).ht;
 }

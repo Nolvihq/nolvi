@@ -19,7 +19,7 @@ type DecimalLike = { toString(): string };
 type ResolvedLostRow = {
   id: string;
   bodyJson: unknown;
-  lines: { quantity: DecimalLike; unitPrice: DecimalLike }[];
+  lines: { quantity: DecimalLike; unitPrice: DecimalLike; vatRate: DecimalLike }[];
   outcome: unknown;
 };
 
@@ -53,9 +53,18 @@ export class OutcomeService {
     if (!proposal) return; // GRACIEUX : pas de proposition -> rien, aucune erreur.
     if (proposal.outcome) return; // IDEMPOTENT : issue déjà enregistrée.
 
+    // Régime TVA de l'org (D-GAP-04 : le montant suit la règle de la facture), lu sur la même org.
+    const org = (await forOrg(orgId).organization.findUnique({
+      where: { id: orgId },
+      select: { vatRegime: true } as never,
+    })) as { vatRegime: string } | null;
+    const regime =
+      org?.vatRegime === "FRANCHISE" || org?.vatRegime === "INTRACOM" ? org.vatRegime : "NORMAL";
+
     const context: ProposalOutcomeContext = buildOutcomeContext(
       { bodyJson: proposal.bodyJson },
       proposal.lines,
+      regime,
     );
 
     await forOrg(orgId).proposal.update({

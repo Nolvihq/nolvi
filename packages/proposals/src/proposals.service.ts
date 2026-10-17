@@ -111,7 +111,8 @@ function toProposalDto(row: ProposalRow, vatRegime: "FRANCHISE" | "NORMAL" | "IN
     status: row.status as ProposalDto["status"],
     lines,
     grandTotal: grandTotal(
-      lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice })),
+      lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice, vatRate: l.vatRate })),
+      vatRegime,
     ),
     vatTotals,
     createdAt: row.createdAt.toISOString(),

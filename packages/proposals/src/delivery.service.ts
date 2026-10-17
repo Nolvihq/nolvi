@@ -209,7 +209,10 @@ export class DeliveryService {
       lines.map((l) => ({ unitPrice: l.unitPrice, quantity: l.quantity, vatRate: Number(l.vatRate) })),
       vatRegime,
     );
-    const grand = grandTotal(lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice })));
+    const grand = grandTotal(
+      lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice, vatRate: l.vatRate })),
+      vatRegime,
+    );
 
     return { lines, orgName: org?.name ?? "", vatTotals, grandTotal: grand };
   }
@@ -300,7 +303,8 @@ export class DeliveryService {
       include: {
         // Charger defaultDepositPercent de l'org pour le calcul effectif de l'acompte (PAY-01).
         // Fait partie du même findUnique pour éviter un aller-retour DB supplémentaire.
-        org: { select: { defaultDepositPercent: true } },
+        // vatRegime : base de l'acompte alignée sur le Total HT du devis (D-GAP-04), lu sur l'org de la proposition.
+        org: { select: { defaultDepositPercent: true, vatRegime: true } },
       } as never,
     })) as {
       id: string;
@@ -309,7 +313,7 @@ export class DeliveryService {
       status: string;
       signedAt: Date | null;
       depositPercent: number | null;
-      org: { defaultDepositPercent: number };
+      org: { defaultDepositPercent: number; vatRegime: string | null };
     } | null;
     if (!proposal) {
       throw new NotFoundException();
@@ -358,9 +362,11 @@ export class DeliveryService {
       where: { id: proposal.id },
       include: PUBLIC_INCLUDE_LINES as never,
     })) as ResolvedProposalRow | null;
+    const vatRegime = (proposal.org.vatRegime ?? "NORMAL") as "FRANCHISE" | "NORMAL" | "INTRACOM";
     const outcomeContext = buildOutcomeContext(
       { bodyJson: outcomeRow?.bodyJson ?? null },
       outcomeRow?.lines ?? [],
+      vatRegime,
     );
 
     // 4c. Fallback titre projet (Pitfall 1 — le deal n'est pas chargé dans le findUnique initial).
@@ -465,7 +471,9 @@ export class DeliveryService {
       (outcomeRow?.lines ?? []).map((l) => ({
         quantity: l.quantity.toString(),
         unitPrice: l.unitPrice.toString(),
+        vatRate: l.vatRate.toString(),
       })),
+      vatRegime,
     );
 
     return {

@@ -16,10 +16,10 @@ const WON_DOC = {
 describe("buildOutcomeContext", () => {
   it("dérive amount decimal exact (2×500 + 3×12.35 = 1037.05) + counts + bodyTextLength", () => {
     const lines = [
-      { quantity: "2", unitPrice: "500" },
-      { quantity: "3", unitPrice: "12.35" },
+      { quantity: "2", unitPrice: "500", vatRate: "0.2000" },
+      { quantity: "3", unitPrice: "12.35", vatRate: "0.2000" },
     ];
-    const ctx = buildOutcomeContext({ bodyJson: WON_DOC }, lines);
+    const ctx = buildOutcomeContext({ bodyJson: WON_DOC }, lines, "NORMAL");
     expect(ctx.amount).toBe("1037.05");
     expect(ctx.lineCount).toBe(2);
     expect(ctx.deliverableCount).toBe(2); // A3 : faute de modèle Deliverable v0
@@ -29,17 +29,17 @@ describe("buildOutcomeContext", () => {
 
   it("supporte des montants Decimal-like (toString)", () => {
     const lines = [
-      { quantity: { toString: () => "0.5" }, unitPrice: { toString: () => "800" } },
-      { quantity: { toString: () => "2" }, unitPrice: { toString: () => "150" } },
+      { quantity: { toString: () => "0.5" }, unitPrice: { toString: () => "800" }, vatRate: { toString: () => "0.2000" } },
+      { quantity: { toString: () => "2" }, unitPrice: { toString: () => "150" }, vatRate: { toString: () => "0.2000" } },
     ];
-    const ctx = buildOutcomeContext({ bodyJson: WON_DOC }, lines);
+    const ctx = buildOutcomeContext({ bodyJson: WON_DOC }, lines, "NORMAL");
     // 0.5*800 + 2*150 = 400 + 300 = 700.00
     expect(ctx.amount).toBe("700.00");
     expect(ctx.lineCount).toBe(2);
   });
 
   it("liste vide -> amount 0.00, counts 0, bodyTextLength 0 (corps vide)", () => {
-    const ctx = buildOutcomeContext({ bodyJson: { type: "doc", content: [] } }, []);
+    const ctx = buildOutcomeContext({ bodyJson: { type: "doc", content: [] } }, [], "NORMAL");
     expect(ctx.amount).toBe("0.00");
     expect(ctx.lineCount).toBe(0);
     expect(ctx.deliverableCount).toBe(0);
@@ -47,7 +47,7 @@ describe("buildOutcomeContext", () => {
   });
 
   it("RGPD : clés EXACTES, AUCUNE PII (pas de nom/email/clientType par défaut)", () => {
-    const ctx = buildOutcomeContext({ bodyJson: WON_DOC }, [{ quantity: "1", unitPrice: "100" }]);
+    const ctx = buildOutcomeContext({ bodyJson: WON_DOC }, [{ quantity: "1", unitPrice: "100", vatRate: "0.2000" }], "NORMAL");
     // Whitelist stricte : clientType OMIS par défaut (A1).
     expect(Object.keys(ctx).sort()).toEqual(
       ["amount", "bodyTextLength", "deliverableCount", "lineCount"].sort(),
@@ -55,14 +55,14 @@ describe("buildOutcomeContext", () => {
   });
 
   it("pureté : 2 appels avec les mêmes entrées -> objets égaux (pas d'I/O, pas d'horloge)", () => {
-    const lines = [{ quantity: "2", unitPrice: "500" }];
-    const a = buildOutcomeContext({ bodyJson: WON_DOC }, lines);
-    const b = buildOutcomeContext({ bodyJson: WON_DOC }, lines);
+    const lines = [{ quantity: "2", unitPrice: "500", vatRate: "0.2000" }];
+    const a = buildOutcomeContext({ bodyJson: WON_DOC }, lines, "NORMAL");
+    const b = buildOutcomeContext({ bodyJson: WON_DOC }, lines, "NORMAL");
     expect(a).toEqual(b);
   });
 
   it("bodyJson malformé/null -> bodyTextLength 0 (tolérant, pas d'exception)", () => {
-    const ctx = buildOutcomeContext({ bodyJson: null }, [{ quantity: "1", unitPrice: "1" }]);
+    const ctx = buildOutcomeContext({ bodyJson: null }, [{ quantity: "1", unitPrice: "1", vatRate: "0.2000" }], "NORMAL");
     expect(ctx.bodyTextLength).toBe(0);
     expect(ctx.amount).toBe("1.00");
   });

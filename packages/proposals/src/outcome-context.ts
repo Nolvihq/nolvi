@@ -43,15 +43,17 @@ type DecimalLike = { toString(): string };
 
 export function buildOutcomeContext(
   proposal: { bodyJson: unknown },
-  lines: { quantity: DecimalLike; unitPrice: DecimalLike }[],
+  lines: { quantity: DecimalLike; unitPrice: DecimalLike; vatRate: DecimalLike }[],
+  regime: "FRANCHISE" | "NORMAL" | "INTRACOM",
 ): ProposalOutcomeContext {
   const lineInputs = lines.map((l) => ({
     quantity: l.quantity.toString(),
     unitPrice: l.unitPrice.toString(),
+    vatRate: l.vatRate.toString(),
   }));
   const bodyTextLength = bodyTextOf(proposal.bodyJson).length;
   return {
-    amount: grandTotal(lineInputs), // decimal string exact (snapshot du total devis)
+    amount: grandTotal(lineInputs, regime), // decimal string exact (snapshot du total devis)
     lineCount: lines.length,
     deliverableCount: lines.length, // A3 : faute de modèle Deliverable en v0 — nb de lignes
     bodyTextLength,
