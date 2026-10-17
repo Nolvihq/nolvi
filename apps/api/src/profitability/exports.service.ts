@@ -1,0 +1,140 @@
+import { Injectable } from "@nestjs/common";
+import { db } from "@kessel/db";
+import { sql } from "kysely";
+import { ORG_TIMEZONE, type DateWindow } from "@kessel/shared";
+import { formatDecimalFr, neutralizeFormula, toExcelFrCsv } from "./csv";
+
+// ExportsService — exports CSV comptables (PROFIT-04, D-15/D-16/D-17/D-18), format Excel FR
+// (BOM, ';', CRLF, virgule décimale, JJ/MM/AAAA). Hypothèse A2 : ce format est accepté par Pennylane.
+//
+// ISOLATION (T-04-21) : SQL brut hors forOrg -> `"orgId" = ${orgId}` manuel, jointures contraintes au même orgId.
+// FORMULES (T-04-19) : neutralizeFormula sur les colonnes TEXTE uniquement ; les montants (avoirs négatifs)
+// restent numériques. Les dates sont formatées en SQL (to_char), jamais via un Date JS (Pitfall 4).
+// SALAIRES (T-04-20) : colonnes sélectionnées explicitement, jamais le coût interne.
+
+export const INVOICE_CSV_HEADERS = [
+  "Numéro",
+  "Type",
+  "Date d'émission",
+  "Client",
+  "Montant HT",
+  "TVA",
+  "TTC",
+  "Statut",
+  "Facture corrigée",
+];
+
+export const TIME_CSV_HEADERS = [
+  "Date",
+  "Membre",
+  "Projet",
+  "Tâche",
+  "Durée (h)",
+  "Taux horaire",
+  "Montant",
+  "Facturable",
+  "Statut facturation",
+];
+
+const INVOICE_STATUS_FR: Record<string, string> = { ISSUED: "Émise", PAID: "Payée" };
+
+type InvoiceExportRow = {
+  invoiceNumber: string | null;
+  series: string;
+  issued_fr: string | null;
+  client: string;
+  ht: string | null;
+  vat: string | null;
+  ttc: string | null;
+  status: string;
+  corrected_number: string | null;
+};
+
+type TimeExportRow = {
+  date_fr: string;
+  member: string;
+  project: string;
+  task: string;
+  hours: string;
+  rate: string;
+  amount: string;
+  billable: boolean;
+  invoiced: boolean;
+};
+
+const amountFr = (v: string | null): string => (v === null ? "" : formatDecimalFr(v));
+
+@Injectable()
+export class ExportsService {
+  /** Factures ISSUED/PAID + avoirs émis dans la fenêtre (date Paris). DRAFT exclus : pas de numéro légal. */
+  async exportInvoices(orgId: string, window: DateWindow): Promise<Buffer> {
+    const { from, to } = window;
+    const { rows } = await sql<InvoiceExportRow>`
+      SELECT i."invoiceNumber",
+        i."series"::text AS series,
+        to_char((i."issuedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${ORG_TIMEZONE}, 'DD/MM/YYYY') AS issued_fr,
+        COALESCE(i."buyerSnapshot"->>'name', c."name", '') AS client,
+        i."htTotal"::text AS ht,
+        i."vatTotal"::text AS vat,
+        i."ttcTotal"::text AS ttc,
+        i."status"::text AS status,
+        orig."invoiceNumber" AS corrected_number
+      FROM "Invoice" i
+      LEFT JOIN "ClientOrg" c ON c."id" = i."clientOrgId" AND c."orgId" = i."orgId"
+      LEFT JOIN "Invoice" orig ON orig."id" = i."correctedInvoiceId" AND orig."orgId" = i."orgId"
+      WHERE i."orgId" = ${orgId}
+        AND i."status" IN ('ISSUED','PAID')
+        AND i."issuedAt" IS NOT NULL
+        AND ((i."issuedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${ORG_TIMEZONE})::date BETWEEN ${from}::date AND ${to}::date
+      ORDER BY i."issuedAt", i."invoiceNumber"`.execute(db);
+
+    const data = rows.map((r) => [
+      neutralizeFormula(r.invoiceNumber ?? ""),
+      r.series,
+      r.issued_fr ?? "",
+      neutralizeFormula(r.client),
+      amountFr(r.ht),
+      amountFr(r.vat),
+      amountFr(r.ttc),
+      INVOICE_STATUS_FR[r.status] ?? r.status,
+      neutralizeFormula(r.corrected_number ?? ""),
+    ]);
+    return toExcelFrCsv(INVOICE_CSV_HEADERS, data);
+  }
+
+  /** Saisies de temps de la fenêtre, hors REJECTED (D-04). Aucune colonne de coût interne (D-18). */
+  async exportTimeEntries(orgId: string, window: DateWindow): Promise<Buffer> {
+    const { from, to } = window;
+    const { rows } = await sql<TimeExportRow>`
+      SELECT to_char(te."date", 'DD/MM/YYYY') AS date_fr,
+        COALESCE(u."name", te."userId") AS member,
+        p."title" AS project,
+        COALESCE(t."title", '') AS task,
+        round(te."durationMinutes"::numeric / 60, 2)::text AS hours,
+        te."hourlyRate"::text AS rate,
+        round((te."durationMinutes"::numeric / 60) * te."hourlyRate", 2)::text AS amount,
+        te."billable" AS billable,
+        (te."invoicedAt" IS NOT NULL) AS invoiced
+      FROM "TimeEntry" te
+      JOIN "Project" p ON p."id" = te."projectId" AND p."orgId" = te."orgId"
+      LEFT JOIN "Task" t ON t."id" = te."taskId" AND t."projectId" = te."projectId"
+      LEFT JOIN "user" u ON u."id" = te."userId"
+      WHERE te."orgId" = ${orgId}
+        AND te."status" <> 'REJECTED'
+        AND te."date" BETWEEN ${from}::date AND ${to}::date
+      ORDER BY te."date", te."createdAt"`.execute(db);
+
+    const data = rows.map((r) => [
+      r.date_fr,
+      neutralizeFormula(r.member),
+      neutralizeFormula(r.project),
+      neutralizeFormula(r.task),
+      formatDecimalFr(r.hours),
+      formatDecimalFr(r.rate),
+      formatDecimalFr(r.amount),
+      r.billable ? "Oui" : "Non",
+      r.invoiced ? "Facturé" : "Non facturé",
+    ]);
+    return toExcelFrCsv(TIME_CSV_HEADERS, data);
+  }
+}
