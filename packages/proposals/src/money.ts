@@ -20,8 +20,26 @@ export function grandTotal(
   lines: { quantity: string; unitPrice: string; vatRate: string | number }[],
   regime: "FRANCHISE" | "NORMAL" | "INTRACOM",
 ): string {
+  return vatTotalsOf(lines, regime).ht;
+}
+
+/**
+ * Total TTC du devis : base de l'acompte Stripe (WR-01 — services : TVA exigible à l'encaissement).
+ * Même délégation que grandTotal (computeVatTotals), jamais recalculé ailleurs. FRANCHISE / INTRACOM : = HT.
+ */
+export function ttcTotal(
+  lines: { quantity: string; unitPrice: string; vatRate: string | number }[],
+  regime: "FRANCHISE" | "NORMAL" | "INTRACOM",
+): string {
+  return vatTotalsOf(lines, regime).ttc;
+}
+
+function vatTotalsOf(
+  lines: { quantity: string; unitPrice: string; vatRate: string | number }[],
+  regime: "FRANCHISE" | "NORMAL" | "INTRACOM",
+) {
   return computeVatTotals(
     lines.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice, vatRate: Number(l.vatRate) })),
     regime,
-  ).ht;
+  );
 }

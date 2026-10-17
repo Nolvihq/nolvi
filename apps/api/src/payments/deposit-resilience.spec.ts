@@ -121,7 +121,7 @@ describe("e2e deposit resilience (PAY-01 / T-3-amount / T-3-resilience — RED W
     expect([200, 201]).toContain(propRes.status);
     const proposal = (await propRes.json()) as { id: string };
 
-    // Ajouter une ligne de devis (200 × 3 = 600.00 EUR → grandTotal = "600.00")
+    // Ajouter une ligne de devis (200 × 3 = 600.00 HT ; TVA 20 % par défaut -> TTC 720.00, base de l'acompte)
     await fetch(`${app.baseUrl}/api/proposals/${proposal.id}/lines`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
@@ -154,12 +154,12 @@ describe("e2e deposit resilience (PAY-01 / T-3-amount / T-3-resilience — RED W
     expect(payment.orgId).toBe(orgId);
     expect(payment.stripePaymentIntentId).toBeTruthy();
 
-    // T-3-amount : montant exact en centimes (30% de 600.00 EUR = 180.00 → 18000 centimes)
-    const grandTotal = "600.00";
+    // T-3-amount : montant exact en centimes sur la base TTC (WR-01) : 30% de 720.00 EUR = 216.00 → 21600 centimes
+    const ttcTotal = "720.00";
     const depositPct = payment.amountCents; // récupéré pour vérification
-    const expectedCents = toCents(Number(grandTotal) * 30 / 100);
+    const expectedCents = toCents(Number(ttcTotal) * 30 / 100);
     expect(payment.amountCents).toBe(expectedCents);
-    expect(depositPct).toBe(18000);
+    expect(depositPct).toBe(21600);
   });
 
   it("T-3-resilience: si Stripe échoue, sign retourne 200 et aucun Payment n'est créé", async () => {

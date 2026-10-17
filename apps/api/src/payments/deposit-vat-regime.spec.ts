@@ -4,7 +4,9 @@ import { bootTestApp } from "../test-app";
 // e2e CR-01 / D-GAP-04 — le Total du devis suit la règle de la facture (HT = Σ bases par taux arrondies
 // en NORMAL), de bout en bout : rendu public (GET :token) ET base de l'acompte Stripe (sign()).
 // Cas : 0.25 x 33.33 à 20 % + 0.25 x 33.33 à 5,5 % -> NORMAL 16.66, FRANCHISE 16.67.
-// Acompte à 100 % pour que le centime du total soit visible dans amountCents (1666 vs 1667).
+// WR-01 : l'acompte est calculé sur le TTC (services : TVA exigible à l'encaissement). NORMAL : TTC 18.79
+// (16.66 HT + 1.67 + 0.46 de TVA) ; FRANCHISE : TTC = HT = 16.67. Acompte à 100 % pour que le centime
+// soit visible dans amountCents (1879 vs 1667). Le total affiché (grandTotal) reste HT.
 // Prouve aussi que le régime est RÉELLEMENT lu sur l'org de la proposition (le repli "NORMAL" ne peut
 // pas masquer un select erroné : l'org FRANCHISE doit donner 16.67).
 
@@ -114,7 +116,7 @@ describe("e2e quote grandTotal = règle facture (CR-01 / D-GAP-04 : rendu public
     await app.stop();
   });
 
-  it("org NORMAL : rendu public grandTotal 16.66 == vatTotals.ht, acompte 100 % = 1666 centimes", async () => {
+  it("org NORMAL : rendu public grandTotal 16.66 HT, acompte 100 % sur TTC 18.79 = 1879 centimes", async () => {
     const { orgId, token } = await sentCr01Quote("VatNormal", "NORMAL");
 
     const view = await fetch(`${app.baseUrl}/api/public/proposals/${token}`);
@@ -132,10 +134,16 @@ describe("e2e quote grandTotal = règle facture (CR-01 / D-GAP-04 : rendu public
 
     const payments = await app.basePrisma.payment.findMany({ where: { orgId, kind: "DEPOSIT" } });
     expect(payments).toHaveLength(1);
-    expect(payments[0].amountCents).toBe(1666);
+    expect(payments[0].amountCents).toBe(1879);
+
+    // Base du solde figée à la signature : TTC (WR-01), le total HT reste disponible à part.
+    const project = await app.basePrisma.project.findFirst({ where: { orgId } });
+    const snapshot = project?.budgetSnapshot as { total: string; ttcTotal: string };
+    expect(snapshot.ttcTotal).toBe("18.79");
+    expect(snapshot.total).toBe("16.66"); // Σ lineTotal arrondis (8.33 + 8.33), HT sans TVA
   });
 
-  it("org FRANCHISE : le régime est lu sur l'org -> grandTotal 16.67, acompte 100 % = 1667 centimes", async () => {
+  it("org FRANCHISE : le régime est lu sur l'org -> grandTotal 16.67, acompte 100 % = 1667 centimes (TTC = HT)", async () => {
     const { orgId, token } = await sentCr01Quote("VatFranchise", "FRANCHISE");
 
     const view = await fetch(`${app.baseUrl}/api/public/proposals/${token}`);

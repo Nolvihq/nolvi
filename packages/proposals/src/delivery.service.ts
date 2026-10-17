@@ -5,7 +5,7 @@ import type { VatTotalsDto } from "@kessel/shared";
 import { PdfService } from "./pdf.service";
 import { SigningService } from "./signing.service";
 import { StorageService } from "./storage.service";
-import { grandTotal, lineTotal } from "./money";
+import { grandTotal, lineTotal, ttcTotal } from "./money";
 import { buildOutcomeContext } from "./outcome-context";
 import { generateShareToken, hashToken } from "./token";
 
@@ -89,7 +89,7 @@ export interface SignProposalInput {
 
 // Résultat d'une signature : confirmation minimale renvoyée au client public (pas de PII serveur,
 // pas de clé MinIO ni d'orgId/dealId bruts). `alreadySigned` distingue le cas idempotent.
-// Les champs optionnels (projectId, grandTotal, depositPercent, orgId) sont renseignés UNIQUEMENT
+// Les champs optionnels (projectId, grandTotal, ttcTotal, depositPercent, orgId) sont renseignés UNIQUEMENT
 // sur first-sign (alreadySigned === false) pour permettre à l'orchestrateur apps/api de créer
 // le PaymentIntent APRÈS la transaction — sans jamais importer @kessel/payments ici (FOUND-05).
 export interface SignProposalResult {
@@ -99,7 +99,8 @@ export interface SignProposalResult {
   alreadySigned: boolean;
   // Données acompte (first-sign uniquement — absentes si alreadySigned=true ou depositPercent=null)
   projectId?: string;
-  grandTotal?: string;
+  grandTotal?: string; // Total HT du devis (affiché) — NE SERT PAS à l'acompte
+  ttcTotal?: string; // Total TTC du devis — base de l'acompte (WR-01)
   depositPercent?: number;
   orgId?: string;
 }
@@ -376,10 +377,18 @@ export class DeliveryService {
       select: { title: true },
     })) as { title: string } | null;
 
-    // 4d. Budget snapshot figé AVANT la transaction (données déjà disponibles dans outcomeRow.lines).
-    //     buildBudgetSnapshot copie les valeurs en string primitives → immuable post-mutation QuoteLines
-    //     (PROJ-02 / Pitfall 4/5). Construit hors transaction : I/O pure, aucun lock Postgres.
-    const budgetSnapshot = buildBudgetSnapshot(outcomeRow?.lines ?? [], signedAt);
+    // 4d. Totaux du devis figés AVANT la transaction (données déjà disponibles dans outcomeRow.lines) :
+    //     HT = grandTotal (affiché, règle facture D-GAP-01) ; TTC = ttcTotal (base de l'acompte ET du solde, WR-01).
+    const quoteVatLines = (outcomeRow?.lines ?? []).map((l) => ({
+      quantity: l.quantity.toString(),
+      unitPrice: l.unitPrice.toString(),
+      vatRate: l.vatRate.toString(),
+    }));
+    const quoteGrandTotal = grandTotal(quoteVatLines, vatRegime);
+    const quoteTtcTotal = ttcTotal(quoteVatLines, vatRegime);
+    // Budget snapshot figé (buildBudgetSnapshot copie les valeurs en string primitives → immuable post-mutation
+    // QuoteLines, PROJ-02 / Pitfall 4/5). Construit hors transaction : I/O pure, aucun lock Postgres.
+    const budgetSnapshot = { ...buildBudgetSnapshot(outcomeRow?.lines ?? [], signedAt), ttcTotal: quoteTtcTotal };
 
     // 5. UNE $transaction atomique : Proposal SIGNED + Signature + deal WON + ProposalOutcome(WON).
     // La transaction retourne le projectId créé pour que l'orchestrateur apps/api puisse
@@ -465,17 +474,6 @@ export class DeliveryService {
       throw err;
     }
 
-    // Calculer le grandTotal à partir des lignes (déjà disponibles dans outcomeRow).
-    // Fourni à l'orchestrateur apps/api pour le calcul du montant acompte (toCents côté payments).
-    const computedGrandTotal = grandTotal(
-      (outcomeRow?.lines ?? []).map((l) => ({
-        quantity: l.quantity.toString(),
-        unitPrice: l.unitPrice.toString(),
-        vatRate: l.vatRate.toString(),
-      })),
-      vatRegime,
-    );
-
     return {
       signerName: input.signerName,
       signedAt: signedAt.toISOString(),
@@ -483,7 +481,8 @@ export class DeliveryService {
       alreadySigned: false,
       // Données acompte pour l'orchestrateur apps/api (PAY-01) — JAMAIS transmises au client public.
       projectId: createdProjectId,
-      grandTotal: computedGrandTotal,
+      grandTotal: quoteGrandTotal,
+      ttcTotal: quoteTtcTotal,
       depositPercent: effectiveDepositPercent,
       orgId: proposal.orgId,
     };

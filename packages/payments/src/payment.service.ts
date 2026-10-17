@@ -34,7 +34,7 @@ async function getDb(): Promise<typeof import("@kessel/db").db> {
 export interface CreateDepositArgs {
   orgId: string;
   projectId: string;
-  grandTotal: string; // Decimal string — toCents calcule les centimes exacts
+  ttcTotal: string; // Total TTC du devis, Decimal string — base de l'acompte (WR-01), toCents donne les centimes exacts
   depositPercent: number; // % acompte effectif (proposal.depositPercent ?? org.defaultDepositPercent)
 }
 
@@ -122,7 +122,8 @@ export class PaymentService {
    * Crée un PaymentIntent Stripe pour l'acompte et persiste le Payment row.
    *
    * Flux (PAY-01) :
-   *   1. Calcule amountCents = toCents(grandTotal × depositPercent / 100) — server-side exact (T-3-amount).
+   *   1. Calcule amountCents = toCents(ttcTotal × depositPercent / 100) — server-side exact (T-3-amount).
+   *      Base TTC (WR-01) : la TVA des prestations est exigible à l'encaissement de l'acompte.
    *   2. Crée le PaymentIntent Stripe (appel réseau HORS $transaction — T-3-resilience).
    *   3. Persiste Payment(kind=DEPOSIT, status=PENDING, orgId, projectId, stripePaymentIntentId,
    *      amountCents, currency='EUR', paymentTokenHash).
@@ -134,10 +135,10 @@ export class PaymentService {
   async createDeposit(
     args: CreateDepositArgs,
   ): Promise<CreateDepositResult | CreateDepositPending> {
-    const { orgId, projectId, grandTotal, depositPercent } = args;
+    const { orgId, projectId, ttcTotal, depositPercent } = args;
 
     // T-3-amount : calcul exact en centimes via decimal.js (jamais float).
-    const depositAmount = new Decimal(grandTotal).mul(depositPercent).div(100).toFixed(2);
+    const depositAmount = new Decimal(ttcTotal).mul(depositPercent).div(100).toFixed(2);
     const amountCents = toCents(depositAmount);
 
     try {
@@ -398,9 +399,12 @@ export class PaymentService {
           .select("budgetSnapshot")
           .executeTakeFirst();
 
-        // BudgetSnapshot.total est une string EUR (decimal toFixed(2)) — convertir en centimes (T-3-amount).
-        const snapshot = project?.budgetSnapshot as { total?: string } | null | undefined;
-        const totalCents = snapshot?.total ? toCents(snapshot.total) : 0;
+        // Base du solde = TTC figé à la signature, cohérent avec l'acompte TTC (WR-01). Snapshot signé avant
+        // ce changement (pas de ttcTotal) : repli sur total, base HT de l'époque où l'acompte l'était aussi.
+        // Strings EUR (decimal toFixed(2)) converties en centimes (T-3-amount).
+        const snapshot = project?.budgetSnapshot as { total?: string; ttcTotal?: string } | null | undefined;
+        const baseTotal = snapshot?.ttcTotal ?? snapshot?.total;
+        const totalCents = baseTotal ? toCents(baseTotal) : 0;
         const balanceCents = totalCents - payment.amountCents;
 
         if (balanceCents > 0) {

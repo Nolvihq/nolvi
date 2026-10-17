@@ -179,7 +179,8 @@ describe("e2e POST /api/webhooks/stripe (PAY-03/04/05 / T-3-sig / T-3-replay / T
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ signerName: "Signer", signerEmail: "signer@test.com", consent: true }),
     });
-    const project = await app.basePrisma.project.findFirst({ where: { orgId: oId } });
+    // Scopé sur CETTE proposition : chaque test crée son projet (un findFirst par org renverrait le projet d'un autre test).
+    const project = await app.basePrisma.project.findFirst({ where: { proposalId: proposal.id } });
     return { projectId: project!.id };
   }
 
@@ -341,5 +342,39 @@ describe("e2e POST /api/webhooks/stripe (PAY-03/04/05 / T-3-sig / T-3-replay / T
     expect(balancePayment?.status).toBe("PENDING");
     expect(balancePayment?.amountCents).toBe(70000); // 100000 − 30000
     expect(balancePayment?.orgId).toBe(orgId);
+  });
+
+  it("WR-01: solde = TTC figé − acompte TTC (budgetSnapshot.ttcTotal prioritaire sur total HT)", async () => {
+    const { projectId } = await createProjectForOrg(cookie, dealId, orgId);
+    const piId = `pi_balance_ttc_${Date.now()}`;
+    // HT 1000.00, TTC 1200.00 (TVA 20 %). Acompte 30 % du TTC = 360.00 → 36000. Solde = 120000 − 36000 = 84000.
+    await seedDepositPayment(cookie, dealId, piId, orgId, projectId, 36000);
+
+    await app.basePrisma.project.update({
+      where: { id: projectId },
+      data: {
+        budgetSnapshot: {
+          total: "1000.00",
+          ttcTotal: "1200.00",
+          currency: "EUR",
+          signedAt: new Date().toISOString(),
+          lines: [],
+        },
+      },
+    });
+
+    const { payload, header } = buildSignedWebhookRequest(stripeInstance, piId, orgId);
+    const res = await fetch(`${app.baseUrl}/api/webhooks/stripe`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": header },
+      body: payload,
+    });
+    expect(res.status).toBe(200);
+
+    const balancePayment = await app.basePrisma.payment.findFirst({
+      where: { projectId, kind: "BALANCE" },
+    });
+    expect(balancePayment?.status).toBe("PENDING");
+    expect(balancePayment?.amountCents).toBe(84000); // 120000 − 36000
   });
 });

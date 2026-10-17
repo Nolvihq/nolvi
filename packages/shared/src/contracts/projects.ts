@@ -27,6 +27,9 @@ export interface BudgetSnapshotLine {
 // total, qty, unitPrice, lineTotal : tous string (decimal.js toFixed(2), Pitfall 5 jamais Decimal brut).
 export interface BudgetSnapshot {
   total: string;
+  // TTC du devis figé à la signature : base du solde (l'acompte est calculé sur le TTC, WR-01).
+  // Absent sur les snapshots signés avant ce changement : le solde retombe alors sur total (HT).
+  ttcTotal?: string;
   currency: string;
   signedAt: string;
   lines: BudgetSnapshotLine[];

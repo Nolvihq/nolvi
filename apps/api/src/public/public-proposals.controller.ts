@@ -147,13 +147,13 @@ export class PublicProposalsController {
       !result.alreadySigned &&
       result.projectId &&
       result.depositPercent != null &&
-      result.grandTotal &&
+      result.ttcTotal &&
       result.orgId
     ) {
       const deposit = await this.payments.createDeposit({
         orgId: result.orgId,
         projectId: result.projectId,
-        grandTotal: result.grandTotal,
+        ttcTotal: result.ttcTotal,
         depositPercent: result.depositPercent,
       });
       if ("depositPending" in deposit && deposit.depositPending) {
