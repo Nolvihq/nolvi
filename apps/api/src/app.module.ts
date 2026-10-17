@@ -17,7 +17,7 @@ import {
 } from "@kessel/proposals";
 import { AiProposalService, AnthropicProposalGenerator, PROPOSAL_GENERATOR } from "@kessel/ai";
 import { ProjectsService } from "@kessel/projects";
-import { TimetrackService } from "@kessel/timetrack";
+import { TimerService, TimetrackService } from "@kessel/timetrack";
 import {
   CreditNoteService,
   FacturxClientService,
@@ -48,6 +48,7 @@ import { PortalIssueController } from "./portal/portal-issue.controller";
 import { PortalController } from "./portal/portal.controller";
 import { PortalFilesController } from "./contacts/portal-files.controller";
 import { TimeEntriesController } from "./time-entries/time-entries.controller";
+import { TimerController } from "./timer/timer.controller";
 import { TimeAggregateService } from "./time-entries/time-aggregate.service";
 import { TimeEntriesReadService } from "./time-entries/time-entries-read.service";
 import { ProfitabilityController } from "./profitability/profitability.controller";
@@ -118,6 +119,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     PortalController,
     PortalFilesController,
     TimeEntriesController,
+    TimerController,
     InvoicesController,
     ProfitabilityController,
   ],
@@ -135,6 +137,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     AiProposalService,
     ProjectsService,
     TimetrackService,
+    TimerService,
     TimeAggregateService,
     TimeEntriesReadService,
     ProfitabilityReadService,
