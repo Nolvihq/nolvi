@@ -30,6 +30,8 @@ export interface InvoiceListItem {
   overdue: boolean;
   lastReminderAt: string | null;
   reminderCount: number;
+  facturxStatus: string | null;
+  facturxError: string | null; // raison du dernier échec Factur-X (D-GAP-03)
   createdAt: string;
 }
 
@@ -48,6 +50,8 @@ type ListRow = {
   overdue: boolean;
   lastReminderAt: Date | string | null;
   reminderCount: number;
+  facturxStatus: string | null;
+  facturxError: string | null;
   createdAt: Date | string;
 };
 
@@ -80,6 +84,8 @@ export class InvoicesReadService {
         "Invoice.currency",
         "Invoice.lastReminderAt",
         "Invoice.reminderCount",
+        "Invoice.facturxStatus",
+        "Invoice.facturxError",
         "Invoice.createdAt",
         overdueExpr.as("overdue"),
       ])
@@ -106,10 +112,16 @@ export class InvoicesReadService {
 
   // FX-03 : état de génération Factur-X. Écriture forOrg-scopée (Prisma) ; le statut n'est PAS un champ
   // légal figé (snapshots/totaux/numéro restent immuables), il suit le cycle best-effort du service Python.
-  async setFacturxStatus(orgId: string, id: string, status: "PENDING" | "FAILED" | "DONE"): Promise<void> {
+  // `error` = raison lisible persistée avec FAILED (D-GAP-03), null avec DONE/PENDING.
+  async setFacturxStatus(
+    orgId: string,
+    id: string,
+    status: "PENDING" | "FAILED" | "DONE",
+    error: string | null,
+  ): Promise<void> {
     await forOrg(orgId).invoice.update({
       where: { id },
-      data: { facturxStatus: status } as never,
+      data: { facturxStatus: status, facturxError: error } as never,
     });
   }
 
@@ -129,6 +141,8 @@ export class InvoicesReadService {
       overdue: r.overdue,
       lastReminderAt: toIso(r.lastReminderAt),
       reminderCount: r.reminderCount,
+      facturxStatus: r.facturxStatus ?? null,
+      facturxError: r.facturxError ?? null,
       createdAt: toIso(r.createdAt) ?? new Date(0).toISOString(),
     };
   }

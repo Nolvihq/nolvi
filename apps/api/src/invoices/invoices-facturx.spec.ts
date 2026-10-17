@@ -15,6 +15,8 @@ import { bootTestApp } from "../test-app";
 //  - T-3-20 : regenerate repart des snapshots FIGÉS (renommer l'org après émission ne change pas le payload)
 //  - regenerate rejoue après FAILED ; un échec de régénération ne dégrade pas un DONE
 //  - FX-03 : service DOWN / en erreur -> facture ISSUED + FAILED, jamais de 500, /health 200
+//  - D-GAP-03 : raison de l'échec persistée (Invoice.facturxError), effacée sur DONE, lisible via l'API ;
+//    cas CR-01 (multi-taux à fractions) -> DONE ; snapshot antérieur au correctif -> FAILED BR-CO-10
 
 const SIGNUP = "/api/auth/sign-up/email";
 const CREATE_ORG = "/api/auth/organization/create";
@@ -90,11 +92,11 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     return orgId;
   }
 
-  async function createDraft(cookie: string): Promise<{ id: string }> {
+  async function createDraft(cookie: string, freeLines = DRAFT_BODY.freeLines): Promise<{ id: string }> {
     const res = await fetch(`${app.baseUrl}/api/invoices`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify(DRAFT_BODY),
+      body: JSON.stringify({ ...DRAFT_BODY, freeLines }),
     });
     expect(res.status).toBe(201);
     return (await res.json()) as { id: string };
@@ -104,11 +106,13 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     return fetch(`${app.baseUrl}/api/invoices/${id}/issue`, { method: "POST", headers: { cookie } });
   }
 
-  async function issuedInvoice(): Promise<{ id: string; facturxStatus: string | null }> {
-    const draft = await createDraft(ownerCookie);
+  type IssuedBody = { id: string; facturxStatus: string | null; facturxError: string | null };
+
+  async function issuedInvoice(freeLines?: typeof DRAFT_BODY.freeLines): Promise<IssuedBody> {
+    const draft = await createDraft(ownerCookie, freeLines);
     const res = await issue(ownerCookie, draft.id);
     expect(res.status).toBe(201);
-    return (await res.json()) as { id: string; facturxStatus: string | null };
+    return (await res.json()) as IssuedBody;
   }
 
   const getFacturx = (cookie: string, id: string): Promise<Response> =>
@@ -118,6 +122,10 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
   const dbStatus = async (id: string): Promise<string | null> =>
     ((await app.basePrisma.invoice.findUnique({ where: { id } })) as { facturxStatus: string | null })
       .facturxStatus;
+
+  const dbError = async (id: string): Promise<string | null> =>
+    ((await app.basePrisma.invoice.findUnique({ where: { id } })) as { facturxError: string | null })
+      .facturxError;
 
   beforeAll(async () => {
     // Boot SANS service Factur-X ni FACTURX_URL : l'API doit démarrer (FX-03, T-3-18).
@@ -232,8 +240,11 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     fakeMode = "ok";
     const res = await regenerate(ownerCookie, inv.id);
     expect(res.status).toBe(201);
-    expect(((await res.json()) as { facturxStatus: string }).facturxStatus).toBe("DONE");
+    const body = (await res.json()) as { facturxStatus: string; facturxError: string | null };
+    expect(body.facturxStatus).toBe("DONE");
+    expect(body.facturxError).toBeNull();
     expect(await dbStatus(inv.id)).toBe("DONE");
+    expect(await dbError(inv.id)).toBeNull(); // DONE efface la raison (D-GAP-03)
     expect((await getFacturx(ownerCookie, inv.id)).status).toBe(200);
   });
 
@@ -279,8 +290,15 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     const res = await issue(ownerCookie, draft.id);
     expect(res.status).toBeLessThan(500);
     expect(res.status).toBe(201);
-    const body = (await res.json()) as { status: string; invoiceNumber: string; facturxStatus: string };
+    const body = (await res.json()) as {
+      status: string;
+      invoiceNumber: string;
+      facturxStatus: string;
+      facturxError: string | null;
+    };
     expect(body.status).toBe("ISSUED");
+    expect(body.facturxError).toContain("Service Factur-X");
+    expect(await dbError(draft.id)).toContain("Service Factur-X");
     expect(body.invoiceNumber).toMatch(/^FA-\d{4}-\d{4}$/);
     expect(body.facturxStatus).toBe("FAILED");
 
@@ -306,6 +324,11 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     const inv = await issuedInvoice();
     expect(inv.facturxStatus).toBe("FAILED");
     expect(await dbStatus(inv.id)).toBe("FAILED");
+    // Le corps brut du service Python n'est JAMAIS persisté (T-3-G04).
+    const stored = await dbError(inv.id);
+    expect(stored).toContain("Service Factur-X");
+    expect(stored).not.toContain("invalid");
+    expect(inv.facturxError).not.toContain("invalid");
   });
 
   it("FX-03 : GET :id/facturx -> 404 quand le statut est FAILED, /health reste 200", async () => {
@@ -314,6 +337,75 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     expect(inv.facturxStatus).toBe("FAILED");
     expect((await getFacturx(ownerCookie, inv.id)).status).toBe(404);
     expect((await fetch(`${app.baseUrl}/health`)).status).toBe(200);
+  });
+
+  // === D-GAP-03 / CR-01 ===
+
+  const CR01_LINES = [
+    { sourceType: "FREE", description: "Conseil", quantity: "0.25", unitPrice: "33.33", vatRate: 0.2, position: 0 },
+    { sourceType: "FREE", description: "Support", quantity: "0.25", unitPrice: "33.33", vatRate: 0.055, position: 1 },
+  ];
+
+  it("CR-01 : multi-taux à fractions -> DONE, facturxError null, HT 16.66 = Σ lineTotal", async () => {
+    process.env.FACTURX_URL = fakeUrl;
+    fakeMode = "ok";
+    received.length = 0;
+    const inv = await issuedInvoice(CR01_LINES);
+    expect(inv.facturxStatus).toBe("DONE");
+    expect(inv.facturxError).toBeNull();
+    expect(await dbError(inv.id)).toBeNull();
+    expect(received).toHaveLength(1);
+    const p = received[0];
+    expect(p.htTotal).toBe("16.66");
+    expect(p.ttcTotal).toBe("18.79");
+    expect(p.lines.map((l: { lineTotal: string }) => l.lineTotal)).toEqual(["8.33", "8.33"]);
+    expect(p.vatSnapshot.tva.map((t: { base: string }) => t.base)).toEqual(["8.33", "8.33"]);
+  });
+
+  it("D-GAP-03 : snapshot antérieur au correctif -> regenerate reste FAILED avec BR-CO-10, snapshot jamais réécrit", async () => {
+    process.env.FACTURX_URL = fakeUrl;
+    fakeMode = "ok";
+    const inv = await issuedInvoice(CR01_LINES);
+    expect(inv.facturxStatus).toBe("DONE");
+
+    // Simule une facture émise AVANT le correctif : HT 16.67 alors que les bases somment 16.66.
+    const row = (await app.basePrisma.invoice.findUnique({ where: { id: inv.id } })) as {
+      vatSnapshot: Record<string, unknown>;
+    };
+    await app.basePrisma.invoice.update({
+      where: { id: inv.id },
+      data: {
+        vatSnapshot: { ...row.vatSnapshot, ht: "16.67", ttc: "18.80" },
+        htTotal: "16.67",
+        ttcTotal: "18.80",
+        facturxStatus: "FAILED",
+        facturxError: null,
+      } as never,
+    });
+    received.length = 0;
+
+    const res = await regenerate(ownerCookie, inv.id);
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { facturxStatus: string; facturxError: string | null };
+    expect(body.facturxStatus).toBe("FAILED");
+    expect(body.facturxError).toMatch(/BR-CO-10/);
+    expect(received).toHaveLength(0); // payload refusé localement : le service Python n'est jamais appelé
+
+    const after = (await app.basePrisma.invoice.findUnique({ where: { id: inv.id } })) as unknown as {
+      facturxError: string | null;
+      htTotal: { toString(): string };
+      vatSnapshot: { ht: string };
+    };
+    expect(after.facturxError).toMatch(/BR-CO-10/);
+    expect(after.htTotal.toString()).toBe("16.67"); // snapshot légal jamais réécrit
+    expect(after.vatSnapshot.ht).toBe("16.67");
+
+    const list = (await (
+      await fetch(`${app.baseUrl}/api/invoices`, { headers: { cookie: ownerCookie } })
+    ).json()) as { id: string; facturxStatus: string | null; facturxError: string | null }[];
+    const item = list.find((i) => i.id === inv.id);
+    expect(item?.facturxStatus).toBe("FAILED");
+    expect(item?.facturxError).toMatch(/BR-CO-10/);
   });
 
   it("FX-03 : le PDF visuel reste disponible quand Factur-X a échoué (facture légale intacte)", async () => {
