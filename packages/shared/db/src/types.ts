@@ -193,6 +193,15 @@ export type InvoiceLine = {
     vatRate: Generated<string>;
     position: number;
 };
+export type MemberProfile = {
+    id: string;
+    orgId: string;
+    userId: string;
+    weeklyCapacityHours: Generated<string>;
+    costRate: string | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
+};
 export type Organization = {
     id: string;
     name: string;
@@ -354,6 +363,7 @@ export type TimeEntry = {
     description: string;
     billable: Generated<boolean>;
     hourlyRate: string;
+    costRate: string | null;
     status: Generated<TimeEntryStatus>;
     approvedById: string | null;
     approvedAt: Timestamp | null;
@@ -392,6 +402,7 @@ export type DB = {
     Invoice: Invoice;
     InvoiceCounter: InvoiceCounter;
     InvoiceLine: InvoiceLine;
+    MemberProfile: MemberProfile;
     organization: Organization;
     OrgNote: OrgNote;
     Payment: Payment;
