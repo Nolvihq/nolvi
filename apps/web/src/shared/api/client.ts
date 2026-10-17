@@ -47,7 +47,7 @@ async function request<T>(
 async function getBlob(path: string): Promise<Blob> {
   const res = await fetch(`/api${path}`, { method: "GET", credentials: "include" });
   if (!res.ok) {
-    throw new Error(`API ${res.status}`);
+    throw new ApiError(res.status);
   }
   return res.blob();
 }
@@ -57,6 +57,7 @@ export const api = {
     request<T>("GET", path, undefined, query),
   post: <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> =>
     request<T>("POST", path, body, undefined, signal),
+  put: <T>(path: string, body?: unknown): Promise<T> => request<T>("PUT", path, body),
   patch: <T>(path: string, body?: unknown): Promise<T> =>
     request<T>("PATCH", path, body),
   del: <T>(path: string): Promise<T> => request<T>("DELETE", path),

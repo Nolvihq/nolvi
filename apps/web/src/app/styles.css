@@ -10,3 +10,9 @@ body {
   line-height: 1.5;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+
+/* Séries du graphique CA (recharts v3 : var(--chart-N), 04-UI-SPEC §Color). */
+:root {
+  --chart-1: oklch(0.208 0.042 265.755); /* slate-900 — Facturé */
+  --chart-2: oklch(0.627 0.194 149.214); /* green-600 — Encaissé */
+}
