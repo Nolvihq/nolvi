@@ -20,6 +20,8 @@ export function formatDecimalFr(s: string): string {
 }
 
 export function toExcelFrCsv(fields: string[], rows: string[][]): Buffer {
-  const csv = Papa.unparse({ fields, data: rows }, { delimiter: ";", newline: "\r\n" });
+  // Papaparse ajoute un CRLF final quand `data` est vide : fenêtre vide -> en-tête seul, sans ligne vide.
+  const input = rows.length === 0 ? [fields] : { fields, data: rows };
+  const csv = Papa.unparse(input, { delimiter: ";", newline: "\r\n" });
   return Buffer.from(BOM + csv, "utf8");
 }

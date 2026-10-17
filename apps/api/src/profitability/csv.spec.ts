@@ -24,6 +24,10 @@ describe("toExcelFrCsv", () => {
     expect(body(out)).toBe('A\r\n"a;b"\r\n"say ""hi"""\r\n"l1\nl2"');
   });
 
+  it("sans ligne de données : en-tête seul, sans CRLF final", () => {
+    expect(body(toExcelFrCsv(["A", "B"], []))).toBe("A;B");
+  });
+
   it("conserve les accents en UTF-8", () => {
     expect(body(toExcelFrCsv(["Libellé"], [["Étude"]]))).toBe("Libellé\r\nÉtude");
   });
