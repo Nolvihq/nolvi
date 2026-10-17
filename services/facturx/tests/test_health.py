@@ -16,12 +16,6 @@ def test_health_ok() -> None:
     assert res.json() == {"status": "ok"}
 
 
-def test_generate_stub_returns_501() -> None:
-    """POST /facturx/generate is a 501 stub until Plan 03-05."""
-    res = client.post("/facturx/generate")
-    assert res.status_code == 501
-
-
 def test_sample_payload_shape(sample_payload: dict) -> None:
     """The spike fixture is internally consistent (literal HT, VAT, TTC)."""
     assert sample_payload["htTotal"] == "99.95"

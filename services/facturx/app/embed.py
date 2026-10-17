@@ -15,8 +15,9 @@ from __future__ import annotations
 def embed_facturx(base_pdfa: bytes, cii_xml: bytes) -> bytes:
     """Embed `cii_xml` into `base_pdfa` and return the Factur-X PDF/A-3b bytes.
 
-    `check_xsd=True` makes the library raise on a CII that violates the Factur-X
-    XSD before producing a file — a fast structural gate ahead of veraPDF.
+    `check_xsd=True` and `check_schematron=True` make the library raise on a CII
+    that violates the Factur-X XSD or the EN16931 business rules before producing
+    a file — a structural gate ahead of veraPDF.
     """
     from facturx import generate_from_binary  # lazy: heavy import, container-only
 
@@ -27,4 +28,5 @@ def embed_facturx(base_pdfa: bytes, cii_xml: bytes) -> bytes:
         level="en16931",
         afrelationship="Alternative",
         check_xsd=True,
+        check_schematron=True,
     )

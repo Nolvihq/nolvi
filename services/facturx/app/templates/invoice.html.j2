@@ -2,13 +2,13 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <title>Facture {{ invoiceNumber }}</title>
+    <title>{{ "Avoir" if docType == "CREDIT_NOTE" else "Facture" }} {{ invoiceNumber }}</title>
     <style>
       /* Inline-only CSS, ZERO external resources (SSRF discipline, T-3-01).
          Use an embeddable base-14 / DejaVu font family for PDF/A font embedding. */
       @page { size: A4; margin: 2cm; }
       * { font-family: "DejaVu Sans", sans-serif; color: #111; }
-      body { font-size: 11pt; }
+      body { font-size: 11pt; overflow-wrap: anywhere; }
       h1 { font-size: 18pt; margin: 0 0 4pt; }
       .muted { color: #555; font-size: 10pt; }
       .parties { display: flex; justify-content: space-between; margin: 16pt 0; }
@@ -18,13 +18,14 @@
       th, td { border: 1px solid #999; padding: 4pt 6pt; text-align: left; }
       th { background: #eee; }
       td.num, th.num { text-align: right; }
+      table.vat { width: 60%; }
       .totals { margin-top: 12pt; width: 40%; margin-left: auto; }
       .totals td { border: none; padding: 2pt 6pt; }
       .totals .grand { font-weight: bold; border-top: 1px solid #111; }
     </style>
   </head>
   <body>
-    <h1>Facture {{ invoiceNumber }}</h1>
+    <h1>{{ "Avoir" if docType == "CREDIT_NOTE" else "Facture" }} {{ invoiceNumber }}</h1>
     <p class="muted">
       Date d'émission : {{ issuedAt | fr_date }}
       {% if dueDate %}&middot; Échéance : {{ dueDate | fr_date }}{% endif %}
@@ -67,12 +68,29 @@
           <td>{{ line.description }}</td>
           <td class="num">{{ line.quantity }}</td>
           <td class="num">{{ line.unitPrice }}</td>
-          <td class="num">{{ line.vatRate }}</td>
+          <td class="num">{{ '%g' | format(line.vatRate) }}</td>
           <td class="num">{{ line.lineTotal }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
+
+    {% if vatSnapshot.tva %}
+    <table class="vat">
+      <thead>
+        <tr><th class="num">Taux TVA</th><th class="num">Base HT</th><th class="num">Montant TVA</th></tr>
+      </thead>
+      <tbody>
+        {% for group in vatSnapshot.tva %}
+        <tr>
+          <td class="num">{{ '%g' | format(group.rate) }} %</td>
+          <td class="num">{{ group.base }} {{ currency }}</td>
+          <td class="num">{{ group.amount }} {{ currency }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
 
     <table class="totals">
       <tr><td>Total HT</td><td class="num">{{ htTotal }} {{ currency }}</td></tr>
