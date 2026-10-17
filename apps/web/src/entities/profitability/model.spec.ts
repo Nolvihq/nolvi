@@ -12,7 +12,7 @@ import {
 
 // Spec unitaire des helpers purs de l'entité rentabilité (04-UI-SPEC §Interaction & State Contract).
 // Intl fr-FR sépare les milliers par U+202F et la devise par U+00A0 : on normalise en espace simple.
-const plain = (value: string): string => value.replace(/[  ]/g, " ");
+const plain = (value: string): string => value.replace(/[\u202F\u00A0]/g, " ");
 
 const CAPACITY_MESSAGE = "La capacité doit être supérieure à 0 et ne pas dépasser 80 h.";
 const COST_MESSAGE = "Le coût horaire doit être un nombre positif ou nul.";
