@@ -13,7 +13,7 @@ import {
   Query,
   StreamableFile,
 } from "@nestjs/common";
-import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
+import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
 import { forOrg } from "@kessel/db";
 import {
@@ -24,7 +24,7 @@ import {
   InvoicingService,
   toFacturxPayload,
 } from "@kessel/invoicing";
-import { StorageService } from "@kessel/proposals";
+import { StorageService, facturxPdfKey } from "@kessel/proposals";
 import type { InvoiceDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { InvoicesReadService, type InvoiceListItem } from "./invoices-read.service";
@@ -207,5 +207,51 @@ export class InvoicesController {
       type: "application/pdf",
       disposition: `attachment; filename="facture-${id}.pdf"`,
     });
+  }
+
+  // FX-03 : téléchargement du PDF Factur-X (artefact distinct du PDF visuel). GARDE IDOR (T-3-16) —
+  // getForOrg AVANT tout accès MinIO ; 404 tant que facturxStatus != DONE (jamais de rendu à la demande :
+  // ce PDF vient exclusivement du service Python).
+  @Get(":id/facturx")
+  async downloadFacturx(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+  ): Promise<StreamableFile> {
+    const orgId = requireOrg(session);
+    const invoice = await this.invoicesRead.getForOrg(orgId, id);
+    if (!invoice || invoice.facturxStatus !== "DONE") {
+      throw new NotFoundException("PDF Factur-X indisponible pour cette facture.");
+    }
+    let buf: Buffer;
+    try {
+      buf = await this.storage.getFacturxPdf(facturxPdfKey(orgId, id));
+    } catch {
+      throw new NotFoundException("PDF Factur-X indisponible pour cette facture.");
+    }
+    return new StreamableFile(buf, {
+      type: "application/pdf",
+      disposition: `attachment; filename="facturx-${id}.pdf"`,
+    });
+  }
+
+  // FX-03 (OQ-5) : rejoue la génération Factur-X d'une facture ÉMISE (service redémarré, FAILED à relancer).
+  // Owner-only (T-3-17). Repart des snapshots figés (T-3-20) : aucun recalcul de totaux. DRAFT -> 400,
+  // cross-org -> 404. Idempotent : écrase la même clé MinIO.
+  @Post(":id/facturx/regenerate")
+  @OrgRoles(["owner"])
+  async regenerateFacturx(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+  ): Promise<InvoiceDto> {
+    const orgId = requireOrg(session);
+    const invoice = await this.invoicesRead.getForOrg(orgId, id);
+    if (!invoice) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    if (invoice.status !== "ISSUED" && invoice.status !== "PAID") {
+      throw new BadRequestException("Factur-X possible uniquement sur une facture émise.");
+    }
+    const facturxStatus = await this.generateFacturx(orgId, invoice);
+    return { ...invoice, facturxStatus };
   }
 }
