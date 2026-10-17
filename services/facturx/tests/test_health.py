@@ -23,9 +23,9 @@ def test_generate_stub_returns_501() -> None:
 
 
 def test_sample_payload_shape(sample_payload: dict) -> None:
-    """The spike fixture is internally consistent (HT + VAT == TTC)."""
-    assert sample_payload["htTotal"] == "100.00"
-    assert sample_payload["vatTotal"] == "20.00"
-    assert sample_payload["ttcTotal"] == "120.00"
+    """The spike fixture is internally consistent (literal HT, VAT, TTC)."""
+    assert sample_payload["htTotal"] == "99.95"
+    assert sample_payload["vatTotal"] == "19.99"
+    assert sample_payload["ttcTotal"] == "119.94"
     assert sample_payload["seller"]["country"] == "FR"
     assert sample_payload["buyer"]["country"] == "FR"
