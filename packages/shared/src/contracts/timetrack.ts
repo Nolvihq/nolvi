@@ -112,7 +112,7 @@ export interface TimeEntryDto {
   updatedAt: string;
 }
 
-// Saisie enrichie pour la grille hebdomadaire. Ne porte JAMAIS costRate (donnée de salaire, owner only).
+// Saisie enrichie pour la grille hebdomadaire. Ne porte JAMAIS le coût interne (donnée de salaire, owner only).
 export interface TimeEntryViewDto extends TimeEntryDto {
   projectTitle: string;
   taskTitle: string | null;
