@@ -12,6 +12,8 @@ import {
 } from "./period-control";
 import { RevenueTab } from "./revenue-tab";
 import { ProjectsTab } from "./projects-tab";
+import { TeamTab } from "./team-tab";
+import { ExportsTab } from "./exports-tab";
 
 // Page Rentabilité (couche `pages`, D-10). Onglet et période vivent dans l'URL (?tab=, ?period=,
 // ?from=&to= si personnalisée) : lien partageable, survit au rechargement. Un 403 sur n'importe quelle
@@ -91,6 +93,12 @@ export function ProfitabilityPage() {
           </TabsContent>
           <TabsContent value="projects">
             <ProjectsTab onForbidden={onForbidden} />
+          </TabsContent>
+          <TabsContent value="team">
+            <TeamTab window={resolved.window} onForbidden={onForbidden} />
+          </TabsContent>
+          <TabsContent value="exports">
+            <ExportsTab window={resolved.window} onForbidden={onForbidden} />
           </TabsContent>
         </Tabs>
       )}
