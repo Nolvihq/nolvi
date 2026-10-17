@@ -1,0 +1,108 @@
+# CI Kessel -- premier workflow du depot.
+#
+# Deux jobs bloquants (un job rouge = pipeline rouge). Pour que le merge soit REELLEMENT bloque,
+# marquer "facturx-conformance" et "api-tests" comme "Required status checks" dans la protection
+# de branche GitHub (reglage du depot, pas du fichier).
+#
+#   facturx-conformance : build de l'image services/facturx (WeasyPrint + Ghostscript + veraPDF +
+#     saxonche) puis `uv run pytest` DANS l'image. Couvre FX-01 (Factur-X genere par l'endpoint,
+#     `verapdf -f 3b` + schematron EN16931 + /AFRelationship + profil EN 16931, 4 regimes de TVA)
+#     et FX-02 (reconciliation CII, ecart = 0). Les tests de conformite sont "container-only" :
+#     veraPDF n'existe que dans l'image.
+#   api-tests : suites NestJS / invoicing sur Postgres reel (Testcontainers, Docker du runner).
+#
+# Aucun secret, aucun deploiement. Les valeurs de test (BETTER_AUTH_SECRET, PORTAL_JWT_SECRET,
+# WEBHOOK_ENCRYPTION_KEY...) sont des valeurs factices posees par apps/api/src/test-app.ts.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  facturx-conformance:
+    name: facturx-conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build facturx image
+        run: docker build -t kessel-facturx:ci services/facturx
+
+      # pytest tourne dans l'image : veraPDF -f 3b, schematron EN16931, AFRelationship, XMP,
+      # reconciliation CII. Code de sortie non nul = job rouge (pas de `|| true`, pas de
+      # continue-on-error). Les PDF generes sont ecrits dans tests/out, monte sur l'hote.
+      - name: Factur-X conformance + reconciliation (veraPDF -f 3b, schematron, pytest)
+        run: |
+          mkdir -p "$RUNNER_TEMP/facturx-out"
+          docker run --rm \
+            -v "$RUNNER_TEMP/facturx-out:/app/tests/out" \
+            kessel-facturx:ci uv run pytest -x -v
+
+      - name: Upload sample Factur-X PDFs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: facturx-sample-pdfs
+          path: ${{ runner.temp }}/facturx-out/*.pdf
+          if-no-files-found: ignore
+          retention-days: 7
+
+  api-tests:
+    name: api-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Puppeteer ne doit pas telecharger son Chromium (les tests stubent le rendu PDF).
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        # version lue depuis "packageManager" de package.json (pnpm 10.29.3)
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Client Prisma + types Kysely. generate ne se connecte pas mais exige DATABASE_URL
+      # (prisma.config.ts) : URL factice, jamais utilisee pour se connecter.
+      - name: Prisma generate
+        run: pnpm --filter @kessel/db exec prisma generate
+        env:
+          DATABASE_URL: postgresql://build:build@localhost:5432/build
+
+      - name: Shared (VAT) + invoicing unit/integration tests
+        run: |
+          pnpm exec vitest run --root packages/shared src/vat.spec.ts src/money.spec.ts src/branding.spec.ts src/budget-snapshot.spec.ts
+          pnpm exec vitest run --root packages/invoicing
+
+      # Inclut invoices-facturx.spec.ts (FX-03 : service Factur-X absent/en panne -> ISSUED + FAILED).
+      - name: API invoicing + FX-03 e2e
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --root apps/api src/invoices
+
+      # Suite API complete. Echec connu et anterieur a la phase 3 :
+      # src/auth/bootstrap-org.e2e-spec.ts (400 sur GET /api/contacts apres un signup nu, commit
+      # WIP 2d62a40). Volontairement NON saute : le job reste rouge tant qu'il n'est pas corrige.
+      - name: API full suite
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --root apps/api
