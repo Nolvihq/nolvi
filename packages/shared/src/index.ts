@@ -48,3 +48,4 @@ export * from "./contracts/profitability";
 
 // Contrats timer + grille hebdomadaire (Phase 5 v1.2, TIME-02/05)
 export * from "./contracts/time-grid";
+export * from "./contracts/timer";

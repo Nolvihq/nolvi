@@ -89,7 +89,7 @@ export interface TimeEntryInput {
   taskId?: string | null;
   date: string; // ISO date string au boundary
   durationMinutes: number;
-  description: string;
+  description?: string | null; // facultative (D-08) ; libellé de facture de repli via timeEntryInvoiceLabel
   billable?: boolean; // défaut true côté domaine
 }
 
@@ -101,14 +101,72 @@ export interface TimeEntryDto {
   userId: string;
   date: string;
   durationMinutes: number;
-  description: string;
+  description: string | null;
   billable: boolean;
   hourlyRate: string; // Decimal -> string au boundary (snapshot figé, TIME-04)
   status: TimeEntryStatus;
   approvedById: string | null;
   approvedAt: string | null;
+  invoicedAt: string | null; // TIME-07 : non null = verrouillée (lecture seule côté UI)
   createdAt: string;
   updatedAt: string;
+}
+
+// Saisie enrichie pour la grille hebdomadaire. Ne porte JAMAIS costRate (donnée de salaire, owner only).
+export interface TimeEntryViewDto extends TimeEntryDto {
+  projectTitle: string;
+  taskTitle: string | null;
+  userName: string | null;
+  userEmail: string | null;
+}
+
+export interface TeamMemberDto {
+  userId: string;
+  name: string | null;
+  email: string | null;
+}
+
+export interface SubmitWeekInput {
+  from: string;
+  to: string;
+}
+
+export interface SubmitWeekResultDto {
+  submitted: number;
+}
+
+// Messages 403/404 stables (D-11/D-12), assertés par les e2e.
+export const TIME_ENTRY_ERRORS = {
+  NOT_FOUND: "Saisie de temps introuvable dans l'organisation.",
+  NOT_AUTHOR: "Seul l'auteur peut modifier cette saisie.",
+  LOCKED_STATUS: "Saisie soumise ou approuvée : verrouillée.",
+  INVOICED: "Saisie facturée : verrouillée (TIME-07).",
+  TASK_NOT_IN_PROJECT: "Tâche introuvable dans ce projet.",
+  OWNER_ONLY_READ: "Seul l'owner peut consulter le temps d'un autre membre.",
+} as const;
+
+const YMD_LENGTH = 10;
+
+/** DD/MM/YYYY à partir des 10 premiers caractères d'une date ISO (sans objet Date, pas de dérive de fuseau). */
+function formatFrDate(isoDate: string): string {
+  const ymd = isoDate.slice(0, YMD_LENGTH);
+  return `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`;
+}
+
+/**
+ * Libellé de ligne de facture (D-08) : la description si non blanche, sinon
+ * "Projet - Tâche - JJ/MM/AAAA" (ou "Projet - JJ/MM/AAAA" sans tâche). Jamais vide.
+ */
+export function timeEntryInvoiceLabel(input: {
+  description: string | null;
+  projectTitle: string;
+  taskTitle: string | null;
+  date: string;
+}): string {
+  const description = input.description?.trim();
+  if (description) return description;
+  const parts = [input.projectTitle, input.taskTitle, formatFrDate(input.date)];
+  return parts.filter((p): p is string => p !== null && p !== "").join(" - ");
 }
 
 // Agrégat par projet (TIME-06) : minutes + coût, split billable/non-billable. Coûts Decimal -> string.
