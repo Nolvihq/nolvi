@@ -32,6 +32,11 @@ export function formatDateFr(iso: string): string {
   return `${day}/${month}/${year}`;
 }
 
+// 403 = accès réservé owner (D-14) : issue normale, pas une erreur à afficher.
+export function isForbidden(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403;
+}
+
 // Pas de nouvel essai sur 400 (fenêtre invalide) ni 403 (accès réservé owner) : l'issue est déterministe.
 // Sinon un seul nouvel essai (échec réseau transitoire).
 export function isRetryable(failureCount: number, error: unknown): boolean {

@@ -1,14 +1,9 @@
 import { Lock } from "lucide-react";
-import { ApiError } from "@/shared/api/client";
 
 // État « Réservé au propriétaire » (04-UI-SPEC Surface 1) : remplace tout le contenu sous le h1 quand
 // une requête de la page renvoie 403. Le serveur est l'autorité (D-14) ; le NavItem reste visible.
 
-const FORBIDDEN_STATUS = 403;
-
-export function isForbidden(error: unknown): boolean {
-  return error instanceof ApiError && error.status === FORBIDDEN_STATUS;
-}
+export { isForbidden } from "@/entities/profitability/model";
 
 export function OwnerOnlyState() {
   return (
