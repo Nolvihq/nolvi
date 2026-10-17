@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   Inject,
+  Logger,
   NotFoundException,
   Param,
   Patch,
@@ -17,10 +18,13 @@ import { auth } from "@kessel/auth";
 import { forOrg } from "@kessel/db";
 import {
   CreditNoteService,
+  FacturxClientService,
   InvoiceIssueService,
   InvoicePdfService,
   InvoicingService,
+  toFacturxPayload,
 } from "@kessel/invoicing";
+import { StorageService } from "@kessel/proposals";
 import type { InvoiceDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { InvoicesReadService, type InvoiceListItem } from "./invoices-read.service";
@@ -37,6 +41,8 @@ import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
 // = 404, jamais de getObject sur une facture d'une autre org.
 @Controller("api/invoices")
 export class InvoicesController {
+  private readonly logger = new Logger(InvoicesController.name);
+
   // @Inject explicite : esbuild/SWC n'émet pas design:paramtypes de façon fiable -> token DI requis.
   constructor(
     @Inject(InvoicingService) private readonly invoicing: InvoicingService,
@@ -45,6 +51,8 @@ export class InvoicesController {
     @Inject(InvoicePdfService) private readonly invoicePdf: InvoicePdfService,
     @Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService,
     @Inject(InvoicePayService) private readonly invoicePay: InvoicePayService,
+    @Inject(FacturxClientService) private readonly facturx: FacturxClientService,
+    @Inject(StorageService) private readonly storage: StorageService,
   ) {}
 
   // INV-07/10 : liste des factures de l'org, plus récentes d'abord, avec overdue dérivé.
@@ -85,6 +93,8 @@ export class InvoicesController {
   // INV-05/06 : DRAFT -> ISSUED (numéro FA gapless + snapshots TVA/identité figés). Après émission,
   // best-effort renderAndStore du PDF (clé invoices/{orgId}/{invoiceId}/invoice.pdf) : un échec de
   // stockage ne fait PAS échouer une facture légalement émise — GET :id/pdf ré-rend à la demande.
+  // FX-03 : puis génération Factur-X best-effort (service Python), TOUJOURS après le commit d'émission,
+  // hors de toute transaction — voir generateFacturx.
   @Post(":id/issue")
   async issueInvoice(
     @Session() session: UserSession<typeof auth>,
@@ -98,7 +108,33 @@ export class InvoicesController {
       // Stockage PDF best-effort : l'émission est déjà committée (numéro alloué). Le endpoint PDF
       // dispose d'un fallback render-on-demand -> pas de 500 sur un stockage objet transitoirement KO.
     }
-    return dto;
+    const facturxStatus = await this.generateFacturx(orgId, dto);
+    return { ...dto, facturxStatus };
+  }
+
+  // FX-03 : génération Factur-X best-effort. Ne lève JAMAIS : service Python KO / payload refusé / MinIO
+  // ou update KO -> FAILED, la facture reste ISSUED. Une régénération échouée ne dégrade pas un artefact
+  // déjà DONE (snapshots figés -> le facturx.pdf stocké reste valable). Retourne le statut résultant.
+  private async generateFacturx(orgId: string, dto: InvoiceDto): Promise<"DONE" | "FAILED"> {
+    try {
+      const pdf = await this.facturx.generateFacturx(toFacturxPayload(dto));
+      if (pdf) {
+        await this.storage.putFacturxPdf(orgId, dto.id, pdf);
+        await this.invoicesRead.setFacturxStatus(orgId, dto.id, "DONE");
+        return "DONE";
+      }
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Factur-X facture ${dto.id} : échec de génération/stockage (${err instanceof Error ? err.message : "unknown"})`,
+      );
+    }
+    if (dto.facturxStatus === "DONE") return "DONE";
+    try {
+      await this.invoicesRead.setFacturxStatus(orgId, dto.id, "FAILED");
+    } catch {
+      this.logger.warn(`Factur-X facture ${dto.id} : statut FAILED non enregistré`);
+    }
+    return "FAILED";
   }
 
   // INV-09 : avoir (CREDIT_NOTE, série AV) contre une facture émise. DRAFT -> 403, cross-org -> 404.

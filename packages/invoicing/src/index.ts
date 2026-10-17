@@ -35,3 +35,8 @@ export { CreditNoteService } from "./credit-note.service";
 // @kessel/proposals) + service de rendu/stockage MinIO (clé invoices/{orgId}/{invoiceId}/invoice.pdf).
 export { renderInvoiceHtml, type InvoicePdfInput } from "./invoice-template";
 export { InvoicePdfService } from "./invoice-pdf.service";
+
+// Factur-X (Phase 3, FX-03) — client HTTP best-effort du microservice Python (jamais de throw, null si
+// KO) + mapper pur InvoiceDto -> payload (snapshots figés recopiés verbatim, lineTotal réparti).
+export { FacturxClientService } from "./facturx-client.service";
+export { toFacturxPayload, allocateLineTotals, type FacturxPayload, type FacturxLine } from "./facturx-payload";

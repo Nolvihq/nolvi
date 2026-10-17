@@ -20,6 +20,7 @@ import { ProjectsService } from "@kessel/projects";
 import { TimetrackService } from "@kessel/timetrack";
 import {
   CreditNoteService,
+  FacturxClientService,
   InvoiceIssueService,
   InvoicePdfService,
   InvoicingService,
@@ -131,6 +132,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     InvoiceIssueService,
     CreditNoteService,
     InvoicePdfService,
+    FacturxClientService,
     InvoicesReadService,
     InvoicePayService,
     PaymentService,

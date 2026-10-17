@@ -31,6 +31,11 @@ export function invoicePdfKey(orgId: string, invoiceId: string): string {
   return `invoices/${orgId}/${invoiceId}/invoice.pdf`;
 }
 
+// Clé déterministe du PDF Factur-X (Phase 3, FX-03) — artefact SÉPARÉ du PDF visuel (invoice.pdf).
+export function facturxPdfKey(orgId: string, invoiceId: string): string {
+  return `invoices/${orgId}/${invoiceId}/facturx.pdf`;
+}
+
 @Injectable()
 export class StorageService implements OnModuleInit {
   private readonly client: Minio.Client;
@@ -107,6 +112,27 @@ export class StorageService implements OnModuleInit {
   // Relit le PDF de facture (stream MinIO -> Buffer). La clé est dérivée/résolue par l'appelant APRÈS
   // la garde forOrg (jamais de getObject cross-org — l'ownership est vérifié en amont, T-02-20).
   async getInvoicePdf(key: string): Promise<Buffer> {
+    const stream = await this.client.getObject(BUCKET, key);
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+    }
+    return Buffer.concat(chunks);
+  }
+
+  // FX-03 : stocke le PDF Factur-X (PDF/A-3b + XML embarqué) sous invoices/{orgId}/{invoiceId}/facturx.pdf.
+  // Clé déterministe -> une régénération idempotente écrase la même clé.
+  async putFacturxPdf(orgId: string, invoiceId: string, pdf: Buffer): Promise<string> {
+    const key = facturxPdfKey(orgId, invoiceId);
+    await this.client.putObject(BUCKET, key, pdf, pdf.length, {
+      "Content-Type": "application/pdf",
+    });
+    return key;
+  }
+
+  // Relit le PDF Factur-X. Comme getInvoicePdf : la garde forOrg (IDOR, T-3-16) vit dans le controller
+  // AVANT cet appel ; la clé est dérivée de l'orgId de session, jamais d'une entrée client.
+  async getFacturxPdf(key: string): Promise<Buffer> {
     const stream = await this.client.getObject(BUCKET, key);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {

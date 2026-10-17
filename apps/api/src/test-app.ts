@@ -159,6 +159,17 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
       if (!buf) throw new Error(`objet absent: ${key}`);
       return buf;
     }
+    // FX-03 : stub du PDF Factur-X (clé invoices/{orgId}/{invoiceId}/facturx.pdf), même schéma que invoice.pdf.
+    async putFacturxPdf(orgId: string, invoiceId: string, pdf: Buffer): Promise<string> {
+      const key = `invoices/${orgId}/${invoiceId}/facturx.pdf`;
+      this.store.set(key, pdf);
+      return key;
+    }
+    async getFacturxPdf(key: string): Promise<Buffer> {
+      const buf = this.store.get(key);
+      if (!buf) throw new Error(`objet absent: ${key}`);
+      return buf;
+    }
     async putPortalFile(
       orgId: string,
       contactId: string,

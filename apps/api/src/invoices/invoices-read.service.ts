@@ -104,6 +104,15 @@ export class InvoicesReadService {
     return toInvoiceDto(row);
   }
 
+  // FX-03 : état de génération Factur-X. Écriture forOrg-scopée (Prisma) ; le statut n'est PAS un champ
+  // légal figé (snapshots/totaux/numéro restent immuables), il suit le cycle best-effort du service Python.
+  async setFacturxStatus(orgId: string, id: string, status: "PENDING" | "FAILED" | "DONE"): Promise<void> {
+    await forOrg(orgId).invoice.update({
+      where: { id },
+      data: { facturxStatus: status } as never,
+    });
+  }
+
   private toItem(r: ListRow): InvoiceListItem {
     return {
       id: r.id,

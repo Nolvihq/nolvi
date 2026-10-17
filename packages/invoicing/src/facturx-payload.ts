@@ -1,0 +1,166 @@
+import Decimal from "decimal.js";
+import type { InvoiceDto, VatTotals } from "@kessel/shared";
+import type { ClientIdentity, OrgIdentity } from "./invoice-issue.service";
+
+// toFacturxPayload — mappe une InvoiceDto ÉMISE vers le JSON attendu par `services/facturx`
+// (services/facturx/app/models.py::InvoicePayload).
+//
+// SOURCE DE VÉRITÉ : les snapshots FIGÉS à l'émission (sellerSnapshot, buyerSnapshot, vatSnapshot) et les
+// totaux persistés sont recopiés VERBATIM (FX-02, T-3-20) — aucun total ni aucune TVA n'est recalculé ici.
+// La SEULE valeur dérivée est `Line.lineTotal` (BT-131), que Python ne peut pas calculer sans multiplier :
+// voir allocateLineTotals. Fonction pure, sans I/O. Lève une Error si l'entrée n'est pas une facture
+// émise complète — l'appelant (best-effort) la traduit en facturxStatus=FAILED.
+
+const MONEY_SCALE = 2;
+const PERCENT = 100;
+const INVOICE_TIME_ZONE = "Europe/Paris";
+
+export interface FacturxLine {
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  vatRate: number; // pourcentage (20 = 20 %), même unité que vatSnapshot.tva[].rate
+  lineTotal: string;
+}
+
+export interface FacturxPayload {
+  invoiceNumber: string;
+  issuedAt: string; // YYYY-MM-DD, jour calendaire Europe/Paris
+  docType: InvoiceDto["docType"];
+  currency: string;
+  dueDate: string | null;
+  seller: {
+    name: string;
+    vatNumber: string | null;
+    siren: string | null;
+    country: string;
+    legalStreet: string | null;
+    legalPostalCode: string | null;
+    legalCity: string | null;
+    legalCountry: string;
+  };
+  buyer: {
+    name: string;
+    siren: string | null;
+    country: string;
+    street: string | null;
+    postalCode: string | null;
+    city: string | null;
+  } | null;
+  lines: FacturxLine[];
+  vatSnapshot: VatTotals;
+  htTotal: string;
+  vatTotal: string;
+  ttcTotal: string;
+}
+
+// Chaîne vide -> null : Python refuse les textes vides (XmlText min_length=1).
+function textOrNull(value: string | null | undefined): string | null {
+  return value != null && value.trim() !== "" ? value : null;
+}
+
+// Jour calendaire Europe/Paris (date légale française d'une facture), pas le jour UTC.
+function parisDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: INVOICE_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
+}
+
+interface LineForTotal {
+  unitPrice: string;
+  quantity: string;
+  vatRate: string;
+}
+
+// lineTotal (BT-131) tel que sum(lineTotal) == vatSnapshot.ht (BR-CO-10) ET, en régime NORMAL,
+// sum(lineTotal d'un taux) == tva[].base (BR-S-08).
+//
+// computeVatTotals additionne les produits quantité x prix SANS arrondi intermédiaire puis arrondit UNE
+// fois (ROUND_HALF_UP) l'HT et chaque base de taux. On applique le même arrondi en cumulé : la ligne i
+// reçoit round(cumul exact jusqu'à i) - round(cumul exact jusqu'à i-1), par groupe de taux en NORMAL
+// (un seul groupe sinon). Chaque ligne reste à moins d'un centime de son produit exact et la somme du
+// groupe tombe exactement sur l'arrondi du groupe — jamais une dérive d'un centime.
+export function allocateLineTotals(
+  lines: readonly LineForTotal[],
+  regime: VatTotals["regime"],
+): string[] {
+  const groups = new Map<string, { exact: Decimal; rounded: Decimal }>();
+  return lines.map((l) => {
+    const key = regime === "NORMAL" ? String(Number(l.vatRate)) : "all";
+    const group = groups.get(key) ?? { exact: new Decimal(0), rounded: new Decimal(0) };
+    const exact = group.exact.plus(new Decimal(l.unitPrice).mul(new Decimal(l.quantity)));
+    const rounded = exact.toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP);
+    groups.set(key, { exact, rounded });
+    return rounded.minus(group.rounded).toFixed(MONEY_SCALE);
+  });
+}
+
+export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
+  if (
+    dto.invoiceNumber == null ||
+    dto.issuedAt == null ||
+    dto.vatSnapshot == null ||
+    dto.sellerSnapshot == null ||
+    dto.htTotal == null ||
+    dto.vatTotal == null ||
+    dto.ttcTotal == null
+  ) {
+    throw new Error("Facture non émise : snapshots et totaux figés requis pour Factur-X");
+  }
+
+  const seller = dto.sellerSnapshot as OrgIdentity;
+  const buyer = dto.buyerSnapshot as ClientIdentity | null;
+  const lines = [...dto.lines].sort((a, b) => a.position - b.position);
+
+  const lineTotals = allocateLineTotals(lines, dto.vatSnapshot.regime);
+  const lineSum = lineTotals
+    .reduce((acc, t) => acc.plus(new Decimal(t)), new Decimal(0))
+    .toFixed(MONEY_SCALE);
+  if (lineSum !== dto.vatSnapshot.ht) {
+    // Cas pathologique (sous-centimes répartis sur plusieurs taux) : refuser plutôt que d'émettre un
+    // Factur-X que le schematron rejetterait (BR-CO-10). La facture légale reste intacte.
+    throw new Error(`BR-CO-10 : somme des lignes ${lineSum} != HT figé ${dto.vatSnapshot.ht}`);
+  }
+
+  return {
+    invoiceNumber: dto.invoiceNumber,
+    issuedAt: parisDate(dto.issuedAt),
+    docType: dto.docType,
+    currency: dto.currency,
+    dueDate: dto.dueDate != null ? parisDate(dto.dueDate) : null,
+    seller: {
+      name: seller.name,
+      vatNumber: textOrNull(seller.vatNumber),
+      siren: textOrNull(seller.siren),
+      country: seller.country,
+      legalStreet: textOrNull(seller.legalStreet),
+      legalPostalCode: textOrNull(seller.legalPostalCode),
+      legalCity: textOrNull(seller.legalCity),
+      legalCountry: seller.legalCountry ?? "FR",
+    },
+    buyer: buyer
+      ? {
+          name: buyer.name,
+          siren: textOrNull(buyer.siren),
+          country: buyer.country ?? "FR",
+          street: textOrNull(buyer.street),
+          postalCode: textOrNull(buyer.postalCode),
+          city: textOrNull(buyer.city),
+        }
+      : null,
+    lines: lines.map((l, i) => ({
+      description: l.description,
+      quantity: new Decimal(l.quantity).toFixed(),
+      unitPrice: new Decimal(l.unitPrice).toFixed(),
+      vatRate: new Decimal(l.vatRate).mul(PERCENT).toNumber(),
+      lineTotal: lineTotals[i],
+    })),
+    vatSnapshot: dto.vatSnapshot,
+    htTotal: dto.htTotal,
+    vatTotal: dto.vatTotal,
+    ttcTotal: dto.ttcTotal,
+  };
+}
