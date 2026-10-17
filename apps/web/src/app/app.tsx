@@ -14,6 +14,7 @@ import { PublicProposalPage } from "@/pages/public-proposal/ui/public-proposal-p
 import { PublicPaymentPage } from "@/pages/public-payment/ui/public-payment-page";
 import { ProjectsPage } from "@/pages/projects/ui/projects-page";
 import { ProjectDetailPage } from "@/pages/project-detail/ui/project-detail-page";
+import { ProfitabilityPage } from "@/pages/profitability/ui/profitability-page";
 import { PipelinePage } from "@/pages/pipeline/ui/pipeline-page";
 import { OrganisationsPage } from "@/pages/organisations/ui/organisations-page";
 import { OrganisationDetailPage } from "@/pages/organisations/ui/organisation-detail-page";
@@ -51,6 +52,7 @@ export function App() {
             <Route path="/pipeline" element={<PipelinePage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
+            <Route path="/profitability" element={<ProfitabilityPage />} />
             <Route path="/organisations" element={<OrganisationsPage />} />
             <Route path="/organisations/:id" element={<OrganisationDetailPage />} />
             <Route path="/settings/api" element={<SettingsApiPage />} />
