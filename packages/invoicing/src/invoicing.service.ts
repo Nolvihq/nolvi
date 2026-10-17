@@ -73,6 +73,7 @@ type InvoiceRow = {
   ttcTotal: { toString(): string } | null;
   currency: string;
   facturxStatus: string | null;
+  facturxError: string | null; // raison du dernier échec Factur-X, null si DONE (D-GAP-03)
   paidAt: Date | null;
   lastReminderAt: Date | null;
   reminderCount: number;
@@ -335,6 +336,7 @@ export class InvoicingService {
       ttcTotal: inv.ttcTotal != null ? inv.ttcTotal.toString() : null,
       currency: inv.currency,
       facturxStatus: inv.facturxStatus ?? null,
+      facturxError: inv.facturxError ?? null,
       paidAt: inv.paidAt != null ? inv.paidAt.toISOString() : null,
       lastReminderAt: inv.lastReminderAt != null ? inv.lastReminderAt.toISOString() : null,
       reminderCount: inv.reminderCount,

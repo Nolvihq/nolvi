@@ -67,6 +67,7 @@ function issuedDto(
     ttcTotal: vat.ttc,
     currency: "EUR",
     facturxStatus: null,
+    facturxError: null,
     paidAt: null,
     lastReminderAt: null,
     reminderCount: 0,

@@ -103,6 +103,7 @@ export interface InvoiceDto {
   ttcTotal: string | null;
   currency: string;
   facturxStatus: string | null;
+  facturxError: string | null; // raison du dernier échec Factur-X, null si DONE (D-GAP-03)
   paidAt: string | null;
   lastReminderAt: string | null;
   reminderCount: number;

@@ -52,3 +52,55 @@ uv run uvicorn app.main:app --port 8000
 
 The service is best-effort: NestJS calls it **after** the legal issuance commit,
 never gating its own boot on it (FX-03).
+
+## Failure reasons and remediation (FAILED)
+
+### HT rounding rule (since the CR-01 fix)
+
+For a `NORMAL` regime invoice, `ht` is the sum of the per-rate bases, each rounded
+`ROUND_HALF_UP` to 2 decimals, and `ttc = ht + sum(VAT)`. So `sum(base) == ht` by construction
+(BT-109 == sum of BT-116) and EN16931 rule BR-CO-10 holds. `FRANCHISE` and `INTRACOM` are unchanged.
+Quotes (`grandTotal`) use the same rule, so "Total HT" and "Total" agree on the quote, its PDF,
+the public page and the Stripe deposit.
+
+### `facturxStatus` and `facturxError`
+
+The invoice API (`InvoiceDto` on issue / regenerate / PATCH / reminder, and the items of
+`GET /api/invoices`) exposes two fields:
+
+- `facturxStatus`: `PENDING`, `FAILED` or `DONE`.
+- `facturxError`: human-readable reason of the last failure, `null` when `DONE` or never attempted.
+  It is written server-side only and cleared on success.
+
+Three reason families, all fixed strings or a local message (never the raw HTTP body of this
+service, never payload data, truncated to 500 characters):
+
+| Family | `facturxError` |
+|--------|----------------|
+| Payload refused locally (e.g. BR-CO-10: HT differs from the sum of the VAT bases) | `Payload Factur-X refusé : <message>` |
+| Service unavailable, refused, timeout or non-PDF answer | `Service Factur-X indisponible ou génération refusée (détail dans les journaux de l'API)` (details in the API logs only) |
+| PDF storage or status update failed | `Stockage du PDF Factur-X ou mise à jour du statut impossible` |
+
+A failed regeneration never degrades an invoice that is already `DONE`.
+
+### Regeneration
+
+`POST /api/invoices/:id/facturx/regenerate` (owner only) replays the **frozen** snapshot. It fixes
+transient causes only (service down, timeout, storage). It never recomputes an issued invoice.
+
+### Invoices issued before the CR-01 fix
+
+An invoice issued before the fix, with several VAT rates and fractional cents (for example
+`0.25 x 33.33` at 20 % and at 5.5 %: HT frozen at 16.67 while the bases sum to 16.66), keeps
+`FAILED` forever with a `BR-CO-10` reason. The legal snapshot is never rewritten and there is no
+detection script.
+
+Correction path:
+
+1. Issue a credit note: `POST /api/invoices/:id/credit-note`.
+2. Issue a new invoice from the same lines. Its Factur-X is generated under the new rule.
+
+Caveat: the credit note recomputes VAT on the negated lines with the current rule. For such an
+invoice it credits -16.66 HT / -18.79 TTC against an original of 16.67 / 18.80, so a 0.01 EUR
+residual remains on the original. Its accounting treatment is a decision for the owner and their
+accountant.
