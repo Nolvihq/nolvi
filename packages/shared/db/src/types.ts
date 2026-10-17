@@ -168,6 +168,7 @@ export type Invoice = {
     ttcTotal: string | null;
     currency: Generated<string>;
     facturxStatus: FacturxStatus | null;
+    facturxError: string | null;
     paidAt: Timestamp | null;
     lastReminderAt: Timestamp | null;
     reminderCount: Generated<number>;

@@ -483,6 +483,7 @@ model Invoice {
   ttcTotal           Decimal?       @db.Decimal(12, 2)
   currency           String         @default("EUR")
   facturxStatus      FacturxStatus? // Phase 3 (forward-compat, nullable)
+  facturxError       String? // Phase 3 gap CR-01 : raison lisible du dernier échec Factur-X (null si DONE ou jamais tenté)
   paidAt             DateTime?
   lastReminderAt     DateTime?
   reminderCount      Int            @default(0)
