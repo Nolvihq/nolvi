@@ -26,6 +26,16 @@ _jinja = Environment(
 )
 
 
+def _fr_date(yyyymmdd: str | None) -> str:
+    """Display a CII format-102 date (YYYYMMDD) as DD/MM/YYYY."""
+    if not yyyymmdd:
+        return ""
+    return f"{yyyymmdd[6:8]}/{yyyymmdd[4:6]}/{yyyymmdd[0:4]}"
+
+
+_jinja.filters["fr_date"] = _fr_date
+
+
 def _blocking_url_fetcher(url: str, *_args: object, **_kwargs: object) -> dict:
     """Refuse every external resource fetch (SSRF mitigation, T-3-01).
 

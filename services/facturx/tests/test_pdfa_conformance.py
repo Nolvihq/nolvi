@@ -14,16 +14,18 @@ import subprocess
 
 import pytest
 
-from app.cii import build_cii
+from app.cii import build_cii_xml
 from app.embed import embed_facturx
+from app.models import InvoicePayload
 from app.render import render_pdfa3b
 
 
 @pytest.fixture
 def facturx_pdf(sample_payload: dict) -> bytes:
     """Run the full pipeline: base PDF/A-3b -> CII -> embedded Factur-X."""
-    base = render_pdfa3b(sample_payload)
-    cii = build_cii(sample_payload)
+    payload = InvoicePayload(**sample_payload)
+    base = render_pdfa3b(payload.model_dump())
+    cii = build_cii_xml(payload)
     return embed_facturx(base, cii)
 
 
@@ -66,3 +68,19 @@ def test_profile_is_en16931(facturx_pdf: bytes) -> None:
     filename, xml_bytes = get_xml_from_pdf(facturx_pdf)
     assert filename == "factur-x.xml", f"unexpected attachment name: {filename}"
     assert b"urn:cen.eu:en16931:2017" in xml_bytes, "profile must be EN16931"
+
+
+def test_every_regime_passes_verapdf_3b(regime_payload: dict, tmp_path) -> None:
+    """NORMAL mono/multi, FRANCHISE and INTRACOM Factur-X files all pass `verapdf -f 3b`."""
+    verapdf = shutil.which("verapdf")
+    assert verapdf, "verapdf must be on PATH (run inside the service image)"
+
+    payload = InvoicePayload(**regime_payload)
+    pdf = embed_facturx(render_pdfa3b(payload.model_dump()), build_cii_xml(payload))
+    out = tmp_path / "facturx.pdf"
+    out.write_bytes(pdf)
+
+    result = subprocess.run(
+        [verapdf, "-f", "3b", str(out)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, f"veraPDF failed:\n{result.stdout}\n{result.stderr}"

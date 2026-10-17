@@ -87,6 +87,13 @@ def test_payload_model_negative_amounts_allowed_for_credit_notes(make_payload: A
     assert InvoicePayload(**payload).htTotal == "-99.95"
 
 
+def test_payload_model_exempt_regime_needs_legal_mention(make_payload: Any) -> None:
+    payload = make_payload("intracom")
+    payload["vatSnapshot"]["legalMention"] = None
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
 def test_payload_model_rejects_totals_diverging_from_snapshot(make_payload: Any) -> None:
     payload = make_payload("normal_mono")
     payload["htTotal"] = "100.00"

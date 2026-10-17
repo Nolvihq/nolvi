@@ -156,6 +156,8 @@ class VatSnapshot(BaseModel):
             raise ValueError("NORMAL regime needs at least one VAT group (BR-CO-18)")
         if self.regime != "NORMAL" and self.tva:
             raise ValueError(f"{self.regime} regime must not carry VAT groups")
+        if self.regime != "NORMAL" and not self.legalMention:
+            raise ValueError(f"{self.regime} regime needs its legal mention (BT-120)")
         return self
 
 

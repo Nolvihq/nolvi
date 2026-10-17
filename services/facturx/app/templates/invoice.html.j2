@@ -26,25 +26,28 @@
   <body>
     <h1>Facture {{ invoiceNumber }}</h1>
     <p class="muted">
-      Date d'émission : {{ issuedAt }} &middot; Échéance : {{ dueDate }} &middot;
-      Devise : {{ currency }}
+      Date d'émission : {{ issuedAt | fr_date }}
+      {% if dueDate %}&middot; Échéance : {{ dueDate | fr_date }}{% endif %}
+      &middot; Devise : {{ currency }}
     </p>
 
     <div class="parties">
       <div class="party">
         <h2>Vendeur</h2>
         {{ seller.name }}<br />
-        SIREN {{ seller.siren }}<br />
+        {% if seller.siren %}SIREN {{ seller.siren }}<br />{% endif %}
         {% if seller.vatNumber %}TVA {{ seller.vatNumber }}<br />{% endif %}
-        {{ seller.street }}<br />
-        {{ seller.postalCode }} {{ seller.city }} ({{ seller.country }})
+        {% if seller.legalStreet %}{{ seller.legalStreet }}<br />{% endif %}
+        {{ seller.legalPostalCode or "" }} {{ seller.legalCity or "" }} ({{ seller.legalCountry }})
       </div>
       <div class="party">
         <h2>Acheteur</h2>
+        {% if buyer %}
         {{ buyer.name }}<br />
         {% if buyer.siren %}SIREN {{ buyer.siren }}<br />{% endif %}
-        {{ buyer.street }}<br />
-        {{ buyer.postalCode }} {{ buyer.city }} ({{ buyer.country }})
+        {% if buyer.street %}{{ buyer.street }}<br />{% endif %}
+        {{ buyer.postalCode or "" }} {{ buyer.city or "" }} ({{ buyer.country }})
+        {% endif %}
       </div>
     </div>
 
@@ -76,5 +79,8 @@
       <tr><td>TVA</td><td class="num">{{ vatTotal }} {{ currency }}</td></tr>
       <tr class="grand"><td>Total TTC</td><td class="num">{{ ttcTotal }} {{ currency }}</td></tr>
     </table>
+    {% if vatSnapshot.legalMention %}
+    <p class="muted">{{ vatSnapshot.legalMention }}</p>
+    {% endif %}
   </body>
 </html>
