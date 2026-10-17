@@ -16,7 +16,6 @@ import { bootTestApp } from "../test-app";
 const SIGNUP = "/api/auth/sign-up/email";
 const CREATE_ORG = "/api/auth/organization/create";
 const SET_ACTIVE = "/api/auth/organization/set-active";
-const MEMBER_ROLE_URL = "/api/auth/organization/add-member";
 
 function cookieFrom(res: Response): string {
   const raw = res.headers.get("set-cookie") ?? "";
@@ -27,7 +26,7 @@ function cookieFrom(res: Response): string {
     .join("; ");
 }
 
-async function signup(baseUrl: string, label: string): Promise<string> {
+async function signup(baseUrl: string, label: string): Promise<{ cookie: string; userId: string }> {
   const res = await fetch(`${baseUrl}${SIGNUP}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -38,7 +37,9 @@ async function signup(baseUrl: string, label: string): Promise<string> {
     }),
   });
   expect([200, 201]).toContain(res.status);
-  return cookieFrom(res);
+  const cookie = cookieFrom(res);
+  const body = (await res.json()) as { user: { id: string } };
+  return { cookie, userId: body.user.id };
 }
 
 describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber invalide, RBAC member — real Postgres)", () => {
@@ -51,7 +52,7 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
     app = await bootTestApp();
 
     // Créer l'owner + l'org
-    ownerCookie = await signup(app.baseUrl, "settings-owner");
+    ownerCookie = (await signup(app.baseUrl, "settings-owner")).cookie;
     const createRes = await fetch(`${app.baseUrl}${CREATE_ORG}`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie: ownerCookie },
@@ -69,20 +70,13 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
       body: JSON.stringify({ organizationId: orgId }),
     });
 
-    // Créer un member (non-owner) dans la même org
-    memberCookie = await signup(app.baseUrl, "settings-member");
-    // Inviter le member via Better Auth — pattern: owner invite, member accepte
-    // Simplifié : on utilise l'API Better Auth directement pour ajouter le member
-    await fetch(`${app.baseUrl}${MEMBER_ROLE_URL}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie: ownerCookie },
-      body: JSON.stringify({
-        organizationId: orgId,
-        email: `settings-member+${Date.now()}@kessel.test`,
-        role: "member",
-      }),
+    // Member NON-owner réel de la même org : signup + addMember(role:"member") + active org.
+    const member = await signup(app.baseUrl, "settings-member");
+    memberCookie = member.cookie;
+    await app.auth.api.addMember({
+      body: { userId: member.userId, organizationId: orgId, role: "member" },
+      headers: new Headers({ cookie: ownerCookie }),
     });
-    // Activer l'org pour le member (même si invite simplifiée)
     await fetch(`${app.baseUrl}${SET_ACTIVE}`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie: memberCookie },
@@ -202,5 +196,107 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
     if (body.brandColor !== null) {
       expect(body.brandColor).toMatch(/^#[0-9a-fA-F]{6}$/);
     }
+  });
+
+  // === Phase 3 (FX-01) : identité légale vendeur — owner-only ===
+
+  const LEGAL = {
+    siren: "552100554",
+    legalStreet: "12 rue de la Paix",
+    legalPostalCode: "75002",
+    legalCity: "Paris",
+    legalCountry: "FR",
+  };
+
+  it("FX-01 : owner PATCH { siren, legalStreet, legalPostalCode, legalCity, legalCountry } -> 200 + persisté (GET + DB)", async () => {
+    const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ ...LEGAL, siren: "552 100 554" }),
+    });
+    expect(res.status).toBe(200);
+    const patched = (await res.json()) as Record<string, string>;
+    expect(patched).toMatchObject(LEGAL);
+
+    const getRes = await fetch(`${app.baseUrl}/api/orgs/me/settings`, { headers: { cookie: ownerCookie } });
+    expect(await getRes.json()).toMatchObject(LEGAL);
+
+    const row = await app.basePrisma.organization.findUnique({ where: { id: orgId } });
+    expect(row).toMatchObject(LEGAL);
+  });
+
+  it("FX-01 : legalCountry en minuscules est normalisé ('de' -> 'DE')", async () => {
+    const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ legalCountry: "de" }),
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { legalCountry: string }).legalCountry).toBe("DE");
+    // Remettre FR pour ne pas polluer les tests suivants.
+    await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ legalCountry: "FR" }),
+    });
+  });
+
+  it("FX-01 : legalCountry hors ISO-2 ('FRA', 'ZZ9') -> 400", async () => {
+    for (const legalCountry of ["FRA", "ZZ9", "1"]) {
+      const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: ownerCookie },
+        body: JSON.stringify({ legalCountry }),
+      });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("FX-01 : siren invalide (Luhn / longueur / non numérique) -> 400, rien de persisté", async () => {
+    for (const siren of ["552100555", "12345", "abcdefghi"]) {
+      const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: ownerCookie },
+        body: JSON.stringify({ siren }),
+      });
+      expect(res.status).toBe(400);
+    }
+    const row = await app.basePrisma.organization.findUnique({ where: { id: orgId } });
+    expect((row as { siren: string | null }).siren).toBe(LEGAL.siren);
+  });
+
+  it("FX-01 : member non-owner PATCH des champs légaux -> 403 et rien de modifié (T-3-07)", async () => {
+    const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: memberCookie },
+      body: JSON.stringify({ siren: "732829320", legalCity: "Hacked", legalCountry: "US" }),
+    });
+    expect(res.status).toBe(403);
+    const row = await app.basePrisma.organization.findUnique({ where: { id: orgId } });
+    expect(row).toMatchObject({ siren: LEGAL.siren, legalCity: LEGAL.legalCity, legalCountry: "FR" });
+  });
+
+  it("FX-01 : un member peut LIRE l'identité légale (GET non owner-only)", async () => {
+    const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, { headers: { cookie: memberCookie } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject(LEGAL);
+  });
+
+  it("FX-01 : PATCH légal ne touche pas vatRegime/vatNumber/defaultLocale/brandColor", async () => {
+    const before = (await (
+      await fetch(`${app.baseUrl}/api/orgs/me/settings`, { headers: { cookie: ownerCookie } })
+    ).json()) as Record<string, unknown>;
+    await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ legalCity: "Lyon" }),
+    });
+    const after = (await (
+      await fetch(`${app.baseUrl}/api/orgs/me/settings`, { headers: { cookie: ownerCookie } })
+    ).json()) as Record<string, unknown>;
+    for (const k of ["vatRegime", "vatNumber", "country", "defaultLocale", "brandColor"]) {
+      expect(after[k]).toBe(before[k]);
+    }
+    expect(after["legalCity"]).toBe("Lyon");
   });
 });

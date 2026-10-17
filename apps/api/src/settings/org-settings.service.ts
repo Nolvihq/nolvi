@@ -16,6 +16,12 @@ export interface OrgSettingsDto {
   defaultLocale: string | null;
   logo: string | null;
   brandColor: string | null;
+  // FX-01 : identité légale vendeur (EN16931).
+  siren: string | null;
+  legalStreet: string | null;
+  legalPostalCode: string | null;
+  legalCity: string | null;
+  legalCountry: string | null;
 }
 
 @Injectable()
@@ -27,7 +33,8 @@ export class OrgSettingsService {
   async getOrgSettings(orgId: string): Promise<OrgSettingsDto> {
     const org = await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
-      select: { vatRegime: true, vatNumber: true, country: true, defaultLocale: true, logo: true, brandColor: true },
+      select: { vatRegime: true, vatNumber: true, country: true, defaultLocale: true, logo: true, brandColor: true,
+        siren: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true },
     });
     const o = org as OrgSettingsDto | null;
     return {
@@ -37,6 +44,11 @@ export class OrgSettingsService {
       defaultLocale: o?.defaultLocale ?? null,
       logo: o?.logo ?? null,
       brandColor: o?.brandColor ?? null,
+      siren: o?.siren ?? null,
+      legalStreet: o?.legalStreet ?? null,
+      legalPostalCode: o?.legalPostalCode ?? null,
+      legalCity: o?.legalCity ?? null,
+      legalCountry: o?.legalCountry ?? null,
     };
   }
 
@@ -71,6 +83,11 @@ export class OrgSettingsService {
     if (dto.defaultLocale !== undefined) data["defaultLocale"] = dto.defaultLocale;
     if (dto.logo !== undefined) data["logo"] = dto.logo;
     if (dto.brandColor !== undefined) data["brandColor"] = dto.brandColor;
+    if (dto.siren !== undefined) data["siren"] = dto.siren;
+    if (dto.legalStreet !== undefined) data["legalStreet"] = dto.legalStreet;
+    if (dto.legalPostalCode !== undefined) data["legalPostalCode"] = dto.legalPostalCode;
+    if (dto.legalCity !== undefined) data["legalCity"] = dto.legalCity;
+    if (dto.legalCountry !== undefined) data["legalCountry"] = dto.legalCountry;
 
     await forOrg(orgId).organization.update({
       where: { id: orgId },
