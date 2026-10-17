@@ -54,6 +54,8 @@ const SCOPED_MODELS = new Set<string>([
   "InvoiceCounter",
   // v1.2 Phase 4 — orgId direct (coût/capacité membre, donnée salariale, D-11)
   "MemberProfile",
+  // v1.2 Phase 5 — orgId direct (chrono persisté, TIME-02)
+  "TimerSession",
   // InvoiceLine est VOLONTAIREMENT ABSENT de ce Set (T-02-02) : il n'a PAS de colonne orgId — il est
   // scopé-via-parent Invoice (pattern QuoteLine). L'y ajouter injecterait un orgId fantôme dans le
   // where/data et casserait les requêtes. Son isolation est prouvée via l'inaccessibilité du parent

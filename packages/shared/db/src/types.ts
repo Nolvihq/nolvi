@@ -82,6 +82,11 @@ export const FacturxStatus = {
     DONE: "DONE"
 } as const;
 export type FacturxStatus = (typeof FacturxStatus)[keyof typeof FacturxStatus];
+export const TimerState = {
+    RUNNING: "RUNNING",
+    PAUSED: "PAUSED"
+} as const;
+export type TimerState = (typeof TimerState)[keyof typeof TimerState];
 export const PaymentKind = {
     DEPOSIT: "DEPOSIT",
     BALANCE: "BALANCE"
@@ -360,7 +365,7 @@ export type TimeEntry = {
     userId: string;
     date: Timestamp;
     durationMinutes: number;
-    description: string;
+    description: string | null;
     billable: Generated<boolean>;
     hourlyRate: string;
     costRate: string | null;
@@ -369,6 +374,21 @@ export type TimeEntry = {
     approvedAt: Timestamp | null;
     invoicedAt: Timestamp | null;
     invoiceId: string | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
+};
+export type TimerSession = {
+    id: string;
+    orgId: string;
+    userId: string;
+    projectId: string;
+    taskId: string | null;
+    description: string | null;
+    billable: Generated<boolean>;
+    state: TimerState;
+    startedAt: Timestamp;
+    segmentStartedAt: Timestamp | null;
+    accumulatedSeconds: Generated<number>;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
@@ -419,6 +439,7 @@ export type DB = {
     Signature: Signature;
     Task: Task;
     TimeEntry: TimeEntry;
+    TimerSession: TimerSession;
     WebhookDelivery: WebhookDelivery;
     WebhookEndpoint: WebhookEndpoint;
 };
