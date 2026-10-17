@@ -2,7 +2,6 @@ import {
   IsBoolean,
   IsDateString,
   IsInt,
-  IsNotEmpty,
   IsOptional,
   IsString,
   Max,
@@ -19,9 +18,8 @@ const MAX_MINUTES_PER_DAY = 1440;
 export class UpdateTimeEntryDto {
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(2000)
-  description?: string;
+  description?: string | null;
 
   @IsOptional()
   @IsInt()

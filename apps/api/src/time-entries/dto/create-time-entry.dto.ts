@@ -2,7 +2,6 @@ import {
   IsBoolean,
   IsDateString,
   IsInt,
-  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
@@ -36,10 +35,10 @@ export class CreateTimeEntryDto implements TimeEntryInput {
   @Max(MAX_MINUTES_PER_DAY)
   durationMinutes!: number;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(2000)
-  description!: string;
+  description?: string | null;
 
   @IsOptional()
   @IsBoolean()
