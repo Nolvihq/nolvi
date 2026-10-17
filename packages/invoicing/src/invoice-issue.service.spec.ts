@@ -55,6 +55,10 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
         vatRegime: regime,
         vatNumber: "FR12345678901",
         country: "FR",
+        siren: "552100554",
+        legalStreet: "1 rue de la Paix",
+        legalPostalCode: "75002",
+        legalCity: "Paris",
       } as never,
     });
     return id;
@@ -162,6 +166,11 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
         vatNumber: "FR12345678901",
         country: "FR",
         vatRegime: "NORMAL",
+        siren: "552100554",
+        legalStreet: "1 rue de la Paix",
+        legalPostalCode: "75002",
+        legalCity: "Paris",
+        legalCountry: "FR",
       });
     });
 
@@ -175,6 +184,46 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       const issued = await issue.issueInvoice(orgId, draftId);
 
       expect(issued.buyerSnapshot).toMatchObject({ name: "ACME SARL", siren: "552100554" });
+    });
+
+    it("gèle l'identité acheteur EN16931 (country/street/postalCode/city) depuis le ClientOrg", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const client = (await forOrg(orgId).clientOrg.create({
+        data: {
+          name: "Globex GmbH",
+          country: "DE",
+          street: "Hauptstr. 1",
+          postalCode: "10115",
+          city: "Berlin",
+        } as never,
+      })) as { id: string };
+      const draftId = await seedDraft(orgId, [line("50.00")], client.id);
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect(issued.buyerSnapshot).toMatchObject({
+        name: "Globex GmbH",
+        country: "DE",
+        street: "Hauptstr. 1",
+        postalCode: "10115",
+        city: "Berlin",
+      });
+    });
+
+    it("null-safe : org/client sans champs légaux -> émission OK, défaut FR, champs null", async () => {
+      const orgId = `org-issue-bare-${++orgSeq}`;
+      await basePrisma.organization.create({
+        data: { id: orgId, name: "Bare", slug: orgId, vatRegime: "NORMAL", country: "FR" } as never,
+      });
+      const client = (await forOrg(orgId).clientOrg.create({
+        data: { name: "Bare client" } as never,
+      })) as { id: string };
+      const draftId = await seedDraft(orgId, [line("10.00")], client.id);
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect(issued.sellerSnapshot).toMatchObject({ siren: null, legalStreet: null, legalCountry: "FR" });
+      expect(issued.buyerSnapshot).toMatchObject({ country: "FR", street: null, postalCode: null, city: null });
     });
 
     it("buyerSnapshot null-safe quand la facture n'a pas de clientOrgId", async () => {

@@ -45,6 +45,12 @@ model Organization {
   vatNumber     String?
   country       String    @default("FR")
   defaultLocale String    @default("fr")
+  // === Identité légale vendeur (v1.2 Phase 3, FX-01 — EN16931 BR-CO-26 / BR-09) — Prisma-only, Better Auth ignore ===
+  siren           String?
+  legalStreet     String?
+  legalPostalCode String?
+  legalCity       String?
+  legalCountry    String  @default("FR")
   // === Branding portail (Phase 8, PORT-07) — colonne Prisma-only, Better Auth l'ignore ===
   brandColor String? // hex validé /^#[0-9a-fA-F]{6}$/ au boundary serveur (CSS injection — Pitfall 5)
   notes     OrgNote[]
@@ -674,6 +680,11 @@ model ClientOrg {
   orgId     String    // FK -> Organization.id (Better Auth) — scopé via SCOPED_MODELS
   name      String
   siren     String?   // SIREN (9) ou SIRET (14) — nullable (orgs existantes restent NULL), validé au boundary (FX-04, Luhn)
+  // Identité acheteur EN16931 (v1.2 Phase 3, FX-01 — BR-11 pays, BT-50..55 adresse)
+  country    String   @default("FR")
+  street     String?
+  postalCode String?
+  city       String?
   createdAt DateTime  @default(now())
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   contacts  Contact[]

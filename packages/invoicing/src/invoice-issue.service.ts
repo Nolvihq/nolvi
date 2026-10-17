@@ -36,12 +36,23 @@ export interface OrgIdentity {
   vatNumber: string | null;
   country: string;
   vatRegime: "FRANCHISE" | "NORMAL" | "INTRACOM";
+  // Identité légale EN16931 (BR-CO-26 SIREN vendeur, adresse postale BT-35..40) — null si non renseignée.
+  siren: string | null;
+  legalStreet: string | null;
+  legalPostalCode: string | null;
+  legalCity: string | null;
+  legalCountry: string;
 }
 
 // Identité acheteur figée à l'émission (source : ClientOrg). Null si la facture n'a pas de client.
 export interface ClientIdentity {
   name: string;
   siren: string | null;
+  // Pays (BR-11, défaut FR) + adresse postale acheteur (BT-50..55).
+  country: string;
+  street: string | null;
+  postalCode: string | null;
+  city: string | null;
 }
 
 // Ligne brute (Decimal = objet .toString()) — sous-ensemble nécessaire au calcul de TVA.
@@ -132,8 +143,22 @@ export function buildIssuanceData(params: {
       vatNumber: org.vatNumber,
       country: org.country,
       vatRegime: org.vatRegime,
+      siren: org.siren ?? null,
+      legalStreet: org.legalStreet ?? null,
+      legalPostalCode: org.legalPostalCode ?? null,
+      legalCity: org.legalCity ?? null,
+      legalCountry: org.legalCountry ?? "FR",
     },
-    buyerSnapshot: client ? { name: client.name, siren: client.siren } : undefined,
+    buyerSnapshot: client
+      ? {
+          name: client.name,
+          siren: client.siren,
+          country: client.country ?? "FR",
+          street: client.street ?? null,
+          postalCode: client.postalCode ?? null,
+          city: client.city ?? null,
+        }
+      : undefined,
     htTotal: vatSnapshot.ht,
     vatTotal,
     ttcTotal: vatSnapshot.ttc,
