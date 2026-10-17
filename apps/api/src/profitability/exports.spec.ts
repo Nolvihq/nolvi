@@ -154,6 +154,7 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
       taskId?: string;
       invoicedAt?: Date;
       costRate?: string;
+      description?: string | null;
     },
   ): Promise<void> {
     await app.basePrisma.timeEntry.create({
@@ -164,7 +165,7 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
         taskId: o.taskId,
         date: new Date(o.date),
         durationMinutes: o.minutes,
-        description: "seed",
+        description: o.description === undefined ? "seed" : o.description,
         billable: o.billable ?? true,
         hourlyRate: "80.00",
         costRate: o.costRate,
@@ -343,6 +344,16 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
         "18/03/2026;Alice Martin;Refonte site;;0,33;80,00;26,40;Oui;Non facturé",
         `20/03/2026;${FORMER_USER};Refonte site;;1,00;80,00;80,00;Oui;Non facturé`,
       ]);
+    });
+
+    it("saisie sans description (D-08) : exportée sans erreur, en-tête 9 colonnes conservé", async () => {
+      await addEntry(orgA, projectA, alice.userId, { date: "2026-05-12", minutes: 135, description: null });
+      const lines = decode(await service.exportTimeEntries(orgA, { from: "2026-05-01", to: "2026-05-31" }));
+      expect(lines).toEqual([
+        TIME_HEADER,
+        "12/05/2026;Alice Martin;Refonte site;;2,25;80,00;180,00;Oui;Non facturé",
+      ]);
+      expect(lines[0].split(";")).toHaveLength(9);
     });
 
     it("aucun coût interne : 77,77 / 77.77 absents du fichier", async () => {
