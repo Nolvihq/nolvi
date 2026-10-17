@@ -76,7 +76,7 @@ export class TimeEntriesController {
     @Param("id") id: string,
     @Body() dto: UpdateTimeEntryDto,
   ): Promise<TimeEntryDto> {
-    return this.timetrack.updateTimeEntry(requireOrg(session), id, dto);
+    return this.timetrack.updateTimeEntry(requireOrg(session), session.user.id, id, dto);
   }
 
   @Delete(":id")
@@ -84,7 +84,7 @@ export class TimeEntriesController {
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
   ): Promise<void> {
-    return this.timetrack.deleteTimeEntry(requireOrg(session), id);
+    return this.timetrack.deleteTimeEntry(requireOrg(session), session.user.id, id);
   }
 
   // TIME-08 : l'AUTEUR soumet sa saisie DRAFT -> SUBMITTED. Pas de check owner (transition ouverte à
@@ -94,7 +94,12 @@ export class TimeEntriesController {
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
   ): Promise<TimeEntryDto> {
-    return this.timetrack.transitionStatus(requireOrg(session), id, TimeEntryStatus.SUBMITTED);
+    return this.timetrack.transitionStatus(
+      requireOrg(session),
+      id,
+      TimeEntryStatus.SUBMITTED,
+      session.user.id,
+    );
   }
 
   // TIME-08 (T-01-08, HIGH) : owner-only. Check EXPLICITE avant la transition SUBMITTED->APPROVED.

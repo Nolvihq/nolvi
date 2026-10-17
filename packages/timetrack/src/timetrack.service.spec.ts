@@ -179,7 +179,7 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
       durationMinutes: 45,
       description: "avant",
     });
-    const updated = await service.updateTimeEntry(ORG_A, created.id, {
+    const updated = await service.updateTimeEntry(ORG_A, "user-A", created.id, {
       description: "après",
       durationMinutes: 120,
     });
@@ -252,7 +252,7 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
       durationMinutes: 15,
       description: "à supprimer",
     });
-    await service.deleteTimeEntry(ORG_A, created.id);
+    await service.deleteTimeEntry(ORG_A, "user-A", created.id);
     const gone = await forOrg(ORG_A).timeEntry.findFirst({ where: { id: created.id } });
     expect(gone).toBeNull();
   });

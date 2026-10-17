@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { forOrg } from "@kessel/db";
 import {
   ALLOWED_TRANSITIONS,
+  TIME_ENTRY_ERRORS,
   TimeEntryStatus,
   type TimeEntryDto,
   type TimeEntryInput,
@@ -27,12 +28,13 @@ type TimeEntryRow = {
   userId: string;
   date: Date;
   durationMinutes: number;
-  description: string;
+  description: string | null;
   billable: boolean;
   hourlyRate: { toString(): string };
   status: TimeEntryStatus;
   approvedById: string | null;
   approvedAt: Date | null;
+  invoicedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -40,6 +42,14 @@ type TimeEntryRow = {
 // Patch autorisé sur une entrée : champs éditables uniquement. hourlyRate (snapshot figé) et status
 // (géré par le workflow d'approbation, Plan 03) sont VOLONTAIREMENT exclus.
 type TimeEntryPatch = Partial<Pick<TimeEntryInput, "description" | "durationMinutes" | "billable" | "date">>;
+
+// Client transactionnel forOrg (dérivé, sans import @prisma/client — FOUND-05).
+export type Tx = Parameters<Parameters<ReturnType<typeof forOrg>["$transaction"]>[0]>[0];
+
+// D-08 : description facultative — vide / blanche => null, sinon trim.
+function normalizeDescription(value: string | null | undefined): string | null {
+  return value?.trim() || null;
+}
 
 @Injectable()
 export class TimetrackService {
@@ -87,52 +97,71 @@ export class TimetrackService {
   }
 
   // TIME-01 : met à jour une entrée (champs éditables seulement). Le snapshot hourlyRate et le status
-  // ne sont JAMAIS modifiables ici (snapshot figé ; status géré par le workflow d'approbation Plan 03).
+  // ne sont JAMAIS modifiables ici (snapshot figé ; status géré par le workflow d'approbation).
   //
-  // VERROU DE FACTURATION (TIME-07, Pitfall 4) : une entrée FACTURÉE (invoicedAt non-null) est un
-  // élément d'un document légal figé -> lecture seule (403). On utilise un `updateMany where
-  // invoicedAt:null` count-checké plutôt qu'un read-then-write : la garde vit dans la clause WHERE de
-  // l'écriture elle-même (pas de fenêtre de course avec un claim concurrent). count===0 distingue
-  // ensuite 404 (entrée inexistante dans l'org) de 403 (entrée verrouillée).
+  // GARDES (D-11, D-12, TIME-07) : toutes dans la clause WHERE de l'écriture elle-même (updateMany
+  // count-checké, pas de read-then-write -> pas de fenêtre de course) :
+  //   - userId = acteur (auteur seulement, aucune exception owner) ;
+  //   - invoicedAt null (une saisie facturée est figée) ;
+  //   - status DRAFT, ou REJECTED (qui repasse alors DRAFT et perd son approbation).
+  // count===0 -> explainRefusal distingue 404 / NOT_AUTHOR / INVOICED / LOCKED_STATUS.
   async updateTimeEntry(
     orgId: string,
+    actorUserId: string,
     id: string,
     patch: TimeEntryPatch,
   ): Promise<TimeEntryDto> {
     const data: Record<string, unknown> = {};
-    if (patch.description !== undefined) data.description = patch.description;
+    if (patch.description !== undefined) data.description = normalizeDescription(patch.description);
     if (patch.durationMinutes !== undefined) data.durationMinutes = patch.durationMinutes;
     if (patch.billable !== undefined) data.billable = patch.billable;
     if (patch.date !== undefined) data.date = new Date(patch.date);
 
-    const res = await forOrg(orgId).timeEntry.updateMany({
-      where: { id, invoicedAt: null },
-      data: data as never,
-    });
-    if (res.count === 0) {
-      const exists = await forOrg(orgId).timeEntry.findFirst({ where: { id } });
-      if (!exists) {
-        throw new NotFoundException("Saisie de temps introuvable dans l'organisation.");
+    return forOrg(orgId).$transaction(async (tx) => {
+      const draft = await tx.timeEntry.updateMany({
+        where: { id, userId: actorUserId, invoicedAt: null, status: TimeEntryStatus.DRAFT },
+        data: data as never,
+      });
+      if (draft.count === 0) {
+        const rejected = await tx.timeEntry.updateMany({
+          where: { id, userId: actorUserId, invoicedAt: null, status: TimeEntryStatus.REJECTED },
+          data: { ...data, status: TimeEntryStatus.DRAFT, approvedById: null, approvedAt: null } as never,
+        });
+        if (rejected.count === 0) {
+          await this.explainRefusal(tx, id, actorUserId);
+        }
       }
-      throw new ForbiddenException("Saisie facturée : verrouillée (TIME-07).");
-    }
-    const row = await forOrg(orgId).timeEntry.findFirst({ where: { id } });
-    return this.toDto(row as TimeEntryRow);
+      const row = await tx.timeEntry.findFirst({ where: { id } });
+      return this.toDto(row as TimeEntryRow);
+    });
   }
 
   // TIME-01 : supprime une entrée de l'org (scopée forOrg — une entrée d'une autre org est invisible).
-  //
-  // VERROU DE FACTURATION (TIME-07) : même garde count-checkée que updateTimeEntry — une entrée
-  // facturée ne peut PAS être supprimée (403). deleteMany where invoicedAt:null ; count===0 -> 404 vs 403.
-  async deleteTimeEntry(orgId: string, id: string): Promise<void> {
-    const res = await forOrg(orgId).timeEntry.deleteMany({ where: { id, invoicedAt: null } });
-    if (res.count === 0) {
-      const exists = await forOrg(orgId).timeEntry.findFirst({ where: { id } });
-      if (!exists) {
-        throw new NotFoundException("Saisie de temps introuvable dans l'organisation.");
+  // Mêmes gardes que updateTimeEntry (auteur, non facturée, DRAFT ou REJECTED) dans le WHERE du deleteMany.
+  async deleteTimeEntry(orgId: string, actorUserId: string, id: string): Promise<void> {
+    await forOrg(orgId).$transaction(async (tx) => {
+      const res = await tx.timeEntry.deleteMany({
+        where: {
+          id,
+          userId: actorUserId,
+          invoicedAt: null,
+          status: { in: [TimeEntryStatus.DRAFT, TimeEntryStatus.REJECTED] },
+        },
+      });
+      if (res.count === 0) {
+        await this.explainRefusal(tx, id, actorUserId);
       }
-      throw new ForbiddenException("Saisie facturée : verrouillée (TIME-07).");
-    }
+    });
+  }
+
+  // Appelée quand une écriture gardée n'a touché aucune ligne : relit la ligne (scopée org) et lève
+  // l'erreur la plus précise, dans l'ordre 404 -> NOT_AUTHOR -> INVOICED -> LOCKED_STATUS.
+  private async explainRefusal(tx: Tx, id: string, actorUserId: string): Promise<never> {
+    const row = (await tx.timeEntry.findFirst({ where: { id } })) as TimeEntryRow | null;
+    if (!row) throw new NotFoundException(TIME_ENTRY_ERRORS.NOT_FOUND);
+    if (row.userId !== actorUserId) throw new ForbiddenException(TIME_ENTRY_ERRORS.NOT_AUTHOR);
+    if (row.invoicedAt) throw new ForbiddenException(TIME_ENTRY_ERRORS.INVOICED);
+    throw new ForbiddenException(TIME_ENTRY_ERRORS.LOCKED_STATUS);
   }
 
   // TIME-08 : transition d'état GÉNÉRIQUE du workflow d'approbation, scopée org.
@@ -144,18 +173,22 @@ export class TimetrackService {
   //
   // La lecture de l'état courant et l'update vivent dans la MÊME $transaction forOrg : pas de fenêtre de
   // course (deux décideurs concurrents). Un id absent DANS l'org (autre org ou inexistant) -> 404 (IDOR).
-  // approverId (fourni par le controller = session.user.id) est figé sur approvedById quand la cible est
+  // actorUserId (fourni par le controller = session.user.id) est figé sur approvedById quand la cible est
   // APPROVED ou REJECTED, avec approvedAt = maintenant.
   async transitionStatus(
     orgId: string,
     id: string,
     target: TimeEntryStatus,
-    approverId?: string,
+    actorUserId: string,
   ): Promise<TimeEntryDto> {
     return forOrg(orgId).$transaction(async (tx) => {
       const entry = await tx.timeEntry.findFirst({ where: { id } });
       if (!entry) {
-        throw new NotFoundException("Saisie de temps introuvable dans l'organisation.");
+        throw new NotFoundException(TIME_ENTRY_ERRORS.NOT_FOUND);
+      }
+      // D-11 : seul l'auteur soumet sa saisie (avant le contrôle de transition).
+      if (target === TimeEntryStatus.SUBMITTED && (entry as TimeEntryRow).userId !== actorUserId) {
+        throw new ForbiddenException(TIME_ENTRY_ERRORS.NOT_AUTHOR);
       }
       const current = (entry as TimeEntryRow).status;
       const allowed = ALLOWED_TRANSITIONS[current] ?? [];
@@ -164,7 +197,7 @@ export class TimetrackService {
       }
       const data: Record<string, unknown> = { status: target };
       if (target === TimeEntryStatus.APPROVED || target === TimeEntryStatus.REJECTED) {
-        data.approvedById = approverId ?? null;
+        data.approvedById = actorUserId;
         data.approvedAt = new Date();
       }
       const row = await tx.timeEntry.update({ where: { id }, data: data as never });
@@ -182,12 +215,13 @@ export class TimetrackService {
       userId: row.userId,
       date: row.date.toISOString(),
       durationMinutes: row.durationMinutes,
-      description: row.description,
+      description: row.description ?? null,
       billable: row.billable,
       hourlyRate: row.hourlyRate.toString(), // snapshot figé Decimal -> string (TIME-04)
       status: row.status,
       approvedById: row.approvedById ?? null,
       approvedAt: row.approvedAt != null ? row.approvedAt.toISOString() : null,
+      invoicedAt: row.invoicedAt != null ? row.invoicedAt.toISOString() : null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
