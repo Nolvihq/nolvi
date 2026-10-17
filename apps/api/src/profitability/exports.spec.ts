@@ -274,6 +274,8 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
       billable: false,
       taskId: formulaTask.id,
     });
+    // 20 min = 0,333... h : la durée affichée est arrondie à 0,33 h, le montant en découle (0,33 x 80 = 26,40)
+    await addEntry(orgA, projectA, alice.userId, { date: "2026-03-18", minutes: 20 });
     await addEntry(orgA, projectA, alice.userId, { date: "2026-03-19", minutes: 600, status: "REJECTED" });
     await addEntry(orgA, projectA, FORMER_USER, { date: "2026-03-20", minutes: 60 });
     await addEntry(orgA, projectA, alice.userId, { date: "2026-02-28", minutes: 60 });
@@ -338,6 +340,7 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
         "15/03/2026;Alice Martin;Refonte site;;0,25;80,00;20,00;Oui;Non facturé",
         "16/03/2026;Alice Martin;Refonte site;;0,50;80,00;40,00;Oui;Facturé",
         "17/03/2026;Alice Martin;Refonte site;'@SUM(A1);1,00;80,00;80,00;Non;Non facturé",
+        "18/03/2026;Alice Martin;Refonte site;;0,33;80,00;26,40;Oui;Non facturé",
         `20/03/2026;${FORMER_USER};Refonte site;;1,00;80,00;80,00;Oui;Non facturé`,
       ]);
     });

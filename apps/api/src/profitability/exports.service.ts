@@ -102,7 +102,11 @@ export class ExportsService {
     return toExcelFrCsv(INVOICE_CSV_HEADERS, data);
   }
 
-  /** Saisies de temps de la fenêtre, hors REJECTED (D-04). Aucune colonne de coût interne (D-18). */
+  /**
+   * Saisies de temps de la fenêtre, hors REJECTED (D-04). Aucune colonne de coût interne (D-18).
+   * Réconciliation comptable : Montant = Durée (h) affichée (arrondie à 2 décimales) x Taux horaire, soit
+   * Durée x Taux = Montant sur chaque ligne (ex. 20 min à 80 €/h -> 0,33 h -> 26,40 et non 26,67).
+   */
   async exportTimeEntries(orgId: string, window: DateWindow): Promise<Buffer> {
     const { from, to } = window;
     const { rows } = await sql<TimeExportRow>`
@@ -112,7 +116,7 @@ export class ExportsService {
         COALESCE(t."title", '') AS task,
         round(te."durationMinutes"::numeric / 60, 2)::text AS hours,
         te."hourlyRate"::text AS rate,
-        round((te."durationMinutes"::numeric / 60) * te."hourlyRate", 2)::text AS amount,
+        round(round(te."durationMinutes"::numeric / 60, 2) * te."hourlyRate", 2)::text AS amount,
         te."billable" AS billable,
         (te."invoicedAt" IS NOT NULL) AS invoiced
       FROM "TimeEntry" te
