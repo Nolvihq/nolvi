@@ -49,6 +49,12 @@ import { PortalController } from "./portal/portal.controller";
 import { PortalFilesController } from "./contacts/portal-files.controller";
 import { TimeEntriesController } from "./time-entries/time-entries.controller";
 import { TimeAggregateService } from "./time-entries/time-aggregate.service";
+import { ProfitabilityController } from "./profitability/profitability.controller";
+import { ProfitabilityReadService } from "./profitability/profitability-read.service";
+import { RevenueReadService } from "./profitability/revenue-read.service";
+import { OccupancyReadService } from "./profitability/occupancy-read.service";
+import { ExportsService } from "./profitability/exports.service";
+import { MemberProfileService } from "./profitability/member-profile.service";
 import { InvoicesController } from "./invoices/invoices.controller";
 import { InvoicesReadService } from "./invoices/invoices-read.service";
 import { InvoicePayService } from "./invoices/invoice-pay.service";
@@ -112,6 +118,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     PortalFilesController,
     TimeEntriesController,
     InvoicesController,
+    ProfitabilityController,
   ],
   // PROPOSAL_GENERATOR (token DI Symbol) bindé à l'impl Anthropic en prod. En test e2e, on l'override
   // par FakeProposalGenerator (.overrideProvider) — la SEULE I/O fakée (la DB reste réelle).
@@ -128,6 +135,11 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     ProjectsService,
     TimetrackService,
     TimeAggregateService,
+    ProfitabilityReadService,
+    RevenueReadService,
+    OccupancyReadService,
+    ExportsService,
+    MemberProfileService,
     InvoicingService,
     InvoiceIssueService,
     CreditNoteService,
