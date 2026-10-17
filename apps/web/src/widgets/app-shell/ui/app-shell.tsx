@@ -1,8 +1,9 @@
 import { NavLink, Navigate, Outlet } from "react-router-dom";
-import { Brain, Briefcase, Building2, Columns3, FileText, FolderKanban, Globe, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, Tag, TrendingUp, Users } from "lucide-react";
+import { Brain, Briefcase, Building2, Clock, Columns3, FileText, FolderKanban, Globe, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, Tag, TrendingUp, Users } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { useLang } from "@/shared/lib/use-lang";
 import { useSession, useSignOut } from "@/shared/lib/use-session";
+import { TimerWidget } from "@/features/timer-widget/ui/timer-widget";
 
 // App-shell — couche `widgets` de la FSD. Layout unique (02-UI-SPEC) réutilisé par toutes les
 // pages : sidebar fixe 240px (bg-white border-r) + zone content slate-50.
@@ -51,6 +52,7 @@ function Sidebar() {
         <NavItem to="/pipeline" icon={Columns3} label="Pipeline" />
         <NavItem to="/organisations" icon={Building2} label="Organisations" />
         <NavItem to="/projects" icon={FolderKanban} label="Projets" />
+        <NavItem to="/time" icon={Clock} label="Temps" />
         <NavItem to="/profitability" icon={TrendingUp} label="Rentabilité" />
         <NavItem to="/proposals" icon={FileText} label="Propositions" />
         <NavItem to="/dataset" icon={Brain} label="Dataset IA" />
@@ -121,15 +123,27 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Barre haute globale (A-01) : h-12 sticky, ne contient que le widget chrono (D-04).
+function AppTopBar() {
+  return (
+    <div className="sticky top-0 z-30 flex h-12 items-center justify-end border-b border-slate-200 bg-white px-8">
+      <TimerWidget />
+    </div>
+  );
+}
+
 // Layout capé (pages CRUD denses) : content px-8 py-8 + cap max-w-6xl centré.
 export function AppShell() {
   return (
     <AuthGuard>
       <div className="flex min-h-screen bg-slate-50 text-slate-900">
         <Sidebar />
-        <main className="flex-1 px-8 py-8">
-          <div className="mx-auto max-w-6xl">
-            <Outlet />
+        <main className="flex-1">
+          <AppTopBar />
+          <div className="px-8 py-8">
+            <div className="mx-auto max-w-6xl">
+              <Outlet />
+            </div>
           </div>
         </main>
       </div>
@@ -145,6 +159,7 @@ export function WideAppShell() {
       <div className="flex min-h-screen bg-slate-50 text-slate-900">
         <Sidebar />
         <main className="flex min-w-0 flex-1 flex-col">
+          <AppTopBar />
           <Outlet />
         </main>
       </div>

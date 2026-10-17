@@ -62,7 +62,7 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
   return (
     <div className="flex min-h-screen flex-col">
       {aiGenerated && <AiDraftBanner />}
-      <header className="sticky top-0 z-20 flex h-16 items-center gap-4 border-b border-slate-200 bg-white px-8">
+      <header className="sticky top-12 z-20 flex h-16 items-center gap-4 border-b border-slate-200 bg-white px-8">
         <button
           type="button"
           onClick={() => navigate("/proposals")}

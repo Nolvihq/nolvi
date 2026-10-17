@@ -60,7 +60,7 @@ export function Toolbar({ editor }: ToolbarProps) {
   if (!editor) return null;
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="sticky top-16 z-10 mx-auto mb-4 flex h-10 max-w-3xl items-center gap-1 rounded-lg border border-slate-200 bg-white px-2">
+      <div className="sticky top-28 z-10 mx-auto mb-4 flex h-10 max-w-3xl items-center gap-1 rounded-lg border border-slate-200 bg-white px-2">
         <ToolButton
           label="Titre"
           icon={Heading1}
