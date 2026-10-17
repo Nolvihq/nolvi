@@ -65,8 +65,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # Puppeteer ne doit pas telecharger son Chromium (les tests stubent le rendu PDF).
+      # Puppeteer ne telecharge pas son Chromium : on utilise le Google Chrome preinstalle sur
+      # l'image ubuntu-latest (les specs invoices rendent un vrai PDF via PdfService).
       PUPPETEER_SKIP_DOWNLOAD: "true"
+      PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+      # Valeurs de TEST deterministes, identiques aux defauts de apps/api/src/test-app.ts (jamais
+      # de vrais secrets) : certaines specs bootent AppModule sans passer par createTestApp.
+      BETTER_AUTH_SECRET: test-secret-not-for-prod-min32-padding
+      STRIPE_SECRET_KEY: sk_test_not_for_prod
+      PORTAL_JWT_SECRET: test-portal-secret-32chars-minimum-ok
+      WEBHOOK_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     steps:
       - uses: actions/checkout@v4
         with:
