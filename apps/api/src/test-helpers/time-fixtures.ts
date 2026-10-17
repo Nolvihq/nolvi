@@ -72,7 +72,8 @@ export async function addMember(
   role: "member" | "viewer",
 ): Promise<void> {
   await app.auth.api.addMember({
-    body: { userId, organizationId: orgId, role },
+    // "viewer" est un rôle applicatif absent du type par défaut de Better Auth : cast ciblé.
+    body: { userId, organizationId: orgId, role: role as "member" },
     headers: new Headers({ cookie: ownerCookie }),
   });
 }
