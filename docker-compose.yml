@@ -55,6 +55,9 @@ services:
       # Signature PAdES (DELIV-03) — CHEMIN du .p12 (pas un secret) + passphrase (secret, jamais loggée).
       SIGNING_P12_PATH: ${SIGNING_P12_PATH}
       SIGNING_P12_PASSPHRASE: ${SIGNING_P12_PASSPHRASE}
+      # Factur-X (FX-03) — réseau interne compose. BEST-EFFORT : facturx n'est volontairement PAS dans
+      # depends_on ci-dessous ; l'api démarre et émet des factures même si ce service est absent (FAILED).
+      FACTURX_URL: http://facturx:8000
     depends_on:
       postgres:
         condition: service_healthy
@@ -62,6 +65,13 @@ services:
         condition: service_started
       minio:
         condition: service_started
+
+  # Microservice Factur-X (FX-01..03) : PDF/A-3b + XML EN 16931. Réseau interne uniquement (aucun `ports:`,
+  # T-3-19) — seul l'api l'appelle. Pas de depends_on côté api : un facturx arrêté ne bloque jamais le boot.
+  facturx:
+    build:
+      context: ./services/facturx
+    restart: unless-stopped
 
   web:
     build:

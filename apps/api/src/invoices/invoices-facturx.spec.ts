@@ -14,7 +14,7 @@ import { bootTestApp } from "../test-app";
 //  - T-3-17 : regenerate par un member -> 403 ; DRAFT -> 400
 //  - T-3-20 : regenerate repart des snapshots FIGÉS (renommer l'org après émission ne change pas le payload)
 //  - regenerate rejoue après FAILED ; un échec de régénération ne dégrade pas un DONE
-//  - FX-03 : service DOWN / en erreur -> facture ISSUED + FAILED, jamais de 500, /api/health 200
+//  - FX-03 : service DOWN / en erreur -> facture ISSUED + FAILED, jamais de 500, /health 200
 
 const SIGNUP = "/api/auth/sign-up/email";
 const CREATE_ORG = "/api/auth/organization/create";
@@ -261,5 +261,66 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     expect(received).toHaveLength(1);
     expect(received[0].seller.name).toBe("FxOrgA");
     expect(received[0].htTotal).toBe("100.00");
+  });
+
+  // === FX-03 (MANDATORY) : dégradation gracieuse ===
+
+  it("FX-03 : boot sans FACTURX_URL -> GET /health 200", async () => {
+    // L'app a été bootée (beforeAll) sans FACTURX_URL ni conteneur facturx.
+    delete process.env.FACTURX_URL;
+    const res = await fetch(`${app.baseUrl}/health`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: "ok" });
+  });
+
+  it("FX-03 : service DOWN -> émission 2xx, facture ISSUED, facturxStatus FAILED, jamais de 500", async () => {
+    process.env.FACTURX_URL = DEAD_FACTURX_URL;
+    const draft = await createDraft(ownerCookie);
+    const res = await issue(ownerCookie, draft.id);
+    expect(res.status).toBeLessThan(500);
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { status: string; invoiceNumber: string; facturxStatus: string };
+    expect(body.status).toBe("ISSUED");
+    expect(body.invoiceNumber).toMatch(/^FA-\d{4}-\d{4}$/);
+    expect(body.facturxStatus).toBe("FAILED");
+
+    const row = (await app.basePrisma.invoice.findUnique({ where: { id: draft.id } })) as {
+      status: string;
+      invoiceNumber: string;
+      facturxStatus: string;
+    };
+    expect(row.status).toBe("ISSUED");
+    expect(row.invoiceNumber).toBe(body.invoiceNumber); // numéro FA alloué et conservé
+    expect(row.facturxStatus).toBe("FAILED");
+  });
+
+  it("FX-03 : FACTURX_URL absent à l'émission -> ISSUED + FAILED", async () => {
+    delete process.env.FACTURX_URL;
+    const inv = await issuedInvoice();
+    expect(inv.facturxStatus).toBe("FAILED");
+  });
+
+  it("FX-03 : service qui répond 422 -> ISSUED + FAILED (payload refusé = pas de 500)", async () => {
+    process.env.FACTURX_URL = fakeUrl;
+    fakeMode = "error";
+    const inv = await issuedInvoice();
+    expect(inv.facturxStatus).toBe("FAILED");
+    expect(await dbStatus(inv.id)).toBe("FAILED");
+  });
+
+  it("FX-03 : GET :id/facturx -> 404 quand le statut est FAILED, /health reste 200", async () => {
+    process.env.FACTURX_URL = DEAD_FACTURX_URL;
+    const inv = await issuedInvoice();
+    expect(inv.facturxStatus).toBe("FAILED");
+    expect((await getFacturx(ownerCookie, inv.id)).status).toBe(404);
+    expect((await fetch(`${app.baseUrl}/health`)).status).toBe(200);
+  });
+
+  it("FX-03 : le PDF visuel reste disponible quand Factur-X a échoué (facture légale intacte)", async () => {
+    process.env.FACTURX_URL = DEAD_FACTURX_URL;
+    const inv = await issuedInvoice();
+    const res = await fetch(`${app.baseUrl}/api/invoices/${inv.id}/pdf`, { headers: { cookie: ownerCookie } });
+    expect(res.status).toBe(200);
+    expect(Buffer.from(await res.arrayBuffer()).subarray(0, 4).toString("latin1")).toBe("%PDF");
   });
 });
