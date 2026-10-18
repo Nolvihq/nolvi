@@ -2,9 +2,14 @@ import { Injectable } from "@nestjs/common";
 import { db, forOrg } from "@kessel/db";
 import { sql } from "kysely";
 import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
-import type { InvoiceDto } from "@kessel/shared";
+import type {
+  BillableTimeEntryDto,
+  InvoiceDetailDto,
+  InvoiceDto,
+  InvoiceListItemDto,
+} from "@kessel/shared";
 
-// InvoicesReadService — read-model de facturation (INV-07/10).
+// InvoicesReadService — read-model de facturation (INV-07/10, INVUI-01/03).
 //
 // FRONTIÈRE (FOUND-05) : vit dans apps/api (couche orchestration). `list` lit via Kysely `db` (WHERE
 // orgId manuel — isolation cross-org, pattern TimeAggregateService). `getForOrg` réutilise forOrg
@@ -14,26 +19,8 @@ import type { InvoiceDto } from "@kessel/shared";
 // OVERDUE (INV-10) : dérivé en SQL (status = ISSUED AND dueDate < now) — jamais stocké. Une facture
 // DRAFT ou sans échéance n'est jamais en retard (coalesce false).
 
-// Élément de liste (sans les lignes — anti N+1). Montants string (Decimal-boundary), dates ISO.
-export interface InvoiceListItem {
-  id: string;
-  status: string;
-  docType: string;
-  series: string;
-  invoiceNumber: string | null;
-  issuedAt: string | null;
-  dueDate: string | null;
-  htTotal: string | null;
-  vatTotal: string | null;
-  ttcTotal: string | null;
-  currency: string;
-  overdue: boolean;
-  lastReminderAt: string | null;
-  reminderCount: number;
-  facturxStatus: string | null;
-  facturxError: string | null; // raison du dernier échec Factur-X (D-GAP-03)
-  createdAt: string;
-}
+// Pool de temps facturable : borne anti-DoS (T-6-19).
+const BILLABLE_TIME_LIMIT = 1000;
 
 type ListRow = {
   id: string;
@@ -53,6 +40,23 @@ type ListRow = {
   facturxStatus: string | null;
   facturxError: string | null;
   createdAt: Date | string;
+  clientOrgId: string | null;
+  clientName: string | null;
+  projectId: string | null;
+  projectTitle: string | null;
+  correctedInvoiceId: string | null;
+  hasCreditNote: boolean;
+};
+
+type BillableTimeRow = {
+  id: string;
+  date: string;
+  durationMinutes: number;
+  description: string | null;
+  hourly_rate: string;
+  amount_ht: string;
+  user_name: string | null;
+  task_title: string | null;
 };
 
 function toIso(value: Date | string | null): string | null {
@@ -64,11 +68,23 @@ function toIso(value: Date | string | null): string | null {
 export class InvoicesReadService {
   // INV-07/10 : liste des factures de l'org active, plus récentes d'abord, avec overdue dérivé.
   // Filtre optionnel `overdueOnly` (relances INV-10) : ne renvoie que les ISSUED en retard.
-  async list(orgId: string, opts?: { overdueOnly?: boolean }): Promise<InvoiceListItem[]> {
+  // Filtre optionnel `projectId` (section Factures du projet, D-14).
+  // Jointures ClientOrg/Project avec égalité orgId obligatoire (T-6-16) : un clientOrgId étranger -> nom null.
+  async list(
+    orgId: string,
+    opts?: { overdueOnly?: boolean; projectId?: string },
+  ): Promise<InvoiceListItemDto[]> {
     const overdueExpr = sql<boolean>`coalesce("Invoice"."status" = 'ISSUED' and "Invoice"."dueDate" < now(), false)`;
+    const hasCreditNoteExpr = sql<boolean>`exists (select 1 from "Invoice" cn where cn."correctedInvoiceId" = "Invoice"."id" and cn."orgId" = "Invoice"."orgId")`;
 
     let query = db
       .selectFrom("Invoice")
+      .leftJoin("ClientOrg", (j) =>
+        j.onRef("ClientOrg.id", "=", "Invoice.clientOrgId").onRef("ClientOrg.orgId", "=", "Invoice.orgId"),
+      )
+      .leftJoin("Project", (j) =>
+        j.onRef("Project.id", "=", "Invoice.projectId").onRef("Project.orgId", "=", "Invoice.orgId"),
+      )
       .where("Invoice.orgId", "=", orgId) // ISOLATION org (T-02-01) — WHERE orgId manuel (lecture Kysely)
       .select([
         "Invoice.id",
@@ -87,6 +103,12 @@ export class InvoicesReadService {
         "Invoice.facturxStatus",
         "Invoice.facturxError",
         "Invoice.createdAt",
+        "Invoice.clientOrgId",
+        "ClientOrg.name as clientName",
+        "Invoice.projectId",
+        "Project.title as projectTitle",
+        "Invoice.correctedInvoiceId",
+        hasCreditNoteExpr.as("hasCreditNote"),
         overdueExpr.as("overdue"),
       ])
       .orderBy("Invoice.createdAt", "desc");
@@ -94,8 +116,11 @@ export class InvoicesReadService {
     if (opts?.overdueOnly) {
       query = query.where(overdueExpr, "=", true);
     }
+    if (opts?.projectId) {
+      query = query.where("Invoice.projectId", "=", opts.projectId);
+    }
 
-    const rows = (await query.execute()) as ListRow[];
+    const rows = (await query.execute()) as unknown as ListRow[];
     return rows.map((r) => this.toItem(r));
   }
 
@@ -108,6 +133,100 @@ export class InvoicesReadService {
     })) as unknown as IssueInvoiceRow | null;
     if (!row) return null;
     return toInvoiceDto(row);
+  }
+
+  // INVUI-01/03 : détail = DTO complet + libellés résolus + avoir lié. Chaque lecture annexe est scopée
+  // orgId (T-6-15/16). null si la facture n'appartient pas à l'org (-> 404 côté contrôleur).
+  async getDetail(orgId: string, id: string): Promise<InvoiceDetailDto | null> {
+    const base = await this.getForOrg(orgId, id);
+    if (!base) return null;
+
+    const [client, project, original, creditNote] = await Promise.all([
+      base.clientOrgId
+        ? db
+            .selectFrom("ClientOrg")
+            .select("name")
+            .where("id", "=", base.clientOrgId)
+            .where("orgId", "=", orgId)
+            .executeTakeFirst()
+        : undefined,
+      base.projectId
+        ? db
+            .selectFrom("Project")
+            .select("title")
+            .where("id", "=", base.projectId)
+            .where("orgId", "=", orgId)
+            .executeTakeFirst()
+        : undefined,
+      base.correctedInvoiceId
+        ? db
+            .selectFrom("Invoice")
+            .select("invoiceNumber")
+            .where("id", "=", base.correctedInvoiceId)
+            .where("orgId", "=", orgId)
+            .executeTakeFirst()
+        : undefined,
+      db
+        .selectFrom("Invoice")
+        .select(["id", "invoiceNumber"])
+        .where("correctedInvoiceId", "=", id)
+        .where("orgId", "=", orgId)
+        .orderBy("createdAt", "desc")
+        .limit(1)
+        .executeTakeFirst(),
+    ]);
+
+    return {
+      ...base,
+      clientName: client?.name ?? null,
+      projectTitle: project?.title ?? null,
+      correctedInvoiceNumber: original?.invoiceNumber ?? null,
+      creditNoteId: creditNote?.id ?? null,
+      creditNoteNumber: creditNote?.invoiceNumber ?? null,
+    };
+  }
+
+  // INVUI-01/D-18 : pool de temps facturable d'un projet (APPROVED + billable + non facturé), toute l'org.
+  // SQL brut : orgId manuel sur TimeEntry et Project (T-6-17), colonnes énumérées (jamais le coût interne),
+  // paramètres liés (T-6-18). Montant indicatif = quantité arrondie à 4 décimales (comme createDraft).
+  async listBillableTime(
+    orgId: string,
+    q: { projectId: string; from?: string; to?: string },
+  ): Promise<BillableTimeEntryDto[]> {
+    const conditions = [
+      sql`te."orgId" = ${orgId}`,
+      sql`te."projectId" = ${q.projectId}`,
+      sql`te."status" = 'APPROVED'`,
+      sql`te."billable" = true`,
+      sql`te."invoicedAt" IS NULL`,
+    ];
+    if (q.from) conditions.push(sql`te."date" >= ${q.from}::date`);
+    if (q.to) conditions.push(sql`te."date" <= ${q.to}::date`);
+
+    const { rows } = await sql<BillableTimeRow>`
+      SELECT te."id", to_char(te."date", 'YYYY-MM-DD') AS date,
+        te."durationMinutes", te."description",
+        te."hourlyRate"::text AS hourly_rate,
+        round(round(te."durationMinutes"::numeric / 60, 4) * te."hourlyRate", 2)::text AS amount_ht,
+        u."name" AS user_name, t."title" AS task_title
+      FROM "TimeEntry" te
+      JOIN "Project" p ON p."id" = te."projectId" AND p."orgId" = te."orgId"
+      LEFT JOIN "Task" t ON t."id" = te."taskId" AND t."projectId" = te."projectId"
+      LEFT JOIN "user" u ON u."id" = te."userId"
+      WHERE ${sql.join(conditions, sql` AND `)}
+      ORDER BY te."date", te."createdAt"
+      LIMIT ${sql.lit(BILLABLE_TIME_LIMIT)}`.execute(db);
+
+    return rows.map((r) => ({
+      id: r.id,
+      date: r.date,
+      durationMinutes: r.durationMinutes,
+      description: r.description ?? null,
+      hourlyRate: r.hourly_rate,
+      amountHt: r.amount_ht,
+      userName: r.user_name ?? null,
+      taskTitle: r.task_title ?? null,
+    }));
   }
 
   // FX-03 : état de génération Factur-X. Écriture forOrg-scopée (Prisma) ; le statut n'est PAS un champ
@@ -125,12 +244,12 @@ export class InvoicesReadService {
     });
   }
 
-  private toItem(r: ListRow): InvoiceListItem {
+  private toItem(r: ListRow): InvoiceListItemDto {
     return {
       id: r.id,
-      status: r.status,
-      docType: r.docType,
-      series: r.series,
+      status: r.status as InvoiceListItemDto["status"],
+      docType: r.docType as InvoiceListItemDto["docType"],
+      series: r.series as InvoiceListItemDto["series"],
       invoiceNumber: r.invoiceNumber ?? null,
       issuedAt: toIso(r.issuedAt),
       dueDate: toIso(r.dueDate),
@@ -144,6 +263,12 @@ export class InvoicesReadService {
       facturxStatus: r.facturxStatus ?? null,
       facturxError: r.facturxError ?? null,
       createdAt: toIso(r.createdAt) ?? new Date(0).toISOString(),
+      clientOrgId: r.clientOrgId ?? null,
+      clientName: r.clientName ?? null,
+      projectId: r.projectId ?? null,
+      projectTitle: r.projectTitle ?? null,
+      correctedInvoiceId: r.correctedInvoiceId ?? null,
+      hasCreditNote: r.hasCreditNote === true,
     };
   }
 }

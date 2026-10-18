@@ -25,13 +25,21 @@ import {
   toFacturxPayload,
 } from "@kessel/invoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
-import type { InvoiceDto } from "@kessel/shared";
+import type {
+  BillableTimeEntryDto,
+  InvoiceDetailDto,
+  InvoiceDto,
+  InvoiceListItemDto,
+} from "@kessel/shared";
+import { isUUID } from "class-validator";
 import { requireOrg } from "../shared/require-org";
-import { InvoicesReadService, type InvoiceListItem } from "./invoices-read.service";
+import { InvoicesReadService } from "./invoices-read.service";
 import { InvoicePayService } from "./invoice-pay.service";
 import { InvoiceLegalGuard } from "./invoice-legal.guard";
 import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
+import { BillableTimeQueryDto } from "./dto/billable-time-query.dto";
+import { ListInvoicesQueryDto } from "./dto/list-invoices-query.dto";
 
 // Raisons d'échec Factur-X persistées dans Invoice.facturxError (D-GAP-03) : chaînes fixes, jamais le
 // corps HTTP du service Python. Doivent rester alignées sur services/facturx/README.md.
@@ -70,9 +78,36 @@ export class InvoicesController {
   @Get()
   async list(
     @Session() session: UserSession<typeof auth>,
-    @Query("overdue") overdue?: string,
-  ): Promise<InvoiceListItem[]> {
-    return this.invoicesRead.list(requireOrg(session), { overdueOnly: overdue === "true" });
+    @Query() query: ListInvoicesQueryDto,
+  ): Promise<InvoiceListItemDto[]> {
+    return this.invoicesRead.list(requireOrg(session), {
+      overdueOnly: query.overdue === "true",
+      projectId: query.projectId,
+    });
+  }
+
+  // INVUI-01, D-18 : pool de temps facturable (lisible par tous les membres). Route statique déclarée
+  // AVANT `:id` (sinon "billable-time" serait capturé comme un id).
+  @Get("billable-time")
+  async billableTime(
+    @Session() session: UserSession<typeof auth>,
+    @Query() query: BillableTimeQueryDto,
+  ): Promise<BillableTimeEntryDto[]> {
+    return this.invoicesRead.listBillableTime(requireOrg(session), query);
+  }
+
+  // INVUI-01/03 : détail (lignes, totaux, statut Factur-X, libellés, avoir lié). Cross-org / inconnu -> 404.
+  // T-6-15 : id non-UUID -> 404 sans requête (Prisma lèverait sinon).
+  @Get(":id")
+  async detail(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+  ): Promise<InvoiceDetailDto> {
+    const detail = isUUID(id) ? await this.invoicesRead.getDetail(requireOrg(session), id) : null;
+    if (!detail) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    return detail;
   }
 
   @Post()
