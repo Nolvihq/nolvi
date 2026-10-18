@@ -13,16 +13,20 @@ interface BetterAuthRequest {
 // Méthodes HTTP qui modifient des données — soumises au contrôle viewer.
 const WRITE_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
-// RolesGuard (API-06) — implémente le rôle `viewer` (lecture seule) pour les sessions dashboard.
+// RolesGuard (API-06 + CR-02) — contrôle d'appartenance et rôle `viewer` pour les sessions dashboard.
 //
 // Logique :
 //  1. Pas de session BA sur la requête (routes /api/v1/*, /portal/*, /api/public/*) → exempt, return true.
 //     Ces routes sont protégées par ApiKeyGuard / ClientPortalGuard — pas par le rôle dashboard.
-//  2. Méthode de lecture (GET, HEAD, OPTIONS) → toujours autorisé, return true.
-//  3. orgId ou userId manquant sur une write → ForbiddenException (fail closed T-5-rbac-failopen).
-//  4. Lookup role dans la table Better Auth `member` — les erreurs propagent (fail closed).
-//  5. role === 'viewer' sur une write → ForbiddenException 403 (T-5-viewer-escalation).
-//  6. owner / member / admin sur n'importe quelle méthode → return true (inchangé).
+//  2. Lecture (GET, HEAD, OPTIONS) sans org active → return true (aucune donnée tenant atteignable :
+//     forOrg refuse un orgId vide ; préserve les écrans avant création/choix d'org).
+//  3. Écriture sans orgId ou userId → ForbiddenException (fail closed T-5-rbac-failopen).
+//  4. Org active présente (toutes méthodes) sans userId → ForbiddenException.
+//  5. Lookup rôle dans la table Better Auth `member` — les erreurs propagent (fail closed).
+//     Pas de cache : une requête indexée par requête session, pour qu'un retrait soit effectif immédiatement.
+//  6. role === null (non-membre, session résiduelle) → ForbiddenException, lecture ET écriture (CR-02).
+//  7. role === 'viewer' sur une écriture → ForbiddenException 403 (T-5-viewer-escalation).
+//  8. owner / member / admin sur n'importe quelle méthode ; viewer en lecture → return true.
 @Injectable()
 export class RolesGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -34,27 +38,30 @@ export class RolesGuard implements CanActivate {
     }
 
     const method = (req.method ?? "GET").toUpperCase();
-
-    // Règle 2 : lectures toujours autorisées — pas de lookup DB nécessaire.
     const isWrite = WRITE_METHODS.has(method);
-    if (!isWrite) {
+    const orgId = req.session?.session?.activeOrganizationId;
+    const userId = req.session?.user?.id;
+
+    // Règle 2 : lecture sans org active — rien de tenant à protéger.
+    if (!isWrite && !orgId) {
       return true;
     }
 
-    // Règle 3 : write sans contexte org — fail closed.
-    const orgId = req.session?.session?.activeOrganizationId;
-    const userId = req.session?.user?.id;
+    // Règles 3 + 4 : contexte incomplet — fail closed.
     if (!orgId || !userId) {
       throw new ForbiddenException();
     }
 
-    // Règle 4 + 5 : lookup rôle — erreurs propagent (fail closed).
+    // Règles 5 + 6 + 7 : appartenance et rôle — erreurs propagent (fail closed).
     const role = await getMemberRole(orgId, userId);
-    if (role === "viewer") {
+    if (role === null) {
+      throw new ForbiddenException();
+    }
+    if (isWrite && role === "viewer") {
       throw new ForbiddenException();
     }
 
-    // Règle 6 : owner / member / admin (ou tout autre rôle non-viewer) — autorisé.
+    // Règle 8 : autorisé.
     return true;
   }
 }

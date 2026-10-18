@@ -298,3 +298,81 @@ describe("RBAC viewer (API-06 : lecture seule via RolesGuard)", () => {
     expect(res.status).toBe(201);
   });
 });
+
+// ─── Suite 3 : CR-02 non-membre (session résiduelle après retrait) ───────────
+//
+// Un utilisateur dont la ligne `member` est supprimée mais dont la session garde
+// activeOrganizationId doit recevoir 403 sur toute route session (lecture ET écriture).
+
+describe("RBAC non-membre (CR-02 : RolesGuard fail-closed sur l'appartenance)", () => {
+  let ownerCookie: string;
+  let removedCookie: string;
+  let orgId: string;
+  let removedUserId: string;
+
+  beforeAll(async () => {
+    const owner = await signup("cr02-owner");
+    ownerCookie = owner.cookie;
+    const createRes = await fetch(`${app.baseUrl}${CREATE_ORG}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ name: "Cr02Org", slug: `cr02-org-${Date.now()}` }),
+    });
+    expect([200, 201]).toContain(createRes.status);
+    orgId = ((await createRes.json()) as { id: string }).id;
+    await fetch(`${app.baseUrl}${SET_ACTIVE}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ organizationId: orgId }),
+    });
+
+    const removed = await signup("cr02-removed");
+    removedCookie = removed.cookie;
+    removedUserId = removed.userId;
+    await app.auth.api.addMember({
+      body: { userId: removedUserId, organizationId: orgId, role: "member" },
+      headers: new Headers({ cookie: ownerCookie }),
+    });
+    await fetch(`${app.baseUrl}${SET_ACTIVE}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: removedCookie },
+      body: JSON.stringify({ organizationId: orgId }),
+    });
+  });
+
+  it("avant retrait : GET /api/deals -> 200 (preuve que le 403 vient de la perte d'appartenance)", async () => {
+    const res = await fetch(`${app.baseUrl}/api/deals`, { headers: { cookie: removedCookie } });
+    expect(res.status).toBe(200);
+  });
+
+  it("après retrait de la ligne member : lecture ET écriture -> 403", async () => {
+    await app.basePrisma.$executeRaw`
+      DELETE FROM "member" WHERE "organizationId" = ${orgId} AND "userId" = ${removedUserId}
+    `;
+    const headers = { "content-type": "application/json", cookie: removedCookie };
+
+    const post = await fetch(`${app.baseUrl}/api/time-entries`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        projectId: "00000000-0000-4000-8000-000000000000",
+        date: "2026-10-18",
+        durationMinutes: 60,
+      }),
+    });
+    expect(post.status).toBe(403);
+
+    const timer = await fetch(`${app.baseUrl}/api/timer/start`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ projectId: "00000000-0000-4000-8000-000000000000" }),
+    });
+    expect(timer.status).toBe(403);
+
+    const aggregate = await fetch(`${app.baseUrl}/api/time-entries/aggregate`, { headers });
+    expect(aggregate.status).toBe(403);
+
+    const deals = await fetch(`${app.baseUrl}/api/deals`, { headers });
+    expect(deals.status).toBe(403);
+  });
+});
