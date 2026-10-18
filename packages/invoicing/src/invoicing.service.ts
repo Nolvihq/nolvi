@@ -13,6 +13,10 @@ import {
 } from "@kessel/shared";
 import { assertDraft } from "./invoice-guards";
 
+// WR-06 : quantité TIME = minutes / 60 en heures, 4 décimales (EN 16931 BT-129 l'autorise).
+// À 2 décimales, 1 min devenait 0.02 h (+20 %) ; à 4 : 0.0167 h.
+const TIME_QUANTITY_DECIMALS = 4;
+
 // Champs éditables d'une facture DRAFT. status/invoiceNumber/snapshots/totaux sont VOLONTAIREMENT
 // exclus : ils ne sont posés qu'à l'émission (Plan 04) et figés (INV-05/06). freeLines remplace
 // intégralement les lignes FREE existantes (les lignes BUDGET/TIME dérivées côté serveur sont préservées).
@@ -232,7 +236,7 @@ export class InvoicingService {
             date: e.date.toISOString(),
           }),
           // quantité = minutes / 60 arrondi 2 décimales via decimal.js — JAMAIS Number().
-          quantity: new Decimal(e.durationMinutes).div(60).toDecimalPlaces(2).toString(),
+          quantity: new Decimal(e.durationMinutes).div(60).toDecimalPlaces(TIME_QUANTITY_DECIMALS).toString(),
           unitPrice: e.hourlyRate.toString(),
           vatRate: DEFAULT_VAT_RATE,
           position: position++,

@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import Decimal from "decimal.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { startPostgres } from "../../../tests/setup/testcontainers";
@@ -272,6 +273,22 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       // Preuve de re-sélectionnabilité : une nouvelle facture peut la réclamer à nouveau.
       const inv2 = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
       expect(inv2.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(1);
+    });
+
+    it("WR-06 : quantité TIME à 4 décimales (1 min -> 0.0167, 7 -> 0.1167, 90 -> 1.5)", async () => {
+      const ids = [
+        await seedEntry(ORG_A, projectAId, { minutes: 1 }),
+        await seedEntry(ORG_A, projectAId, { minutes: 7 }),
+        await seedEntry(ORG_A, projectAId, { minutes: 90 }),
+      ];
+      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: ids });
+      const byEntry = new Map(inv.lines.map((l) => [l.timeEntryId, l]));
+      expect(byEntry.get(ids[0])?.quantity).toBe("0.0167");
+      expect(byEntry.get(ids[1])?.quantity).toBe("0.1167");
+      expect(byEntry.get(ids[2])?.quantity).toBe("1.5");
+      // 1 min à 100 EUR/h : 1.67 EUR (avant : 2.00).
+      const l0 = byEntry.get(ids[0])!;
+      expect(new Decimal(l0.quantity).mul(l0.unitPrice).toDecimalPlaces(2).toString()).toBe("1.67");
     });
 
     it("immuabilité (INV-05) : updateDraft et deleteDraft d'une facture ISSUED -> 403", async () => {
