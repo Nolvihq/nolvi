@@ -77,6 +77,11 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
   let issuableClientId: string;
   let stripeInstance: Stripe;
   let viewerCookie: string;
+  // Stub Stripe instrumenté : compte les create/cancel, latence artificielle pour élargir la fenêtre de course.
+  const createCalls: { metadata?: Record<string, string> }[] = [];
+  const cancelCalls: string[] = [];
+  const secretsSeen: string[] = [];
+  let cancelShouldFail = false;
 
   async function signup(label: string): Promise<string> {
     const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
@@ -133,8 +138,27 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
   }
 
   beforeAll(async () => {
-    app = await bootTestApp({ disableThrottle: true });
     stripeInstance = new Stripe(process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod");
+    const stripeStub = {
+      paymentIntents: {
+        create: async (params: { metadata?: Record<string, string> }) => {
+          createCalls.push(params);
+          await new Promise((r) => setTimeout(r, 150));
+          const id = `pi_inv_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+          const secret = `${id}_secret`;
+          secretsSeen.push(secret);
+          return { id, client_secret: secret };
+        },
+        retrieve: async (id: string) => ({ id, client_secret: `${id}_secret` }),
+        cancel: async (id: string) => {
+          cancelCalls.push(id);
+          if (cancelShouldFail) throw new Error("stripe down");
+          return { id, status: "canceled" };
+        },
+      },
+      webhooks: stripeInstance.webhooks,
+    };
+    app = await bootTestApp({ disableThrottle: true, stripeClient: stripeStub });
     cookie = await signup("inv-pay");
     orgId = await setupOrg(cookie, "InvPayOrg");
     await seedIssuableIdentity(app, orgId);
@@ -383,174 +407,93 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     const invoiceId = await issueInvoice(cookie);
     expect((await payLink(viewerCookie, invoiceId)).status).toBe(403);
   });
-});
 
-// ── Phase 6 (D-17, D-20) : concurrence du lien, annulation à l'avoir, webhook PAID gardé ─────────
-describe("e2e pay-link — concurrence, annulation à l'avoir, paiement tardif (Postgres réel)", () => {
-  let app: Awaited<ReturnType<typeof bootTestApp>>;
-  let cookie: string;
-  let orgId: string;
-  let clientId: string;
-  let stripeInstance: Stripe;
-  const createCalls: { metadata?: Record<string, string> }[] = [];
-  const cancelCalls: string[] = [];
-  let cancelShouldFail = false;
-  const secretsSeen: string[] = [];
+  // ── D-17, D-20 : concurrence du lien, annulation à l'avoir, paiement tardif ───────────────────────
+  // Describe imbriqué : réutilise l'app (un seul bootTestApp par fichier — le pool db est un singleton).
+  describe("concurrence, annulation à l'avoir, paiement tardif", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      cancelShouldFail = false;
+    });
 
-  beforeAll(async () => {
-    stripeInstance = new Stripe(process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod");
-    const stub = {
-      paymentIntents: {
-        // Latence artificielle : élargit la fenêtre de course entre deux demandes concurrentes.
-        create: async (params: { metadata?: Record<string, string> }) => {
-          createCalls.push(params);
-          await new Promise((r) => setTimeout(r, 150));
-          const id = `pi_conc_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-          const secret = `${id}_secret`;
-          secretsSeen.push(secret);
-          return { id, client_secret: secret };
+    it("D-20 : deux pay-link simultanés -> même token, un seul Payment, un seul PaymentIntent", async () => {
+      const invoiceId = await issueInvoice(cookie);
+      const [a, b] = await Promise.all([payLink(cookie, invoiceId), payLink(cookie, invoiceId)]);
+      expect(a.status).toBe(201);
+      expect(b.status).toBe(201);
+      const ja = (await a.json()) as PayLinkBody;
+      const jb = (await b.json()) as PayLinkBody;
+      expect(ja.paymentToken).toBe(jb.paymentToken);
+
+      expect(await app.basePrisma.payment.count({ where: { invoiceId } })).toBe(1);
+      expect(createCalls.filter((c) => c.metadata?.invoiceId === invoiceId)).toHaveLength(1);
+    });
+
+    it("D-17 : l'avoir annule le PaymentIntent en attente et passe le Payment en FAILED", async () => {
+      const invoiceId = await issueInvoice(cookie);
+      expect((await payLink(cookie, invoiceId)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+
+      expect((await creditNote(cookie, invoiceId)).status).toBe(201);
+
+      expect(cancelCalls).toContain(payment.stripePaymentIntentId);
+      const after = await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      expect(after.status).toBe("FAILED");
+    });
+
+    it("D-17 : cancel Stripe en échec -> avoir créé quand même, Payment FAILED, warn sans secret", async () => {
+      const warn = vi.spyOn(Logger.prototype, "warn");
+      const invoiceId = await issueInvoice(cookie);
+      const body = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+
+      cancelShouldFail = true;
+      expect((await creditNote(cookie, invoiceId)).status).toBe(201);
+
+      const after = await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      expect(after.status).toBe("FAILED");
+      const logged = warn.mock.calls.map((c) => String(c[0])).join("\n");
+      expect(logged).toContain("non annulé");
+      expect(logged).not.toContain(body.paymentToken);
+      for (const secret of secretsSeen) expect(logged).not.toContain(secret);
+    });
+
+    it("D-17 : paiement capturé sur une facture déjà avoirée -> reste ISSUED, warn remboursement manuel", async () => {
+      const warn = vi.spyOn(Logger.prototype, "warn");
+      const invoiceId = await issueInvoice(cookie);
+      expect((await payLink(cookie, invoiceId)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+      const original = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+
+      // Avoir inséré directement : simule la course (avoir commité entre l'émission du PI et la capture).
+      await app.basePrisma.invoice.create({
+        data: {
+          orgId,
+          docType: "CREDIT_NOTE",
+          series: "AV",
+          status: "ISSUED",
+          invoiceNumber: `AV-9999-${Math.floor(Math.random() * 9000 + 1000)}`,
+          correctedInvoiceId: invoiceId,
+          clientOrgId: original.clientOrgId,
         },
-        retrieve: async (id: string) => ({ id, client_secret: `${id}_secret` }),
-        cancel: async (id: string) => {
-          cancelCalls.push(id);
-          if (cancelShouldFail) throw new Error("stripe down");
-          return { id, status: "canceled" };
-        },
-      },
-      webhooks: stripeInstance.webhooks,
-    };
-    app = await bootTestApp({ disableThrottle: true, stripeClient: stub });
-    const owner = await signupUser(app, "inv-conc");
-    cookie = owner.cookie;
-    const createRes = await fetch(`${app.baseUrl}/api/auth/organization/create`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ name: "InvConcOrg", slug: `invconc-${Date.now()}` }),
-    });
-    orgId = ((await createRes.json()) as { id: string }).id;
-    await setActive(app, cookie, orgId);
-    await seedIssuableIdentity(app, orgId);
-    clientId = await createIssuableClient(app, orgId);
-  });
+      });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    cancelShouldFail = false;
-  });
+      const { payload, header } = buildSignedWebhookRequest(stripeInstance, payment.stripePaymentIntentId, orgId);
+      expect((await postWebhook(payload, header)).status).toBe(200);
 
-  afterAll(async () => {
-    await app?.stop();
-  });
-
-  async function issue(): Promise<string> {
-    const draftRes = await fetch(`${app.baseUrl}/api/invoices`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ ...DRAFT_BODY, clientOrgId: clientId }),
-    });
-    const draft = (await draftRes.json()) as { id: string };
-    const issueRes = await fetch(`${app.baseUrl}/api/invoices/${draft.id}/issue`, {
-      method: "POST",
-      headers: { cookie },
-    });
-    expect(issueRes.status).toBe(201);
-    return draft.id;
-  }
-
-  const link = (id: string) =>
-    fetch(`${app.baseUrl}/api/invoices/${id}/pay-link`, { method: "POST", headers: { cookie } });
-  const creditNote = (id: string) =>
-    fetch(`${app.baseUrl}/api/invoices/${id}/credit-note`, { method: "POST", headers: { cookie } });
-
-  function succeededWebhook(piId: string) {
-    const payload = JSON.stringify({
-      id: `evt_conc_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-      type: "payment_intent.succeeded",
-      data: { object: { id: piId, object: "payment_intent", status: "succeeded", metadata: { orgId } } },
-    });
-    const header = stripeInstance.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
-    return fetch(`${app.baseUrl}/api/webhooks/stripe`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "stripe-signature": header },
-      body: payload,
-    });
-  }
-
-  it("D-20 : deux pay-link simultanés -> même token, un seul Payment, un seul PaymentIntent", async () => {
-    const invoiceId = await issue();
-    const [a, b] = await Promise.all([link(invoiceId), link(invoiceId)]);
-    expect(a.status).toBe(201);
-    expect(b.status).toBe(201);
-    const ja = (await a.json()) as { paymentToken: string };
-    const jb = (await b.json()) as { paymentToken: string };
-    expect(ja.paymentToken).toBe(jb.paymentToken);
-
-    expect(await app.basePrisma.payment.count({ where: { invoiceId } })).toBe(1);
-    expect(createCalls.filter((c) => c.metadata?.invoiceId === invoiceId)).toHaveLength(1);
-  });
-
-  it("D-17 : l'avoir annule le PaymentIntent en attente et passe le Payment en FAILED", async () => {
-    const invoiceId = await issue();
-    expect((await link(invoiceId)).status).toBe(201);
-    const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
-
-    expect((await creditNote(invoiceId)).status).toBe(201);
-
-    expect(cancelCalls).toContain(payment.stripePaymentIntentId);
-    const after = await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
-    expect(after.status).toBe("FAILED");
-  });
-
-  it("D-17 : cancel Stripe en échec -> avoir créé quand même, Payment FAILED, warn sans secret", async () => {
-    const warn = vi.spyOn(Logger.prototype, "warn");
-    const invoiceId = await issue();
-    const body = (await (await link(invoiceId)).json()) as { paymentToken: string };
-    const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
-
-    cancelShouldFail = true;
-    expect((await creditNote(invoiceId)).status).toBe(201);
-
-    const after = await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
-    expect(after.status).toBe("FAILED");
-    const logged = warn.mock.calls.map((c) => String(c[0])).join("\n");
-    expect(logged).toContain("non annulé");
-    expect(logged).not.toContain(body.paymentToken);
-    for (const secret of secretsSeen) expect(logged).not.toContain(secret);
-  });
-
-  it("D-17 : paiement capturé sur une facture déjà avoirée -> reste ISSUED, warn remboursement manuel", async () => {
-    const warn = vi.spyOn(Logger.prototype, "warn");
-    const invoiceId = await issue();
-    expect((await link(invoiceId)).status).toBe(201);
-    const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
-    const original = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
-
-    // Avoir inséré directement : simule la course (avoir commité entre l'émission du PI et la capture).
-    await app.basePrisma.invoice.create({
-      data: {
-        orgId,
-        docType: "CREDIT_NOTE",
-        series: "AV",
-        status: "ISSUED",
-        invoiceNumber: `AV-9999-${Math.floor(Math.random() * 9000 + 1000)}`,
-        correctedInvoiceId: invoiceId,
-        clientOrgId: original.clientOrgId,
-      },
+      const after = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(after.status).toBe("ISSUED");
+      expect(warn.mock.calls.map((c) => String(c[0])).join("\n")).toContain("remboursement manuel");
     });
 
-    expect((await succeededWebhook(payment.stripePaymentIntentId)).status).toBe(200);
-
-    const after = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
-    expect(after.status).toBe("ISSUED");
-    expect(warn.mock.calls.map((c) => String(c[0])).join("\n")).toContain("remboursement manuel");
-  });
-
-  it("régression : paiement capturé sur une facture non avoirée -> PAID", async () => {
-    const invoiceId = await issue();
-    expect((await link(invoiceId)).status).toBe(201);
-    const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
-    expect((await succeededWebhook(payment.stripePaymentIntentId)).status).toBe(200);
-    const after = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
-    expect(after.status).toBe("PAID");
+    it("régression : paiement capturé sur une facture non avoirée -> PAID", async () => {
+      const invoiceId = await issueInvoice(cookie);
+      expect((await payLink(cookie, invoiceId)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+      const { payload, header } = buildSignedWebhookRequest(stripeInstance, payment.stripePaymentIntentId, orgId);
+      expect((await postWebhook(payload, header)).status).toBe(200);
+      const after = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(after.status).toBe("PAID");
+    });
   });
 });

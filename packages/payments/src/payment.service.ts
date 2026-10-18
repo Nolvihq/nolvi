@@ -71,6 +71,12 @@ export interface CreateInvoicePayLinkArgs {
   projectId: string | null; // null pour une facture free-line (sans projet)
   amountCents: number; // ttcTotal en centimes — calculé server-side (T-3-amount)
   tokenSecret: string; // secret HMAC du token public dérivé (D-20) — jamais loggé
+  attempt: number; // nb de Payments déjà créés pour la facture (lu sous verrou) -> clé d'idempotence Stripe
+}
+
+// Écrivain Payment injectable : permet à l'appelant (apps/api) de créer la ligne dans sa transaction.
+export interface PaymentWriter {
+  payment: { create(args: unknown): Promise<unknown> };
 }
 
 export interface CreateInvoicePayLinkResult {
@@ -233,21 +239,27 @@ export class PaymentService {
    *
    * D-20 : l'id du Payment est pré-généré pour dériver un token public STABLE (HMAC) — le même lien
    * est re-calculable à chaque appel, seul son hash est persisté.
-   * Appel réseau Stripe HORS $transaction (T-3-resilience). metadata.invoiceId/orgId = cross-check
-   * uniquement — l'autorité reste Payment.stripePaymentIntentId (T-3-iso). client_secret JAMAIS loggé
-   * (T-3-card). projectId nullable : une facture free-line n'a pas de projet.
+   * Concurrence (D-20) : l'appelant l'exécute sous verrou de ligne Invoice et fournit `writer` (client de
+   * sa transaction) pour que la ligne Payment soit créée dans la même transaction. La clé d'idempotence
+   * Stripe porte le numéro de tentative : une clé fixe renverrait pendant 24 h un PaymentIntent annulé.
+   * metadata.invoiceId/orgId = cross-check uniquement — l'autorité reste Payment.stripePaymentIntentId
+   * (T-3-iso). client_secret JAMAIS loggé (T-3-card). projectId nullable : facture free-line sans projet.
    */
   async createInvoicePayLink(
     args: CreateInvoicePayLinkArgs,
+    writer?: PaymentWriter,
   ): Promise<CreateInvoicePayLinkResult> {
-    const { orgId, invoiceId, projectId, amountCents, tokenSecret } = args;
+    const { orgId, invoiceId, projectId, amountCents, tokenSecret, attempt } = args;
 
-    const pi = await this.stripe.paymentIntents.create({
-      amount: amountCents,
-      currency: "eur",
-      automatic_payment_methods: { enabled: true, allow_redirects: "never" },
-      metadata: { invoiceId, orgId, ...(projectId ? { projectId } : {}) },
-    });
+    const pi = await this.stripe.paymentIntents.create(
+      {
+        amount: amountCents,
+        currency: "eur",
+        automatic_payment_methods: { enabled: true, allow_redirects: "never" },
+        metadata: { invoiceId, orgId, ...(projectId ? { projectId } : {}) },
+      },
+      { idempotencyKey: `invoice-pay:${invoiceId}:${attempt}` },
+    );
     if (!pi.client_secret) {
       throw new Error("Stripe PaymentIntent client_secret is null");
     }
@@ -256,8 +268,8 @@ export class PaymentService {
     const paymentToken = derivePaymentToken(tokenSecret, id);
     const paymentTokenHash = hashPaymentToken(paymentToken);
 
-    const prisma = await getBasePrisma();
-    await prisma.payment.create({
+    const target = writer ?? (await getBasePrisma());
+    await target.payment.create({
       data: {
         id,
         orgId,

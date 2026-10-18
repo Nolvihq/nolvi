@@ -25,8 +25,10 @@ export interface StripeLike {
       currency: string;
       automatic_payment_methods?: { enabled: boolean; allow_redirects?: "never" | "always" };
       metadata?: Record<string, string>;
-    }): Promise<{ id: string; client_secret: string | null }>;
+    }, options?: { idempotencyKey?: string }): Promise<{ id: string; client_secret: string | null }>;
     retrieve(id: string): Promise<{ id: string; client_secret: string | null }>;
+    // Annulation best-effort d'un PaymentIntent en attente (avoir sur facture, D-17).
+    cancel(id: string): Promise<{ id: string; status?: string }>;
   };
   setupIntents: {
     create(params: {

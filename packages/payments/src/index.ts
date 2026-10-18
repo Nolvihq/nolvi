@@ -10,6 +10,7 @@ export type {
   CreateBalanceArgs,
   CreateBalanceResult,
   PublicPaymentView,
+  PaymentWriter,
   PaymentReceivedPayload,
   PaymentWebhookResult,
 } from "./payment.service";

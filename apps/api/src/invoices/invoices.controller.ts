@@ -236,6 +236,9 @@ export class InvoicesController {
     }
     // Les 409 (double avoir, avoir d'avoir) sont portés par le domaine, sous verrou de ligne (D-17).
     const dto = await this.creditNote.createCreditNote(orgId, id);
+    // D-17 : les PaymentIntents en attente de la facture avoirée ne doivent plus être payables.
+    // Best-effort : ne lève jamais, l'avoir est déjà commité.
+    await this.invoicePay.cancelPendingPayments(orgId, id);
     // FX-03 : Factur-X de l'avoir best-effort, ne lève jamais.
     const outcome = await this.generateFacturx(orgId, dto);
     return { ...dto, facturxStatus: outcome.status, facturxError: outcome.error };

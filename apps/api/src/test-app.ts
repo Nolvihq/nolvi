@@ -127,6 +127,8 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
         id,
         client_secret: `pi_retrieved_secret_${id}`,
       }),
+      // D-17 : annulation des PaymentIntents en attente à la création d'un avoir.
+      cancel: async (id: string) => ({ id, status: "canceled" }),
     },
     webhooks: stripeForWebhooks.webhooks,
   };

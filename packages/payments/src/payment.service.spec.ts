@@ -32,6 +32,7 @@ function makeStripeStub(): StripeLikeWithSepa {
     paymentIntents: {
       create: vi.fn().mockResolvedValue({ id: "pi_test", client_secret: "pi_test_secret" }),
       retrieve: vi.fn().mockResolvedValue({ id: "pi_test", client_secret: "pi_test_secret" }),
+      cancel: vi.fn().mockResolvedValue({ id: "pi_test", status: "canceled" }),
     },
     webhooks: {
       constructEvent: vi.fn(),
