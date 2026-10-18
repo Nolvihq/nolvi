@@ -20,6 +20,7 @@ import {
   derivePaymentToken,
   generatePaymentToken,
   hashPaymentToken,
+  isPayablePaymentIntent,
 } from "./stripe.tokens";
 
 // Chargement paresseux de basePrisma : @kessel/db/client.ts lit DATABASE_URL au chargement du
@@ -370,8 +371,9 @@ export class PaymentService {
     }
 
     // Re-fetch client_secret depuis Stripe (T-3-card : jamais persisté en DB).
+    // WR-10 : un PaymentIntent succeeded/canceled n'a plus de formulaire à présenter -> pas de secret.
     const pi = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
-    if (!pi.client_secret) return null;
+    if (!pi.client_secret || !isPayablePaymentIntent(pi)) return null;
 
     // T-3-card : client_secret JAMAIS loggé (pas de this.logger.debug/log ici).
     return { ...base, clientSecret: pi.client_secret, alreadyPaid: false };
@@ -407,7 +409,7 @@ export class PaymentService {
    *
    * Idempotence (T-3-replay) : ProcessedStripeEvent.eventId @unique — rejouer le même event.id = no-op.
    * Résolution org (T-3-iso) : UNIQUEMENT via Payment.stripePaymentIntentId — JAMAIS metadata.orgId.
-   * Forward-only (T-3-replay) : si status déjà PAID|FAILED → aucune écriture.
+   * Forward-only (T-3-replay) : si status déjà PAID → aucune écriture ; FAILED n'est jamais figé face à un succès.
    * Événements traités : payment_intent.succeeded → PAID ; payment_intent.payment_failed → FAILED.
    * PAY-05 : si DEPOSIT → PAID, crée le BALANCE PaymentIntent APRÈS le commit de la $transaction.
    */
@@ -442,8 +444,10 @@ export class PaymentService {
     // PI inconnu de Kessel (pas dans notre DB) → ignorer silencieusement.
     if (!payment) return;
 
-    // Forward-only : si déjà dans un état terminal, pas de régression (T-3-replay).
-    if (payment.status === "PAID" || payment.status === "FAILED") return;
+    // Forward-only : PAID est terminal (T-3-replay). FAILED ne bloque que les événements d'échec : un
+    // décline suivi d'un retry réussi sur le même PaymentIntent doit être enregistré (CR-01).
+    if (payment.status === "PAID") return;
+    if (payment.status === "FAILED" && ev.type !== "payment_intent.succeeded") return;
 
     const newStatus = ev.type === "payment_intent.succeeded" ? "PAID" : "FAILED";
 

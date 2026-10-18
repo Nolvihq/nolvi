@@ -20,6 +20,7 @@ export {
   generatePaymentToken,
   hashPaymentToken,
   derivePaymentToken,
+  isPayablePaymentIntent,
 } from "./stripe.tokens";
 export type { StripeLike } from "./stripe.tokens";
 

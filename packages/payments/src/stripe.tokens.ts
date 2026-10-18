@@ -26,7 +26,7 @@ export interface StripeLike {
       automatic_payment_methods?: { enabled: boolean; allow_redirects?: "never" | "always" };
       metadata?: Record<string, string>;
     }, options?: { idempotencyKey?: string }): Promise<{ id: string; client_secret: string | null }>;
-    retrieve(id: string): Promise<{ id: string; client_secret: string | null }>;
+    retrieve(id: string): Promise<{ id: string; client_secret: string | null; status?: string }>;
     // Annulation best-effort d'un PaymentIntent en attente (avoir sur facture, D-17).
     cancel(id: string): Promise<{ id: string; status?: string }>;
   };
@@ -48,6 +48,22 @@ export interface StripeLike {
       secret: string;
     }): string;
   };
+}
+
+/**
+ * Statuts Stripe d'un PaymentIntent encore capturable par le payeur (WR-10). `succeeded` et `canceled`
+ * ne le sont plus : un client_secret renvoyé pour ces statuts produirait un formulaire qui échoue.
+ */
+const PAYABLE_PAYMENT_INTENT_STATUSES: ReadonlySet<string> = new Set([
+  "requires_payment_method",
+  "requires_confirmation",
+  "requires_action",
+  "processing",
+]);
+
+// Stripe renvoie toujours `status` ; son absence (stub de test) garde le comportement antérieur (payable).
+export function isPayablePaymentIntent(pi: { status?: string }): boolean {
+  return pi.status === undefined || PAYABLE_PAYMENT_INTENT_STATUSES.has(pi.status);
 }
 
 /**

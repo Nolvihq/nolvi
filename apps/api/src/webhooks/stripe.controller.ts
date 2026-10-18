@@ -79,14 +79,18 @@ export class StripeWebhookController {
     // WEBHOOKS (API-04, FOUND-05) : si PAID, PaymentService retourne le payload à émettre.
     // L'émission EventEmitter2 reste dans la couche apps/api — jamais dans @kessel/payments.
     const result = await this.payments.handleWebhookEvent(event);
-    if (result) {
-      // INV-08 (T-02-25) : si le Payment porte un invoiceId, synchroniser la facture ISSUED->PAID
-      // (forward-only, idempotent). Org résolue via le Payment (result.payload.orgId) — jamais via
-      // metadata (T-3-iso). Exécuté APRÈS le commit de la $transaction webhook (hors section critique).
-      if (result.payload.invoiceId) {
-        await this.invoicePay.markInvoicePaid(result.payload.orgId, result.payload.invoiceId);
+    try {
+      // INV-08 (T-02-25) / CR-03 : synchronisation facture ISSUED->PAID à chaque succès, hors transaction
+      // webhook. Idempotente et rejouable : un rejeu après échec recalcule la transition depuis le Payment
+      // déjà PAID. Org résolue via le Payment (T-3-iso), jamais via metadata.
+      if (event.type === "payment_intent.succeeded") {
+        const paymentIntent = event.data.object as { id: string };
+        await this.invoicePay.markInvoicePaidForPaymentIntent(paymentIntent.id);
       }
-      this.events.emit(result.event, result.payload);
+    } finally {
+      // Le Payment est PAID une fois handleWebhookEvent commité : payment.received reste émis même si la
+      // synchronisation facture échoue (le rejeu ne ré-émet pas, handleWebhookEvent est alors no-op).
+      if (result) this.events.emit(result.event, result.payload);
     }
   }
 }

@@ -13,6 +13,7 @@ import {
   type StripeLike,
   derivePaymentToken,
   hashPaymentToken,
+  isPayablePaymentIntent,
 } from "@kessel/payments";
 
 // InvoicePayService — orchestration facturation <-> paiements (INV-08). Vit dans apps/api car le
@@ -139,8 +140,9 @@ export class InvoicePayService {
           orderBy: { createdAt: "desc" },
         })) as unknown as PendingPaymentRow | null;
         if (existing) {
+          // WR-10 : un PaymentIntent succeeded/canceled n'est jamais ré-exposé ; une nouvelle tentative est créée.
           const pi = await this.stripe.paymentIntents.retrieve(existing.stripePaymentIntentId);
-          if (pi.client_secret) {
+          if (pi.client_secret && isPayablePaymentIntent(pi)) {
             const paymentToken = derivePaymentToken(secret, existing.id);
             const paymentTokenHash = hashPaymentToken(paymentToken);
             // Re-hash paresseux : un Payment antérieur à Phase 6 porte un hash aléatoire.
@@ -180,50 +182,92 @@ export class InvoicePayService {
     return result;
   }
 
-  // D-17 : annule (best-effort) les PaymentIntents en attente d'une facture qui vient d'être avoirée et
-  // passe leurs Payments en FAILED. Ne lève JAMAIS : l'avoir est déjà commité et ne doit pas échouer.
+  // D-17 : annule (best-effort) les PaymentIntents en attente d'une facture qui vient d'être avoirée.
+  // Ne lève JAMAIS : l'avoir est déjà commité et ne doit pas échouer.
   async cancelPendingPayments(orgId: string, invoiceId: string): Promise<void> {
+    let pending: PendingPaymentRow[];
     try {
-      const pending = (await forOrg(orgId).payment.findMany({
+      pending = (await forOrg(orgId).payment.findMany({
         where: { invoiceId, status: "PENDING" },
       })) as unknown as PendingPaymentRow[];
-      for (const payment of pending) {
-        try {
-          await this.stripe.paymentIntents.cancel(payment.stripePaymentIntentId);
-        } catch {
-          // Jamais le message d'erreur Stripe ni d'identifiant sensible : id de facture uniquement.
-          this.logger.warn(
-            `PaymentIntent de la facture ${invoiceId} non annulé (avoir) : à vérifier dans Stripe`,
-          );
-        }
-        await forOrg(orgId).payment.updateMany({
-          where: { id: payment.id, status: "PENDING" },
-          data: { status: "FAILED" },
-        });
-      }
     } catch {
       this.logger.warn(
         `Annulation des paiements en attente de la facture ${invoiceId} incomplète (avoir) : à vérifier`,
       );
+      return;
     }
+    for (const payment of pending) {
+      await this.cancelPendingPayment(orgId, invoiceId, payment);
+    }
+  }
+
+  // CR-02 : Payment FAILED uniquement après annulation CONFIRMÉE par Stripe. Sinon il reste PENDING :
+  // le PaymentIntent peut déjà être capturé, et le webhook reste la seule source de vérité du paiement.
+  private async cancelPendingPayment(
+    orgId: string,
+    invoiceId: string,
+    payment: PendingPaymentRow,
+  ): Promise<void> {
+    try {
+      const cancelled = await this.stripe.paymentIntents.cancel(payment.stripePaymentIntentId);
+      if (cancelled.status !== "canceled") {
+        throw new Error("PaymentIntent non annulé");
+      }
+    } catch {
+      // Jamais le message d'erreur Stripe ni d'identifiant sensible : id de facture uniquement.
+      this.logger.warn(
+        `PaymentIntent de la facture ${invoiceId} non annulé (avoir) : à vérifier dans Stripe`,
+      );
+      return;
+    }
+    try {
+      await forOrg(orgId).payment.updateMany({
+        where: { id: payment.id, status: "PENDING" },
+        data: { status: "FAILED" },
+      });
+    } catch {
+      this.logger.warn(
+        `Paiement de la facture ${invoiceId} annulé dans Stripe mais statut non mis à jour (avoir) : à vérifier`,
+      );
+    }
+  }
+
+  // CR-03 : appelé pour chaque payment_intent.succeeded, y compris lorsque Stripe rejoue l'event après
+  // un échec de markInvoicePaid (handleWebhookEvent ne re-traite plus un event déjà enregistré). Le Payment
+  // déjà PAID entraîne alors la transition de la facture. Org résolue via le Payment (T-3-iso).
+  async markInvoicePaidForPaymentIntent(paymentIntentId: string): Promise<void> {
+    const payment = await basePrisma.payment.findUnique({
+      where: { stripePaymentIntentId: paymentIntentId },
+      select: { orgId: true, invoiceId: true, status: true },
+    });
+    if (!payment?.invoiceId || payment.status !== "PAID") return;
+    await this.markInvoicePaid(payment.orgId, payment.invoiceId);
   }
 
   // INV-08 (T-02-25) : transition forward-only ISSUED->PAID, idempotente. updateMany gardé
   // status='ISSUED' -> un rejeu (ou un Payment déjà PAID) ne re-transitionne jamais la facture.
+  // WR-07 : vérification d'avoir et transition sous verrou FOR UPDATE (comme createCreditNote) : un avoir
+  // commité pendant la capture ne peut plus être ignoré.
   // D-17 : facture déjà avoirée -> pas de transition (le Payment reste PAID, trace de l'encaissement).
   async markInvoicePaid(orgId: string, invoiceId: string): Promise<void> {
-    const creditNote = await forOrg(orgId).invoice.findFirst({
-      where: { correctedInvoiceId: invoiceId },
-    });
-    if (creditNote) {
-      this.logger.warn(
-        `Paiement reçu sur la facture ${invoiceId} annulée par un avoir : remboursement manuel requis`,
-      );
-      return;
-    }
-    await forOrg(orgId).invoice.updateMany({
-      where: { id: invoiceId, status: "ISSUED" },
-      data: { status: "PAID", paidAt: new Date() } as never,
+    await basePrisma.$transaction(async (tx) => {
+      // forOrg ne scope pas le SQL brut (Pitfall 2) : orgId explicite.
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Invoice"
+        WHERE "id" = ${invoiceId} AND "orgId" = ${orgId}
+        FOR UPDATE`;
+      if (locked.length === 0) return;
+
+      const creditNote = await tx.invoice.findFirst({ where: { correctedInvoiceId: invoiceId, orgId } });
+      if (creditNote) {
+        this.logger.warn(
+          `Paiement reçu sur la facture ${invoiceId} annulée par un avoir : remboursement manuel requis`,
+        );
+        return;
+      }
+      await tx.invoice.updateMany({
+        where: { id: invoiceId, orgId, status: "ISSUED" },
+        data: { status: "PAID", paidAt: new Date() } as never,
+      });
     });
   }
 }
