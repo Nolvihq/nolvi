@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PublicPayment } from "./api";
-import { publicPaymentDisplay } from "./model";
+import { publicPaymentPath } from "./api";
+import { publicPaymentDisplay, redirectReturnState } from "./model";
 
 function payment(overrides: Partial<PublicPayment> = {}): PublicPayment {
   return {
@@ -80,5 +81,41 @@ describe("publicPaymentDisplay", () => {
       payment({ alreadyPaid: false, clientSecret: null, invoice: { number: "FA-2026-0001", dueDate: null } }),
     );
     expect(display.mode).toBe("alreadyPaid");
+  });
+});
+
+describe("redirectReturnState (CR-04 — retour de redirection Stripe)", () => {
+  const SECRET_PARAM = "payment_intent_client_secret=pi_1_secret_x";
+
+  it("ne change pas d'état sans client_secret dans l'URL", () => {
+    expect(redirectReturnState("")).toBeNull();
+    expect(redirectReturnState("?redirect_status=succeeded")).toBeNull();
+  });
+
+  it("succeeded seulement si Stripe confirme redirect_status=succeeded", () => {
+    expect(redirectReturnState(`?${SECRET_PARAM}&redirect_status=succeeded`)).toBe("succeeded");
+  });
+
+  it("échec 3DS (redirect_status=failed) : reste sur le formulaire, pas de succès", () => {
+    expect(redirectReturnState(`?${SECRET_PARAM}&redirect_status=failed`)).toBeNull();
+  });
+
+  it("paiement asynchrone (redirect_status=processing) : état processing, pas de succès", () => {
+    expect(redirectReturnState(`?${SECRET_PARAM}&redirect_status=processing`)).toBe("processing");
+  });
+
+  it("client_secret sans redirect_status : aucune affirmation de succès", () => {
+    expect(redirectReturnState(`?${SECRET_PARAM}`)).toBeNull();
+  });
+});
+
+describe("publicPaymentPath (WR-12 — jeton encodé dans le chemin)", () => {
+  it("encode les caractères de contrôle de chemin du jeton", () => {
+    expect(publicPaymentPath("a%2F..%2Fb")).toBe("/public/payments/a%252F..%252Fb");
+    expect(publicPaymentPath("a/../b")).toBe("/public/payments/a%2F..%2Fb");
+  });
+
+  it("laisse intact un jeton base64url", () => {
+    expect(publicPaymentPath("AbC_-123")).toBe("/public/payments/AbC_-123");
   });
 });

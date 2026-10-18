@@ -18,13 +18,19 @@ export interface PublicPayment {
   invoice?: { number: string; dueDate: string | null } | null;
 }
 
+// WR-12 : le jeton vient du paramètre de route (décodé par le routeur) ; il est encodé avant insertion
+// dans le chemin pour qu'un %2F ou un segment ".." ne puisse pas réorienter la requête.
+export function publicPaymentPath(token: string): string {
+  return `/public/payments/${encodeURIComponent(token)}`;
+}
+
 // Lecture du paiement public par token. 404 (token inconnu/révoqué/expiré) -> remonte PublicApiError
 // telle quelle (la page traduit en état expired, copie neutre, anti-énumération T-3-enum).
 // `retry: false` pour ne pas marteler un endpoint rate-limité sur un 404 légitime.
 export function usePublicPayment(token: string) {
   return useQuery<PublicPayment>({
     queryKey: ["public-payment", token],
-    queryFn: () => publicApi.get<PublicPayment>(`/public/payments/${token}`),
+    queryFn: () => publicApi.get<PublicPayment>(publicPaymentPath(token)),
     enabled: Boolean(token),
     retry: false,
   });

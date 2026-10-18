@@ -6,7 +6,7 @@ import { Separator } from "@/shared/ui/separator";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { getStripe } from "@/shared/lib/stripe";
 import { usePublicPayment, type PublicPayment } from "../api";
-import { publicPaymentDisplay } from "../model";
+import { publicPaymentDisplay, redirectReturnState } from "../model";
 import { CheckoutForm } from "./checkout-form";
 
 // Page de paiement publique tokenisée — /pay/:token (hors AppShell authentifié).
@@ -46,12 +46,11 @@ export function PublicPaymentPage() {
     }
   }, [pageState]);
 
-  // Détection retour 3DS : si payment_intent_client_secret est dans l'URL → succès
+  // Retour de redirection (3DS, moyen asynchrone) : l'issue vient de redirect_status, jamais de la seule
+  // présence de payment_intent_client_secret (CR-04). Échec ou absence -> le formulaire reste affiché.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("payment_intent_client_secret")) {
-      setPageState("succeeded");
-    }
+    const returnState = redirectReturnState(window.location.search);
+    if (returnState) setPageState(returnState);
   }, []);
 
   if (pageState === "expired") {

@@ -28,6 +28,22 @@ export interface AlreadyPaidDisplay {
 
 export type PublicPaymentDisplay = PayDisplay | AlreadyPaidDisplay;
 
+// CR-04 : Stripe ajoute payment_intent_client_secret à TOUT retour de redirection, échec compris ; seul
+// redirect_status indique l'issue. Sans succès confirmé, le formulaire reste affiché pour un nouvel essai.
+const RETURN_CLIENT_SECRET_PARAM = "payment_intent_client_secret";
+const RETURN_REDIRECT_STATUS_PARAM = "redirect_status";
+
+export type ReturnPageState = "succeeded" | "processing";
+
+export function redirectReturnState(search: string): ReturnPageState | null {
+  const params = new URLSearchParams(search);
+  if (!params.get(RETURN_CLIENT_SECRET_PARAM)) return null;
+  const status = params.get(RETURN_REDIRECT_STATUS_PARAM);
+  if (status === "succeeded") return "succeeded";
+  if (status === "processing") return "processing";
+  return null;
+}
+
 function formatDueDate(dueDate: string | null): string | null {
   if (!dueDate) return null;
   const [year, month, day] = dueDate.slice(0, ISO_DATE_LENGTH).split("-");
