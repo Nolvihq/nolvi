@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { InvoiceLineDto } from "@kessel/shared";
+import type { InvoiceLineDto, InvoiceListItemDto } from "@kessel/shared";
 import {
   buildCreateInvoiceInput,
+  canEditLineVatRate,
+  changedLineVatRates,
   countIgnoredTimeEntries,
+  countZeroAmountEntries,
+  findBudgetInvoice,
+  hasDepositDeductionLines,
+  isZeroAmount,
   defaultVatRate,
   estimateLineHt,
   freeLineDraftsFromInvoice,
@@ -170,5 +176,120 @@ describe("freeLineDraftsFromInvoice", () => {
     expect(freeLinesEqual(a, b)).toBe(true);
     expect(freeLinesEqual(a, [{ ...a[0], unitPrice: "101.00" }])).toBe(false);
     expect(freeLinesEqual(a, [])).toBe(false);
+  });
+});
+
+const dto = (over: Partial<InvoiceLineDto> = {}): InvoiceLineDto => ({
+  id: `l${++seq}`,
+  sourceType: "TIME",
+  timeEntryId: null,
+  description: "d",
+  quantity: "1",
+  unitPrice: "10.00",
+  vatRate: "0.2000",
+  position: 0,
+  ...over,
+});
+
+const listItem = (over: Partial<InvoiceListItemDto> = {}): InvoiceListItemDto => ({
+  id: `i${++seq}`,
+  status: "DRAFT",
+  docType: "INVOICE",
+  series: "FA",
+  invoiceNumber: null,
+  issuedAt: null,
+  dueDate: null,
+  htTotal: null,
+  vatTotal: null,
+  ttcTotal: null,
+  currency: "EUR",
+  overdue: false,
+  lastReminderAt: null,
+  reminderCount: 0,
+  facturxStatus: null,
+  facturxError: null,
+  createdAt: "2026-10-01T08:00:00Z",
+  clientOrgId: null,
+  clientName: null,
+  projectId: "p",
+  projectTitle: null,
+  correctedInvoiceId: null,
+  hasCreditNote: false,
+  hasBudgetLines: true,
+  ...over,
+});
+
+describe("defaultVatRate suit le taux org (D-07, D-08)", () => {
+  it("NORMAL avec taux org", () => {
+    expect(defaultVatRate("NORMAL", "0.0550")).toBe(0.055);
+  });
+  it("FRANCHISE et INTRACOM : 0", () => {
+    expect(defaultVatRate("FRANCHISE", "0.2")).toBe(0);
+    expect(defaultVatRate("INTRACOM", "0.2")).toBe(0);
+  });
+  it("NORMAL sans taux org : 0.2", () => {
+    expect(defaultVatRate("NORMAL", undefined)).toBe(0.2);
+    expect(defaultVatRate(null)).toBe(0.2);
+  });
+});
+
+describe("isZeroAmount / countZeroAmountEntries (D-05)", () => {
+  it.each(["0.00", "0", "-0.00"])("%s est zéro", (v) => {
+    expect(isZeroAmount(v)).toBe(true);
+  });
+  it("12.50 n'est pas zéro", () => {
+    expect(isZeroAmount("12.50")).toBe(false);
+  });
+  it("compte les saisies à 0", () => {
+    expect(countZeroAmountEntries([{ amountHt: "0.00" }, { amountHt: "5.00" }])).toBe(1);
+  });
+});
+
+describe("findBudgetInvoice (D-09)", () => {
+  it.each(["DRAFT", "ISSUED", "PAID"] as const)("trouve une facture %s", (status) => {
+    const i = listItem({ status });
+    expect(findBudgetInvoice([listItem({ hasBudgetLines: false }), i])).toBe(i);
+  });
+  it("ignore un avoir", () => {
+    expect(findBudgetInvoice([listItem({ docType: "CREDIT_NOTE", status: "ISSUED" })])).toBeNull();
+  });
+  it("ignore une facture avoirée", () => {
+    expect(findBudgetInvoice([listItem({ status: "ISSUED", hasCreditNote: true })])).toBeNull();
+  });
+  it("null si aucune", () => {
+    expect(findBudgetInvoice([])).toBeNull();
+  });
+});
+
+describe("lignes de déduction et taux par ligne (D-07, D-11)", () => {
+  const deduction = dto({ sourceType: "BUDGET", quantity: "-1" });
+  const budget = dto({ sourceType: "BUDGET", quantity: "1" });
+
+  it("hasDepositDeductionLines", () => {
+    expect(hasDepositDeductionLines([budget, deduction], "INVOICE")).toBe(true);
+    expect(hasDepositDeductionLines([budget], "INVOICE")).toBe(false);
+    expect(hasDepositDeductionLines([budget, deduction], "CREDIT_NOTE")).toBe(false);
+  });
+
+  it("canEditLineVatRate : TIME éditable en DRAFT NORMAL", () => {
+    expect(canEditLineVatRate(dto(), "INVOICE", "DRAFT", "NORMAL", false)).toBe(true);
+  });
+  it("canEditLineVatRate : refus déduction, FREE, hors DRAFT, hors NORMAL", () => {
+    expect(canEditLineVatRate(deduction, "INVOICE", "DRAFT", "NORMAL", true)).toBe(false);
+    expect(canEditLineVatRate(dto({ sourceType: "FREE" }), "INVOICE", "DRAFT", "NORMAL", false)).toBe(false);
+    expect(canEditLineVatRate(dto(), "INVOICE", "ISSUED", "NORMAL", false)).toBe(false);
+    expect(canEditLineVatRate(dto(), "INVOICE", "DRAFT", "FRANCHISE", false)).toBe(false);
+  });
+  it("canEditLineVatRate : BUDGET verrouillé quand le brouillon porte une déduction", () => {
+    expect(canEditLineVatRate(budget, "INVOICE", "DRAFT", "NORMAL", true)).toBe(false);
+    expect(canEditLineVatRate(budget, "INVOICE", "DRAFT", "NORMAL", false)).toBe(true);
+    expect(canEditLineVatRate(dto(), "INVOICE", "DRAFT", "NORMAL", true)).toBe(true);
+  });
+
+  it("changedLineVatRates : uniquement les taux modifiés", () => {
+    const a = dto({ vatRate: "0.2000" });
+    const b = dto({ vatRate: "0.1000" });
+    expect(changedLineVatRates([a, b], { [a.id]: 0.1, [b.id]: 0.1 })).toEqual([{ lineId: a.id, vatRate: 0.1 }]);
+    expect(changedLineVatRates([a, b], {})).toEqual([]);
   });
 });

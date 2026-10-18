@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/shared/api/client";
 import {
   canIssue,
+  conflictInvoiceId,
   daysOverdue,
   deriveInvoiceDisplayStatus,
   formatQuantity,
@@ -9,6 +10,8 @@ import {
   formatDateParis,
   formatVatRate,
   invoiceTitle,
+  isDepositDeductionLine,
+  lineOriginLabel,
   lineTotalHt,
   isOverdue,
   mutationErrorMessage,
@@ -236,5 +239,94 @@ describe("formatDateParis", () => {
   it("formate le jour calendaire Paris", () => {
     expect(formatDateParis("2026-10-18T22:30:00Z")).toBe("19/10/2026");
     expect(formatDateParis("2026-11-18T00:00:00.000Z")).toBe("18/11/2026");
+  });
+});
+
+describe("invoiceActionFlags mark-paid (D-13)", () => {
+  it("ISSUED owner : bouton visible et actif", () => {
+    const f = invoiceActionFlags(inv(), "owner", [], NOW);
+    expect(f.showMarkPaid).toBe(true);
+    expect(f.markPaidEnabled).toBe(true);
+    expect(f.markPaidDisabledReason).toBeNull();
+  });
+  it("OVERDUE owner : bouton visible et actif", () => {
+    const f = invoiceActionFlags(inv({ dueDate: "2026-10-01T00:00:00Z" }), "owner", [], NOW);
+    expect(f.showMarkPaid).toBe(true);
+    expect(f.markPaidEnabled).toBe(true);
+  });
+  it("member : visible mais désactivé (role)", () => {
+    const f = invoiceActionFlags(inv(), "member", [], NOW);
+    expect(f.showMarkPaid).toBe(true);
+    expect(f.markPaidEnabled).toBe(false);
+    expect(f.markPaidDisabledReason).toBe("role");
+  });
+  it("viewer : masqué", () => {
+    expect(invoiceActionFlags(inv(), "viewer", [], NOW).showMarkPaid).toBe(false);
+  });
+  it("owner + facture avoirée : désactivé (credit-note)", () => {
+    const f = invoiceActionFlags(inv({ hasCreditNote: true }), "owner", [], NOW);
+    expect(f.markPaidEnabled).toBe(false);
+    expect(f.markPaidDisabledReason).toBe("credit-note");
+  });
+  it("DRAFT, PAID, CREDIT_NOTE : masqué", () => {
+    expect(invoiceActionFlags(inv({ status: "DRAFT", dueDate: null }), "owner", [], NOW).showMarkPaid).toBe(false);
+    expect(invoiceActionFlags(inv({ status: "PAID" }), "owner", [], NOW).showMarkPaid).toBe(false);
+    expect(invoiceActionFlags(inv({ docType: "CREDIT_NOTE" }), "owner", [], NOW).showMarkPaid).toBe(false);
+  });
+});
+
+describe("invoiceActionFlags pay-link rien à régler (D-11)", () => {
+  it.each(["0.00", "-1.00"])("ttcTotal %s : lien désactivé nothing-due", (ttcTotal) => {
+    const f = invoiceActionFlags(inv({ ttcTotal }), "owner", [], NOW);
+    expect(f.showPayLink).toBe(true);
+    expect(f.payLinkEnabled).toBe(false);
+    expect(f.payLinkDisabledReason).toBe("nothing-due");
+  });
+  it.each(["10.00", undefined, null])("ttcTotal %s : lien actif", (ttcTotal) => {
+    const f = invoiceActionFlags(inv({ ttcTotal }), "owner", [], NOW);
+    expect(f.payLinkEnabled).toBe(true);
+    expect(f.payLinkDisabledReason).toBeNull();
+  });
+});
+
+describe("isDepositDeductionLine / lineOriginLabel (D-11)", () => {
+  it("BUDGET quantité négative sur facture : déduction", () => {
+    expect(isDepositDeductionLine({ sourceType: "BUDGET", quantity: "-1" }, "INVOICE")).toBe(true);
+  });
+  it("quantité positive : non", () => {
+    expect(isDepositDeductionLine({ sourceType: "BUDGET", quantity: "2" }, "INVOICE")).toBe(false);
+  });
+  it("avoir : non", () => {
+    expect(isDepositDeductionLine({ sourceType: "BUDGET", quantity: "-1" }, "CREDIT_NOTE")).toBe(false);
+  });
+  it("TIME négatif : non", () => {
+    expect(isDepositDeductionLine({ sourceType: "TIME", quantity: "-1" }, "INVOICE")).toBe(false);
+  });
+  it("libellé Acompte déduit", () => {
+    expect(lineOriginLabel({ sourceType: "BUDGET", quantity: "-1" }, "INVOICE")).toBe("Acompte déduit");
+  });
+  it("autres lignes : libellé d'origine existant", () => {
+    expect(lineOriginLabel({ sourceType: "BUDGET", quantity: "1" }, "INVOICE")).toBe("Budget");
+    expect(lineOriginLabel({ sourceType: "TIME", quantity: "1" }, "INVOICE")).toBe("Temps");
+    expect(lineOriginLabel({ sourceType: "FREE", quantity: "1" }, "INVOICE")).toBe("Libre");
+  });
+});
+
+describe("ApiError.body / conflictInvoiceId (D-09)", () => {
+  it("porte le corps JSON", () => {
+    expect((new ApiError(409, { invoiceId: "x" }).body as { invoiceId: string }).invoiceId).toBe("x");
+  });
+  it("corps absent -> undefined", () => {
+    expect(new ApiError(500).body).toBeUndefined();
+  });
+  it("409 avec invoiceId -> id", () => {
+    expect(conflictInvoiceId(new ApiError(409, { invoiceId: "x" }))).toBe("x");
+  });
+  it("autre statut, corps sans invoiceId ou non-ApiError -> null", () => {
+    expect(conflictInvoiceId(new ApiError(400, { invoiceId: "x" }))).toBeNull();
+    expect(conflictInvoiceId(new ApiError(409, {}))).toBeNull();
+    expect(conflictInvoiceId(new ApiError(409, { invoiceId: 3 }))).toBeNull();
+    expect(conflictInvoiceId(new ApiError(409))).toBeNull();
+    expect(conflictInvoiceId(new Error("x"))).toBeNull();
   });
 });
