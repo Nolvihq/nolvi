@@ -66,14 +66,14 @@ export function allocateCentsLargestRemainder(totalCents: number, weights: reado
   const total = new Decimal(totalCents);
   const exact = weights.map((w) => total.mul(w).div(sumWeights));
   const floors = exact.map((e) => e.toDecimalPlaces(0, Decimal.ROUND_DOWN));
-  const leftover = total.minus(floors.reduce((acc, f) => acc.plus(f), new Decimal(0))).toNumber();
+  const leftover = total.minus(floors.reduce((acc, f) => acc.plus(f), new Decimal(0)));
 
   const byRemainderDesc = exact
     .map((e, index) => ({ index, remainder: e.minus(floors[index]) }))
     .sort((a, b) => b.remainder.comparedTo(a.remainder) || a.index - b.index);
 
   const parts = [...floors];
-  for (let i = 0; i < leftover; i++) {
+  for (let i = 0; leftover.gt(i); i++) {
     const { index } = byRemainderDesc[i];
     parts[index] = parts[index].plus(1);
   }
