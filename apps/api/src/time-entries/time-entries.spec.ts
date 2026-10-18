@@ -168,6 +168,49 @@ describe("e2e /api/time-entries (workflow approbation TIME-08 + SIREN FX-04 — 
     expect(entry.hourlyRate).toBe(projectHourlyRate);
   });
 
+  // WR-09 : date stricte YYYY-MM-DD (une ISO avec heure/fuseau décalerait le jour via @db.Date).
+  async function postDate(date: string): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/time-entries`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ projectId, date, durationMinutes: 30 }),
+    });
+  }
+
+  async function patchDate(id: string, date: string): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/time-entries/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ date }),
+    });
+  }
+
+  it("WR-09 : POST date ISO complète -> 400", async () => {
+    expect((await postDate("2026-10-18T23:30:00-05:00")).status).toBe(400);
+  });
+
+  it("WR-09 : POST date calendaire impossible (2026-02-30) -> 400", async () => {
+    expect((await postDate("2026-02-30")).status).toBe(400);
+  });
+
+  it("WR-09 : POST date YYYY-MM-DD valide -> 201 et date relue inchangée", async () => {
+    const res = await postDate("2026-07-02");
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    const row = await app.forOrg(orgId).timeEntry.findFirst({ where: { id } });
+    expect((row as { date: Date }).date.toISOString().startsWith("2026-07-02")).toBe(true);
+  });
+
+  it("WR-09 : PATCH date ISO complète -> 400", async () => {
+    const entry = await createEntry();
+    expect((await patchDate(entry.id, "2026-10-18T23:30:00-05:00")).status).toBe(400);
+  });
+
+  it("WR-09 : PATCH date YYYY-MM-DD valide -> 200", async () => {
+    const entry = await createEntry();
+    expect((await patchDate(entry.id, "2026-07-03")).status).toBe(200);
+  });
+
   it("TIME-08 : PATCH :id/submit (auteur) -> 200, status SUBMITTED", async () => {
     const entry = await createEntry();
     const res = await fetch(`${app.baseUrl}/api/time-entries/${entry.id}/submit`, {

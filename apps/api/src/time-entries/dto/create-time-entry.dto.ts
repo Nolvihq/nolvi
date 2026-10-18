@@ -1,10 +1,11 @@
 import {
   IsBoolean,
-  IsDateString,
+  IsISO8601,
   IsInt,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -12,6 +13,10 @@ import {
 import type { TimeEntryInput } from "@kessel/shared";
 
 // Borne haute de durationMinutes = 1 journée (24h). Empêche un input non borné (T-01-10, tampering).
+// WR-09 : date calendaire stricte. Une ISO avec heure/fuseau serait tronquée en UTC par la colonne
+// @db.Date (décalage de jour). Pas de borne d'années : le format 4 chiffres suffit ici.
+const YMD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 const MAX_MINUTES_PER_DAY = 1440;
 
 // DTO boundary serveur (T-01-10) — dérive du contrat @kessel/shared TimeEntryInput.
@@ -27,7 +32,8 @@ export class CreateTimeEntryDto implements TimeEntryInput {
   @IsUUID()
   taskId?: string | null;
 
-  @IsDateString()
+  @Matches(YMD_PATTERN)
+  @IsISO8601({ strict: true })
   date!: string;
 
   @IsInt()
