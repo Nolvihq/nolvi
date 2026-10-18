@@ -1,0 +1,186 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { bootTestApp } from "../test-app";
+import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
+import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
+
+// e2e garde légale d'émission (D-05, D-08, D-09) + client même org (T-6-05) — Postgres RÉEL, aucun mock.
+
+const CREATE_ORG = "/api/auth/organization/create";
+
+const FREE_LINES = [
+  { sourceType: "FREE", description: "Conseil", quantity: "2", unitPrice: "50", vatRate: 0.2, position: 0 },
+];
+
+interface MissingBody {
+  code?: string;
+  missing?: { scope: string; field: string }[];
+}
+
+describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
+  let app: TestApp;
+  let ownerCookie: string;
+  let memberCookie: string;
+  let viewerCookie: string;
+  let orgId: string; // org seedée complète
+  let bareOrgCookie: string; // org fraîche non seedée
+  let otherCookie: string; // org B (cross-org)
+  let otherClientId: string;
+
+  async function createOrg(cookie: string, name: string): Promise<string> {
+    const res = await fetch(`${app.baseUrl}${CREATE_ORG}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ name, slug: `${name.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
+    });
+    expect([200, 201]).toContain(res.status);
+    const id = ((await res.json()) as { id: string }).id;
+    await setActive(app, cookie, id);
+    return id;
+  }
+
+  const post = (cookie: string, path: string, body?: unknown): Promise<Response> =>
+    fetch(`${app.baseUrl}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  async function draft(cookie: string, clientOrgId?: string): Promise<string> {
+    const res = await post(cookie, "/api/invoices", {
+      dueDate: "2035-01-01T00:00:00.000Z",
+      freeLines: FREE_LINES,
+      ...(clientOrgId ? { clientOrgId } : {}),
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+  }
+
+  const issue = (cookie: string, id: string): Promise<Response> => post(cookie, `/api/invoices/${id}/issue`);
+
+  beforeAll(async () => {
+    app = await bootTestApp();
+    const owner = await signup(app, "legal-owner");
+    ownerCookie = owner.cookie;
+    orgId = await createOrg(ownerCookie, "LegalOrgA");
+    await seedIssuableIdentity(app, orgId);
+
+    const member = await signup(app, "legal-member");
+    await addMember(app, ownerCookie, orgId, member.userId, "member");
+    await setActive(app, member.cookie, orgId);
+    memberCookie = member.cookie;
+
+    const viewer = await signup(app, "legal-viewer");
+    await addMember(app, ownerCookie, orgId, viewer.userId, "viewer");
+    await setActive(app, viewer.cookie, orgId);
+    viewerCookie = viewer.cookie;
+
+    const bare = await signup(app, "legal-bare");
+    bareOrgCookie = bare.cookie;
+    await createOrg(bareOrgCookie, "LegalBare");
+
+    const other = await signup(app, "legal-other");
+    otherCookie = other.cookie;
+    const otherOrgId = await createOrg(otherCookie, "LegalOrgB");
+    otherClientId = await createIssuableClient(app, otherOrgId);
+  });
+
+  afterAll(async () => {
+    await app?.stop();
+  });
+
+  it("org sans identité + client complet -> 400 avec les champs vendeur vides (legalCountry a le défaut FR en base)", async () => {
+    const bareOrg = await app.basePrisma.organization.findFirstOrThrow({ where: { name: "LegalBare" } });
+    const clientId = await createIssuableClient(app, bareOrg.id);
+    const id = await draft(bareOrgCookie, clientId);
+    const res = await issue(bareOrgCookie, id);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.code).toBe("LEGAL_IDENTITY_INCOMPLETE");
+    expect(body.missing).toEqual(
+      ["siren", "legalStreet", "legalPostalCode", "legalCity"].map((field) => ({
+        scope: "seller",
+        field,
+      })),
+    );
+  });
+
+  it("org complète + client FR sans siren -> 400 buyer.siren", async () => {
+    const clientId = await createIssuableClient(app, orgId, { siren: null });
+    const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.missing).toEqual([{ scope: "buyer", field: "siren" }]);
+  });
+
+  it("org complète + client BE sans siren -> 201", async () => {
+    const clientId = await createIssuableClient(app, orgId, { country: "BE", siren: null });
+    const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
+    expect(res.status).toBe(201);
+  });
+
+  it("brouillon sans client -> 400 buyer.client", async () => {
+    const res = await issue(ownerCookie, await draft(ownerCookie));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.missing).toEqual([{ scope: "buyer", field: "client" }]);
+  });
+
+  it("org complète + client complet -> 201 FA-YYYY-NNNN", async () => {
+    const clientId = await createIssuableClient(app, orgId);
+    const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { invoiceNumber: string };
+    expect(body.invoiceNumber).toMatch(/^FA-\d{4}-\d{4}$/);
+  });
+
+  it("member -> 403 sur issue", async () => {
+    const clientId = await createIssuableClient(app, orgId);
+    const id = await draft(ownerCookie, clientId);
+    expect((await issue(memberCookie, id)).status).toBe(403);
+  });
+
+  it("viewer -> 403 sur issue", async () => {
+    const clientId = await createIssuableClient(app, orgId);
+    const id = await draft(ownerCookie, clientId);
+    expect((await issue(viewerCookie, id)).status).toBe(403);
+  });
+
+  it("member -> 403 sur credit-note d'une facture émise", async () => {
+    const clientId = await createIssuableClient(app, orgId);
+    const id = await draft(ownerCookie, clientId);
+    expect((await issue(ownerCookie, id)).status).toBe(201);
+    expect((await post(memberCookie, `/api/invoices/${id}/credit-note`)).status).toBe(403);
+  });
+
+  it("POST /api/invoices avec clientOrgId d'une autre org -> 404", async () => {
+    const res = await post(ownerCookie, "/api/invoices", {
+      dueDate: "2035-01-01T00:00:00.000Z",
+      freeLines: FREE_LINES,
+      clientOrgId: otherClientId,
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("PATCH :id avec clientOrgId d'une autre org -> 404, brouillon inchangé", async () => {
+    const id = await draft(ownerCookie);
+    const res = await fetch(`${app.baseUrl}/api/invoices/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ clientOrgId: otherClientId }),
+    });
+    expect(res.status).toBe(404);
+    const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id } });
+    expect(row.clientOrgId).toBeNull();
+  });
+
+  it("issue d'un id inconnu -> 404", async () => {
+    expect((await issue(ownerCookie, "00000000-0000-4000-8000-000000000000")).status).toBe(404);
+  });
+
+  it("issue d'une facture déjà ISSUED -> 403 (domaine inchangé)", async () => {
+    const clientId = await createIssuableClient(app, orgId);
+    const id = await draft(ownerCookie, clientId);
+    expect((await issue(ownerCookie, id)).status).toBe(201);
+    expect((await issue(ownerCookie, id)).status).toBe(403);
+  });
+});

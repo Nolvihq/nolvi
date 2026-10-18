@@ -29,6 +29,7 @@ import type { InvoiceDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { InvoicesReadService, type InvoiceListItem } from "./invoices-read.service";
 import { InvoicePayService } from "./invoice-pay.service";
+import { InvoiceLegalGuard } from "./invoice-legal.guard";
 import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
 
@@ -40,8 +41,9 @@ const FACTURX_ERROR_SERVICE = "Service Factur-X indisponible ou génération ref
 const FACTURX_ERROR_STORAGE = "Stockage du PDF Factur-X ou mise à jour du statut impossible";
 
 // GET/POST/PATCH/DELETE /api/invoices (INV-01/02/03/05/07) — derrière l'AuthGuard global, préfixe "api/".
-// Scoping org : orgId = session.activeOrganizationId (requireOrg), source canonique Better Auth. Aucune
-// restriction de rôle (member autorisé), aligné sur le CRUD time-entries/proposals.
+// Scoping org : orgId = session.activeOrganizationId (requireOrg), source canonique Better Auth.
+// Rôles (D-05) : émission, avoir et régénération Factur-X owner-only ; le reste ouvert aux members
+// (viewer bloqué par le RolesGuard global).
 //
 // IMMUTABILITÉ (INV-05, T-02-22) : PATCH/DELETE d'une facture ISSUED -> 403 (assertDraft dans le domaine).
 // IDOR PDF (T-02-20) : GET :id/pdf fait le fetch forOrg (getForOrg) AVANT tout accès MinIO -> cross-org
@@ -60,6 +62,7 @@ export class InvoicesController {
     @Inject(InvoicePayService) private readonly invoicePay: InvoicePayService,
     @Inject(FacturxClientService) private readonly facturx: FacturxClientService,
     @Inject(StorageService) private readonly storage: StorageService,
+    @Inject(InvoiceLegalGuard) private readonly legalGuard: InvoiceLegalGuard,
   ) {}
 
   // INV-07/10 : liste des factures de l'org, plus récentes d'abord, avec overdue dérivé.
@@ -77,7 +80,9 @@ export class InvoicesController {
     @Session() session: UserSession<typeof auth>,
     @Body() dto: CreateInvoiceDto,
   ): Promise<InvoiceDto> {
-    return this.invoicing.createDraft(requireOrg(session), session.user.id, dto);
+    const orgId = requireOrg(session);
+    await this.legalGuard.assertClientInOrg(orgId, dto.clientOrgId);
+    return this.invoicing.createDraft(orgId, session.user.id, dto);
   }
 
   @Patch(":id")
@@ -86,7 +91,9 @@ export class InvoicesController {
     @Param("id") id: string,
     @Body() dto: UpdateInvoiceDto,
   ): Promise<InvoiceDto> {
-    return this.invoicing.updateDraft(requireOrg(session), id, dto);
+    const orgId = requireOrg(session);
+    await this.legalGuard.assertClientInOrg(orgId, dto.clientOrgId);
+    return this.invoicing.updateDraft(orgId, id, dto);
   }
 
   @Delete(":id")
@@ -103,11 +110,13 @@ export class InvoicesController {
   // FX-03 : puis génération Factur-X best-effort (service Python), TOUJOURS après le commit d'émission,
   // hors de toute transaction — voir generateFacturx.
   @Post(":id/issue")
+  @OrgRoles(["owner"])
   async issueInvoice(
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
   ): Promise<InvoiceDto> {
     const orgId = requireOrg(session);
+    await this.legalGuard.assertIssuable(orgId, id);
     const dto = await this.issue.issueInvoice(orgId, id);
     try {
       await this.invoicePdf.renderAndStore(orgId, dto);
@@ -179,6 +188,7 @@ export class InvoicesController {
 
   // INV-09 : avoir (CREDIT_NOTE, série AV) contre une facture émise. DRAFT -> 403, cross-org -> 404.
   @Post(":id/credit-note")
+  @OrgRoles(["owner"])
   async creditNoteFor(
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
