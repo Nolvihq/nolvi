@@ -262,4 +262,140 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     expect(await basePrisma.invoice.count({ where: { orgId, correctedInvoiceId: original.id } })).toBe(1);
     expect(await avCounter(orgId)).toBe(1);
   });
+
+  describe("D-12 — l'avoir libère le temps", () => {
+    // Projet signé minimal + saisies APPROVED billables (le claim exige un projet, D-10).
+    async function seedProjectWithEntries(count: number): Promise<{ orgId: string; projectId: string; entryIds: string[] }> {
+      const orgId = await seedOrg("NORMAL");
+      const contact = await forOrg(orgId).contact.create({ data: { name: "Client", email: `${orgId}@d12.test` } as never });
+      const deal = await forOrg(orgId).deal.create({
+        data: { title: "Deal", contactId: (contact as { id: string }).id, status: "WON" } as never,
+      });
+      const proposal = await forOrg(orgId).proposal.create({
+        data: {
+          dealId: (deal as { id: string }).id,
+          title: "Prop",
+          bodyJson: { type: "doc", content: [] },
+          status: "SIGNED",
+        } as never,
+      });
+      const project = await forOrg(orgId).project.create({
+        data: {
+          dealId: (deal as { id: string }).id,
+          proposalId: (proposal as { id: string }).id,
+          title: "Projet D-12",
+          budgetSnapshot: { total: "0.00", currency: "EUR", signedAt: "2026-01-01T00:00:00.000Z", lines: [] },
+          hourlyRate: "100.00",
+        } as never,
+      });
+      const projectId = (project as { id: string }).id;
+      const entryIds: string[] = [];
+      for (let i = 0; i < count; i++) {
+        entryIds.push(await seedEntry(orgId, projectId));
+      }
+      return { orgId, projectId, entryIds };
+    }
+
+    async function seedEntry(orgId: string, projectId: string): Promise<string> {
+      const e = await forOrg(orgId).timeEntry.create({
+        data: {
+          projectId,
+          userId: "user-D12",
+          date: new Date("2026-07-01"),
+          durationMinutes: 60,
+          description: "Travail",
+          billable: true,
+          hourlyRate: "100.00",
+          status: "APPROVED",
+        } as never,
+      });
+      return (e as { id: string }).id;
+    }
+
+    async function lockOf(entryId: string): Promise<{ invoiceId: string | null; invoicedAt: Date | null }> {
+      return (await basePrisma.timeEntry.findUniqueOrThrow({
+        where: { id: entryId },
+        select: { invoiceId: true, invoicedAt: true },
+      })) as { invoiceId: string | null; invoicedAt: Date | null };
+    }
+
+    it("libère invoicedAt/invoiceId des saisies de la facture d'origine, lignes miroir timeEntryId=null", async () => {
+      const { orgId, projectId, entryIds } = await seedProjectWithEntries(2);
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const original = await issue.issueInvoice(orgId, draft.id);
+      for (const id of entryIds) {
+        expect((await lockOf(id)).invoiceId).toBe(original.id);
+      }
+
+      const cn = await credit.createCreditNote(orgId, original.id);
+
+      for (const id of entryIds) {
+        expect(await lockOf(id)).toEqual({ invoiceId: null, invoicedAt: null });
+      }
+      expect(cn.lines.length).toBeGreaterThan(0);
+      expect(cn.lines.every((l) => l.timeEntryId === null)).toBe(true);
+    });
+
+    it("après l'avoir, les saisies sont refacturables (nouveau brouillon les réclame)", async () => {
+      const { orgId, projectId, entryIds } = await seedProjectWithEntries(2);
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const original = await issue.issueInvoice(orgId, draft.id);
+      await credit.createCreditNote(orgId, original.id);
+
+      const redraft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+
+      expect(redraft.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(2);
+      for (const id of entryIds) {
+        expect((await lockOf(id)).invoiceId).toBe(redraft.id);
+      }
+    });
+
+    it("une saisie réclamée par une AUTRE facture de la même org n'est pas touchée", async () => {
+      const { orgId, projectId, entryIds } = await seedProjectWithEntries(2);
+      const [s1, s3] = entryIds;
+      const draft1 = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: [s1] });
+      const original = await issue.issueInvoice(orgId, draft1.id);
+      const other = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: [s3] });
+      expect((await lockOf(s3)).invoiceId).toBe(other.id);
+
+      await credit.createCreditNote(orgId, original.id);
+
+      expect(await lockOf(s1)).toEqual({ invoiceId: null, invoicedAt: null });
+      const untouched = await lockOf(s3);
+      expect(untouched.invoiceId).toBe(other.id);
+      expect(untouched.invoicedAt).not.toBeNull();
+    });
+
+    it("avoir refusé (double avoir) : les saisies reréclamées ailleurs ne bougent pas (rollback)", async () => {
+      const { orgId, projectId, entryIds } = await seedProjectWithEntries(1);
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const original = await issue.issueInvoice(orgId, draft.id);
+      await credit.createCreditNote(orgId, original.id);
+      const redraft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+
+      await expect(credit.createCreditNote(orgId, original.id)).rejects.toBeInstanceOf(ConflictException);
+
+      expect((await lockOf(entryIds[0])).invoiceId).toBe(redraft.id);
+    });
+
+    it("avoir refusé (DRAFT) : les saisies du brouillon restent réclamées", async () => {
+      const { orgId, projectId, entryIds } = await seedProjectWithEntries(1);
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+
+      await expect(credit.createCreditNote(orgId, draft.id)).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect((await lockOf(entryIds[0])).invoiceId).toBe(draft.id);
+    });
+
+    it("avoir refusé (cross-org) : les saisies de l'autre org restent réclamées", async () => {
+      const { orgId, projectId, entryIds } = await seedProjectWithEntries(1);
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const original = await issue.issueInvoice(orgId, draft.id);
+      const otherOrg = await seedOrg("NORMAL");
+
+      await expect(credit.createCreditNote(otherOrg, original.id)).rejects.toBeInstanceOf(NotFoundException);
+
+      expect((await lockOf(entryIds[0])).invoiceId).toBe(original.id);
+    });
+  });
 });
