@@ -16,8 +16,8 @@ import { Button } from "@/shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { useDeleteTimeEntry } from "@/entities/time-entry/api";
-import { dayHeader, isEditableEntry, lockReason, type GridRowSeed } from "@/entities/time-entry/model";
-import { INVOICED_BADGE, LOCK_TOOLTIPS, TIME_ENTRY_STATUS_META } from "@/entities/time-entry/status";
+import { billingBadge, dayHeader, isEditableEntry, lockReason, type GridRowSeed } from "@/entities/time-entry/model";
+import { LOCK_TOOLTIPS } from "@/entities/time-entry/status";
 import { EM_DASH, formatDateFr } from "@/entities/profitability/model";
 import { EditableLine, NewLine } from "./popover-entry-lines";
 
@@ -32,7 +32,7 @@ const YMD_LENGTH = 10;
 // Saisie verrouillée (soumise, approuvée, facturée) ou affichage en lecture seule : aucun contrôle d'édition (D-12).
 function StaticLine({ entry }: { entry: TimeEntryViewDto }) {
   const reason = lockReason(entry);
-  const badge = entry.invoicedAt !== null ? INVOICED_BADGE : TIME_ENTRY_STATUS_META[entry.status];
+  const badge = billingBadge(entry);
   const description = entry.description?.trim() ? entry.description : null;
   return (
     <div className="flex items-center gap-2 text-sm text-slate-500">

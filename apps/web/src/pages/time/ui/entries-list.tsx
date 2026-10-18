@@ -33,13 +33,8 @@ import {
   useTimeEntries,
   type TimeEntriesParams,
 } from "@/entities/time-entry/api";
-import { canActOnList, isEditableEntry, lockReason } from "@/entities/time-entry/model";
-import {
-  INVOICED_BADGE,
-  LOCK_TOOLTIPS,
-  REJECTED_TOOLTIP,
-  TIME_ENTRY_STATUS_META,
-} from "@/entities/time-entry/status";
+import { billingBadge, canActOnList, isEditableEntry, lockReason } from "@/entities/time-entry/model";
+import { LOCK_TOOLTIPS, REJECTED_TOOLTIP, TIME_ENTRY_STATUS_META } from "@/entities/time-entry/status";
 import { EM_DASH, formatDateFr } from "@/entities/profitability/model";
 import { EditEntryDialog } from "./edit-entry-dialog";
 
@@ -213,13 +208,14 @@ function EntryRow({ entry, canAct, readOnly, submitting, onEdit, onSubmit, onDel
   );
 }
 
-// D-12 : « Facturé » prime sur le statut.
+// D-12/D-14 : le badge de facturation (« En brouillon » / « Facturé ») prime sur le statut ; il dérive de invoiceStatus.
 function StatusBadge({ entry }: { entry: TimeEntryViewDto }) {
-  if (entry.invoicedAt !== null) {
+  if (entry.invoiceStatus !== null) {
+    const billing = billingBadge(entry);
     return (
-      <Badge className={INVOICED_BADGE.badge}>
+      <Badge className={billing.badge}>
         <Lock className="mr-1 h-3 w-3" />
-        {INVOICED_BADGE.label}
+        {billing.label}
       </Badge>
     );
   }
