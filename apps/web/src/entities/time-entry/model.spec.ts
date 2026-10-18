@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TimeEntryStatus, weekBounds, type TimeEntryViewDto } from "@kessel/shared";
 import {
+  billingBadge,
   buildGrid,
   canActOnList,
   classifyCell,
@@ -15,6 +16,7 @@ import {
   weekLabel,
   weekSummary,
 } from "./model";
+import { DRAFT_INVOICE_BADGE, INVOICED_BADGE, LOCK_TOOLTIPS, TIME_ENTRY_STATUS_META } from "./status";
 
 const WEEK = weekBounds("2026-10-14");
 
@@ -35,6 +37,7 @@ function entry(overrides: Partial<TimeEntryViewDto> = {}): TimeEntryViewDto {
     approvedById: null,
     approvedAt: null,
     invoicedAt: null,
+    invoiceStatus: null,
     createdAt: "2026-10-12T08:00:00.000Z",
     updatedAt: "2026-10-12T08:00:00.000Z",
     projectTitle: "Refonte site",
@@ -82,6 +85,50 @@ describe("lockReason", () => {
     expect(
       lockReason(entry({ status: TimeEntryStatus.APPROVED, invoicedAt: "2026-10-13T00:00:00.000Z" })),
     ).toBe("invoiced");
+  });
+});
+
+describe("lockReason brouillon de facture (D-14)", () => {
+  const INVOICED_AT = "2026-10-13T00:00:00.000Z";
+  it("invoicedAt pose + DRAFT -> draft-invoice", () => {
+    expect(lockReason(entry({ invoicedAt: INVOICED_AT, invoiceStatus: "DRAFT" }))).toBe("draft-invoice");
+  });
+  it("invoicedAt pose + ISSUED -> invoiced", () => {
+    expect(lockReason(entry({ invoicedAt: INVOICED_AT, invoiceStatus: "ISSUED" }))).toBe("invoiced");
+  });
+  it("invoicedAt pose + PAID -> invoiced", () => {
+    expect(lockReason(entry({ invoicedAt: INVOICED_AT, invoiceStatus: "PAID" }))).toBe("invoiced");
+  });
+  it("invoicedAt pose + invoiceStatus null (legacy) -> invoiced", () => {
+    expect(lockReason(entry({ invoicedAt: INVOICED_AT, invoiceStatus: null }))).toBe("invoiced");
+  });
+  it("le verrou reste porte par invoicedAt : brouillon de facture -> non editable", () => {
+    expect(isEditableEntry(entry({ invoicedAt: INVOICED_AT, invoiceStatus: "DRAFT" }))).toBe(false);
+  });
+  it("tooltip draft-invoice", () => {
+    expect(LOCK_TOOLTIPS["draft-invoice"]).toBe(
+      "Incluse dans un brouillon de facture. Verrouillée jusqu'à la suppression du brouillon.",
+    );
+  });
+});
+
+describe("billingBadge (D-14)", () => {
+  it("sans facture -> badge du statut", () => {
+    expect(billingBadge({ status: TimeEntryStatus.APPROVED, invoiceStatus: null })).toBe(
+      TIME_ENTRY_STATUS_META.APPROVED,
+    );
+  });
+  it("facture DRAFT -> En brouillon (ambre)", () => {
+    const badge = billingBadge({ status: TimeEntryStatus.APPROVED, invoiceStatus: "DRAFT" });
+    expect(badge).toBe(DRAFT_INVOICE_BADGE);
+    expect(badge.label).toBe("En brouillon");
+    expect(badge.badge).toBe("bg-amber-50 text-amber-700");
+  });
+  it("facture ISSUED -> Facturé", () => {
+    expect(billingBadge({ status: TimeEntryStatus.APPROVED, invoiceStatus: "ISSUED" })).toBe(INVOICED_BADGE);
+  });
+  it("facture PAID -> Facturé", () => {
+    expect(billingBadge({ status: TimeEntryStatus.APPROVED, invoiceStatus: "PAID" })).toBe(INVOICED_BADGE);
   });
 });
 
