@@ -5,6 +5,7 @@ import {
   type TimeEntryViewDto,
   type WeekBounds,
 } from "@kessel/shared";
+import { DRAFT_INVOICE_BADGE, INVOICED_BADGE, TIME_ENTRY_STATUS_META } from "./status";
 
 // Modèle de la grille hebdomadaire (couche `entities`) : regroupement en lignes projet/tâche, classification
 // d'une cellule, décision de validation, libellés de semaine et exécution de lots.
@@ -58,7 +59,7 @@ export type CellCommit =
   | { kind: "delete"; id: string }
   | { kind: "refuse-description"; message: string };
 
-export type LockReason = "invoiced" | "submitted" | "approved";
+export type LockReason = "invoiced" | "draft-invoice" | "submitted" | "approved";
 
 export function rowKey(projectId: string, taskId: string | null): string {
   return `${projectId}:${taskId ?? "none"}`;
@@ -78,10 +79,20 @@ export function isEditableEntry(entry: TimeEntryViewDto): boolean {
 
 // La facturation prime sur le statut : une saisie approuvée puis facturée s'affiche « facturée ».
 export function lockReason(entry: TimeEntryViewDto): LockReason | null {
-  if (entry.invoicedAt !== null) return "invoiced";
+  if (entry.invoicedAt !== null) return entry.invoiceStatus === "DRAFT" ? "draft-invoice" : "invoiced";
   if (entry.status === TimeEntryStatus.SUBMITTED) return "submitted";
   if (entry.status === TimeEntryStatus.APPROVED) return "approved";
   return null;
+}
+
+// D-14 : badge de facturation dérivé du statut de la facture liée (fourni par le serveur), jamais de invoicedAt.
+export function billingBadge(entry: Pick<TimeEntryViewDto, "status" | "invoiceStatus">): {
+  label: string;
+  badge: string;
+} {
+  if (entry.invoiceStatus === "DRAFT") return DRAFT_INVOICE_BADGE;
+  if (entry.invoiceStatus === "ISSUED" || entry.invoiceStatus === "PAID") return INVOICED_BADGE;
+  return TIME_ENTRY_STATUS_META[entry.status];
 }
 
 function compareRows(a: GridRowSeed, b: GridRowSeed): number {
