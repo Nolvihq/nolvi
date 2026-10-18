@@ -131,8 +131,13 @@ describe("e2e GET /api/public/payments/:token (PAY-02/05 / T-3-enum — RED Wave
       amountCents?: number;
       currency?: string;
       orgName?: string;
+      alreadyPaid?: boolean;
+      invoice?: unknown;
     };
     expect(body.clientSecret).toBeTruthy();
+    // Régression Phase 6 : le flux acompte n'est pas une vue facture.
+    expect(body.alreadyPaid).toBe(false);
+    expect(body.invoice).toBeNull();
     expect(body.kind).toBe("DEPOSIT");
     expect(typeof body.amountCents).toBe("number");
     expect(body.amountCents).toBeGreaterThan(0);

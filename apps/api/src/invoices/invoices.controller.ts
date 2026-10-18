@@ -30,6 +30,7 @@ import type {
   InvoiceDetailDto,
   InvoiceDto,
   InvoiceListItemDto,
+  InvoicePayLinkDto,
 } from "@kessel/shared";
 import { isUUID } from "class-validator";
 import { requireOrg } from "../shared/require-org";
@@ -240,14 +241,15 @@ export class InvoicesController {
     return { ...dto, facturxStatus: outcome.status, facturxError: outcome.error };
   }
 
-  // INV-08 (CONTEXT Q2) : lien de paiement À LA DEMANDE d'une facture ÉMISE. Crée/réutilise un
-  // PaymentIntent Stripe pour ttcTotal (Payment.invoiceId) — la capture (payment_intent.succeeded)
-  // transitionnera la facture ISSUED->PAID. 404 cross-org, 400 si non ISSUED. client_secret non loggé.
+  // INV-08 (CONTEXT Q2, D-07b, D-10) : lien de paiement À LA DEMANDE d'une facture ÉMISE, ouvert à tout
+  // membre non-viewer. Crée/réutilise un PaymentIntent Stripe pour ttcTotal (Payment.invoiceId) et renvoie
+  // { clientSecret, paymentToken, url } — la capture (payment_intent.succeeded) transitionnera la facture
+  // ISSUED->PAID. 404 cross-org, 400 si non ISSUED, avoir ou facture avoirée. Secrets non loggés.
   @Post(":id/pay-link")
   async payLink(
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
-  ): Promise<{ clientSecret: string }> {
+  ): Promise<InvoicePayLinkDto> {
     return this.invoicePay.createPayLink(requireOrg(session), id);
   }
 

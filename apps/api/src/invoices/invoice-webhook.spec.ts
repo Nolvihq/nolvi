@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
+import { addMember, setActive, signup as signupUser } from "../test-helpers/time-fixtures";
 
 // e2e INV-08 — Stripe capture -> facture ISSUED->PAID (idempotent, forward-only) sur Postgres RÉEL.
 // Réutilise le harnais webhook signé de payments/stripe-webhook.spec.ts (generateTestHeaderString +
@@ -74,6 +75,7 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
   let orgId: string;
   let issuableClientId: string;
   let stripeInstance: Stripe;
+  let viewerCookie: string;
 
   async function signup(label: string): Promise<string> {
     const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
@@ -136,6 +138,10 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     orgId = await setupOrg(cookie, "InvPayOrg");
     await seedIssuableIdentity(app, orgId);
     issuableClientId = await createIssuableClient(app, orgId);
+    const viewer = await signupUser(app, "inv-pay-viewer");
+    await addMember(app, cookie, orgId, viewer.userId, "viewer");
+    await setActive(app, viewer.cookie, orgId);
+    viewerCookie = viewer.cookie;
   });
 
   afterAll(async () => {
@@ -249,5 +255,131 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     expect(payment?.status).toBe("PAID");
     const witness = await app.basePrisma.invoice.findUnique({ where: { id: witnessId } });
     expect(witness?.status).toBe("ISSUED");
+  });
+  // ── Phase 6 (D-10/D-11/D-17/D-20) : lien de paiement public stable ─────────────────────────────
+
+  interface PayLinkBody {
+    clientSecret: string;
+    paymentToken: string;
+    url: string;
+  }
+
+  async function payLink(ck: string, invoiceId: string): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/invoices/${invoiceId}/pay-link`, {
+      method: "POST",
+      headers: { cookie: ck },
+    });
+  }
+
+  // Lecture publique SANS cookie.
+  async function publicPayment(token: string): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/public/payments/${token}`);
+  }
+
+  async function creditNote(ck: string, invoiceId: string): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/invoices/${invoiceId}/credit-note`, {
+      method: "POST",
+      headers: { cookie: ck },
+    });
+  }
+
+  it("D-10 : pay-link renvoie { clientSecret, paymentToken, url } avec url = origine + /pay/{token}", async () => {
+    const invoiceId = await issueInvoice(cookie);
+    const res = await payLink(cookie, invoiceId);
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as PayLinkBody;
+    expect(body.clientSecret).toBeTruthy();
+    expect(body.paymentToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(body.url.endsWith(`/pay/${body.paymentToken}`)).toBe(true);
+  });
+
+  it("D-20 : deux appels successifs renvoient le même token et un seul Payment PENDING", async () => {
+    const invoiceId = await issueInvoice(cookie);
+    const first = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+    const second = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+    expect(second.paymentToken).toBe(first.paymentToken);
+    const count = await app.basePrisma.payment.count({ where: { invoiceId, status: "PENDING" } });
+    expect(count).toBe(1);
+  });
+
+  it("re-hash paresseux : Payment PENDING au hash legacy -> token dérivé renvoyé et hash mis à jour", async () => {
+    const invoiceId = await issueInvoice(cookie);
+    const first = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+    const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+    await app.basePrisma.payment.update({
+      where: { id: payment.id },
+      data: { paymentTokenHash: `legacy-${Math.random().toString(36).slice(2)}` },
+    });
+
+    const again = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+    expect(again.paymentToken).toBe(first.paymentToken);
+    expect((await publicPayment(again.paymentToken)).status).toBe(200);
+  });
+
+  it("D-19 : GET public sans cookie -> orgName, montant, invoice { number, dueDate }, alreadyPaid false, sans lignes ni client ni notes", async () => {
+    const invoiceId = await issueInvoice(cookie);
+    const { paymentToken } = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+
+    const res = await publicPayment(paymentToken);
+    expect(res.status).toBe(200);
+    const raw = await res.text();
+    const body = JSON.parse(raw) as {
+      orgName: string;
+      amountCents: number;
+      currency: string;
+      clientSecret: string | null;
+      alreadyPaid: boolean;
+      invoice: { number: string; dueDate: string | null } | null;
+    };
+    expect(body.orgName).toBeTruthy();
+    expect(body.amountCents).toBe(12000);
+    expect(body.currency).toBe("EUR");
+    expect(body.alreadyPaid).toBe(false);
+    expect(body.clientSecret).toBeTruthy();
+    expect(body.invoice?.number).toMatch(/^FA-\d{4}-\d{4}$/);
+    expect(body.invoice?.dueDate).toBeTruthy();
+    expect(raw).not.toMatch(/"lines"|"clientOrg"|"notes"|"buyerSnapshot"/);
+  });
+
+  it("D-11 : après paiement le même lien renvoie alreadyPaid true sans clientSecret ; pay-link -> 400", async () => {
+    const invoiceId = await issueInvoice(cookie);
+    const { paymentToken } = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+    const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+
+    const { payload, header } = buildSignedWebhookRequest(stripeInstance, payment.stripePaymentIntentId, orgId);
+    expect((await postWebhook(payload, header)).status).toBe(200);
+
+    const res = await publicPayment(paymentToken);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { alreadyPaid: boolean; clientSecret?: string | null };
+    expect(body.alreadyPaid).toBe(true);
+    expect(body.clientSecret ?? null).toBeNull();
+
+    expect((await payLink(cookie, invoiceId)).status).toBe(400);
+  });
+
+  it("D-17 : facture avoirée -> page publique 404 avec l'ancien token, pay-link 400", async () => {
+    const invoiceId = await issueInvoice(cookie);
+    const { paymentToken } = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+    expect((await publicPayment(paymentToken)).status).toBe(200);
+
+    expect((await creditNote(cookie, invoiceId)).status).toBe(201);
+
+    expect((await publicPayment(paymentToken)).status).toBe(404);
+    expect((await payLink(cookie, invoiceId)).status).toBe(400);
+  });
+
+  it("D-17 : un avoir n'obtient jamais de lien de paiement -> 400", async () => {
+    const invoiceId = await issueInvoice(cookie);
+    const cnRes = await creditNote(cookie, invoiceId);
+    expect(cnRes.status).toBe(201);
+    const cn = (await cnRes.json()) as { id: string };
+    expect((await payLink(cookie, cn.id)).status).toBe(400);
+  });
+
+  it("token garbage -> 404 ; viewer POST pay-link -> 403", async () => {
+    expect((await publicPayment("garbage-token-inexistant")).status).toBe(404);
+    const invoiceId = await issueInvoice(cookie);
+    expect((await payLink(viewerCookie, invoiceId)).status).toBe(403);
   });
 });

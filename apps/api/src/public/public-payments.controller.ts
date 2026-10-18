@@ -46,6 +46,8 @@ export class PublicPaymentsController {
     }
     const dto = new PaymentTokenResponseDto();
     dto.clientSecret = view.clientSecret;
+    dto.alreadyPaid = view.alreadyPaid;
+    dto.invoice = view.invoice;
     dto.kind = view.kind;
     dto.amountCents = view.amountCents;
     dto.currency = view.currency;
@@ -63,7 +65,8 @@ export class PublicPaymentsController {
     @Param("token") token: string,
   ): Promise<{ setupClientSecret: string }> {
     const view = await this.payments.getPublicPaymentByToken(token);
-    if (!view) {
+    // Pas de mandat SEPA sur une facture déjà payée (rien à régler).
+    if (!view || view.alreadyPaid || view.clientSecret == null) {
       throw new NotFoundException();
     }
     return this.payments.createSepaSetup({
