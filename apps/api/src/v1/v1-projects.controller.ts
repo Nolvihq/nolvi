@@ -10,6 +10,7 @@ import { Throttle } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { UseFilters, UseGuards } from "@nestjs/common";
 import { ProjectsService } from "@kessel/projects";
+import type { ProjectDto } from "@kessel/shared";
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
@@ -25,6 +26,15 @@ import { ok, paginated } from "./api-response";
 // Même pattern que V1DealsController : @AllowAnonymous + ApiKeyGuard PREMIER + @Throttle par clé.
 // Isolation org via @ApiOrg() → ProjectsService.listProjects/getProject(orgId, ...).
 // getProject cross-org → null → 404 (T-5-v1-xtenant / T-5-v1-enum).
+// A3 (T-07-11) : le taux horaire est interne à l'agence, jamais publié aux partenaires.
+type PublicProject = Omit<ProjectDto, "hourlyRate">;
+
+function toPublicProject(project: ProjectDto): PublicProject {
+  const { hourlyRate: _hourlyRate, ...rest } = project;
+  void _hourlyRate;
+  return rest;
+}
+
 @Controller("api/v1/projects")
 @AllowAnonymous()
 @UseFilters(V1ExceptionFilter)
@@ -37,13 +47,13 @@ export class V1ProjectsController {
   async list(@ApiOrg() orgId: string, @Query() q: PaginationDto) {
     const all = await this.projects.listProjects(orgId);
     const start = (q.page - 1) * q.limit;
-    return paginated(all.slice(start, start + q.limit), all.length, q.page, q.limit);
+    return paginated(all.slice(start, start + q.limit).map(toPublicProject), all.length, q.page, q.limit);
   }
 
   @Get(":id")
   async detail(@ApiOrg() orgId: string, @Param("id") id: string) {
     const project = await this.projects.getProject(orgId, id);
     if (!project) throw new NotFoundException();
-    return ok(project);
+    return ok(toPublicProject(project));
   }
 }
