@@ -6,6 +6,7 @@
     "MAX_LENGTH": "{{property}} ne doit pas dépasser {{constraints.0}} caractères",
     "IS_NUMBER": "{{property}} doit être un nombre",
     "MIN": "{{property}} doit être au minimum {{constraints.0}}",
+    "MAX": "{{property}} doit être au maximum {{constraints.0}}",
     "IS_ENUM": "{{property}} doit être l'une des valeurs: {{constraints.0}}",
     "IS_OBJECT": "{{property}} doit être un objet",
     "IS_URL": "{{property}} doit être une URL valide"

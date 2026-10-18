@@ -4,9 +4,13 @@ import { I18nContext, I18nService } from "nestjs-i18n";
 // (Node ne lit pas les named exports d'un module CJS). Import par défaut puis déstructuration.
 import jsvatNext from "jsvat-next";
 const { checkVAT, countries } = jsvatNext;
+import Decimal from "decimal.js";
 import { forOrg } from "@kessel/db";
 import { isValidBrandColor } from "@kessel/shared";
 import type { UpdateOrgSettingsDto } from "./dto/update-org-settings.dto";
+
+// Repli si l'org est introuvable (le défaut base est 0.2000).
+const DEFAULT_VAT_RATE_FALLBACK = "0.2";
 
 // Champs TVA + locale + branding exposés par GET /api/orgs/me/settings.
 export interface OrgSettingsDto {
@@ -22,7 +26,12 @@ export interface OrgSettingsDto {
   legalPostalCode: string | null;
   legalCity: string | null;
   legalCountry: string | null;
+  // D-07 : taux de TVA par défaut (string Decimal "0.2000").
+  defaultVatRate: string;
 }
+
+// Forme brute lue en base (defaultVatRate = Decimal Prisma / string selon le client).
+type OrgSettingsRow = Omit<OrgSettingsDto, "defaultVatRate"> & { defaultVatRate: { toString(): string } | null };
 
 @Injectable()
 export class OrgSettingsService {
@@ -34,9 +43,10 @@ export class OrgSettingsService {
     const org = await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
       select: { vatRegime: true, vatNumber: true, country: true, defaultLocale: true, logo: true, brandColor: true,
-        siren: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true },
+        siren: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true,
+        defaultVatRate: true },
     });
-    const o = org as OrgSettingsDto | null;
+    const o = org as OrgSettingsRow | null;
     return {
       vatRegime: o?.vatRegime ?? null,
       vatNumber: o?.vatNumber ?? null,
@@ -49,6 +59,7 @@ export class OrgSettingsService {
       legalPostalCode: o?.legalPostalCode ?? null,
       legalCity: o?.legalCity ?? null,
       legalCountry: o?.legalCountry ?? null,
+      defaultVatRate: new Decimal(String(o?.defaultVatRate ?? DEFAULT_VAT_RATE_FALLBACK)).toFixed(4),
     };
   }
 
@@ -88,6 +99,8 @@ export class OrgSettingsService {
     if (dto.legalPostalCode !== undefined) data["legalPostalCode"] = dto.legalPostalCode;
     if (dto.legalCity !== undefined) data["legalCity"] = dto.legalCity;
     if (dto.legalCountry !== undefined) data["legalCountry"] = dto.legalCountry;
+    // Taux passé en string pour éviter tout artefact flottant vers Decimal(5,4).
+    if (dto.defaultVatRate !== undefined) data["defaultVatRate"] = String(dto.defaultVatRate);
 
     await forOrg(orgId).organization.update({
       where: { id: orgId },

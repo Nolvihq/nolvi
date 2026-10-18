@@ -1,4 +1,4 @@
-import { IsEnum, IsISO31661Alpha2, IsOptional, IsString, IsUrl, MaxLength } from "class-validator";
+import { IsEnum, IsISO31661Alpha2, IsNumber, IsOptional, IsString, IsUrl, Max, MaxLength, Min } from "class-validator";
 import { Transform } from "class-transformer";
 import { i18nValidationMessage } from "nestjs-i18n";
 import { IsSirenSiret } from "../../shared/is-siren-siret";
@@ -62,4 +62,11 @@ export class UpdateOrgSettingsDto {
   @Transform(({ value }) => (typeof value === "string" ? value.trim().toUpperCase() : value))
   @IsISO31661Alpha2()
   legalCountry?: string;
+
+  // D-07 : taux de TVA par défaut de l'org (fraction 0..1, 4 décimales max ; Decimal(5,4) en base).
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 4 }, { message: i18nValidationMessage("common.validation.IS_NUMBER") })
+  @Min(0, { message: i18nValidationMessage("common.validation.MIN") })
+  @Max(1, { message: i18nValidationMessage("common.validation.MAX") })
+  defaultVatRate?: number;
 }
