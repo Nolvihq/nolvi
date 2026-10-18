@@ -52,3 +52,6 @@ export * from "./contracts/timer";
 
 // Identité légale requise à l'émission (Phase 6 v1.2, INVUI-04, D-08/D-09)
 export * from "./contracts/legal-identity";
+
+// Déduction d'acomptes/soldes v1.1 sur la facture de budget (Phase 7 v1.2, D-11) : fonction pure.
+export * from "./deposit-deduction";
