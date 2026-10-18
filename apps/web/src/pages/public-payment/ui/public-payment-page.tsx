@@ -5,7 +5,8 @@ import { CheckCircle2, LinkIcon, Lock } from "lucide-react";
 import { Separator } from "@/shared/ui/separator";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { getStripe } from "@/shared/lib/stripe";
-import { usePublicPayment } from "../api";
+import { usePublicPayment, type PublicPayment } from "../api";
+import { publicPaymentDisplay } from "../model";
 import { CheckoutForm } from "./checkout-form";
 
 // Page de paiement publique tokenisée — /pay/:token (hors AppShell authentifié).
@@ -17,11 +18,6 @@ import { CheckoutForm } from "./checkout-form";
 // Seule la clé publishable (VITE_STRIPE_PUBLISHABLE_KEY) transite côté navigateur (T-3-card SAQ A).
 
 type PageState = "loading" | "ready" | "processing" | "succeeded" | "expired";
-
-const TITLE_BY_KIND: Record<"DEPOSIT" | "BALANCE", string> = {
-  DEPOSIT: "Régler votre acompte",
-  BALANCE: "Régler le solde",
-};
 
 export function PublicPaymentPage() {
   const { token = "" } = useParams();
@@ -85,13 +81,7 @@ export function PublicPaymentPage() {
 }
 
 interface PaymentCardProps {
-  payment: {
-    clientSecret: string;
-    kind: "DEPOSIT" | "BALANCE";
-    amountCents: number;
-    currency: string;
-    orgName: string;
-  };
+  payment: PublicPayment;
   pageState: PageState;
   succeededHeadingRef: React.RefObject<HTMLHeadingElement | null>;
   onSucceeded: () => void;
@@ -99,10 +89,28 @@ interface PaymentCardProps {
 }
 
 function PaymentCard({ payment, pageState, succeededHeadingRef, onSucceeded, onProcessing }: PaymentCardProps) {
+  const display = publicPaymentDisplay(payment);
+  const isInvoice = Boolean(payment.invoice);
   const formattedAmount = new Intl.NumberFormat("fr-FR", {
     style: "currency",
     currency: payment.currency || "EUR",
   }).format(payment.amountCents / 100);
+
+  // Facture déjà réglée : pas de formulaire, calqué sur l'état succeeded.
+  if (display.mode === "alreadyPaid") {
+    return (
+      <div className="rounded-lg border border-slate-200 bg-white p-6">
+        <div className="flex flex-col items-center gap-4 py-12 text-center">
+          <CheckCircle2 className="h-10 w-10 text-green-600" aria-hidden="true" />
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{display.heading}</h1>
+          <p className="text-sm leading-relaxed text-slate-600">{display.body}</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Type guard : mode "pay" garantit un clientSecret non null (publicPaymentDisplay).
+  const clientSecret = payment.clientSecret as string;
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-6">
@@ -115,26 +123,32 @@ function PaymentCard({ payment, pageState, succeededHeadingRef, onSucceeded, onP
             tabIndex={-1}
             className="text-xl font-semibold tracking-tight text-slate-900"
           >
-            Paiement confirmé
+            {display.successHeading}
           </h2>
-          <p className="text-sm leading-relaxed text-slate-600">
-            Merci. Votre paiement a bien été enregistré.
-          </p>
+          <p className="text-sm leading-relaxed text-slate-600">{display.successBody}</p>
         </div>
       ) : (
         // États ready / processing
         <>
           <p className="text-sm font-semibold text-slate-900">{payment.orgName}</p>
+          {display.subtitle && <p className="text-xs text-slate-500">{display.subtitle}</p>}
           <Separator className="my-4 bg-slate-200" />
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {TITLE_BY_KIND[payment.kind]}
-          </h1>
-          <p className="my-4 text-3xl font-semibold text-slate-900">{formattedAmount}</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{display.title}</h1>
+          <p
+            className={
+              isInvoice
+                ? "mt-2 text-xl font-semibold tabular-nums text-slate-900"
+                : "my-4 text-3xl font-semibold text-slate-900"
+            }
+          >
+            {formattedAmount}
+          </p>
+          {display.dueDateLabel && <p className="mt-1 text-sm text-slate-600">{display.dueDateLabel}</p>}
           <Separator className="my-4 bg-slate-200" />
 
-          <Elements stripe={getStripe()} options={{ clientSecret: payment.clientSecret }}>
+          <Elements stripe={getStripe()} options={{ clientSecret }}>
             <CheckoutForm
-              clientSecret={payment.clientSecret}
+              clientSecret={clientSecret}
               amountCents={payment.amountCents}
               currency={payment.currency}
               orgName={payment.orgName}

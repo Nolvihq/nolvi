@@ -6,12 +6,16 @@ import { publicApi } from "@/shared/api/public-client";
 
 // DTO public renvoyé par GET /api/public/payments/:token (miroir du PaymentTokenResponseDto serveur, Plan 03-03).
 // client_secret : re-fetché depuis Stripe, jamais persisté (T-3-card SAQ A).
+// `clientSecret` est null quand rien n'est à régler (facture déjà payée). `alreadyPaid` / `invoice` sont
+// optionnels : absents pour un acompte (rétro-compatible). Aucune ligne, client ni note n'est exposé (T-6-46).
 export interface PublicPayment {
-  clientSecret: string;
+  clientSecret: string | null;
   kind: "DEPOSIT" | "BALANCE";
   amountCents: number;
   currency: string;
   orgName: string;
+  alreadyPaid?: boolean;
+  invoice?: { number: string; dueDate: string | null } | null;
 }
 
 // Lecture du paiement public par token. 404 (token inconnu/révoqué/expiré) -> remonte PublicApiError

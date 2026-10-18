@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BellRing, Download, FileMinus, Send, Trash2 } from "lucide-react";
+import { BellRing, Download, FileMinus, Link2, Send, Trash2 } from "lucide-react";
 import type { InvoiceDetailDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shar
 import { DeleteDraftDialog } from "@/features/invoice-issue/ui/delete-draft-dialog";
 import { IssueInvoiceDialog } from "@/features/invoice-issue/ui/issue-invoice-dialog";
 import { CreditNoteDialog } from "@/features/invoice-credit-note/ui/credit-note-dialog";
+import { PayLinkDialog } from "@/features/invoice-pay-link/ui/pay-link-dialog";
 import { ReminderDialog } from "@/features/invoice-reminder/ui/reminder-dialog";
 import { downloadInvoiceFile } from "@/entities/invoice/api";
 import type { InvoiceActionFlags } from "@/entities/invoice/model";
@@ -110,6 +111,7 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [creditNoteOpen, setCreditNoteOpen] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
+  const [payLinkOpen, setPayLinkOpen] = useState(false);
 
   const download = async (kind: DownloadKind) => {
     setPending(kind);
@@ -149,6 +151,13 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
           Supprimer le brouillon
         </Button>
       )}
+      {flags.showPayLink && (
+        <Button variant="outline" onClick={() => setPayLinkOpen(true)}>
+          <Link2 className="h-4 w-4" />
+          Créer le lien de paiement
+        </Button>
+      )}
+      {flags.paidNotice && <p className="self-center text-xs text-green-700">Facture déjà payée.</p>}
       {flags.showReminder && (
         <Button variant="outline" onClick={() => setReminderOpen(true)}>
           <BellRing className="h-4 w-4" />
@@ -164,6 +173,7 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
       {flags.creditNoteEnabled && (
         <CreditNoteDialog invoice={invoice} open={creditNoteOpen} onOpenChange={setCreditNoteOpen} />
       )}
+      {flags.showPayLink && <PayLinkDialog invoice={invoice} open={payLinkOpen} onOpenChange={setPayLinkOpen} />}
       {flags.showReminder && (
         <ReminderDialog invoiceId={invoice.id} open={reminderOpen} onOpenChange={setReminderOpen} />
       )}
