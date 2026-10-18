@@ -13,6 +13,7 @@ import {
   rowKey,
   type GridRowSeed,
 } from "@/entities/time-entry/model";
+import { isCellLocked, nextCellLock, type CellLock, type CellLockEvent } from "./cell-lock";
 import { CellPopover } from "./cell-popover";
 import { useSyncedText } from "./use-synced-text";
 
@@ -118,14 +119,15 @@ function EditableCell({
 
   const [draft, setDraft] = useSyncedText(serverText);
   const [invalid, setInvalid] = useState(false);
-  // `busyRef` bloque le blur qui suit Entrée (double validation) ; `busy` pilote l'affichage pending.
-  // Le verrou tient jusqu'au retour des données serveur (signature des saisies) pour qu'un blur tardif
-  // ne recrée jamais une saisie déjà envoyée.
-  const busyRef = useRef(false);
-  const [busy, setBusyState] = useState(false);
-  const setBusy = (value: boolean) => {
-    busyRef.current = value;
-    setBusyState(value);
+  // `lockRef` bloque le blur qui suit Entrée (double validation) ; `lock` pilote l'affichage pending.
+  // Le verrou tient pendant toute la mutation (aucun timer) puis jusqu'au retour des données serveur
+  // (signature des saisies) ou, à défaut, SYNC_FALLBACK_MS après le succès (WR-01).
+  const lockRef = useRef<CellLock>("idle");
+  const [lock, setLock] = useState<CellLock>("idle");
+  const busy = isCellLocked(lock);
+  const dispatch = (event: CellLockEvent) => {
+    lockRef.current = nextCellLock(lockRef.current, event);
+    setLock(lockRef.current);
   };
 
   const create = useCreateTimeEntry();
@@ -133,18 +135,14 @@ function EditableCell({
   const remove = useDeleteTimeEntry();
 
   useEffect(() => {
-    busyRef.current = false;
-    setBusyState(false);
+    dispatch("server-synced");
   }, [signature]);
 
   useEffect(() => {
-    if (!busy) return;
-    const timer = setTimeout(() => {
-      busyRef.current = false;
-      setBusyState(false);
-    }, SYNC_FALLBACK_MS);
+    if (lock !== "syncing") return;
+    const timer = setTimeout(() => dispatch("sync-timeout"), SYNC_FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, [busy]);
+  }, [lock]);
 
   const clearMessage = () => {
     setInvalid(false);
@@ -158,13 +156,16 @@ function EditableCell({
 
   // Retourne false quand la saisie est refusée : Entrée ne déplace alors pas le focus.
   const commit = (): boolean => {
-    if (busyRef.current) return true;
+    if (isCellLocked(lockRef.current)) return true;
     const action = commitCell(draft, entries);
     const settle = (display: string) => ({
-      onSuccess: () => setDraft(display),
+      onSuccess: () => {
+        setDraft(display);
+        dispatch("success");
+      },
       onError: () => {
         setDraft(serverText);
-        setBusy(false);
+        dispatch("error");
       },
     });
 
@@ -183,7 +184,7 @@ function EditableCell({
         return false;
       case "create":
         clearMessage();
-        setBusy(true);
+        dispatch("commit");
         create.mutate(
           {
             projectId: row.projectId,
@@ -197,12 +198,12 @@ function EditableCell({
         return true;
       case "patch":
         clearMessage();
-        setBusy(true);
+        dispatch("commit");
         update.mutate({ id: action.id, patch: { durationMinutes: action.minutes } }, settle(formatDuration(action.minutes)));
         return true;
       case "delete":
         clearMessage();
-        setBusy(true);
+        dispatch("commit");
         remove.mutate(action.id, settle(""));
         return true;
     }
