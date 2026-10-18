@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { PaymentService } from "./payment.service";
+import { derivePaymentToken } from "./stripe.tokens";
 import type { StripeLike } from "./stripe.tokens";
 
 // RED specs — SEPA SetupIntent (PAY-06, Phase 8).
@@ -79,5 +80,25 @@ describe("PaymentService — createSepaSetup (PAY-06 — RED)", () => {
     }).createSepaSetup({ paymentId: "pay_456", orgId: "org_def" });
 
     expect(result.setupClientSecret).toBeTruthy();
+  });
+});
+
+describe("derivePaymentToken (Phase 6, D-20)", () => {
+  it("est stable pour le même secret et le même paiement", () => {
+    expect(derivePaymentToken("s", "id-1")).toBe(derivePaymentToken("s", "id-1"));
+  });
+
+  it("diffère selon le paiement et selon le secret", () => {
+    const base = derivePaymentToken("s", "id-1");
+    expect(derivePaymentToken("s", "id-2")).not.toBe(base);
+    expect(derivePaymentToken("s2", "id-1")).not.toBe(base);
+  });
+
+  it("produit du base64url de 32 octets sans padding", () => {
+    expect(derivePaymentToken("s", "id-1")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it("refuse un secret vide", () => {
+    expect(() => derivePaymentToken("", "id")).toThrow();
   });
 });
