@@ -306,4 +306,57 @@ describe("e2e time-entries grille (D-08, D-10..D-14 — real Postgres, real sess
       }
     });
   });
+
+  describe("invoiceStatus (D-14 : statut de la facture liée, isolé par org)", () => {
+    const STATUS_DATE = "2027-02-02";
+
+    async function viewOf(id: string): Promise<TimeEntryViewDto | undefined> {
+      const res = await call(owner.cookie, "GET", `?from=${STATUS_DATE}&to=${STATUS_DATE}`);
+      expect(res.status).toBe(200);
+      return ((await res.json()) as TimeEntryViewDto[]).find((e) => e.id === id);
+    }
+
+    async function seedInvoice(targetOrgId: string, status: "DRAFT" | "ISSUED" | "PAID"): Promise<string> {
+      const invoice = await app.basePrisma.invoice.create({
+        data: { orgId: targetOrgId, projectId: targetOrgId === orgId ? projectId : null, status },
+      });
+      return invoice.id;
+    }
+
+    it("saisie sans facture -> invoiceStatus null", async () => {
+      const entry = await create(owner.cookie, STATUS_DATE);
+      expect((await viewOf(entry.id))?.invoiceStatus).toBeNull();
+    });
+
+    it("facture DRAFT -> DRAFT, puis ISSUED à l'émission, puis PAID", async () => {
+      const entry = await create(owner.cookie, STATUS_DATE);
+      const invoiceId = await seedInvoice(orgId, "DRAFT");
+      await app.basePrisma.timeEntry.update({
+        where: { id: entry.id },
+        data: { invoiceId, invoicedAt: new Date() },
+      });
+      expect((await viewOf(entry.id))?.invoiceStatus).toBe("DRAFT");
+
+      await app.basePrisma.invoice.update({ where: { id: invoiceId }, data: { status: "ISSUED" } });
+      const issued = await viewOf(entry.id);
+      expect(issued?.invoiceStatus).toBe("ISSUED");
+      expect(issued?.invoicedAt).not.toBeNull();
+
+      await app.basePrisma.invoice.update({ where: { id: invoiceId }, data: { status: "PAID" } });
+      expect((await viewOf(entry.id))?.invoiceStatus).toBe("PAID");
+    });
+
+    it("invoiceId pointant une facture d'une AUTRE org (seed forcé) -> null", async () => {
+      const otherOrg = await app.basePrisma.organization.create({
+        data: { id: `grid-other-${Date.now()}`, name: "OtherOrg", slug: `grid-other-${Date.now()}` },
+      });
+      const foreignInvoiceId = await seedInvoice(otherOrg.id, "ISSUED");
+      const entry = await create(owner.cookie, STATUS_DATE);
+      await app.basePrisma.timeEntry.update({
+        where: { id: entry.id },
+        data: { invoiceId: foreignInvoiceId, invoicedAt: new Date() },
+      });
+      expect((await viewOf(entry.id))?.invoiceStatus).toBeNull();
+    });
+  });
 });
