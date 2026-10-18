@@ -63,6 +63,7 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
   let projectXId: string;
   let paymentDepositId: string;
   let paymentBalanceId: string;
+  let paymentInvoiceId: string;
 
   // Cookies portail pour les tests (obtenus via exchange)
   let cookieX: string;
@@ -206,6 +207,30 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
     });
     paymentBalanceId = payBalance.id;
 
+    // Payment INVOICE (D-19, v1.2 INV-08) : pay-link d'une facture ISSUED du projet de X.
+    const invoiceX = await app.basePrisma.invoice.create({
+      data: {
+        orgId: orgAId,
+        projectId: projectXId,
+        status: "ISSUED",
+        invoiceNumber: `FA-2026-${String(Date.now()).slice(-4)}`,
+        issuedAt: new Date(),
+      },
+    });
+    const payInvoice = await app.basePrisma.payment.create({
+      data: {
+        orgId: orgAId,
+        projectId: projectXId,
+        invoiceId: invoiceX.id,
+        stripePaymentIntentId: `pi_test_invoice_${Date.now()}`,
+        kind: "INVOICE",
+        status: "PENDING",
+        amountCents: 12000,
+        currency: "eur",
+      },
+    });
+    paymentInvoiceId = payInvoice.id;
+
     // --- Org B setup ---
     const cookieOwnerB = await signup("portal-data-ownerB");
     orgBId = await setupOrg(cookieOwnerB, "OrgPortalDataB");
@@ -302,7 +327,7 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
 
   // ---- PORT-04 : Payments ----
 
-  it("GET /portal/payments avec JWT de X -> statuts acompte/solde (DEPOSIT/BALANCE, PENDING/PAID/FAILED)", async () => {
+  it("GET /portal/payments avec JWT de X -> acompte/solde/facture (DEPOSIT/BALANCE/INVOICE, PENDING/PAID/FAILED)", async () => {
     const jwtX = await forgeJwt(contactXId, orgAId);
     const res = await fetch(`${app.baseUrl}/portal/payments`, {
       headers: { Authorization: `Bearer ${jwtX}` },
@@ -313,7 +338,10 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
     const ids = body.map((p) => p.id);
     expect(ids).toContain(paymentDepositId);
     expect(ids).toContain(paymentBalanceId);
-    expect(body.every((p) => ["DEPOSIT", "BALANCE"].includes(p.kind))).toBe(true);
+    // D-19 : le portail renvoie aussi les paiements kind INVOICE (pay-link facture).
+    expect(ids).toContain(paymentInvoiceId);
+    expect(body.some((p) => p.kind === "INVOICE")).toBe(true);
+    expect(body.every((p) => ["DEPOSIT", "BALANCE", "INVOICE"].includes(p.kind))).toBe(true);
     expect(body.every((p) => ["PENDING", "PAID", "FAILED"].includes(p.status))).toBe(true);
   });
 
@@ -327,6 +355,7 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
       const ids = body.map((p) => p.id);
       expect(ids).not.toContain(paymentDepositId);
       expect(ids).not.toContain(paymentBalanceId);
+      expect(ids).not.toContain(paymentInvoiceId);
     } else {
       expect([404]).toContain(res.status);
     }
