@@ -33,6 +33,7 @@ type TimeEntryViewRow = {
   task_title: string | null;
   user_name: string | null;
   user_email: string | null;
+  invoice_status: "DRAFT" | "ISSUED" | "PAID" | null;
 };
 
 type MemberRow = { user_id: string; name: string | null; email: string | null };
@@ -52,11 +53,13 @@ const VIEW_SELECT = sql`
     te."hourlyRate"::text AS hourly_rate, te."status",
     te."approvedById", te."approvedAt", te."invoicedAt", te."createdAt", te."updatedAt",
     p."title" AS project_title, t."title" AS task_title,
-    u."name" AS user_name, u."email" AS user_email
+    u."name" AS user_name, u."email" AS user_email,
+    inv."status"::text AS invoice_status
   FROM "TimeEntry" te
   JOIN "Project" p ON p."id" = te."projectId" AND p."orgId" = te."orgId"
   LEFT JOIN "Task" t ON t."id" = te."taskId" AND t."projectId" = te."projectId"
-  LEFT JOIN "user" u ON u."id" = te."userId"`;
+  LEFT JOIN "user" u ON u."id" = te."userId"
+  LEFT JOIN "Invoice" inv ON inv."id" = te."invoiceId" AND inv."orgId" = te."orgId"`;
 
 function toIso(value: Date | null): string | null {
   return value === null ? null : new Date(value).toISOString();
@@ -124,6 +127,7 @@ export class TimeEntriesReadService {
       taskTitle: row.task_title ?? null,
       userName: row.user_name ?? null,
       userEmail: row.user_email ?? null,
+      invoiceStatus: row.invoice_status ?? null,
     };
   }
 }
