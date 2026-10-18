@@ -52,6 +52,9 @@ export interface LegalIdentityIncompleteBody {
 /** Pays par défaut côté DB quand l'acheteur n'en précise pas. */
 export const DEFAULT_LEGAL_COUNTRY = "FR";
 
+/** Valeurs (en majuscules) désignant la France dans le champ pays de l'acheteur (ISO 2, ISO 3, libellé). */
+const FRENCH_COUNTRY_ALIASES: ReadonlySet<string> = new Set([DEFAULT_LEGAL_COUNTRY, "FRA", "FRANCE"]);
+
 const SELLER_FIELDS = [
   "siren",
   "legalStreet",
@@ -95,8 +98,10 @@ export function computeLegalChecklist(
     if (isBlank(client[field])) missing.push({ scope: "buyer", field });
   }
 
+  // WR-09 : un acheteur français saisi "France" ou "FRA" reste soumis à l'exigence SIREN.
   const country = isBlank(client.country) ? DEFAULT_LEGAL_COUNTRY : client.country!.trim().toUpperCase();
-  if (country === DEFAULT_LEGAL_COUNTRY && isBlank(client.siren)) {
+  const isFrench = FRENCH_COUNTRY_ALIASES.has(country);
+  if (isFrench && isBlank(client.siren)) {
     missing.push({ scope: "buyer", field: "siren" });
   }
 

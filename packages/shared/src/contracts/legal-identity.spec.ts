@@ -53,6 +53,17 @@ describe("computeLegalChecklist (D-08, D-09)", () => {
     expect(missing).toContainEqual({ scope: "buyer", field: "siren" });
   });
 
+  it("WR-09 : pays 'France' ou 'FRA' (libellé / ISO3) sans siren : siren manquant", () => {
+    expect(computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, country: "France", siren: null })).toContainEqual({
+      scope: "buyer",
+      field: "siren",
+    });
+    expect(computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, country: "FRA", siren: null })).toContainEqual({
+      scope: "buyer",
+      field: "siren",
+    });
+  });
+
   it("pays null sans siren : siren manquant (défaut FR)", () => {
     const missing = computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, country: null, siren: null });
     expect(missing).toContainEqual({ scope: "buyer", field: "siren" });
