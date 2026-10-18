@@ -151,6 +151,15 @@ describe("e2e GET /api/public/payments/:token (PAY-02/05 / T-3-enum — RED Wave
     expect(res.status).toBe(404);
   });
 
+  it("WR-06: POST /api/public/payments/:token/sepa-setup n'existe plus → 404 (même avec un token valide)", async () => {
+    const paymentToken = await createSignedProposal();
+
+    const res = await fetch(`${app.baseUrl}/api/public/payments/${paymentToken}/sepa-setup`, {
+      method: "POST",
+    });
+    expect(res.status).toBe(404);
+  });
+
   it("T-3-enum: token aléatoire base64url → 404", async () => {
     const randomToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
     const res = await fetch(`${app.baseUrl}/api/public/payments/${randomToken}`);
