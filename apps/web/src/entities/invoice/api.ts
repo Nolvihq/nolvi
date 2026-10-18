@@ -1,24 +1,36 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   BillableTimeListDto,
   CreateInvoiceInput,
   InvoiceDetailDto,
   InvoiceDto,
   InvoiceLineInput,
+  InvoiceLineVatRateInput,
   InvoiceListItemDto,
   InvoicePayLinkDto,
+  MarkInvoicePaidInput,
 } from "@kessel/shared";
 import { ApiError, api } from "@/shared/api/client";
-import { PROFITABILITY_KEY } from "@/entities/profitability/api";
 import { isRetryable } from "@/entities/profitability/model";
-import { TIME_ENTRIES_KEY } from "@/entities/time-entry/api";
+import {
+  BILLABLE_TIME_KEY,
+  CREATE_DRAFT_INVALIDATES,
+  CREDIT_NOTE_INVALIDATES,
+  DELETE_DRAFT_INVALIDATES,
+  INVOICES_KEY,
+  ISSUE_INVALIDATES,
+  MARK_PAID_INVALIDATES,
+} from "./keys";
 
 // Couche data des factures (couche `entities`). Les mutations n'affichent AUCUN toast : les écrans
 // choisissent la copie de l'UI-SPEC. Le serveur reste l'autorité (rôle, identité légale, montants).
 
-export const INVOICES_KEY = ["invoices"] as const;
-const BILLABLE_TIME_KEY = ["invoices", "billable-time"] as const;
+export { INVOICES_KEY };
 const STALE_TIME_MS = 30_000;
+
+function invalidateAll(queryClient: QueryClient, keys: readonly (readonly unknown[])[]): void {
+  for (const queryKey of keys) queryClient.invalidateQueries({ queryKey });
+}
 
 // Une facture absente (404) ou interdite (403) / invalide (400) ne se corrige pas en réessayant.
 function noRetryOn4xx(failureCount: number, error: unknown): boolean {
@@ -65,10 +77,7 @@ export function useCreateInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateInvoiceInput) => api.post<InvoiceDetailDto>("/invoices", input),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
-      queryClient.invalidateQueries({ queryKey: BILLABLE_TIME_KEY });
-    },
+    onSuccess: () => invalidateAll(queryClient, CREATE_DRAFT_INVALIDATES),
   });
 }
 
@@ -76,6 +85,7 @@ export interface UpdateInvoiceInput {
   clientOrgId?: string | null;
   dueDate?: string | null;
   freeLines?: InvoiceLineInput[];
+  lineVatRates?: InvoiceLineVatRateInput[];
 }
 
 export function useUpdateInvoice(id: string) {
@@ -92,31 +102,34 @@ export function useDeleteInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.del<void>(`/invoices/${id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
-      queryClient.invalidateQueries({ queryKey: TIME_ENTRIES_KEY });
-    },
+    onSuccess: () => invalidateAll(queryClient, DELETE_DRAFT_INVALIDATES),
   });
 }
 
-function useMoneyMutation(path: (id: string) => string) {
+function useMoneyMutation(path: (id: string) => string, invalidates: readonly (readonly unknown[])[]) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post<InvoiceDto>(path(id)),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
-      queryClient.invalidateQueries({ queryKey: TIME_ENTRIES_KEY });
-      queryClient.invalidateQueries({ queryKey: PROFITABILITY_KEY });
-    },
+    onSuccess: () => invalidateAll(queryClient, invalidates),
   });
 }
 
 export function useIssueInvoice() {
-  return useMoneyMutation((id) => `/invoices/${id}/issue`);
+  return useMoneyMutation((id) => `/invoices/${id}/issue`, ISSUE_INVALIDATES);
 }
 
 export function useCreateCreditNote() {
-  return useMoneyMutation((id) => `/invoices/${id}/credit-note`);
+  return useMoneyMutation((id) => `/invoices/${id}/credit-note`, CREDIT_NOTE_INVALIDATES);
+}
+
+/** D-13 : paiement manuel hors Stripe (owner-only côté serveur). */
+export function useMarkInvoicePaid() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: MarkInvoicePaidInput }) =>
+      api.post<InvoiceDetailDto>(`/invoices/${id}/mark-paid`, input),
+    onSuccess: () => invalidateAll(queryClient, MARK_PAID_INVALIDATES),
+  });
 }
 
 export function useCreatePayLink() {
