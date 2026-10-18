@@ -73,6 +73,7 @@ describe("TimeAggregateService: agrégation billable/non-billable par projet + i
     durationMinutes: number,
     billable: boolean,
     hourlyRate: string,
+    status: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED" = "DRAFT",
   ): Promise<void> {
     await forOrg(orgId).timeEntry.create({
       data: {
@@ -83,7 +84,7 @@ describe("TimeAggregateService: agrégation billable/non-billable par projet + i
         description: "seed",
         billable,
         hourlyRate,
-        status: "DRAFT",
+        status,
       } as never,
     });
   }
@@ -113,8 +114,11 @@ describe("TimeAggregateService: agrégation billable/non-billable par projet + i
     // Projet org-A, taux 100.00 : 3 entrées (2 billable = 90 min, 1 non-billable = 120 min).
     projectAId = await seedProject(ORG_A, "A", "100.00");
     await addEntry(ORG_A, projectAId, 60, true, "100.00"); // 1.0h * 100 = 100.00 billable
-    await addEntry(ORG_A, projectAId, 30, true, "100.00"); // 0.5h * 100 =  50.00 billable
-    await addEntry(ORG_A, projectAId, 120, false, "100.00"); // 2.0h * 100 = 200.00 non-billable
+    await addEntry(ORG_A, projectAId, 30, true, "100.00", "SUBMITTED"); // 0.5h * 100 =  50.00 billable
+    await addEntry(ORG_A, projectAId, 120, false, "100.00", "APPROVED"); // 2.0h * 100 = 200.00 non-billable
+    // D-18 / P4 D-04 : saisies REJECTED hors agrégat (comme la rentabilité).
+    await addEntry(ORG_A, projectAId, 45, true, "100.00", "REJECTED");
+    await addEntry(ORG_A, projectAId, 15, false, "100.00", "REJECTED");
 
     // Projet org-B, taux 100.00 : 1 entrée billable — NE DOIT JAMAIS apparaître dans l'agrégat d'org A.
     projectBId = await seedProject(ORG_B, "B", "100.00");
@@ -139,6 +143,14 @@ describe("TimeAggregateService: agrégation billable/non-billable par projet + i
     expect(p!.nonBillableCost).toBe("200.00");
     expect(typeof p!.billableCost).toBe("string");
     expect(typeof p!.nonBillableCost).toBe("string");
+  });
+
+  it("D-18 : les saisies REJECTED ne sont comptées ni en minutes ni en valeur ; DRAFT/SUBMITTED/APPROVED oui", async () => {
+    const single = await service.aggregateForProject(ORG_A, projectAId);
+    expect(single!.billableMinutes).toBe(90); // 60 DRAFT + 30 SUBMITTED, sans les 45 REJECTED
+    expect(single!.nonBillableMinutes).toBe(120); // 120 APPROVED, sans les 15 REJECTED
+    expect(single!.billableCost).toBe("150.00");
+    expect(single!.nonBillableCost).toBe("200.00");
   });
 
   it("ISOLATION cross-org (T-01-13) : le projet d'une AUTRE org n'est jamais compté", async () => {

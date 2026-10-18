@@ -283,6 +283,79 @@ describe("e2e /api/time-entries (workflow approbation TIME-08 + SIREN FX-04 — 
     expect(body.status).toBe("REJECTED");
   });
 
+  // D-18 : GET /api/time-entries/aggregate?projectId= (TIME-06, fiche projet Phase 7).
+  async function getAggregate(cookie: string, query = ""): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/time-entries/aggregate${query}`, { headers: { cookie } });
+  }
+
+  it("D-18 : aggregate?projectId=<P> -> 200, un seul agrégat du projet, valeurs string", async () => {
+    await createEntry();
+    const res = await getAggregate(ownerCookie, `?projectId=${projectId}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<{
+      projectId: string;
+      billableMinutes: number;
+      billableCost: string;
+      nonBillableCost: string;
+    }>;
+    expect(body).toHaveLength(1);
+    expect(body[0].projectId).toBe(projectId);
+    expect(body[0].billableMinutes).toBeGreaterThan(0);
+    expect(typeof body[0].billableCost).toBe("string");
+    expect(typeof body[0].nonBillableCost).toBe("string");
+  });
+
+  it("D-18 : aggregate?projectId=<P> accessible à un member (D-03, lecture ouverte)", async () => {
+    const res = await getAggregate(memberCookie, `?projectId=${projectId}`);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as unknown[]).length).toBe(1);
+  });
+
+  it("D-18 : aggregate sans projectId -> tableau de tous les projets (inchangé)", async () => {
+    const res = await getAggregate(ownerCookie);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<{ projectId: string }>;
+    expect(body.some((a) => a.projectId === projectId)).toBe(true);
+  });
+
+  it("D-18 : aggregate?projectId=<UUID sans saisie> -> []", async () => {
+    const res = await getAggregate(ownerCookie, "?projectId=00000000-0000-4000-8000-000000000000");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+  });
+
+  it("D-18 / T-07-30 : aggregate?projectId=<projet d'une autre org> -> [] (pas d'oracle cross-org)", async () => {
+    const other = await signup("time-other-owner");
+    const orgRes = await fetch(`${app.baseUrl}${CREATE_ORG}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: other.cookie },
+      body: JSON.stringify({ name: "OtherOrg", slug: `other-org-${Date.now()}` }),
+    });
+    expect([200, 201]).toContain(orgRes.status);
+    const otherOrgId = ((await orgRes.json()) as { id: string }).id;
+    await setActive(other.cookie, otherOrgId);
+    const otherProjectId = await seedProject(other.cookie);
+    const entryRes = await fetch(`${app.baseUrl}/api/time-entries`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: other.cookie },
+      body: JSON.stringify({ projectId: otherProjectId, date: "2026-07-02", durationMinutes: 60 }),
+    });
+    expect(entryRes.status).toBe(201);
+
+    // Anti faux-vert : l'autre org voit bien son propre agrégat.
+    const own = await getAggregate(other.cookie, `?projectId=${otherProjectId}`);
+    expect(((await own.json()) as unknown[]).length).toBe(1);
+
+    const res = await getAggregate(ownerCookie, `?projectId=${otherProjectId}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
+  });
+
+  it("D-18 : aggregate?projectId=abc (non UUID) -> 400", async () => {
+    const res = await getAggregate(ownerCookie, "?projectId=abc");
+    expect(res.status).toBe(400);
+  });
+
   it("FX-04 : PATCH /api/client-orgs/:id { siren valide } -> 200 + SIREN persisté", async () => {
     const createRes = await fetch(`${app.baseUrl}/api/client-orgs`, {
       method: "POST",
