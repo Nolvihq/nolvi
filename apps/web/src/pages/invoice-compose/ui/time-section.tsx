@@ -57,7 +57,6 @@ export function TimeSection({
   useEffect(() => {
     if (data) onSelectedChange(data.map((entry) => entry.id));
     // `onSelectedChange` est un setter d'état stable du parent.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
   const selected = new Set(selectedIds);

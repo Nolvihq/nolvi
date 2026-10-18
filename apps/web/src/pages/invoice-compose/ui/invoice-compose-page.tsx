@@ -1,0 +1,210 @@
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Button } from "@/shared/ui/button";
+import { Label } from "@/shared/ui/label";
+import { PageError } from "@/shared/ui/page-states";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { toast } from "@/shared/ui/sonner";
+import { useClientOrgs } from "@/entities/client-org/api";
+import { useCreateInvoice } from "@/entities/invoice/api";
+import {
+  SELECTION_REQUIRED_MESSAGE,
+  buildCreateInvoiceInput,
+  countIgnoredTimeEntries,
+  defaultVatRate,
+  hasSelection,
+  validateFreeLine,
+  type ComposeSelection,
+  type FreeLineDraft,
+  type FreeLineErrors,
+} from "@/entities/invoice/compose";
+import { useOrgLegalIdentity } from "@/entities/legal/api";
+import { useProject } from "@/entities/project/api";
+import { FreeLinesEditor } from "@/features/invoice-free-lines/ui/free-lines-editor";
+import { BudgetSection } from "./budget-section";
+import { TimeSection } from "./time-section";
+
+// Page /invoices/new (D-02) : un seul écran, trois sections incluables. Le serveur reste l'autorité
+// sur les totaux et sur l'éligibilité du temps (claim « bill-what-you-can »), l'UI lit le résultat réel.
+
+const CREATE_ERROR_MESSAGE = "Impossible de créer le brouillon. Réessayez.";
+const TOTALS_HELP = "Les totaux HT, TVA et TTC sont calculés par le serveur à l'émission.";
+
+function newFreeLine(vatRate: number): FreeLineDraft {
+  return { key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "", vatRate };
+}
+
+function isPristine(line: FreeLineDraft): boolean {
+  return line.description === "" && line.unitPrice === "";
+}
+
+function pluralElements(count: number): string {
+  return `${count} ${count === 1 ? "élément sélectionné" : "éléments sélectionnés"}`;
+}
+
+function ignoredMessage(count: number): string {
+  return `Brouillon créé. ${count} saisie(s) déjà facturée(s) ailleurs ont été ignorées.`;
+}
+
+export function InvoiceComposePage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const projectId = searchParams.get("projectId") ?? "";
+  const queryClientOrgId = searchParams.get("clientOrgId");
+
+  const { data: project, isPending: projectPending, isError: projectError, refetch } = useProject(projectId);
+  const { data: clients = [] } = useClientOrgs();
+  const { data: legal } = useOrgLegalIdentity();
+  const createInvoice = useCreateInvoice();
+
+  const defaultVat = defaultVatRate(legal?.vatRegime ?? null);
+  const hasProject = projectId !== "";
+
+  const [chosenClientId, setChosenClientId] = useState("");
+  const [includeBudget, setIncludeBudget] = useState(false);
+  const [includeTime, setIncludeTime] = useState(true);
+  const [selectedTimeIds, setSelectedTimeIds] = useState<string[]>([]);
+  const [freeLines, setFreeLines] = useState<FreeLineDraft[]>(() => (hasProject ? [] : [newFreeLine(defaultVat)]));
+  const [freeLineErrors, setFreeLineErrors] = useState<Record<string, FreeLineErrors>>({});
+  const [submitted, setSubmitted] = useState(false);
+
+  // Le régime de TVA arrive de façon asynchrone : on aligne seulement les lignes encore vierges.
+  useEffect(() => {
+    setFreeLines((lines) =>
+      lines.some((l) => isPristine(l) && l.vatRate !== defaultVat)
+        ? lines.map((l) => (isPristine(l) ? { ...l, vatRate: defaultVat } : l))
+        : lines,
+    );
+  }, [defaultVat]);
+
+  const knownClientId = queryClientOrgId ?? project?.clientOrgId ?? null;
+  const effectiveClientId = knownClientId ?? (chosenClientId !== "" ? chosenClientId : null);
+  const clientName = clients.find((c) => c.id === effectiveClientId)?.name ?? null;
+  const budgetLines = project?.budgetSnapshot?.lines ?? [];
+
+  const selection: ComposeSelection = {
+    projectId: hasProject ? projectId : null,
+    clientOrgId: effectiveClientId,
+    includeBudget: hasProject && includeBudget,
+    timeEntryIds: hasProject && includeTime ? selectedTimeIds : [],
+    freeLines,
+  };
+  const selectedCount =
+    (selection.includeBudget ? budgetLines.length : 0) + selection.timeEntryIds.length + freeLines.length;
+  const showSelectionError = submitted && !hasSelection(selection);
+
+  const handleFreeLinesChange = (next: FreeLineDraft[]) => {
+    setFreeLines(next);
+    setFreeLineErrors({});
+  };
+
+  const handleCancel = () => {
+    if (location.key !== "default") navigate(-1);
+    else navigate("/invoices");
+  };
+
+  const handleSubmit = () => {
+    setSubmitted(true);
+    const errors: Record<string, FreeLineErrors> = {};
+    for (const line of freeLines) {
+      const lineErrors = validateFreeLine(line);
+      if (Object.keys(lineErrors).length > 0) errors[line.key] = lineErrors;
+    }
+    setFreeLineErrors(errors);
+    if (Object.keys(errors).length > 0 || !hasSelection(selection)) return;
+
+    const sentTimeIds = selection.timeEntryIds;
+    createInvoice.mutate(buildCreateInvoiceInput(selection), {
+      onSuccess: (created) => {
+        const ignored = countIgnoredTimeEntries(sentTimeIds, created);
+        toast.success(ignored === 0 ? "Brouillon créé." : ignoredMessage(ignored));
+        navigate(`/invoices/${created.id}`, { state: { ignoredCount: ignored } });
+      },
+      onError: () => toast.error(CREATE_ERROR_MESSAGE),
+    });
+  };
+
+  if (hasProject && projectError) {
+    return <PageError onRetry={() => refetch()} heading="Impossible de charger le projet." />;
+  }
+
+  const contextParts = [
+    clientName ? `Client : ${clientName}` : null,
+    project ? `Projet : ${project.title}` : null,
+  ].filter((part): part is string => part !== null);
+
+  return (
+    <div>
+      <h1 className="mb-1 text-xl font-semibold text-slate-900">Nouvelle facture</h1>
+      {contextParts.length > 0 && <p className="mb-6 text-xs text-slate-500">{contextParts.join(" · ")}</p>}
+
+      {knownClientId === null && (
+        <div className="mb-6 flex w-72 flex-col">
+          <Label htmlFor="compose-client" className="mb-1.5">
+            Client
+          </Label>
+          <Select value={chosenClientId} onValueChange={setChosenClientId}>
+            <SelectTrigger id="compose-client">
+              <SelectValue placeholder="Choisir un client" />
+            </SelectTrigger>
+            <SelectContent>
+              {clients.map((client) => (
+                <SelectItem key={client.id} value={client.id}>
+                  {client.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      {hasProject && projectPending ? (
+        <Skeleton className="mb-6 h-24 w-full" />
+      ) : (
+        hasProject && (
+          <>
+            <BudgetSection lines={budgetLines} included={includeBudget} onIncludedChange={setIncludeBudget} />
+            <TimeSection
+              projectId={projectId}
+              included={includeTime}
+              onIncludedChange={setIncludeTime}
+              selectedIds={selectedTimeIds}
+              onSelectedChange={setSelectedTimeIds}
+            />
+          </>
+        )
+      )}
+
+      <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4">
+        <h2 className="mb-3 text-base font-semibold text-slate-900">Lignes libres</h2>
+        <FreeLinesEditor
+          lines={freeLines}
+          onChange={handleFreeLinesChange}
+          errors={freeLineErrors}
+          defaultVat={defaultVat}
+          disabled={createInvoice.isPending}
+        />
+      </section>
+
+      <div className="sticky bottom-0 border-t border-slate-200 bg-white px-4 py-2" aria-busy={createInvoice.isPending}>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm text-slate-700">{pluralElements(selectedCount)}</p>
+            <p className="text-xs text-slate-500">{TOTALS_HELP}</p>
+            {showSelectionError && <p className="text-xs text-red-600">{SELECTION_REQUIRED_MESSAGE}</p>}
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={createInvoice.isPending} onClick={handleCancel}>
+              Annuler la création
+            </Button>
+            <Button disabled={createInvoice.isPending || (hasProject && projectPending)} onClick={handleSubmit}>
+              {createInvoice.isPending ? "Création…" : "Créer le brouillon"}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

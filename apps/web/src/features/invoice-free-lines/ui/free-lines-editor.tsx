@@ -45,7 +45,6 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, disabled 
     if (!firstInvalid) return;
     descriptionRefs.current.get(firstInvalid.key)?.focus();
     // Dépend de `errors` seul : ne doit pas voler le focus à chaque frappe.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errors]);
 
   const update = (key: string, patch: Partial<FreeLineDraft>) => {
