@@ -1,0 +1,126 @@
+import { useState } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { AlertTriangle, ChevronLeft, X } from "lucide-react";
+import { ApiError } from "@/shared/api/client";
+import { useActiveRole } from "@/shared/lib/use-is-owner";
+import { Badge } from "@/shared/ui/badge";
+import { PageError } from "@/shared/ui/page-states";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { useInvoice } from "@/entities/invoice/api";
+import { defaultVatRate } from "@/entities/invoice/compose";
+import { deriveInvoiceDisplayStatus, invoiceActionFlags, invoiceTitle } from "@/entities/invoice/model";
+import { INVOICE_STATUS_META } from "@/entities/invoice/status";
+import { useOrgLegalIdentity } from "@/entities/legal/api";
+import { DraftEditor } from "./draft-editor";
+import { FacturxStatusCard } from "./facturx-status";
+import { InvoiceActions } from "./invoice-actions";
+import { InvoiceMeta } from "./invoice-header";
+import { InvoiceLinesTable } from "./invoice-lines-table";
+
+// Page /invoices/:id (D-04) : tout le cycle de vie se pilote ici. Les actions d'émission / suppression
+// (plan 10) et d'avoir / lien / relance (plan 11) s'ajoutent dans InvoiceActions.
+
+interface IgnoredNoticeProps {
+  count: number;
+  onDismiss: () => void;
+}
+
+function IgnoredNotice({ count, onDismiss }: IgnoredNoticeProps) {
+  return (
+    <div
+      role="status"
+      className="mb-6 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
+    >
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+      <p className="flex-1">
+        {count} saisie(s) sélectionnée(s) étaient déjà facturées et n'ont pas été ajoutées à ce brouillon.
+      </p>
+      <button type="button" aria-label="Fermer" className="shrink-0" onClick={onDismiss}>
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+function BackLink() {
+  return (
+    <Link to="/invoices" className="mb-4 inline-flex items-center text-sm text-slate-500 hover:text-slate-900">
+      <ChevronLeft className="h-4 w-4" />
+      Factures
+    </Link>
+  );
+}
+
+export function InvoiceDetailPage() {
+  const { id = "" } = useParams<{ id: string }>();
+  const location = useLocation();
+  const { data: invoice, isPending, error, refetch } = useInvoice(id);
+  const { role, isOwner } = useActiveRole();
+  const { data: legal } = useOrgLegalIdentity();
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
+
+  const ignoredCount = (location.state as { ignoredCount?: number } | null)?.ignoredCount ?? 0;
+
+  if (isPending) {
+    return (
+      <div>
+        <Skeleton className="mb-4 h-4 w-24" />
+        <Skeleton className="mb-6 h-8 w-72" />
+        <Skeleton className="mb-6 h-24 w-full" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
+
+  if (error instanceof ApiError && error.status === 404) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-12 text-center">
+        <p className="text-sm font-semibold text-slate-900">Facture introuvable</p>
+        <p className="text-sm text-slate-500">Elle a peut-être été supprimée.</p>
+        <Link to="/invoices" className="text-sm text-slate-900 underline-offset-2 hover:underline">
+          Retour aux factures
+        </Link>
+      </div>
+    );
+  }
+
+  if (error || !invoice) {
+    return (
+      <PageError
+        onRetry={() => refetch()}
+        heading="Impossible de charger la facture."
+        retryLabel="Réessayer le chargement"
+      />
+    );
+  }
+
+  // La checklist légale (liste `missing`) arrive au plan 10.
+  const flags = invoiceActionFlags({ ...invoice, hasCreditNote: invoice.creditNoteId !== null }, role, []);
+  const statusMeta = INVOICE_STATUS_META[deriveInvoiceDisplayStatus(invoice)];
+
+  return (
+    <div>
+      <BackLink />
+
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{invoiceTitle(invoice)}</h1>
+          <Badge className={statusMeta.badge}>{statusMeta.label}</Badge>
+        </div>
+        <InvoiceActions invoice={invoice} flags={flags} />
+      </header>
+
+      {ignoredCount > 0 && !noticeDismissed && (
+        <IgnoredNotice count={ignoredCount} onDismiss={() => setNoticeDismissed(true)} />
+      )}
+
+      <InvoiceMeta invoice={invoice} />
+
+      <InvoiceLinesTable lines={invoice.lines} totals={invoice} />
+
+      {flags.canEditDraft && <DraftEditor invoice={invoice} defaultVat={defaultVatRate(legal?.vatRegime ?? null)} />}
+
+      <FacturxStatusCard invoice={invoice} isOwner={isOwner} />
+    </div>
+  );
+}
