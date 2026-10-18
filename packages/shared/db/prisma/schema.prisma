@@ -43,6 +43,8 @@ model Organization {
   // === TVA UE (Phase 7, TVA-01) — colonnes Prisma-only, Better Auth les ignore ===
   vatRegime     VatRegime @default(NORMAL)
   vatNumber     String?
+  // v1.2 P7 D-07 : taux TVA par défaut des lignes TIME et repli des snapshots budget sans vatRate
+  defaultVatRate Decimal  @default(0.2000) @db.Decimal(5, 4)
   country       String    @default("FR")
   defaultLocale String    @default("fr")
   // === Identité légale vendeur (v1.2 Phase 3, FX-01 — EN16931 BR-CO-26 / BR-09) — Prisma-only, Better Auth ignore ===
@@ -393,6 +395,13 @@ enum InvoiceSource {
   FREE
 }
 
+// InvoicePaymentMethod : D-13 : moyen d'un paiement manuel hors Stripe ; NULL = Stripe ou historique.
+enum InvoicePaymentMethod {
+  TRANSFER
+  CHECK
+  OTHER
+}
+
 // FacturxStatus : état de génération Factur-X (Phase 3). Colonne posée NOW (forward-compat, nullable).
 enum FacturxStatus {
   PENDING
@@ -539,6 +548,7 @@ model Invoice {
   facturxStatus      FacturxStatus? // Phase 3 (forward-compat, nullable)
   facturxError       String? // Phase 3 gap CR-01 : raison lisible du dernier échec Factur-X (null si DONE ou jamais tenté)
   paidAt             DateTime?
+  paymentMethod      InvoicePaymentMethod?
   lastReminderAt     DateTime?
   reminderCount      Int            @default(0)
   createdAt          DateTime       @default(now())

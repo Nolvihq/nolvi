@@ -76,6 +76,12 @@ export const InvoiceSource = {
     FREE: "FREE"
 } as const;
 export type InvoiceSource = (typeof InvoiceSource)[keyof typeof InvoiceSource];
+export const InvoicePaymentMethod = {
+    TRANSFER: "TRANSFER",
+    CHECK: "CHECK",
+    OTHER: "OTHER"
+} as const;
+export type InvoicePaymentMethod = (typeof InvoicePaymentMethod)[keyof typeof InvoicePaymentMethod];
 export const FacturxStatus = {
     PENDING: "PENDING",
     FAILED: "FAILED",
@@ -176,6 +182,7 @@ export type Invoice = {
     facturxStatus: FacturxStatus | null;
     facturxError: string | null;
     paidAt: Timestamp | null;
+    paymentMethod: InvoicePaymentMethod | null;
     lastReminderAt: Timestamp | null;
     reminderCount: Generated<number>;
     createdAt: Generated<Timestamp>;
@@ -218,6 +225,7 @@ export type Organization = {
     defaultDepositPercent: Generated<number>;
     vatRegime: Generated<VatRegime>;
     vatNumber: string | null;
+    defaultVatRate: Generated<string>;
     country: Generated<string>;
     defaultLocale: Generated<string>;
     siren: string | null;

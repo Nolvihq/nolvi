@@ -21,6 +21,26 @@ export const InvoiceStatus = {
 export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
 export const INVOICE_STATUS_VALUES = Object.values(InvoiceStatus) as InvoiceStatus[];
 
+// D-13 : moyen d'un paiement manuel hors Stripe (NULL = Stripe ou historique).
+export const InvoicePaymentMethod = {
+  TRANSFER: "TRANSFER",
+  CHECK: "CHECK",
+  OTHER: "OTHER",
+} as const;
+export type InvoicePaymentMethod = (typeof InvoicePaymentMethod)[keyof typeof InvoicePaymentMethod];
+
+/** D-13 : marquer une facture ISSUED payée hors Stripe. `paidAt` ISO 8601, défaut serveur = aujourd'hui. */
+export interface MarkInvoicePaidInput {
+  paidAt?: string;
+  method: InvoicePaymentMethod;
+}
+
+/** D-07 : taux de TVA d'une ligne de brouillon (taux dans [0,1]). */
+export interface InvoiceLineVatRateInput {
+  lineId: string;
+  vatRate: number;
+}
+
 // Provenance d'une ligne : budget projet, temps facturable (T&M), ou saisie libre.
 export const InvoiceSource = {
   BUDGET: "BUDGET",
@@ -140,6 +160,7 @@ export interface InvoiceListItemDto {
   projectTitle: string | null;
   correctedInvoiceId: string | null;
   hasCreditNote: boolean;
+  hasBudgetLines: boolean; // D-09 : la facture porte au moins une ligne BUDGET
 }
 
 /** Détail d'une facture : DTO complet + libellés résolus et avoir lié. */
@@ -149,6 +170,7 @@ export interface InvoiceDetailDto extends InvoiceDto {
   correctedInvoiceNumber: string | null; // numéro de la facture d'origine (avoir)
   creditNoteId: string | null; // avoir existant pour cette facture
   creditNoteNumber: string | null;
+  paymentMethod: InvoicePaymentMethod | null; // D-13 ; NULL = Stripe ou historique
 }
 
 /** Pool de temps facturable : `truncated` = true quand le pool dépasse la borne et que des saisies sont omises (WR-11). */

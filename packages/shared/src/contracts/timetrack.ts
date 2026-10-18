@@ -118,6 +118,8 @@ export interface TimeEntryViewDto extends TimeEntryDto {
   taskTitle: string | null;
   userName: string | null;
   userEmail: string | null;
+  // D-14 : « Facturé » = ISSUED/PAID, « En brouillon » = DRAFT ; le verrou reste invoicedAt.
+  invoiceStatus: "DRAFT" | "ISSUED" | "PAID" | null;
 }
 
 export interface TeamMemberDto {
