@@ -128,7 +128,7 @@ function LegalValue({ value }: { value: string | null | undefined }) {
   return text ? <span>{text}</span> : <span className="text-slate-400">—</span>;
 }
 
-// Bloc lecture « Informations légales ». Badge « Incomplet » si une donnée acheteur requise à
+// Bloc lecture identité légale. Badge « Incomplet » si une donnée acheteur requise à
 // l'émission manque (le vendeur est ignoré ici : `scope === "buyer"` uniquement).
 function LegalInfoCard({ clientOrg }: { clientOrg: ClientOrgDto }) {
   const isIncomplete = computeLegalChecklist(null, clientOrg).some((m) => m.scope === "buyer");
