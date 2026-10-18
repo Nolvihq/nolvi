@@ -1,7 +1,14 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import Decimal from "decimal.js";
 import { forOrg } from "@kessel/db";
 import {
+  InvoiceDocType,
   InvoiceSource,
   InvoiceStatus,
   type CreateInvoiceInput,
@@ -147,6 +154,17 @@ export class InvoicingService {
         }
       }
 
+      // D-10 : les saisies de temps appartiennent strictement au projet de la facture (avant toute écriture).
+      const ids = input.timeEntryIds ?? [];
+      if (ids.length) {
+        await this.assertEntriesBelongToProject(tx, input.projectId ?? null, ids);
+      }
+
+      // D-09 : le budget d'un projet ne se facture qu'une fois tant qu'aucun avoir ne l'a libéré.
+      if (input.budgetLines && input.projectId) {
+        await this.assertBudgetNotBilled(tx, orgId, input.projectId);
+      }
+
       // TVA réelle (D-06/D-07/D-08, A4) : régime et taux par défaut lus sur l'org. Organization est hors
       // SCOPED_MODELS (pas d'orgId injecté) : filtre par id explicite.
       const org = await tx.organization.findUnique({
@@ -208,10 +226,10 @@ export class InvoicingService {
 
       // 4. Claim atomique POOL (TIME-07). Le filtre `invoicedAt: null` + les verrous de ligne rendent
       //    deux claims concurrents disjoints. On étiquette avec invoice.id (UNIQUE) DANS le même update.
-      const ids = input.timeEntryIds ?? [];
-      if (ids.length) {
+      // ids non vide implique projectId non nul (assertEntriesBelongToProject, plus haut).
+      if (ids.length && input.projectId) {
         await tx.timeEntry.updateMany({
-          where: { id: { in: ids }, status: "APPROVED", billable: true, invoicedAt: null },
+          where: { id: { in: ids }, projectId: input.projectId, status: "APPROVED", billable: true, invoicedAt: null },
           data: { invoicedAt: new Date(), invoiceId: invoice.id } as never,
         });
 
@@ -336,6 +354,48 @@ export class InvoicingService {
       })) as InvoiceRow;
       return this.toDto(full);
     });
+  }
+
+  // D-10 : refuse (400) toute saisie d'un autre projet que celui de la facture, et toute saisie sur une facture
+  // sans projet. findMany est scopé forOrg : un id inconnu ou d'une autre org n'est pas retourné, donc ignoré
+  // silencieusement (aucun oracle d'existence cross-tenant). Les saisies déjà réclamées restent un skip POOL.
+  private async assertEntriesBelongToProject(
+    tx: OrgTransaction,
+    projectId: string | null,
+    timeEntryIds: string[],
+  ): Promise<void> {
+    if (!projectId) {
+      throw new BadRequestException("Une facture sans projet ne peut contenir aucune saisie de temps.");
+    }
+    const entries = await tx.timeEntry.findMany({
+      where: { id: { in: timeEntryIds } },
+      select: { id: true, projectId: true },
+    });
+    if (entries.some((e) => e.projectId !== projectId)) {
+      throw new BadRequestException("Certaines saisies n'appartiennent pas au projet de la facture.");
+    }
+  }
+
+  // D-09 : verrou de ligne Project (sérialise deux créations budget concurrentes ; orgId explicite, le SQL
+  // brut n'est pas scopé par forOrg) puis 409 si une facture INVOICE non annulée porte déjà des lignes
+  // BUDGET. docType INVOICE obligatoire : les lignes miroir BUDGET d'un avoir ne comptent pas (Pitfall 1).
+  private async assertBudgetNotBilled(tx: OrgTransaction, orgId: string, projectId: string): Promise<void> {
+    await tx.$queryRaw`SELECT "id" FROM "Project"
+      WHERE "id" = ${projectId} AND "orgId" = ${orgId}
+      FOR UPDATE`;
+    const existing = await tx.invoice.findFirst({
+      where: {
+        projectId,
+        docType: InvoiceDocType.INVOICE,
+        status: { in: [InvoiceStatus.DRAFT, InvoiceStatus.ISSUED, InvoiceStatus.PAID] },
+        lines: { some: { sourceType: InvoiceSource.BUDGET } },
+        creditNotes: { none: {} },
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException({ message: "Le budget du projet est déjà facturé.", invoiceId: existing.id });
+    }
   }
 
   // D-07 : taux par ligne BUDGET/TIME d'un brouillon (appelé sous le verrou DRAFT d'updateDraft).
