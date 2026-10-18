@@ -51,11 +51,12 @@ export function TimeSection({
     from: from || null,
     to: to || null,
   });
-  const entries = data ?? [];
+  const entries = data?.items ?? [];
+  const isTruncated = data?.truncated === true;
 
   // Nouveau jeu de données (premier chargement, changement de période) : tout est coché (D-03).
   useEffect(() => {
-    if (data) onSelectedChange(data.map((entry) => entry.id));
+    if (data) onSelectedChange(data.items.map((entry) => entry.id));
     // `onSelectedChange` est un setter d'état stable du parent.
   }, [data]);
 
@@ -199,6 +200,11 @@ export function TimeSection({
           {entries.length > 0 && (
             <p className="mt-2 text-xs text-slate-500">
               {pluralSaisies(chosen.length)} · {formatDuration(sumMinutes(chosen))}
+            </p>
+          )}
+          {isTruncated && (
+            <p role="status" className="mt-2 text-xs font-medium text-amber-700">
+              Liste tronquée : seules les {entries.length} premières saisies sont affichées. Restreignez la période pour voir les autres.
             </p>
           )}
         </div>

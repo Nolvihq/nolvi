@@ -151,6 +151,12 @@ export interface InvoiceDetailDto extends InvoiceDto {
   creditNoteNumber: string | null;
 }
 
+/** Pool de temps facturable : `truncated` = true quand le pool dépasse la borne et que des saisies sont omises (WR-11). */
+export interface BillableTimeListDto {
+  items: BillableTimeEntryDto[];
+  truncated: boolean;
+}
+
 /** Entrée de temps facturable du pool. Jamais de coût interne (marge) exposé ici. */
 export interface BillableTimeEntryDto {
   id: string;

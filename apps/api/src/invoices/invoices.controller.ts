@@ -26,7 +26,7 @@ import {
 } from "@kessel/invoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
 import type {
-  BillableTimeEntryDto,
+  BillableTimeListDto,
   InvoiceDetailDto,
   InvoiceDto,
   InvoiceListItemDto,
@@ -93,7 +93,7 @@ export class InvoicesController {
   async billableTime(
     @Session() session: UserSession<typeof auth>,
     @Query() query: BillableTimeQueryDto,
-  ): Promise<BillableTimeEntryDto[]> {
+  ): Promise<BillableTimeListDto> {
     return this.invoicesRead.listBillableTime(requireOrg(session), query);
   }
 

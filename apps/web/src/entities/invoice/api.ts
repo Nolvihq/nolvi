@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
-  BillableTimeEntryDto,
+  BillableTimeListDto,
   CreateInvoiceInput,
   InvoiceDetailDto,
   InvoiceDto,
@@ -54,7 +54,7 @@ export function useBillableTime(projectId: string | null, range: { from: string 
       const query: Record<string, string> = { projectId: projectId as string };
       if (range.from) query.from = range.from;
       if (range.to) query.to = range.to;
-      return api.get<BillableTimeEntryDto[]>("/invoices/billable-time", query);
+      return api.get<BillableTimeListDto>("/invoices/billable-time", query);
     },
     enabled: projectId != null,
     retry: isRetryable,

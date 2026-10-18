@@ -48,7 +48,7 @@ describe("e2e GET /api/invoices/billable-time (INVUI-01 / D-18 — real Postgres
   async function pool(cookie: string, query: string): Promise<PoolEntry[]> {
     const res = await get(cookie, query);
     expect(res.status).toBe(200);
-    return (await res.json()) as PoolEntry[];
+    return ((await res.json()) as { items: PoolEntry[] }).items;
   }
 
   // Saisie créée par `authorCookie` via l'API, soumise par l'auteur, approuvée par l'owner.
@@ -169,6 +169,34 @@ describe("e2e GET /api/invoices/billable-time (INVUI-01 / D-18 — real Postgres
   it("D-18 : un member (non owner) lit le pool -> 200", async () => {
     const res = await get(memberCookie, `?projectId=${projectId}`);
     expect(res.status).toBe(200);
+  });
+
+  it("WR-11 : pool au-delà de la borne -> 1000 saisies et truncated=true (sinon false)", async () => {
+    const small = (await (await get(ownerCookie, `?projectId=${projectId}&from=2030-01-01&to=2030-01-02`)).json()) as {
+      items: unknown[];
+      truncated: boolean;
+    };
+    expect(small.truncated).toBe(false);
+
+    await app.basePrisma.timeEntry.createMany({
+      data: Array.from({ length: 1001 }, () => ({
+        orgId,
+        projectId,
+        userId: ownerUserId,
+        date: new Date("2030-01-01T00:00:00.000Z"),
+        durationMinutes: MINUTES,
+        hourlyRate: String(projectRate),
+        status: "APPROVED",
+        billable: true,
+      })) as never,
+    });
+
+    const body = (await (await get(ownerCookie, `?projectId=${projectId}&from=2030-01-01&to=2030-01-01`)).json()) as {
+      items: unknown[];
+      truncated: boolean;
+    };
+    expect(body.items).toHaveLength(1000);
+    expect(body.truncated).toBe(true);
   });
 
   // Insertion directe (cas d'exclusion que l'API ne permet pas de fabriquer simplement).

@@ -3,7 +3,7 @@ import { db, forOrg } from "@kessel/db";
 import { sql } from "kysely";
 import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
 import type {
-  BillableTimeEntryDto,
+  BillableTimeListDto,
   InvoiceDetailDto,
   InvoiceDto,
   InvoiceListItemDto,
@@ -210,7 +210,7 @@ export class InvoicesReadService {
   async listBillableTime(
     orgId: string,
     q: { projectId: string; from?: string; to?: string },
-  ): Promise<BillableTimeEntryDto[]> {
+  ): Promise<BillableTimeListDto> {
     const conditions = [
       sql`te."orgId" = ${orgId}`,
       sql`te."projectId" = ${q.projectId}`,
@@ -233,9 +233,11 @@ export class InvoicesReadService {
       LEFT JOIN "user" u ON u."id" = te."userId"
       WHERE ${sql.join(conditions, sql` AND `)}
       ORDER BY te."date", te."createdAt"
-      LIMIT ${sql.lit(BILLABLE_TIME_LIMIT)}`.execute(db);
+      LIMIT ${sql.lit(BILLABLE_TIME_LIMIT + 1)}`.execute(db);
 
-    return rows.map((r) => ({
+    // WR-11 : une ligne de plus que la borne signale la troncature sans compter tout le pool.
+    const truncated = rows.length > BILLABLE_TIME_LIMIT;
+    const items = rows.slice(0, BILLABLE_TIME_LIMIT).map((r) => ({
       id: r.id,
       date: r.date,
       durationMinutes: r.durationMinutes,
@@ -245,6 +247,8 @@ export class InvoicesReadService {
       userName: r.user_name ?? null,
       taskTitle: r.task_title ?? null,
     }));
+
+    return { items, truncated };
   }
 
   // FX-03 : état de génération Factur-X. Écriture forOrg-scopée (Prisma) ; le statut n'est PAS un champ
