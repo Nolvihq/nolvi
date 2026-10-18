@@ -16,6 +16,7 @@ import { ProjectsPage } from "@/pages/projects/ui/projects-page";
 import { ProjectDetailPage } from "@/pages/project-detail/ui/project-detail-page";
 import { TimePage } from "@/pages/time/ui/time-page";
 import { ProfitabilityPage } from "@/pages/profitability/ui/profitability-page";
+import { InvoicesPage } from "@/pages/invoices/ui/invoices-page";
 import { PipelinePage } from "@/pages/pipeline/ui/pipeline-page";
 import { OrganisationsPage } from "@/pages/organisations/ui/organisations-page";
 import { OrganisationDetailPage } from "@/pages/organisations/ui/organisation-detail-page";
@@ -56,6 +57,7 @@ export function App() {
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/time" element={<TimePage />} />
             <Route path="/profitability"element={<ProfitabilityPage />} />
+            <Route path="/invoices" element={<InvoicesPage />} />
             <Route path="/organisations" element={<OrganisationsPage />} />
             <Route path="/organisations/:id" element={<OrganisationDetailPage />} />
             <Route path="/settings/api" element={<SettingsApiPage />} />

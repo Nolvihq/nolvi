@@ -1,5 +1,5 @@
 import { NavLink, Navigate, Outlet } from "react-router-dom";
-import { Brain, Briefcase, Building2, Clock, Columns3, FileText, FolderKanban, Globe, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, Scale, Tag, TrendingUp, Users } from "lucide-react";
+import { Brain, Briefcase, Building2, Clock, Columns3, FileText, FolderKanban, Globe, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, ReceiptText, Scale, Tag, TrendingUp, Users } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { useLang } from "@/shared/lib/use-lang";
 import { useSession, useSignOut } from "@/shared/lib/use-session";
@@ -54,6 +54,7 @@ function Sidebar() {
         <NavItem to="/projects" icon={FolderKanban} label="Projets" />
         <NavItem to="/time" icon={Clock} label="Temps" />
         <NavItem to="/profitability" icon={TrendingUp} label="Rentabilité" />
+        <NavItem to="/invoices" icon={ReceiptText} label="Factures" />
         <NavItem to="/proposals" icon={FileText} label="Propositions" />
         <NavItem to="/dataset" icon={Brain} label="Dataset IA" />
         <NavItem to="/pricing" icon={Tag} label="Tarifs" />
