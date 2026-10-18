@@ -1,4 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { forOrg } from "@kessel/db";
 import {
   ALLOWED_TRANSITIONS,
@@ -184,8 +190,10 @@ export class TimetrackService {
   // cet appel. Ici on ne fait respecter QUE la légalité de la transition (ALLOWED_TRANSITIONS) — garde
   // anti-régression (T-01-09 : APPROVED est terminal, on ne peut pas rouvrir une entrée approuvée).
   //
-  // La lecture de l'état courant et l'update vivent dans la MÊME $transaction forOrg : pas de fenêtre de
-  // course (deux décideurs concurrents). Un id absent DANS l'org (autre org ou inexistant) -> 404 (IDOR).
+  // CR-01 : la garde vit dans le WHERE de l'updateMany (id + status courant + invoicedAt null, même pattern
+  // que updateTimeEntry) et count===0 est traité. Une $transaction seule ne protège PAS d'une mise à jour
+  // perdue en READ COMMITTED : la lecture initiale peut être périmée au moment de l'écriture. Un id absent
+  // DANS l'org (autre org ou inexistant) -> 404 (IDOR).
   // actorUserId (fourni par le controller = session.user.id) est figé sur approvedById quand la cible est
   // APPROVED ou REJECTED, avec approvedAt = maintenant.
   async transitionStatus(
@@ -213,8 +221,17 @@ export class TimetrackService {
         data.approvedById = actorUserId;
         data.approvedAt = new Date();
       }
-      const row = await tx.timeEntry.update({ where: { id }, data: data as never });
-      return this.toDto(row as TimeEntryRow);
+      const res = await tx.timeEntry.updateMany({
+        where: { id, status: current, invoicedAt: null },
+        data: data as never,
+      });
+      const row = (await tx.timeEntry.findFirst({ where: { id } })) as TimeEntryRow | null;
+      if (!row) throw new NotFoundException(TIME_ENTRY_ERRORS.NOT_FOUND);
+      if (res.count === 0) {
+        if (row.invoicedAt) throw new ForbiddenException(TIME_ENTRY_ERRORS.INVOICED);
+        throw new ConflictException(TIME_ENTRY_ERRORS.CONCURRENT_CHANGE);
+      }
+      return this.toDto(row);
     });
   }
 

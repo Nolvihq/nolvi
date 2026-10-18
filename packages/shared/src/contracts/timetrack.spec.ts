@@ -84,4 +84,8 @@ describe("TIME_ENTRY_ERRORS (D-12)", () => {
     expect(TIME_ENTRY_ERRORS.INVOICED).toBe("Saisie facturée : verrouillée (TIME-07).");
     expect(TIME_ENTRY_ERRORS.NOT_FOUND).toBe("Saisie de temps introuvable dans l'organisation.");
   });
+
+  it("expose CONCURRENT_CHANGE (CR-01)", () => {
+    expect(TIME_ENTRY_ERRORS.CONCURRENT_CHANGE).toBe("Saisie modifiée entre-temps. Rechargez la page.");
+  });
 });

@@ -221,4 +221,67 @@ describe("TimetrackService: verrou de facturation TIME-07 (real Postgres)", () =
     expect(dto.status).toBe(TimeEntryStatus.APPROVED);
     expect(dto.approvedById).toBe("owner-1");
   });
+
+  // --- CR-01 : décisions concurrentes / saisie facturée ---
+  async function seedSubmitted(): Promise<string> {
+    const id = await seedEntry();
+    await service.transitionStatus(ORG, id, TimeEntryStatus.SUBMITTED, "user-lock");
+    return id;
+  }
+
+  it("CR-01 A : décision concurrente committée pendant l'attente -> APPROVED reste APPROVED", async () => {
+    const id = await seedSubmitted();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((r) => (locked = r));
+
+    const concurrent = forOrg(ORG).$transaction(async (tx) => {
+      await tx.timeEntry.update({
+        where: { id },
+        data: { status: TimeEntryStatus.APPROVED, approvedById: "owner-A", approvedAt: new Date() } as never,
+      });
+      locked();
+      await gate;
+    });
+    await lockTaken;
+
+    const loser = service.transitionStatus(ORG, id, TimeEntryStatus.REJECTED, "owner-B");
+    const settled = loser.then(
+      () => "fulfilled",
+      (e: unknown) => e,
+    );
+    await new Promise((r) => setTimeout(r, 200));
+    release();
+    await concurrent;
+
+    const outcome = await settled;
+    expect(outcome).not.toBe("fulfilled");
+    const row = await readRow(id);
+    expect(row?.status).toBe("APPROVED");
+    expect(row?.approvedById).toBe("owner-A");
+  });
+
+  it("CR-01 B : approve et reject simultanés -> un seul gagne, statut final cohérent", async () => {
+    const id = await seedSubmitted();
+    const results = await Promise.allSettled([
+      service.transitionStatus(ORG, id, TimeEntryStatus.APPROVED, "owner-1"),
+      service.transitionStatus(ORG, id, TimeEntryStatus.REJECTED, "owner-2"),
+    ]);
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    expect(fulfilled).toHaveLength(1);
+    const winner = (fulfilled[0] as PromiseFulfilledResult<{ status: string }>).value;
+    expect((await readRow(id))?.status).toBe(winner.status);
+  });
+
+  it("CR-01 C : transition sur saisie facturée -> 403 INVOICED, statut inchangé", async () => {
+    const id = await seedSubmitted();
+    await setRow(id, { invoicedAt: new Date() });
+    const err = await service
+      .transitionStatus(ORG, id, TimeEntryStatus.APPROVED, "owner-1")
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect((err as Error).message).toBe(TIME_ENTRY_ERRORS.INVOICED);
+    expect((await readRow(id))?.status).toBe("SUBMITTED");
+  });
 });

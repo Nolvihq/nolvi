@@ -143,6 +143,7 @@ export const TIME_ENTRY_ERRORS = {
   INVOICED: "Saisie facturée : verrouillée (TIME-07).",
   TASK_NOT_IN_PROJECT: "Tâche introuvable dans ce projet.",
   OWNER_ONLY_READ: "Seul l'owner peut consulter le temps d'un autre membre.",
+  CONCURRENT_CHANGE: "Saisie modifiée entre-temps. Rechargez la page.",
 } as const;
 
 const YMD_LENGTH = 10;
