@@ -24,7 +24,14 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function InvoiceMeta({ invoice, now }: { invoice: InvoiceDetailDto; now?: Date }) {
+interface InvoiceMetaProps {
+  invoice: InvoiceDetailDto;
+  now?: Date;
+  /** Fourni sur un brouillon éditable : propose « Choisir un client » quand aucun client n'est rattaché. */
+  onAttachClient?: () => void;
+}
+
+export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) {
   const display = deriveInvoiceDisplayStatus(invoice, now);
   const overdueDays = display === "OVERDUE" && invoice.dueDate ? daysOverdue(invoice.dueDate, now) : 0;
   const showReminders = display !== "DRAFT" && display !== "CREDIT_NOTE";
@@ -38,7 +45,18 @@ export function InvoiceMeta({ invoice, now }: { invoice: InvoiceDetailDto; now?:
               {invoice.clientName ?? EMPTY}
             </Link>
           ) : (
-            <span className="text-sm text-amber-700">Aucun client</span>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm text-amber-700">Aucun client</span>
+              {onAttachClient && (
+                <button
+                  type="button"
+                  className="self-start text-xs text-slate-900 underline underline-offset-2 hover:no-underline"
+                  onClick={onAttachClient}
+                >
+                  Choisir un client
+                </button>
+              )}
+            </div>
           )}
         </Field>
 

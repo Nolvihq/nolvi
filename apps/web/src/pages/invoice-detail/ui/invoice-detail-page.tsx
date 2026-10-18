@@ -8,17 +8,26 @@ import { PageError } from "@/shared/ui/page-states";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useInvoice } from "@/entities/invoice/api";
 import { defaultVatRate } from "@/entities/invoice/compose";
-import { deriveInvoiceDisplayStatus, invoiceActionFlags, invoiceTitle } from "@/entities/invoice/model";
+import {
+  computeLegalChecklist,
+  deriveInvoiceDisplayStatus,
+  invoiceActionFlags,
+  invoiceTitle,
+  type InvoiceActionFlags,
+} from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
 import { useOrgLegalIdentity } from "@/entities/legal/api";
+import { useClientOrgs } from "@/entities/client-org/api";
+import { AttachClientDialog } from "@/features/invoice-issue/ui/attach-client-dialog";
 import { DraftEditor } from "./draft-editor";
 import { FacturxStatusCard } from "./facturx-status";
 import { InvoiceActions } from "./invoice-actions";
 import { InvoiceMeta } from "./invoice-header";
 import { InvoiceLinesTable } from "./invoice-lines-table";
+import { LegalChecklist } from "./legal-checklist";
 
-// Page /invoices/:id (D-04) : tout le cycle de vie se pilote ici. Les actions d'émission / suppression
-// (plan 10) et d'avoir / lien / relance (plan 11) s'ajoutent dans InvoiceActions.
+// Page /invoices/:id (D-04) : tout le cycle de vie se pilote ici. Émission / suppression : checklist légale
+// + InvoiceActions ; avoir / lien / relance (plan 11) s'ajoutent dans InvoiceActions.
 
 interface IgnoredNoticeProps {
   count: number;
@@ -57,7 +66,9 @@ export function InvoiceDetailPage() {
   const { data: invoice, isPending, error, refetch } = useInvoice(id);
   const { role, isOwner } = useActiveRole();
   const { data: legal } = useOrgLegalIdentity();
+  const { data: clients } = useClientOrgs();
   const [noticeDismissed, setNoticeDismissed] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
 
   const ignoredCount = (location.state as { ignoredCount?: number } | null)?.ignoredCount ?? 0;
 
@@ -94,8 +105,17 @@ export function InvoiceDetailPage() {
     );
   }
 
-  // La checklist légale (liste `missing`) arrive au plan 10.
-  const flags = invoiceActionFlags({ ...invoice, hasCreditNote: invoice.creditNoteId !== null }, role, []);
+  const isDraft = invoice.status === "DRAFT" && invoice.docType !== "CREDIT_NOTE";
+  const client = clients?.find((c) => c.id === invoice.clientOrgId) ?? null;
+  const missing = computeLegalChecklist(legal ?? null, client);
+  // Fail-closed : tant que l'identité vendeur ou la liste des clients n'est pas chargée (ou en erreur),
+  // l'émission reste bloquée. Le serveur reste l'autorité (garde d'identité légale, 400).
+  const legalReady = legal !== undefined && clients !== undefined;
+  const baseFlags = invoiceActionFlags({ ...invoice, hasCreditNote: invoice.creditNoteId !== null }, role, missing);
+  const flags: InvoiceActionFlags =
+    legalReady || !baseFlags.issueEnabled
+      ? baseFlags
+      : { ...baseFlags, issueEnabled: false, issueDisabledReason: "legal" };
   const statusMeta = INVOICE_STATUS_META[deriveInvoiceDisplayStatus(invoice)];
 
   return (
@@ -114,13 +134,25 @@ export function InvoiceDetailPage() {
         <IgnoredNotice count={ignoredCount} onDismiss={() => setNoticeDismissed(true)} />
       )}
 
-      <InvoiceMeta invoice={invoice} />
+      <InvoiceMeta invoice={invoice} onAttachClient={flags.canEditDraft ? () => setAttachOpen(true) : undefined} />
+
+      {isDraft && legalReady && (
+        <LegalChecklist
+          missing={missing}
+          isOwner={isOwner}
+          client={client}
+          onAttachClient={() => setAttachOpen(true)}
+        />
+      )}
+      {isDraft && !legalReady && <Skeleton className="mb-6 h-24 w-full" />}
 
       <InvoiceLinesTable lines={invoice.lines} totals={invoice} />
 
       {flags.canEditDraft && <DraftEditor invoice={invoice} defaultVat={defaultVatRate(legal?.vatRegime ?? null)} />}
 
       <FacturxStatusCard invoice={invoice} isOwner={isOwner} />
+
+      {isDraft && <AttachClientDialog invoiceId={invoice.id} open={attachOpen} onOpenChange={setAttachOpen} />}
     </div>
   );
 }
