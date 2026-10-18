@@ -1,18 +1,24 @@
 import { useState } from "react";
-import { Download, Send, Trash2 } from "lucide-react";
+import { BellRing, Download, FileMinus, Send, Trash2 } from "lucide-react";
 import type { InvoiceDetailDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { DeleteDraftDialog } from "@/features/invoice-issue/ui/delete-draft-dialog";
 import { IssueInvoiceDialog } from "@/features/invoice-issue/ui/issue-invoice-dialog";
+import { CreditNoteDialog } from "@/features/invoice-credit-note/ui/credit-note-dialog";
+import { ReminderDialog } from "@/features/invoice-reminder/ui/reminder-dialog";
 import { downloadInvoiceFile } from "@/entities/invoice/api";
 import type { InvoiceActionFlags } from "@/entities/invoice/model";
-import { LEGAL_INCOMPLETE_TOOLTIP, OWNER_ONLY_TOOLTIP } from "@/entities/invoice/status";
+import {
+  CREDIT_NOTE_EXISTS_TOOLTIP,
+  LEGAL_INCOMPLETE_TOOLTIP,
+  OWNER_ONLY_TOOLTIP,
+} from "@/entities/invoice/status";
 import { LEGAL_CHECKLIST_ID } from "./legal-checklist";
 
 // Groupe d'actions du détail : téléchargements PDF / Factur-X (INVUI-02/03), émission et suppression d'un
-// brouillon (INVUI-02/04). Avoir / lien / relance (plan 11) s'y ajoutent via `flags`.
+// brouillon (INVUI-02/04), avoir, relance et lien de paiement (INVUI-02).
 
 const PDF_ERROR = "Impossible de télécharger le PDF. Réessayez.";
 const FACTURX_ERROR = "Impossible de télécharger le Factur-X. Réessayez.";
@@ -58,6 +64,41 @@ function IssueButton({ flags, onClick }: IssueButtonProps) {
   );
 }
 
+const CREDIT_NOTE_REASON_ID = "credit-note-disabled-reason";
+
+interface CreditNoteButtonProps {
+  flags: InvoiceActionFlags;
+  onClick: () => void;
+}
+
+// Bouton d'avoir (D-05, D-17). Désactivé : raison en Tooltip + aria-describedby (rôle ou avoir existant).
+function CreditNoteButton({ flags, onClick }: CreditNoteButtonProps) {
+  const button = (
+    <Button variant="outline" disabled={!flags.creditNoteEnabled} onClick={onClick}>
+      <FileMinus className="h-4 w-4" />
+      Créer un avoir
+    </Button>
+  );
+  if (flags.creditNoteEnabled) return button;
+
+  const reason = flags.creditNoteDisabledReason === "exists" ? CREDIT_NOTE_EXISTS_TOOLTIP : OWNER_ONLY_TOOLTIP;
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex" tabIndex={0} aria-describedby={CREDIT_NOTE_REASON_ID}>
+            {button}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{reason}</TooltipContent>
+      </Tooltip>
+      <span id={CREDIT_NOTE_REASON_ID} className="sr-only">
+        {reason}
+      </span>
+    </TooltipProvider>
+  );
+}
+
 interface InvoiceActionsProps {
   invoice: InvoiceDetailDto;
   flags: InvoiceActionFlags;
@@ -67,6 +108,8 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
   const [pending, setPending] = useState<DownloadKind | null>(null);
   const [issueOpen, setIssueOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [creditNoteOpen, setCreditNoteOpen] = useState(false);
+  const [reminderOpen, setReminderOpen] = useState(false);
 
   const download = async (kind: DownloadKind) => {
     setPending(kind);
@@ -106,10 +149,23 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
           Supprimer le brouillon
         </Button>
       )}
+      {flags.showReminder && (
+        <Button variant="outline" onClick={() => setReminderOpen(true)}>
+          <BellRing className="h-4 w-4" />
+          Enregistrer une relance
+        </Button>
+      )}
+      {flags.showCreditNote && <CreditNoteButton flags={flags} onClick={() => setCreditNoteOpen(true)} />}
       {flags.showIssue && <IssueButton flags={flags} onClick={() => setIssueOpen(true)} />}
 
       {flags.showIssue && (
         <IssueInvoiceDialog invoice={invoice} open={issueOpen} onOpenChange={setIssueOpen} />
+      )}
+      {flags.creditNoteEnabled && (
+        <CreditNoteDialog invoice={invoice} open={creditNoteOpen} onOpenChange={setCreditNoteOpen} />
+      )}
+      {flags.showReminder && (
+        <ReminderDialog invoiceId={invoice.id} open={reminderOpen} onOpenChange={setReminderOpen} />
       )}
       {flags.showDelete && <DeleteDraftDialog invoiceId={invoice.id} open={deleteOpen} onOpenChange={setDeleteOpen} />}
     </div>

@@ -1,0 +1,99 @@
+import type { MouseEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import type { InvoiceDetailDto } from "@kessel/shared";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/ui/alert-dialog";
+import { Button } from "@/shared/ui/button";
+import { toast } from "@/shared/ui/sonner";
+import { useCreateCreditNote } from "@/entities/invoice/api";
+import { mutationErrorMessage } from "@/entities/invoice/model";
+
+// Confirmation destructive avant création d'un avoir total (D-05, B-06). Le serveur reste l'autorité
+// (owner-only 403, un seul avoir par facture 409). Le dialog reste ouvert pendant l'envoi.
+
+const HTTP_FORBIDDEN = 403;
+const HTTP_CONFLICT = 409;
+
+const OWNER_ONLY_TOAST = "Seul le propriétaire peut créer un avoir.";
+const EXISTS_TOAST = "Un avoir existe déjà pour cette facture.";
+const GENERIC_ERROR_TOAST = "Impossible de créer l'avoir. Réessayez.";
+
+interface CreditNoteDialogProps {
+  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber">;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDialogProps) {
+  const navigate = useNavigate();
+  const { mutate, isPending } = useCreateCreditNote();
+  const label = invoice.invoiceNumber ?? "cette facture";
+
+  const handleOpenChange = (next: boolean) => {
+    if (isPending) return;
+    onOpenChange(next);
+  };
+
+  const handleCreate = (event: MouseEvent<HTMLButtonElement>) => {
+    // Radix ferme l'AlertDialog au clic sur Action : on garde la main jusqu'à la réponse.
+    event.preventDefault();
+    if (isPending) return;
+    mutate(invoice.id, {
+      onSuccess: (creditNote) => {
+        toast.success(
+          creditNote.invoiceNumber ? `Avoir ${creditNote.invoiceNumber} créé.` : "Avoir créé.",
+          { action: { label: "Voir l'avoir", onClick: () => navigate(`/invoices/${creditNote.id}`) } },
+        );
+        onOpenChange(false);
+      },
+      onError: (error) => {
+        toast.error(
+          mutationErrorMessage(
+            error,
+            { [HTTP_FORBIDDEN]: OWNER_ONLY_TOAST, [HTTP_CONFLICT]: EXISTS_TOAST },
+            GENERIC_ERROR_TOAST,
+          ),
+        );
+        onOpenChange(false);
+      },
+    });
+  };
+
+  return (
+    <AlertDialog open={open} onOpenChange={handleOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Créer un avoir pour {label} ?</AlertDialogTitle>
+          <AlertDialogDescription>
+            L'avoir annule intégralement la facture : mêmes lignes, montants négatifs. Il reçoit son propre
+            numéro (AV-…) et ne peut pas être modifié. Les avoirs partiels ne sont pas disponibles.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel asChild>
+            <Button variant="outline" disabled={isPending}>
+              Ne pas créer l'avoir
+            </Button>
+          </AlertDialogCancel>
+          <AlertDialogAction asChild onClick={handleCreate}>
+            <Button
+              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={isPending}
+              aria-busy={isPending}
+            >
+              {isPending ? "Création…" : "Créer l'avoir"}
+            </Button>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
