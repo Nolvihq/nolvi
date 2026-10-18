@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { forOrg, type OrgScopedCreate, type Prisma } from "@kessel/db";
 import {
   TIME_ENTRY_ERRORS,
   TIMER_ERRORS,
@@ -84,18 +84,20 @@ export class TimerService {
         const existing = (await tx.timerSession.findFirst({ where: { userId } })) as TimerRow | null;
         const stopped = existing ? await this.finishSession(tx, userId, existing, now) : null;
 
+        const payload: OrgScopedCreate<Prisma.TimerSessionUncheckedCreateInput> = {
+          userId,
+          projectId: input.projectId,
+          taskId: input.taskId ?? null,
+          description: input.description?.trim() || null,
+          billable: input.billable ?? true,
+          state: TimerState.RUNNING,
+          startedAt: now,
+          segmentStartedAt: now,
+          accumulatedSeconds: 0,
+        };
         const created = (await tx.timerSession.create({
-          data: {
-            userId,
-            projectId: input.projectId,
-            taskId: input.taskId ?? null,
-            description: input.description?.trim() || null,
-            billable: input.billable ?? true,
-            state: TimerState.RUNNING,
-            startedAt: now,
-            segmentStartedAt: now,
-            accumulatedSeconds: 0,
-          } as never,
+          // orgId injecté par forOrg (withOrgData)
+          data: payload as Prisma.TimerSessionUncheckedCreateInput,
         })) as TimerRow;
         return { timer: await this.toDto(tx, created, now), stopped };
       });
@@ -119,7 +121,7 @@ export class TimerService {
           state: TimerState.PAUSED,
           accumulatedSeconds: computeElapsedSeconds(row, now),
           segmentStartedAt: null,
-        } as never,
+        },
       });
       if (res.count === 0) throw new ConflictException(TIMER_ERRORS.CONCURRENT);
       return this.toDto(tx, await this.requireSession(tx, userId), now);
@@ -133,7 +135,7 @@ export class TimerService {
       if (row.state === TimerState.RUNNING) return this.toDto(tx, row, now);
       const res = await tx.timerSession.updateMany({
         where: { id: row.id, state: TimerState.PAUSED },
-        data: { state: TimerState.RUNNING, segmentStartedAt: now } as never,
+        data: { state: TimerState.RUNNING, segmentStartedAt: now },
       });
       if (res.count === 0) throw new ConflictException(TIMER_ERRORS.CONCURRENT);
       return this.toDto(tx, await this.requireSession(tx, userId), now);

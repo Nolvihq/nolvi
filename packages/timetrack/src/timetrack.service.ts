@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { forOrg, type OrgScopedCreate, type Prisma } from "@kessel/db";
 import {
   ALLOWED_TRANSITIONS,
   TIME_ENTRY_ERRORS,
@@ -98,20 +98,22 @@ export class TimetrackService {
       }
     }
     const profile = await tx.memberProfile.findFirst({ where: { userId } });
+    const payload: OrgScopedCreate<Prisma.TimeEntryUncheckedCreateInput> = {
+      projectId: input.projectId,
+      taskId: input.taskId ?? null,
+      userId,
+      date: new Date(input.date),
+      durationMinutes: input.durationMinutes,
+      description: normalizeDescription(input.description),
+      billable: input.billable ?? true,
+      hourlyRate: project.hourlyRate, // SNAPSHOT figé — Prisma.Decimal, jamais Number()
+      // SNAPSHOT coût interne du membre (D-02) — Prisma.Decimal verbatim, null si absent, JAMAIS 0
+      costRate: profile?.costRate ?? null,
+      status: TimeEntryStatus.DRAFT,
+    };
     const entry = await tx.timeEntry.create({
-      data: {
-        projectId: input.projectId,
-        taskId: input.taskId ?? null,
-        userId,
-        date: new Date(input.date),
-        durationMinutes: input.durationMinutes,
-        description: normalizeDescription(input.description),
-        billable: input.billable ?? true,
-        hourlyRate: project.hourlyRate, // SNAPSHOT figé — Prisma.Decimal, jamais Number()
-        // SNAPSHOT coût interne du membre (D-02) — Prisma.Decimal verbatim, null si absent, JAMAIS 0
-        costRate: profile?.costRate ?? null,
-        status: TimeEntryStatus.DRAFT,
-      } as never,
+      // orgId injecté par forOrg (withOrgData)
+      data: payload as Prisma.TimeEntryUncheckedCreateInput,
     });
     return this.toDto(entry as TimeEntryRow);
   }
@@ -131,7 +133,7 @@ export class TimetrackService {
     id: string,
     patch: TimeEntryPatch,
   ): Promise<TimeEntryDto> {
-    const data: Record<string, unknown> = {};
+    const data: Prisma.TimeEntryUncheckedUpdateManyInput = {};
     if (patch.description !== undefined) data.description = normalizeDescription(patch.description);
     if (patch.durationMinutes !== undefined) data.durationMinutes = patch.durationMinutes;
     if (patch.billable !== undefined) data.billable = patch.billable;
@@ -140,12 +142,12 @@ export class TimetrackService {
     return forOrg(orgId).$transaction(async (tx) => {
       const draft = await tx.timeEntry.updateMany({
         where: { id, userId: actorUserId, invoicedAt: null, status: TimeEntryStatus.DRAFT },
-        data: data as never,
+        data,
       });
       if (draft.count === 0) {
         const rejected = await tx.timeEntry.updateMany({
           where: { id, userId: actorUserId, invoicedAt: null, status: TimeEntryStatus.REJECTED },
-          data: { ...data, status: TimeEntryStatus.DRAFT, approvedById: null, approvedAt: null } as never,
+          data: { ...data, status: TimeEntryStatus.DRAFT, approvedById: null, approvedAt: null },
         });
         if (rejected.count === 0) {
           await this.explainRefusal(tx, id, actorUserId);
@@ -217,14 +219,14 @@ export class TimetrackService {
       if (!allowed.includes(target)) {
         throw new BadRequestException(`Transition ${current} -> ${target} non autorisée.`);
       }
-      const data: Record<string, unknown> = { status: target };
+      const data: Prisma.TimeEntryUncheckedUpdateManyInput = { status: target };
       if (target === TimeEntryStatus.APPROVED || target === TimeEntryStatus.REJECTED) {
         data.approvedById = actorUserId;
         data.approvedAt = new Date();
       }
       const res = await tx.timeEntry.updateMany({
         where: { id, status: current, invoicedAt: null },
-        data: data as never,
+        data,
       });
       const row = (await tx.timeEntry.findFirst({ where: { id } })) as TimeEntryRow | null;
       if (!row) throw new NotFoundException(TIME_ENTRY_ERRORS.NOT_FOUND);
@@ -247,7 +249,7 @@ export class TimetrackService {
         invoicedAt: null,
         date: { gte: new Date(input.from), lte: new Date(input.to) },
       },
-      data: { status: TimeEntryStatus.SUBMITTED } as never,
+      data: { status: TimeEntryStatus.SUBMITTED },
     });
     return { submitted: res.count };
   }
