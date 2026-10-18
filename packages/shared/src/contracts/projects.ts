@@ -39,7 +39,8 @@ export interface BudgetSnapshot {
 // Exposé uniquement sur GET /api/projects/:id (détail) — pas sur la liste.
 export interface PaymentDto {
   id: string;
-  kind: "DEPOSIT" | "BALANCE";
+  // INVOICE : règlement d'une facture liée au projet (pay-link), distinct du solde (WR-03).
+  kind: "DEPOSIT" | "BALANCE" | "INVOICE";
   status: "PENDING" | "PAID" | "FAILED";
   amountCents: number;
   currency: string;

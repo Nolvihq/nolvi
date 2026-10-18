@@ -13,8 +13,15 @@ export const PAYMENT_STATUS_META: Record<
 /** Représentation d'un paiement côté client (PAY-05 dashboard agence). */
 export type Payment = {
   id: string;
-  kind: "DEPOSIT" | "BALANCE";
+  kind: "DEPOSIT" | "BALANCE" | "INVOICE";
   status: "PENDING" | "PAID" | "FAILED";
   amountCents: number;
   currency: string;
+};
+
+// Libellé FR par nature de paiement. INVOICE (règlement de facture) n'est jamais affiché comme un solde (WR-03).
+export const PAYMENT_KIND_LABEL: Record<Payment["kind"], string> = {
+  DEPOSIT: "Acompte",
+  BALANCE: "Solde",
+  INVOICE: "Facture",
 };

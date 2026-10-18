@@ -66,7 +66,7 @@ export class ProjectsService {
 
     const payments: PaymentDto[] = paymentRows.map((p) => ({
       id: p.id,
-      kind: p.kind as "DEPOSIT" | "BALANCE",
+      kind: p.kind as "DEPOSIT" | "BALANCE" | "INVOICE",
       status: p.status as "PENDING" | "PAID" | "FAILED",
       amountCents: p.amountCents,
       currency: p.currency,

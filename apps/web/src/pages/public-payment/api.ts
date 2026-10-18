@@ -10,7 +10,7 @@ import { publicApi } from "@/shared/api/public-client";
 // optionnels : absents pour un acompte (rétro-compatible). Aucune ligne, client ni note n'est exposé (T-6-46).
 export interface PublicPayment {
   clientSecret: string | null;
-  kind: "DEPOSIT" | "BALANCE";
+  kind: "DEPOSIT" | "BALANCE" | "INVOICE";
   amountCents: number;
   currency: string;
   orgName: string;

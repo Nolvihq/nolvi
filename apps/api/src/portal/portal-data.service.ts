@@ -86,7 +86,7 @@ export class PortalDataService {
 
     return rows.map((row) => ({
       id: row.id,
-      kind: row.kind as "DEPOSIT" | "BALANCE",
+      kind: row.kind as "DEPOSIT" | "BALANCE" | "INVOICE",
       status: row.status as "PENDING" | "PAID" | "FAILED",
       amountCents: row.amountCents,
       currency: row.currency,

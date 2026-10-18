@@ -2,7 +2,7 @@
 // SÉCURITÉ (T-4-leak) : JAMAIS orgId/projectId exposés — seuls les champs utiles au contact.
 export type PortalPaymentDto = {
   id: string;
-  kind: "DEPOSIT" | "BALANCE";
+  kind: "DEPOSIT" | "BALANCE" | "INVOICE";
   status: "PENDING" | "PAID" | "FAILED";
   amountCents: number;
   currency: string;

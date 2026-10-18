@@ -30,7 +30,7 @@ export type PortalProjectDto = {
 
 export type PortalPaymentDto = {
   id: string;
-  kind: "DEPOSIT" | "BALANCE";
+  kind: "DEPOSIT" | "BALANCE" | "INVOICE";
   status: "PENDING" | "PAID" | "FAILED";
   amountCents: number;
   currency: string;

@@ -3,12 +3,13 @@ import type { PublicPayment } from "./api";
 // Logique pure d'affichage de la page publique /pay/:token (acompte, solde ou facture). Aucun accès DOM :
 // testable en environnement node. Ne produit que des libellés dérivés de champs déjà publics (T-6-46).
 
+const INVOICE_AMOUNT_TITLE = "Montant à régler";
+
 const TITLE_BY_KIND: Record<PublicPayment["kind"], string> = {
   DEPOSIT: "Régler votre acompte",
   BALANCE: "Régler le solde",
+  INVOICE: INVOICE_AMOUNT_TITLE,
 };
-
-const INVOICE_AMOUNT_TITLE = "Montant à régler";
 const ISO_DATE_LENGTH = 10; // "YYYY-MM-DD" : la date calendaire, sans l'heure ni le fuseau
 
 export interface PayDisplay {

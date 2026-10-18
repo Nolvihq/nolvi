@@ -1,5 +1,5 @@
 import { Badge } from "@/shared/ui/badge";
-import { PAYMENT_STATUS_META } from "@/entities/payment/model";
+import { PAYMENT_KIND_LABEL, PAYMENT_STATUS_META } from "@/entities/payment/model";
 import type { PaymentDto } from "@/entities/project/model";
 
 // Section "Paiements" sur la page détail projet (PAY-05 dashboard agence).
@@ -18,11 +18,6 @@ function formatAmount(amountCents: number, currency: string): string {
   }).format(amountCents / 100);
 }
 
-const KIND_LABEL: Record<"DEPOSIT" | "BALANCE", string> = {
-  DEPOSIT: "Acompte",
-  BALANCE: "Solde",
-};
-
 export function PaymentStatusSection({ payments }: PaymentStatusSectionProps) {
   return (
     <section className="mb-6">
@@ -33,7 +28,7 @@ export function PaymentStatusSection({ payments }: PaymentStatusSectionProps) {
         <div className="flex flex-col gap-2">
           {payments.map((payment) => {
             const meta = PAYMENT_STATUS_META[payment.status];
-            const label = `${KIND_LABEL[payment.kind]} — ${formatAmount(payment.amountCents, payment.currency)}`;
+            const label = `${PAYMENT_KIND_LABEL[payment.kind]} — ${formatAmount(payment.amountCents, payment.currency)}`;
             return (
               <div key={payment.id} className="flex items-center justify-between text-sm">
                 <span className="text-slate-600">{label}</span>

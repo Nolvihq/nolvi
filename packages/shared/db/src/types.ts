@@ -89,7 +89,8 @@ export const TimerState = {
 export type TimerState = (typeof TimerState)[keyof typeof TimerState];
 export const PaymentKind = {
     DEPOSIT: "DEPOSIT",
-    BALANCE: "BALANCE"
+    BALANCE: "BALANCE",
+    INVOICE: "INVOICE"
 } as const;
 export type PaymentKind = (typeof PaymentKind)[keyof typeof PaymentKind];
 export const PaymentStatus = {

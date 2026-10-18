@@ -11,7 +11,7 @@ import { portalApi, PortalUnauthorizedError, type PortalFileDto } from "@/shared
 import { usePortalLang } from "@/shared/lib/use-portal-lang";
 import { PROPOSAL_STATUS_META } from "@/entities/proposal/status";
 import { PROJECT_STATUS_META } from "@/entities/project/status";
-import { PAYMENT_STATUS_META } from "@/entities/payment/model";
+import { PAYMENT_KIND_LABEL, PAYMENT_STATUS_META } from "@/entities/payment/model";
 
 // Screen 2 — Dashboard portail client (lecture seule).
 // 3 sections : Mes propositions (PORT-02), Mon projet (PORT-03), Paiements (PORT-04).
@@ -224,7 +224,7 @@ export function DashboardPage() {
           ) : (
             <ul className="mt-2">
               {paymentsQuery.data.map((payment) => {
-                const kindLabel = payment.kind === "DEPOSIT" ? "Acompte" : "Solde";
+                const kindLabel = PAYMENT_KIND_LABEL[payment.kind];
                 const meta = PAYMENT_STATUS_META[payment.status];
                 const formattedAmount = formatCents(payment.amountCents, payment.currency);
 

@@ -265,7 +265,8 @@ export class PaymentService {
         orgId,
         projectId,
         invoiceId,
-        kind: "BALANCE",
+        // WR-03 : règlement de facture, distinct du solde de projet (BALANCE) créé après un acompte.
+        kind: "INVOICE",
         status: "PENDING",
         amountCents,
         currency: "EUR",

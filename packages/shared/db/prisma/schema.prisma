@@ -593,10 +593,12 @@ model InvoiceCounter {
 }
 
 // === Paiements Stripe (Phase 3, PAY-04) ===
-// PaymentKind : acompte (DEPOSIT) ou solde (BALANCE). Ordre fixe.
+// PaymentKind : acompte (DEPOSIT) ou solde (BALANCE) d'un projet signé, ou règlement d'une facture
+// émise via pay-link (INVOICE, v1.2 WR-03 — jamais compté comme solde de projet). Ordre fixe.
 enum PaymentKind {
   DEPOSIT
   BALANCE
+  INVOICE
 }
 
 // PaymentStatus : cycle de vie du payment intent Stripe. Ordre fixe.
