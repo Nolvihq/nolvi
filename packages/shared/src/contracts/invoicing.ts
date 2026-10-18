@@ -112,3 +112,60 @@ export interface InvoiceDto {
   createdAt: string;
   updatedAt: string;
 }
+
+// === Read-models UI facturation (Phase 6, INVUI-01..03) ===
+
+/** Ligne de la liste des factures, enrichie client/projet/avoir. */
+export interface InvoiceListItemDto {
+  id: string;
+  status: InvoiceStatus;
+  docType: InvoiceDocType;
+  series: InvoiceSeries;
+  invoiceNumber: string | null;
+  issuedAt: string | null;
+  dueDate: string | null;
+  htTotal: string | null;
+  vatTotal: string | null;
+  ttcTotal: string | null;
+  currency: string;
+  overdue: boolean;
+  lastReminderAt: string | null;
+  reminderCount: number;
+  facturxStatus: string | null;
+  facturxError: string | null;
+  createdAt: string;
+  clientOrgId: string | null;
+  clientName: string | null;
+  projectId: string | null;
+  projectTitle: string | null;
+  correctedInvoiceId: string | null;
+  hasCreditNote: boolean;
+}
+
+/** Détail d'une facture : DTO complet + libellés résolus et avoir lié. */
+export interface InvoiceDetailDto extends InvoiceDto {
+  clientName: string | null;
+  projectTitle: string | null;
+  correctedInvoiceNumber: string | null; // numéro de la facture d'origine (avoir)
+  creditNoteId: string | null; // avoir existant pour cette facture
+  creditNoteNumber: string | null;
+}
+
+/** Entrée de temps facturable du pool. Jamais de coût interne (marge) exposé ici. */
+export interface BillableTimeEntryDto {
+  id: string;
+  date: string; // YYYY-MM-DD
+  durationMinutes: number;
+  description: string | null;
+  hourlyRate: string;
+  amountHt: string; // indicatif : quantité 4 décimales x taux, 2 décimales (comme createDraft)
+  userName: string | null;
+  taskTitle: string | null;
+}
+
+/** Lien de paiement Stripe à la demande (D-10). clientSecret conservé (rétro-compatible). */
+export interface InvoicePayLinkDto {
+  clientSecret: string;
+  paymentToken: string;
+  url: string;
+}
