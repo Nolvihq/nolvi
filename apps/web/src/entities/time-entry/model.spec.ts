@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TimeEntryStatus, weekBounds, type TimeEntryViewDto } from "@kessel/shared";
 import {
   buildGrid,
+  canActOnList,
   classifyCell,
   commitCell,
   dayHeader,
@@ -348,5 +349,21 @@ describe("runInBatches", () => {
       active -= 1;
     }, 2);
     expect(peak).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("canActOnList", () => {
+  const base = { readOnly: false, isViewer: false, isPlaceholderData: false };
+  it("autorise sans aucun drapeau", () => {
+    expect(canActOnList(base)).toBe(true);
+  });
+  it("refuse en lecture seule", () => {
+    expect(canActOnList({ ...base, readOnly: true })).toBe(false);
+  });
+  it("refuse pour un viewer", () => {
+    expect(canActOnList({ ...base, isViewer: true })).toBe(false);
+  });
+  it("refuse pendant les données de remplacement", () => {
+    expect(canActOnList({ ...base, isPlaceholderData: true })).toBe(false);
   });
 });

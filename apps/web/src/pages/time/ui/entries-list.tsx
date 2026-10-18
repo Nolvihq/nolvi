@@ -33,7 +33,7 @@ import {
   useTimeEntries,
   type TimeEntriesParams,
 } from "@/entities/time-entry/api";
-import { isEditableEntry, lockReason } from "@/entities/time-entry/model";
+import { canActOnList, isEditableEntry, lockReason } from "@/entities/time-entry/model";
 import {
   INVOICED_BADGE,
   LOCK_TOOLTIPS,
@@ -59,18 +59,18 @@ interface EntriesListProps {
 }
 
 export function EntriesList({ params, readOnly }: EntriesListProps) {
-  const { data, isPending, isError, refetch } = useTimeEntries(params);
+  const { data, isPending, isError, isPlaceholderData, refetch } = useTimeEntries(params);
   const { isViewer } = useActiveRole();
   const [editing, setEditing] = useState<TimeEntryViewDto | null>(null);
   const [pendingDelete, setPendingDelete] = useState<TimeEntryViewDto | null>(null);
   const deleteEntry = useDeleteTimeEntry();
   const submitEntry = useSubmitTimeEntry();
 
-  const canAct = !readOnly && !isViewer;
+  const canAct = canActOnList({ readOnly, isViewer, isPlaceholderData });
 
   return (
     <div>
-      <TableContainer>
+      <TableContainer className={cn(isPlaceholderData && "pointer-events-none opacity-60")}>
         {isPending ? (
           <LoadingState />
         ) : isError ? (
@@ -83,7 +83,7 @@ export function EntriesList({ params, readOnly }: EntriesListProps) {
           <EmptyState />
         ) : (
           <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
-            <Table>
+            <Table aria-busy={isPlaceholderData}>
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>

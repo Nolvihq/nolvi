@@ -64,6 +64,12 @@ export function rowKey(projectId: string, taskId: string | null): string {
   return `${projectId}:${taskId ?? "none"}`;
 }
 
+// WR-02 : pendant `isPlaceholderData`, les lignes appartiennent à la requête précédente (possiblement un
+// autre membre) : aucune action n'est proposée tant que les données définitives ne sont pas arrivées.
+export function canActOnList(flags: { readOnly: boolean; isViewer: boolean; isPlaceholderData: boolean }): boolean {
+  return !flags.readOnly && !flags.isViewer && !flags.isPlaceholderData;
+}
+
 // D-12 : seules les saisies DRAFT ou REJECTED non facturées sont éditables.
 export function isEditableEntry(entry: TimeEntryViewDto): boolean {
   if (entry.invoicedAt !== null) return false;
