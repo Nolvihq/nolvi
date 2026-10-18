@@ -98,4 +98,21 @@ describe("buildBudgetSnapshot", () => {
     expect(snap.total).toBe("700.00"); // 3.5 × 200
     expect(snap.lines[0].qty).toBe("3.5");
   });
+
+  it("vatRate fourni (Decimal-like) -> copié en string sur chaque ligne (D-06)", () => {
+    const lines = [
+      { description: "A", quantity: "1", unitPrice: "100", position: 1, vatRate: { toString: () => "0.2" } },
+      { description: "B", quantity: "1", unitPrice: "50", position: 2, vatRate: { toString: () => "0.055" } },
+    ];
+    const snap = buildBudgetSnapshot(lines, SIGNED_AT);
+    expect(snap.lines[0].vatRate).toBe("0.2");
+    expect(snap.lines[1].vatRate).toBe("0.055");
+  });
+
+  it("vatRate absent -> la clé est absente de la ligne (lecture tolérante D-06)", () => {
+    const snap = buildBudgetSnapshot(THREE_LINES, SIGNED_AT);
+    for (const line of snap.lines) {
+      expect("vatRate" in line).toBe(false);
+    }
+  });
 });

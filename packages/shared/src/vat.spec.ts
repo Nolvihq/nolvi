@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Decimal from "decimal.js";
-import { computeVat, computeVatTotals, negateVatTotals } from "./vat";
+import { computeVat, computeVatTotals, negateVatTotals, resolveLineVatRate } from "./vat";
 
 // Wave 0 — RED stubs. vat.ts n'existe pas encore → ces tests DOIVENT échouer.
 // L'implémentation est livrée en Wave 1, plan 03.
@@ -247,5 +247,27 @@ describe("negateVatTotals — négation exacte du snapshot figé (avoir)", () =>
       "NORMAL",
     );
     expect(negateVatTotals(original)).toEqual(recomputed);
+  });
+});
+
+describe("resolveLineVatRate — D-07/D-08", () => {
+  it("NORMAL : le taux de ligne (snapshot devis) prime sur le défaut org", () => {
+    expect(resolveLineVatRate("NORMAL", "0.1", "0.2")).toBe(0.1);
+  });
+
+  it("NORMAL : taux de ligne absent (undefined) -> défaut org", () => {
+    expect(resolveLineVatRate("NORMAL", undefined, "0.2000")).toBe(0.2);
+  });
+
+  it("NORMAL : taux de ligne null -> défaut org (number accepté)", () => {
+    expect(resolveLineVatRate("NORMAL", null, 0.055)).toBe(0.055);
+  });
+
+  it("FRANCHISE : taux forcé à 0 même si la ligne porte 0.2 (A4)", () => {
+    expect(resolveLineVatRate("FRANCHISE", "0.2", "0.2")).toBe(0);
+  });
+
+  it("INTRACOM : taux forcé à 0 (autoliquidation, A4)", () => {
+    expect(resolveLineVatRate("INTRACOM", "0.1", "0.2")).toBe(0);
   });
 });
