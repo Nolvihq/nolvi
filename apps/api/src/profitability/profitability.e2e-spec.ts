@@ -326,4 +326,108 @@ describe("e2e /api/profitability (owner-only, validation, CSV, confidentialité 
       expect(body.members.find((m) => m.userId === memberId)?.costRate).toBe(SECRET_COST);
     });
   });
+
+  // D-15 : enregistrer le coût d'un membre rattrape ses saisies à costRate null (jamais un coût figé).
+  describe("D-15 — rattrapage du coût", () => {
+    const CATCH_UP_COST = 45;
+    const CATCH_UP_COST_STORED = "45";
+    const FROZEN_COST = "30";
+    const OLD_DATE = new Date("2025-06-10"); // hors fenêtre des exports CSV
+
+    let catchUpMemberId: string;
+    let otherMemberId: string;
+
+    async function enrollMember(label: string): Promise<string> {
+      const m = await signup(label);
+      await app.auth.api.addMember({
+        body: { userId: m.userId, organizationId: orgId, role: "member" },
+        headers: new Headers({ cookie: ownerCookie }),
+      });
+      return m.userId;
+    }
+
+    async function seedEntry(userId: string, costRate: string | null, extra: Record<string, unknown> = {}): Promise<string> {
+      const e = await app.basePrisma.timeEntry.create({
+        data: {
+          orgId,
+          projectId,
+          userId,
+          date: OLD_DATE,
+          durationMinutes: 60,
+          description: "D-15",
+          hourlyRate: "100.00",
+          costRate,
+          status: "APPROVED",
+          ...extra,
+        } as never,
+      });
+      return e.id;
+    }
+
+    async function costOf(entryId: string): Promise<string | null> {
+      const e = await app.basePrisma.timeEntry.findUniqueOrThrow({ where: { id: entryId } });
+      return e.costRate === null ? null : e.costRate.toString();
+    }
+
+    beforeAll(async () => {
+      catchUpMemberId = await enrollMember("d15-member");
+      otherMemberId = await enrollMember("d15-other");
+    });
+
+    it("PUT coût : les saisies à costRate null reçoivent le coût, une saisie figée ne change pas, un autre membre non plus", async () => {
+      const nullA = await seedEntry(catchUpMemberId, null);
+      const nullB = await seedEntry(catchUpMemberId, null);
+      const frozen = await seedEntry(catchUpMemberId, FROZEN_COST);
+      const others = await seedEntry(otherMemberId, null);
+
+      const res = await put(catchUpMemberId, { weeklyCapacityHours: 35, costRate: CATCH_UP_COST });
+      expect(res.status).toBe(200);
+
+      expect(await costOf(nullA)).toBe(CATCH_UP_COST_STORED);
+      expect(await costOf(nullB)).toBe(CATCH_UP_COST_STORED);
+      expect(await costOf(frozen)).toBe(FROZEN_COST);
+      expect(await costOf(others)).toBeNull();
+    });
+
+    it("PUT costRate null (effacement) : aucune saisie modifiée", async () => {
+      const nullEntry = await seedEntry(otherMemberId, null);
+      const frozen = await seedEntry(otherMemberId, FROZEN_COST);
+
+      const res = await put(otherMemberId, { weeklyCapacityHours: 35, costRate: null });
+      expect(res.status).toBe(200);
+
+      expect(await costOf(nullEntry)).toBeNull();
+      expect(await costOf(frozen)).toBe(FROZEN_COST);
+    });
+
+    it("saisie déjà facturée à costRate null : reçoit le coût, la facture liée reste inchangée", async () => {
+      const invoice = await app.basePrisma.invoice.create({
+        data: { orgId, projectId, docType: "INVOICE", series: "FA", status: "DRAFT", htTotal: "100.00", ttcTotal: "120.00" } as never,
+      });
+      const billed = await seedEntry(otherMemberId, null, { invoicedAt: new Date(), invoiceId: invoice.id });
+      const before = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoice.id }, include: { lines: true } });
+
+      const res = await put(otherMemberId, { weeklyCapacityHours: 35, costRate: CATCH_UP_COST });
+      expect(res.status).toBe(200);
+
+      expect(await costOf(billed)).toBe(CATCH_UP_COST_STORED);
+      const after = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoice.id }, include: { lines: true } });
+      expect(after).toEqual(before);
+    });
+
+    it("le coût ne fuit dans aucun DTO membre ni dans l'export CSV après rattrapage", async () => {
+      await seedEntry(catchUpMemberId, null, { date: new Date(ENTRY_DATE) });
+      const res = await put(catchUpMemberId, { weeklyCapacityHours: 35, costRate: 66.66 });
+      expect(res.status).toBe(200);
+
+      const list = await call("/api/time-entries", ownerCookie);
+      for (const entry of (await list.json()) as Record<string, unknown>[]) {
+        expect("costRate" in entry).toBe(false);
+      }
+      const csv = await call(`${BASE}/exports/time-entries.csv?from=${CSV_FROM}&to=${CSV_TO}`, ownerCookie);
+      const text = Buffer.from(await csv.arrayBuffer()).toString("utf8");
+      expect(text).not.toContain("66,66");
+      expect(text).not.toContain("66.66");
+    });
+  });
 });
