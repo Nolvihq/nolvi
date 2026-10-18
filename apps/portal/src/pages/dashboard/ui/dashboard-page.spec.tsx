@@ -114,6 +114,8 @@ describe("DashboardPage", () => {
     vi.mocked(api.portalApi.payments).mockResolvedValue([
       { id: "pay1", kind: "DEPOSIT", status: "PAID", amountCents: 50000, currency: "EUR" },
       { id: "pay2", kind: "BALANCE", status: "PENDING", amountCents: 100000, currency: "EUR" },
+      // WR-03 : un paiement de facture n'est pas affiché comme un solde.
+      { id: "pay3", kind: "INVOICE", status: "FAILED", amountCents: 20000, currency: "EUR" },
     ]);
 
     render(<DashboardPage />, { wrapper });
@@ -121,6 +123,7 @@ describe("DashboardPage", () => {
     await waitFor(() => {
       expect(screen.getByText("Acompte")).toBeInTheDocument();
       expect(screen.getByText("Solde")).toBeInTheDocument();
+      expect(screen.getByText("Facture")).toBeInTheDocument();
       // PAID badge
       expect(screen.getByText("Payé")).toBeInTheDocument();
       // PENDING badge

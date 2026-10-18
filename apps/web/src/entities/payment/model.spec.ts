@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAYMENT_STATUS_META } from "./model";
+import { PAYMENT_KIND_LABEL, PAYMENT_STATUS_META } from "./model";
 
 // Spec unitaire du modèle de paiement web (PAY-05 — dashboard agence).
 // Prouve que PAYMENT_STATUS_META contient les 3 statuts avec labels FR et classes badge exactes
@@ -27,5 +27,11 @@ describe("PAYMENT_STATUS_META", () => {
   it("FAILED: label 'Échoué' + badge red", () => {
     expect(PAYMENT_STATUS_META.FAILED.label).toBe("Échoué");
     expect(PAYMENT_STATUS_META.FAILED.badge).toBe("bg-red-100 text-red-700");
+  });
+});
+
+describe("PAYMENT_KIND_LABEL (WR-03)", () => {
+  it("distingue acompte, solde de projet et paiement de facture", () => {
+    expect(PAYMENT_KIND_LABEL).toEqual({ DEPOSIT: "Acompte", BALANCE: "Solde", INVOICE: "Facture" });
   });
 });

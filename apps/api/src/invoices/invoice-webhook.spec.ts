@@ -194,7 +194,8 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     const payment = await app.basePrisma.payment.findFirst({ where: { invoiceId } });
     expect(payment).toBeTruthy();
     expect(payment?.status).toBe("PENDING");
-    expect(payment?.kind).toBe("BALANCE");
+    // WR-03 : un paiement de facture n'est pas un solde de projet.
+    expect(payment?.kind).toBe("INVOICE");
     expect(payment?.stripePaymentIntentId).toBeTruthy();
   });
 
@@ -228,6 +229,12 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     const invoice = await app.basePrisma.invoice.findUnique({ where: { id: invoiceId } });
     expect(invoice?.status).toBe("PAID");
     expect(invoice?.paidAt).toBeTruthy();
+
+    // WR-03 : le Payment reste INVOICE une fois capturé, et aucun solde n'est créé à sa suite.
+    const payments = await app.basePrisma.payment.findMany({ where: { invoiceId } });
+    expect(payments).toHaveLength(1);
+    expect(payments[0]?.kind).toBe("INVOICE");
+    expect(payments[0]?.status).toBe("PAID");
   });
 
   it("idempotence (T-02-25) : rejouer le même event -> facture toujours PAID, pas d'erreur", async () => {

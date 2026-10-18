@@ -33,6 +33,13 @@ describe("publicPaymentDisplay", () => {
     });
   });
 
+  it("WR-03 : un paiement INVOICE sans vue facture garde un titre de facture", () => {
+    expect(publicPaymentDisplay(payment({ kind: "INVOICE" }))).toMatchObject({
+      mode: "pay",
+      title: "Montant à régler",
+    });
+  });
+
   it("affiche numéro et échéance pour une facture à régler", () => {
     const display = publicPaymentDisplay(
       payment({ invoice: { number: "FA-2026-0001", dueDate: "2026-11-01T00:00:00.000Z" } }),

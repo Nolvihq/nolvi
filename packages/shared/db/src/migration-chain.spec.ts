@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const packageDir = resolve(here, ".."); // packages/shared/db
 const migrationsDir = resolve(packageDir, "prisma", "migrations");
 const TIMER_MIGRATION = "20261018100000_v1_2_timer_ui";
+const PAYMENT_KIND_BACKFILL_MIGRATION = "20261018210100_v1_2_payment_kind_invoice_backfill";
 
 type BasePrisma = typeof import("./client").basePrisma;
 type CloseDb = typeof import("./client").closeDb;
@@ -74,5 +75,39 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_name = 'TimerSession'`;
     expect(tables).toHaveLength(1);
+  });
+
+  it("WR-03 : PaymentKind contient INVOICE et le backfill ne requalifie que les paiements liés à une facture", async () => {
+    const labels = await basePrisma.$queryRaw<{ enumlabel: string }[]>`
+      SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'PaymentKind' ORDER BY e.enumsortorder`;
+    expect(labels.map((l) => l.enumlabel)).toEqual(["DEPOSIT", "BALANCE", "INVOICE"]);
+
+    // État antérieur au correctif : un paiement de facture écrit en BALANCE, à côté d'un vrai solde
+    // de projet (sans facture) et d'un acompte.
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-wr03', 'Org WR-03', 'org-wr03')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Invoice" ("id", "orgId", "updatedAt") VALUES ('inv-wr03', 'org-wr03', now())`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Payment" ("id", "orgId", "invoiceId", "stripePaymentIntentId", "kind", "status", "amountCents", "updatedAt")
+      VALUES
+        ('pay-invoice', 'org-wr03', 'inv-wr03', 'pi_wr03_invoice', 'BALANCE', 'PAID', 1200, now()),
+        ('pay-balance', 'org-wr03', NULL, 'pi_wr03_balance', 'BALANCE', 'PENDING', 700, now()),
+        ('pay-deposit', 'org-wr03', NULL, 'pi_wr03_deposit', 'DEPOSIT', 'PAID', 300, now())`;
+
+    const backfill = readFileSync(
+      resolve(migrationsDir, PAYMENT_KIND_BACKFILL_MIGRATION, "migration.sql"),
+      "utf8",
+    );
+    await basePrisma.$executeRawUnsafe(backfill);
+
+    const rows = await basePrisma.$queryRaw<{ id: string; kind: string }[]>`
+      SELECT "id", "kind"::text AS "kind" FROM "Payment" WHERE "orgId" = 'org-wr03' ORDER BY "id"`;
+    expect(rows).toEqual([
+      { id: "pay-balance", kind: "BALANCE" },
+      { id: "pay-deposit", kind: "DEPOSIT" },
+      { id: "pay-invoice", kind: "INVOICE" },
+    ]);
   });
 });
