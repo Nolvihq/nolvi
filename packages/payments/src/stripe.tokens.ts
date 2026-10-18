@@ -30,13 +30,6 @@ export interface StripeLike {
     // Annulation best-effort d'un PaymentIntent en attente (avoir sur facture, D-17).
     cancel(id: string): Promise<{ id: string; status?: string }>;
   };
-  setupIntents: {
-    create(params: {
-      payment_method_types: string[];
-      usage?: "off_session" | "on_session";
-      metadata?: Record<string, string>;
-    }): Promise<{ id: string; client_secret: string | null }>;
-  };
   webhooks: {
     constructEvent(
       payload: string | Buffer,

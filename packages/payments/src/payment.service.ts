@@ -96,8 +96,6 @@ export interface PublicPaymentView {
   amountCents: number;
   currency: string;
   orgName: string;
-  orgId: string;
-  paymentId: string;
 }
 
 // PaymentReceivedPayload — exported so apps/api StripeWebhookController can type the result.
@@ -118,15 +116,6 @@ export interface PaymentReceivedPayload {
 export interface PaymentWebhookResult {
   event: "payment.received";
   payload: PaymentReceivedPayload;
-}
-
-export interface CreateSepaSetupArgs {
-  paymentId: string;
-  orgId: string;
-}
-
-export interface CreateSepaSetupResult {
-  setupClientSecret: string;
 }
 
 @Injectable()
@@ -360,8 +349,6 @@ export class PaymentService {
       amountCents: payment.amountCents,
       currency: payment.currency,
       orgName,
-      orgId: payment.orgId,
-      paymentId: payment.id,
       invoice: invoiceView,
     };
 
@@ -377,31 +364,6 @@ export class PaymentService {
 
     // T-3-card : client_secret JAMAIS loggé (pas de this.logger.debug/log ici).
     return { ...base, clientSecret: pi.client_secret, alreadyPaid: false };
-  }
-
-  /**
-   * Crée un SetupIntent Stripe pour le prélèvement SEPA et retourne le setupClientSecret.
-   *
-   * PAY-06 / T-8-sepa :
-   *   - payment_method_types: ['sepa_debit'] + usage: 'off_session' (débit ultérieur off-session)
-   *   - metadata.paymentId + metadata.orgId pour cross-check (JAMAIS autorité — T-3-iso)
-   *   - setupClientSecret JAMAIS loggé (T-3-card)
-   */
-  async createSepaSetup(args: CreateSepaSetupArgs): Promise<CreateSepaSetupResult> {
-    const { paymentId, orgId } = args;
-
-    const si = await this.stripe.setupIntents.create({
-      payment_method_types: ["sepa_debit"],
-      usage: "off_session",
-      metadata: { paymentId, orgId },
-    });
-
-    if (!si.client_secret) {
-      throw new Error("Stripe SetupIntent client_secret is null");
-    }
-
-    // T-3-card : setupClientSecret JAMAIS loggé.
-    return { setupClientSecret: si.client_secret };
   }
 
   /**

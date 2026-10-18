@@ -147,10 +147,8 @@ function PaymentCard({ payment, pageState, succeededHeadingRef, onSucceeded, onP
 
           <Elements stripe={getStripe()} options={{ clientSecret }}>
             <CheckoutForm
-              clientSecret={clientSecret}
               amountCents={payment.amountCents}
               currency={payment.currency}
-              orgName={payment.orgName}
               onSucceeded={onSucceeded}
               onProcessing={onProcessing}
             />
