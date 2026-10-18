@@ -21,6 +21,8 @@ export interface BudgetSnapshotLine {
   qty: string;
   unitPrice: string;
   lineTotal: string;
+  // D-06 : copié de QuoteLine.vatRate (ex. "0.2000") ; absent sur les snapshots antérieurs, repli défaut org.
+  vatRate?: string;
 }
 
 // Budget figé au moment de la signature — snapshot JSONB auto-suffisant.
@@ -51,6 +53,8 @@ export interface ProjectDto {
   id: string;
   title: string;
   status: ProjectStatus;
+  // D-01 : "120.00", Decimal -> string 2 décimales au boundary.
+  hourlyRate: string;
   budgetSnapshot: BudgetSnapshot;
   dealId: string;
   clientOrgId: string | null; // client du deal source (Phase 6, D-01 « Facturer ce projet »)

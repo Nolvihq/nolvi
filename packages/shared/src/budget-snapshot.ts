@@ -11,12 +11,15 @@ import type { BudgetSnapshot } from "./contracts/projects";
 //  - total et lineTotals calculés via decimal.js (zéro dérive float IEEE-754)
 //  - currency = "EUR" hardcodé v1.1 (pas de multi-devise encore)
 //  - signedAt = Date.toISOString() string (sérialisable JSON, pas d'objet Date)
+//  - vatRate (D-06) copié de QuoteLine.vatRate seulement s'il est fourni : clé absente sinon
+//    (lecture tolérante, les snapshots existants ne sont jamais réécrits)
 
 export type SnapshotLineInput = {
   description: string;
   quantity: { toString(): string };
   unitPrice: { toString(): string };
   position: number;
+  vatRate?: { toString(): string };
 };
 
 export function buildBudgetSnapshot(lines: SnapshotLineInput[], signedAt: Date): BudgetSnapshot {
@@ -32,6 +35,7 @@ export function buildBudgetSnapshot(lines: SnapshotLineInput[], signedAt: Date):
       qty,
       unitPrice: price,
       lineTotal: new Decimal(qty).mul(new Decimal(price)).toFixed(2),
+      ...(l.vatRate !== undefined && { vatRate: l.vatRate.toString() }),
     };
   });
 

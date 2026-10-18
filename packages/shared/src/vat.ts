@@ -113,6 +113,25 @@ export function computeVatTotals(
 }
 
 /**
+ * Taux de TVA effectif d'une ligne de facture (D-06/D-07/D-08, décision A4).
+ * Hors régime NORMAL (franchise, autoliquidation) le taux est forcé à 0, lignes BUDGET comprises :
+ * computeVatTotals ignore déjà le taux, on aligne le taux porté par la ligne (PDF / Factur-X).
+ * Sous NORMAL : taux de la ligne (snapshot devis, D-06) ou, à défaut, taux par défaut de l'org (D-07).
+ * Number est autorisé ici : c'est un taux, jamais un montant.
+ * @param regime - Régime TVA de l'organisation
+ * @param lineRate - Taux de la ligne (ex. "0.1") ; absent sur les anciens snapshots budget
+ * @param orgDefault - Taux par défaut de l'org (Organization.defaultVatRate)
+ */
+export function resolveLineVatRate(
+  regime: "FRANCHISE" | "NORMAL" | "INTRACOM",
+  lineRate: string | number | null | undefined,
+  orgDefault: string | number,
+): number {
+  if (regime !== "NORMAL") return 0;
+  return Number(lineRate ?? orgDefault);
+}
+
+/**
  * Négation exacte d'un snapshot TVA figé (avoir, INV-09) : chaque montant (ht, ttc, amount, base) est
  * l'opposé de l'original, sans aucun recalcul. Taux, régime et mention légale sont recopiés tels quels.
  * Decimal.toFixed sur zéro donne "0.00" (jamais "-0.00").
