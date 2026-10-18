@@ -1,5 +1,6 @@
 import type { MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { AlertTriangle } from "lucide-react";
 import type { InvoiceDetailDto } from "@kessel/shared";
 import {
   AlertDialog,
@@ -15,6 +16,7 @@ import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { useCreateCreditNote } from "@/entities/invoice/api";
 import { mutationErrorMessage } from "@/entities/invoice/model";
+import { creditNoteRefundWarning } from "../model";
 
 // Confirmation destructive avant création d'un avoir total (D-05, B-06). Le serveur reste l'autorité
 // (owner-only 403, un seul avoir par facture 409). Le dialog reste ouvert pendant l'envoi.
@@ -27,7 +29,7 @@ const EXISTS_TOAST = "Un avoir existe déjà pour cette facture.";
 const GENERIC_ERROR_TOAST = "Impossible de créer l'avoir. Réessayez.";
 
 interface CreditNoteDialogProps {
-  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber">;
+  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status">;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -36,6 +38,7 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
   const navigate = useNavigate();
   const { mutate, isPending } = useCreateCreditNote();
   const label = invoice.invoiceNumber ?? "cette facture";
+  const refundWarning = creditNoteRefundWarning(invoice.status);
 
   const handleOpenChange = (next: boolean) => {
     if (isPending) return;
@@ -77,6 +80,15 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
             numéro (AV-…) et ne peut pas être modifié. Les avoirs partiels ne sont pas disponibles.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {refundWarning && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p className="flex-1">{refundWarning}</p>
+          </div>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button variant="outline" disabled={isPending}>
