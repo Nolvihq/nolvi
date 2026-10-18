@@ -8,6 +8,7 @@ import {
   HttpCode,
   Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -119,15 +120,20 @@ export class TimeEntriesController {
     return this.timetrack.submitWeek(requireOrg(session), session.user.id, dto);
   }
 
-  // TIME-06 : agrégation du temps par projet (split billable/non-billable), scopée à l'org active.
+  // TIME-06 : agrégat billable/non-billable scopé org. `?projectId=` : agrégat d'un seul projet
+  // (fiche projet, Phase 7). La rentabilité (profitability-read.service.ts) a sa propre requête ;
+  // la facturation ne consomme pas ce read-model.
   // Segment littéral "aggregate" : NestJS matche les routes statiques avant les params, et aucune
-  // route @Get(":id") n'existe ici — pas de capture accidentelle. Read-model consommé par la
-  // facturation (Phase 2) et la rentabilité (Phase 4).
+  // route @Get(":id") n'existe ici — pas de capture accidentelle.
   @Get("aggregate")
   async aggregateByProject(
     @Session() session: UserSession<typeof auth>,
+    @Query("projectId", new ParseUUIDPipe({ optional: true })) projectId?: string,
   ): Promise<ProjectTimeAggregateDto[]> {
-    return this.aggregate.aggregateByProject(requireOrg(session));
+    const orgId = requireOrg(session);
+    if (projectId === undefined) return this.aggregate.aggregateByProject(orgId);
+    const one = await this.aggregate.aggregateForProject(orgId, projectId);
+    return one ? [one] : [];
   }
 
   @Patch(":id")

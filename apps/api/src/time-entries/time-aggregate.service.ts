@@ -7,7 +7,7 @@ import type { ProjectTimeAggregateDto } from "@kessel/shared";
 //
 // FRONTIÈRE (FOUND-05) : ce service vit dans apps/api (couche orchestration), lecture cross-domaine via
 // Kysely `db` — PAS dans un package domaine, AUCUN import de @kessel/timetrack / @kessel/crm (pattern
-// CrmOverviewService). Consommé par la facturation (Phase 2) et la rentabilité (Phase 4).
+// CrmOverviewService). Exclut les saisies REJECTED (D-18, aligné sur la rentabilité).
 //
 // SPLIT billable/non-billable (TIME-03) : une SEULE requête GROUP BY projectId avec des agrégats
 // conditionnels Postgres `FILTER (WHERE billable)` — PAS de N+1 (T-01-15), pas de boucle findMany.
@@ -36,7 +36,7 @@ export class TimeAggregateService {
     return rows.map((row) => this.toDto(row));
   }
 
-  // TIME-06 (vue projet unique, consommée Phase 4 rentabilité) : agrégat d'un seul projet scopé org.
+  // TIME-06 (vue projet unique, consommée par la fiche projet, Phase 7) : agrégat d'un seul projet scopé org.
   // null si le projet n'a aucune entrée dans l'org (ou n'appartient pas à l'org — double scoping).
   async aggregateForProject(
     orgId: string,
@@ -54,6 +54,7 @@ export class TimeAggregateService {
     return db
       .selectFrom("TimeEntry")
       .where("TimeEntry.orgId", "=", orgId) // ISOLATION org (T-01-13) — WHERE orgId manuel (lecture Kysely)
+      .where("TimeEntry.status", "<>", "REJECTED") // D-18 / P4 D-04 : hors saisies rejetées, comme la rentabilité
       .groupBy("TimeEntry.projectId")
       .select([
         "TimeEntry.projectId",
