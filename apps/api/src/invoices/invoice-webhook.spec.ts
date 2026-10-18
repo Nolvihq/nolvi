@@ -53,10 +53,11 @@ function buildSignedWebhookRequest(
   piId: string,
   orgId: string,
   eventId?: string,
+  type = "payment_intent.succeeded",
 ) {
   const payload = JSON.stringify({
     id: eventId ?? `evt_inv_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-    type: "payment_intent.succeeded",
+    type,
     data: {
       object: {
         id: piId,
@@ -81,6 +82,8 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
   const createCalls: { metadata?: Record<string, string> }[] = [];
   const cancelCalls: string[] = [];
   const secretsSeen: string[] = [];
+  // Statut Stripe simulé par PaymentIntent id (absent = requires_payment_method, payable).
+  const piStatus: Record<string, string> = {};
   let cancelShouldFail = false;
 
   async function signup(label: string): Promise<string> {
@@ -149,7 +152,11 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
           secretsSeen.push(secret);
           return { id, client_secret: secret };
         },
-        retrieve: async (id: string) => ({ id, client_secret: `${id}_secret` }),
+        retrieve: async (id: string) => ({
+          id,
+          client_secret: `${id}_secret`,
+          status: piStatus[id] ?? "requires_payment_method",
+        }),
         cancel: async (id: string) => {
           cancelCalls.push(id);
           if (cancelShouldFail) throw new Error("stripe down");
@@ -414,6 +421,7 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     afterEach(() => {
       vi.restoreAllMocks();
       cancelShouldFail = false;
+      for (const id of Object.keys(piStatus)) delete piStatus[id];
     });
 
     it("D-20 : deux pay-link simultanés -> même token, un seul Payment, un seul PaymentIntent", async () => {
@@ -441,7 +449,7 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
       expect(after.status).toBe("FAILED");
     });
 
-    it("D-17 : cancel Stripe en échec -> avoir créé quand même, Payment FAILED, warn sans secret", async () => {
+    it("CR-02 : cancel Stripe en échec -> avoir créé quand même, Payment reste PENDING (pas FAILED), warn sans secret", async () => {
       const warn = vi.spyOn(Logger.prototype, "warn");
       const invoiceId = await issueInvoice(cookie);
       const body = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
@@ -450,12 +458,116 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
       cancelShouldFail = true;
       expect((await creditNote(cookie, invoiceId)).status).toBe(201);
 
+      // Annulation non confirmée : le PaymentIntent peut encore capturer -> le Payment n'est pas marqué FAILED.
       const after = await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
-      expect(after.status).toBe("FAILED");
+      expect(after.status).toBe("PENDING");
       const logged = warn.mock.calls.map((c) => String(c[0])).join("\n");
       expect(logged).toContain("non annulé");
       expect(logged).not.toContain(body.paymentToken);
       for (const secret of secretsSeen) expect(logged).not.toContain(secret);
+    });
+
+    it("CR-01 : décliné puis réussi sur le même PaymentIntent -> Payment PAID et facture PAID", async () => {
+      const invoiceId = await issueInvoice(cookie);
+      await payLink(cookie, invoiceId);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+      const piId = payment.stripePaymentIntentId;
+
+      const declined = buildSignedWebhookRequest(stripeInstance, piId, orgId, undefined, "payment_intent.payment_failed");
+      expect((await postWebhook(declined.payload, declined.header)).status).toBe(200);
+      const failed = await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      expect(failed.status).toBe("FAILED");
+
+      // Retry carte sur le même PaymentIntent : le succès doit être enregistré.
+      const captured = buildSignedWebhookRequest(stripeInstance, piId, orgId);
+      expect((await postWebhook(captured.payload, captured.header)).status).toBe(200);
+
+      const paid = await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+      expect(paid.status).toBe("PAID");
+      const invoice = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(invoice.status).toBe("PAID");
+    });
+
+    it("CR-03 : markInvoicePaid échoue après commit du Payment -> 500, rejeu du même event -> facture PAID", async () => {
+      const invoiceId = await issueInvoice(cookie);
+      await payLink(cookie, invoiceId);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+      const eventId = `evt_inv_retry_${Date.now()}`;
+      const first = buildSignedWebhookRequest(stripeInstance, payment.stripePaymentIntentId, orgId, eventId);
+
+      // Import dynamique : invoice-pay.service charge @kessel/db (DATABASE_URL fixé par bootTestApp).
+      const { InvoicePayService } = await import("./invoice-pay.service");
+      vi.spyOn(InvoicePayService.prototype, "markInvoicePaid").mockRejectedValueOnce(new Error("db blip"));
+      expect((await postWebhook(first.payload, first.header)).status).toBe(500);
+      vi.restoreAllMocks();
+
+      // Stripe rejoue le même event : le Payment est déjà PAID, la facture doit suivre.
+      const replay = stripeInstance.webhooks.generateTestHeaderString({ payload: first.payload, secret: WEBHOOK_SECRET });
+      expect((await postWebhook(first.payload, replay)).status).toBe(200);
+
+      const invoice = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(invoice.status).toBe("PAID");
+    });
+
+    it("WR-07 : avoir commité pendant la capture -> facture reste ISSUED (verrou sur la facture)", async () => {
+      const invoiceId = await issueInvoice(cookie);
+      await payLink(cookie, invoiceId);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+      const original = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+
+      // Transaction qui simule createCreditNote : verrou FOR UPDATE sur la facture, avoir inséré, commit retardé.
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const creditNoteTx = app.basePrisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Invoice" WHERE "id" = ${invoiceId} FOR UPDATE`;
+        await tx.invoice.create({
+          data: {
+            orgId,
+            docType: "CREDIT_NOTE",
+            series: "AV",
+            status: "ISSUED",
+            invoiceNumber: `AV-9998-${Math.floor(Math.random() * 9000 + 1000)}`,
+            correctedInvoiceId: invoiceId,
+            clientOrgId: original.clientOrgId,
+          },
+        });
+        await gate;
+      });
+      await new Promise((r) => setTimeout(r, 200));
+
+      const { payload, header } = buildSignedWebhookRequest(stripeInstance, payment.stripePaymentIntentId, orgId);
+      const webhook = postWebhook(payload, header);
+      await new Promise((r) => setTimeout(r, 300));
+      release();
+      await creditNoteTx;
+      expect((await webhook).status).toBe(200);
+
+      const after = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(after.status).toBe("ISSUED");
+    });
+
+    it("WR-10 : PaymentIntent annulé côté Stripe -> pay-link ne rend pas son secret et crée une nouvelle tentative", async () => {
+      const invoiceId = await issueInvoice(cookie);
+      const first = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+      piStatus[payment.stripePaymentIntentId] = "canceled";
+
+      const second = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+      expect(second.clientSecret).not.toBe(first.clientSecret);
+      expect(second.paymentToken).not.toBe(first.paymentToken);
+      // Le lien précédent ne doit plus exposer de formulaire de paiement.
+      expect((await publicPayment(first.paymentToken)).status).toBe(404);
+    });
+
+    it("WR-10 : PaymentIntent réussi côté Stripe, Payment encore PENDING -> lien public sans client_secret (404)", async () => {
+      const invoiceId = await issueInvoice(cookie);
+      const first = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
+      piStatus[payment.stripePaymentIntentId] = "succeeded";
+
+      expect((await publicPayment(first.paymentToken)).status).toBe(404);
     });
 
     it("D-17 : paiement capturé sur une facture déjà avoirée -> reste ISSUED, warn remboursement manuel", async () => {
