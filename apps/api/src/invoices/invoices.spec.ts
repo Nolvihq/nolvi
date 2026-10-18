@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
+import { seedProject } from "../test-helpers/time-fixtures";
 
 // e2e /api/invoices (INV-01/05/06/07/09/10) — Postgres RÉEL + Chromium RÉEL, AUCUN mock (MinIO stubbé
 // en mémoire côté StorageService, comme les specs PDF de proposition).
@@ -250,5 +251,126 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect(issued.status).toBe(201);
     const res = await reminder(ownerCookie, draft.id);
     expect(res.status).toBe(400);
+  });
+
+  // === Read models INVUI-01/03 : liste enrichie, filtre projet, détail ===
+
+  const getJson = async <T>(cookie: string, path: string): Promise<{ status: number; body: T }> => {
+    const res = await fetch(`${app.baseUrl}${path}`, { headers: { cookie } });
+    return { status: res.status, body: (await res.json()) as T };
+  };
+
+  async function createProjectDraft(projectId: string): Promise<string> {
+    const res = await fetch(`${app.baseUrl}/api/invoices`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ ...DRAFT_BODY, projectId, clientOrgId: issuableClientId }),
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+  }
+
+  async function creditNoteOf(id: string): Promise<{ id: string; invoiceNumber: string }> {
+    const res = await fetch(`${app.baseUrl}/api/invoices/${id}/credit-note`, {
+      method: "POST",
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.status).toBe(201);
+    return (await res.json()) as { id: string; invoiceNumber: string };
+  }
+
+  interface ListItem {
+    id: string;
+    clientName: string | null;
+    projectId: string | null;
+    projectTitle: string | null;
+    correctedInvoiceId: string | null;
+    hasCreditNote: boolean;
+  }
+
+  interface Detail {
+    lines: unknown[];
+    clientName: string | null;
+    projectTitle: string | null;
+    correctedInvoiceNumber: string | null;
+    creditNoteId: string | null;
+    creditNoteNumber: string | null;
+  }
+
+  it("INVUI-01 : liste enrichie (clientName, projectTitle) ; hasCreditNote false puis true après avoir", async () => {
+    const projectId = await seedProject(app, ownerCookie);
+    const id = await createProjectDraft(projectId);
+
+    const before = (await getJson<ListItem[]>(ownerCookie, "/api/invoices")).body.find((i) => i.id === id);
+    expect(before?.clientName).toBe("Client Factur");
+    expect(before?.projectId).toBe(projectId);
+    expect(before?.projectTitle).toBeTruthy();
+    expect(before?.hasCreditNote).toBe(false);
+
+    expect((await issue(ownerCookie, id)).status).toBe(201);
+    const creditNote = await creditNoteOf(id);
+
+    const list = (await getJson<ListItem[]>(ownerCookie, "/api/invoices")).body;
+    expect(list.find((i) => i.id === id)?.hasCreditNote).toBe(true);
+    expect(list.find((i) => i.id === creditNote.id)?.correctedInvoiceId).toBe(id);
+  });
+
+  it("INVUI-01 : ?projectId= ne renvoie que les factures du projet ; non UUID -> 400", async () => {
+    const projectId = await seedProject(app, ownerCookie);
+    const id = await createProjectDraft(projectId);
+    await createDraft(ownerCookie); // facture sans projet
+
+    const filtered = (await getJson<ListItem[]>(ownerCookie, `/api/invoices?projectId=${projectId}`)).body;
+    expect(filtered.map((i) => i.id)).toEqual([id]);
+
+    const bad = await fetch(`${app.baseUrl}/api/invoices?projectId=pas-un-uuid`, { headers: { cookie: ownerCookie } });
+    expect(bad.status).toBe(400);
+  });
+
+  it("T-6-16 : un clientOrgId d'une autre org ne fuite pas le nom du client (clientName null)", async () => {
+    const res = await fetch(`${app.baseUrl}/api/invoices`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: otherCookie },
+      body: JSON.stringify(DRAFT_BODY),
+    });
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    // Insertion forgée hors API : le client de l'org A est rattaché à une facture de l'org B.
+    await app.basePrisma.invoice.update({ where: { id }, data: { clientOrgId: issuableClientId } });
+
+    const item = (await getJson<ListItem[]>(otherCookie, "/api/invoices")).body.find((i) => i.id === id);
+    expect(item?.clientName).toBeNull();
+    const detail = await getJson<Detail>(otherCookie, `/api/invoices/${id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.clientName).toBeNull();
+  });
+
+  it("INVUI-01/03 : GET :id -> lignes, libellés, creditNoteId null ; avoir lié des deux côtés", async () => {
+    const projectId = await seedProject(app, ownerCookie);
+    const id = await createProjectDraft(projectId);
+
+    const draftDetail = await getJson<Detail>(ownerCookie, `/api/invoices/${id}`);
+    expect(draftDetail.status).toBe(200);
+    expect(draftDetail.body.lines.length).toBe(1);
+    expect(draftDetail.body.clientName).toBe("Client Factur");
+    expect(draftDetail.body.projectTitle).toBeTruthy();
+    expect(draftDetail.body.creditNoteId).toBeNull();
+
+    const issued = (await (await issue(ownerCookie, id)).json()) as { invoiceNumber: string };
+    const creditNote = await creditNoteOf(id);
+
+    const original = await getJson<Detail>(ownerCookie, `/api/invoices/${id}`);
+    expect(original.body.creditNoteId).toBe(creditNote.id);
+    expect(original.body.creditNoteNumber).toBe(creditNote.invoiceNumber);
+
+    const credit = await getJson<Detail>(ownerCookie, `/api/invoices/${creditNote.id}`);
+    expect(credit.body.correctedInvoiceNumber).toBe(issued.invoiceNumber);
+  });
+
+  it("T-6-15 : GET :id d'une autre org -> 404 ; id inconnu ou non UUID -> 404", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect((await getJson<unknown>(otherCookie, `/api/invoices/${draft.id}`)).status).toBe(404);
+    expect((await getJson<unknown>(ownerCookie, "/api/invoices/00000000-0000-4000-8000-000000000000")).status).toBe(404);
+    expect((await getJson<unknown>(ownerCookie, "/api/invoices/pas-un-uuid")).status).toBe(404);
   });
 });
