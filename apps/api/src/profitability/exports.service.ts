@@ -59,7 +59,7 @@ type TimeExportRow = {
   rate: string;
   amount: string;
   billable: boolean;
-  invoiced: boolean;
+  billing_status: "Facturé" | "En brouillon" | "Non facturé";
 };
 
 const amountFr = (v: string | null): string => (v === null ? "" : formatDecimalFr(v));
@@ -118,11 +118,14 @@ export class ExportsService {
         te."hourlyRate"::text AS rate,
         round(round(te."durationMinutes"::numeric / 60, 2) * te."hourlyRate", 2)::text AS amount,
         te."billable" AS billable,
-        (te."invoicedAt" IS NOT NULL) AS invoiced
+        CASE WHEN inv."status" IN ('ISSUED', 'PAID') THEN 'Facturé'
+             WHEN inv."status" = 'DRAFT' THEN 'En brouillon'
+             ELSE 'Non facturé' END AS billing_status
       FROM "TimeEntry" te
       JOIN "Project" p ON p."id" = te."projectId" AND p."orgId" = te."orgId"
       LEFT JOIN "Task" t ON t."id" = te."taskId" AND t."projectId" = te."projectId"
       LEFT JOIN "user" u ON u."id" = te."userId"
+      LEFT JOIN "Invoice" inv ON inv."id" = te."invoiceId" AND inv."orgId" = te."orgId"
       WHERE te."orgId" = ${orgId}
         AND te."status" <> 'REJECTED'
         AND te."date" BETWEEN ${from}::date AND ${to}::date
@@ -137,7 +140,7 @@ export class ExportsService {
       formatDecimalFr(r.rate),
       formatDecimalFr(r.amount),
       r.billable ? "Oui" : "Non",
-      r.invoiced ? "Facturé" : "Non facturé",
+      r.billing_status,
     ]);
     return toExcelFrCsv(TIME_CSV_HEADERS, data);
   }
