@@ -11,8 +11,12 @@ type QueryParams = Record<string, string>;
 // Erreur HTTP typée : porte le code statut pour que l'UI distingue les classes d'échec sans parser
 // un message (ex. 503 = feature désactivée vs 4xx/5xx = échec générique — moteur IA Plan 04-03).
 // Le message reste `API ${status}` (rétro-compatible avec les `Error` attrapés génériquement).
+// `body` = corps JSON de l'erreur quand il existe (ex. `{ invoiceId }` d'un 409), sinon undefined.
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly body?: unknown,
+  ) {
     super(`API ${status}`);
     this.name = "ApiError";
   }
@@ -35,7 +39,13 @@ async function request<T>(
   });
 
   if (!res.ok) {
-    throw new ApiError(res.status);
+    let errorBody: unknown;
+    try {
+      errorBody = await res.json();
+    } catch {
+      // Corps absent ou non JSON : l'erreur reste portée par le seul statut.
+    }
+    throw new ApiError(res.status, errorBody);
   }
 
   // 204 No Content : pas de corps à parser.

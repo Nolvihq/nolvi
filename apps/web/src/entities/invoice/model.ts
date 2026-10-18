@@ -1,7 +1,7 @@
-import type { InvoiceDocType, InvoiceStatus, MissingLegalField } from "@kessel/shared";
+import type { InvoiceDocType, InvoiceLineDto, InvoiceStatus, MissingLegalField } from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
 import { roleFlags } from "@/shared/lib/use-is-owner";
-import type { InvoiceDisplayStatus } from "./status";
+import { LINE_SOURCE_LABEL, type InvoiceDisplayStatus } from "./status";
 
 export { computeLegalChecklist } from "@kessel/shared";
 export type { MissingLegalField } from "@kessel/shared";
@@ -73,6 +73,11 @@ export interface InvoiceActionFlags {
   showDelete: boolean;
   showDownloads: boolean;
   showPayLink: boolean;
+  payLinkEnabled: boolean;
+  payLinkDisabledReason: "nothing-due" | null;
+  showMarkPaid: boolean;
+  markPaidEnabled: boolean;
+  markPaidDisabledReason: "role" | "credit-note" | null;
   paidNotice: boolean;
   showReminder: boolean;
   showCreditNote: boolean;
@@ -83,7 +88,13 @@ export interface InvoiceActionFlags {
 
 /** Actions contextuelles du détail (UI-SPEC : B-04 viewer/non-owner, B-06, B-07, B-13, D-17). */
 export function invoiceActionFlags(
-  inv: { status: InvoiceStatus; docType: InvoiceDocType; dueDate: string | null; hasCreditNote: boolean },
+  inv: {
+    status: InvoiceStatus;
+    docType: InvoiceDocType;
+    dueDate: string | null;
+    hasCreditNote: boolean;
+    ttcTotal?: string | null;
+  },
   role: string | null,
   missing: readonly MissingLegalField[],
   now?: Date,
@@ -101,6 +112,15 @@ export function invoiceActionFlags(
   if (!isOwner) creditNoteDisabledReason = "role";
   else if (inv.hasCreditNote) creditNoteDisabledReason = "exists";
 
+  const isPayable = display === "ISSUED" || display === "OVERDUE";
+  const ttcScaled = inv.ttcTotal == null ? null : toScaledInt(inv.ttcTotal);
+  const nothingDue = ttcScaled !== null && ttcScaled <= BigInt(0);
+
+  let markPaidDisabledReason: "role" | "credit-note" | null = null;
+  if (!isOwner) markPaidDisabledReason = "role";
+  else if (inv.hasCreditNote) markPaidDisabledReason = "credit-note";
+  const showMarkPaid = writer && isPayable;
+
   return {
     canEditDraft: writer && isDraft,
     showIssue: writer && isDraft,
@@ -109,7 +129,13 @@ export function invoiceActionFlags(
     showDelete: writer && isDraft,
     showDownloads: !isDraft,
     // Une facture déjà avoirée n'est plus payable (D-17).
-    showPayLink: writer && (display === "ISSUED" || display === "OVERDUE") && !inv.hasCreditNote,
+    showPayLink: writer && isPayable && !inv.hasCreditNote,
+    // Rien à régler (TTC ≤ 0, ex. acompte déduit) : pas de PaymentIntent possible (D-11).
+    payLinkEnabled: !nothingDue,
+    payLinkDisabledReason: nothingDue ? "nothing-due" : null,
+    showMarkPaid,
+    markPaidEnabled: showMarkPaid && markPaidDisabledReason === null,
+    markPaidDisabledReason: showMarkPaid ? markPaidDisabledReason : null,
     paidNotice: display === "PAID",
     // Une facture avoirée est annulée : aucune relance de paiement (WR-02, serveur refuse aussi).
     showReminder: writer && display === "OVERDUE" && !inv.hasCreditNote,
@@ -146,6 +172,29 @@ export function mutationErrorMessage(
 ): string {
   if (error instanceof ApiError) return byStatus[error.status] ?? fallback;
   return fallback;
+}
+
+/** 409 « budget déjà facturé » : id de la facture existante portée par le corps d'erreur, sinon null. */
+export function conflictInvoiceId(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const body = error.body;
+  if (typeof body !== "object" || body === null) return null;
+  const id = (body as { invoiceId?: unknown }).invoiceId;
+  return typeof id === "string" ? id : null;
+}
+
+/** D-11 : ligne BUDGET à quantité négative d'une facture = acompte déduit (jamais sur un avoir). */
+export function isDepositDeductionLine(
+  line: Pick<InvoiceLineDto, "sourceType" | "quantity">,
+  docType: InvoiceDocType,
+): boolean {
+  return docType === "INVOICE" && line.sourceType === "BUDGET" && line.quantity.trim().startsWith("-");
+}
+
+export const DEPOSIT_DEDUCTION_LABEL = "Acompte déduit";
+
+export function lineOriginLabel(line: Pick<InvoiceLineDto, "sourceType" | "quantity">, docType: InvoiceDocType): string {
+  return isDepositDeductionLine(line, docType) ? DEPOSIT_DEDUCTION_LABEL : LINE_SOURCE_LABEL[line.sourceType];
 }
 
 const AMOUNT_SCALE_DECIMALS = 4;

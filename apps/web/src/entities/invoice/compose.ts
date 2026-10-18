@@ -1,4 +1,13 @@
-import type { CreateInvoiceInput, InvoiceLineDto, InvoiceLineInput } from "@kessel/shared";
+import type {
+  CreateInvoiceInput,
+  InvoiceDocType,
+  InvoiceLineDto,
+  InvoiceLineInput,
+  InvoiceLineVatRateInput,
+  InvoiceListItemDto,
+  InvoiceStatus,
+} from "@kessel/shared";
+import { isDepositDeductionLine } from "./model";
 
 // Composition d'un brouillon de facture (pur, sans React). Le serveur reste l'autorité sur les
 // totaux : seul `estimateLineHt` (B-11) donne une estimation HT, en centimes entiers (T-6-12).
@@ -25,14 +34,16 @@ const DESCRIPTION_REQUIRED = "Description requise.";
 const QUANTITY_INVALID = "Quantité invalide.";
 const PRICE_INVALID = "Prix invalide.";
 const DEFAULT_VAT_RATE = 0.2;
+const ZERO_AMOUNT_PATTERN = /^-?0+(\.0+)?$/;
 const QUANTITY_PATTERN = /^\d+(\.\d{1,4})?$/;
 const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/;
 const CENTS_PER_UNIT = 100;
 const QUANTITY_SCALE = 10_000; // 4 décimales
 
-/** Franchise en base : pas de TVA ; sinon 20 % par défaut. */
-export function defaultVatRate(vatRegime: string | null): number {
-  return vatRegime === "FRANCHISE" ? 0 : DEFAULT_VAT_RATE;
+/** Franchise / intracom : pas de TVA ; sinon taux par défaut de l'org (20 % à défaut) — aligné sur le serveur. */
+export function defaultVatRate(vatRegime: string | null, orgDefaultVatRate?: string): number {
+  if (vatRegime === "FRANCHISE" || vatRegime === "INTRACOM") return 0;
+  return Number(orgDefaultVatRate ?? DEFAULT_VAT_RATE);
 }
 
 /** "1,5" -> "1.5" ; l'API attend toujours un point décimal. */
@@ -148,4 +159,59 @@ export function freeLinesEqual(a: readonly FreeLineDraft[], b: readonly FreeLine
         l.vatRate === b[i].vatRate,
     )
   );
+}
+
+/** D-09 : facture INVOICE du projet portant des lignes BUDGET, non avoirée, DRAFT/ISSUED/PAID. */
+export function findBudgetInvoice(list: readonly InvoiceListItemDto[]): InvoiceListItemDto | null {
+  return (
+    list.find(
+      (i) =>
+        i.docType === "INVOICE" &&
+        i.hasBudgetLines &&
+        !i.hasCreditNote &&
+        (i.status === "DRAFT" || i.status === "ISSUED" || i.status === "PAID"),
+    ) ?? null
+  );
+}
+
+/** D-05 : montant décimal serveur égal à zéro (chaîne, jamais Number). */
+export function isZeroAmount(amount: string): boolean {
+  return ZERO_AMOUNT_PATTERN.test(amount.trim());
+}
+
+export function countZeroAmountEntries(entries: ReadonlyArray<{ amountHt: string }>): number {
+  return entries.filter((e) => isZeroAmount(e.amountHt)).length;
+}
+
+/** D-11 : le brouillon porte au moins une ligne d'acompte déduit. */
+export function hasDepositDeductionLines(lines: readonly InvoiceLineDto[], docType: InvoiceDocType): boolean {
+  return lines.some((l) => isDepositDeductionLine(l, docType));
+}
+
+/**
+ * D-07 : taux éditable ligne par ligne. Miroir de la garde serveur (07-04) : brouillon de facture en
+ * régime NORMAL, jamais une ligne de déduction ni FREE (éditée via freeLines), et aucune ligne BUDGET
+ * quand le brouillon porte une déduction.
+ */
+export function canEditLineVatRate(
+  line: Pick<InvoiceLineDto, "sourceType" | "quantity">,
+  docType: InvoiceDocType,
+  status: InvoiceStatus,
+  vatRegime: string | null,
+  hasDeduction: boolean,
+): boolean {
+  if (docType !== "INVOICE" || status !== "DRAFT" || vatRegime !== "NORMAL") return false;
+  if (line.sourceType === "FREE" || isDepositDeductionLine(line, docType)) return false;
+  return !(line.sourceType === "BUDGET" && hasDeduction);
+}
+
+/** Payload `lineVatRates` limité aux lignes dont le taux diffère de l'origine (comparaison de taux). */
+export function changedLineVatRates(
+  lines: readonly InvoiceLineDto[],
+  edits: Readonly<Record<string, number>>,
+): InvoiceLineVatRateInput[] {
+  return lines.flatMap((l) => {
+    const edited = edits[l.id];
+    return edited !== undefined && edited !== Number(l.vatRate) ? [{ lineId: l.id, vatRate: edited }] : [];
+  });
 }
