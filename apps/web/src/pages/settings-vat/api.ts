@@ -12,6 +12,8 @@ export interface OrgSettings {
   // Branding (08-04, PORT-07) — renvoyés par le même endpoint GET /api/orgs/me/settings.
   logo: string | null;
   brandColor: string | null;
+  // D-07 : taux de TVA par défaut de l'org, string Decimal ("0.2000").
+  defaultVatRate: string;
 }
 
 export interface UpdateOrgSettingsInput {
@@ -19,6 +21,8 @@ export interface UpdateOrgSettingsInput {
   vatNumber?: string;
   country?: string;
   defaultLocale?: "fr" | "en";
+  // Fraction 0..1 (TAUX uniquement, jamais un montant).
+  defaultVatRate?: number;
 }
 
 const QUERY_KEY = ["org-settings"] as const;
@@ -37,6 +41,7 @@ export function useOrgSettings() {
 export interface UpdateOrgSettingsError {
   message: string;
   isVatNumberInvalid: boolean;
+  isDefaultVatRateInvalid: boolean;
 }
 
 export function useUpdateOrgSettings() {
@@ -54,13 +59,18 @@ export function useUpdateOrgSettings() {
       if (!res.ok) {
         const body = await res.json().catch(() => ({})) as { message?: string | string[] };
         const rawMessage = Array.isArray(body.message) ? body.message[0] : (body.message ?? "");
+        // defaultVatRate contient "vat" : l'exclure du test n° TVA pour ne pas confondre les deux erreurs.
+        const isDefaultVatRateInvalid =
+          res.status === 400 && typeof rawMessage === "string" && rawMessage.includes("defaultVatRate");
         const isVatNumberInvalid =
           res.status === 400 &&
           typeof rawMessage === "string" &&
+          !isDefaultVatRateInvalid &&
           rawMessage.toLowerCase().includes("vat");
         throw {
           message: typeof rawMessage === "string" ? rawMessage : "Unknown error",
           isVatNumberInvalid,
+          isDefaultVatRateInvalid,
         } satisfies UpdateOrgSettingsError;
       }
 

@@ -15,6 +15,7 @@ import {
 } from "@/shared/ui/select";
 import { useSessionRole } from "@/shared/lib/use-session-role";
 import { EU_COUNTRIES } from "@/shared/lib/countries";
+import { VAT_RATE_OPTIONS } from "@/entities/invoice/compose";
 import { useOrgSettings, useUpdateOrgSettings } from "../api";
 import type { OrgSettings, UpdateOrgSettingsInput } from "../api";
 
@@ -43,14 +44,21 @@ interface VatFormProps {
 }
 
 function VatForm({ initial, isViewer }: VatFormProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { mutate: update, isPending } = useUpdateOrgSettings();
 
   const [vatRegime, setVatRegime] = useState<string>(initial.vatRegime ?? "FRANCHISE");
   const [vatNumber, setVatNumber] = useState<string>(initial.vatNumber ?? "");
   const [country, setCountry] = useState<string>(initial.country ?? "FR");
   const [defaultLocale, setDefaultLocale] = useState<string>(initial.defaultLocale ?? "fr");
+  // Taux (fraction 0..1) uniquement, jamais un montant.
+  const [defaultVatRate, setDefaultVatRate] = useState<number>(Number(initial.defaultVatRate));
   const [vatNumberError, setVatNumberError] = useState<string | null>(null);
+  const [defaultVatRateError, setDefaultVatRateError] = useState<string | null>(null);
+
+  const percentFormat = new Intl.NumberFormat(i18n.language, { style: "percent", maximumFractionDigits: 1 });
+  // D-08 : hors régime NORMAL le taux imposé est 0 %, le réglage est ignoré et verrouillé.
+  const isRateLocked = vatRegime !== "NORMAL";
 
   // Sync if initial data changes (e.g. query refetch).
   useEffect(() => {
@@ -58,17 +66,20 @@ function VatForm({ initial, isViewer }: VatFormProps) {
     setVatNumber(initial.vatNumber ?? "");
     setCountry(initial.country ?? "FR");
     setDefaultLocale(initial.defaultLocale ?? "fr");
-  }, [initial.vatRegime, initial.vatNumber, initial.country, initial.defaultLocale]);
+    setDefaultVatRate(Number(initial.defaultVatRate));
+  }, [initial.vatRegime, initial.vatNumber, initial.country, initial.defaultLocale, initial.defaultVatRate]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setVatNumberError(null);
+    setDefaultVatRateError(null);
 
     const input: UpdateOrgSettingsInput = {
       vatRegime: vatRegime as "FRANCHISE" | "NORMAL" | "INTRACOM",
       vatNumber: vatNumber || undefined,
       country,
       defaultLocale: defaultLocale as "fr" | "en",
+      defaultVatRate,
     };
 
     update(input, {
@@ -78,6 +89,8 @@ function VatForm({ initial, isViewer }: VatFormProps) {
       onError: (err) => {
         if (err.isVatNumberInvalid) {
           setVatNumberError(t("settings_vat.vat_number.error_invalid"));
+        } else if (err.isDefaultVatRateInvalid) {
+          setDefaultVatRateError(t("settings_vat.default_vat_rate.error"));
         } else {
           toast.error(t("settings_vat.toast_error"));
         }
@@ -104,6 +117,40 @@ function VatForm({ initial, isViewer }: VatFormProps) {
             <SelectItem value="INTRACOM">{t("settings_vat.regime.intracom")}</SelectItem>
           </SelectContent>
         </Select>
+      </div>
+
+      {/* Taux de TVA par défaut (D-07, D-08) */}
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="vat-default-rate">{t("settings_vat.default_vat_rate.label")}</Label>
+        <Select
+          value={String(defaultVatRate)}
+          onValueChange={(v) => {
+            setDefaultVatRate(Number(v));
+            if (defaultVatRateError) setDefaultVatRateError(null);
+          }}
+          disabled={isViewer || isPending || isRateLocked}
+        >
+          <SelectTrigger id="vat-default-rate" aria-describedby="vat-default-rate-helper vat-default-rate-error">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {VAT_RATE_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={String(o.value)}>
+                {percentFormat.format(o.value)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p id="vat-default-rate-helper" className="text-xs text-slate-500">
+          {isRateLocked
+            ? t("settings_vat.default_vat_rate.helper_non_normal")
+            : t("settings_vat.default_vat_rate.helper")}
+        </p>
+        {defaultVatRateError && (
+          <p id="vat-default-rate-error" role="alert" className="text-xs text-red-600">
+            {defaultVatRateError}
+          </p>
+        )}
       </div>
 
       {/* Numéro de TVA */}

@@ -7,6 +7,12 @@
       "normal": "Régime normal",
       "intracom": "Intracommunautaire (autoliquidation)"
     },
+    "default_vat_rate": {
+      "label": "Taux de TVA par défaut",
+      "helper": "Appliqué aux lignes de temps des nouvelles factures et aux budgets sans taux. Modifiable ligne par ligne sur un brouillon.",
+      "helper_non_normal": "Le régime choisi impose un taux de 0 % : ce réglage est ignoré.",
+      "error": "Taux de TVA invalide."
+    },
     "vat_number": {
       "label": "Numéro de TVA",
       "placeholder": "FR12345678901",
