@@ -1,10 +1,11 @@
 import { Body, Controller, Get, Inject, NotFoundException, Param, Patch } from "@nestjs/common";
-import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
+import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
 import { ProjectsService } from "@kessel/projects";
 import type { ProjectDto, TaskDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { UpdateProjectStatusDto } from "./dto/update-project-status.dto";
+import { UpdateProjectHourlyRateDto } from "./dto/update-project-hourly-rate.dto";
 
 // GET /api/projects, GET /:id, GET /:id/tasks, PATCH /:id (PROJ-04/05) — derrière l'AuthGuard global.
 // Scoping via ProjectsService → Kysely reads (orgId WHERE clause) + forOrg writes.
@@ -46,5 +47,17 @@ export class ProjectsController {
     @Body() dto: UpdateProjectStatusDto,
   ): Promise<ProjectDto> {
     return this.projects.updateProjectStatus(requireOrg(session), id, dto.status);
+  }
+
+  // G1 (D-01/D-02) : taux horaire du projet, owner seul. Endpoint dédié pour que PATCH :id (statut)
+  // reste ouvert aux members. Rattrape les saisies sentinelles à 0 non facturées (D-04).
+  @Patch(":id/hourly-rate")
+  @OrgRoles(["owner"])
+  async updateHourlyRate(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+    @Body() dto: UpdateProjectHourlyRateDto,
+  ): Promise<ProjectDto> {
+    return this.projects.updateHourlyRate(requireOrg(session), id, dto.hourlyRate);
   }
 }

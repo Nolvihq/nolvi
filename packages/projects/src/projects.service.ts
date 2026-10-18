@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from "@nestjs/common";
+import Decimal from "decimal.js";
 import { db, forOrg, basePrisma } from "@kessel/db";
 import type { ProjectDto, PaymentDto, TaskDto, ProjectStatus, BudgetSnapshot } from "@kessel/shared";
 
@@ -140,6 +141,40 @@ export class ProjectsService {
     });
   }
 
+  // G1 (D-01, D-04) : taux horaire du projet + rattrapage des saisies sentinelles.
+  // UNE transaction forOrg : update du taux ET updateMany des saisies, atomiques.
+  // Ligne rouge TIME-04 : seules les saisies hourlyRate = 0 ET invoicedAt null sont réécrites ; une saisie
+  // déjà valorisée ou facturée ne change jamais. Taux 0 = « non défini » : aucune saisie écrite.
+  // Pas de court-circuit « valeur inchangée » : un second PATCH rattrape les saisies créées entre-temps.
+  async updateHourlyRate(orgId: string, id: string, hourlyRate: string): Promise<ProjectDto> {
+    const rate = new Decimal(hourlyRate);
+    const updated = await forOrg(orgId).$transaction(async (tx) => {
+      const project = await tx.project.findFirst({ where: { id } });
+      if (!project) throw new NotFoundException("Projet introuvable.");
+
+      const next = await tx.project.update({ where: { id }, data: { hourlyRate: rate.toFixed(2) } });
+      if (rate.gt(0)) {
+        await tx.timeEntry.updateMany({
+          where: { projectId: id, invoicedAt: null, hourlyRate: "0" },
+          data: { hourlyRate: rate.toFixed(2) },
+        });
+      }
+      return next;
+    });
+
+    const deal = await db
+      .selectFrom("Deal")
+      .where("orgId", "=", orgId)
+      .where("id", "=", updated.dealId)
+      .select("clientOrgId")
+      .executeTakeFirst();
+
+    return toProjectDto({
+      ...(updated as unknown as ProjectRow),
+      dealClientOrgId: deal?.clientOrgId ?? null,
+    });
+  }
+
   // PROJ-05 : cocher/décocher une tâche (projet ACTIVE uniquement, IDOR via projet parent).
   // Pitfall 3 (RESEARCH.md) : Task hors SCOPED_MODELS → `forOrg(orgId).task.update` ÉCHOUE.
   // Garde d'appartenance via parent : `forOrg(orgId).project.findFirst({ where: { tasks: { some: { id } } } })`.
@@ -175,6 +210,7 @@ type ProjectRow = {
   title: string;
   status: string;
   budgetSnapshot: unknown;
+  hourlyRate: unknown;
   dealId: string;
   dealClientOrgId: string | null;
   createdAt: Date;
@@ -195,6 +231,8 @@ function toProjectDto(row: ProjectRow, payments: PaymentDto[] = []): ProjectDto 
     title: row.title,
     status: row.status as ProjectStatus,
     budgetSnapshot: row.budgetSnapshot as BudgetSnapshot,
+    // Prisma renvoie "100", Kysely "100.00" : normalisé à 2 décimales (Pitfall 4).
+    hourlyRate: new Decimal(String(row.hourlyRate)).toFixed(2),
     dealId: row.dealId,
     clientOrgId: row.dealClientOrgId ?? null,
     createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
