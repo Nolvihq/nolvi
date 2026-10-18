@@ -69,7 +69,17 @@ export class TimetrackService {
     userId: string,
     input: TimeEntryInput,
   ): Promise<TimeEntryDto> {
-    return forOrg(orgId).$transaction((tx) => this.createWithin(tx, userId, input));
+    return forOrg(orgId).$transaction(async (tx) => {
+      // WR-08 : saisie manuelle refusée sur projet non ACTIVE (même règle que le démarrage du chrono).
+      // Contrôle ici et PAS dans createWithin : l'arrêt du chrono (TimerService.finishSession) passe par
+      // createWithin et ne doit pas perdre le temps chronométré si le projet est clos entre-temps.
+      // Projet absent -> createWithin lève le 404 existant.
+      const project = await tx.project.findFirst({ where: { id: input.projectId } });
+      if (project && project.status !== "ACTIVE") {
+        throw new BadRequestException(TIMER_ERRORS.PROJECT_NOT_ACTIVE);
+      }
+      return this.createWithin(tx, userId, input);
+    });
   }
 
   // D-05 : chemin de création UNIQUE avec snapshot (hourlyRate + costRate), réutilisable par le timer
@@ -104,15 +114,6 @@ export class TimetrackService {
       } as never,
     });
     return this.toDto(entry as TimeEntryRow);
-  }
-
-  // TIME-01 : liste les entrées de l'org (scopées forOrg), triées date desc. Filtre projectId côté DB.
-  async listByOrg(orgId: string, filters?: { projectId?: string }): Promise<TimeEntryDto[]> {
-    const rows = await forOrg(orgId).timeEntry.findMany({
-      where: filters?.projectId ? { projectId: filters.projectId } : {},
-      orderBy: { date: "desc" },
-    });
-    return rows.map((r) => this.toDto(r as TimeEntryRow));
   }
 
   // TIME-01 : met à jour une entrée (champs éditables seulement). Le snapshot hourlyRate et le status

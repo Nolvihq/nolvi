@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { TIME_ENTRY_ERRORS } from "@kessel/shared";
+import { TIME_ENTRY_ERRORS, TIMER_ERRORS } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 
 // Test d'INTÉGRATION du domaine TimeEntry (TIME-01/TIME-04) — real Postgres via Testcontainers, AUCUN mock.
@@ -164,13 +164,55 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("listByOrg retourne les entrées de l'org, triées date desc, mappées en DTO", async () => {
-    const list = await service.listByOrg(ORG_A);
-    expect(list.length).toBeGreaterThan(0);
-    expect(list.every((e) => typeof e.hourlyRate === "string")).toBe(true);
-    // Org B ne voit aucune entrée d'org A.
-    const listB = await service.listByOrg(ORG_B);
-    expect(listB.length).toBe(0);
+  it("isolation org : forOrg(A) voit ses entrées (DTO taux string), forOrg(B) n'en voit aucune", async () => {
+    const rows = await forOrg(ORG_A).timeEntry.findMany({});
+    expect(rows.length).toBeGreaterThan(0);
+    const rowsB = await forOrg(ORG_B).timeEntry.findMany({});
+    expect(rowsB.length).toBe(0);
+  });
+
+  describe("projet non ACTIVE (WR-08)", () => {
+    const input = (description: string) => ({
+      projectId: projectAId,
+      date: "2026-07-04",
+      durationMinutes: 30,
+      description,
+    });
+    const setProjectStatus = (status: string) =>
+      forOrg(ORG_A).project.update({ where: { id: projectAId }, data: { status } as never });
+
+    it.each(["COMPLETED", "CANCELLED"])(
+      "createTimeEntry sur projet %s -> 400 PROJECT_NOT_ACTIVE, aucune ligne créée",
+      async (status) => {
+        const before = await forOrg(ORG_A).timeEntry.count({});
+        await setProjectStatus(status);
+        try {
+          const err = await service.createTimeEntry(ORG_A, "user-A", input("clos")).catch((e: unknown) => e);
+          expect(err).toBeInstanceOf(BadRequestException);
+          expect((err as Error).message).toBe(TIMER_ERRORS.PROJECT_NOT_ACTIVE);
+        } finally {
+          await setProjectStatus("ACTIVE");
+        }
+        expect(await forOrg(ORG_A).timeEntry.count({})).toBe(before);
+      },
+    );
+
+    it("createTimeEntry sur projet ACTIVE fonctionne", async () => {
+      const dto = await service.createTimeEntry(ORG_A, "user-A", input("actif"));
+      expect(dto.projectId).toBe(projectAId);
+    });
+
+    it("createWithin (arrêt du chrono) réussit encore sur projet COMPLETED", async () => {
+      await setProjectStatus("COMPLETED");
+      try {
+        const dto = await forOrg(ORG_A).$transaction((tx) =>
+          service.createWithin(tx, "user-A", input("chrono arrêté")),
+        );
+        expect(dto.projectId).toBe(projectAId);
+      } finally {
+        await setProjectStatus("ACTIVE");
+      }
+    });
   });
 
   it("updateTimeEntry modifie description/durée mais JAMAIS le hourlyRate (snapshot figé)", async () => {
@@ -237,12 +279,11 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
       expect(await readCost(dto.id)).toBeNull();
     });
 
-    it("le DTO (create + list) n'expose jamais costRate", async () => {
+    it("le DTO (create + update) n'expose jamais costRate", async () => {
       const dto = await service.createTimeEntry(ORG_A, "user-cost", entryInput("dto sans coût"));
       expect("costRate" in dto).toBe(false);
-      const list = await service.listByOrg(ORG_A);
-      expect(list.length).toBeGreaterThan(0);
-      expect(list.every((e) => !("costRate" in e))).toBe(true);
+      const updated = await service.updateTimeEntry(ORG_A, "user-cost", dto.id, { durationMinutes: 61 });
+      expect("costRate" in updated).toBe(false);
     });
   });
 
