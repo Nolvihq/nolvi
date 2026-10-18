@@ -64,8 +64,27 @@ function toIso(value: Date | string | null): string | null {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
+// WR-01 / WR-02 : définition UNIQUE du retard côté serveur (liste et relance). ISSUED, échéance dont le jour
+// calendaire Paris est strictement antérieur à aujourd'hui (Paris) — dueDate est stocké en UTC —, et non
+// annulée par un avoir. Miroir de isOverdue côté web (apps/web/src/entities/invoice/model.ts).
+const overdueExpr = sql<boolean>`coalesce("Invoice"."status" = 'ISSUED'
+  and ("Invoice"."dueDate" at time zone 'UTC' at time zone 'Europe/Paris')::date
+    < (now() at time zone 'Europe/Paris')::date
+  and not exists (select 1 from "Invoice" cn where cn."correctedInvoiceId" = "Invoice"."id" and cn."orgId" = "Invoice"."orgId"), false)`;
+
 @Injectable()
 export class InvoicesReadService {
+  // INV-10 : la facture est-elle en retard maintenant (même règle que le filtre de liste) ? Org explicite.
+  async isOverdue(orgId: string, id: string): Promise<boolean> {
+    const row = await db
+      .selectFrom("Invoice")
+      .where("Invoice.id", "=", id)
+      .where("Invoice.orgId", "=", orgId)
+      .select(overdueExpr.as("overdue"))
+      .executeTakeFirst();
+    return row?.overdue === true;
+  }
+
   // INV-07/10 : liste des factures de l'org active, plus récentes d'abord, avec overdue dérivé.
   // Filtre optionnel `overdueOnly` (relances INV-10) : ne renvoie que les ISSUED en retard.
   // Filtre optionnel `projectId` (section Factures du projet, D-14).
@@ -74,7 +93,6 @@ export class InvoicesReadService {
     orgId: string,
     opts?: { overdueOnly?: boolean; projectId?: string },
   ): Promise<InvoiceListItemDto[]> {
-    const overdueExpr = sql<boolean>`coalesce("Invoice"."status" = 'ISSUED' and "Invoice"."dueDate" < now(), false)`;
     const hasCreditNoteExpr = sql<boolean>`exists (select 1 from "Invoice" cn where cn."correctedInvoiceId" = "Invoice"."id" and cn."orgId" = "Invoice"."orgId")`;
 
     let query = db

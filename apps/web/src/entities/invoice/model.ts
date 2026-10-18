@@ -111,7 +111,8 @@ export function invoiceActionFlags(
     // Une facture déjà avoirée n'est plus payable (D-17).
     showPayLink: writer && (display === "ISSUED" || display === "OVERDUE") && !inv.hasCreditNote,
     paidNotice: display === "PAID",
-    showReminder: writer && display === "OVERDUE",
+    // Une facture avoirée est annulée : aucune relance de paiement (WR-02, serveur refuse aussi).
+    showReminder: writer && display === "OVERDUE" && !inv.hasCreditNote,
     showCreditNote: canCreditNote,
     creditNoteEnabled: canCreditNote && creditNoteDisabledReason === null,
     creditNoteDisabledReason: canCreditNote ? creditNoteDisabledReason : null,

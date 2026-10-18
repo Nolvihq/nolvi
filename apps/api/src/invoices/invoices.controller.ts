@@ -266,12 +266,13 @@ export class InvoicesController {
   ): Promise<InvoiceDto> {
     const orgId = requireOrg(session);
     const invoice = (await forOrg(orgId).invoice.findFirst({ where: { id } })) as
-      | { status: string; dueDate: Date | null }
+      | { status: string }
       | null;
     if (!invoice) {
       throw new NotFoundException("Facture introuvable dans l'organisation.");
     }
-    const overdue = invoice.dueDate != null && invoice.dueDate.getTime() < Date.now();
+    // WR-01 / WR-02 : même définition du retard que la liste (jour Paris, facture non avoirée).
+    const overdue = await this.invoicesRead.isOverdue(orgId, id);
     if (invoice.status !== "ISSUED" || !overdue) {
       throw new BadRequestException(
         "Relance possible uniquement sur une facture émise en retard.",

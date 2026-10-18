@@ -11,7 +11,10 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from "class-validator";
 import {
@@ -28,6 +31,11 @@ import {
 // Montants (quantity/unitPrice) en STRING numérique (Decimal-boundary, Pitfall 2 — jamais Number).
 // vatRate est un NOMBRE (ex. 0.20) consommé par computeVatTotals à l'émission.
 
+const VAT_RATE_MIN = 0;
+const VAT_RATE_MAX = 1;
+// Entier ou décimal positif ; le lookahead refuse toute valeur nulle (0, 0.0000) ; pas de signe.
+const QUANTITY_PATTERN = /^(?!0+(\.0+)?$)\d+(\.\d{1,4})?$/;
+
 // Ligne libre fournie à la création/édition (sourceType whitelisté @IsIn).
 export class InvoiceLineInputDto implements InvoiceLineInput {
   @IsIn(INVOICE_SOURCE_VALUES)
@@ -42,13 +50,18 @@ export class InvoiceLineInputDto implements InvoiceLineInput {
   @MaxLength(2000)
   description!: string;
 
+  // CR-05 : quantité strictement positive (rejette 0, 0.00 et les négatifs), 4 décimales max.
   @IsNumberString()
+  @Matches(QUANTITY_PATTERN)
   quantity!: string;
 
   @IsNumberString()
   unitPrice!: string;
 
+  // CR-05 : taux en fraction (0.20 = 20 %). Hors [0, 1] un taux figé sur une facture émise est faux.
   @IsNumber()
+  @Min(VAT_RATE_MIN)
+  @Max(VAT_RATE_MAX)
   vatRate!: number;
 
   @IsInt()

@@ -127,6 +127,15 @@ describe("invoiceActionFlags", () => {
     const f = invoiceActionFlags(inv({ dueDate: "2026-10-01T00:00:00Z" }), "member", [], NOW);
     expect(f.showReminder).toBe(true);
   });
+  it("WR-02 : OVERDUE mais avoirée -> pas de relance", () => {
+    const f = invoiceActionFlags(
+      inv({ dueDate: "2026-10-01T00:00:00Z", hasCreditNote: true }),
+      "member",
+      [],
+      NOW,
+    );
+    expect(f.showReminder).toBe(false);
+  });
   it("PAID : pas de lien de paiement, mention payée", () => {
     const f = invoiceActionFlags(inv({ status: "PAID" }), "owner", [], NOW);
     expect(f.showPayLink).toBe(false);

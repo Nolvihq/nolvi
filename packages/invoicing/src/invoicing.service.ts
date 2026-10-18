@@ -267,6 +267,16 @@ export class InvoicingService {
     assertDraft(existing as { status: string });
 
     return forOrg(orgId).$transaction(async (tx) => {
+      // CR-06 : re-contrôle DRAFT sous verrou de ligne. Un issue commité entre la lecture ci-dessus et cette
+      // transaction ne doit pas recevoir de nouvelles lignes (vatSnapshot/totaux déjà figés). orgId explicite :
+      // le SQL brut n'est pas scopé par forOrg.
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Invoice"
+        WHERE "id" = ${id} AND "orgId" = ${orgId} AND "status" = 'DRAFT'
+        FOR UPDATE`;
+      if (locked.length === 0) {
+        throw new ForbiddenException("Facture émise : immuable.");
+      }
+
       const data: Record<string, unknown> = {};
       if (patch.dueDate !== undefined) {
         data.dueDate = patch.dueDate ? new Date(patch.dueDate) : null;

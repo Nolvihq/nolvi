@@ -373,4 +373,90 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect((await getJson<unknown>(ownerCookie, "/api/invoices/00000000-0000-4000-8000-000000000000")).status).toBe(404);
     expect((await getJson<unknown>(ownerCookie, "/api/invoices/pas-un-uuid")).status).toBe(404);
   });
+
+  // === Revue Phase 6 : bornes des lignes libres, concurrence édition/émission, retard, avoir ===
+
+  const freeLine = (overrides: Record<string, unknown>) => ({
+    sourceType: "FREE",
+    description: "Ligne",
+    quantity: "1",
+    unitPrice: "10",
+    vatRate: 0.2,
+    position: 0,
+    ...overrides,
+  });
+
+  async function postDraftWithLine(line: Record<string, unknown>): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/invoices`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ clientOrgId: issuableClientId, freeLines: [freeLine(line)] }),
+    });
+  }
+
+  it("CR-05 : taux de TVA hors [0,1] (ex. 5 pour 5 %) -> 400", async () => {
+    expect((await postDraftWithLine({ vatRate: 5 })).status).toBe(400);
+    expect((await postDraftWithLine({ vatRate: -0.2 })).status).toBe(400);
+  });
+
+  it("CR-05 : quantité nulle ou négative -> 400", async () => {
+    expect((await postDraftWithLine({ quantity: "0" })).status).toBe(400);
+    expect((await postDraftWithLine({ quantity: "0.00" })).status).toBe(400);
+    expect((await postDraftWithLine({ quantity: "-1" })).status).toBe(400);
+  });
+
+  it("CR-06 : émission concurrente pendant un PATCH -> PATCH refusé, lignes figées", async () => {
+    const draft = await createDraft(ownerCookie);
+    const before = await app.basePrisma.invoiceLine.count({ where: { invoiceId: draft.id } });
+
+    // Émission simulée : verrou FOR UPDATE sur la facture, statut ISSUED commité après un délai.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const issuing = app.basePrisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Invoice" WHERE "id" = ${draft.id} FOR UPDATE`;
+      await tx.invoice.update({ where: { id: draft.id }, data: { status: "ISSUED" } as never });
+      await gate;
+    });
+    await new Promise((r) => setTimeout(r, 200));
+
+    const patch = fetch(`${app.baseUrl}/api/invoices/${draft.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ freeLines: [freeLine({ description: "INJECTEE", unitPrice: "999" })] }),
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await issuing;
+
+    expect((await patch).status).toBe(403);
+    expect(await app.basePrisma.invoiceLine.count({ where: { invoiceId: draft.id } })).toBe(before);
+    expect(await app.basePrisma.invoiceLine.count({ where: { invoiceId: draft.id, description: "INJECTEE" } })).toBe(0);
+  });
+
+  it("WR-01 : échéance = aujourd'hui (calendrier Europe/Paris) -> pas en retard, relance refusée", async () => {
+    const parisToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+    const res = await fetch(`${app.baseUrl}/api/invoices`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ ...DRAFT_BODY, clientOrgId: issuableClientId, dueDate: `${parisToday}T00:00:00.000Z` }),
+    });
+    const { id } = (await res.json()) as { id: string };
+    expect((await issue(ownerCookie, id)).status).toBe(201);
+
+    const list = (await getJson<{ id: string; overdue: boolean }[]>(ownerCookie, "/api/invoices")).body;
+    expect(list.find((i) => i.id === id)?.overdue).toBe(false);
+    expect((await reminder(ownerCookie, id)).status).toBe(400);
+  });
+
+  it("WR-02 : facture avoirée en retard -> hors filtre overdue, relance refusée", async () => {
+    const draft = await createDraft(ownerCookie); // échéance passée
+    expect((await issue(ownerCookie, draft.id)).status).toBe(201);
+    await creditNoteOf(draft.id);
+
+    const overdue = (await getJson<{ id: string }[]>(ownerCookie, "/api/invoices?overdue=true")).body;
+    expect(overdue.map((i) => i.id)).not.toContain(draft.id);
+    expect((await reminder(ownerCookie, draft.id)).status).toBe(400);
+  });
 });
