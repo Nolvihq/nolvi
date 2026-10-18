@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
+import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 
 // e2e /api/invoices (INV-01/05/06/07/09/10) — Postgres RÉEL + Chromium RÉEL, AUCUN mock (MinIO stubbé
 // en mémoire côté StorageService, comme les specs PDF de proposition).
@@ -45,6 +46,7 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let ownerCookie: string; // org A
   let otherCookie: string; // org B (IDOR)
+  let issuableClientId: string; // client complet de l'org A (garde légale D-08)
 
   async function signup(label: string): Promise<{ cookie: string; userId: string }> {
     const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
@@ -81,7 +83,7 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     const res = await fetch(`${app.baseUrl}/api/invoices`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify(DRAFT_BODY),
+      body: JSON.stringify({ ...DRAFT_BODY, clientOrgId: issuableClientId }),
     });
     expect(res.status).toBe(201);
     return (await res.json()) as { id: string; status: string; invoiceNumber: string | null };
@@ -99,7 +101,7 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     const res = await fetch(`${app.baseUrl}/api/invoices`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ ...DRAFT_BODY, dueDate: "2035-01-01T00:00:00.000Z" }),
+      body: JSON.stringify({ ...DRAFT_BODY, clientOrgId: issuableClientId, dueDate: "2035-01-01T00:00:00.000Z" }),
     });
     expect(res.status).toBe(201);
     return (await res.json()) as { id: string };
@@ -116,7 +118,9 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     app = await bootTestApp();
     const owner = await signup("inv-owner");
     ownerCookie = owner.cookie;
-    await createOrgAndActivate(ownerCookie, "InvOrgA");
+    const orgAId = await createOrgAndActivate(ownerCookie, "InvOrgA");
+    await seedIssuableIdentity(app, orgAId);
+    issuableClientId = await createIssuableClient(app, orgAId);
 
     const other = await signup("inv-other");
     otherCookie = other.cookie;

@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
+import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 
 // e2e Factur-X côté NestJS (FX-03, Plan 03-06) — Postgres RÉEL, MinIO stubbé en mémoire (comme invoices.spec),
 // service Python remplacé par un serveur HTTP local (seule I/O simulée : le vrai service est couvert par
@@ -55,6 +56,7 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
   let memberCookie: string;
   let otherCookie: string;
   let orgAId: string;
+  let issuableClientId: string;
 
   let fake: Server;
   let fakeUrl: string;
@@ -96,7 +98,7 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     const res = await fetch(`${app.baseUrl}/api/invoices`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ ...DRAFT_BODY, freeLines }),
+      body: JSON.stringify({ ...DRAFT_BODY, clientOrgId: issuableClientId, freeLines }),
     });
     expect(res.status).toBe(201);
     return (await res.json()) as { id: string };
@@ -154,6 +156,8 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     const owner = await signup("fx-owner");
     ownerCookie = owner.cookie;
     orgAId = await createOrgAndActivate(ownerCookie, "FxOrgA");
+    await seedIssuableIdentity(app, orgAId);
+    issuableClientId = await createIssuableClient(app, orgAId);
 
     const member = await signup("fx-member");
     memberCookie = member.cookie;

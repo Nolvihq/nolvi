@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
+import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 
 // e2e INV-08 — Stripe capture -> facture ISSUED->PAID (idempotent, forward-only) sur Postgres RÉEL.
 // Réutilise le harnais webhook signé de payments/stripe-webhook.spec.ts (generateTestHeaderString +
@@ -71,6 +72,7 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let cookie: string;
   let orgId: string;
+  let issuableClientId: string;
   let stripeInstance: Stripe;
 
   async function signup(label: string): Promise<string> {
@@ -107,7 +109,7 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     const draftRes = await fetch(`${app.baseUrl}/api/invoices`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie: ck },
-      body: JSON.stringify(DRAFT_BODY),
+      body: JSON.stringify({ ...DRAFT_BODY, clientOrgId: issuableClientId }),
     });
     expect(draftRes.status).toBe(201);
     const draft = (await draftRes.json()) as { id: string };
@@ -132,6 +134,8 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     stripeInstance = new Stripe(process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod");
     cookie = await signup("inv-pay");
     orgId = await setupOrg(cookie, "InvPayOrg");
+    await seedIssuableIdentity(app, orgId);
+    issuableClientId = await createIssuableClient(app, orgId);
   });
 
   afterAll(async () => {
@@ -160,7 +164,7 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     const draftRes = await fetch(`${app.baseUrl}/api/invoices`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify(DRAFT_BODY),
+      body: JSON.stringify({ ...DRAFT_BODY, clientOrgId: issuableClientId }),
     });
     const draft = (await draftRes.json()) as { id: string };
     const res = await fetch(`${app.baseUrl}/api/invoices/${draft.id}/pay-link`, {

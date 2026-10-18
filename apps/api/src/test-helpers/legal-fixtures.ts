@@ -1,0 +1,51 @@
+import type { TestApp } from "./time-fixtures";
+
+// Fixtures identité légale (vendeur + acheteur) pour les e2e d'émission — vraie base, aucun mock.
+// Nom hors `.spec.ts` : fichier d'aide.
+
+/** SIREN valide Luhn. */
+export const ISSUABLE_SIREN = "552100554";
+
+/** Complète l'identité légale vendeur de l'org pour que l'émission soit autorisée (D-08). */
+export async function seedIssuableIdentity(app: TestApp, orgId: string): Promise<void> {
+  await app.basePrisma.organization.update({
+    where: { id: orgId },
+    data: {
+      siren: ISSUABLE_SIREN,
+      legalStreet: "12 rue de la Paix",
+      legalPostalCode: "75002",
+      legalCity: "Paris",
+      legalCountry: "FR",
+    },
+  });
+}
+
+export interface ClientOverrides {
+  name: string;
+  siren: string | null;
+  country: string;
+  street: string | null;
+  postalCode: string | null;
+  city: string | null;
+}
+
+/** Crée un client complet (émettable) dans l'org ; retourne son id. */
+export async function createIssuableClient(
+  app: TestApp,
+  orgId: string,
+  overrides: Partial<ClientOverrides> = {},
+): Promise<string> {
+  const client = await app.basePrisma.clientOrg.create({
+    data: {
+      orgId,
+      name: "Client Factur",
+      siren: ISSUABLE_SIREN,
+      country: "FR",
+      street: "1 avenue des Clients",
+      postalCode: "69001",
+      city: "Lyon",
+      ...overrides,
+    },
+  });
+  return client.id;
+}
