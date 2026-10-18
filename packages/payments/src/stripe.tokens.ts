@@ -5,7 +5,7 @@
 // apps/api. Les helpers generatePaymentToken/hashPaymentToken sont identiques à generateShareToken/
 // hashToken (même crypto stdlib, même sécurité T-3-enum) mais nommés séparément pour éviter
 // toute dépendance inter-domaine.
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, createHash, createHmac } from "node:crypto";
 
 /**
  * DI token NestJS pour le client Stripe injecté (@Inject(STRIPE_CLIENT)).
@@ -62,4 +62,17 @@ export function generatePaymentToken(): string {
  */
 export function hashPaymentToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * Dérive un payment token STABLE d'un paiement de facture (Phase 6, D-20) :
+ * HMAC-SHA256(secret, `invoice-pay:${paymentId}`) en base64url (256 bits).
+ * Le lien partagé reste identique à chaque appel sans colonne d'expiration ni stockage du token brut :
+ * seul son hash est persisté dans Payment.paymentTokenHash. Le token brut n'est jamais loggé.
+ */
+export function derivePaymentToken(secret: string, paymentId: string): string {
+  if (!secret) {
+    throw new Error("Payment link secret manquant");
+  }
+  return createHmac("sha256", secret).update(`invoice-pay:${paymentId}`).digest("base64url");
 }

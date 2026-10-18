@@ -10,10 +10,17 @@
 // T-3-iso : org résolue UNIQUEMENT via Payment.stripePaymentIntentId (jamais metadata.orgId).
 // T-3-replay : ProcessedStripeEvent.eventId @unique + forward-only status.
 // T-3-enum : getPublicPaymentByToken → null retourné (anti-énumération, controller → 404).
+import { randomUUID } from "node:crypto";
 import { Injectable, Inject, Logger } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { toCents } from "@kessel/shared";
-import { STRIPE_CLIENT, type StripeLike, generatePaymentToken, hashPaymentToken } from "./stripe.tokens";
+import {
+  STRIPE_CLIENT,
+  type StripeLike,
+  derivePaymentToken,
+  generatePaymentToken,
+  hashPaymentToken,
+} from "./stripe.tokens";
 
 // Chargement paresseux de basePrisma : @kessel/db/client.ts lit DATABASE_URL au chargement du
 // module et lève une erreur si absent. En test, DATABASE_URL est fixé dynamiquement dans
@@ -63,15 +70,21 @@ export interface CreateInvoicePayLinkArgs {
   invoiceId: string;
   projectId: string | null; // null pour une facture free-line (sans projet)
   amountCents: number; // ttcTotal en centimes — calculé server-side (T-3-amount)
+  tokenSecret: string; // secret HMAC du token public dérivé (D-20) — jamais loggé
 }
 
 export interface CreateInvoicePayLinkResult {
   paymentId: string;
   clientSecret: string;
+  paymentToken: string; // token public dérivé (D-20) — retourné au propriétaire, jamais persisté en clair
 }
 
 export interface PublicPaymentView {
-  clientSecret: string;
+  // null quand la facture est déjà payée (D-11) : aucun appel Stripe, rien à régler.
+  clientSecret: string | null;
+  alreadyPaid: boolean;
+  // Facture liée (Phase 6) : numéro + échéance uniquement — jamais de lignes, client ni notes.
+  invoice: { number: string; dueDate: string | null } | null;
   kind: string;
   amountCents: number;
   currency: string;
@@ -218,6 +231,8 @@ export class PaymentService {
    * Crée (à la demande) un PaymentIntent Stripe pour le paiement d'une facture ÉMISE et persiste le
    * Payment row lié via invoiceId (INV-08, CONTEXT Q2 — pay-link on-demand, jamais à l'émission).
    *
+   * D-20 : l'id du Payment est pré-généré pour dériver un token public STABLE (HMAC) — le même lien
+   * est re-calculable à chaque appel, seul son hash est persisté.
    * Appel réseau Stripe HORS $transaction (T-3-resilience). metadata.invoiceId/orgId = cross-check
    * uniquement — l'autorité reste Payment.stripePaymentIntentId (T-3-iso). client_secret JAMAIS loggé
    * (T-3-card). projectId nullable : une facture free-line n'a pas de projet.
@@ -225,7 +240,7 @@ export class PaymentService {
   async createInvoicePayLink(
     args: CreateInvoicePayLinkArgs,
   ): Promise<CreateInvoicePayLinkResult> {
-    const { orgId, invoiceId, projectId, amountCents } = args;
+    const { orgId, invoiceId, projectId, amountCents, tokenSecret } = args;
 
     const pi = await this.stripe.paymentIntents.create({
       amount: amountCents,
@@ -237,12 +252,14 @@ export class PaymentService {
       throw new Error("Stripe PaymentIntent client_secret is null");
     }
 
-    const paymentToken = generatePaymentToken();
+    const id = randomUUID();
+    const paymentToken = derivePaymentToken(tokenSecret, id);
     const paymentTokenHash = hashPaymentToken(paymentToken);
 
     const prisma = await getBasePrisma();
-    const payment = await prisma.payment.create({
+    await prisma.payment.create({
       data: {
+        id,
         orgId,
         projectId,
         invoiceId,
@@ -255,14 +272,18 @@ export class PaymentService {
       } as never,
     });
 
-    // T-3-card : client_secret JAMAIS loggé.
-    return { paymentId: (payment as unknown as { id: string }).id, clientSecret: pi.client_secret };
+    // T-3-card : client_secret et token JAMAIS loggés.
+    return { paymentId: id, clientSecret: pi.client_secret, paymentToken };
   }
 
   /**
    * Lookup public par payment token (SHA-256 hash → Payment.paymentTokenHash @unique).
    * Renvoie les données nécessaires à la page de paiement publique (client_secret + meta).
    * Token inconnu → null (anti-énumération, T-3-enum — le controller retourne 404 indifférencié).
+   *
+   * Phase 6 : pour un Payment lié à une facture, la facture est lue (orgId = payment.orgId, T-3-iso) :
+   * absente / avoir / statut hors ISSUED-PAID / annulée par un avoir -> null (404, D-17) ; déjà payée
+   * -> alreadyPaid:true sans clientSecret ni appel Stripe (D-11).
    *
    * T-3-card : client_secret re-fetchés depuis Stripe (paymentIntents.retrieve) — jamais persisté.
    * T-3-card : client_secret JAMAIS loggé.
@@ -282,9 +303,35 @@ export class PaymentService {
 
     if (!payment) return null;
 
-    // Re-fetch client_secret depuis Stripe (T-3-card : jamais persisté en DB).
-    const pi = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
-    if (!pi.client_secret) return null;
+    let invoiceView: PublicPaymentView["invoice"] = null;
+    let invoicePaid = false;
+    if (payment.invoiceId) {
+      // Lecture SQL de la table Invoice (autorisée FOUND-05 : aucun import @kessel/invoicing).
+      const invoice = await kysely
+        .selectFrom("Invoice")
+        .where("id", "=", payment.invoiceId)
+        .where("orgId", "=", payment.orgId)
+        .select(["status", "docType", "invoiceNumber", "dueDate"])
+        .executeTakeFirst();
+      if (!invoice) return null;
+      if (invoice.docType === "CREDIT_NOTE") return null;
+      if (invoice.status !== "ISSUED" && invoice.status !== "PAID") return null;
+
+      // D-17 / P5 : une facture annulée par un avoir n'est plus payable.
+      const creditNote = await kysely
+        .selectFrom("Invoice")
+        .where("correctedInvoiceId", "=", payment.invoiceId)
+        .where("orgId", "=", payment.orgId)
+        .select("id")
+        .executeTakeFirst();
+      if (creditNote) return null;
+
+      invoicePaid = invoice.status === "PAID";
+      invoiceView = {
+        number: invoice.invoiceNumber ?? "",
+        dueDate: invoice.dueDate ? new Date(invoice.dueDate).toISOString() : null,
+      };
+    }
 
     // Lookup org name pour affichage sur la page de paiement publique.
     const orgRow = await kysely
@@ -295,16 +342,27 @@ export class PaymentService {
 
     const orgName = orgRow?.name ?? "";
 
-    // T-3-card : client_secret JAMAIS loggé (pas de this.logger.debug/log ici).
-    return {
-      clientSecret: pi.client_secret,
+    const base = {
       kind: payment.kind,
       amountCents: payment.amountCents,
       currency: payment.currency,
       orgName,
       orgId: payment.orgId,
       paymentId: payment.id,
+      invoice: invoiceView,
     };
+
+    // D-11 : facture déjà payée -> pas de clientSecret, pas d'appel Stripe (flux acompte inchangé).
+    if (payment.invoiceId && (payment.status === "PAID" || invoicePaid)) {
+      return { ...base, clientSecret: null, alreadyPaid: true };
+    }
+
+    // Re-fetch client_secret depuis Stripe (T-3-card : jamais persisté en DB).
+    const pi = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
+    if (!pi.client_secret) return null;
+
+    // T-3-card : client_secret JAMAIS loggé (pas de this.logger.debug/log ici).
+    return { ...base, clientSecret: pi.client_secret, alreadyPaid: false };
   }
 
   /**

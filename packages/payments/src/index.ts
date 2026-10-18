@@ -18,6 +18,7 @@ export {
   STRIPE_CLIENT,
   generatePaymentToken,
   hashPaymentToken,
+  derivePaymentToken,
 } from "./stripe.tokens";
 export type { StripeLike } from "./stripe.tokens";
 
