@@ -6,6 +6,7 @@ import { TaskItem } from "@/features/manage-tasks/ui/task-item";
 import { ProjectStatusControl } from "@/features/update-project-status/ui/project-status-control";
 import { PaymentStatusSection } from "./payment-status-section";
 import { ProfitabilityCard } from "./profitability-card";
+import { InvoicesSection } from "./invoices-section";
 
 // Page Détail Projet (couche `pages`). Couvre SC4/SC5 : budget figé + liste de tâches optimistic.
 // Layout : lien retour, header (titre + ProjectStatusControl), ligne budget, tableau tâches.
@@ -68,6 +69,9 @@ export function ProjectDetailPage() {
 
       {/* Section paiements (PAY-05) — acompte/solde avec badge statut */}
       {project && <PaymentStatusSection payments={project.payments ?? []} />}
+
+      {/* Section factures (D-14) — liste + « Facturer ce projet » */}
+      {project && id && <InvoicesSection projectId={id} clientOrgId={project.clientOrgId} />}
 
       {/* Liste de tâches */}
       <TableContainer>
