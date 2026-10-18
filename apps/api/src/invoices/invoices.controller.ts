@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Inject,
   Logger,
   NotFoundException,
@@ -39,6 +40,7 @@ import { InvoicePayService } from "./invoice-pay.service";
 import { InvoiceLegalGuard } from "./invoice-legal.guard";
 import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
+import { MarkInvoicePaidDto } from "./dto/mark-paid.dto";
 import { BillableTimeQueryDto } from "./dto/billable-time-query.dto";
 import { ListInvoicesQueryDto } from "./dto/list-invoices-query.dto";
 
@@ -242,6 +244,32 @@ export class InvoicesController {
     // FX-03 : Factur-X de l'avoir best-effort, ne lève jamais.
     const outcome = await this.generateFacturx(orgId, dto);
     return { ...dto, facturxStatus: outcome.status, facturxError: outcome.error };
+  }
+
+  // D-13 : marque payée une facture ISSUED réglée hors Stripe (date + moyen). Owner-only, irréversible.
+  // Les refus (avoir, DRAFT, déjà payée, avoirée, date hors bornes) sont portés par le service sous verrou
+  // de ligne. Après le commit, les PaymentIntents en attente sont annulés (best-effort, ne lève jamais) :
+  // un lien déjà envoyé ne doit pas être payable une seconde fois.
+  @Post(":id/mark-paid")
+  @OrgRoles(["owner"])
+  @HttpCode(200)
+  async markPaid(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+    @Body() dto: MarkInvoicePaidDto,
+  ): Promise<InvoiceDetailDto> {
+    const orgId = requireOrg(session);
+    // T-6-15 : id non-UUID -> 404 sans requête (Prisma lèverait sinon).
+    if (!isUUID(id)) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    await this.invoicePay.markInvoicePaidManually(orgId, id, dto);
+    await this.invoicePay.cancelPendingPayments(orgId, id);
+    const detail = await this.invoicesRead.getDetail(orgId, id);
+    if (!detail) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    return detail;
   }
 
   // INV-08 (CONTEXT Q2, D-07b, D-10) : lien de paiement À LA DEMANDE d'une facture ÉMISE, ouvert à tout

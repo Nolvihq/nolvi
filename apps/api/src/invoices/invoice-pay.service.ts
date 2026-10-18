@@ -1,12 +1,20 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from "@nestjs/common";
 import { basePrisma, forOrg } from "@kessel/db";
-import { toCents, type InvoicePayLinkDto } from "@kessel/shared";
+import Decimal from "decimal.js";
+import {
+  parisToday,
+  toCents,
+  type InvoicePayLinkDto,
+  type InvoicePaymentMethod,
+  type MarkInvoicePaidInput,
+} from "@kessel/shared";
 import {
   PaymentService,
   STRIPE_CLIENT,
@@ -34,6 +42,12 @@ import {
 //   facture passe ISSUED->PAID forward-only + paidAt. IDEMPOTENT : updateMany gardé status='ISSUED' ->
 //   0 ligne si déjà PAID (rejouer l'event = no-op). Org résolue via le Payment (jamais metadata, T-3-iso).
 //   Si la facture est déjà avoirée, aucune transition, avertissement journalisé pour traitement humain.
+//
+// markInvoicePaidManually (D-13) : l'owner marque payée une facture réglée hors Stripe (virement, chèque,
+//   autre) avec date et moyen. Même transition verrouillée que le webhook (transitionToPaid), mais ici chaque
+//   refus lève une erreur explicite (404/400/409) là où le webhook se tait. IRRÉVERSIBLE : aucune méthode
+//   inverse (cycle de vie unidirectionnel). Les PaymentIntents en attente sont annulés APRÈS le commit par
+//   l'appelant (cancelPendingPayments) ; un payment_intent.succeeded tardif reste un no-op (status != ISSUED).
 
 // Verrou de ligne + appel Stripe dans la même transaction : borne le temps de détention du verrou.
 const PAY_LINK_TX_TIMEOUT_MS = 15_000;
@@ -45,6 +59,9 @@ type InvoiceRow = {
   projectId: string | null;
   ttcTotal: { toString(): string } | null;
 };
+
+// Transaction interactive basePrisma : type dérivé du client pour ne pas importer le runtime Prisma (FOUND-05).
+type BaseTransaction = Parameters<Parameters<typeof basePrisma.$transaction>[0]>[0];
 
 type PendingPaymentRow = {
   id: string;
@@ -93,6 +110,11 @@ export class InvoicePayService {
     }
     if (invoice.ttcTotal == null) {
       throw new BadRequestException("Facture sans total TTC — émission incomplète.");
+    }
+    // D-11 / Pitfall 6 : facture nette nulle (acomptes déjà versés) -> rien à régler ; Stripe refuse < 0,50 €.
+    // Le règlement passe alors par « marquer payée » (D-13).
+    if (new Decimal(invoice.ttcTotal.toString()).lte(0)) {
+      throw new BadRequestException("Rien à régler : les acomptes déjà versés couvrent cette facture.");
     }
   }
 
@@ -264,10 +286,87 @@ export class InvoicePayService {
         );
         return;
       }
-      await tx.invoice.updateMany({
-        where: { id: invoiceId, orgId, status: "ISSUED" },
-        data: { status: "PAID", paidAt: new Date() } as never,
-      });
+      await this.transitionToPaid(tx, orgId, invoiceId, new Date(), null);
     });
+  }
+
+  // D-13 : marquage manuel par l'owner. 404 cross-org (verrou orgId explicite), 400 avoir / DRAFT / date
+  // hors bornes, 409 déjà payée ou avoirée. La date est un jour calendaire (Paris) stocké à minuit UTC :
+  // le CA encaissé relit paidAt en UTC puis Paris, le jour reste identique (PROFIT-02).
+  async markInvoicePaidManually(
+    orgId: string,
+    invoiceId: string,
+    input: MarkInvoicePaidInput,
+  ): Promise<void> {
+    await basePrisma.$transaction(async (tx) => {
+      // forOrg ne scope pas le SQL brut (Pitfall 2) : orgId explicite.
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Invoice"
+        WHERE "id" = ${invoiceId} AND "orgId" = ${orgId}
+        FOR UPDATE`;
+      if (locked.length === 0) {
+        throw new NotFoundException("Facture introuvable dans l'organisation.");
+      }
+
+      const invoice = await tx.invoice.findFirst({
+        where: { id: invoiceId, orgId },
+        select: { docType: true, status: true, issuedAt: true },
+      });
+      if (!invoice) {
+        throw new NotFoundException("Facture introuvable dans l'organisation.");
+      }
+      if (invoice.docType === "CREDIT_NOTE") {
+        throw new BadRequestException("Un avoir ne peut pas être marqué payé.");
+      }
+      if (invoice.status === "PAID") {
+        throw new ConflictException("Facture déjà payée.");
+      }
+      if (invoice.status !== "ISSUED" || !invoice.issuedAt) {
+        throw new BadRequestException("Seule une facture émise peut être marquée payée.");
+      }
+      const creditNote = await tx.invoice.findFirst({
+        where: { correctedInvoiceId: invoiceId, orgId },
+        select: { id: true },
+      });
+      if (creditNote) {
+        throw new ConflictException("Facture annulée par un avoir.");
+      }
+
+      const now = new Date();
+      const today = parisToday(now);
+      const day = input.paidAt ? input.paidAt.slice(0, 10) : today;
+      if (day > today) {
+        throw new BadRequestException("La date de paiement ne peut pas être dans le futur.");
+      }
+      if (day < parisToday(invoice.issuedAt)) {
+        throw new BadRequestException("La date de paiement ne peut pas précéder l'émission de la facture.");
+      }
+
+      const updated = await this.transitionToPaid(
+        tx,
+        orgId,
+        invoiceId,
+        new Date(`${day}T00:00:00.000Z`),
+        input.method,
+      );
+      if (updated === 0) {
+        throw new ConflictException("Facture déjà payée.");
+      }
+    });
+  }
+
+  // Transition ISSUED->PAID partagée (webhook et manuel). updateMany gardé status='ISSUED' : renvoie 0 si la
+  // facture n'est plus ISSUED (rejeu, course). paymentMethod = NULL pour Stripe.
+  private async transitionToPaid(
+    tx: BaseTransaction,
+    orgId: string,
+    invoiceId: string,
+    paidAt: Date,
+    paymentMethod: InvoicePaymentMethod | null,
+  ): Promise<number> {
+    const result = await tx.invoice.updateMany({
+      where: { id: invoiceId, orgId, status: "ISSUED" },
+      data: { status: "PAID", paidAt, paymentMethod },
+    });
+    return result.count;
   }
 }

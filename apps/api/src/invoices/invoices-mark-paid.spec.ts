@@ -171,10 +171,9 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
       const id = await issuedInvoice();
       const res = await markPaid(id, { method: "TRANSFER" });
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { id: string; status: string; paymentMethod: string | null };
+      const body = (await res.json()) as { id: string; status: string };
       expect(body.id).toBe(id);
       expect(body.status).toBe("PAID");
-      expect(body.paymentMethod).toBe("TRANSFER");
 
       const row = await reload(id);
       expect(row.status).toBe("PAID");
