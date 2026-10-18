@@ -319,4 +319,74 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
     const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
     expect(row).toMatchObject({ country: "FR", city: null });
   });
+
+  // === Phase 7 (D-16) : édition collaborative de l'identité acheteur — statu quo verrouillé ===
+  // Aucun @OrgRoles sur PATCH /api/client-orgs/:id : le RolesGuard global ne bloque que viewer.
+  // Tout member non-viewer édite ; l'émission reste owner-only avec checklist (autre surface).
+  describe("D-16 — édition collaborative de l'identité acheteur", () => {
+    let memberCookie: string;
+    let viewerCookie: string;
+
+    async function signupWithId(label: string): Promise<{ cookie: string; userId: string }> {
+      const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+          password: "Sup3r-Secret-Pw!",
+          name: label,
+        }),
+      });
+      expect([200, 201]).toContain(res.status);
+      const body = (await res.json()) as { user: { id: string } };
+      return { cookie: cookieFrom(res), userId: body.user.id };
+    }
+
+    async function joinOrgA(label: string, role: "member" | "viewer"): Promise<string> {
+      const user = await signupWithId(label);
+      await app.auth.api.addMember({
+        // Cast : Better Auth type les rôles à owner/admin/member ; "viewer" est une extension runtime.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        body: { userId: user.userId, organizationId: orgAId, role: role as any },
+        headers: new Headers({ cookie: cookieA }),
+      });
+      await fetch(`${app.baseUrl}${SET_ACTIVE}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: user.cookie },
+        body: JSON.stringify({ organizationId: orgAId }),
+      });
+      const rows = await app.basePrisma.$queryRaw<Array<{ role: string }>>`
+        SELECT "role" FROM "member" WHERE "organizationId" = ${orgAId} AND "userId" = ${user.userId}
+      `;
+      expect(rows[0]?.role).toBe(role); // anti faux-vert : le rôle testé est bien celui attribué
+      return user.cookie;
+    }
+
+    beforeAll(async () => {
+      memberCookie = await joinOrgA("d16-member", "member");
+      viewerCookie = await joinOrgA("d16-viewer", "viewer");
+    });
+
+    it("D-16 : member non-viewer PATCH { city } -> 200 et persisté", async () => {
+      const { id } = await createClientOrg(cookieA, "Buyer D16 Member");
+      const res = await patchClientOrg(memberCookie, id, { city: "Nantes" });
+      expect(res.status).toBe(200);
+      const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+      expect((row as { city: string | null }).city).toBe("Nantes");
+    });
+
+    it("D-16 : viewer PATCH { city } -> 403, rien modifié", async () => {
+      const { id } = await createClientOrg(cookieA, "Buyer D16 Viewer");
+      const res = await patchClientOrg(viewerCookie, id, { city: "Hacked" });
+      expect(res.status).toBe(403);
+      const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+      expect((row as { city: string | null }).city).toBeNull();
+    });
+
+    it("D-16 : owner PATCH { city } -> 200", async () => {
+      const { id } = await createClientOrg(cookieA, "Buyer D16 Owner");
+      const res = await patchClientOrg(cookieA, id, { city: "Paris" });
+      expect(res.status).toBe(200);
+    });
+  });
 });
