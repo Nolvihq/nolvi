@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TimerState } from "@kessel/shared";
-import { displayedSeconds, formatClock } from "./model";
+import { formatDuration, TimerState } from "@kessel/shared";
+import { autoStopMessage, displayedSeconds, formatClock } from "./model";
 
 const T0 = 1_760_000_000_000;
 
@@ -41,5 +41,18 @@ describe("formatClock", () => {
 
   it("valeur négative ramenée à 0:00:00", () => {
     expect(formatClock(-5)).toBe("0:00:00");
+  });
+});
+
+describe("autoStopMessage", () => {
+  it("durée normale", () => {
+    expect(autoStopMessage({ entry: { durationMinutes: 90 }, truncated: false }, "Site Acme")).toBe(
+      `Chrono précédent arrêté : ${formatDuration(90)} sur Site Acme.`,
+    );
+  });
+  it("durée tronquée à 24 h", () => {
+    expect(autoStopMessage({ entry: { durationMinutes: 1440 }, truncated: true }, "Site Acme")).toBe(
+      "Chrono précédent arrêté : 24:00 sur Site Acme. Durée plafonnée à 24 h : vérifiez la saisie.",
+    );
   });
 });

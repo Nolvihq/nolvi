@@ -14,7 +14,7 @@ import {
   useResumeTimer,
   useStopTimer,
 } from "@/entities/timer/api";
-import { displayedSeconds } from "@/entities/timer/model";
+import { displayedSeconds, MAX_DURATION_LABEL } from "@/entities/timer/model";
 import { TimerClock } from "./timer-clock";
 
 // Widget chrono compact du header global (D-04, A-01). Etat dérivé du serveur (useCurrentTimer) :
@@ -23,7 +23,6 @@ import { TimerClock } from "./timer-clock";
 const FOCUS_RING = "focus-visible:ring-2 focus-visible:ring-slate-400";
 const LONG_TIMER_TOOLTIP =
   "Ce chrono tourne depuis plus de 10 h ou depuis la veille. Vérifiez la durée après l'arrêt.";
-const MAX_DURATION_LABEL = "24:00";
 
 export function TimerWidget() {
   const navigate = useNavigate();

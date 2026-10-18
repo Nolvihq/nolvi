@@ -1,4 +1,4 @@
-import { TimerState, type TimerDto } from "@kessel/shared";
+import { formatDuration, TimerState, type TimerDto } from "@kessel/shared";
 
 // Modèle d'affichage du chrono (couche `entities`). Le serveur reste la source de vérité : on ne fait que
 // prolonger visuellement `elapsedSeconds` entre deux réponses, sans jamais envoyer d'heure client à l'API.
@@ -26,4 +26,18 @@ export function formatClock(seconds: number): string {
   const minutes = Math.floor((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
   const secs = total % SECONDS_PER_MINUTE;
   return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+export const MAX_DURATION_LABEL = "24:00";
+
+// Toast du chrono arrêté automatiquement au démarrage d'un autre (WR-05) : signale la troncature à 24 h
+// comme l'arrêt manuel.
+export function autoStopMessage(
+  stopped: { entry: { durationMinutes: number }; truncated: boolean },
+  projectTitle: string,
+): string {
+  if (stopped.truncated) {
+    return `Chrono précédent arrêté : ${MAX_DURATION_LABEL} sur ${projectTitle}. Durée plafonnée à 24 h : vérifiez la saisie.`;
+  }
+  return `Chrono précédent arrêté : ${formatDuration(stopped.entry.durationMinutes)} sur ${projectTitle}.`;
 }

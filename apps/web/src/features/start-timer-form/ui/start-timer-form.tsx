@@ -1,6 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { formatDuration } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";
@@ -11,6 +10,7 @@ import { useActiveRole } from "@/shared/lib/use-is-owner";
 import { cn } from "@/shared/lib/utils";
 import { useProjects, useProjectTasks } from "@/entities/project/api";
 import { useCurrentTimer, useStartTimer } from "@/entities/timer/api";
+import { autoStopMessage } from "@/entities/timer/model";
 
 // Carte « Démarrer un chrono » (D-04 démarrage détaillé, D-02 remplacement annoncé). Le projet est
 // obligatoire (ACTIVE uniquement), tâche/description facultatives, facturable coché par défaut.
@@ -95,9 +95,7 @@ export function StartTimerForm() {
           setTaskId(NO_TASK_VALUE);
           setDescription("");
           if (result.stopped) {
-            toast(
-              `Chrono précédent arrêté : ${formatDuration(result.stopped.entry.durationMinutes)} sur ${previousProjectTitle}.`,
-            );
+            toast(autoStopMessage(result.stopped, previousProjectTitle));
           }
         },
       },
