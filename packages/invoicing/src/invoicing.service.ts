@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { forOrg } from "@kessel/db";
 import {
@@ -8,7 +8,9 @@ import {
   type InvoiceDto,
   type InvoiceLineDto,
   type InvoiceLineInput,
+  type InvoiceLineVatRateInput,
   type VatTotals,
+  resolveLineVatRate,
   timeEntryInvoiceLabel,
 } from "@kessel/shared";
 import { assertDraft } from "./invoice-guards";
@@ -20,10 +22,12 @@ const TIME_QUANTITY_DECIMALS = 4;
 // Champs éditables d'une facture DRAFT. status/invoiceNumber/snapshots/totaux sont VOLONTAIREMENT
 // exclus : ils ne sont posés qu'à l'émission (Plan 04) et figés (INV-05/06). freeLines remplace
 // intégralement les lignes FREE existantes (les lignes BUDGET/TIME dérivées côté serveur sont préservées).
+// lineVatRates (D-07) ajuste le taux des lignes BUDGET/TIME existantes, ligne par ligne.
 export type UpdateInvoicePatch = {
   dueDate?: string | null;
   clientOrgId?: string | null;
   freeLines?: InvoiceLineInput[];
+  lineVatRates?: InvoiceLineVatRateInput[];
 };
 
 // InvoicingService — write-path du moteur de facturation (@kessel/invoicing, type:domain scope:invoicing).
@@ -41,9 +45,8 @@ export type UpdateInvoicePatch = {
 // MONNAIE (Pitfall 2) : toute arithmétique monétaire passe par decimal.js — JAMAIS Number() sur
 // hourlyRate/unitPrice/quantity (dérive float IEEE-754). Au boundary, Decimal -> string.
 
-// Taux de TVA par défaut appliqué aux lignes BUDGET et TIME (20 % standard FR). Les lignes FREE
-// portent leur propre taux fourni par l'utilisateur. Miroir du default Prisma InvoiceLine.vatRate.
-const DEFAULT_VAT_RATE = 0.2;
+// Client transactionnel scopé org, tel que reçu par forOrg(orgId).$transaction(cb).
+type OrgTransaction = Parameters<Parameters<ReturnType<typeof forOrg>["$transaction"]>[0]>[0];
 
 // Forme brute d'une ligne de facture telle que renvoyée par Prisma (Decimal = objet .toString()).
 type InvoiceLineRow = {
@@ -100,7 +103,7 @@ type ClaimedTimeEntryRow = {
 
 // Forme d'un budgetSnapshot JSONB (Project.budgetSnapshot) — seules les lignes nous intéressent ici.
 type BudgetSnapshotShape = {
-  lines?: { label: string; qty: string; unitPrice: string; lineTotal: string }[];
+  lines?: { label: string; qty: string; unitPrice: string; lineTotal: string; vatRate?: string }[];
 };
 
 // Payload nested pour la création d'une ligne (montants string au boundary Prisma Decimal).
@@ -144,10 +147,23 @@ export class InvoicingService {
         }
       }
 
+      // TVA réelle (D-06/D-07/D-08, A4) : régime et taux par défaut lus sur l'org. Organization est hors
+      // SCOPED_MODELS (pas d'orgId injecté) : filtre par id explicite.
+      const org = await tx.organization.findUnique({
+        where: { id: orgId },
+        select: { vatRegime: true, defaultVatRate: true },
+      });
+      if (!org) {
+        throw new NotFoundException("Organisation introuvable.");
+      }
+      const orgDefaultRate = org.defaultVatRate.toString();
+
       // 2. Lignes BUDGET + FREE : connues SANS rien réclamer -> construites en amont de la facture.
       const lines: LineCreate[] = [];
       let position = 0;
 
+      // Lignes BUDGET : taux du snapshot du devis (repli taux par défaut org pour les anciens snapshots),
+      // 0 hors régime NORMAL.
       if (input.budgetLines && project) {
         const snap = (project.budgetSnapshot ?? {}) as BudgetSnapshotShape;
         for (const l of snap.lines ?? []) {
@@ -157,7 +173,7 @@ export class InvoicingService {
             description: l.label,
             quantity: l.qty,
             unitPrice: l.unitPrice,
-            vatRate: DEFAULT_VAT_RATE,
+            vatRate: resolveLineVatRate(org.vatRegime, l.vatRate, orgDefaultRate),
             position: position++,
           });
         }
@@ -238,7 +254,7 @@ export class InvoicingService {
           // quantité = minutes / 60 arrondi 2 décimales via decimal.js — JAMAIS Number().
           quantity: new Decimal(e.durationMinutes).div(60).toDecimalPlaces(TIME_QUANTITY_DECIMALS).toString(),
           unitPrice: e.hourlyRate.toString(),
-          vatRate: DEFAULT_VAT_RATE,
+          vatRate: resolveLineVatRate(org.vatRegime, null, orgDefaultRate),
           position: position++,
         }));
 
@@ -288,6 +304,10 @@ export class InvoicingService {
         await tx.invoice.update({ where: { id }, data: data as never });
       }
 
+      if (patch.lineVatRates?.length) {
+        await this.applyLineVatRates(tx, id, patch.lineVatRates);
+      }
+
       if (patch.freeLines !== undefined) {
         // Remplacement intégral des lignes FREE ; BUDGET/TIME conservées et repositionnées après.
         await tx.invoiceLine.deleteMany({ where: { invoiceId: id, sourceType: InvoiceSource.FREE } });
@@ -316,6 +336,43 @@ export class InvoicingService {
       })) as InvoiceRow;
       return this.toDto(full);
     });
+  }
+
+  // D-07 : taux par ligne BUDGET/TIME d'un brouillon (appelé sous le verrou DRAFT d'updateDraft).
+  // Cohérence des groupes TVA (D-11) : une ligne de déduction d'acompte (BUDGET, quantité < 0) n'est jamais
+  // modifiable, et tant que des déductions existent les lignes BUDGET sont verrouillées — plutôt que de
+  // propager le taux aux déductions. Les lignes d'une autre facture ne sont pas trouvées, donc ignorées.
+  private async applyLineVatRates(
+    tx: OrgTransaction,
+    invoiceId: string,
+    rates: InvoiceLineVatRateInput[],
+  ): Promise<void> {
+    const targeted = await tx.invoiceLine.findMany({
+      where: { id: { in: rates.map((r) => r.lineId) }, invoiceId },
+      select: { id: true, sourceType: true, quantity: true },
+    });
+    const isDeduction = (l: { sourceType: string; quantity: { toString(): string } }): boolean =>
+      l.sourceType === InvoiceSource.BUDGET && new Decimal(l.quantity.toString()).lt(0);
+
+    if (targeted.some(isDeduction)) {
+      throw new BadRequestException("Le taux d'une ligne de déduction d'acompte n'est pas modifiable.");
+    }
+    if (targeted.some((l) => l.sourceType === InvoiceSource.BUDGET)) {
+      const deductions = await tx.invoiceLine.count({
+        where: { invoiceId, sourceType: InvoiceSource.BUDGET, quantity: { lt: 0 } },
+      });
+      if (deductions > 0) {
+        throw new BadRequestException("Le taux des lignes budget est verrouillé : des acomptes déduits en dépendent.");
+      }
+    }
+
+    for (const r of rates) {
+      // Les lignes FREE passent par freeLines.
+      await tx.invoiceLine.updateMany({
+        where: { id: r.lineId, invoiceId, sourceType: { in: [InvoiceSource.BUDGET, InvoiceSource.TIME] } },
+        data: { vatRate: r.vatRate },
+      });
+    }
   }
 
   // INV-05 / Pitfall 3 / CR-03 — suppression d'une facture DRAFT uniquement.

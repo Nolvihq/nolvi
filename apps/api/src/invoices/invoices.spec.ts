@@ -470,8 +470,18 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     });
   }
 
+  // Un seul projet signé pour tout le bloc (un seul seedProject : chaque appel enchaîne le flux public de
+  // signature, soumis au rate-limit). Le budget ne se facture qu'une fois par projet (D-09) : le brouillon
+  // précédent est supprimé avant d'en créer un nouveau.
+  let budgetProjectId: string | undefined;
+
   async function createBudgetDraft(): Promise<{ id: string; lineId: string }> {
-    const projectId = await seedProject(app, ownerCookie);
+    budgetProjectId ??= await seedProject(app, ownerCookie);
+    const projectId = budgetProjectId;
+    const previous = (await getJson<{ id: string }[]>(ownerCookie, `/api/invoices?projectId=${projectId}`)).body;
+    for (const p of previous) {
+      await fetch(`${app.baseUrl}/api/invoices/${p.id}`, { method: "DELETE", headers: { cookie: ownerCookie } });
+    }
     const res = await fetch(`${app.baseUrl}/api/invoices`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie: ownerCookie },
