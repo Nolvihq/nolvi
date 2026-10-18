@@ -49,3 +49,6 @@ export * from "./contracts/profitability";
 // Contrats timer + grille hebdomadaire (Phase 5 v1.2, TIME-02/05)
 export * from "./contracts/time-grid";
 export * from "./contracts/timer";
+
+// Identité légale requise à l'émission (Phase 6 v1.2, INVUI-04, D-08/D-09)
+export * from "./contracts/legal-identity";
