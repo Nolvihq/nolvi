@@ -299,4 +299,67 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
     }
     expect(after["legalCity"]).toBe("Lyon");
   });
+
+  // === Phase 7 (D-07) : taux de TVA par défaut de l'org — owner-only, borné [0,1], 4 décimales ===
+
+  async function getSettings(cookie: string): Promise<Record<string, unknown>> {
+    const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, { headers: { cookie } });
+    expect(res.status).toBe(200);
+    return (await res.json()) as Record<string, unknown>;
+  }
+
+  function patchSettings(cookie: string, body: unknown): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/orgs/me/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("D-07 : GET expose defaultVatRate '0.2000' par défaut (owner et member)", async () => {
+    expect((await getSettings(ownerCookie))["defaultVatRate"]).toBe("0.2000");
+    expect((await getSettings(memberCookie))["defaultVatRate"]).toBe("0.2000");
+  });
+
+  it("D-07 : owner PATCH { defaultVatRate: 0.055 } -> 200, GET '0.0550', DB = 0.055", async () => {
+    const res = await patchSettings(ownerCookie, { defaultVatRate: 0.055 });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { defaultVatRate: string }).defaultVatRate).toBe("0.0550");
+    expect((await getSettings(ownerCookie))["defaultVatRate"]).toBe("0.0550");
+
+    const row = (await app.basePrisma.organization.findUnique({ where: { id: orgId } })) as {
+      defaultVatRate: { toString(): string };
+    };
+    expect(row.defaultVatRate.toString()).toBe("0.055");
+  });
+
+  it("D-07 : PATCH partiel sans defaultVatRate ne le modifie pas", async () => {
+    const before = (await getSettings(ownerCookie))["defaultVatRate"];
+    const res = await patchSettings(ownerCookie, { legalCity: "Paris" });
+    expect(res.status).toBe(200);
+    expect((await getSettings(ownerCookie))["defaultVatRate"]).toBe(before);
+  });
+
+  it("D-07 : owner PATCH { defaultVatRate: 0 } -> 200 et '0.0000' (0 % valide)", async () => {
+    const res = await patchSettings(ownerCookie, { defaultVatRate: 0 });
+    expect(res.status).toBe(200);
+    expect((await getSettings(ownerCookie))["defaultVatRate"]).toBe("0.0000");
+    await patchSettings(ownerCookie, { defaultVatRate: 0.055 });
+  });
+
+  it("D-07 : defaultVatRate hors [0,1], > 4 décimales ou non numérique -> 400, valeur inchangée", async () => {
+    const before = (await getSettings(ownerCookie))["defaultVatRate"];
+    for (const defaultVatRate of [1.5, -0.1, 0.12345, "0.2"]) {
+      const res = await patchSettings(ownerCookie, { defaultVatRate });
+      expect(res.status, `defaultVatRate=${JSON.stringify(defaultVatRate)}`).toBe(400);
+    }
+    expect((await getSettings(ownerCookie))["defaultVatRate"]).toBe(before);
+  });
+
+  it("D-07 : member non-owner PATCH { defaultVatRate: 0.1 } -> 403, valeur inchangée (T-07-33)", async () => {
+    const before = (await getSettings(ownerCookie))["defaultVatRate"];
+    const res = await patchSettings(memberCookie, { defaultVatRate: 0.1 });
+    expect(res.status).toBe(403);
+    expect((await getSettings(ownerCookie))["defaultVatRate"]).toBe(before);
+  });
 });
