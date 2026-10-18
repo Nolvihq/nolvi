@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { useParams } from "react-router-dom";
+import { Pencil } from "lucide-react";
+import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import {
   Table,
@@ -10,7 +13,15 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { useClientOrgOverview } from "@/entities/client-org/api";
-import type { OverviewDealDto, OverviewProposalDto, OverviewProjectDto } from "@kessel/shared";
+import { ClientOrgEditDialog } from "@/features/client-org-edit/ui/client-org-edit-dialog";
+import { useActiveRole } from "@/shared/lib/use-is-owner";
+import { computeLegalChecklist } from "@kessel/shared";
+import type {
+  ClientOrgDto,
+  OverviewDealDto,
+  OverviewProposalDto,
+  OverviewProjectDto,
+} from "@kessel/shared";
 
 // Vue 360 d'une organisation cliente (/organisations/:id). CRM-07.
 // 3 sections agrégées (Deals / Propositions / Projets) en lecture seule.
@@ -31,6 +42,8 @@ function formatAmount(amount: string | null): string {
 export function OrganisationDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { data: overview, isPending, isError } = useClientOrgOverview(id ?? "");
+  const { isViewer } = useActiveRole();
+  const [isEditOpen, setIsEditOpen] = useState(false);
 
   if (isPending) {
     return <LoadingState />;
@@ -49,12 +62,27 @@ export function OrganisationDetailPage() {
 
   return (
     <div>
-      <header className="mb-8">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{clientOrg.name}</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {contactCount} contact{contactCount !== 1 ? "s" : ""} · {dealCount} deal{dealCount !== 1 ? "s" : ""}
-        </p>
+      <header className="mb-8 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{clientOrg.name}</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {contactCount} contact{contactCount !== 1 ? "s" : ""} · {dealCount} deal{dealCount !== 1 ? "s" : ""}
+          </p>
+        </div>
+        {!isViewer && (
+          <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
+            <Pencil className="mr-2 h-4 w-4" aria-hidden="true" />
+            Modifier l'organisation
+          </Button>
+        )}
       </header>
+
+      <LegalInfoCard clientOrg={clientOrg} />
+      <ClientOrgEditDialog
+        open={isEditOpen}
+        onOpenChange={setIsEditOpen}
+        clientOrg={clientOrg}
+      />
 
       {/* Section Deals associés */}
       <section>
@@ -92,6 +120,58 @@ export function OrganisationDetailPage() {
         </TableContainer>
       </section>
     </div>
+  );
+}
+
+function LegalValue({ value }: { value: string | null | undefined }) {
+  const text = value?.trim();
+  return text ? <span>{text}</span> : <span className="text-slate-400">—</span>;
+}
+
+// Bloc lecture « Informations légales ». Badge « Incomplet » si une donnée acheteur requise à
+// l'émission manque (le vendeur est ignoré ici : `scope === "buyer"` uniquement).
+function LegalInfoCard({ clientOrg }: { clientOrg: ClientOrgDto }) {
+  const isIncomplete = computeLegalChecklist(null, clientOrg).some((m) => m.scope === "buyer");
+  const cityLine = [clientOrg.postalCode?.trim(), clientOrg.city?.trim()].filter(Boolean).join(" ");
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="text-sm font-semibold text-slate-900">Informations légales</h2>
+        {isIncomplete && (
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+            Incomplet
+          </span>
+        )}
+      </div>
+      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+        <div>
+          <dt className="text-xs text-slate-500">SIREN / SIRET</dt>
+          <dd className="mt-0.5 text-slate-900">
+            <LegalValue value={clientOrg.siren} />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-500">Adresse</dt>
+          <dd className="mt-0.5 text-slate-900">
+            {clientOrg.street?.trim() || cityLine ? (
+              <>
+                {clientOrg.street?.trim() && <div>{clientOrg.street.trim()}</div>}
+                {cityLine && <div>{cityLine}</div>}
+              </>
+            ) : (
+              <LegalValue value={null} />
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-500">Pays</dt>
+          <dd className="mt-0.5 text-slate-900">
+            <LegalValue value={clientOrg.country} />
+          </dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 
