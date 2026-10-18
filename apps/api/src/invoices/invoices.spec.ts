@@ -459,4 +459,57 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect(overdue.map((i) => i.id)).not.toContain(draft.id);
     expect((await reminder(ownerCookie, draft.id)).status).toBe(400);
   });
+
+  // === Phase 7 (07-04) : taux de TVA par ligne sur brouillon (D-07) ===
+
+  async function patchLineVatRates(id: string, lineVatRates: unknown): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/invoices/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ lineVatRates }),
+    });
+  }
+
+  async function createBudgetDraft(): Promise<{ id: string; lineId: string }> {
+    const projectId = await seedProject(app, ownerCookie);
+    const res = await fetch(`${app.baseUrl}/api/invoices`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ projectId, budgetLines: true, clientOrgId: issuableClientId }),
+    });
+    expect(res.status).toBe(201);
+    const inv = (await res.json()) as { id: string; lines: { id: string; sourceType: string }[] };
+    return { id: inv.id, lineId: inv.lines.find((l) => l.sourceType === "BUDGET")!.id };
+  }
+
+  it("D-07 : PATCH lineVatRates -> 200, taux relu sur la ligne BUDGET", async () => {
+    const { id, lineId } = await createBudgetDraft();
+    const res = await patchLineVatRates(id, [{ lineId, vatRate: 0.1 }]);
+    expect(res.status).toBe(200);
+    const detail = await getJson<{ lines: { id: string; vatRate: string }[] }>(ownerCookie, `/api/invoices/${id}`);
+    expect(detail.body.lines.find((l) => l.id === lineId)?.vatRate).toBe("0.1");
+  });
+
+  it("D-07 : lineVatRates avec taux 5 ou lineId non UUID -> 400", async () => {
+    const { id, lineId } = await createBudgetDraft();
+    expect((await patchLineVatRates(id, [{ lineId, vatRate: 5 }])).status).toBe(400);
+    expect((await patchLineVatRates(id, [{ lineId: "pas-un-uuid", vatRate: 0.1 }])).status).toBe(400);
+  });
+
+  it("D-07/D-11 : ligne de déduction ciblée -> 400 ; ligne BUDGET quand des déductions existent -> 400", async () => {
+    const { id, lineId } = await createBudgetDraft();
+    const deduction = await app.basePrisma.invoiceLine.create({
+      data: {
+        invoiceId: id,
+        sourceType: "BUDGET",
+        description: "Déduction acompte",
+        quantity: "-1",
+        unitPrice: "50",
+        vatRate: "0.2",
+        position: 99,
+      },
+    });
+    expect((await patchLineVatRates(id, [{ lineId: deduction.id, vatRate: 0.1 }])).status).toBe(400);
+    expect((await patchLineVatRates(id, [{ lineId, vatRate: 0.1 }])).status).toBe(400);
+  });
 });

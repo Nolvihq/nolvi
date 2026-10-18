@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import Decimal from "decimal.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 
 // Test d'INTÉGRATION du service de facturation (INV-01/02/03/05, TIME-07) — real Postgres via
@@ -329,6 +329,233 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         NotFoundException,
       );
       await expect(service.deleteDraft(ORG_A, ghost)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  // === Phase 7 : TVA réelle des lignes BUDGET/TIME + édition du taux par ligne (D-06/D-07/D-08, A4) ===
+
+  let phase7Seq = 0;
+
+  // Org dédiée (régime / taux par défaut choisis) + projet signé portant un budgetSnapshot.
+  // snapshotVatRate absent -> ancien snapshot sans vatRate par ligne.
+  async function seedPhase7Project(opts: {
+    regime?: "NORMAL" | "FRANCHISE" | "INTRACOM";
+    defaultVatRate?: string;
+    snapshotVatRate?: string;
+  }): Promise<{ orgId: string; projectId: string }> {
+    const n = ++phase7Seq;
+    const orgId = `org-p7-${n}`;
+    await basePrisma.organization.create({
+      data: {
+        id: orgId,
+        name: `Org P7 ${n}`,
+        slug: orgId,
+        vatRegime: opts.regime ?? "NORMAL",
+        defaultVatRate: opts.defaultVatRate ?? "0.2",
+      } as never,
+    });
+    const contact = await forOrg(orgId).contact.create({ data: { name: "Client", email: `c${n}@p7.test` } as never });
+    const deal = await forOrg(orgId).deal.create({
+      data: { title: "Deal", contactId: (contact as { id: string }).id, status: "WON" } as never,
+    });
+    const proposal = await forOrg(orgId).proposal.create({
+      data: {
+        dealId: (deal as { id: string }).id,
+        title: "Prop",
+        bodyJson: { type: "doc", content: [] },
+        status: "SIGNED",
+      } as never,
+    });
+    const project = await forOrg(orgId).project.create({
+      data: {
+        dealId: (deal as { id: string }).id,
+        proposalId: (proposal as { id: string }).id,
+        title: "Projet P7",
+        budgetSnapshot: {
+          total: "1000.00",
+          currency: "EUR",
+          signedAt: "2026-01-01T00:00:00.000Z",
+          lines: [
+            {
+              label: "Design",
+              qty: "1",
+              unitPrice: "1000.00",
+              lineTotal: "1000.00",
+              ...(opts.snapshotVatRate ? { vatRate: opts.snapshotVatRate } : {}),
+            },
+          ],
+        },
+        hourlyRate: "100.00",
+      } as never,
+    });
+    return { orgId, projectId: (project as { id: string }).id };
+  }
+
+  describe("Phase 7 — TVA réelle (D-06/D-07/D-08)", () => {
+    it("NORMAL : la ligne BUDGET porte le taux du snapshot (0.1)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({ snapshotVatRate: "0.1" });
+      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+      expect(inv.lines.filter((l) => l.sourceType === "BUDGET").map((l) => l.vatRate)).toEqual(["0.1"]);
+    });
+
+    it("NORMAL : ancien snapshot sans vatRate -> taux par défaut de l'org (BUDGET et TIME)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({ defaultVatRate: "0.055" });
+      const entryId = await seedEntry(orgId, projectId);
+      const inv = await service.createDraft(orgId, "user", {
+        projectId,
+        budgetLines: true,
+        timeEntryIds: [entryId],
+      });
+      expect(inv.lines.find((l) => l.sourceType === "BUDGET")?.vatRate).toBe("0.055");
+      expect(inv.lines.find((l) => l.sourceType === "TIME")?.vatRate).toBe("0.055");
+    });
+
+    it("FRANCHISE et INTRACOM : lignes BUDGET et TIME à 0 même si le snapshot dit 0.2 (A4)", async () => {
+      for (const regime of ["FRANCHISE", "INTRACOM"] as const) {
+        const { orgId, projectId } = await seedPhase7Project({ regime, snapshotVatRate: "0.2" });
+        const entryId = await seedEntry(orgId, projectId);
+        const inv = await service.createDraft(orgId, "user", {
+          projectId,
+          budgetLines: true,
+          timeEntryIds: [entryId],
+        });
+        expect(inv.lines.find((l) => l.sourceType === "BUDGET")?.vatRate).toBe("0");
+        expect(inv.lines.find((l) => l.sourceType === "TIME")?.vatRate).toBe("0");
+      }
+    });
+
+    it("FREE : le taux fourni par l'utilisateur reste inchangé", async () => {
+      const { orgId } = await seedPhase7Project({ regime: "FRANCHISE" });
+      const inv = await service.createDraft(orgId, "user", {
+        freeLines: [
+          { sourceType: "FREE", description: "Libre", quantity: "1", unitPrice: "10", vatRate: 0.1, position: 0 },
+        ],
+      });
+      expect(inv.lines[0].vatRate).toBe("0.1");
+    });
+
+    async function seedDraftWithTime(): Promise<{ orgId: string; projectId: string; invId: string; timeLineId: string }> {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const entryId = await seedEntry(orgId, projectId);
+      const inv = await service.createDraft(orgId, "user", { projectId, timeEntryIds: [entryId] });
+      return { orgId, projectId, invId: inv.id, timeLineId: inv.lines.find((l) => l.sourceType === "TIME")!.id };
+    }
+
+    it("updateDraft lineVatRates : modifie le taux d'une ligne TIME ; lineId d'une autre facture ignoré", async () => {
+      const { orgId, projectId, invId, timeLineId } = await seedDraftWithTime();
+      const otherEntry = await seedEntry(orgId, projectId);
+      const other = await service.createDraft(orgId, "user", { projectId, timeEntryIds: [otherEntry] });
+      const otherLineId = other.lines[0].id;
+
+      const updated = await service.updateDraft(orgId, invId, {
+        lineVatRates: [
+          { lineId: timeLineId, vatRate: 0.1 },
+          { lineId: otherLineId, vatRate: 0.055 },
+        ],
+      });
+      expect(updated.lines.find((l) => l.id === timeLineId)?.vatRate).toBe("0.1");
+      const otherLine = await basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: otherLineId } });
+      expect(otherLine.vatRate.toString()).toBe("0.2");
+    });
+
+    it("updateDraft : lineVatRates et freeLines dans le même patch préservent les deux effets", async () => {
+      const { orgId, invId, timeLineId } = await seedDraftWithTime();
+      const updated = await service.updateDraft(orgId, invId, {
+        lineVatRates: [{ lineId: timeLineId, vatRate: 0.055 }],
+        freeLines: [
+          { sourceType: "FREE", description: "Libre", quantity: "1", unitPrice: "10", vatRate: 0.2, position: 0 },
+        ],
+      });
+      expect(updated.lines.find((l) => l.id === timeLineId)?.vatRate).toBe("0.055");
+      expect(updated.lines.filter((l) => l.sourceType === "FREE")).toHaveLength(1);
+    });
+
+    it("updateDraft lineVatRates sur facture ISSUED -> 403", async () => {
+      const { orgId, invId, timeLineId } = await seedDraftWithTime();
+      await forOrg(orgId).invoice.update({ where: { id: invId }, data: { status: "ISSUED" } as never });
+      await expect(
+        service.updateDraft(orgId, invId, { lineVatRates: [{ lineId: timeLineId, vatRate: 0.1 }] }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    describe("règle de cohérence des groupes TVA (D-07/D-11)", () => {
+      async function seedDraftWithBudgetAndTime(): Promise<{
+        orgId: string;
+        invId: string;
+        budgetLineId: string;
+        timeLineId: string;
+      }> {
+        const { orgId, projectId } = await seedPhase7Project({});
+        const entryId = await seedEntry(orgId, projectId);
+        const inv = await service.createDraft(orgId, "user", {
+          projectId,
+          budgetLines: true,
+          timeEntryIds: [entryId],
+        });
+        return {
+          orgId,
+          invId: inv.id,
+          budgetLineId: inv.lines.find((l) => l.sourceType === "BUDGET")!.id,
+          timeLineId: inv.lines.find((l) => l.sourceType === "TIME")!.id,
+        };
+      }
+
+      // Forme d'une ligne de déduction D-11 (plan 07-12) : BUDGET, quantité négative, prix positif.
+      async function seedDeduction(invId: string): Promise<string> {
+        const row = await basePrisma.invoiceLine.create({
+          data: {
+            invoiceId: invId,
+            sourceType: "BUDGET",
+            description: "Déduction acompte",
+            quantity: "-1",
+            unitPrice: "100",
+            vatRate: "0.2",
+            position: 99,
+          },
+        });
+        return row.id;
+      }
+
+      it("brouillon SANS déduction : une ligne BUDGET est modifiable", async () => {
+        const { orgId, invId, budgetLineId } = await seedDraftWithBudgetAndTime();
+        const updated = await service.updateDraft(orgId, invId, {
+          lineVatRates: [{ lineId: budgetLineId, vatRate: 0.1 }],
+        });
+        expect(updated.lines.find((l) => l.id === budgetLineId)?.vatRate).toBe("0.1");
+      });
+
+      it("ligne de déduction ciblée -> 400, aucune ligne modifiée (rollback)", async () => {
+        const { orgId, invId, timeLineId } = await seedDraftWithBudgetAndTime();
+        const deductionId = await seedDeduction(invId);
+        const err = await service
+          .updateDraft(orgId, invId, {
+            lineVatRates: [
+              { lineId: timeLineId, vatRate: 0.1 },
+              { lineId: deductionId, vatRate: 0.1 },
+            ],
+          })
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(BadRequestException);
+        expect((err as Error).message).toBe("Le taux d'une ligne de déduction d'acompte n'est pas modifiable.");
+        const time = await basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: timeLineId } });
+        expect(time.vatRate.toString()).toBe("0.2");
+      });
+
+      it("déduction présente : ligne BUDGET positive ciblée -> 400, ligne TIME ciblée -> accepté", async () => {
+        const { orgId, invId, budgetLineId, timeLineId } = await seedDraftWithBudgetAndTime();
+        await seedDeduction(invId);
+        const err = await service
+          .updateDraft(orgId, invId, { lineVatRates: [{ lineId: budgetLineId, vatRate: 0.1 }] })
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(BadRequestException);
+        expect((err as Error).message).toBe(
+          "Le taux des lignes budget est verrouillé : des acomptes déduits en dépendent.",
+        );
+        const updated = await service.updateDraft(orgId, invId, {
+          lineVatRates: [{ lineId: timeLineId, vatRate: 0.1 }],
+        });
+        expect(updated.lines.find((l) => l.id === timeLineId)?.vatRate).toBe("0.1");
+      });
     });
   });
 
