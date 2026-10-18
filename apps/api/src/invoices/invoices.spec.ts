@@ -522,4 +522,47 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect((await patchLineVatRates(id, [{ lineId: deduction.id, vatRate: 0.1 }])).status).toBe(400);
     expect((await patchLineVatRates(id, [{ lineId, vatRate: 0.1 }])).status).toBe(400);
   });
+
+  // === Phase 7 (07-04) : gardes double facturation ===
+
+  const postInvoice = (body: Record<string, unknown>): Promise<Response> =>
+    fetch(`${app.baseUrl}/api/invoices`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ clientOrgId: issuableClientId, ...body }),
+    });
+
+  it("D-09 : budget déjà facturé sur le projet -> 409 avec invoiceId du brouillon existant", async () => {
+    const { id } = await createBudgetDraft();
+    const res = await postInvoice({ projectId: budgetProjectId, budgetLines: true });
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as { message: string; invoiceId: string };
+    expect(body.invoiceId).toBe(id);
+    expect(body.message).toBe("Le budget du projet est déjà facturé.");
+  });
+
+  it("D-10 : timeEntryIds sans projet -> 400 ; saisie d'un autre projet -> 400, saisie non réclamée", async () => {
+    expect((await postInvoice({ timeEntryIds: ["00000000-0000-4000-8000-000000000000"] })).status).toBe(400);
+
+    budgetProjectId ??= await seedProject(app, ownerCookie);
+    const otherProjectId = await seedProject(app, ownerCookie);
+    const other = await app.basePrisma.project.findUniqueOrThrow({ where: { id: otherProjectId } });
+    const entry = await app.basePrisma.timeEntry.create({
+      data: {
+        orgId: other.orgId,
+        projectId: otherProjectId,
+        userId: "user-d10",
+        date: new Date("2026-03-02T00:00:00.000Z"),
+        durationMinutes: 60,
+        hourlyRate: "100",
+        status: "APPROVED",
+        billable: true,
+      },
+    });
+
+    const res = await postInvoice({ projectId: budgetProjectId, timeEntryIds: [entry.id] });
+    expect(res.status).toBe(400);
+    const after = await app.basePrisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } });
+    expect(after.invoicedAt).toBeNull();
+  });
 });

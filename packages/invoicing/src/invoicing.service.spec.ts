@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import Decimal from "decimal.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 
 // Test d'INTÉGRATION du service de facturation (INV-01/02/03/05, TIME-07) — real Postgres via
@@ -29,6 +29,8 @@ type ForOrg = typeof import("@kessel/db").forOrg;
 type BasePrisma = typeof import("@kessel/db").basePrisma;
 type CloseDb = typeof import("@kessel/db").closeDb;
 type InvoicingServiceCtor = typeof import("./invoicing.service").InvoicingService;
+type InvoiceIssueServiceCtor = typeof import("./invoice-issue.service").InvoiceIssueService;
+type CreditNoteServiceCtor = typeof import("./credit-note.service").CreditNoteService;
 
 describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilité (real Postgres)", () => {
   let pg: { uri: string; stop: () => Promise<void> };
@@ -36,6 +38,8 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
   let basePrisma: BasePrisma;
   let closeDb: CloseDb;
   let service: InstanceType<InvoicingServiceCtor>;
+  let issueService: InstanceType<InvoiceIssueServiceCtor>;
+  let creditNoteService: InstanceType<CreditNoteServiceCtor>;
 
   let projectAId: string;
 
@@ -83,6 +87,10 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
     ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));
     const { InvoicingService } = await import("./invoicing.service");
     service = new InvoicingService();
+    const { InvoiceIssueService } = await import("./invoice-issue.service");
+    const { CreditNoteService } = await import("./credit-note.service");
+    issueService = new InvoiceIssueService();
+    creditNoteService = new CreditNoteService();
 
     await basePrisma.organization.create({ data: { id: ORG_A, name: "Org A", slug: "org-inv-a" } });
     await basePrisma.organization.create({ data: { id: ORG_B, name: "Org B", slug: "org-inv-b" } });
@@ -149,7 +157,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       const id1 = await seedEntry(ORG_A, projectAId, { minutes: 90 }); // 1.5h
       const id2 = await seedEntry(ORG_A, projectAId, { minutes: 120 }); // 2h
 
-      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id1, id2] });
+      const inv = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id1, id2] });
 
       const timeLines = inv.lines.filter((l) => l.sourceType === "TIME");
       expect(timeLines).toHaveLength(2);
@@ -166,7 +174,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
 
     it("time sans description : libelle 'Projet - JJ/MM/AAAA' (D-08, jamais vide)", async () => {
       const id = await seedEntry(ORG_A, projectAId, { description: null });
-      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const inv = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id] });
       const line = inv.lines.find((l) => l.timeEntryId === id);
       expect(line?.description).toBe("Project A - 01/07/2026");
     });
@@ -176,14 +184,14 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         data: { projectId: projectAId, title: "Design", position: 0 },
       });
       const id = await seedEntry(ORG_A, projectAId, { description: null, taskId: task.id });
-      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const inv = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id] });
       const line = inv.lines.find((l) => l.timeEntryId === id);
       expect(line?.description).toBe("Project A - Design - 01/07/2026");
     });
 
     it("time avec description : libelle conserve verbatim", async () => {
       const id = await seedEntry(ORG_A, projectAId, { description: "Atelier" });
-      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const inv = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id] });
       expect(inv.lines.find((l) => l.timeEntryId === id)?.description).toBe("Atelier");
     });
 
@@ -215,11 +223,11 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       const id = await seedEntry(ORG_A, projectAId, { minutes: 60 });
 
       // Première facture réclame l'entrée.
-      const inv1 = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const inv1 = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id] });
       expect(inv1.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(1);
 
       // Deuxième facture réclame le MÊME id (déjà pris) : aucune exception, 0 ligne TIME.
-      const inv2 = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const inv2 = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id] });
       expect(inv2.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(0);
     });
 
@@ -228,6 +236,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       const nonBillable = await seedEntry(ORG_A, projectAId, { billable: false });
 
       const inv = await service.createDraft(ORG_A, "user-A", {
+        projectId: projectAId,
         timeEntryIds: [draftEntry, nonBillable],
       });
       expect(inv.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(0);
@@ -258,7 +267,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
 
     it("deleteDraft relâche les verrous TimeEntry : l'entrée redevient sélectionnable (invoicedAt null)", async () => {
       const id = await seedEntry(ORG_A, projectAId, { minutes: 90 });
-      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const inv = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id] });
       expect(inv.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(1);
 
       await service.deleteDraft(ORG_A, inv.id);
@@ -271,7 +280,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       expect((entry as { invoiceId: string | null }).invoiceId).toBeNull();
 
       // Preuve de re-sélectionnabilité : une nouvelle facture peut la réclamer à nouveau.
-      const inv2 = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const inv2 = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id] });
       expect(inv2.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(1);
     });
 
@@ -281,7 +290,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         await seedEntry(ORG_A, projectAId, { minutes: 7 }),
         await seedEntry(ORG_A, projectAId, { minutes: 90 }),
       ];
-      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: ids });
+      const inv = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: ids });
       const byEntry = new Map(inv.lines.map((l) => [l.timeEntryId, l]));
       expect(byEntry.get(ids[0])?.quantity).toBe("0.0167");
       expect(byEntry.get(ids[1])?.quantity).toBe("0.1167");
@@ -292,7 +301,11 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
     });
 
     it("immuabilité (INV-05) : updateDraft et deleteDraft d'une facture ISSUED -> 403", async () => {
-      const inv = await service.createDraft(ORG_A, "user-A", { budgetLines: true, projectId: projectAId });
+      const inv = await service.createDraft(ORG_A, "user-A", {
+        freeLines: [
+          { sourceType: "FREE", description: "Ligne", quantity: "1", unitPrice: "10.00", vatRate: 0.2, position: 0 },
+        ],
+      });
       // Simuler l'émission (Plan 04) : flip DRAFT -> ISSUED.
       await forOrg(ORG_A).invoice.update({ where: { id: inv.id }, data: { status: "ISSUED" } as never });
 
@@ -304,7 +317,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
 
     it("CR-03 : deleteDraft concurrent d'une émission ne supprime jamais la facture ISSUED (verrous intacts)", async () => {
       const id = await seedEntry(ORG_A, projectAId, { minutes: 60 });
-      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+      const inv = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id] });
 
       let deletion: Promise<void> | undefined;
       await forOrg(ORG_A).$transaction(async (tx) => {
@@ -352,6 +365,8 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         slug: orgId,
         vatRegime: opts.regime ?? "NORMAL",
         defaultVatRate: opts.defaultVatRate ?? "0.2",
+        vatNumber: "FR12345678901",
+        country: "FR",
       } as never,
     });
     const contact = await forOrg(orgId).contact.create({ data: { name: "Client", email: `c${n}@p7.test` } as never });
@@ -389,6 +404,33 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       } as never,
     });
     return { orgId, projectId: (project as { id: string }).id };
+  }
+
+  // Second projet signé dans une org existante (cas « saisie d'un autre projet de la même org »).
+  async function seedPhase7ProjectIn(orgId: string): Promise<string> {
+    const n = ++phase7Seq;
+    const contact = await forOrg(orgId).contact.create({ data: { name: "Client 2", email: `c${n}@p7.test` } as never });
+    const deal = await forOrg(orgId).deal.create({
+      data: { title: "Deal 2", contactId: (contact as { id: string }).id, status: "WON" } as never,
+    });
+    const proposal = await forOrg(orgId).proposal.create({
+      data: {
+        dealId: (deal as { id: string }).id,
+        title: "Prop 2",
+        bodyJson: { type: "doc", content: [] },
+        status: "SIGNED",
+      } as never,
+    });
+    const project = await forOrg(orgId).project.create({
+      data: {
+        dealId: (deal as { id: string }).id,
+        proposalId: (proposal as { id: string }).id,
+        title: "Projet P7 bis",
+        budgetSnapshot: { total: "0.00", currency: "EUR", signedAt: "2026-01-01T00:00:00.000Z", lines: [] },
+        hourlyRate: "100.00",
+      } as never,
+    });
+    return (project as { id: string }).id;
   }
 
   describe("Phase 7 — TVA réelle (D-06/D-07/D-08)", () => {
@@ -559,6 +601,120 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
     });
   });
 
+  // === Phase 7 : gardes double facturation (D-09 budget déjà facturé, D-10 saisies hors projet) ===
+
+  describe("Phase 7 — gardes D-09 / D-10", () => {
+    const BUDGET_MESSAGE = "Le budget du projet est déjà facturé.";
+
+    async function conflictOf(promise: Promise<unknown>): Promise<ConflictException> {
+      const err = await promise.then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(ConflictException);
+      return err as ConflictException;
+    }
+
+    it("D-09 : budget déjà sur un brouillon -> 409 { message, invoiceId }", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const first = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+
+      const err = await conflictOf(service.createDraft(orgId, "user", { projectId, budgetLines: true }));
+      expect(err.getResponse()).toMatchObject({ message: BUDGET_MESSAGE, invoiceId: first.id });
+    });
+
+    it("D-09 : idem si la facture existante est ISSUED ou PAID", async () => {
+      for (const status of ["ISSUED", "PAID"] as const) {
+        const { orgId, projectId } = await seedPhase7Project({});
+        const first = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+        await forOrg(orgId).invoice.update({ where: { id: first.id }, data: { status } as never });
+
+        const err = await conflictOf(service.createDraft(orgId, "user", { projectId, budgetLines: true }));
+        expect(err.getResponse()).toMatchObject({ message: BUDGET_MESSAGE, invoiceId: first.id });
+      }
+    });
+
+    it("D-09 : après un avoir, le budget peut être refacturé (les lignes miroir de l'avoir ne bloquent pas)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const first = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+      await issueService.issueInvoice(orgId, first.id);
+      await creditNoteService.createCreditNote(orgId, first.id);
+
+      const again = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+      expect(again.lines.filter((l) => l.sourceType === "BUDGET")).toHaveLength(1);
+    });
+
+    it("D-09 : facture existante sans ligne BUDGET (temps seul) -> le budget reste facturable", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const entryId = await seedEntry(orgId, projectId);
+      await service.createDraft(orgId, "user", { projectId, timeEntryIds: [entryId] });
+
+      const budget = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+      expect(budget.lines.filter((l) => l.sourceType === "BUDGET")).toHaveLength(1);
+    });
+
+    it("D-09 : sans budgetLines alors que le budget est facturé -> accepté (temps / libre)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+      const entryId = await seedEntry(orgId, projectId);
+
+      const inv = await service.createDraft(orgId, "user", { projectId, timeEntryIds: [entryId] });
+      expect(inv.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(1);
+    });
+
+    it("D-09 concurrence : 2 créations budget simultanées -> exactement 1 succès et 1 ConflictException", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+
+      const results = await Promise.allSettled([
+        service.createDraft(orgId, "user", { projectId, budgetLines: true }),
+        service.createDraft(orgId, "user", { projectId, budgetLines: true }),
+      ]);
+
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0].reason).toBeInstanceOf(ConflictException);
+      expect(await basePrisma.invoice.count({ where: { orgId, projectId } })).toBe(1);
+    });
+
+    it("D-10 : saisie d'un autre projet de la même org -> 400, aucune facture créée, saisie libre", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const otherProjectId = await seedPhase7ProjectIn(orgId);
+      const foreignEntry = await seedEntry(orgId, otherProjectId);
+      const before = await basePrisma.invoice.count({ where: { orgId } });
+
+      await expect(
+        service.createDraft(orgId, "user", { projectId, timeEntryIds: [foreignEntry] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(await basePrisma.invoice.count({ where: { orgId } })).toBe(before);
+      const entry = await basePrisma.timeEntry.findUniqueOrThrow({ where: { id: foreignEntry } });
+      expect(entry.invoicedAt).toBeNull();
+    });
+
+    it("D-10 : saisies sur une facture sans projet -> 400", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const entryId = await seedEntry(orgId, projectId);
+      await expect(service.createDraft(orgId, "user", { timeEntryIds: [entryId] })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it("D-10 : id introuvable ou d'une autre org -> ignoré silencieusement (pas d'oracle d'existence)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const foreign = await seedPhase7Project({});
+      const foreignEntry = await seedEntry(foreign.orgId, foreign.projectId);
+
+      const inv = await service.createDraft(orgId, "user", {
+        projectId,
+        timeEntryIds: [foreignEntry, "00000000-0000-4000-8000-000000000000"],
+      });
+      expect(inv.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(0);
+      const entry = await basePrisma.timeEntry.findUniqueOrThrow({ where: { id: foreignEntry } });
+      expect(entry.invoicedAt).toBeNull();
+    });
+  });
+
   describe("concurrence POOL : 2 factures parallèles sur le même pool (real Postgres)", () => {
     it("les deux réussissent, lots DISJOINTS, union == pool, aucun double-billing", async () => {
       // Pool de 4 entrées APPROVED billable libres.
@@ -571,8 +727,8 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
 
       // Deux créations parallèles réclamant TOUTES les 4 mêmes entrées (chevauchement total).
       const [inv1, inv2] = await Promise.all([
-        service.createDraft(ORG_A, "user-A", { timeEntryIds: [...pool] }),
-        service.createDraft(ORG_A, "user-A", { timeEntryIds: [...pool] }),
+        service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [...pool] }),
+        service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [...pool] }),
       ]);
 
       // Les deux factures réussissent (aucune n'a levé) et sont des DRAFT distincts.
