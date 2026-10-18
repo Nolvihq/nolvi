@@ -1,4 +1,4 @@
-import type { CreateInvoiceInput, InvoiceLineInput } from "@kessel/shared";
+import type { CreateInvoiceInput, InvoiceLineDto, InvoiceLineInput } from "@kessel/shared";
 
 // Composition d'un brouillon de facture (pur, sans React). Le serveur reste l'autorité sur les
 // totaux : seul `estimateLineHt` (B-11) donne une estimation HT, en centimes entiers (T-6-12).
@@ -113,4 +113,39 @@ export function estimateLineHt(quantity: string, unitPrice: string): string | nu
 
 export function sumMinutes(entries: ReadonlyArray<{ durationMinutes: number }>): number {
   return entries.reduce((total, e) => total + e.durationMinutes, 0);
+}
+
+// Décimal serveur ("100.0000") -> saisie éditable : zéros de fin retirés, `minDecimals` conservés.
+function trimDecimal(value: string, minDecimals: number): string {
+  const [whole, fraction = ""] = value.split(".");
+  const trimmed = fraction.replace(/0+$/, "").padEnd(minDecimals, "0");
+  return trimmed === "" ? whole : `${whole}.${trimmed}`;
+}
+
+/** Lignes FREE d'un brouillon -> état éditable de l'éditeur de lignes libres. */
+export function freeLineDraftsFromInvoice(lines: readonly InvoiceLineDto[]): FreeLineDraft[] {
+  return lines
+    .filter((l) => l.sourceType === "FREE")
+    .sort((a, b) => a.position - b.position)
+    .map((l) => ({
+      key: l.id,
+      description: l.description,
+      quantity: trimDecimal(l.quantity, 0),
+      unitPrice: trimDecimal(l.unitPrice, 2),
+      vatRate: Number(l.vatRate),
+    }));
+}
+
+/** Égalité de contenu (clés ignorées) : sert à désactiver « Enregistrer » tant que rien n'a changé. */
+export function freeLinesEqual(a: readonly FreeLineDraft[], b: readonly FreeLineDraft[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (l, i) =>
+        l.description === b[i].description &&
+        toApiDecimal(l.quantity) === toApiDecimal(b[i].quantity) &&
+        toApiDecimal(l.unitPrice) === toApiDecimal(b[i].unitPrice) &&
+        l.vatRate === b[i].vatRate,
+    )
+  );
 }

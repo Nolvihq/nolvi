@@ -6,7 +6,10 @@ import {
   deriveInvoiceDisplayStatus,
   formatQuantity,
   invoiceActionFlags,
+  formatDateParis,
+  formatVatRate,
   invoiceTitle,
+  lineTotalHt,
   isOverdue,
   mutationErrorMessage,
   type MissingLegalField,
@@ -192,5 +195,37 @@ describe("legalItemLabel", () => {
     expect(legalItemLabel({ scope: "seller", field: "siren" })).toBe("SIREN de votre organisation");
     expect(legalItemLabel({ scope: "buyer", field: "siren" })).toBe("SIREN/SIRET du client (clients français)");
     expect(legalItemLabel({ scope: "buyer", field: "city" })).toBe("Adresse du client : ville");
+  });
+});
+
+describe("lineTotalHt", () => {
+  it("multiplie en centimes entiers", () => {
+    expect(lineTotalHt("1.5000", "100.0000")).toBe("150.00");
+    expect(lineTotalHt("0.3333", "10.00")).toBe("3.33");
+    expect(lineTotalHt("2", "0.005")).toBe("0.01");
+  });
+  it("conserve le signe (avoir) et ignore -0", () => {
+    expect(lineTotalHt("1", "-12.50")).toBe("-12.50");
+    expect(lineTotalHt("-2", "5.00")).toBe("-10.00");
+    expect(lineTotalHt("-0.0001", "0.01")).toBe("0.00");
+  });
+  it("retourne null si illisible", () => {
+    expect(lineTotalHt("abc", "1")).toBeNull();
+  });
+});
+
+describe("formatVatRate", () => {
+  it("affiche en pourcentage français", () => {
+    expect(formatVatRate("0.2000")).toBe("20 %");
+    expect(formatVatRate("0.0550")).toBe("5,5 %");
+    expect(formatVatRate("0.0000")).toBe("0 %");
+    expect(formatVatRate("0.0210")).toBe("2,1 %");
+  });
+});
+
+describe("formatDateParis", () => {
+  it("formate le jour calendaire Paris", () => {
+    expect(formatDateParis("2026-10-18T22:30:00Z")).toBe("19/10/2026");
+    expect(formatDateParis("2026-11-18T00:00:00.000Z")).toBe("18/11/2026");
   });
 });

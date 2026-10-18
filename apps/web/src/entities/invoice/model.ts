@@ -146,3 +146,45 @@ export function mutationErrorMessage(
   if (error instanceof ApiError) return byStatus[error.status] ?? fallback;
   return fallback;
 }
+
+const AMOUNT_SCALE_DECIMALS = 4;
+const CENTS_DECIMALS = 2;
+const PERCENT = 100;
+
+// "12.5" -> 125000n (4 décimales) ; entier BigInt, jamais de flottant pour un montant (T-6-12).
+function toScaledInt(value: string): bigint | null {
+  const match = /^(-)?(\d+)(?:\.(\d+))?$/.exec(value.trim());
+  if (!match) return null;
+  const fraction = (match[3] ?? "").padEnd(AMOUNT_SCALE_DECIMALS, "0").slice(0, AMOUNT_SCALE_DECIMALS);
+  const scaled = BigInt(match[2] + fraction);
+  return match[1] ? -scaled : scaled;
+}
+
+/** Total HT d'une ligne = quantité x PU, en centimes entiers (arrondi half-up), "x.yy" ; null si illisible. */
+export function lineTotalHt(quantity: string, unitPrice: string): string | null {
+  const q = toScaledInt(quantity);
+  const p = toScaledInt(unitPrice);
+  if (q === null || p === null) return null;
+  const product = q * p; // échelle 10^8
+  const divisor = BigInt(10) ** BigInt(AMOUNT_SCALE_DECIMALS * 2 - CENTS_DECIMALS);
+  const negative = product < BigInt(0);
+  const abs = negative ? -product : product;
+  const cents = (abs + divisor / BigInt(2)) / divisor;
+  const whole = cents / BigInt(PERCENT);
+  const frac = (cents % BigInt(PERCENT)).toString().padStart(CENTS_DECIMALS, "0");
+  return `${negative && cents !== BigInt(0) ? "-" : ""}${whole.toString()}.${frac}`;
+}
+
+/** Taux de TVA affiché : "0.2000" -> "20 %", "0.0550" -> "5,5 %". */
+export function formatVatRate(vatRate: string): string {
+  const n = Number(vatRate);
+  if (Number.isNaN(n)) return vatRate;
+  const percent = Number((n * PERCENT).toFixed(AMOUNT_SCALE_DECIMALS));
+  return `${String(percent).replace(".", ",")} %`;
+}
+
+/** ISO complet -> JJ/MM/AAAA (jour calendaire Paris). */
+export function formatDateParis(iso: string): string {
+  const [year, month, day] = parisDate(new Date(iso)).split("-");
+  return `${day}/${month}/${year}`;
+}

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { InvoiceLineDto } from "@kessel/shared";
 import {
   buildCreateInvoiceInput,
   countIgnoredTimeEntries,
   defaultVatRate,
   estimateLineHt,
+  freeLineDraftsFromInvoice,
+  freeLinesEqual,
   hasSelection,
   SELECTION_REQUIRED_MESSAGE,
   sumMinutes,
@@ -133,5 +136,39 @@ describe("defaultVatRate / sumMinutes", () => {
   });
   it("somme des minutes", () => {
     expect(sumMinutes([{ durationMinutes: 30 }, { durationMinutes: 45 }])).toBe(75);
+  });
+});
+
+describe("freeLineDraftsFromInvoice", () => {
+  const line = (over: Partial<InvoiceLineDto>): InvoiceLineDto => ({
+    id: "l",
+    sourceType: "FREE",
+    timeEntryId: null,
+    description: "d",
+    quantity: "1.0000",
+    unitPrice: "100.0000",
+    vatRate: "0.2000",
+    position: 0,
+    ...over,
+  });
+
+  it("ne garde que les lignes FREE, triées, décimales normalisées", () => {
+    const drafts = freeLineDraftsFromInvoice([
+      line({ id: "b", position: 2, quantity: "1.5000", unitPrice: "9.9000", vatRate: "0.0550" }),
+      line({ id: "t", sourceType: "TIME", position: 0 }),
+      line({ id: "a", position: 1 }),
+    ]);
+    expect(drafts).toEqual([
+      { key: "a", description: "d", quantity: "1", unitPrice: "100.00", vatRate: 0.2 },
+      { key: "b", description: "d", quantity: "1.5", unitPrice: "9.90", vatRate: 0.055 },
+    ]);
+  });
+
+  it("freeLinesEqual ignore les clés et détecte une modification", () => {
+    const a = freeLineDraftsFromInvoice([line({ id: "a" })]);
+    const b = [{ ...a[0], key: "other" }];
+    expect(freeLinesEqual(a, b)).toBe(true);
+    expect(freeLinesEqual(a, [{ ...a[0], unitPrice: "101.00" }])).toBe(false);
+    expect(freeLinesEqual(a, [])).toBe(false);
   });
 });
