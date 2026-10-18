@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { forOrg } from "@kessel/db";
 import {
@@ -304,22 +304,29 @@ export class InvoicingService {
     });
   }
 
-  // INV-05 / Pitfall 3 — suppression d'une facture DRAFT uniquement (assertDraft -> 403 si ISSUED).
-  // RELÂCHE les verrous TimeEntry (invoicedAt/invoiceId -> null) DANS la même transaction AVANT de
-  // supprimer la facture, sinon les entrées resteraient définitivement non-facturables (strand).
+  // INV-05 / Pitfall 3 / CR-03 — suppression d'une facture DRAFT uniquement.
+  // Tout se passe dans UNE transaction. La garde de statut est dans le WHERE de deleteMany : une
+  // émission concurrente tient le verrou de ligne ; en READ COMMITTED le WHERE est réévalué après
+  // son commit -> count 0 -> ForbiddenException -> rollback du relâchement des verrous.
+  // ORDRE imposé par la FK TimeEntry.invoiceId (onDelete: SetNull) : relâcher les verrous AVANT de
+  // supprimer, sinon la FK efface invoiceId, l'updateMany ne trouve plus rien et invoicedAt reste
+  // posé (saisies définitivement non-facturables).
   async deleteDraft(orgId: string, id: string): Promise<void> {
-    const existing = await forOrg(orgId).invoice.findFirst({ where: { id } });
-    if (!existing) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
-    }
-    assertDraft(existing as { status: string });
-
     await forOrg(orgId).$transaction(async (tx) => {
+      const existing = await tx.invoice.findFirst({ where: { id } });
+      if (!existing) {
+        throw new NotFoundException("Facture introuvable dans l'organisation.");
+      }
+      assertDraft(existing as { status: string });
+
       await tx.timeEntry.updateMany({
         where: { invoiceId: id },
         data: { invoicedAt: null, invoiceId: null } as never,
       });
-      await tx.invoice.delete({ where: { id } });
+      const res = await tx.invoice.deleteMany({ where: { id, status: InvoiceStatus.DRAFT } });
+      if (res.count === 0) {
+        throw new ForbiddenException("Seule une facture brouillon peut être supprimée.");
+      }
     });
   }
 

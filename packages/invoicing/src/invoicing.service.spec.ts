@@ -285,6 +285,27 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       await expect(service.deleteDraft(ORG_A, inv.id)).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it("CR-03 : deleteDraft concurrent d'une émission ne supprime jamais la facture ISSUED (verrous intacts)", async () => {
+      const id = await seedEntry(ORG_A, projectAId, { minutes: 60 });
+      const inv = await service.createDraft(ORG_A, "user-A", { timeEntryIds: [id] });
+
+      let deletion: Promise<void> | undefined;
+      await forOrg(ORG_A).$transaction(async (tx) => {
+        await tx.invoice.update({ where: { id: inv.id }, data: { status: "ISSUED" } as never });
+        // Lancé pendant que l'émission tient le verrou de ligne, non committée.
+        deletion = service.deleteDraft(ORG_A, inv.id);
+        deletion.catch(() => undefined);
+        await new Promise((r) => setTimeout(r, 200));
+      });
+
+      await expect(deletion).rejects.toBeInstanceOf(ForbiddenException);
+      const still = await forOrg(ORG_A).invoice.findFirst({ where: { id: inv.id } });
+      expect((still as { status: string } | null)?.status).toBe("ISSUED");
+      const entry = await forOrg(ORG_A).timeEntry.findFirst({ where: { id } });
+      expect((entry as { invoicedAt: Date | null }).invoicedAt).not.toBeNull();
+      expect((entry as { invoiceId: string | null }).invoiceId).toBe(inv.id);
+    });
+
     it("updateDraft / deleteDraft d'une facture inexistante -> 404", async () => {
       const ghost = "00000000-0000-0000-0000-000000000000";
       await expect(service.updateDraft(ORG_A, ghost, { dueDate: "2026-09-01" })).rejects.toBeInstanceOf(
