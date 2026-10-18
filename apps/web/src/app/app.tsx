@@ -21,6 +21,7 @@ import { OrganisationsPage } from "@/pages/organisations/ui/organisations-page";
 import { OrganisationDetailPage } from "@/pages/organisations/ui/organisation-detail-page";
 import { SettingsApiPage } from "@/pages/settings-api/ui/settings-api-page";
 import { SettingsVatPage } from "@/pages/settings-vat/ui/settings-vat-page";
+import { SettingsLegalPage } from "@/pages/settings-legal/ui/settings-legal-page";
 import { SettingsBrandingPage } from "@/pages/settings-branding/ui/settings-branding-page";
 import { LoginPage } from "@/pages/login/ui/login-page";
 import { Toaster } from "@/shared/ui/sonner";
@@ -59,6 +60,7 @@ export function App() {
             <Route path="/organisations/:id" element={<OrganisationDetailPage />} />
             <Route path="/settings/api" element={<SettingsApiPage />} />
             <Route path="/settings/vat" element={<SettingsVatPage />} />
+            <Route path="/settings/legal" element={<SettingsLegalPage />} />
             <Route path="/settings/branding" element={<SettingsBrandingPage />} />
           </Route>
           {/* Éditeur pleine largeur (échappe au cap max-w-6xl) : proposition + template. */}

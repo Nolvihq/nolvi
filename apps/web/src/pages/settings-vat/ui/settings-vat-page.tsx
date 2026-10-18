@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/shared/ui/select";
 import { useSessionRole } from "@/shared/lib/use-session-role";
+import { EU_COUNTRIES } from "@/shared/lib/countries";
 import { useOrgSettings, useUpdateOrgSettings } from "../api";
 import type { OrgSettings, UpdateOrgSettingsInput } from "../api";
 
@@ -21,37 +22,6 @@ import type { OrgSettings, UpdateOrgSettingsInput } from "../api";
 // Formulaire TVA & localisation de l'org (owner). Patterns : Skeleton loading, ErrorState,
 // viewer gating, toast Sonner success/error, erreur inline vatNumber (T-7-13 UX).
 // L'autorité de validation n° TVA est le serveur (Plan 02, jsvat-next) — l'inline est UX uniquement.
-
-// EU ISO 3166-1 alpha-2 country list (minimum FR + full EU).
-const EU_COUNTRIES: { code: string; label: string }[] = [
-  { code: "AT", label: "Autriche" },
-  { code: "BE", label: "Belgique" },
-  { code: "BG", label: "Bulgarie" },
-  { code: "CY", label: "Chypre" },
-  { code: "CZ", label: "Tchéquie" },
-  { code: "DE", label: "Allemagne" },
-  { code: "DK", label: "Danemark" },
-  { code: "EE", label: "Estonie" },
-  { code: "ES", label: "Espagne" },
-  { code: "FI", label: "Finlande" },
-  { code: "FR", label: "France" },
-  { code: "GR", label: "Grèce" },
-  { code: "HR", label: "Croatie" },
-  { code: "HU", label: "Hongrie" },
-  { code: "IE", label: "Irlande" },
-  { code: "IT", label: "Italie" },
-  { code: "LT", label: "Lituanie" },
-  { code: "LU", label: "Luxembourg" },
-  { code: "LV", label: "Lettonie" },
-  { code: "MT", label: "Malte" },
-  { code: "NL", label: "Pays-Bas" },
-  { code: "PL", label: "Pologne" },
-  { code: "PT", label: "Portugal" },
-  { code: "RO", label: "Roumanie" },
-  { code: "SE", label: "Suède" },
-  { code: "SI", label: "Slovénie" },
-  { code: "SK", label: "Slovaquie" },
-];
 
 function SkeletonForm() {
   return (

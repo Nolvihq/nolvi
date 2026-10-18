@@ -1,0 +1,271 @@
+import { useEffect, useState } from "react";
+import { Scale } from "lucide-react";
+import { toast } from "@/shared/ui/sonner";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { PageError } from "@/shared/ui/page-states";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/select";
+import { cn } from "@/shared/lib/utils";
+import { EU_COUNTRIES } from "@/shared/lib/countries";
+import { useIsOwner } from "@/shared/lib/use-is-owner";
+import { useOrgLegalIdentity, useUpdateOrgLegalIdentity } from "@/entities/legal/api";
+import type { OrgLegalIdentity } from "@/entities/legal/api";
+import {
+  normalizeSiren,
+  validateSellerLegalForm,
+  type SellerLegalForm,
+} from "@/entities/legal/model";
+
+// SettingsLegalPage — page /settings/legal (Phase 6, D-12 / INVUI-04).
+// Identité légale vendeur (SIREN + adresse) : owner-only. UX fail-closed (useIsOwner) ; l'autorité
+// reste le serveur (PATCH /orgs/me/settings -> 403 pour un non-owner, DTO IsSirenSiret).
+
+const DEFAULT_COUNTRY = "FR";
+
+type FormErrors = Partial<Record<keyof SellerLegalForm, string>>;
+
+const FIELD_IDS: Record<keyof SellerLegalForm, string> = {
+  siren: "legal-siren",
+  legalStreet: "legal-street",
+  legalPostalCode: "legal-postal-code",
+  legalCity: "legal-city",
+  legalCountry: "legal-country",
+};
+
+const FIELD_ORDER: readonly (keyof SellerLegalForm)[] = [
+  "siren",
+  "legalStreet",
+  "legalPostalCode",
+  "legalCity",
+  "legalCountry",
+];
+
+function toFormValues(initial: OrgLegalIdentity): SellerLegalForm {
+  return {
+    siren: initial.siren ?? "",
+    legalStreet: initial.legalStreet ?? "",
+    legalPostalCode: initial.legalPostalCode ?? "",
+    legalCity: initial.legalCity ?? "",
+    legalCountry: initial.legalCountry ?? DEFAULT_COUNTRY,
+  };
+}
+
+function normalizeValues(values: SellerLegalForm): SellerLegalForm {
+  return {
+    siren: normalizeSiren(values.siren),
+    legalStreet: values.legalStreet.trim(),
+    legalPostalCode: values.legalPostalCode.trim(),
+    legalCity: values.legalCity.trim(),
+    legalCountry: values.legalCountry.trim().toUpperCase(),
+  };
+}
+
+function isSameValues(a: SellerLegalForm, b: SellerLegalForm): boolean {
+  return FIELD_ORDER.every((field) => a[field] === b[field]);
+}
+
+function SkeletonForm() {
+  return (
+    <div className="flex max-w-xl flex-col gap-6" aria-hidden="true">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <div key={i} className="flex flex-col gap-2">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      ))}
+      <Skeleton className="h-10 w-48" />
+    </div>
+  );
+}
+
+function ForbiddenCard() {
+  return (
+    <div className="flex max-w-xl flex-col items-center gap-2 rounded-lg border border-slate-200 bg-white p-4 text-center">
+      <Scale className="h-10 w-10 text-slate-300" aria-hidden="true" />
+      <h2 className="text-sm font-semibold text-slate-900">Accès réservé</h2>
+      <p className="text-sm text-slate-500">
+        Cette page est réservée au propriétaire de l'organisation.
+      </p>
+    </div>
+  );
+}
+
+interface FieldErrorProps {
+  id: string;
+  message?: string;
+}
+
+function FieldError({ id, message }: FieldErrorProps) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" className="text-xs text-red-600">
+      {message}
+    </p>
+  );
+}
+
+interface LegalFormProps {
+  initial: OrgLegalIdentity;
+}
+
+function LegalForm({ initial }: LegalFormProps) {
+  const { mutate: update, isPending } = useUpdateOrgLegalIdentity();
+  const baseline = normalizeValues(toFormValues(initial));
+
+  const [values, setValues] = useState<SellerLegalForm>(() => toFormValues(initial));
+  const [errors, setErrors] = useState<FormErrors>({});
+
+  // Resync si les données serveur changent (refetch après enregistrement).
+  useEffect(() => {
+    setValues(toFormValues(initial));
+    setErrors({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    initial.siren,
+    initial.legalStreet,
+    initial.legalPostalCode,
+    initial.legalCity,
+    initial.legalCountry,
+  ]);
+
+  const isDirty = !isSameValues(normalizeValues(values), baseline);
+
+  function setField(field: keyof SellerLegalForm, value: string) {
+    setValues((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+  }
+
+  function validateField(field: keyof SellerLegalForm) {
+    const message = validateSellerLegalForm(values)[field];
+    setErrors((prev) => ({ ...prev, [field]: message }));
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const found = validateSellerLegalForm(values);
+    setErrors(found);
+    const firstInvalid = FIELD_ORDER.find((field) => found[field]);
+    if (firstInvalid) {
+      document.getElementById(FIELD_IDS[firstInvalid])?.focus();
+      return;
+    }
+    update(normalizeValues(values), {
+      onSuccess: () => toast.success("Identité légale enregistrée."),
+      onError: () => toast.error("Impossible d'enregistrer l'identité légale. Réessayez."),
+    });
+  }
+
+  function textField(field: Exclude<keyof SellerLegalForm, "legalCountry">, label: string, help?: string) {
+    const id = FIELD_IDS[field];
+    const errorId = `${id}-error`;
+    const helpId = `${id}-help`;
+    const describedBy = [help ? helpId : null, errors[field] ? errorId : null].filter(Boolean).join(" ");
+    return (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={id}>{label}</Label>
+        <Input
+          id={id}
+          value={values[field]}
+          onChange={(e) => setField(field, e.target.value)}
+          onBlur={() => validateField(field)}
+          disabled={isPending}
+          className={cn(errors[field] && "border-red-400")}
+          aria-invalid={errors[field] ? "true" : undefined}
+          aria-describedby={describedBy || undefined}
+        />
+        {help && (
+          <p id={helpId} className="text-xs text-slate-500">
+            {help}
+          </p>
+        )}
+        <FieldError id={errorId} message={errors[field]} />
+      </div>
+    );
+  }
+
+  const countryOptions = EU_COUNTRIES.some((c) => c.code === values.legalCountry)
+    ? EU_COUNTRIES
+    : [...EU_COUNTRIES, { code: values.legalCountry, label: values.legalCountry }];
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      className="flex max-w-xl flex-col gap-6 rounded-lg border border-slate-200 bg-white p-6"
+    >
+      {textField("siren", "SIREN", "9 chiffres. Les espaces sont ignorés.")}
+      {textField("legalStreet", "Adresse légale : rue")}
+      {textField("legalPostalCode", "Code postal")}
+      {textField("legalCity", "Ville")}
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={FIELD_IDS.legalCountry}>Pays</Label>
+        <Select
+          value={values.legalCountry}
+          onValueChange={(value) => setField("legalCountry", value)}
+          disabled={isPending}
+        >
+          <SelectTrigger id={FIELD_IDS.legalCountry}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {countryOptions.map((c) => (
+              <SelectItem key={c.code} value={c.code}>
+                {c.code} — {c.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div>
+        <Button type="submit" disabled={!isDirty || isPending} aria-busy={isPending}>
+          {isPending ? "Enregistrement…" : "Enregistrer l'identité légale"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function SettingsLegalPage() {
+  const { isOwner, isLoading: isRoleLoading } = useIsOwner();
+  const { data, isPending, isError, refetch } = useOrgLegalIdentity();
+
+  function renderBody() {
+    // Fail-closed : tant que le rôle n'est pas confirmé, on n'affiche ni formulaire ni carte d'accès refusé.
+    if (isRoleLoading) return <SkeletonForm />;
+    if (!isOwner) return <ForbiddenCard />;
+    if (isPending) return <SkeletonForm />;
+    if (isError) {
+      return (
+        <PageError
+          onRetry={() => void refetch()}
+          heading="Impossible de charger l'identité légale."
+          retryLabel="Réessayer le chargement"
+        />
+      );
+    }
+    return <LegalForm initial={data} />;
+  }
+
+  return (
+    <div>
+      <header className="mb-8">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Identité légale</h1>
+        <p className="mt-1 max-w-xl text-sm text-slate-500">
+          Ces informations figurent sur vos factures et dans le fichier Factur-X. Elles sont obligatoires pour
+          émettre une facture.
+        </p>
+      </header>
+      {renderBody()}
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import { NavLink, Navigate, Outlet } from "react-router-dom";
-import { Brain, Briefcase, Building2, Clock, Columns3, FileText, FolderKanban, Globe, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, Tag, TrendingUp, Users } from "lucide-react";
+import { Brain, Briefcase, Building2, Clock, Columns3, FileText, FolderKanban, Globe, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, Scale, Tag, TrendingUp, Users } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { useLang } from "@/shared/lib/use-lang";
 import { useSession, useSignOut } from "@/shared/lib/use-session";
@@ -60,6 +60,7 @@ function Sidebar() {
         <NavItem to="/templates" icon={LayoutTemplate} label="Templates" />
         <NavItem to="/settings/api" icon={Key} label="API & Webhooks" />
         <NavItem to="/settings/vat" icon={Receipt} label="TVA & Localisation" />
+        <NavItem to="/settings/legal" icon={Scale} label="Identité légale" />
         <NavItem to="/settings/branding" icon={Paintbrush} label="Branding" />
       </nav>
       <div className="mt-auto border-t border-slate-200 px-4 py-3 flex flex-col gap-2">
