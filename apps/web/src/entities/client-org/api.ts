@@ -2,13 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
 import type { ClientOrg, ClientOrgFormValues } from "./model";
+import { INVOICES_KEY } from "@/entities/invoice/api";
+import type { ClientOrgPatch } from "@/entities/legal/model";
 import type { ClientOrgOverviewDto, ContactOverviewDto } from "@kessel/shared";
 
 // Couche data de l'entité ClientOrg (couche `entities`). Hooks TanStack Query consommant
 // /api/client-orgs et les endpoints overview via le client typé (credentials:include).
 // Contrat : mutate -> invalidateQueries(["client-orgs"]) -> refetch + toast ; onError -> toast.
 
-const CLIENT_ORGS_KEY = ["client-orgs"] as const;
+export const CLIENT_ORGS_KEY = ["client-orgs"] as const;
 
 export function useClientOrgs() {
   return useQuery({
@@ -44,5 +46,18 @@ export function useContactOverview(id: string) {
     queryKey: ["contacts", id, "overview"] as const,
     queryFn: () => api.get<ContactOverviewDto>(`/contacts/${id}/overview`),
     enabled: Boolean(id),
+  });
+}
+
+// Mise à jour de l'identité acheteur (adresse, pays, SIREN). Sans toast : l'écran choisit la copie.
+export function useUpdateClientOrg(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: ClientOrgPatch) => api.patch<ClientOrg>(`/client-orgs/${id}`, patch),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: CLIENT_ORGS_KEY });
+      queryClient.invalidateQueries({ queryKey: [...CLIENT_ORGS_KEY, id, "overview"] });
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+    },
   });
 }

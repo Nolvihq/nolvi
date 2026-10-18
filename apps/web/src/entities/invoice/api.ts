@@ -1,0 +1,164 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  BillableTimeEntryDto,
+  CreateInvoiceInput,
+  InvoiceDetailDto,
+  InvoiceDto,
+  InvoiceLineInput,
+  InvoiceListItemDto,
+  InvoicePayLinkDto,
+} from "@kessel/shared";
+import { ApiError, api } from "@/shared/api/client";
+import { PROFITABILITY_KEY } from "@/entities/profitability/api";
+import { isRetryable } from "@/entities/profitability/model";
+import { TIME_ENTRIES_KEY } from "@/entities/time-entry/api";
+
+// Couche data des factures (couche `entities`). Les mutations n'affichent AUCUN toast : les écrans
+// choisissent la copie de l'UI-SPEC. Le serveur reste l'autorité (rôle, identité légale, montants).
+
+export const INVOICES_KEY = ["invoices"] as const;
+const BILLABLE_TIME_KEY = ["invoices", "billable-time"] as const;
+const STALE_TIME_MS = 30_000;
+
+// Une facture absente (404) ou interdite (403) / invalide (400) ne se corrige pas en réessayant.
+function noRetryOn4xx(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && (error.status === 400 || error.status === 403 || error.status === 404)) {
+    return false;
+  }
+  return failureCount < 1;
+}
+
+export function useInvoices(params?: { projectId?: string }) {
+  return useQuery({
+    queryKey: [...INVOICES_KEY, "list", params ?? {}],
+    queryFn: () =>
+      api.get<InvoiceListItemDto[]>("/invoices", params?.projectId ? { projectId: params.projectId } : undefined),
+    staleTime: STALE_TIME_MS,
+    retry: isRetryable,
+  });
+}
+
+export function useInvoice(id: string) {
+  return useQuery({
+    queryKey: [...INVOICES_KEY, id],
+    queryFn: () => api.get<InvoiceDetailDto>(`/invoices/${id}`),
+    enabled: Boolean(id),
+    retry: noRetryOn4xx,
+  });
+}
+
+export function useBillableTime(projectId: string | null, range: { from: string | null; to: string | null }) {
+  return useQuery({
+    queryKey: [...BILLABLE_TIME_KEY, projectId, range],
+    queryFn: () => {
+      const query: Record<string, string> = { projectId: projectId as string };
+      if (range.from) query.from = range.from;
+      if (range.to) query.to = range.to;
+      return api.get<BillableTimeEntryDto[]>("/invoices/billable-time", query);
+    },
+    enabled: projectId != null,
+    retry: isRetryable,
+  });
+}
+
+export function useCreateInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateInvoiceInput) => api.post<InvoiceDetailDto>("/invoices", input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+      queryClient.invalidateQueries({ queryKey: BILLABLE_TIME_KEY });
+    },
+  });
+}
+
+export interface UpdateInvoiceInput {
+  clientOrgId?: string | null;
+  dueDate?: string | null;
+  freeLines?: InvoiceLineInput[];
+}
+
+export function useUpdateInvoice(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateInvoiceInput) => api.patch<InvoiceDetailDto>(`/invoices/${id}`, input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+    },
+  });
+}
+
+export function useDeleteInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/invoices/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+      queryClient.invalidateQueries({ queryKey: TIME_ENTRIES_KEY });
+    },
+  });
+}
+
+function useMoneyMutation(path: (id: string) => string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<InvoiceDto>(path(id)),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+      queryClient.invalidateQueries({ queryKey: TIME_ENTRIES_KEY });
+      queryClient.invalidateQueries({ queryKey: PROFITABILITY_KEY });
+    },
+  });
+}
+
+export function useIssueInvoice() {
+  return useMoneyMutation((id) => `/invoices/${id}/issue`);
+}
+
+export function useCreateCreditNote() {
+  return useMoneyMutation((id) => `/invoices/${id}/credit-note`);
+}
+
+export function useCreatePayLink() {
+  return useMutation({
+    mutationFn: (id: string) => api.post<InvoicePayLinkDto>(`/invoices/${id}/pay-link`),
+  });
+}
+
+export function useRecordReminder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<InvoiceDto>(`/invoices/${id}/reminder`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+    },
+  });
+}
+
+export function useRegenerateFacturx() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<InvoiceDto>(`/invoices/${id}/facturx/regenerate`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+    },
+  });
+}
+
+// Téléchargement via le cookie httpOnly (credentials include, T-6-13) ; l'URL objet est révoquée
+// juste après le clic. Lève en cas d'échec : l'appelant affiche le toast.
+export async function downloadInvoiceFile(
+  id: string,
+  kind: "pdf" | "facturx",
+  invoiceNumber: string,
+): Promise<void> {
+  const blob = await api.getBlob(`/invoices/${id}/${kind}`);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = kind === "pdf" ? `${invoiceNumber}.pdf` : `${invoiceNumber}-facturx.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
