@@ -25,9 +25,13 @@ export class ProjectsService {
   async listProjects(orgId: string): Promise<ProjectDto[]> {
     const rows = await db
       .selectFrom("Project")
-      .where("orgId", "=", orgId)
-      .orderBy("createdAt", "desc")
-      .selectAll()
+      .leftJoin("Deal", (join) =>
+        join.onRef("Deal.id", "=", "Project.dealId").onRef("Deal.orgId", "=", "Project.orgId"),
+      )
+      .where("Project.orgId", "=", orgId)
+      .orderBy("Project.createdAt", "desc")
+      .selectAll("Project")
+      .select("Deal.clientOrgId as dealClientOrgId")
       .execute();
     return rows.map((row) => toProjectDto(row));
   }
@@ -39,9 +43,14 @@ export class ProjectsService {
   async getProject(orgId: string, id: string): Promise<ProjectDto | null> {
     const row = await db
       .selectFrom("Project")
-      .where("orgId", "=", orgId)
-      .where("id", "=", id)
-      .selectAll()
+      // Phase 6 (T-6-01) : jointure Deal scopée org, pas de fuite cross-org du client.
+      .leftJoin("Deal", (join) =>
+        join.onRef("Deal.id", "=", "Project.dealId").onRef("Deal.orgId", "=", "Project.orgId"),
+      )
+      .where("Project.orgId", "=", orgId)
+      .where("Project.id", "=", id)
+      .selectAll("Project")
+      .select("Deal.clientOrgId as dealClientOrgId")
       .executeTakeFirst();
     if (!row) return null;
 
@@ -118,7 +127,17 @@ export class ProjectsService {
       data: { status },
     });
 
-    return toProjectDto(updated as unknown as ProjectRow);
+    const deal = await db
+      .selectFrom("Deal")
+      .where("orgId", "=", orgId)
+      .where("id", "=", updated.dealId)
+      .select("clientOrgId")
+      .executeTakeFirst();
+
+    return toProjectDto({
+      ...(updated as unknown as ProjectRow),
+      dealClientOrgId: deal?.clientOrgId ?? null,
+    });
   }
 
   // PROJ-05 : cocher/décocher une tâche (projet ACTIVE uniquement, IDOR via projet parent).
@@ -157,6 +176,7 @@ type ProjectRow = {
   status: string;
   budgetSnapshot: unknown;
   dealId: string;
+  dealClientOrgId: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -176,6 +196,7 @@ function toProjectDto(row: ProjectRow, payments: PaymentDto[] = []): ProjectDto 
     status: row.status as ProjectStatus,
     budgetSnapshot: row.budgetSnapshot as BudgetSnapshot,
     dealId: row.dealId,
+    clientOrgId: row.dealClientOrgId ?? null,
     createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
     updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : String(row.updatedAt),
     payments,

@@ -170,4 +170,32 @@ describe("e2e isolation projets cross-org", () => {
     });
     expect(res.status).toBe(404);
   });
+
+  it("Phase 6 : GET /api/projects/:id expose clientOrgId du deal (null sans client)", async () => {
+    // Sans client sur le deal -> null (détail + liste).
+    const before = await fetch(`${app.baseUrl}/api/projects/${projectAId}`, { headers: { cookie: cookieA } });
+    expect(before.status).toBe(200);
+    const beforeBody = (await before.json()) as { clientOrgId: string | null; dealId: string };
+    expect(beforeBody.clientOrgId).toBeNull();
+
+    // Rattache un client au deal du projet.
+    const coRes = await fetch(`${app.baseUrl}/api/client-orgs`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: cookieA },
+      body: JSON.stringify({ name: "Client Phase6" }),
+    });
+    expect(coRes.status).toBe(201);
+    const clientOrg = (await coRes.json()) as { id: string };
+    await app.basePrisma.deal.update({
+      where: { id: beforeBody.dealId },
+      data: { clientOrgId: clientOrg.id },
+    });
+
+    const detail = await fetch(`${app.baseUrl}/api/projects/${projectAId}`, { headers: { cookie: cookieA } });
+    expect(((await detail.json()) as { clientOrgId: string | null }).clientOrgId).toBe(clientOrg.id);
+
+    const list = await fetch(`${app.baseUrl}/api/projects`, { headers: { cookie: cookieA } });
+    const projects = (await list.json()) as { id: string; clientOrgId: string | null }[];
+    expect(projects.find((p) => p.id === projectAId)?.clientOrgId).toBe(clientOrg.id);
+  });
 });

@@ -52,6 +52,7 @@ export interface ProjectDto {
   status: ProjectStatus;
   budgetSnapshot: BudgetSnapshot;
   dealId: string;
+  clientOrgId: string | null; // client du deal source (Phase 6, D-01 « Facturer ce projet »)
   createdAt: string;
   updatedAt: string;
   payments: PaymentDto[]; // PAY-05 : statuts de paiement pour le dashboard agence
