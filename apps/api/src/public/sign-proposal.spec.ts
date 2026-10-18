@@ -190,6 +190,10 @@ describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PA
     process.env.DATABASE_URL = pg.uri;
     process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
     process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
+    // PORTAL_JWT_SECRET requis au boot (env.validation, Joi min 32). Secret de test factice (jamais réel).
+    process.env.PORTAL_JWT_SECRET = process.env.PORTAL_JWT_SECRET ?? "test-portal-secret-32chars-minimum-ok";
+    // WEBHOOK_ENCRYPTION_KEY requis au boot (64 hex). Clé de test factice (jamais réelle).
+    process.env.WEBHOOK_ENCRYPTION_KEY = process.env.WEBHOOK_ENCRYPTION_KEY ?? "a".repeat(64);
     process.env.BETTER_AUTH_URL = "http://localhost";
 
     // Cert de TEST réel (généré en tmpdir) -> SIGNING_P12_PATH/PASSPHRASE AVANT le boot. La signature
