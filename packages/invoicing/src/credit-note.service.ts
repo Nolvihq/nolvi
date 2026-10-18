@@ -72,6 +72,8 @@ export class CreditNoteService {
 
       // Créer l'avoir (DRAFT) avec les lignes miroir à quantité NÉGATÉE. orgId explicite (basePrisma
       // non scopé). timeEntryId=null : l'avoir ne (re)verrouille aucune entrée de temps.
+      // D-12 : il LIBÈRE les saisies de la facture d'origine (invoicedAt/invoiceId -> null, même
+      // transaction) : elles redeviennent facturables (voir le updateMany plus bas).
       const cn = (await tx.invoice.create({
         data: {
           orgId,
@@ -95,6 +97,14 @@ export class CreditNoteService {
         } as never,
         include: { lines: true },
       })) as unknown as IssueInvoiceRow;
+
+      // D-12 : TimeEntry.invoiceId est le verrou autoritatif (InvoiceLine.timeEntryId n'a pas de
+      // relation). orgId OBLIGATOIRE dans le where (basePrisma non scopé, T-07-17). Un avoir refusé
+      // lève avant ce point : rien n'est libéré. Même rollback que l'avoir si l'émission échoue.
+      await tx.timeEntry.updateMany({
+        where: { orgId, invoiceId: original.id },
+        data: { invoicedAt: null, invoiceId: null } as never,
+      });
 
       // Geler l'identité vendeur/acheteur (comme à l'émission d'une facture normale).
       const org = (await tx.organization.findUnique({
