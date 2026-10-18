@@ -193,7 +193,16 @@ export class InvoicesController {
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
   ): Promise<InvoiceDto> {
-    return this.creditNote.createCreditNote(requireOrg(session), id);
+    const orgId = requireOrg(session);
+    const original = await this.invoicesRead.getForOrg(orgId, id);
+    if (!original) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    // Les 409 (double avoir, avoir d'avoir) sont portés par le domaine, sous verrou de ligne (D-17).
+    const dto = await this.creditNote.createCreditNote(orgId, id);
+    // FX-03 : Factur-X de l'avoir best-effort, ne lève jamais.
+    const outcome = await this.generateFacturx(orgId, dto);
+    return { ...dto, facturxStatus: outcome.status, facturxError: outcome.error };
   }
 
   // INV-08 (CONTEXT Q2) : lien de paiement À LA DEMANDE d'une facture ÉMISE. Crée/réutilise un

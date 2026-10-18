@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 
@@ -218,5 +218,48 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     const original = await seedIssued(orgA);
 
     await expect(credit.createCreditNote(orgB, original.id)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  const avCounter = async (orgId: string): Promise<number> => {
+    const row = await basePrisma.invoiceCounter.findFirst({ where: { orgId, series: "AV" } });
+    return row?.last ?? 0;
+  };
+
+  it("avoir sur un avoir -> ConflictException, aucun numéro AV consommé (D-17)", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const original = await seedIssued(orgId);
+    const cn = await credit.createCreditNote(orgId, original.id);
+    const before = await avCounter(orgId);
+
+    await expect(credit.createCreditNote(orgId, cn.id)).rejects.toBeInstanceOf(ConflictException);
+    expect(await avCounter(orgId)).toBe(before);
+  });
+
+  it("second avoir pour la même facture -> ConflictException, compteur AV inchangé (D-17)", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const original = await seedIssued(orgId);
+    await credit.createCreditNote(orgId, original.id);
+    const before = await avCounter(orgId);
+
+    await expect(credit.createCreditNote(orgId, original.id)).rejects.toBeInstanceOf(ConflictException);
+    expect(await avCounter(orgId)).toBe(before);
+    expect(await basePrisma.invoice.count({ where: { orgId, correctedInvoiceId: original.id } })).toBe(1);
+  });
+
+  it("deux avoirs concurrents sur la même facture -> un seul gagne, un seul numéro AV (T-6-08)", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const original = await seedIssued(orgId);
+
+    const results = await Promise.allSettled([
+      credit.createCreditNote(orgId, original.id),
+      credit.createCreditNote(orgId, original.id),
+    ]);
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(ConflictException);
+    expect(await basePrisma.invoice.count({ where: { orgId, correctedInvoiceId: original.id } })).toBe(1);
+    expect(await avCounter(orgId)).toBe(1);
   });
 });

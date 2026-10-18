@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { basePrisma } from "@kessel/db";
 import {
@@ -34,6 +34,15 @@ export class CreditNoteService {
   // rollback-safe). Cross-org : { id, orgId } explicite -> 404. Original DRAFT -> 403 (rien à corriger).
   async createCreditNote(orgId: string, id: string): Promise<InvoiceDto> {
     return basePrisma.$transaction(async (tx) => {
+      // D-17 / T-6-08 : verrou de ligne sur l'originale pour sérialiser deux avoirs concurrents. orgId
+      // explicite (forOrg ne scope pas le SQL brut, Pitfall 2). Le second appel attend le commit du
+      // premier, puis voit son avoir (READ COMMITTED) et lève 409 AVANT d'allouer un numéro AV.
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Invoice"
+        WHERE "id" = ${id} AND "orgId" = ${orgId}
+        FOR UPDATE`;
+      if (locked.length === 0) {
+        throw new NotFoundException("Facture introuvable dans l'organisation.");
+      }
       // Fetch scopé EXPLICITEMENT par { id, orgId } (forOrg ne scope pas la tx raw — Pitfall 2).
       const original = (await tx.invoice.findFirst({
         where: { id, orgId },
@@ -45,6 +54,14 @@ export class CreditNoteService {
       // Seul un document ÉMIS se corrige par avoir (un DRAFT s'édite/se supprime directement).
       if (original.status !== InvoiceStatus.ISSUED && original.status !== InvoiceStatus.PAID) {
         throw new ForbiddenException("Seule une facture émise peut être corrigée par un avoir.");
+      }
+      // D-17 : un avoir ne s'annule pas par un avoir, et une facture n'a qu'un seul avoir.
+      if (original.docType === InvoiceDocType.CREDIT_NOTE) {
+        throw new ConflictException("Un avoir ne peut pas être annulé par un avoir.");
+      }
+      const existing = await tx.invoice.findFirst({ where: { correctedInvoiceId: id, orgId } });
+      if (existing) {
+        throw new ConflictException("Un avoir existe déjà pour cette facture.");
       }
       // L'avoir annule le snapshot FIGÉ de l'original (négation exacte), jamais une TVA recalculée avec
       // les règles actuelles : une facture émise avant le correctif CR-01 divergerait d'un centime.

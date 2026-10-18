@@ -419,4 +419,70 @@ describe("e2e Factur-X wiring (FX-03 — real Postgres, service Python simulé)"
     expect(res.status).toBe(200);
     expect(Buffer.from(await res.arrayBuffer()).subarray(0, 4).toString("latin1")).toBe("%PDF");
   });
+
+  const creditNote = (cookie: string, id: string): Promise<Response> =>
+    fetch(`${app.baseUrl}/api/invoices/${id}/credit-note`, { method: "POST", headers: { cookie } });
+  type CreditBody = { id: string; docType: string; invoiceNumber: string; facturxStatus: string; facturxError: string | null };
+
+  it("D-17 : avoir owner -> 201 CREDIT_NOTE AV, facturxStatus DONE, GET :avoirId/facturx -> 200", async () => {
+    process.env.FACTURX_URL = fakeUrl;
+    fakeMode = "ok";
+    const inv = await issuedInvoice();
+    const res = await creditNote(ownerCookie, inv.id);
+    expect(res.status).toBe(201);
+    const cn = (await res.json()) as CreditBody;
+    expect(cn.docType).toBe("CREDIT_NOTE");
+    expect(cn.invoiceNumber).toMatch(/^AV-\d{4}-\d{4}$/);
+    expect(cn.facturxStatus).toBe("DONE");
+    const pdf = await getFacturx(ownerCookie, cn.id);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get("content-type")).toContain("application/pdf");
+  });
+
+  it("D-17 : service Factur-X en échec -> avoir 201 quand même, facturxStatus FAILED + facturxError", async () => {
+    process.env.FACTURX_URL = DEAD_FACTURX_URL;
+    const inv = await issuedInvoice();
+    const res = await creditNote(ownerCookie, inv.id);
+    expect(res.status).toBe(201);
+    const cn = (await res.json()) as CreditBody;
+    expect(cn.facturxStatus).toBe("FAILED");
+    expect(cn.facturxError).toBeTruthy();
+  });
+
+  it("D-17 : second avoir -> 409 ; avoir sur un avoir -> 409", async () => {
+    process.env.FACTURX_URL = fakeUrl;
+    fakeMode = "ok";
+    const inv = await issuedInvoice();
+    const first = await creditNote(ownerCookie, inv.id);
+    expect(first.status).toBe(201);
+    const cn = (await first.json()) as CreditBody;
+    expect((await creditNote(ownerCookie, inv.id)).status).toBe(409);
+    expect((await creditNote(ownerCookie, cn.id)).status).toBe(409);
+  });
+
+  it("T-6-08 : deux avoirs simultanés -> [201, 409], un seul avoir, un seul numéro AV consommé", async () => {
+    process.env.FACTURX_URL = fakeUrl;
+    fakeMode = "ok";
+    const inv = await issuedInvoice();
+    const statuses = (await Promise.all([creditNote(ownerCookie, inv.id), creditNote(ownerCookie, inv.id)]))
+      .map((r) => r.status)
+      .sort();
+    expect(statuses).toEqual([201, 409]);
+    expect(await app.basePrisma.invoice.count({ where: { correctedInvoiceId: inv.id } })).toBe(1);
+
+    // Aucun numéro gaspillé : l'avoir de la facture suivante porte le numéro juste après.
+    const winner = await app.basePrisma.invoice.findFirstOrThrow({ where: { correctedInvoiceId: inv.id } });
+    const next = await issuedInvoice();
+    const nextCn = (await (await creditNote(ownerCookie, next.id)).json()) as CreditBody;
+    const seq = (n: string): number => Number(n.split("-")[2]);
+    expect(seq(nextCn.invoiceNumber)).toBe(seq(winner.invoiceNumber as string) + 1);
+  });
+
+  it("credit-note d'un id inconnu ou d'une autre org -> 404", async () => {
+    process.env.FACTURX_URL = fakeUrl;
+    fakeMode = "ok";
+    expect((await creditNote(ownerCookie, "00000000-0000-4000-8000-000000000000")).status).toBe(404);
+    const inv = await issuedInvoice();
+    expect((await creditNote(otherCookie, inv.id)).status).toBe(404);
+  });
 });
