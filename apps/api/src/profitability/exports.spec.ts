@@ -153,10 +153,23 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
       billable?: boolean;
       taskId?: string;
       invoicedAt?: Date;
+      // D-14 : crée une vraie facture liée (invoiceId + invoicedAt) du statut demandé
+      invoiceStatus?: "DRAFT" | "ISSUED" | "PAID";
+      // seed forcé : lie la saisie à une facture existante (ex. d'une autre org)
+      invoiceId?: string;
       costRate?: string;
       description?: string | null;
     },
   ): Promise<void> {
+    let invoiceId = o.invoiceId;
+    let invoicedAt = o.invoicedAt;
+    if (o.invoiceStatus !== undefined) {
+      const linked = await app.basePrisma.invoice.create({
+        data: { orgId, projectId, status: o.invoiceStatus },
+      });
+      invoiceId = linked.id;
+      invoicedAt = invoicedAt ?? new Date("2026-03-20T10:00:00Z");
+    }
     await app.basePrisma.timeEntry.create({
       data: {
         orgId,
@@ -170,7 +183,8 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
         hourlyRate: "80.00",
         costRate: o.costRate,
         status: o.status ?? "APPROVED",
-        invoicedAt: o.invoicedAt,
+        invoicedAt,
+        invoiceId,
       },
     });
   }
@@ -267,7 +281,7 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
 
     await addEntry(orgA, projectA, alice.userId, { date: "2026-03-15", minutes: 90, taskId: task.id, costRate: "77.77" });
     await addEntry(orgA, projectA, alice.userId, { date: "2026-03-15", minutes: 15, status: "SUBMITTED" });
-    await addEntry(orgA, projectA, alice.userId, { date: "2026-03-16", minutes: 30, invoicedAt: new Date("2026-03-20T10:00:00Z") });
+    await addEntry(orgA, projectA, alice.userId, { date: "2026-03-16", minutes: 30, invoiceStatus: "ISSUED" });
     await addEntry(orgA, projectA, alice.userId, {
       date: "2026-03-17",
       minutes: 60,
@@ -354,6 +368,39 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
         "12/05/2026;Alice Martin;Refonte site;;2,25;80,00;180,00;Oui;Non facturé",
       ]);
       expect(lines[0].split(";")).toHaveLength(9);
+    });
+
+    it("D-14 : ISSUED/PAID -> Facturé, DRAFT -> En brouillon, legacy sans invoiceId -> Non facturé", async () => {
+      const day = (d: number) => `2026-06-${String(d).padStart(2, "0")}`;
+      await addEntry(orgA, projectA, alice.userId, { date: day(1), minutes: 60, invoiceStatus: "ISSUED" });
+      await addEntry(orgA, projectA, alice.userId, { date: day(2), minutes: 60, invoiceStatus: "PAID" });
+      await addEntry(orgA, projectA, alice.userId, { date: day(3), minutes: 60, invoiceStatus: "DRAFT" });
+      await addEntry(orgA, projectA, alice.userId, { date: day(4), minutes: 60, invoicedAt: new Date("2026-06-10T10:00:00Z") });
+      await addEntry(orgA, projectA, alice.userId, { date: day(5), minutes: 60 });
+      const lines = decode(await service.exportTimeEntries(orgA, { from: day(1), to: day(30) }));
+      expect(lines).toEqual([
+        TIME_HEADER,
+        "01/06/2026;Alice Martin;Refonte site;;1,00;80,00;80,00;Oui;Facturé",
+        "02/06/2026;Alice Martin;Refonte site;;1,00;80,00;80,00;Oui;Facturé",
+        "03/06/2026;Alice Martin;Refonte site;;1,00;80,00;80,00;Oui;En brouillon",
+        "04/06/2026;Alice Martin;Refonte site;;1,00;80,00;80,00;Oui;Non facturé",
+        "05/06/2026;Alice Martin;Refonte site;;1,00;80,00;80,00;Oui;Non facturé",
+      ]);
+    });
+
+    it("ISOLATION D-14 : facture ISSUED d'une autre org liée de force -> Non facturé", async () => {
+      const foreign = await app.basePrisma.invoice.create({ data: { orgId: orgB, status: "ISSUED" } });
+      await addEntry(orgA, projectA, alice.userId, {
+        date: "2026-07-01",
+        minutes: 60,
+        invoiceId: foreign.id,
+        invoicedAt: new Date("2026-07-02T10:00:00Z"),
+      });
+      const lines = decode(await service.exportTimeEntries(orgA, { from: "2026-07-01", to: "2026-07-31" }));
+      expect(lines).toEqual([
+        TIME_HEADER,
+        "01/07/2026;Alice Martin;Refonte site;;1,00;80,00;80,00;Oui;Non facturé",
+      ]);
     });
 
     it("aucun coût interne : 77,77 / 77.77 absents du fichier", async () => {
