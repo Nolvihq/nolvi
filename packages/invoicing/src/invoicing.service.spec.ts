@@ -470,14 +470,54 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       }
     });
 
-    it("FREE : le taux fourni par l'utilisateur reste inchangé", async () => {
-      const { orgId } = await seedPhase7Project({ regime: "FRANCHISE" });
+    it("NORMAL — FREE : le taux fourni par l'utilisateur reste inchangé", async () => {
+      const { orgId } = await seedPhase7Project({});
       const inv = await service.createDraft(orgId, "user", {
         freeLines: [
           { sourceType: "FREE", description: "Libre", quantity: "1", unitPrice: "10", vatRate: 0.1, position: 0 },
         ],
       });
       expect(inv.lines[0].vatRate).toBe("0.1");
+      const updated = await service.updateDraft(orgId, inv.id, {
+        freeLines: [
+          { sourceType: "FREE", description: "Libre", quantity: "1", unitPrice: "10", vatRate: 0.055, position: 0 },
+        ],
+      });
+      expect(updated.lines.find((l) => l.sourceType === "FREE")?.vatRate).toBe("0.055");
+    });
+
+    describe("D-20 : lignes FREE à 0 hors régime NORMAL", () => {
+      const freeAt20 = {
+        sourceType: "FREE" as const,
+        description: "Libre",
+        quantity: "1",
+        unitPrice: "10",
+        vatRate: 0.2,
+        position: 0,
+      };
+
+      it("FRANCHISE et INTRACOM : createDraft et updateDraft forcent le taux FREE à 0", async () => {
+        for (const regime of ["FRANCHISE", "INTRACOM"] as const) {
+          const { orgId } = await seedPhase7Project({ regime });
+          const inv = await service.createDraft(orgId, "user", { freeLines: [freeAt20] });
+          expect(inv.lines.find((l) => l.sourceType === "FREE")?.vatRate).toBe("0");
+
+          const updated = await service.updateDraft(orgId, inv.id, { freeLines: [freeAt20] });
+          expect(updated.lines.find((l) => l.sourceType === "FREE")?.vatRate).toBe("0");
+          const rows = await basePrisma.invoiceLine.findMany({ where: { invoiceId: inv.id, sourceType: "FREE" } });
+          expect(rows.map((r) => r.vatRate.toString())).toEqual(["0"]);
+        }
+      });
+
+      it("bascule NORMAL -> FRANCHISE : le PATCH suivant remplace les lignes FREE par des lignes à 0", async () => {
+        const { orgId } = await seedPhase7Project({});
+        const inv = await service.createDraft(orgId, "user", { freeLines: [freeAt20] });
+        expect(inv.lines.find((l) => l.sourceType === "FREE")?.vatRate).toBe("0.2");
+        await basePrisma.organization.update({ where: { id: orgId }, data: { vatRegime: "FRANCHISE" } });
+
+        const updated = await service.updateDraft(orgId, inv.id, { freeLines: [freeAt20] });
+        expect(updated.lines.find((l) => l.sourceType === "FREE")?.vatRate).toBe("0");
+      });
     });
 
     async function seedDraftWithTime(): Promise<{ orgId: string; projectId: string; invId: string; timeLineId: string }> {

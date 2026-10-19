@@ -526,13 +526,46 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
 
   it("CR-03 : PATCH lineVatRates sur org FRANCHISE -> 400, taux inchangé", async () => {
     const { id, lineId } = await createBudgetDraft();
+    const before = await app.basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: lineId } });
     try {
       await app.basePrisma.organization.update({ where: { id: orgAId }, data: { vatRegime: "FRANCHISE" } });
       expect((await patchLineVatRates(id, [{ lineId, vatRate: 0.1 }])).status).toBe(400);
       const line = await app.basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: lineId } });
-      expect(line.vatRate.toString()).not.toBe("0.1");
+      expect(line.vatRate.toString()).toBe(before.vatRate.toString());
     } finally {
       await app.basePrisma.organization.update({ where: { id: orgAId }, data: { vatRegime: "NORMAL" } });
+    }
+  });
+
+  it("D-20 : POST et PATCH freeLines sur org FRANCHISE -> lignes FREE à 0, sans 400", async () => {
+    const freeLine = { sourceType: "FREE", description: "Libre", quantity: "1", unitPrice: "10", vatRate: 0.2, position: 0 };
+    const headers = { "content-type": "application/json", cookie: ownerCookie };
+    let invoiceId: string | undefined;
+    try {
+      await app.basePrisma.organization.update({ where: { id: orgAId }, data: { vatRegime: "FRANCHISE" } });
+      const created = await fetch(`${app.baseUrl}/api/invoices`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ clientOrgId: issuableClientId, freeLines: [freeLine] }),
+      });
+      expect(created.status).toBe(201);
+      const inv = (await created.json()) as { id: string; lines: { sourceType: string; vatRate: string }[] };
+      invoiceId = inv.id;
+      expect(inv.lines.find((l) => l.sourceType === "FREE")?.vatRate).toBe("0");
+
+      const patched = await fetch(`${app.baseUrl}/api/invoices/${inv.id}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ freeLines: [freeLine] }),
+      });
+      expect(patched.status).toBe(200);
+      const rows = await app.basePrisma.invoiceLine.findMany({ where: { invoiceId: inv.id, sourceType: "FREE" } });
+      expect(rows.map((r) => r.vatRate.toString())).toEqual(["0"]);
+    } finally {
+      await app.basePrisma.organization.update({ where: { id: orgAId }, data: { vatRegime: "NORMAL" } });
+      if (invoiceId) {
+        await fetch(`${app.baseUrl}/api/invoices/${invoiceId}`, { method: "DELETE", headers: { cookie: ownerCookie } });
+      }
     }
   });
 
