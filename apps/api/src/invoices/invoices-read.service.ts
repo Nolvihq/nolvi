@@ -7,6 +7,7 @@ import type {
   InvoiceDetailDto,
   InvoiceDto,
   InvoiceListItemDto,
+  InvoicePaymentMethod,
 } from "@kessel/shared";
 
 // InvoicesReadService — read-model de facturation (INV-07/10, INVUI-01/03).
@@ -46,6 +47,7 @@ type ListRow = {
   projectTitle: string | null;
   correctedInvoiceId: string | null;
   hasCreditNote: boolean;
+  hasBudgetLines: boolean;
 };
 
 type BillableTimeRow = {
@@ -95,6 +97,9 @@ export class InvoicesReadService {
   ): Promise<InvoiceListItemDto[]> {
     const hasCreditNoteExpr = sql<boolean>`exists (select 1 from "Invoice" cn where cn."correctedInvoiceId" = "Invoice"."id" and cn."orgId" = "Invoice"."orgId")`;
 
+    // D-09 : au moins une ligne BUDGET (InvoiceLine est scopée via son parent, déjà filtré par orgId).
+    const hasBudgetLinesExpr = sql<boolean>`exists (select 1 from "InvoiceLine" il where il."invoiceId" = "Invoice"."id" and il."sourceType" = 'BUDGET')`;
+
     let query = db
       .selectFrom("Invoice")
       .leftJoin("ClientOrg", (j) =>
@@ -127,6 +132,7 @@ export class InvoicesReadService {
         "Project.title as projectTitle",
         "Invoice.correctedInvoiceId",
         hasCreditNoteExpr.as("hasCreditNote"),
+        hasBudgetLinesExpr.as("hasBudgetLines"),
         overdueExpr.as("overdue"),
       ])
       .orderBy("Invoice.createdAt", "desc");
@@ -159,7 +165,7 @@ export class InvoicesReadService {
     const base = await this.getForOrg(orgId, id);
     if (!base) return null;
 
-    const [client, project, original, creditNote] = await Promise.all([
+    const [client, project, original, creditNote, paid] = await Promise.all([
       base.clientOrgId
         ? db
             .selectFrom("ClientOrg")
@@ -192,6 +198,13 @@ export class InvoicesReadService {
         .orderBy("createdAt", "desc")
         .limit(1)
         .executeTakeFirst(),
+      // D-13 : moyen du paiement manuel (NULL = Stripe, non payée ou historique).
+      db
+        .selectFrom("Invoice")
+        .select("paymentMethod")
+        .where("id", "=", id)
+        .where("orgId", "=", orgId)
+        .executeTakeFirst(),
     ]);
 
     return {
@@ -201,6 +214,7 @@ export class InvoicesReadService {
       correctedInvoiceNumber: original?.invoiceNumber ?? null,
       creditNoteId: creditNote?.id ?? null,
       creditNoteNumber: creditNote?.invoiceNumber ?? null,
+      paymentMethod: (paid?.paymentMethod ?? null) as InvoicePaymentMethod | null,
     };
   }
 
@@ -291,6 +305,7 @@ export class InvoicesReadService {
       projectTitle: r.projectTitle ?? null,
       correctedInvoiceId: r.correctedInvoiceId ?? null,
       hasCreditNote: r.hasCreditNote === true,
+      hasBudgetLines: r.hasBudgetLines === true,
     };
   }
 }
