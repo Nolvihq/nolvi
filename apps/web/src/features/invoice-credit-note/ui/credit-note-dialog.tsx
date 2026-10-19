@@ -27,9 +27,11 @@ const HTTP_CONFLICT = 409;
 const OWNER_ONLY_TOAST = "Seul le propriétaire peut créer un avoir.";
 const EXISTS_TOAST = "Un avoir existe déjà pour cette facture.";
 const GENERIC_ERROR_TOAST = "Impossible de créer l'avoir. Réessayez.";
+const RELEASE_TIME_NOTICE = "Les saisies de temps de cette facture redeviendront facturables.";
+const RELEASE_BUDGET_NOTICE = "Le budget du projet pourra être facturé de nouveau.";
 
 interface CreditNoteDialogProps {
-  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status">;
+  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "lines">;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -39,6 +41,8 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
   const { mutate, isPending } = useCreateCreditNote();
   const label = invoice.invoiceNumber ?? "cette facture";
   const refundWarning = creditNoteRefundWarning(invoice.status);
+  const hasTimeLines = invoice.lines.some((line) => line.sourceType === "TIME");
+  const hasBudgetLines = invoice.lines.some((line) => line.sourceType === "BUDGET");
 
   const handleOpenChange = (next: boolean) => {
     if (isPending) return;
@@ -79,6 +83,8 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
             L'avoir annule intégralement la facture : mêmes lignes, montants négatifs. Il reçoit son propre
             numéro (AV-…) et ne peut pas être modifié. Les avoirs partiels ne sont pas disponibles.
           </AlertDialogDescription>
+          {hasTimeLines && <p className="text-xs text-slate-500">{RELEASE_TIME_NOTICE}</p>}
+          {hasBudgetLines && <p className="text-xs text-slate-500">{RELEASE_BUDGET_NOTICE}</p>}
         </AlertDialogHeader>
         {refundWarning && (
           <div

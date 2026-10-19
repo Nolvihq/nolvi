@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { BellRing, Download, FileMinus, Link2, Send, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { BellRing, CircleCheck, Download, FileMinus, Link2, Send, Trash2 } from "lucide-react";
 import type { InvoiceDetailDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shar
 import { DeleteDraftDialog } from "@/features/invoice-issue/ui/delete-draft-dialog";
 import { IssueInvoiceDialog } from "@/features/invoice-issue/ui/issue-invoice-dialog";
 import { CreditNoteDialog } from "@/features/invoice-credit-note/ui/credit-note-dialog";
+import { MarkPaidDialog } from "@/features/invoice-mark-paid/ui/mark-paid-dialog";
 import { PayLinkDialog } from "@/features/invoice-pay-link/ui/pay-link-dialog";
 import { ReminderDialog } from "@/features/invoice-reminder/ui/reminder-dialog";
 import { downloadInvoiceFile } from "@/entities/invoice/api";
@@ -65,6 +66,58 @@ function IssueButton({ flags, onClick }: IssueButtonProps) {
   );
 }
 
+const MARK_PAID_REASON_ID = "mark-paid-disabled-reason";
+const PAY_LINK_REASON_ID = "pay-link-disabled-reason";
+const NOTHING_DUE_TOOLTIP = "Rien à régler : les acomptes déjà versés couvrent cette facture.";
+
+interface DisabledWithReasonProps {
+  id: string;
+  reason: string;
+  children: ReactNode;
+}
+
+// Bouton désactivé expliqué (B-04) : Tooltip sur un span focusable + texte sr-only relié par aria-describedby.
+function DisabledWithReason({ id, reason, children }: DisabledWithReasonProps) {
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex" tabIndex={0} aria-describedby={id}>
+            {children}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{reason}</TooltipContent>
+      </Tooltip>
+      <span id={id} className="sr-only">
+        {reason}
+      </span>
+    </TooltipProvider>
+  );
+}
+
+interface MarkPaidButtonProps {
+  flags: InvoiceActionFlags;
+  onClick: () => void;
+}
+
+// Marquage manuel « payée » (D-13), owner-only : désactivé pour un non-owner ou une facture déjà avoirée.
+function MarkPaidButton({ flags, onClick }: MarkPaidButtonProps) {
+  const button = (
+    <Button variant="outline" disabled={!flags.markPaidEnabled} onClick={onClick}>
+      <CircleCheck className="h-4 w-4" />
+      Marquer comme payée
+    </Button>
+  );
+  if (flags.markPaidEnabled) return button;
+
+  const reason = flags.markPaidDisabledReason === "credit-note" ? CREDIT_NOTE_EXISTS_TOOLTIP : OWNER_ONLY_TOOLTIP;
+  return (
+    <DisabledWithReason id={MARK_PAID_REASON_ID} reason={reason}>
+      {button}
+    </DisabledWithReason>
+  );
+}
+
 const CREDIT_NOTE_REASON_ID = "credit-note-disabled-reason";
 
 interface CreditNoteButtonProps {
@@ -100,6 +153,27 @@ function CreditNoteButton({ flags, onClick }: CreditNoteButtonProps) {
   );
 }
 
+interface PayLinkButtonProps {
+  enabled: boolean;
+  onClick: () => void;
+}
+
+// Lien de paiement : désactivé quand rien n'est à régler (TTC ≤ 0, D-11) ; « Marquer comme payée » reste dispo.
+function PayLinkButton({ enabled, onClick }: PayLinkButtonProps) {
+  const button = (
+    <Button variant="outline" disabled={!enabled} onClick={onClick}>
+      <Link2 className="h-4 w-4" />
+      Créer le lien de paiement
+    </Button>
+  );
+  if (enabled) return button;
+  return (
+    <DisabledWithReason id={PAY_LINK_REASON_ID} reason={NOTHING_DUE_TOOLTIP}>
+      {button}
+    </DisabledWithReason>
+  );
+}
+
 interface InvoiceActionsProps {
   invoice: InvoiceDetailDto;
   flags: InvoiceActionFlags;
@@ -112,6 +186,7 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
   const [creditNoteOpen, setCreditNoteOpen] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
   const [payLinkOpen, setPayLinkOpen] = useState(false);
+  const [markPaidOpen, setMarkPaidOpen] = useState(false);
 
   const download = async (kind: DownloadKind) => {
     setPending(kind);
@@ -152,10 +227,10 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
         </Button>
       )}
       {flags.showPayLink && (
-        <Button variant="outline" onClick={() => setPayLinkOpen(true)}>
-          <Link2 className="h-4 w-4" />
-          Créer le lien de paiement
-        </Button>
+        <PayLinkButton
+          enabled={flags.payLinkEnabled}
+          onClick={() => setPayLinkOpen(true)}
+        />
       )}
       {flags.paidNotice && <p className="self-center text-xs text-green-700">Facture déjà payée.</p>}
       {flags.showReminder && (
@@ -164,6 +239,7 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
           Enregistrer une relance
         </Button>
       )}
+      {flags.showMarkPaid && <MarkPaidButton flags={flags} onClick={() => setMarkPaidOpen(true)} />}
       {flags.showCreditNote && <CreditNoteButton flags={flags} onClick={() => setCreditNoteOpen(true)} />}
       {flags.showIssue && <IssueButton flags={flags} onClick={() => setIssueOpen(true)} />}
 
@@ -173,7 +249,10 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
       {flags.creditNoteEnabled && (
         <CreditNoteDialog invoice={invoice} open={creditNoteOpen} onOpenChange={setCreditNoteOpen} />
       )}
-      {flags.showPayLink && <PayLinkDialog invoice={invoice} open={payLinkOpen} onOpenChange={setPayLinkOpen} />}
+      {flags.markPaidEnabled && <MarkPaidDialog invoice={invoice} open={markPaidOpen} onOpenChange={setMarkPaidOpen} />}
+      {flags.showPayLink && flags.payLinkEnabled && (
+        <PayLinkDialog invoice={invoice} open={payLinkOpen} onOpenChange={setPayLinkOpen} />
+      )}
       {flags.showReminder && (
         <ReminderDialog invoiceId={invoice.id} open={reminderOpen} onOpenChange={setReminderOpen} />
       )}

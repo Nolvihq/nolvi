@@ -4,6 +4,7 @@ import type { InvoiceDetailDto } from "@kessel/shared";
 import { Badge } from "@/shared/ui/badge";
 import { daysOverdue, deriveInvoiceDisplayStatus, formatDateParis } from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
+import { paidNoticeText } from "@/features/invoice-mark-paid/model";
 
 // Carte méta du détail facture (D-04) : client, projet, dates, relances, liens avoir <-> origine.
 
@@ -82,7 +83,11 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
             )}
           </div>
           {overdueDays > 0 && <span className="text-xs text-red-600">{overdueDays} jour(s) de retard</span>}
-          {display === "PAID" && <span className="text-xs text-green-700">Payée</span>}
+          {display === "PAID" && (
+            <span className="text-xs text-green-700">
+              {invoice.paidAt ? paidNoticeText(invoice.paidAt, invoice.paymentMethod) : "Payée"}
+            </span>
+          )}
           {showReminders && (
             <span className="text-xs text-slate-500">{reminderText(invoice.reminderCount, invoice.lastReminderAt)}</span>
           )}
