@@ -1,0 +1,94 @@
+// Gabarits d'email purs (data, locale) => { subject, html, text } — aucune I/O, aucun log (D-07, D-09).
+import { renderLayout, renderTextLayout, type LayoutOptions, type MailBranding } from "./layout";
+import { formatMailDate, formatMailMoney, type MailLocale } from "./mail-helpers";
+import { MESSAGES } from "./messages";
+
+export interface RenderedMail {
+  subject: string;
+  html: string;
+  text: string;
+}
+
+export interface InvoiceMailData {
+  branding: MailBranding;
+  invoiceNumber: string;
+  amountTtcCents: number;
+  dueDate: Date | null;
+  payUrl: string | null;
+  payLinkExpiresAt: Date | null;
+}
+
+export interface PortalMailData {
+  branding: MailBranding;
+  portalUrl: string;
+}
+
+/** Objet : une seule ligne (défense en profondeur contre l'injection d'en-tête). */
+function singleLine(subject: string): string {
+  return subject.replace(/[\r\n]+/g, " ").trim();
+}
+
+function assemble(subject: string, layout: LayoutOptions): RenderedMail {
+  return { subject: singleLine(subject), html: renderLayout(layout), text: renderTextLayout(layout) };
+}
+
+export function renderTestEmail(data: { branding: MailBranding }, locale: MailLocale): RenderedMail {
+  const m = MESSAGES[locale];
+  return assemble(m.testSubject, {
+    locale,
+    branding: data.branding,
+    paragraphs: [m.greeting, m.testBody],
+    footer: m.footer(data.branding.orgName),
+  });
+}
+
+function renderInvoiceLike(
+  data: InvoiceMailData,
+  locale: MailLocale,
+  kind: "invoice" | "reminder",
+): RenderedMail {
+  const m = MESSAGES[locale];
+  const agency = data.branding.orgName;
+  const bodyArgs = {
+    agency,
+    number: data.invoiceNumber,
+    amount: formatMailMoney(data.amountTtcCents, locale),
+    dueDate: data.dueDate ? formatMailDate(data.dueDate, locale) : null,
+  };
+  const paragraphs = [m.greeting, kind === "invoice" ? m.invoiceBody(bodyArgs) : m.reminderBody(bodyArgs)];
+  if (data.payUrl && data.payLinkExpiresAt) {
+    paragraphs.push(m.linkValidUntil(formatMailDate(data.payLinkExpiresAt, locale)));
+  }
+  if (kind === "invoice") paragraphs.push(m.attachment);
+
+  const subject =
+    kind === "invoice" ? m.invoiceSubject(data.invoiceNumber, agency) : m.reminderSubject(data.invoiceNumber);
+  return assemble(subject, {
+    locale,
+    branding: data.branding,
+    paragraphs,
+    cta: data.payUrl ? { label: m.payCta, url: data.payUrl } : undefined,
+    linkFallback: data.payUrl ? m.linkFallback(data.payUrl) : undefined,
+    footer: m.footer(agency),
+  });
+}
+
+export function renderInvoiceEmail(data: InvoiceMailData, locale: MailLocale): RenderedMail {
+  return renderInvoiceLike(data, locale, "invoice");
+}
+
+export function renderReminderEmail(data: InvoiceMailData, locale: MailLocale): RenderedMail {
+  return renderInvoiceLike(data, locale, "reminder");
+}
+
+export function renderPortalEmail(data: PortalMailData, locale: MailLocale): RenderedMail {
+  const m = MESSAGES[locale];
+  return assemble(m.portalSubject(data.branding.orgName), {
+    locale,
+    branding: data.branding,
+    paragraphs: [m.greeting, m.portalBody],
+    cta: { label: m.portalCta, url: data.portalUrl },
+    linkFallback: m.linkFallback(data.portalUrl),
+    footer: m.footer(data.branding.orgName),
+  });
+}
