@@ -1,8 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
-import type { Project, Task } from "./model";
-import type { ProjectStatus } from "@kessel/shared";
+import {
+  HOURLY_RATE_INVALIDATES,
+  PROJECT_TIME_AGGREGATE_KEY,
+  type Project,
+  type Task,
+} from "./model";
+import type { ProjectStatus, ProjectTimeAggregateDto } from "@kessel/shared";
 
 // Couche data de l'entité Project (couche `entities`). Hooks TanStack Query consommant /api/projects
 // et /api/tasks via le client typé (credentials:include).
@@ -47,6 +52,30 @@ export function useUpdateProjectStatus(id: string) {
       toast.success("Statut mis à jour");
     },
     onError: () => toast.error("Impossible de changer le statut. Réessayez."),
+  });
+}
+
+// Taux horaire (D-01) : owner-only côté serveur (403 sinon). Pas de toast ici : le message dépend de
+// l'ancien taux, il est choisi par le composant (hourlyRateSuccessMessage).
+export function useUpdateProjectHourlyRate(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ hourlyRate }: { hourlyRate: string }) =>
+      api.patch<Project>(`/projects/${id}/hourly-rate`, { hourlyRate }),
+    onSuccess: () => {
+      for (const queryKey of HOURLY_RATE_INVALIDATES(id)) {
+        queryClient.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
+
+// Agrégat du temps du projet (TIME-06, D-18) : 0 ou 1 élément, valeurs calculées par le serveur.
+export function useProjectTimeAggregate(projectId: string) {
+  return useQuery({
+    queryKey: PROJECT_TIME_AGGREGATE_KEY(projectId),
+    queryFn: () => api.get<ProjectTimeAggregateDto[]>("/time-entries/aggregate", { projectId }),
+    enabled: Boolean(projectId),
   });
 }
 
