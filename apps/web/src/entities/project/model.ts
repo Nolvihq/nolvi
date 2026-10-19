@@ -59,6 +59,18 @@ export function hourlyRateSuccessMessage(previous: string, next: string): string
     : RATE_SAVED_MESSAGE;
 }
 
+// Compare deux taux sur la chaîne (zéros de tête et décimales de fin ignorés) : « 120 » = « 120.00 ».
+function canonicalRate(rate: string): string {
+  const [int = "", frac = ""] = toApiDecimal(rate).split(".");
+  const intPart = int.replace(/^0+(?=\d)/, "");
+  const fracPart = frac.replace(/0+$/, "");
+  return fracPart === "" ? intPart : `${intPart}.${fracPart}`;
+}
+
+export function isHourlyRateUnchanged(current: string, input: string): boolean {
+  return canonicalRate(current) === canonicalRate(input);
+}
+
 export const PROJECT_TIME_AGGREGATE_KEY = (projectId: string) =>
   ["time-entries", "aggregate", { projectId }] as const;
 

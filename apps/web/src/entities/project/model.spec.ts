@@ -5,6 +5,7 @@ import {
   PROJECT_TIME_AGGREGATE_KEY,
   hourlyRateSuccessMessage,
   isHourlyRateUndefined,
+  isHourlyRateUnchanged,
   parseHourlyRate,
   projectStatusFormSchema,
 } from "./model";
@@ -118,5 +119,17 @@ describe("HOURLY_RATE_INVALIDATES", () => {
 
   it("clé d'agrégat préfixée par la clé invalidée", () => {
     expect(PROJECT_TIME_AGGREGATE_KEY("p1").slice(0, 2)).toEqual(["time-entries", "aggregate"]);
+  });
+});
+
+describe("isHourlyRateUnchanged", () => {
+  it.each([
+    ["120.00", "120", true],
+    ["120.50", "120,5", true],
+    ["0.00", "0", true],
+    ["120.00", "121", false],
+    ["0.00", "0,01", false],
+  ])("%s vs %s -> %s", (current, input, expected) => {
+    expect(isHourlyRateUnchanged(current, input)).toBe(expected);
   });
 });
