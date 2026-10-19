@@ -1,18 +1,37 @@
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
 import { runBetterAuthMigrations, closeAuthPool } from "@kessel/auth";
+import { BaselineDivergenceError, bootstrapDatabase } from "./db-bootstrap";
 
-// Entrypoint de migration du conteneur api (Plan 05, FOUND-04).
+// Entrypoint de migration du conteneur api.
 //
-// ORDRE CANONIQUE (prouvé en Wave 4, NE PAS inverser) :
-//   1. `prisma db push` (lancé AVANT par le script entrypoint shell) crée la table `organization`
-//      (miroir fidèle des colonnes Better Auth) + OrgNote + FK. `db push` est DESTRUCTIF (DROP des
-//      tables hors schéma) -> il DOIT précéder Better Auth migrate.
-//   2. CE script lance ENSUITE runBetterAuthMigrations() (ADDITIF) : crée user/session/account/
-//      member/invitation/verification, respecte `organization` pré-créée. Inverser droperait
-//      user/session/account.
+// 1. Bootstrap Prisma : `migrate deploy`, avec baseline sécurisée des instances héritées (D-10).
+// 2. Migrations Better Auth (ADDITIVES : user/session/account/member/invitation/verification).
+// L'ordre n'est plus contraint : `migrate deploy` ne supprime jamais une table inconnue.
 //
-// Idempotent : db push et Better Auth migrate sont des reconcile/diff — relançables au boot.
+// Idempotent : relançable à chaque boot. Codes de sortie : 0 ok, 2 divergence de schéma (le shell
+// ne doit pas relancer), 1 autre erreur (relance possible : collision de types Better Auth).
+
+function resolvePrismaBin(dbPackageDir: string): string {
+  if (process.env.PRISMA_BIN) return process.env.PRISMA_BIN;
+  const requireFromDb = createRequire(resolve(dbPackageDir, "package.json"));
+  return resolve(dirname(requireFromDb.resolve("prisma/package.json")), "build", "index.js");
+}
 
 async function main(): Promise<void> {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error("DATABASE_URL est absente : impossible de migrer la base.");
+  }
+  const dbPackageDir = process.env.DB_PACKAGE_DIR ?? resolve(process.cwd(), "packages/shared/db");
+  const { state } = await bootstrapDatabase({
+    databaseUrl,
+    dbPackageDir,
+    prismaBin: resolvePrismaBin(dbPackageDir),
+    log: (msg) => console.log(msg),
+  });
+  console.log(`Prisma migrations appliquées (état initial : ${state}).`);
+
   await runBetterAuthMigrations();
   await closeAuthPool();
   console.log("Better Auth migrations applied (auth tables additives).");
@@ -21,6 +40,10 @@ async function main(): Promise<void> {
 main()
   .then(() => process.exit(0))
   .catch((err: unknown) => {
-    console.error("Better Auth migration failed:", err);
+    if (err instanceof BaselineDivergenceError) {
+      console.error(err.message);
+      process.exit(2);
+    }
+    console.error("Database migration failed:", err);
     process.exit(1);
   });
