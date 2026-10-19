@@ -48,9 +48,20 @@ import {
 //   refus lève une erreur explicite (404/400/409) là où le webhook se tait. IRRÉVERSIBLE : aucune méthode
 //   inverse (cycle de vie unidirectionnel). Les PaymentIntents en attente sont annulés APRÈS le commit par
 //   l'appelant (cancelPendingPayments) ; un payment_intent.succeeded tardif reste un no-op (status != ISSUED).
+//   D-21 : refus 409 si un paiement carte est reçu (Payment PAID) ou en cours (PaymentIntent succeeded /
+//   processing), vérifié AVANT le verrou (aucun appel Stripe sous FOR UPDATE) ; erreur Stripe -> 409 prudent
+//   sans détail. Un succeeded tardif sur une facture payée manuellement est journalisé (remboursement à vérifier).
 
 // Verrou de ligne + appel Stripe dans la même transaction : borne le temps de détention du verrou.
 const PAY_LINK_TX_TIMEOUT_MS = 15_000;
+
+// D-21 : messages 409 constants, sans détail Stripe.
+const CARD_PAYMENT_RECEIVED_MESSAGE = "Un paiement par carte a déjà été reçu pour cette facture.";
+const CARD_PAYMENT_IN_PROGRESS_MESSAGE =
+  "Un paiement par carte est en cours ou reçu pour cette facture : à vérifier avant de la marquer payée.";
+const CARD_PAYMENT_UNVERIFIED_MESSAGE = "Paiement par carte à vérifier : marquage manuel impossible pour le moment.";
+// Statuts de PaymentIntent pour lesquels l'argent est capturé ou en cours de capture.
+const CAPTURED_PAYMENT_INTENT_STATUSES: ReadonlySet<string> = new Set(["succeeded", "processing"]);
 
 type InvoiceRow = {
   id: string;
@@ -286,7 +297,19 @@ export class InvoicePayService {
         );
         return;
       }
-      await this.transitionToPaid(tx, orgId, invoiceId, new Date(), null);
+      const updated = await this.transitionToPaid(tx, orgId, invoiceId, new Date(), null);
+      if (updated === 0) {
+        // D-21 : encaissement carte arrivé sur une facture déjà payée manuellement -> traitement humain.
+        const current = await tx.invoice.findFirst({
+          where: { id: invoiceId, orgId },
+          select: { status: true, paymentMethod: true },
+        });
+        if (current?.status === "PAID" && current.paymentMethod !== null) {
+          this.logger.warn(
+            `Paiement par carte reçu sur la facture ${invoiceId} déjà payée manuellement : remboursement à vérifier`,
+          );
+        }
+      }
     });
   }
 
@@ -298,6 +321,8 @@ export class InvoicePayService {
     invoiceId: string,
     input: MarkInvoicePaidInput,
   ): Promise<void> {
+    // D-21 : vérification Stripe hors transaction (aucun appel réseau sous FOR UPDATE).
+    await this.assertNoCardPayment(orgId, invoiceId);
     await basePrisma.$transaction(async (tx) => {
       // forOrg ne scope pas le SQL brut (Pitfall 2) : orgId explicite.
       const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Invoice"
@@ -329,6 +354,14 @@ export class InvoicePayService {
       });
       if (creditNote) {
         throw new ConflictException("Facture annulée par un avoir.");
+      }
+      // D-21 : ferme la course « webhook commité entre le pré-contrôle et le verrou » (lecture DB seule).
+      const paidPayment = await tx.payment.findFirst({
+        where: { invoiceId, orgId, status: "PAID" },
+        select: { id: true },
+      });
+      if (paidPayment) {
+        throw new ConflictException(CARD_PAYMENT_RECEIVED_MESSAGE);
       }
 
       const now = new Date();
@@ -368,5 +401,33 @@ export class InvoicePayService {
       data: { status: "PAID", paidAt, paymentMethod },
     });
     return result.count;
+  }
+
+  // D-21 : refuse (409) le marquage manuel si un paiement carte est reçu (Payment PAID) ou en cours
+  // (PaymentIntent succeeded/processing). Scopé forOrg : facture d'une autre org -> rien lu, 404 porté par la
+  // transaction. Jamais d'erreur Stripe, d'id de PaymentIntent ni de client_secret dans les logs ou la réponse.
+  private async assertNoCardPayment(orgId: string, invoiceId: string): Promise<void> {
+    const payments = await forOrg(orgId).payment.findMany({
+      where: { invoiceId, status: { in: ["PAID", "PENDING"] } },
+      select: { status: true, stripePaymentIntentId: true },
+    });
+    if (payments.some((payment) => payment.status === "PAID")) {
+      throw new ConflictException(CARD_PAYMENT_RECEIVED_MESSAGE);
+    }
+    for (const payment of payments) {
+      let status: string | undefined;
+      try {
+        const pi = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
+        status = pi.status;
+      } catch {
+        this.logger.warn(
+          `Vérification du paiement par carte de la facture ${invoiceId} impossible : marquage manuel refusé`,
+        );
+        throw new ConflictException(CARD_PAYMENT_UNVERIFIED_MESSAGE);
+      }
+      if (status !== undefined && CAPTURED_PAYMENT_INTENT_STATUSES.has(status)) {
+        throw new ConflictException(CARD_PAYMENT_IN_PROGRESS_MESSAGE);
+      }
+    }
   }
 }
