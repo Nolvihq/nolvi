@@ -1,35 +1,29 @@
 #!/bin/sh
 set -e
 
-# Entrypoint du conteneur api (Plan 05, FOUND-04).
+# Entrypoint du conteneur api.
 #
-# ORDRE DE MIGRATION CANONIQUE (prouvé Wave 4, NE PAS inverser) :
-#   1. prisma db push  -> cree `organization` (miroir Better Auth) + OrgNote + FK.
-#      db push est DESTRUCTIF (DROP des tables hors schema Prisma) -> EN PREMIER.
-#   2. node migrate.js -> runBetterAuthMigrations() ADDITIF : cree user/session/account/
-#      member/invitation/verification ; respecte `organization` pre-creee.
-#   Inverser droperait user/session/account.
+# Le schema est applique UNIQUEMENT par migrations versionnees (D-11) :
+#   1. node migrate.js -> bootstrap Prisma (migrate deploy ; baseline automatique des instances
+#      creees avant les migrations versionnees, D-10) puis migration additive Better Auth.
+#      Si la base diverge du schema attendu, migrate.js sort avec le code 2 : le demarrage est
+#      refuse immediatement, sans relance (voir UPGRADE.md).
+#   2. exec node main.js -> API NestJS.
 #
 # DATABASE_URL et BETTER_AUTH_SECRET sont fournis par l'environnement (compose .env) — jamais hardcodes.
 
-echo "[entrypoint] 1/3 prisma db push (schema metier, destructif, en premier)"
+echo "[entrypoint] 1/2 migrations (prisma + better-auth)"
 # prisma est un devDep de @kessel/db confine dans le store .pnpm (pas de symlink top-level sous
 # l'isolement strict pnpm). On localise son entree CLI dans le store au boot (pas de chemin code en dur).
-cd /app/packages/shared/db
 PRISMA_BIN=$(find /app/node_modules/.pnpm -path "*/prisma/build/index.js" 2>/dev/null | head -n 1)
 if [ -z "$PRISMA_BIN" ]; then
   echo "[entrypoint] ERREUR : binaire prisma introuvable dans /app/node_modules/.pnpm" >&2
   exit 1
 fi
-# --url passe la connexion directement : pas besoin de prisma.config.ts (absent du runtime,
-# il importe "prisma/config" non resolvable ici). DATABASE_URL fourni par l'env compose.
-node "$PRISMA_BIN" db push \
-  --schema prisma/schema.prisma \
-  --url "$DATABASE_URL" \
-  --accept-data-loss
-
-echo "[entrypoint] 2/3 better-auth migrate (additif, idempotent)"
+export PRISMA_BIN
+export DB_PACKAGE_DIR=/app/packages/shared/db
 cd /app
+
 # better-auth runMigrations() lance ses CREATE TABLE en PARALLELE (Promise.all). Postgres cree un
 # type composite par table : deux CREATE concurrents entrent en collision sur le type partage `user`
 # (pg_type_typname_nsp_index) et la batch avorte. Chaque passe est ADDITIVE (le diff better-auth
@@ -37,17 +31,25 @@ cd /app
 # Borne a 8 tentatives (les 7 tables auth convergent en <=5 passes en pratique).
 migrate_ok=0
 for attempt in 1 2 3 4 5 6 7 8; do
-  if node apps/api/dist/migrate.js; then
-    echo "[entrypoint] better-auth migrate convergee (tentative $attempt)"
+  set +e
+  node apps/api/dist/migrate.js
+  code=$?
+  set -e
+  if [ "$code" -eq 0 ]; then
+    echo "[entrypoint] migrations convergees (tentative $attempt)"
     migrate_ok=1
     break
+  fi
+  if [ "$code" -eq 2 ]; then
+    echo "[entrypoint] ERREUR : schéma divergent, démarrage refusé (voir UPGRADE.md)" >&2
+    exit 2
   fi
   echo "[entrypoint] passe additive $attempt incomplete (collision type parallele), relance..."
 done
 if [ "$migrate_ok" != "1" ]; then
-  echo "[entrypoint] ERREUR : better-auth migrate n'a pas converge en 8 passes" >&2
+  echo "[entrypoint] ERREUR : migrations non convergees en 8 passes" >&2
   exit 1
 fi
 
-echo "[entrypoint] 3/3 start NestJS api"
+echo "[entrypoint] 2/2 start NestJS api"
 exec node apps/api/dist/main.js

@@ -84,7 +84,7 @@ const common = {
   plugins: [swcDecoratorMetadataPlugin], // émet design:paramtypes (DI + ValidationPipe) — cf. plugin ci-dessus
 };
 
-// main.js : serveur NestJS. migrate.js : runner de migration additive Better Auth (entrypoint).
+// main.js : serveur NestJS. migrate.js : bootstrap Prisma (migrate deploy + baseline) puis migration additive Better Auth.
 await build({
   ...common,
   entryPoints: [resolve(here, "src/main.ts")],

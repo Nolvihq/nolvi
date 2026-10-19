@@ -6,10 +6,10 @@ import { dirname, resolve } from "node:path";
 // Migration DB pour dev local (host) — équivalent de apps/api/docker-entrypoint.sh mais ciblant
 // le Postgres exposé sur localhost:5433 (docker-compose.override.yml) via .env.local.
 //
-// ORDRE CANONIQUE (NE PAS inverser — cf. docker-entrypoint.sh) :
-//   1. prisma generate     -> génère le client Prisma + types Kysely (requis au runtime API).
-//   2. prisma db push       -> crée `organization` (miroir Better Auth) + tables métier. DESTRUCTIF.
-//   3. better-auth migrate  -> ADDITIF : user/session/account/member/invitation/verification.
+//   1/2 prisma generate -> génère le client Prisma + types Kysely (requis au runtime API).
+//   2/2 migrations      -> apps/api/src/migrate-entrypoint.ts (même point d'entrée que Docker) :
+//                          migrate deploy + baseline, puis Better Auth additif.
+//                          Code 2 = schéma divergent : arrêt immédiat, voir UPGRADE.md.
 //
 // Usage : node scripts/dev-migrate.mjs   (ou : pnpm dev:db)
 
@@ -55,19 +55,17 @@ function run(label, args, cwd) {
 }
 
 // 1. génère le client Prisma + types Kysely
-run("1/3 prisma generate", ["exec", "prisma", "generate"], dbDir);
+run("1/2 prisma generate", ["exec", "prisma", "generate"], dbDir);
 
-// 2. push schéma métier (destructif, crée organization miroir)
-run("2/3 prisma db push", ["exec", "prisma", "db", "push", "--accept-data-loss"], dbDir);
-
-// 3. better-auth migrate (additif). runMigrations() lance ses CREATE TABLE en parallèle : collision
+// 2. migrations. runMigrations() de Better Auth lance ses CREATE TABLE en parallèle : collision
 // possible de type composite Postgres -> on relance jusqu'à 8 passes (idempotent), cf. entrypoint.
 let ok = false;
 for (let i = 1; i <= 8; i++) {
-  console.log(`\n[dev-migrate] 3/3 better-auth migrate (passe ${i}/8)`);
-  const r = spawnSync(npx, ["exec", "tsx", "packages/auth/src/migrate.ts"], {
+  console.log(`
+[dev-migrate] 2/2 migrations (passe ${i}/8)`);
+  const r = spawnSync(npx, ["exec", "tsx", "apps/api/src/migrate-entrypoint.ts"], {
     cwd: repoRoot,
-    env: process.env,
+    env: { ...process.env, DB_PACKAGE_DIR: dbDir },
     stdio: "inherit",
     shell: true,
   });
@@ -75,11 +73,16 @@ for (let i = 1; i <= 8; i++) {
     ok = true;
     break;
   }
+  if (r.status === 2) {
+    console.error("[dev-migrate] ÉCHEC: schéma divergent, arrêt (voir UPGRADE.md)");
+    process.exit(2);
+  }
   console.log("[dev-migrate] passe incomplète (collision type parallèle), relance...");
 }
 if (!ok) {
-  console.error("[dev-migrate] ÉCHEC: better-auth migrate n'a pas convergé en 8 passes");
+  console.error("[dev-migrate] ÉCHEC: migrations non convergées en 8 passes");
   process.exit(1);
 }
 
-console.log("\n[dev-migrate] OK — DB prête (schéma métier + tables auth).");
+console.log("
+[dev-migrate] OK — DB prête (schéma métier + tables auth).");

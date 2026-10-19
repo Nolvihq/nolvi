@@ -6,7 +6,7 @@
   "types": "src/index.ts",
   "scripts": {
     "prisma:generate": "prisma generate",
-    "prisma:push": "prisma db push",
+    "prisma:deploy": "prisma migrate deploy",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts"
   },
