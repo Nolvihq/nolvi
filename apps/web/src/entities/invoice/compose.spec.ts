@@ -10,6 +10,7 @@ import {
   hasDepositDeductionLines,
   isZeroAmount,
   defaultVatRate,
+  orgDefaultVatRate,
   estimateLineHt,
   freeLineDraftsFromInvoice,
   freeLinesEqual,
@@ -230,6 +231,25 @@ describe("defaultVatRate suit le taux org (D-07, D-08)", () => {
   it("NORMAL sans taux org : 0.2", () => {
     expect(defaultVatRate("NORMAL", undefined)).toBe(0.2);
     expect(defaultVatRate(null)).toBe(0.2);
+  });
+});
+
+describe("orgDefaultVatRate : taux par défaut des lignes libres de la composition (D-07, D-08, CR-02)", () => {
+  it("NORMAL avec taux org 10 %", () => {
+    expect(orgDefaultVatRate({ vatRegime: "NORMAL", defaultVatRate: "0.1000" })).toBe(0.1);
+  });
+  it("NORMAL avec taux org 5,5 %", () => {
+    expect(orgDefaultVatRate({ vatRegime: "NORMAL", defaultVatRate: "0.0550" })).toBe(0.055);
+  });
+  it("FRANCHISE et INTRACOM : 0 quel que soit le taux org", () => {
+    expect(orgDefaultVatRate({ vatRegime: "FRANCHISE", defaultVatRate: "0.1000" })).toBe(0);
+    expect(orgDefaultVatRate({ vatRegime: "INTRACOM", defaultVatRate: "0.1000" })).toBe(0);
+  });
+  it("régime non renseigné : taux org appliqué", () => {
+    expect(orgDefaultVatRate({ vatRegime: null, defaultVatRate: "0.1000" })).toBe(0.1);
+  });
+  it("identité légale en chargement : repli 20 %", () => {
+    expect(orgDefaultVatRate(undefined)).toBe(0.2);
   });
 });
 
