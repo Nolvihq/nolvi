@@ -104,6 +104,8 @@ cp .env.example .env          # fill in secrets (DB, Better Auth, Anthropic, Min
 docker compose up
 ```
 
+Required before the first start: set `PAYMENT_LINK_SECRET` in `.env` (`openssl rand -base64 48`). Upgrading an existing instance? See [UPGRADE.md](UPGRADE.md).
+
 The API responds on `/api/health`; the dashboard is served through Caddy.
 
 ### Local development
