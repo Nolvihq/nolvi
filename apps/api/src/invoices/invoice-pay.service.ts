@@ -79,6 +79,11 @@ function isStripeResourceMissing(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "resource_missing";
 }
 
+function stripeErrorCode(error: unknown): string {
+  const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+  return typeof code === "string" && /^[a-z0-9_]{1,64}$/.test(code) ? code : "inconnu";
+}
+
 type PendingPaymentRow = {
   id: string;
   stripePaymentIntentId: string;
@@ -440,8 +445,9 @@ export class InvoicePayService {
         // PaymentIntent inexistant côté Stripe : aucun encaissement possible pour ce Payment (il reste
         // traité par l'annulation post-commit). Toute autre erreur reste un refus prudent.
         if (isStripeResourceMissing(error)) continue;
+        // Jamais le message, l'id de PaymentIntent ni l'objet d'erreur : code Stripe et id de facture seulement.
         this.logger.warn(
-          `Vérification du paiement par carte de la facture ${invoiceId} impossible : marquage manuel refusé`,
+          `Vérification du paiement par carte de la facture ${invoiceId} impossible (code ${stripeErrorCode(error)}) : marquage manuel refusé`,
         );
         throw new ConflictException(CARD_PAYMENT_UNVERIFIED_MESSAGE);
       }

@@ -52,6 +52,8 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
   const retrieveFailures = new Set<string>();
   // CR-01 : ids dont retrieve échoue avec une erreur Stripe resource_missing (PaymentIntent inexistant).
   const retrieveMissing = new Set<string>();
+  // IN-03 : ids dont retrieve échoue avec une erreur Stripe portant ce code.
+  const retrieveCodes = new Map<string, string>();
   // WR-01 : effet de bord exécuté une fois pendant retrieve (simule une course avant le verrou).
   const retrieveHooks = new Map<string, () => Promise<void>>();
 
@@ -135,6 +137,8 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
         },
         retrieve: async (id: string) => {
           if (retrieveFailures.has(id)) throw new Error(`stripe boom sk_test_leak ${id}`);
+          const code = retrieveCodes.get(id);
+          if (code) throw Object.assign(new Error(`stripe boom sk_test_leak ${id}`), { code });
           if (retrieveMissing.has(id)) {
             throw Object.assign(new Error(`No such payment_intent: ${id} sk_test_leak`), {
               type: "StripeInvalidRequestError",
@@ -406,6 +410,26 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
       } finally {
         warnSpy.mockRestore();
         retrieveFailures.delete(payment.stripePaymentIntentId);
+      }
+    });
+
+    it("IN-03 : erreur Stripe -> log avec facture et code uniquement", async () => {
+      const id = await issuedInvoice();
+      expect((await payLink(id)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId: id } });
+      retrieveCodes.set(payment.stripePaymentIntentId, "rate_limit");
+      const warnSpy = vi.spyOn(Logger.prototype, "warn");
+      try {
+        expect((await markPaid(id, { method: "TRANSFER" })).status).toBe(409);
+        const logs = warnSpy.mock.calls.map((c) => String(c[0])).join(" | ");
+        expect(logs).toContain(id);
+        expect(logs).toContain("rate_limit");
+        for (const leak of ["stripe boom", "sk_test_leak", payment.stripePaymentIntentId]) {
+          expect(logs).not.toContain(leak);
+        }
+      } finally {
+        warnSpy.mockRestore();
+        retrieveCodes.delete(payment.stripePaymentIntentId);
       }
     });
 
