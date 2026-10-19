@@ -89,7 +89,7 @@ and tested.
 - Multi-tenant foundation (Better Auth organizations, row-level `orgId` scoping at
   the ORM, RBAC, cross-org negative tests).
 
-[Unreleased]: https://github.com/assinscreedFC/kessel/compare/v1.2.0...HEAD
-[1.2.0]: https://github.com/assinscreedFC/kessel/compare/v1.1...v1.2.0
+[Unreleased]: https://github.com/assinscreedFC/kessel/compare/v1.2...HEAD
+[1.2.0]: https://github.com/assinscreedFC/kessel/compare/v1.1...v1.2
 [1.1.0]: https://github.com/assinscreedFC/kessel/compare/v1.0...v1.1
 [1.0.0]: https://github.com/assinscreedFC/kessel/releases/tag/v1.0
