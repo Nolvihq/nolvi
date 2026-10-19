@@ -7,7 +7,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../..");
 
 // Config vitest de l'app api. Tests e2e/intégration sur Postgres réel (Testcontainers) — pas de mock.
-// hookTimeout élevé : démarrage conteneur Postgres + migrations Better Auth + prisma db push (~30-90s).
+// hookTimeout élevé : démarrage conteneur Postgres + migrations Better Auth + prisma migrate deploy (~30-90s).
 // Tests séquentiels (singleFork) : chaque spec démarre son propre conteneur ; pas de partage d'état.
 // alias : réplique les paths @kessel/* de tsconfig.base.json pour que vitest résolve les packages.
 //

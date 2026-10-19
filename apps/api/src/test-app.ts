@@ -1,20 +1,15 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { startPostgres } from "../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../tests/setup/migrations";
 import { generateTestP12 } from "./test-cert";
 
 // Helper de boot e2e (FOUND-02/03) — démarre la stack COMPLÈTE sur un Postgres réel :
 //   1. conteneur Postgres jetable (Testcontainers, AUCUN mock) ;
-//   2. ORDRE de migration : prisma db push (crée la table `organization` — MIROIR FIDÈLE des
-//      colonnes canoniques Better Auth — + OrgNote + le FK) PUIS Better Auth migrate (ADDITIF :
-//      voit `organization` déjà complète, ne crée QUE les tables manquantes user/session/account/
-//      member/invitation/verification). Cet ordre est requis car `prisma db push` est un reconcile
-//      DESTRUCTIF (il DROP toute table absente du schéma Prisma) : le lancer APRÈS Better Auth
-//      effacerait user/session/account. Better Auth migrate, lui, est purement additif (toBeCreated/
-//      toBeAdded sur le diff) — il respecte la table `organization` pré-créée par Prisma. Un seul
-//      espace d'id org : organization.id (Prisma) === organization.id (Better Auth) === FK OrgNote.orgId.
+//   2. prisma migrate deploy (migrations versionnées, D-11 : crée `organization` — MIROIR FIDÈLE des
+//      colonnes canoniques Better Auth — + OrgNote + le FK) PUIS Better Auth migrate (ADDITIF : voit
+//      `organization` déjà complète, ne crée QUE les tables manquantes user/session/account/member/
+//      invitation/verification). migrate deploy ne supprime aucune table inconnue : l'ordre n'est
+//      plus imposé par un push destructif. Un seul espace d'id org : organization.id (Prisma) ===
+//      organization.id (Better Auth) === FK OrgNote.orgId.
 //   3. import dynamique des modules (auth/db lisent DATABASE_URL à la construction — on la fixe avant) ;
 //   4. boot de l'app NestJS sur un port éphémère, exposée par fetch.
 //
@@ -31,28 +26,6 @@ type BootedApp = {
   _nestApp: any;
   stop: () => Promise<void>;
 };
-
-const here = dirname(fileURLToPath(import.meta.url));
-const dbPackageDir = resolve(here, "../../../packages/shared/db");
-
-function pushPrismaSchema(databaseUrl: string): void {
-  // Bin Prisma via `node <bin>` (cross-platform ; évite spawnSync npx.cmd EINVAL Windows).
-  // Résolution ANCRÉE au package db (qui dépend de prisma) plutôt qu'à import.meta.url : sous le
-  // transform SWC (vitest) import.meta.url pointe le source apps/api d'où prisma n'est pas résoluble
-  // (il vit dans packages/shared/db/node_modules). On résout donc depuis dbPackageDir.
-  const require = createRequire(resolve(dbPackageDir, "package.json"));
-  const prismaBin = resolve(
-    dirname(require.resolve("prisma/package.json")),
-    "build",
-    "index.js",
-  );
-  const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-  execFileSync(
-    process.execPath,
-    [prismaBin, "db", "push", "--schema", schemaPath, "--url", databaseUrl, "--accept-data-loss"],
-    { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: "inherit" },
-  );
-}
 
 export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClient?: object } = {}): Promise<BootedApp> {
   const pg = await startPostgres();
@@ -82,10 +55,9 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
     process.env.SIGNING_P12_PASSPHRASE = passphrase;
   }
 
-  // 1. Prisma db push D'ABORD : crée `organization` (miroir des colonnes canoniques Better Auth)
-  //    + OrgNote + FK. db push est destructif (DROP des tables hors schéma) — il doit donc précéder
-  //    Better Auth migrate, pas le suivre.
-  pushPrismaSchema(pg.uri);
+  // 1. migrate deploy D'ABORD (migrations versionnées, D-11) : crée `organization` (miroir des
+  //    colonnes canoniques Better Auth) + OrgNote + FK.
+  applyMigrations(pg.uri);
 
   // 2. PUIS Better Auth migrate (ADDITIF) : crée user/session/account/member/invitation/verification
   //    ; voit `organization` déjà complète et ne la touche pas (toBeCreated/toBeAdded uniquement).

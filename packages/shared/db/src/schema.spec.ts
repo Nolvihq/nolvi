@@ -1,21 +1,15 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool } from "pg";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 import type { DB } from "./types";
 
 // Test d'INTÉGRATION (real DB, pas de mock — règle projet). PROUVE que :
-//  1. `prisma db push` crée réellement les tables sur un Postgres réel (les types qui compilent
-//     sans DB sont un faux positif ; ce push crée les tables) ;
+//  1. `prisma migrate deploy` crée réellement les tables sur un Postgres réel (les types qui compilent
+//     sans DB sont un faux positif ; migrate deploy crée les tables) ;
 //  2. le FK OrgNote.orgId -> organization.id tient (un orgId orphelin est REJETÉ) ;
 //  3. la table canonique `organization` (mappée Better Auth) + OrgNote existent et se joignent.
-
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 describe("schema métier multi-tenant (FOUND-01, real Postgres)", () => {
   let pg: { uri: string; stop: () => Promise<void> };
@@ -25,25 +19,8 @@ describe("schema métier multi-tenant (FOUND-01, real Postgres)", () => {
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // BLOCKING : pousser le schéma métier sur le Postgres réel du conteneur.
-    // prisma db push crée vraiment organization + OrgNote (et le FK).
-    // On invoque le bin Prisma via `node <bin>` (cross-platform ; évite spawnSync npx.cmd EINVAL sur Windows).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(
-      dirname(require.resolve("prisma/package.json")),
-      "build",
-      "index.js",
-    );
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      {
-        cwd: packageDir,
-        env: { ...process.env, DATABASE_URL: pg.uri },
-        stdio: "inherit",
-      },
-    );
+    // BLOCKING : appliquer les migrations versionnées sur le Postgres réel du conteneur.
+    applyMigrations(pg.uri);
 
     pool = new Pool({ connectionString: pg.uri });
     db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
@@ -54,7 +31,7 @@ describe("schema métier multi-tenant (FOUND-01, real Postgres)", () => {
     await pg?.stop();
   });
 
-  it("crée la table canonique organization + OrgNote (le push a réellement appliqué le schéma)", async () => {
+  it("crée la table canonique organization + OrgNote (migrate deploy a réellement appliqué le schéma)", async () => {
     await db
       .insertInto("organization")
       .values({ id: "org-A", name: "Org A", slug: "org-a" })
@@ -104,8 +81,8 @@ describe("schema métier multi-tenant (FOUND-01, real Postgres)", () => {
     ).rejects.toThrow();
   });
 
-  // === Smoke des 4 modèles Phase 3 (PROP-01/02/03) — prouve que le push a créé les tables ===
-  // Le push (beforeAll) applique le schéma sur le Postgres réel : ces inserts/joins échoueraient si
+  // === Smoke des 4 modèles Phase 3 (PROP-01/02/03) — prouve que migrate deploy a créé les tables ===
+  // migrate deploy (beforeAll) applique le schéma sur le Postgres réel : ces inserts/joins échoueraient si
   // une table manquait. Vérifie aussi : FK QuoteLine -> Proposal cascade ; dealId orphelin rejeté.
   //
   // NB : `@updatedAt` (Prisma) est géré par le client Prisma, PAS par un défaut DB. Comme ces smokes
@@ -228,7 +205,7 @@ describe("schema métier multi-tenant (FOUND-01, real Postgres)", () => {
   });
 
   // === Smoke ProposalOutcome (Phase 6, AI-01) — issue structurée scopée via parent ===
-  // Prouve que le push a créé la table ProposalOutcome + l'enum OutcomeKind, que proposalId @unique
+  // Prouve que migrate deploy a créé la table ProposalOutcome + l'enum OutcomeKind, que proposalId @unique
   // rejette un 2e outcome sur la même proposition (idempotence DB, T-6-idem), et que la cascade delete
   // suit la Proposal parente (FK onDelete Cascade).
   it("crée un ProposalOutcome(WON), rejette un 2e outcome sur la même proposition (@unique), cascade delete via Proposal", async () => {
