@@ -44,6 +44,9 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
   // WEBHOOK_ENCRYPTION_KEY requis au boot (env.validation, T-5-02). Clé de test déterministe
   // (64 hex chars = 32 bytes 'aa...') — jamais une vraie clé ; uniquement pour les e2e.
   process.env.WEBHOOK_ENCRYPTION_KEY = process.env.WEBHOOK_ENCRYPTION_KEY ?? "a".repeat(64);
+  // Secret des liens de paiement (PROD-02) : valeur factice de test, jamais un vrai secret.
+  process.env.PAYMENT_LINK_SECRET = process.env.PAYMENT_LINK_SECRET ?? "test-payment-link-secret-min-32-chars-ok";
+  process.env.PAYMENT_LINK_KID = process.env.PAYMENT_LINK_KID ?? "v1";
   // baseURL trusted par Better Auth pour les cookies/CSRF en test.
   process.env.BETTER_AUTH_URL = "http://localhost";
   // Cert de signature PAdES (DELIV-03) : généré une fois en tmpdir, réutilisé (idempotent).

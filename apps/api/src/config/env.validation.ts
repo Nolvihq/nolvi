@@ -9,6 +9,28 @@ export const envValidationSchema = Joi.object({
     "any.required": "BETTER_AUTH_SECRET is required — set it in your .env (>= 32 chars). Sans lui, les sessions Better Auth ne sont pas signées de façon sûre.",
     "string.min": "BETTER_AUTH_SECRET must be at least 32 characters",
   }),
+  // PROD-02 : variables optionnelles ; `.empty("")` traite une valeur vide (`${VAR:-}` de compose, `VAR=` de
+  // .env.example) comme absente, pour qu'une instance mise à jour démarre.
+  PAYMENT_LINK_SECRET: Joi.string().empty("").min(32).optional().messages({
+    "string.min": "PAYMENT_LINK_SECRET doit faire au moins 32 caractères",
+  }),
+  PAYMENT_LINK_KID: Joi.string()
+    .empty("")
+    .pattern(/^[A-Za-z0-9_-]{1,32}$/)
+    .invalid("legacy")
+    .default("v1")
+    .messages({
+      "string.pattern.base": "PAYMENT_LINK_KID doit contenir 1 à 32 caractères alphanumériques, _ ou -",
+      "any.invalid": "PAYMENT_LINK_KID ne peut pas valoir legacy (réservé)",
+    }),
+  PAYMENT_LINK_SECRET_PREVIOUS: Joi.string()
+    .empty("")
+    .pattern(/^[A-Za-z0-9_-]{1,32}:.{32,}(,[A-Za-z0-9_-]{1,32}:.{32,})*$/)
+    .optional()
+    .messages({
+      "string.pattern.base":
+        "PAYMENT_LINK_SECRET_PREVIOUS doit suivre le format kid:secret,kid:secret (secrets de 32 caractères minimum)",
+    }),
   STRIPE_SECRET_KEY: Joi.string().required().messages({
     "any.required": "STRIPE_SECRET_KEY is required — set it in your .env",
     "string.empty": "STRIPE_SECRET_KEY cannot be empty",

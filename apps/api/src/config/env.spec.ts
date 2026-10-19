@@ -43,6 +43,35 @@ describe("envValidationSchema — validation des secrets au boot", () => {
     expect(result.error?.message).toMatch(/BETTER_AUTH_SECRET/);
   });
 
+  it("accepte les variables PAYMENT_LINK_* vides et applique le kid par défaut", () => {
+    const result = envValidationSchema.validate({
+      ...validInput,
+      PAYMENT_LINK_SECRET: "",
+      PAYMENT_LINK_SECRET_PREVIOUS: "",
+      PAYMENT_LINK_KID: "",
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.value.PAYMENT_LINK_KID).toBe("v1");
+  });
+
+  it("refuse un PAYMENT_LINK_SECRET trop court", () => {
+    const result = envValidationSchema.validate({ ...validInput, PAYMENT_LINK_SECRET: "court" });
+    expect(result.error?.message).toMatch(/PAYMENT_LINK_SECRET/);
+  });
+
+  it("refuse le kid réservé legacy", () => {
+    const result = envValidationSchema.validate({ ...validInput, PAYMENT_LINK_KID: "legacy" });
+    expect(result.error?.message).toMatch(/PAYMENT_LINK_KID/);
+  });
+
+  it("accepte un PAYMENT_LINK_SECRET_PREVIOUS bien formé", () => {
+    const result = envValidationSchema.validate({
+      ...validInput,
+      PAYMENT_LINK_SECRET_PREVIOUS: `v0:${"b".repeat(32)}`,
+    });
+    expect(result.error).toBeUndefined();
+  });
+
   it("ne retourne pas d'erreur si tous les requis sont présents et les optionnels absents", () => {
     // STRIPE_WEBHOOK_SECRET optionnel : ne crash pas.
     const result = envValidationSchema.validate(validInput);
