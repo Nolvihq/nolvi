@@ -59,6 +59,7 @@ import { ExportsService } from "./profitability/exports.service";
 import { MemberProfileService } from "./profitability/member-profile.service";
 import { InvoicesController } from "./invoices/invoices.controller";
 import { InvoicesReadService } from "./invoices/invoices-read.service";
+import { InvoiceFinalizationService } from "./invoices/invoice-finalization.service";
 import { InvoicePayService } from "./invoices/invoice-pay.service";
 import { InvoiceLegalGuard } from "./invoices/invoice-legal.guard";
 import { PortalAuthService } from "./portal/portal-auth.service";
@@ -153,6 +154,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     FacturxClientService,
     InvoicesReadService,
     InvoicePayService,
+    InvoiceFinalizationService,
     InvoiceLegalGuard,
     PaymentService,
     stripeProvider,

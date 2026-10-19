@@ -6,7 +6,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  Logger,
   NotFoundException,
   Param,
   Patch,
@@ -19,11 +18,8 @@ import { auth } from "@kessel/auth";
 import { forOrg } from "@kessel/db";
 import {
   CreditNoteService,
-  FacturxClientService,
-  InvoiceIssueService,
   InvoicePdfService,
   InvoicingService,
-  toFacturxPayload,
 } from "@kessel/invoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
 import type {
@@ -36,6 +32,7 @@ import type {
 import { isUUID } from "class-validator";
 import { requireOrg } from "../shared/require-org";
 import { InvoicesReadService } from "./invoices-read.service";
+import { InvoiceFinalizationService } from "./invoice-finalization.service";
 import { InvoicePayService } from "./invoice-pay.service";
 import { InvoiceLegalGuard } from "./invoice-legal.guard";
 import { CreateInvoiceDto } from "./dto/create-invoice.dto";
@@ -43,13 +40,6 @@ import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
 import { MarkInvoicePaidDto } from "./dto/mark-paid.dto";
 import { BillableTimeQueryDto } from "./dto/billable-time-query.dto";
 import { ListInvoicesQueryDto } from "./dto/list-invoices-query.dto";
-
-// Raisons d'échec Factur-X persistées dans Invoice.facturxError (D-GAP-03) : chaînes fixes, jamais le
-// corps HTTP du service Python. Doivent rester alignées sur services/facturx/README.md.
-const FACTURX_ERROR_MAX_LENGTH = 500;
-const FACTURX_ERROR_PAYLOAD_PREFIX = "Payload Factur-X refusé : ";
-const FACTURX_ERROR_SERVICE = "Service Factur-X indisponible ou génération refusée (détail dans les journaux de l'API)";
-const FACTURX_ERROR_STORAGE = "Stockage du PDF Factur-X ou mise à jour du statut impossible";
 
 // GET/POST/PATCH/DELETE /api/invoices (INV-01/02/03/05/07) — derrière l'AuthGuard global, préfixe "api/".
 // Scoping org : orgId = session.activeOrganizationId (requireOrg), source canonique Better Auth.
@@ -61,19 +51,16 @@ const FACTURX_ERROR_STORAGE = "Stockage du PDF Factur-X ou mise à jour du statu
 // = 404, jamais de getObject sur une facture d'une autre org.
 @Controller("api/invoices")
 export class InvoicesController {
-  private readonly logger = new Logger(InvoicesController.name);
-
   // @Inject explicite : esbuild/SWC n'émet pas design:paramtypes de façon fiable -> token DI requis.
   constructor(
     @Inject(InvoicingService) private readonly invoicing: InvoicingService,
-    @Inject(InvoiceIssueService) private readonly issue: InvoiceIssueService,
     @Inject(CreditNoteService) private readonly creditNote: CreditNoteService,
     @Inject(InvoicePdfService) private readonly invoicePdf: InvoicePdfService,
     @Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService,
     @Inject(InvoicePayService) private readonly invoicePay: InvoicePayService,
-    @Inject(FacturxClientService) private readonly facturx: FacturxClientService,
     @Inject(StorageService) private readonly storage: StorageService,
     @Inject(InvoiceLegalGuard) private readonly legalGuard: InvoiceLegalGuard,
+    @Inject(InvoiceFinalizationService) private readonly finalization: InvoiceFinalizationService,
   ) {}
 
   // INV-07/10 : liste des factures de l'org, plus récentes d'abord, avec overdue dérivé.
@@ -142,86 +129,14 @@ export class InvoicesController {
     return this.invoicing.deleteDraft(requireOrg(session), id);
   }
 
-  // INV-05/06 : DRAFT -> ISSUED (numéro FA gapless + snapshots TVA/identité figés). Après émission,
-  // best-effort renderAndStore du PDF (clé invoices/{orgId}/{invoiceId}/invoice.pdf) : un échec de
-  // stockage ne fait PAS échouer une facture légalement émise — GET :id/pdf ré-rend à la demande.
-  // FX-03 : puis génération Factur-X best-effort (service Python), TOUJOURS après le commit d'émission,
-  // hors de toute transaction — voir generateFacturx.
+  // INV-05/06 : DRAFT -> ISSUED + PDF + Factur-X best-effort, portés par InvoiceFinalizationService.
   @Post(":id/issue")
   @OrgRoles(["owner"])
   async issueInvoice(
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
   ): Promise<InvoiceDto> {
-    const orgId = requireOrg(session);
-    await this.legalGuard.assertIssuable(orgId, id);
-    const dto = await this.issue.issueInvoice(orgId, id);
-    try {
-      await this.invoicePdf.renderAndStore(orgId, dto);
-    } catch {
-      // Stockage PDF best-effort : l'émission est déjà committée (numéro alloué). Le endpoint PDF
-      // dispose d'un fallback render-on-demand -> pas de 500 sur un stockage objet transitoirement KO.
-    }
-    const outcome = await this.generateFacturx(orgId, dto);
-    return { ...dto, facturxStatus: outcome.status, facturxError: outcome.error };
-  }
-
-  // FX-03 : génération Factur-X best-effort. Ne lève JAMAIS : service Python KO / payload refusé / MinIO
-  // ou update KO -> FAILED, la facture reste ISSUED. Une régénération échouée ne dégrade pas un artefact
-  // déjà DONE (snapshots figés -> le facturx.pdf stocké reste valable). Retourne le statut résultant et,
-  // en cas d'échec, la raison lisible persistée dans Invoice.facturxError (D-GAP-03) : chaîne fixe ou
-  // message du mapper local uniquement, jamais le corps HTTP du service Python.
-  private async generateFacturx(
-    orgId: string,
-    dto: InvoiceDto,
-  ): Promise<{ status: "DONE" | "FAILED"; error: string | null }> {
-    let payload: ReturnType<typeof toFacturxPayload>;
-    try {
-      payload = toFacturxPayload(dto);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "inconnu";
-      this.logger.warn(`Factur-X facture ${dto.id} : payload refusé (${message})`);
-      return this.markFacturxFailed(orgId, dto, `${FACTURX_ERROR_PAYLOAD_PREFIX}${message}`);
-    }
-
-    // null = service absent / refusé / timeout / non-PDF (détail uniquement dans les journaux du client).
-    let pdf: Buffer | null;
-    try {
-      pdf = await this.facturx.generateFacturx(payload);
-    } catch (err: unknown) {
-      this.logger.warn(
-        `Factur-X facture ${dto.id} : échec de génération (${err instanceof Error ? err.message : "unknown"})`,
-      );
-      pdf = null;
-    }
-    if (!pdf) return this.markFacturxFailed(orgId, dto, FACTURX_ERROR_SERVICE);
-
-    try {
-      await this.storage.putFacturxPdf(orgId, dto.id, pdf);
-      await this.invoicesRead.setFacturxStatus(orgId, dto.id, "DONE", null);
-    } catch (err: unknown) {
-      this.logger.warn(
-        `Factur-X facture ${dto.id} : échec de stockage (${err instanceof Error ? err.message : "unknown"})`,
-      );
-      return this.markFacturxFailed(orgId, dto, FACTURX_ERROR_STORAGE);
-    }
-    return { status: "DONE", error: null };
-  }
-
-  // Échec : ne dégrade jamais un artefact déjà DONE ; sinon FAILED + raison (bornée), sans jamais lever.
-  private async markFacturxFailed(
-    orgId: string,
-    dto: InvoiceDto,
-    reason: string,
-  ): Promise<{ status: "DONE" | "FAILED"; error: string | null }> {
-    if (dto.facturxStatus === "DONE") return { status: "DONE", error: null };
-    const error = reason.slice(0, FACTURX_ERROR_MAX_LENGTH);
-    try {
-      await this.invoicesRead.setFacturxStatus(orgId, dto.id, "FAILED", error);
-    } catch {
-      this.logger.warn(`Factur-X facture ${dto.id} : statut FAILED non enregistré`);
-    }
-    return { status: "FAILED", error };
+    return this.finalization.finalize(requireOrg(session), id);
   }
 
   // INV-09 : avoir (CREDIT_NOTE, série AV) contre une facture émise. DRAFT -> 403, cross-org -> 404.
@@ -242,8 +157,7 @@ export class InvoicesController {
     // Best-effort : ne lève jamais, l'avoir est déjà commité.
     await this.invoicePay.cancelPendingPayments(orgId, id);
     // FX-03 : Factur-X de l'avoir best-effort, ne lève jamais.
-    const outcome = await this.generateFacturx(orgId, dto);
-    return { ...dto, facturxStatus: outcome.status, facturxError: outcome.error };
+    return this.finalization.regenerateFacturx(orgId, dto);
   }
 
   // D-13 : marque payée une facture ISSUED réglée hors Stripe (date + moyen). Owner-only, irréversible.
@@ -379,7 +293,6 @@ export class InvoicesController {
     if (invoice.status !== "ISSUED" && invoice.status !== "PAID") {
       throw new BadRequestException("Factur-X possible uniquement sur une facture émise.");
     }
-    const outcome = await this.generateFacturx(orgId, invoice);
-    return { ...invoice, facturxStatus: outcome.status, facturxError: outcome.error };
+    return this.finalization.regenerateFacturx(orgId, invoice);
   }
 }
