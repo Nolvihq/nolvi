@@ -7,14 +7,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
 
 // Rejeu de la CHAÎNE DE MIGRATIONS versionnées (Phase 5, T-05-03) — real Postgres, AUCUN mock.
-// Les autres specs utilisent `db push` depuis schema.prisma ; ici on applique le SQL versionné
-// (`migrate deploy`) sur une base vide puis on exige un diff vide contre schema.prisma (0 dérive).
+// Toutes les specs appliquent désormais les migrations versionnées (D-11) ; ici on prouve en plus l'absence de dérive.
+// On applique le SQL versionné (`migrate deploy`) sur une base vide puis on exige un diff vide contre schema.prisma.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageDir = resolve(here, ".."); // packages/shared/db
 const migrationsDir = resolve(packageDir, "prisma", "migrations");
 const TIMER_MIGRATION = "20261018100000_v1_2_timer_ui";
 const PAYMENT_KIND_BACKFILL_MIGRATION = "20261018210100_v1_2_payment_kind_invoice_backfill";
+const PAYMENT_LINK_EXPIRY_BACKFILL_MIGRATION = "20261019120100_v1_3_payment_link_expiry_backfill";
 
 type BasePrisma = typeof import("./client").basePrisma;
 type CloseDb = typeof import("./client").closeDb;
@@ -109,5 +110,60 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
       { id: "pay-deposit", kind: "DEPOSIT" },
       { id: "pay-invoice", kind: "INVOICE" },
     ]);
+  });
+
+  it("v1.3 : colonnes Payment.tokenExpiresAt/tokenRevokedAt/tokenKid et organization.contactEmail nullable", async () => {
+    const rows = await basePrisma.$queryRaw<{ table_name: string; column_name: string; is_nullable: string }[]>`
+      SELECT table_name, column_name, is_nullable FROM information_schema.columns
+      WHERE (table_name = 'Payment' AND column_name IN ('tokenExpiresAt', 'tokenRevokedAt', 'tokenKid'))
+         OR (table_name = 'organization' AND column_name = 'contactEmail')
+      ORDER BY table_name, column_name`;
+    expect(rows).toEqual([
+      { table_name: "Payment", column_name: "tokenExpiresAt", is_nullable: "YES" },
+      { table_name: "Payment", column_name: "tokenKid", is_nullable: "YES" },
+      { table_name: "Payment", column_name: "tokenRevokedAt", is_nullable: "YES" },
+      { table_name: "organization", column_name: "contactEmail", is_nullable: "YES" },
+    ]);
+  });
+
+  it("D-04 : le backfill n'expire que les liens de facture non payés avec hash, +30 j, idempotent", async () => {
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-d04', 'Org D-04', 'org-d04')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Invoice" ("id", "orgId", "updatedAt") VALUES ('inv-d04', 'org-d04', now())`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Payment" ("id", "orgId", "invoiceId", "stripePaymentIntentId", "kind", "status", "amountCents", "paymentTokenHash", "updatedAt")
+      VALUES
+        ('d04-pending', 'org-d04', 'inv-d04', 'pi_d04_pending', 'INVOICE', 'PENDING', 100, 'hash-pending', now()),
+        ('d04-paid', 'org-d04', 'inv-d04', 'pi_d04_paid', 'INVOICE', 'PAID', 100, 'hash-paid', now()),
+        ('d04-deposit', 'org-d04', NULL, 'pi_d04_deposit', 'DEPOSIT', 'PENDING', 100, 'hash-deposit', now()),
+        ('d04-nohash', 'org-d04', 'inv-d04', 'pi_d04_nohash', 'INVOICE', 'PENDING', 100, NULL, now())`;
+
+    const backfill = readFileSync(
+      resolve(migrationsDir, PAYMENT_LINK_EXPIRY_BACKFILL_MIGRATION, "migration.sql"),
+      "utf8",
+    );
+    await basePrisma.$executeRawUnsafe(backfill);
+
+    type Row = { id: string; expiresAt: Date | null; inWindow: boolean | null };
+    const read = () =>
+      basePrisma.$queryRaw<Row[]>`
+        SELECT "id", "tokenExpiresAt" AS "expiresAt",
+               ("tokenExpiresAt" BETWEEN now() + interval '29 days' AND now() + interval '31 days') AS "inWindow"
+        FROM "Payment" WHERE "orgId" = 'org-d04' ORDER BY "id"`;
+    const first = await read();
+    expect(first.map((r) => [r.id, r.expiresAt !== null])).toEqual([
+      ["d04-deposit", false],
+      ["d04-nohash", false],
+      ["d04-paid", false],
+      ["d04-pending", true],
+    ]);
+    expect(first.find((r) => r.id === "d04-pending")?.inWindow).toBe(true);
+
+    await basePrisma.$executeRawUnsafe(backfill);
+    const second = await read();
+    expect(second.find((r) => r.id === "d04-pending")?.expiresAt).toEqual(
+      first.find((r) => r.id === "d04-pending")?.expiresAt,
+    );
   });
 });
