@@ -1,0 +1,817 @@
+// Copie figée du schéma v1.2 (baseline D-10). Ne jamais modifier.
+// Schéma métier multi-tenant de Kessel (FOUND-01). Prisma confiné à packages/shared/db (FOUND-05).
+//
+// SOURCE D'IDENTITÉ ORG CANONIQUE = Better Auth (Plan 04). Le plugin organization de Better Auth
+// POSSÈDE les tables organization / member / role et expose activeOrganizationId en session.
+// Prisma NE redéfinit PAS d'organisation/adhésion concurrentes :
+//   - PAS de table d'adhésion Prisma, PAS d'énumération de rôles ici (Better Auth en est propriétaire).
+//   - Le model Organization MAPPE la table canonique Better Auth `organization` (@@map),
+//     pour que Organization.id === organization.id Better Auth (un seul espace d'id).
+//   - Les entités métier (OrgNote, futurs modèles) portent orgId : FK vers cet id canonique.
+//     L'orgId injecté par forOrg(session.activeOrganizationId) (Plan 03) référence donc toujours
+//     un org qui existe réellement — aucun id orphelin possible (mitigation T-1-10).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+generator kysely {
+  provider = "prisma-kysely"
+  output   = "../src"
+  fileName = "types.ts"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma 7 : l'URL de connexion vit dans prisma.config.ts (datasource.url = env("DATABASE_URL")),
+  // plus dans le bloc datasource du schéma. Un seul datastore partagé avec Better Auth.
+}
+
+// Organization : MAPPÉE sur la table canonique de Better Auth (@@map("organization")).
+// Better Auth (Plan 04) crée et POSSÈDE cette table. Prisma en est un MIROIR FIDÈLE : il déclare
+// EXACTEMENT les colonnes du plugin organization Better Auth (id, name, slug unique, logo, metadata,
+// createdAt) pour qu'un `prisma db push` ne dérive JAMAIS cette table (pas de DROP de colonne/contrainte
+// appartenant à Better Auth). En CI/runtime l'ordre est : Better Auth migrate D'ABORD (crée la table),
+// puis push Prisma métier (no-op sur organization, crée OrgNote + le FK). id == organization.id canonique.
+model Organization {
+  id                   String    @id // == organization.id de Better Auth (id canonique)
+  name                 String
+  slug                 String    @unique // colonne canonique Better Auth (contrainte unique)
+  logo                 String? // colonne canonique Better Auth (nullable)
+  metadata             String? // colonne canonique Better Auth (JSON sérialisé, nullable)
+  createdAt            DateTime  @default(now())
+  defaultDepositPercent Int      @default(30) // % acompte par défaut org (PAY-01, Phase 3)
+  // === TVA UE (Phase 7, TVA-01) — colonnes Prisma-only, Better Auth les ignore ===
+  vatRegime     VatRegime @default(NORMAL)
+  vatNumber     String?
+  // v1.2 P7 D-07 : taux TVA par défaut des lignes TIME et repli des snapshots budget sans vatRate
+  defaultVatRate Decimal  @default(0.2000) @db.Decimal(5, 4)
+  country       String    @default("FR")
+  defaultLocale String    @default("fr")
+  // === Identité légale vendeur (v1.2 Phase 3, FX-01 — EN16931 BR-CO-26 / BR-09) — Prisma-only, Better Auth ignore ===
+  siren           String?
+  legalStreet     String?
+  legalPostalCode String?
+  legalCity       String?
+  legalCountry    String  @default("FR")
+  // === Branding portail (Phase 8, PORT-07) — colonne Prisma-only, Better Auth l'ignore ===
+  brandColor String? // hex validé /^#[0-9a-fA-F]{6}$/ au boundary serveur (CSS injection — Pitfall 5)
+  notes     OrgNote[]
+  contacts  Contact[]
+  deals     Deal[]
+  proposals         Proposal[]
+  proposalTemplates ProposalTemplate[]
+  pricingItems      PricingItem[]
+  // v1.1 — relations inverses des 4 modèles SCOPED_MODELS orgId-direct
+  projects          Project[]
+  payments          Payment[]
+  apiKeys           ApiKey[]
+  webhookEndpoints  WebhookEndpoint[]
+  // v1.1 CRM-05 — organisations clientes (distinctes de l'org auth)
+  clientOrgs        ClientOrg[]
+  // v1.1 Phase 8 PORT-05/06 — relation inverse PortalFile[]
+  portalFiles       PortalFile[]
+  // v1.2 TIME-01 — relation inverse TimeEntry[] (SCOPED_MODEL orgId direct)
+  timeEntries       TimeEntry[]
+  // v1.2 Phase 2 — relations inverses facturation (SCOPED_MODELS orgId direct)
+  invoices          Invoice[]
+  invoiceCounters   InvoiceCounter[]
+  // v1.2 Phase 4 — relation inverse MemberProfile[] (SCOPED_MODEL orgId direct)
+  memberProfiles    MemberProfile[]
+  // v1.2 Phase 5 — chrono persisté (SCOPED_MODEL orgId direct)
+  timerSessions     TimerSession[]
+
+  @@map("organization")
+}
+
+// Modèle tenant-scoped d'exemple métier (sert le test d'isolation FOUND-01, Plan 03).
+// orgId est un FK vers l'id CANONIQUE Better Auth (Organization.id = organization.id).
+// Toute FUTURE entité métier porte orgId String + @@index([orgId]) + FK vers Organization.id (FOUND-01).
+model OrgNote {
+  id        String   @id @default(uuid())
+  orgId     String // FK -> Organization.id == organization.id (Better Auth) ; ne peut JAMAIS pointer un org inexistant
+  body      String
+  meta      Json? // champ custom JSONB (cahier §9 — pas EAV) ; index GIN posé en migration brute v2, non bloquant Phase 1
+  createdAt DateTime @default(now())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+// === TVA UE (Phase 7, TVA-01) ===
+// VatRegime : régime TVA de l'organisation. Ordre fixe — FRANCHISE (franchise art. 293B),
+// NORMAL (TVA applicable au taux par ligne), INTRACOM (autoliquidation B2B UE).
+enum VatRegime {
+  FRANCHISE
+  NORMAL
+  INTRACOM
+}
+
+// === CRM minimal (Phase 2) ===
+// DealStatus : enum STABLE à 4 valeurs, ordre fixe. NE PAS ajouter de valeur — les phases
+// suivantes en dépendent (DELIV-04 -> WON à la signature Phase 5 ; AI-01 lit WON/LOST Phase 6).
+enum DealStatus {
+  LEAD
+  PROPOSAL_SENT
+  WON
+  LOST
+}
+
+// === CRM complet (Phase 6) ===
+// ActivityType : enum des types d'activités sur un deal (CRM-08). Ordre fixe.
+enum ActivityType {
+  NOTE
+  CALL
+  EMAIL
+  MEETING
+}
+
+// Contact : entité métier tenant-scoped (CRM-01). orgId FK -> Organization.id canonique.
+// organizationName est un texte libre (PAS une entité Organization séparée en v0).
+// Ajouté à SCOPED_MODELS (tenant-client.ts) + test d'isolation cross-tenant obligatoire.
+model Contact {
+  id               String   @id @default(uuid())
+  orgId            String // FK -> Organization.id == organization.id (Better Auth)
+  name             String
+  email            String
+  organizationName String?
+  // v1.1 CRM-06 : rattachement à une organisation cliente (nullable — garde organizationName legacy)
+  clientOrgId      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  clientOrg        ClientOrg?   @relation(fields: [clientOrgId], references: [id], onDelete: SetNull)
+  deals            Deal[]
+  // v1.1 — relation inverse PortalSession[] (scopée via parent Contact)
+  portalSessions   PortalSession[]
+  // v1.1 Phase 8 PORT-05/06 — relation inverse PortalFile[]
+  portalFiles      PortalFile[]
+
+  @@index([orgId])
+}
+
+// Deal : opportunité rattachée à exactement un Contact (CRM-02). orgId FK -> Organization.id.
+// Deal.contact en onDelete: Restrict (PAS Cascade) : supprimer un contact ayant des deals liés
+// ÉCHOUE (surface l'erreur, pas de cascade silencieuse). amount Decimal nullable (devis chiffré
+// viendra des propositions). Ajouté à SCOPED_MODELS + test d'isolation cross-tenant.
+// v1.1 — position (CRM-04 kanban ordering) + clientOrgId (CRM-06) + activities (CRM-08).
+model Deal {
+  id          String     @id @default(uuid())
+  orgId       String
+  contactId   String
+  title       String
+  status      DealStatus @default(LEAD)
+  amount      Decimal?   @db.Decimal(12, 2)
+  // CRM-04 : ordre dans la colonne kanban (0-based par colonne orgId+status)
+  position    Int        @default(0)
+  // CRM-06 : rattachement direct optionnel à une ClientOrg (indépendant du contact)
+  clientOrgId String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contact     Contact      @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  clientOrg   ClientOrg?   @relation(fields: [clientOrgId], references: [id], onDelete: SetNull)
+  proposals   Proposal[]
+  // v1.1 — relation inverse Project[]
+  projects    Project[]
+  // CRM-08 : activités/notes sur le deal (scopées via parent Deal, hors SCOPED_MODELS)
+  activities  DealActivity[]
+
+  @@index([orgId])
+  @@index([contactId])
+  @@index([orgId, status])
+  @@index([orgId, status, position])
+}
+
+// === Propositions & tarifs (Phase 3) ===
+// ProposalStatus : ordre FIXE DRAFT -> SENT -> SIGNED. DRAFT posé en Phase 3 ; la Phase 5
+// (livraison & e-sign) introduit SENT (à l'envoi, génère le share token) et SIGNED (à la signature
+// PAdES). NE PAS réordonner ni retirer de valeur — les transitions (send/sign) et DELIV-04
+// (deal -> WON à la signature) en dépendent.
+enum ProposalStatus {
+  DRAFT
+  SENT
+  SIGNED
+}
+
+// ProposalEventType : tracking d'ouverture/consultation du lien public (DELIV-02). SENT (envoi),
+// OPENED (premier chargement du lien), VIEWED (consultation effective). Ordre fixe.
+enum ProposalEventType {
+  SENT
+  OPENED
+  VIEWED
+}
+
+// Proposal : corps de proposition rédigé (PROP-01). orgId FK -> Organization.id canonique.
+// dealId FK -> Deal (une proposition appartient à un deal). bodyJson = document ProseMirror/Tiptap
+// stocké en JSONB — c'est la SOURCE DE VÉRITÉ du corps (le PDF en est un rendu, pas l'inverse).
+// Ajouté à SCOPED_MODELS (tenant-client.ts) + test d'isolation cross-tenant obligatoire.
+model Proposal {
+  id        String         @id @default(uuid())
+  orgId     String // FK -> Organization.id == organization.id (Better Auth)
+  dealId    String
+  title     String
+  bodyJson  Json // JSONB — document ProseMirror/Tiptap (source de vérité du corps)
+  status    ProposalStatus @default(DRAFT)
+  // === Livraison & e-sign (Phase 5) ===
+  // shareTokenHash : SHA-256 (hex) du share token public, JAMAIS le token brut (T-5-token). Nullable
+  // jusqu'à l'envoi. @unique -> lookup public O(1) par hash (basePrisma.findUnique, pas forOrg).
+  shareTokenHash String? @unique
+  depositPercent Int? // % acompte override par proposition (null = fallback org default, PAY-01, Phase 3)
+  sentAt    DateTime? // horodatage de l'envoi (transition DRAFT -> SENT)
+  signedAt  DateTime? // horodatage de la signature (transition SENT -> SIGNED)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deal      Deal         @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  lines     QuoteLine[]
+  events    ProposalEvent[]
+  signatures Signature[]
+  outcome   ProposalOutcome? // issue structurée 1-0/1 (AI-01, Phase 6) — relation inverse
+  // v1.1 — relation inverse Project? (@unique sur proposalId garantit 0..1)
+  project   Project?
+
+  @@index([orgId])
+  @@index([dealId])
+}
+
+// ProposalTemplate : modèle réutilisable pour démarrer une proposition (PROP-02). orgId scopé.
+// "Démarrer depuis template" copie bodyJson dans une nouvelle Proposal (copie serveur, pas de FK).
+// Ajouté à SCOPED_MODELS + test d'isolation cross-tenant.
+model ProposalTemplate {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String
+  bodyJson  Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+// PricingItem : grille de tarifs (catalogue de prestations, PROP-03). orgId scopé.
+// unit est un texte libre nullable ("jour" | "heure" | "forfait"). À l'ajout d'une QuoteLine depuis
+// la grille, name/unitPrice sont COPIÉS (snapshot) — modifier la grille ne change jamais un devis.
+// Ajouté à SCOPED_MODELS + test d'isolation cross-tenant.
+model PricingItem {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String
+  unitPrice Decimal  @db.Decimal(12, 2)
+  unit      String? // "jour" | "heure" | "forfait" — texte libre nullable
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+// QuoteLine : ligne de devis chiffré rattachée à une Proposal (PROP-03). PAS de colonne orgId :
+// scopée via son parent Proposal (lui-même orgId-scopé). Tout accès aux lignes passe TOUJOURS par
+// une Proposal forOrg-scopée — QuoteLine n'est donc PAS dans SCOPED_MODELS (cf. tenant-client.ts).
+// SNAPSHOT (non négociable) : description/unitPrice copiés de PricingItem à l'ajout. AUCUNE FK vers
+// PricingItem — un devis envoyé/signé ne doit jamais muter parce que la grille a changé.
+// Total ligne = quantity × unitPrice et total devis = somme : CALCULÉS (decimal.js), jamais stockés.
+model QuoteLine {
+  id          String  @id @default(uuid())
+  proposalId  String
+  description String
+  quantity    Decimal @default(1) @db.Decimal(12, 2)
+  unitPrice   Decimal @db.Decimal(12, 2)
+  vatRate     Decimal @default(0.20) @db.Decimal(5, 4) // taux TVA par ligne (0.20 = 20%) — backfill 0.20 sur lignes existantes
+  position    Int
+  proposal    Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId])
+}
+
+// === Livraison & e-sign (Phase 5) ===
+// ProposalEvent : tracking ouvert/vu du lien public (DELIV-02). PAS de colonne orgId — scopé VIA son
+// parent Proposal (exactement le pattern QuoteLine), donc VOLONTAIREMENT ABSENT de SCOPED_MODELS
+// (tenant-client.ts) : l'y ajouter injecterait un orgId inexistant et casserait les requêtes.
+// L'accès dashboard passe TOUJOURS par une Proposal forOrg-scopée
+// (proposal.findUnique({ include: { events } })) — jamais par un proposalEvent.findMany direct ;
+// l'isolation cross-tenant est prouvée par l'inaccessibilité du parent (delivery-isolation.spec.ts).
+// meta JSONB nullable (RGPD, T-5-privacy) : ip TRONQUÉE (ex. /24) + ua tronqué, ou null. Pas de PII
+// excessive, pas de pixel tiers, pas de colonne PII dédiée.
+model ProposalEvent {
+  id         String            @id @default(uuid())
+  proposalId String
+  type       ProposalEventType
+  occurredAt DateTime          @default(now())
+  meta       Json? // RGPD : ip tronquée/ua tronqué/null — jamais de PII brute
+  proposal   Proposal          @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId])
+}
+
+// Signature : enregistrement de la signature en ligne (DELIV-03, piste d'audit). PAS de colonne orgId
+// — scopé VIA son parent Proposal (pattern QuoteLine), donc ABSENT de SCOPED_MODELS. Artefact légal
+// (équivalent Documenso) : signerName/signerEmail (consentement saisi par le client), signedAt,
+// documentHash (SHA-256 du PDF signé), signedPdfKey (clé MinIO du PDF stocké), auditTrail JSONB
+// (snapshot borné des events — whitelist, jamais de PII brute). Accès médié par la Proposal forOrg-scopée.
+model Signature {
+  id           String   @id @default(uuid())
+  proposalId   String
+  signerName   String
+  signerEmail  String
+  signedAt     DateTime @default(now())
+  documentHash String // SHA-256 (hex) du PDF signé — vérifiabilité de l'artefact
+  signedPdfKey String // clé de l'objet MinIO (PDF signé stocké)
+  auditTrail   Json? // snapshot borné des events (whitelist) — jamais de PII brute
+  proposal     Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId])
+}
+
+// === Boucle de données flywheel (Phase 6, AI-01) ===
+// OutcomeKind : issue d'une proposition résolue. Ordre fixe — AI-02 lit WON pour le few-shot,
+// LOST disponible comme contre-signal futur (CONTEXT : gagné prioritaire en v0).
+enum OutcomeKind {
+  WON
+  LOST
+}
+
+// ProposalOutcome : issue structurée d'une proposition résolue (AI-01). PAS de colonne orgId —
+// scopé VIA son parent Proposal (pattern QuoteLine/ProposalEvent/Signature), donc ABSENT de
+// SCOPED_MODELS (tenant-client.ts). proposalId @unique = une issue par proposition (idempotence).
+// context JSONB = SNAPSHOT figé à la résolution (RGPD : pas de PII client — features dérivées +
+// segment non-identifiant ; aucun nom/email). AI-02 lit outcome WON via readResolvedOutcomes.
+model ProposalOutcome {
+  id         String      @id @default(uuid())
+  proposalId String      @unique
+  outcome    OutcomeKind
+  decidedAt  DateTime    @default(now())
+  reason     String? // pourquoi gagné/perdu — optionnel (surtout LOST)
+  context    Json // snapshot JSONB figé (amount string, lineCount, deliverableCount, bodyTextLength)
+  proposal   Proposal    @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId])
+}
+
+// === Projets (Phase 2, PROJ-01/02/03) ===
+// ProjectStatus : ordre FIXE ACTIVE -> COMPLETED -> CANCELLED. Transitions pilotées côté service.
+enum ProjectStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+// TimeEntryStatus (TIME-08) : workflow d'approbation DRAFT -> SUBMITTED -> APPROVED/REJECTED.
+// Ordre fixe, miroir de l'enum const-object partagé (@kessel/shared contracts/timetrack).
+enum TimeEntryStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+// === Facturation légale FR (Phase 2 v1.2, INV-*) — enums miroirs des const-objects @kessel/shared ===
+// InvoiceStatus : cycle de vie UNI-DIRECTIONNEL DRAFT -> ISSUED -> PAID (ISSUED immuable, INV-05).
+//   OVERDUE n'existe PAS comme statut — il est DÉRIVÉ (ISSUED + dueDate < now, INV-10).
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+}
+
+// InvoiceDocType : facture (INVOICE) ou avoir (CREDIT_NOTE, seule correction légale, INV-09).
+enum InvoiceDocType {
+  INVOICE
+  CREDIT_NOTE
+}
+
+// InvoiceSeries : deux séries séquentielles distinctes par org/an — FA (factures), AV (avoirs).
+//   Détermine le compteur (InvoiceCounter @@unique([orgId, year, series])) et le préfixe du numéro.
+enum InvoiceSeries {
+  FA
+  AV
+}
+
+// InvoiceSource : provenance d'une ligne de facture — budget projet, temps facturable (T&M), ou libre.
+enum InvoiceSource {
+  BUDGET
+  TIME
+  FREE
+}
+
+// InvoicePaymentMethod : D-13 : moyen d'un paiement manuel hors Stripe ; NULL = Stripe ou historique.
+enum InvoicePaymentMethod {
+  TRANSFER
+  CHECK
+  OTHER
+}
+
+// FacturxStatus : état de génération Factur-X (Phase 3). Colonne posée NOW (forward-compat, nullable).
+enum FacturxStatus {
+  PENDING
+  FAILED
+  DONE
+}
+
+// Project : entité centrale du milestone v1.1. orgId FK -> Organization.id (SCOPED_MODELS v1.1).
+// proposalId @unique = idempotence PROJ-01 : une seule conversion proposition → projet possible.
+// budgetSnapshot Json JSONB immuable : snapshot du total devis signé à la création (PROJ-02).
+// dealId @onDelete:Restrict — supprimer un Deal ayant un Project lié ÉCHOUE (surface l'erreur).
+// proposalId @onDelete:Restrict — même logique (le devis signé ne doit pas disparaître silencieusement).
+model Project {
+  id             String        @id @default(uuid())
+  orgId          String
+  dealId         String
+  proposalId     String        @unique // idempotence PROJ-01 : 1 projet par proposition signée
+  title          String
+  status         ProjectStatus @default(ACTIVE)
+  budgetSnapshot Json // snapshot JSONB immuable du total devis signé (PROJ-02)
+  hourlyRate     Decimal       @default("0.00") @db.Decimal(12, 2) // taux projet par défaut (TIME-04) ; default 0.00 non-null (jamais de null propagé au snapshot)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  org            Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deal           Deal          @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  proposal       Proposal      @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+  tasks          Task[]
+  payments       Payment[]
+  timeEntries    TimeEntry[]
+  timerSessions  TimerSession[]
+  invoices       Invoice[] // v1.2 Phase 2 — factures rattachées au projet (nullable côté Invoice)
+
+  @@index([orgId])
+  @@index([dealId])
+}
+
+// TimeEntry (TIME-01/03/04) : saisie manuelle de temps sur projet. SCOPED_MODEL (orgId direct, pattern Payment).
+// hourlyRate = SNAPSHOT figé du Project.hourlyRate au moment T — modifier le taux projet ensuite
+// ne touche JAMAIS les entrées existantes (TIME-04). durationMinutes en Int, coût calculé en Decimal.
+// project @onDelete:Restrict — une entrée liée à un projet vivant ne doit pas orpheliner.
+model TimeEntry {
+  id              String          @id @default(uuid())
+  orgId           String
+  projectId       String
+  taskId          String?
+  userId          String
+  date            DateTime        @db.Date
+  durationMinutes Int
+  description     String? // D-08 (Phase 5) : facultative ; libellé de facture dérivé si null
+  billable        Boolean         @default(true)
+  hourlyRate      Decimal         @db.Decimal(12, 2) // SNAPSHOT figé du Project.hourlyRate (TIME-04)
+  costRate        Decimal?        @db.Decimal(12, 2) // SNAPSHOT du coût interne du membre (D-02) ; null = non renseigné, JAMAIS 0 ; jamais exposé (salaire)
+  status          TimeEntryStatus @default(DRAFT)
+  approvedById    String?
+  approvedAt      DateTime?
+  // v1.2 TIME-07 — verrou de facturation : posé atomiquement à l'ajout dans une facture DRAFT.
+  //   invoicedAt non-null => l'entrée est verrouillée (403 sur PATCH/DELETE). La suppression d'un
+  //   DRAFT DOIT relâcher ce verrou (invoicedAt=null) sinon strand permanent (Pitfall 3).
+  invoicedAt      DateTime?
+  invoiceId       String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  org             Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project         Project         @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  invoice         Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([orgId])
+  @@index([projectId])
+  @@index([orgId, projectId, invoicedAt]) // sélecteur "temps facturable non encore facturé" (INV-02)
+  @@index([orgId, date]) // occupation + export temps (Phase 4)
+  @@index([orgId, userId, date]) // grille hebdo par membre (Phase 5)
+}
+
+// === Rentabilité (Phase 4 v1.2) ===
+// MemberProfile : table Kessel-owned (PAS des additionalFields Better Auth, D-11). Capacité hebdo + coût
+// horaire interne par membre. costRate = donnée salariale : jamais exposée aux membres, jamais exportée.
+model MemberProfile {
+  id                  String       @id @default(uuid())
+  orgId               String
+  userId              String // Better Auth user id — pas de FK (table hors schéma Prisma)
+  weeklyCapacityHours Decimal      @default("35.00") @db.Decimal(5, 2)
+  costRate            Decimal?     @db.Decimal(12, 2)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  org                 Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId])
+  @@index([orgId])
+}
+
+// TimerState : état persisté du chrono (TIME-02). Pas de STOPPED : stop supprime la session.
+enum TimerState {
+  RUNNING
+  PAUSED
+}
+
+// TimerSession (TIME-02) : chrono persisté côté serveur, un seul actif par (org, utilisateur) (D-02).
+// Persiste état + accumulatedSeconds + segmentStartedAt (D-01) ; stop => TimeEntry puis suppression.
+model TimerSession {
+  id                 String       @id @default(uuid())
+  orgId              String
+  userId             String // Better Auth user id — pas de FK (table hors schéma Prisma), comme MemberProfile
+  projectId          String
+  taskId             String? // pas de FK, comme TimeEntry.taskId
+  description        String?
+  billable           Boolean      @default(true)
+  state              TimerState
+  startedAt          DateTime // instant du 1er démarrage : date de la saisie = jour Paris de cet instant
+  segmentStartedAt   DateTime? // début du segment en cours ; NULL quand PAUSED
+  accumulatedSeconds Int          @default(0) // somme des segments clos
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  org                Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project            Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@unique([orgId, userId]) // D-02 : un seul chrono actif par (org, utilisateur), garanti en base
+  @@index([orgId])
+}
+
+// === Facturation (Phase 2 v1.2) ===
+// Invoice : facture légale FR. SCOPED_MODEL (orgId direct). Numéro alloué UNIQUEMENT à l'émission
+// (DRAFT -> ISSUED) via compteur row-locked (INV-04). ISSUED immuable (INV-05). Totaux + identités
+// vendeur/acheteur figés en snapshot JSONB à l'émission (INV-06, Factur-X Phase 3 source de vérité).
+// @@unique([orgId, invoiceNumber]) = garde-fou DB anti-doublon de numéro légal (INV-04).
+model Invoice {
+  id                 String         @id @default(uuid())
+  orgId              String
+  projectId          String?
+  clientOrgId        String?
+  docType            InvoiceDocType @default(INVOICE)
+  series             InvoiceSeries  @default(FA)
+  status             InvoiceStatus  @default(DRAFT)
+  invoiceNumber      String? // NULL jusqu'à ISSUED ; format FA-YYYY-NNNN / AV-YYYY-NNNN
+  issuedAt           DateTime?
+  dueDate            DateTime?
+  correctedInvoiceId String? // avoir -> facture d'origine (self relation, INV-09)
+  vatSnapshot        Json? // VatTotals figé à l'émission (INV-06)
+  sellerSnapshot     Json? // identité org figée (name, vatNumber, country, regime)
+  buyerSnapshot      Json? // identité client figée (name, siren) — immuabilité légale
+  htTotal            Decimal?       @db.Decimal(12, 2)
+  vatTotal           Decimal?       @db.Decimal(12, 2)
+  ttcTotal           Decimal?       @db.Decimal(12, 2)
+  currency           String         @default("EUR")
+  facturxStatus      FacturxStatus? // Phase 3 (forward-compat, nullable)
+  facturxError       String? // Phase 3 gap CR-01 : raison lisible du dernier échec Factur-X (null si DONE ou jamais tenté)
+  paidAt             DateTime?
+  paymentMethod      InvoicePaymentMethod?
+  lastReminderAt     DateTime?
+  reminderCount      Int            @default(0)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  org                Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project            Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  clientOrg          ClientOrg?     @relation(fields: [clientOrgId], references: [id], onDelete: SetNull)
+  correctedInvoice   Invoice?       @relation("InvoiceCorrection", fields: [correctedInvoiceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creditNotes        Invoice[]      @relation("InvoiceCorrection")
+  lines              InvoiceLine[]
+  timeEntries        TimeEntry[]
+  payments           Payment[]
+
+  @@unique([orgId, invoiceNumber])
+  @@index([orgId])
+  @@index([orgId, status])
+  @@index([projectId])
+}
+
+// InvoiceLine : ligne de facture. SCOPED-VIA-PARENT (Invoice) — PAS de colonne orgId, PAS dans
+// SCOPED_MODELS (pattern QuoteLine). timeEntryId = provenance d'audit d'une ligne TIME (le verrou
+// réel est sur TimeEntry.invoicedAt, pas ici).
+model InvoiceLine {
+  id          String        @id @default(uuid())
+  invoiceId   String
+  sourceType  InvoiceSource @default(FREE)
+  timeEntryId String?
+  description String
+  quantity    Decimal       @db.Decimal(14, 4)
+  unitPrice   Decimal       @db.Decimal(12, 2)
+  vatRate     Decimal       @default("0.20") @db.Decimal(5, 4)
+  position    Int
+  invoice     Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+// InvoiceCounter : compteur séquentiel gapless par org/an/série (INV-04). SCOPED_MODEL pour les ops
+// normales, mais l'allocation du numéro se fait via raw SELECT ... FOR UPDATE (forOrg NE scope PAS le
+// raw SQL — orgId doit être explicite dans le WHERE, Pitfall 2). @@unique([orgId, year, series]) :
+// FA et AV ont des séquences distinctes (Pitfall 7 — [orgId, year] seul serait insuffisant).
+model InvoiceCounter {
+  id     String        @id @default(uuid())
+  orgId  String
+  year   Int
+  series InvoiceSeries
+  last   Int           @default(0)
+  org    Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, year, series])
+  @@index([orgId])
+}
+
+// === Paiements Stripe (Phase 3, PAY-04) ===
+// PaymentKind : acompte (DEPOSIT) ou solde (BALANCE) d'un projet signé, ou règlement d'une facture
+// émise via pay-link (INVOICE, v1.2 WR-03 — jamais compté comme solde de projet). Ordre fixe.
+enum PaymentKind {
+  DEPOSIT
+  BALANCE
+  INVOICE
+}
+
+// PaymentStatus : cycle de vie du payment intent Stripe. Ordre fixe.
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+// Payment : table de mapping stripe_payment_intents (PAY-04, décision STATE.md).
+// orgId FK -> Organization.id (SCOPED_MODELS v1.1 — isolation cross-tenant prouvée project-isolation.spec.ts).
+// amountCents Int — stocké en centimes (decimal.js à la lecture/écriture, jamais Float).
+// stripePaymentIntentId @unique : lookup Stripe → Payment O(1) sans scan.
+// project @onDelete:Restrict — un payment lié à un projet vivant, ne doit pas orpheliner.
+model Payment {
+  id                    String        @id @default(uuid())
+  orgId                 String
+  projectId             String? // v1.2 INV-08 — nullable : une facture free-line (sans projet) reste payable via pay-link
+  stripePaymentIntentId String        @unique
+  kind                  PaymentKind   @default(DEPOSIT)
+  status                PaymentStatus @default(PENDING)
+  amountCents           Int // centimes — decimal.js à l'I/O (NEVER Float)
+  currency              String        @default("EUR")
+  paymentTokenHash      String?       @unique // SHA-256 (hex) du payment token public (PAY-02, Phase 3) — jamais le token brut
+  invoiceId             String? // v1.2 INV-08 — lie le PaymentIntent -> facture pour ISSUED->PAID à la capture
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  org                   Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project               Project?      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  invoice               Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([orgId])
+  @@index([projectId])
+  @@index([stripePaymentIntentId])
+}
+
+// ProcessedStripeEvent (Phase 3, PAY-03) : déduplication idempotence webhook.
+// eventId @unique = Stripe event.id (evt_...), globalement unique côté Stripe → pas de orgId
+// (HORS SCOPED_MODELS, justifié : pas de donnée tenant, lookup org se fait via Payment AVANT insert).
+model ProcessedStripeEvent {
+  id        String   @id @default(uuid())
+  eventId   String   @unique
+  type      String
+  createdAt DateTime @default(now())
+}
+
+// === API Keys (Phase 5, API-01) ===
+// ApiKey : format `ksl_live_…`, stockée hashée SHA-256 (jamais la clé brute — T-5-apikey).
+// orgId FK -> Organization.id (SCOPED_MODELS v1.1).
+// keyHash @unique — lookup par hash O(1) ; prefix affiché pour identification côté UI (8 chars).
+// revokedAt nullable — révocation douce (pas de DELETE), auditable.
+model ApiKey {
+  id        String       @id @default(uuid())
+  orgId     String
+  name      String
+  keyHash   String       @unique // SHA-256 hex — jamais la clé brute (T-5-apikey)
+  prefix    String // "ksl_live_" + 8 chars (affiché pour identification)
+  revokedAt DateTime?
+  createdAt DateTime     @default(now())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+// === Webhooks sortants (Phase 5, API-03/05) ===
+// WebhookEndpoint : endpoint enregistré par l'org (SCOPED_MODELS v1.1, orgId direct).
+// secret HMAC-SHA256 signing secret (à chiffrer côté application avant persistence).
+// events String[] — liste des event types souscrits (ex. ["proposal.signed", "payment.paid"]).
+// deliveries[] : relation inverse vers WebhookDelivery (scopée via parent, hors SCOPED_MODELS).
+model WebhookEndpoint {
+  id         String            @id @default(uuid())
+  orgId      String
+  url        String
+  secret     String // HMAC-SHA256 signing secret (chiffré avant persistence — T-5-webhook)
+  events     String[] // liste des event types souscrits
+  active     Boolean           @default(true)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  org        Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([orgId])
+}
+
+// === Tâches projet (Phase 2, PROJ-03/05) — scopées via parent ===
+// Task : PAS de colonne orgId — scopée via projectId → Project.orgId (hors SCOPED_MODELS).
+// L'ajouter dans SCOPED_MODELS injecterait un orgId inexistant et casserait les requêtes (Pitfall 1).
+// L'isolation cross-tenant est prouvée via l'inaccessibilité du parent Project (project-isolation.spec.ts).
+model Task {
+  id        String   @id @default(uuid())
+  projectId String
+  title     String
+  done      Boolean  @default(false)
+  position  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+// DeliveryStatus : cycle de vie d'une livraison webhook. Ordre fixe.
+enum DeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+// WebhookDelivery : trace des livraisons webhook (API-05) — scopée via parent WebhookEndpoint.
+// PAS de colonne orgId (hors SCOPED_MODELS) : isolation cross-tenant prouvée via parent orgId-scopé.
+// responseCode nullable — null si pas encore de réponse HTTP (status PENDING).
+// deliveredAt nullable — timestampé à la livraison réussie.
+model WebhookDelivery {
+  id                String          @id @default(uuid())
+  webhookEndpointId String
+  event             String // ex. "proposal.signed", "payment.paid"
+  payload           Json
+  status            DeliveryStatus  @default(PENDING)
+  responseCode      Int?
+  attemptCount      Int             @default(0)
+  deliveredAt       DateTime?
+  createdAt         DateTime        @default(now())
+  endpoint          WebhookEndpoint @relation(fields: [webhookEndpointId], references: [id], onDelete: Cascade)
+
+  @@index([webhookEndpointId])
+}
+
+// === CRM complet (Phase 6) — nouveaux modèles ===
+
+// ClientOrg : organisation cliente scopée org (CRM-05). DISTINCTE de l'Organization Better Auth
+// (qui est l'org de l'agence/freelance). ClientOrg = société cliente du freelance.
+// orgId FK -> Organization.id (= activeOrganizationId Better Auth) — ajouté à SCOPED_MODELS.
+// contacts[] + deals[] : relations inverses nullable (un contact/deal peut être rattaché à une ClientOrg).
+model ClientOrg {
+  id        String    @id @default(uuid())
+  orgId     String    // FK -> Organization.id (Better Auth) — scopé via SCOPED_MODELS
+  name      String
+  siren     String?   // SIREN (9) ou SIRET (14) — nullable (orgs existantes restent NULL), validé au boundary (FX-04, Luhn)
+  // Identité acheteur EN16931 (v1.2 Phase 3, FX-01 — BR-11 pays, BT-50..55 adresse)
+  country    String   @default("FR")
+  street     String?
+  postalCode String?
+  city       String?
+  createdAt DateTime  @default(now())
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contacts  Contact[]
+  deals     Deal[]
+  invoices  Invoice[] // v1.2 Phase 2 — factures adressées à ce client (nullable côté Invoice)
+
+  @@index([orgId])
+}
+
+// DealActivity : activité/note sur un deal (CRM-08). PAS de colonne orgId — scopée via dealId ->
+// Deal.orgId (hors SCOPED_MODELS, même pattern que Task/QuoteLine/PortalSession).
+// L'accès dashboard passe TOUJOURS par un Deal forOrg-scopé (IDOR guard obligatoire).
+// type ActivityType enum : NOTE | CALL | EMAIL | MEETING.
+model DealActivity {
+  id        String       @id @default(uuid())
+  dealId    String
+  type      ActivityType
+  content   String
+  createdAt DateTime     @default(now())
+  deal      Deal         @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([dealId])
+}
+
+// === Portail client (Phase 4, PORT-01) — scopée via parent ===
+// PortalSession : magic link session pour le portail client (apps/portal/).
+// PAS de colonne orgId (hors SCOPED_MODELS) : scopée via contactId → Contact.orgId (Pitfall 1).
+// tokenHash @unique (SHA-256 hex du magic link token, randomBytes(32)) — jamais le token brut.
+// expiresAt : TTL du magic link (ex. +24h) ; usedAt : one-time use (nullable jusqu'à utilisation).
+// Clients n'ont JAMAIS de compte Better Auth — isolation prouvée via parent Contact orgId-scopé.
+model PortalSession {
+  id        String    @id @default(uuid())
+  contactId String
+  tokenHash String    @unique // SHA-256 hex du magic link token (randomBytes(32)) — jamais le token brut
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  contact   Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId])
+}
+
+// PortalFile (Phase 8, PORT-05/06) — fichiers partagés agence -> portail client.
+// orgId direct -> DANS SCOPED_MODELS (isolation cross-tenant obligatoire).
+// contactId : scopage cross-contact côté portail (double WHERE Kysely, T-8-idor).
+// objectKey : clé MinIO portal/{orgId}/{contactId}/{uuid}-{filename} (bucket NON public).
+model PortalFile {
+  id          String   @id @default(uuid())
+  orgId       String
+  contactId   String
+  filename    String
+  objectKey   String
+  contentType String
+  sizeBytes   Int
+  uploadedAt  DateTime @default(now())
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contact     Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([contactId])
+  @@index([orgId, contactId])
+}
