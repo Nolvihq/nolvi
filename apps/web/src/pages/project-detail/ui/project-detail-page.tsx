@@ -6,6 +6,7 @@ import { TaskItem } from "@/features/manage-tasks/ui/task-item";
 import { ProjectStatusControl } from "@/features/update-project-status/ui/project-status-control";
 import { PaymentStatusSection } from "./payment-status-section";
 import { ProfitabilityCard } from "./profitability-card";
+import { TimeRateCard } from "./time-rate-card";
 import { InvoicesSection } from "./invoices-section";
 
 // Page Détail Projet (couche `pages`). Couvre SC4/SC5 : budget figé + liste de tâches optimistic.
@@ -62,6 +63,13 @@ export function ProjectDetailPage() {
           · Signé le{" "}
           {dateFormatter.format(new Date(project.budgetSnapshot.signedAt))}
         </p>
+      ) : null}
+
+      {/* Temps et taux horaire (D-01) — visible de tous les rôles, éditable par l'owner */}
+      {projectPending ? (
+        <Skeleton className="mb-6 h-10 w-48" />
+      ) : project ? (
+        <TimeRateCard project={project} />
       ) : null}
 
       {/* Rentabilité (PROFIT-01) — owner-only : rend null sur 403 */}
