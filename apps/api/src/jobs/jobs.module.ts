@@ -4,9 +4,9 @@ import { AdvisoryLockService } from "./advisory-lock.service";
 
 // jobs.module.ts — squelette de planification (phases 3/5/6 y ajouteront leurs crons).
 //
-// ScheduleModule.forRoot() ne doit être importé qu'ICI, une seule fois (sinon jobs dupliqués).
-// Aucun @Cron en phase 1. Les phases suivantes déclareront
-// @Cron(pattern, { name, timeZone: "Europe/Paris", waitForCompletion: true })
+// Le forRoot du ScheduleModule ne doit être importé qu'ICI, une seule fois (sinon jobs dupliqués).
+// Aucun job cron en phase 1. Les phases suivantes déclareront un décorateur Cron
+// (pattern, { name, timeZone: "Europe/Paris", waitForCompletion: true })
 // et envelopperont le corps dans AdvisoryLockService.runExclusive (multi-instances).
 // Pas de BullMQ (hors périmètre).
 @Module({
