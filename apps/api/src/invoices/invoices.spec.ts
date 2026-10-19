@@ -48,6 +48,7 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
   let ownerCookie: string; // org A
   let otherCookie: string; // org B (IDOR)
   let issuableClientId: string; // client complet de l'org A (garde légale D-08)
+  let orgAId: string; // id de l'org A
 
   async function signup(label: string): Promise<{ cookie: string; userId: string }> {
     const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
@@ -119,7 +120,7 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     app = await bootTestApp();
     const owner = await signup("inv-owner");
     ownerCookie = owner.cookie;
-    const orgAId = await createOrgAndActivate(ownerCookie, "InvOrgA");
+    orgAId = await createOrgAndActivate(ownerCookie, "InvOrgA");
     await seedIssuableIdentity(app, orgAId);
     issuableClientId = await createIssuableClient(app, orgAId);
 
@@ -521,6 +522,18 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     });
     expect((await patchLineVatRates(id, [{ lineId: deduction.id, vatRate: 0.1 }])).status).toBe(400);
     expect((await patchLineVatRates(id, [{ lineId, vatRate: 0.1 }])).status).toBe(400);
+  });
+
+  it("CR-03 : PATCH lineVatRates sur org FRANCHISE -> 400, taux inchangé", async () => {
+    const { id, lineId } = await createBudgetDraft();
+    try {
+      await app.basePrisma.organization.update({ where: { id: orgAId }, data: { vatRegime: "FRANCHISE" } });
+      expect((await patchLineVatRates(id, [{ lineId, vatRate: 0.1 }])).status).toBe(400);
+      const line = await app.basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: lineId } });
+      expect(line.vatRate.toString()).not.toBe("0.1");
+    } finally {
+      await app.basePrisma.organization.update({ where: { id: orgAId }, data: { vatRegime: "NORMAL" } });
+    }
   });
 
   // === Phase 7 (07-04) : gardes double facturation ===

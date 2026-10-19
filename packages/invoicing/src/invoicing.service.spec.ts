@@ -524,6 +524,54 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    describe("CR-03 : lineVatRates refusé hors régime NORMAL (A4, D-08)", () => {
+      it("FRANCHISE et INTRACOM : updateDraft lineVatRates -> BadRequestException, taux inchangé", async () => {
+        for (const regime of ["FRANCHISE", "INTRACOM"] as const) {
+          const { orgId, projectId } = await seedPhase7Project({ regime });
+          const entryId = await seedEntry(orgId, projectId);
+          const inv = await service.createDraft(orgId, "user", { projectId, timeEntryIds: [entryId] });
+          const lineId = inv.lines.find((l) => l.sourceType === "TIME")!.id;
+
+          await expect(
+            service.updateDraft(orgId, inv.id, { lineVatRates: [{ lineId, vatRate: 0.2 }] }),
+          ).rejects.toBeInstanceOf(BadRequestException);
+
+          const line = await basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: lineId } });
+          expect(line.vatRate.toString()).toBe("0");
+        }
+      });
+
+      it("bascule NORMAL -> FRANCHISE après création : 400, aucun effet partiel (dueDate et taux inchangés)", async () => {
+        const { orgId, invId, timeLineId } = await seedDraftWithTime();
+        await service.updateDraft(orgId, invId, { lineVatRates: [{ lineId: timeLineId, vatRate: 0.2 }] });
+        const before = await basePrisma.invoice.findUniqueOrThrow({ where: { id: invId } });
+        await basePrisma.organization.update({ where: { id: orgId }, data: { vatRegime: "FRANCHISE" } });
+
+        await expect(
+          service.updateDraft(orgId, invId, {
+            dueDate: "2027-01-01T00:00:00.000Z",
+            lineVatRates: [{ lineId: timeLineId, vatRate: 0.1 }],
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+
+        const line = await basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: timeLineId } });
+        expect(line.vatRate.toString()).toBe("0.2");
+        const after = await basePrisma.invoice.findUniqueOrThrow({ where: { id: invId } });
+        expect(after.dueDate?.toISOString() ?? null).toBe(before.dueDate?.toISOString() ?? null);
+      });
+
+      it("FRANCHISE sans lineVatRates (ou tableau vide) : patch accepté", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ regime: "FRANCHISE" });
+        const entryId = await seedEntry(orgId, projectId);
+        const inv = await service.createDraft(orgId, "user", { projectId, timeEntryIds: [entryId] });
+
+        await expect(
+          service.updateDraft(orgId, inv.id, { dueDate: "2027-01-01T00:00:00.000Z" }),
+        ).resolves.toBeDefined();
+        await expect(service.updateDraft(orgId, inv.id, { lineVatRates: [] })).resolves.toBeDefined();
+      });
+    });
+
     describe("règle de cohérence des groupes TVA (D-07/D-11)", () => {
       async function seedDraftWithBudgetAndTime(): Promise<{
         orgId: string;
