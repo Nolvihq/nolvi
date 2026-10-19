@@ -1,9 +1,10 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { basePrisma } from "@kessel/db";
+import { basePrisma, type Prisma } from "@kessel/db";
 import {
   InvoiceStatus,
   computeVatTotals,
+  parisYear,
   type InvoiceDto,
   type InvoiceLineDto,
   type InvoiceSource,
@@ -226,47 +227,56 @@ export function toInvoiceDto(inv: IssueInvoiceRow): InvoiceDto {
 export class InvoiceIssueService {
   // INV-05/06 — émet une facture DRAFT : alloue le numéro FA, gèle TVA + identités, persiste les totaux,
   // flip ISSUED. UNE basePrisma.$transaction (rollback-safe). Cross-org : { id, orgId } explicite (404).
-  async issueInvoice(orgId: string, id: string): Promise<InvoiceDto> {
-    return basePrisma.$transaction(async (tx) => {
-      // Fetch scopé EXPLICITEMENT par { id, orgId } (forOrg ne scope pas la tx raw — Pitfall 2, T-02-19).
-      const inv = (await tx.invoice.findFirst({
-        where: { id, orgId },
-        include: { lines: true },
-      })) as unknown as IssueInvoiceRow | null;
-      if (!inv) {
-        throw new NotFoundException("Facture introuvable dans l'organisation.");
-      }
-      // Immuabilité (T-02-18) : seule une facture DRAFT est émissible. Déjà ISSUED/PAID -> 403.
-      if (inv.status !== InvoiceStatus.DRAFT) {
-        throw new ForbiddenException("Facture déjà émise (immuable).");
-      }
+  async issueInvoice(orgId: string, id: string, now: Date = new Date()): Promise<InvoiceDto> {
+    return basePrisma.$transaction((tx) => this.issueWithinTx(tx, { orgId, id, now }));
+  }
 
-      const org = (await tx.organization.findUnique({
-        where: { id: orgId },
-      })) as unknown as OrgIdentity | null;
-      if (!org) {
-        throw new NotFoundException("Organisation introuvable.");
-      }
+  // Corps de l'émission, exécuté dans la transaction de l'appelant. Point UNIQUE du calcul de l'année
+  // légale (Europe/Paris, PROD-07). Appelée aussi par la facturation récurrente (phase 5) dans sa
+  // propre transaction.
+  async issueWithinTx(
+    tx: Prisma.TransactionClient,
+    args: { orgId: string; id: string; now: Date },
+  ): Promise<InvoiceDto> {
+    const { orgId, id, now } = args;
+    // Fetch scopé EXPLICITEMENT par { id, orgId } (forOrg ne scope pas la tx raw — Pitfall 2, T-02-19).
+    const inv = (await tx.invoice.findFirst({
+      where: { id, orgId },
+      include: { lines: true },
+    })) as unknown as IssueInvoiceRow | null;
+    if (!inv) {
+      throw new NotFoundException("Facture introuvable dans l'organisation.");
+    }
+    // Immuabilité (T-02-18) : seule une facture DRAFT est émissible. Déjà ISSUED/PAID -> 403.
+    if (inv.status !== InvoiceStatus.DRAFT) {
+      throw new ForbiddenException("Facture déjà émise (immuable).");
+    }
 
-      const client = inv.clientOrgId
-        ? ((await tx.clientOrg.findFirst({
-            where: { id: inv.clientOrgId, orgId },
-          })) as unknown as ClientIdentity | null)
-        : null;
+    const org = (await tx.organization.findUnique({
+      where: { id: orgId },
+    })) as unknown as OrgIdentity | null;
+    if (!org) {
+      throw new NotFoundException("Organisation introuvable.");
+    }
 
-      // Numéro alloué UNIQUEMENT ici, DANS la tx (rollback -> relâché). Année = émission courante.
-      const year = new Date().getFullYear();
-      const series = inv.series as InvoiceSeriesCode;
-      const next = await allocateNextNumber(tx, orgId, year, series);
+    const client = inv.clientOrgId
+      ? ((await tx.clientOrg.findFirst({
+          where: { id: inv.clientOrgId, orgId },
+        })) as unknown as ClientIdentity | null)
+      : null;
 
-      const data = buildIssuanceData({ lines: inv.lines, org, client, series, year, next });
-      const updated = (await tx.invoice.update({
-        where: { id },
-        data: data as never,
-        include: { lines: true },
-      })) as unknown as IssueInvoiceRow;
+    // Numéro alloué UNIQUEMENT ici, DANS la tx (rollback -> relâché). Année = année Paris de `now`.
+    const year = parisYear(now);
+    const series = inv.series as InvoiceSeriesCode;
+    const next = await allocateNextNumber(tx, orgId, year, series);
 
-      return toInvoiceDto(updated);
-    });
+    const data = buildIssuanceData({ lines: inv.lines, org, client, series, year, next });
+    const updated = (await tx.invoice.update({
+      where: { id },
+      data: data as never,
+      include: { lines: true },
+    })) as unknown as IssueInvoiceRow;
+
+    return toInvoiceDto(updated);
   }
 }

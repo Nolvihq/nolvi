@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
+import { parisYear } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 
 // Test d'INTÉGRATION de l'avoir (CREDIT_NOTE, INV-09) — real Postgres via Testcontainers, AUCUN mock.
@@ -100,7 +101,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     const original = await seedIssued(orgId, [line("50.00")]); // ht 50, tva 10, ttc 60
 
     const cn = await credit.createCreditNote(orgId, original.id);
-    const year = new Date().getFullYear();
+    const year = parisYear(new Date());
 
     expect(cn.docType).toBe("CREDIT_NOTE");
     expect(cn.series).toBe("AV");
@@ -118,6 +119,24 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     expect(cn.vatSnapshot?.tva[0]).toEqual({ rate: 20, amount: "-10.00", base: "-50.00" });
   });
 
+  it("PROD-07 : avoir émis le 31/12 à 23:30 UTC (1er janvier Paris) -> AV-N+1", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const original = await seedIssued(orgId);
+
+    const cn = await credit.createCreditNote(orgId, original.id, new Date("2026-12-31T23:30:00Z"));
+
+    expect(cn.invoiceNumber).toBe("AV-2027-0001");
+  });
+
+  it("PROD-07 : avoir émis le 31/12 à 22:59 UTC (23h59 Paris) -> AV-N", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const original = await seedIssued(orgId);
+
+    const cn = await credit.createCreditNote(orgId, original.id, new Date("2026-12-31T22:59:00Z"));
+
+    expect(cn.invoiceNumber).toBe("AV-2026-0001");
+  });
+
   it("série AV indépendante de FA : 1er avoir -> AV-YYYY-0001 même si FA est déjà à 0005", async () => {
     const orgId = await seedOrg("NORMAL");
     // Émettre 5 factures -> FA-YYYY-0001..0005.
@@ -125,7 +144,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     for (let i = 1; i < 5; i++) {
       fifth = await seedIssued(orgId);
     }
-    const year = new Date().getFullYear();
+    const year = parisYear(new Date());
     expect(fifth.invoiceNumber).toBe(`FA-${year}-0005`);
 
     // Le compteur AV est vierge -> le 1er avoir est AV-YYYY-0001 (n'hérite PAS de l'avancement FA).

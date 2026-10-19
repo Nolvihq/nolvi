@@ -7,6 +7,7 @@ import {
   ORG_TIMEZONE,
   PeriodShortcut,
   parisToday,
+  parisYear,
   resolvePeriodShortcut,
   validateWindow,
 } from "./profitability";
@@ -35,6 +36,20 @@ describe("parisToday", () => {
 
   it("reste sur le même jour avant minuit Paris", () => {
     expect(parisToday(new Date("2026-01-31T22:30:00Z"))).toBe("2026-01-31");
+  });
+});
+
+describe("parisYear (PROD-07)", () => {
+  it("passe à l'année suivante dès 00h00 Paris le 1er janvier (CET)", () => {
+    expect(parisYear(new Date("2026-12-31T23:30:00Z"))).toBe(2027);
+  });
+
+  it("reste sur l'année en cours à 23h59 Paris le 31 décembre", () => {
+    expect(parisYear(new Date("2026-12-31T22:59:00Z"))).toBe(2026);
+  });
+
+  it("reste sur l'année en heure d'été (CEST, UTC+2)", () => {
+    expect(parisYear(new Date("2026-06-30T22:30:00Z"))).toBe(2026);
   });
 });
 

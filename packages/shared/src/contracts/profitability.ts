@@ -102,6 +102,14 @@ export function parisToday(now: Date): string {
   }).format(now);
 }
 
+/**
+ * Année civile à Paris pour l'instant donné (PROD-07) : année légale de numérotation des factures,
+ * indépendante du fuseau du processus (conteneur en UTC).
+ */
+export function parisYear(now: Date): number {
+  return Number(parisToday(now).slice(0, 4));
+}
+
 /** Résout un raccourci de période en fenêtre inclusive, à partir de la date Paris de `now`. */
 export function resolvePeriodShortcut(shortcut: PeriodShortcut, now: Date): DateWindow {
   const today = parseYmd(parisToday(now));

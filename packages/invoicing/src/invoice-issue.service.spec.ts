@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { parisYear } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 
 // Test d'INTÉGRATION de l'émission (DRAFT -> ISSUED, INV-05/06/09) — real Postgres via Testcontainers,
@@ -157,7 +158,7 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       const draftId = await seedDraft(orgId, [line("50.00")]);
 
       const issued = await issue.issueInvoice(orgId, draftId);
-      const year = new Date().getFullYear();
+      const year = parisYear(new Date());
 
       expect(issued.invoiceNumber).toBe(`FA-${year}-0001`);
       expect(issued.issuedAt).not.toBeNull();
@@ -172,6 +173,24 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
         legalCity: "Paris",
         legalCountry: "FR",
       });
+    });
+
+    it("PROD-07 : émise le 31/12 à 23:30 UTC (1er janvier Paris) -> année N+1", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draftId = await seedDraft(orgId, [line("50.00")]);
+
+      const issued = await issue.issueInvoice(orgId, draftId, new Date("2026-12-31T23:30:00Z"));
+
+      expect(issued.invoiceNumber).toBe("FA-2027-0001");
+    });
+
+    it("PROD-07 : émise le 31/12 à 22:59 UTC (23h59 Paris) -> année N", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draftId = await seedDraft(orgId, [line("50.00")]);
+
+      const issued = await issue.issueInvoice(orgId, draftId, new Date("2026-12-31T22:59:00Z"));
+
+      expect(issued.invoiceNumber).toBe("FA-2026-0001");
     });
 
     it("gèle buyerSnapshot (name, siren) depuis le ClientOrg quand clientOrgId est présent", async () => {
@@ -285,7 +304,7 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
 
       // (a) Émission committée -> FA-YYYY-0001 (compteur last=1).
       const first = await issue.issueInvoice(orgId, await seedDraft(orgId, [line("50.00")]));
-      const year = new Date().getFullYear();
+      const year = parisYear(new Date());
       expect(first.invoiceNumber).toBe(`FA-${year}-0001`);
 
       // (b) Émission vouée à l'échec APRÈS allocation : deux lignes à 9 999 999 999,99 € font déborder

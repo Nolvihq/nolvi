@@ -6,6 +6,7 @@ import {
   InvoiceSeries,
   InvoiceStatus,
   negateVatTotals,
+  parisYear,
   type InvoiceDto,
   type VatTotals,
 } from "@kessel/shared";
@@ -32,7 +33,7 @@ import {
 export class CreditNoteService {
   // INV-09 — émet un avoir contre une facture ISSUED/PAID. UNE basePrisma.$transaction (numéro AV
   // rollback-safe). Cross-org : { id, orgId } explicite -> 404. Original DRAFT -> 403 (rien à corriger).
-  async createCreditNote(orgId: string, id: string): Promise<InvoiceDto> {
+  async createCreditNote(orgId: string, id: string, now: Date = new Date()): Promise<InvoiceDto> {
     return basePrisma.$transaction(async (tx) => {
       // D-17 / T-6-08 : verrou de ligne sur l'originale pour sérialiser deux avoirs concurrents. orgId
       // explicite (forOrg ne scope pas le SQL brut, Pitfall 2). Le second appel attend le commit du
@@ -120,7 +121,7 @@ export class CreditNoteService {
         : null;
 
       // Allouer le numéro sur la série AV (compteur indépendant) et émettre l'avoir.
-      const year = new Date().getFullYear();
+      const year = parisYear(now);
       const next = await allocateNextNumber(tx, orgId, year, InvoiceSeries.AV);
       const data = buildIssuanceData({
         lines: cn.lines,
