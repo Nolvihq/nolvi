@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { InvoiceLineDto, InvoiceListItemDto } from "@kessel/shared";
 import {
+  alignFreeLineVatRates,
   buildCreateInvoiceInput,
+  canEditFreeLineVatRate,
   canEditLineVatRate,
   changedLineVatRates,
   countIgnoredTimeEntries,
@@ -29,6 +31,7 @@ const line = (over: Partial<FreeLineDraft> = {}): FreeLineDraft => ({
   quantity: "1,5",
   unitPrice: "12,50",
   vatRate: 0.2,
+  vatTouched: false,
   ...over,
 });
 const sel = (over: Partial<ComposeSelection> = {}): ComposeSelection => ({
@@ -166,8 +169,8 @@ describe("freeLineDraftsFromInvoice", () => {
       line({ id: "a", position: 1 }),
     ]);
     expect(drafts).toEqual([
-      { key: "a", description: "d", quantity: "1", unitPrice: "100.00", vatRate: 0.2 },
-      { key: "b", description: "d", quantity: "1.5", unitPrice: "9.90", vatRate: 0.055 },
+      { key: "a", description: "d", quantity: "1", unitPrice: "100.00", vatRate: 0.2, vatTouched: true },
+      { key: "b", description: "d", quantity: "1.5", unitPrice: "9.90", vatRate: 0.055, vatTouched: true },
     ]);
   });
 
@@ -248,8 +251,59 @@ describe("orgDefaultVatRate : taux par défaut des lignes libres de la compositi
   it("régime non renseigné : taux org appliqué", () => {
     expect(orgDefaultVatRate({ vatRegime: null, defaultVatRate: "0.1000" })).toBe(0.1);
   });
-  it("identité légale en chargement : repli 20 %", () => {
-    expect(orgDefaultVatRate(undefined)).toBe(0.2);
+  it("identité légale en chargement : sélecteur verrouillé, taux provisoire réaligné à l'arrivée (D-22)", () => {
+    expect(canEditFreeLineVatRate(undefined)).toBe(false);
+    const provisional = [line({ description: "Conseil", unitPrice: "100", vatRate: orgDefaultVatRate(undefined) })];
+    const aligned = alignFreeLineVatRates(
+      provisional,
+      orgDefaultVatRate({ vatRegime: "NORMAL", defaultVatRate: "0.1000" }),
+    );
+    expect(aligned[0].vatRate).toBe(0.1);
+  });
+});
+
+describe("canEditFreeLineVatRate : sélecteur TVA des lignes libres (D-20)", () => {
+  it("NORMAL : éditable", () => {
+    expect(canEditFreeLineVatRate({ vatRegime: "NORMAL", defaultVatRate: "0.1000" })).toBe(true);
+  });
+  it("FRANCHISE et INTRACOM : verrouillé", () => {
+    expect(canEditFreeLineVatRate({ vatRegime: "FRANCHISE" })).toBe(false);
+    expect(canEditFreeLineVatRate({ vatRegime: "INTRACOM" })).toBe(false);
+  });
+  it("identité en chargement : verrouillé", () => {
+    expect(canEditFreeLineVatRate(undefined)).toBe(false);
+  });
+  it("identité absente ou régime non renseigné : éditable", () => {
+    expect(canEditFreeLineVatRate(null)).toBe(true);
+    expect(canEditFreeLineVatRate({ vatRegime: null })).toBe(true);
+  });
+});
+
+describe("alignFreeLineVatRates : le taux suit l'org tant que le champ TVA n'est pas touché (WR-02, D-22)", () => {
+  it("ligne non touchée déjà décrite et chiffrée : suit le taux org", () => {
+    const out = alignFreeLineVatRates([line({ description: "Conseil", unitPrice: "100", vatRate: 0.2 })], 0.1);
+    expect(out[0].vatRate).toBe(0.1);
+  });
+  it("ligne touchée : taux conservé", () => {
+    const out = alignFreeLineVatRates([line({ vatTouched: true, vatRate: 0.055 })], 0.1);
+    expect(out[0].vatRate).toBe(0.055);
+  });
+  it("FRANCHISE : ligne non touchée passe à 0", () => {
+    expect(alignFreeLineVatRates([line({ vatRate: 0.2 })], 0)[0].vatRate).toBe(0);
+  });
+  it("rien à changer : même référence", () => {
+    const lines = [line({ vatRate: 0.1 }), line({ vatTouched: true, vatRate: 0.055 })];
+    expect(alignFreeLineVatRates(lines, 0.1)).toBe(lines);
+  });
+  it("sans mutation, ordre et autres champs préservés", () => {
+    const a = line({ vatRate: 0.2 });
+    const b = line({ vatTouched: true, vatRate: 0.055 });
+    const input = [a, b];
+    const out = alignFreeLineVatRates(input, 0.1);
+    expect(out).not.toBe(input);
+    expect(a.vatRate).toBe(0.2);
+    expect(out[0]).toEqual({ ...a, vatRate: 0.1 });
+    expect(out[1]).toBe(b);
   });
 });
 
