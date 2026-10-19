@@ -327,7 +327,7 @@ export class InvoicePayService {
     input: MarkInvoicePaidInput,
   ): Promise<void> {
     // D-21 : vérification Stripe hors transaction (aucun appel réseau sous FOR UPDATE).
-    await this.assertNoCardPayment(orgId, invoiceId);
+    const checkedPendingIds = await this.assertNoCardPayment(orgId, invoiceId);
     await basePrisma.$transaction(async (tx) => {
       // forOrg ne scope pas le SQL brut (Pitfall 2) : orgId explicite.
       const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Invoice"
@@ -360,13 +360,24 @@ export class InvoicePayService {
       if (creditNote) {
         throw new ConflictException("Facture annulée par un avoir.");
       }
-      // D-21 : ferme la course « webhook commité entre le pré-contrôle et le verrou » (lecture DB seule).
+      // D-21 : re-contrôle DB seule sous verrou (aucun appel réseau). Couvre « webhook commité » (Payment PAID)
+      // et « nouveau Payment PENDING créé » (createPayLink) entre le pré-contrôle et le verrou.
+      // Risque résiduel NON fermé : un PaymentIntent déjà vérifié qui passe à succeeded/processing après la
+      // lecture Stripe, sans qu'aucun Payment ne change ici. Filet : warn « remboursement à vérifier » au
+      // webhook (markInvoicePaid) ; le remboursement reste manuel.
       const paidPayment = await tx.payment.findFirst({
         where: { invoiceId, orgId, status: "PAID" },
         select: { id: true },
       });
       if (paidPayment) {
         throw new ConflictException(CARD_PAYMENT_RECEIVED_MESSAGE);
+      }
+      const pendingNow = await tx.payment.findMany({
+        where: { invoiceId, orgId, status: "PENDING" },
+        select: { id: true },
+      });
+      if (pendingNow.some((payment) => !checkedPendingIds.has(payment.id))) {
+        throw new ConflictException(CARD_PAYMENT_UNVERIFIED_MESSAGE);
       }
 
       const now = new Date();
@@ -411,10 +422,11 @@ export class InvoicePayService {
   // D-21 : refuse (409) le marquage manuel si un paiement carte est reçu (Payment PAID) ou en cours
   // (PaymentIntent succeeded/processing). Scopé forOrg : facture d'une autre org -> rien lu, 404 porté par la
   // transaction. Jamais d'erreur Stripe, d'id de PaymentIntent ni de client_secret dans les logs ou la réponse.
-  private async assertNoCardPayment(orgId: string, invoiceId: string): Promise<void> {
+  // Renvoie les ids des Payment PENDING vérifiés (re-contrôle de l'ensemble sous verrou).
+  private async assertNoCardPayment(orgId: string, invoiceId: string): Promise<ReadonlySet<string>> {
     const payments = await forOrg(orgId).payment.findMany({
       where: { invoiceId, status: { in: ["PAID", "PENDING"] } },
-      select: { status: true, stripePaymentIntentId: true },
+      select: { id: true, status: true, stripePaymentIntentId: true },
     });
     if (payments.some((payment) => payment.status === "PAID")) {
       throw new ConflictException(CARD_PAYMENT_RECEIVED_MESSAGE);
@@ -437,5 +449,6 @@ export class InvoicePayService {
         throw new ConflictException(CARD_PAYMENT_IN_PROGRESS_MESSAGE);
       }
     }
+    return new Set(payments.filter((payment) => payment.status === "PENDING").map((payment) => payment.id));
   }
 }

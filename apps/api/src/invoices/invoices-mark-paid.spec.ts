@@ -422,6 +422,30 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
       }
     });
 
+    it("WR-01 : nouveau Payment PENDING apparu entre le pré-contrôle et le verrou -> 409", async () => {
+      const id = await issuedInvoice();
+      expect((await payLink(id)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId: id } });
+      retrieveHooks.set(payment.stripePaymentIntentId, async () => {
+        await app.basePrisma.payment.create({
+          data: {
+            orgId: payment.orgId,
+            projectId: payment.projectId,
+            invoiceId: id,
+            stripePaymentIntentId: `pi_mp_race_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+            amountCents: payment.amountCents,
+            status: "PENDING",
+          },
+        });
+      });
+      try {
+        expect((await markPaid(id, { method: "TRANSFER" })).status).toBe(409);
+        expect((await reload(id)).status).toBe("ISSUED");
+      } finally {
+        retrieveHooks.delete(payment.stripePaymentIntentId);
+      }
+    });
+
     it("D-21 : pas de warn « remboursement à vérifier » sur facture payée par Stripe (event rejoué)", async () => {
       const id = await issuedInvoice();
       expect((await payLink(id)).status).toBe(201);
