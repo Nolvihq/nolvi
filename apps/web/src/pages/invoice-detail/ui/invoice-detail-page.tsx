@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { AlertTriangle, ChevronLeft, X } from "lucide-react";
 import { ApiError } from "@/shared/api/client";
@@ -7,7 +7,7 @@ import { Badge } from "@/shared/ui/badge";
 import { PageError } from "@/shared/ui/page-states";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useInvoice } from "@/entities/invoice/api";
-import { defaultVatRate } from "@/entities/invoice/compose";
+import { canEditLineVatRate, defaultVatRate, hasDepositDeductionLines } from "@/entities/invoice/compose";
 import {
   computeLegalChecklist,
   deriveInvoiceDisplayStatus,
@@ -69,6 +69,13 @@ export function InvoiceDetailPage() {
   const { data: clients } = useClientOrgs();
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  // Taux de TVA modifiés par ligne (D-07), remontés ici pour la table et le DraftEditor.
+  const [vatEdits, setVatEdits] = useState<Record<string, number>>({});
+
+  // Réinitialisé à chaque réponse serveur (enregistrement, refetch).
+  useEffect(() => {
+    setVatEdits({});
+  }, [invoice?.updatedAt]);
 
   const ignoredCount = (location.state as { ignoredCount?: number } | null)?.ignoredCount ?? 0;
 
@@ -118,6 +125,27 @@ export function InvoiceDetailPage() {
       : { ...baseFlags, issueEnabled: false, issueDisabledReason: "legal" };
   const statusMeta = INVOICE_STATUS_META[deriveInvoiceDisplayStatus(invoice)];
 
+  const onVatChange = (lineId: string, rate: number) => setVatEdits((prev) => ({ ...prev, [lineId]: rate }));
+  const onVatChangeAllTime = (rate: number) => {
+    const hasDeduction = hasDepositDeductionLines(invoice.lines, invoice.docType);
+    const timeIds = invoice.lines
+      .filter(
+        (l) => l.sourceType === "TIME" && canEditLineVatRate(l, invoice.docType, invoice.status, "NORMAL", hasDeduction),
+      )
+      .map((l) => l.id);
+    setVatEdits((prev) => ({ ...prev, ...Object.fromEntries(timeIds.map((lineId) => [lineId, rate])) }));
+  };
+  const linesEdit = flags.canEditDraft
+    ? {
+        docType: invoice.docType,
+        status: invoice.status,
+        vatRegime: legal?.vatRegime ?? null,
+        vatEdits,
+        onVatChange,
+        onVatChangeAllTime,
+      }
+    : undefined;
+
   return (
     <div>
       <BackLink />
@@ -146,9 +174,15 @@ export function InvoiceDetailPage() {
       )}
       {isDraft && !legalReady && <Skeleton className="mb-6 h-24 w-full" />}
 
-      <InvoiceLinesTable lines={invoice.lines} totals={invoice} />
+      <InvoiceLinesTable lines={invoice.lines} totals={invoice} edit={linesEdit} />
 
-      {flags.canEditDraft && <DraftEditor invoice={invoice} defaultVat={defaultVatRate(legal?.vatRegime ?? null)} />}
+      {flags.canEditDraft && (
+        <DraftEditor
+          invoice={invoice}
+          vatEdits={vatEdits}
+          defaultVat={defaultVatRate(legal?.vatRegime ?? null, legal?.defaultVatRate)}
+        />
+      )}
 
       <FacturxStatusCard invoice={invoice} isOwner={isOwner} />
 

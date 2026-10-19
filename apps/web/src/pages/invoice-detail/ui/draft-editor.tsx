@@ -6,6 +6,7 @@ import { Label } from "@/shared/ui/label";
 import { toast } from "@/shared/ui/sonner";
 import { useUpdateInvoice } from "@/entities/invoice/api";
 import {
+  changedLineVatRates,
   freeLineDraftsFromInvoice,
   freeLinesEqual,
   toFreeLineInputs,
@@ -24,6 +25,7 @@ const DATE_LENGTH = 10; // YYYY-MM-DD
 
 interface DraftEditorProps {
   invoice: InvoiceDetailDto;
+  vatEdits: Readonly<Record<string, number>>;
   defaultVat: number;
 }
 
@@ -31,7 +33,7 @@ function toDateInput(iso: string | null): string {
   return iso ? iso.slice(0, DATE_LENGTH) : "";
 }
 
-export function DraftEditor({ invoice, defaultVat }: DraftEditorProps) {
+export function DraftEditor({ invoice, vatEdits, defaultVat }: DraftEditorProps) {
   const updateInvoice = useUpdateInvoice(invoice.id);
   const [dueDate, setDueDate] = useState(() => toDateInput(invoice.dueDate));
   const [lines, setLines] = useState<FreeLineDraft[]>(() => freeLineDraftsFromInvoice(invoice.lines));
@@ -46,7 +48,9 @@ export function DraftEditor({ invoice, defaultVat }: DraftEditorProps) {
   }, [invoice.updatedAt]);
 
   const initialLines = freeLineDraftsFromInvoice(invoice.lines);
-  const isDirty = dueDate !== toDateInput(invoice.dueDate) || !freeLinesEqual(lines, initialLines);
+  const lineVatRates = changedLineVatRates(invoice.lines, vatEdits);
+  const isDirty =
+    dueDate !== toDateInput(invoice.dueDate) || !freeLinesEqual(lines, initialLines) || lineVatRates.length > 0;
 
   const handleLinesChange = (next: FreeLineDraft[]) => {
     setLines(next);
@@ -66,6 +70,7 @@ export function DraftEditor({ invoice, defaultVat }: DraftEditorProps) {
       {
         dueDate: dueDate ? `${dueDate}T00:00:00.000Z` : null,
         freeLines: toFreeLineInputs(lines),
+        ...(lineVatRates.length > 0 ? { lineVatRates } : {}),
       },
       {
         onSuccess: (saved) => {
