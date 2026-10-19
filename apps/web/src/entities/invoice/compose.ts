@@ -18,6 +18,8 @@ export interface FreeLineDraft {
   quantity: string;
   unitPrice: string;
   vatRate: number;
+  // Vrai dès que l'utilisateur a choisi le taux ou que la ligne vient du serveur ; sinon elle suit le taux org (WR-02, D-22).
+  vatTouched: boolean;
 }
 
 export const VAT_RATE_OPTIONS = [
@@ -40,9 +42,13 @@ const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/;
 const CENTS_PER_UNIT = 100;
 const QUANTITY_SCALE = 10_000; // 4 décimales
 
+function isZeroVatRegime(vatRegime: string | null | undefined): boolean {
+  return vatRegime === "FRANCHISE" || vatRegime === "INTRACOM";
+}
+
 /** Franchise / intracom : pas de TVA ; sinon taux par défaut de l'org (20 % à défaut) — aligné sur le serveur. */
 export function defaultVatRate(vatRegime: string | null, orgRate?: string): number {
-  if (vatRegime === "FRANCHISE" || vatRegime === "INTRACOM") return 0;
+  if (isZeroVatRegime(vatRegime)) return 0;
   return Number(orgRate ?? DEFAULT_VAT_RATE);
 }
 
@@ -155,6 +161,7 @@ export function freeLineDraftsFromInvoice(lines: readonly InvoiceLineDto[]): Fre
       quantity: trimDecimal(l.quantity, 0),
       unitPrice: trimDecimal(l.unitPrice, 2),
       vatRate: Number(l.vatRate),
+      vatTouched: true,
     }));
 }
 
@@ -214,6 +221,21 @@ export function canEditLineVatRate(
   if (docType !== "INVOICE" || status !== "DRAFT" || vatRegime !== "NORMAL") return false;
   if (line.sourceType === "FREE" || isDepositDeductionLine(line, docType)) return false;
   return !(line.sourceType === "BUDGET" && hasDeduction);
+}
+
+/**
+ * D-20 : miroir côté lignes libres de la garde serveur (taux forcé à 0 hors NORMAL). Verrouillé aussi pendant
+ * le chargement de l'identité légale (`undefined`) pour qu'aucun taux provisoire ne soit choisi.
+ */
+export function canEditFreeLineVatRate(legal: OrgVatDefaults | null | undefined): boolean {
+  if (legal === undefined) return false;
+  return !isZeroVatRegime(legal?.vatRegime ?? null);
+}
+
+/** WR-02, D-22 : les lignes dont le TVA n'a pas été touchée suivent le taux org ; même référence si rien ne change. */
+export function alignFreeLineVatRates(lines: FreeLineDraft[], defaultVat: number): FreeLineDraft[] {
+  if (!lines.some((l) => !l.vatTouched && l.vatRate !== defaultVat)) return lines;
+  return lines.map((l) => (!l.vatTouched && l.vatRate !== defaultVat ? { ...l, vatRate: defaultVat } : l));
 }
 
 /** Payload `lineVatRates` limité aux lignes dont le taux diffère de l'origine (comparaison de taux). */
