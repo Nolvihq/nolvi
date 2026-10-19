@@ -4,6 +4,7 @@ import {
   alignFreeLineVatRates,
   buildCreateInvoiceInput,
   canEditFreeLineVatRate,
+  isFreeLineVatRateUnknown,
   canEditLineVatRate,
   changedLineVatRates,
   countIgnoredTimeEntries,
@@ -365,5 +366,18 @@ describe("lignes de déduction et taux par ligne (D-07, D-11)", () => {
     const b = dto({ vatRate: "0.1000" });
     expect(changedLineVatRates([a, b], { [a.id]: 0.1, [b.id]: 0.1 })).toEqual([{ lineId: a.id, vatRate: 0.1 }]);
     expect(changedLineVatRates([a, b], {})).toEqual([]);
+  });
+});
+
+describe("isFreeLineVatRateUnknown : pas de taux 20 % implicite si l'identité légale est absente (WR-02)", () => {
+  it("identité absente (chargement ou erreur) avec lignes libres : taux inconnu, envoi à bloquer", () => {
+    expect(isFreeLineVatRateUnknown(undefined, [line()])).toBe(true);
+  });
+  it("identité absente sans ligne libre : rien à bloquer", () => {
+    expect(isFreeLineVatRateUnknown(undefined, [])).toBe(false);
+  });
+  it("identité chargée (y compris null ou régime non renseigné) : taux connu", () => {
+    expect(isFreeLineVatRateUnknown({ vatRegime: "NORMAL", defaultVatRate: "0.1000" }, [line()])).toBe(false);
+    expect(isFreeLineVatRateUnknown(null, [line()])).toBe(false);
   });
 });

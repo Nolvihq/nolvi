@@ -13,6 +13,7 @@ import { useCreateInvoice, useInvoices } from "@/entities/invoice/api";
 import { INVOICES_KEY } from "@/entities/invoice/keys";
 import { conflictInvoiceId, mutationErrorMessage } from "@/entities/invoice/model";
 import {
+  LEGAL_IDENTITY_UNAVAILABLE_MESSAGE,
   SELECTION_REQUIRED_MESSAGE,
   buildCreateInvoiceInput,
   alignFreeLineVatRates,
@@ -21,6 +22,7 @@ import {
   orgDefaultVatRate,
   findBudgetInvoice,
   hasSelection,
+  isFreeLineVatRateUnknown,
   validateFreeLine,
   type ComposeSelection,
   type FreeLineDraft,
@@ -65,7 +67,7 @@ export function InvoiceComposePage() {
 
   const { data: project, isPending: projectPending, isError: projectError, refetch } = useProject(projectId);
   const { data: clients = [] } = useClientOrgs();
-  const { data: legal } = useOrgLegalIdentity();
+  const { data: legal, isError: legalError } = useOrgLegalIdentity();
   const createInvoice = useCreateInvoice();
   const queryClient = useQueryClient();
   const { data: projectInvoices } = useInvoices(projectId ? { projectId } : undefined);
@@ -82,6 +84,7 @@ export function InvoiceComposePage() {
   const [freeLines, setFreeLines] = useState<FreeLineDraft[]>(() => (hasProject ? [] : [newFreeLine(defaultVat)]));
   const [freeLineErrors, setFreeLineErrors] = useState<Record<string, FreeLineErrors>>({});
   const [submitted, setSubmitted] = useState(false);
+  const vatRateUnknown = isFreeLineVatRateUnknown(legal, freeLines);
 
   // D-09 : budget déjà facturé → la case est verrouillée, on ne l'envoie jamais.
   const budgetLocked = existingBudgetInvoice !== null;
@@ -123,6 +126,7 @@ export function InvoiceComposePage() {
 
   const handleSubmit = () => {
     setSubmitted(true);
+    if (vatRateUnknown) return;
     const errors: Record<string, FreeLineErrors> = {};
     for (const line of freeLines) {
       const lineErrors = validateFreeLine(line);
@@ -232,12 +236,20 @@ export function InvoiceComposePage() {
             <p className="text-sm text-slate-700">{pluralElements(selectedCount)}</p>
             <p className="text-xs text-slate-500">{TOTALS_HELP}</p>
             {showSelectionError && <p className="text-xs text-red-600">{SELECTION_REQUIRED_MESSAGE}</p>}
+            {vatRateUnknown && legalError && (
+              <p role="alert" className="text-xs text-red-600">
+                {LEGAL_IDENTITY_UNAVAILABLE_MESSAGE}
+              </p>
+            )}
           </div>
           <div className="flex gap-2">
             <Button variant="outline" disabled={createInvoice.isPending} onClick={handleCancel}>
               Annuler la création
             </Button>
-            <Button disabled={createInvoice.isPending || (hasProject && projectPending)} onClick={handleSubmit}>
+            <Button
+              disabled={createInvoice.isPending || (hasProject && projectPending) || vatRateUnknown}
+              onClick={handleSubmit}
+            >
               {createInvoice.isPending ? "Création…" : "Créer le brouillon"}
             </Button>
           </div>

@@ -232,6 +232,20 @@ export function canEditFreeLineVatRate(legal: OrgVatDefaults | null | undefined)
   return !isZeroVatRegime(legal?.vatRegime ?? null);
 }
 
+export const LEGAL_IDENTITY_UNAVAILABLE_MESSAGE =
+  "Identité légale indisponible : taux de TVA inconnu. Rechargez la page puis réessayez.";
+
+/**
+ * WR-02 : identité légale absente (chargement ou erreur) alors que des lignes libres existent -> le taux
+ * provisoire (20 %) ne doit jamais être persisté ; l'envoi est bloqué.
+ */
+export function isFreeLineVatRateUnknown(
+  legal: OrgVatDefaults | null | undefined,
+  freeLines: readonly unknown[],
+): boolean {
+  return legal === undefined && freeLines.length > 0;
+}
+
 /** WR-02, D-22 : les lignes dont le TVA n'a pas été touchée suivent le taux org ; même référence si rien ne change. */
 export function alignFreeLineVatRates(lines: FreeLineDraft[], defaultVat: number): FreeLineDraft[] {
   if (!lines.some((l) => !l.vatTouched && l.vatRate !== defaultVat)) return lines;
