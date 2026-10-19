@@ -41,9 +41,20 @@ const CENTS_PER_UNIT = 100;
 const QUANTITY_SCALE = 10_000; // 4 décimales
 
 /** Franchise / intracom : pas de TVA ; sinon taux par défaut de l'org (20 % à défaut) — aligné sur le serveur. */
-export function defaultVatRate(vatRegime: string | null, orgDefaultVatRate?: string): number {
+export function defaultVatRate(vatRegime: string | null, orgRate?: string): number {
   if (vatRegime === "FRANCHISE" || vatRegime === "INTRACOM") return 0;
-  return Number(orgDefaultVatRate ?? DEFAULT_VAT_RATE);
+  return Number(orgRate ?? DEFAULT_VAT_RATE);
+}
+
+/** Sous-ensemble de l'identité légale utile au taux par défaut (typage structurel, pas d'import de l'entité legal). */
+export interface OrgVatDefaults {
+  vatRegime: string | null;
+  defaultVatRate?: string;
+}
+
+/** Reçoit l'identité légale entière pour que l'appelant ne puisse pas omettre le taux org. */
+export function orgDefaultVatRate(legal: OrgVatDefaults | null | undefined): number {
+  return defaultVatRate(legal?.vatRegime ?? null, legal?.defaultVatRate);
 }
 
 /** "1,5" -> "1.5" ; l'API attend toujours un point décimal. */
