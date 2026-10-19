@@ -50,6 +50,10 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
   // D-21 : statut du PaymentIntent par id (défaut annulable) et ids dont retrieve échoue.
   const piStatus = new Map<string, string>();
   const retrieveFailures = new Set<string>();
+  // CR-01 : ids dont retrieve échoue avec une erreur Stripe resource_missing (PaymentIntent inexistant).
+  const retrieveMissing = new Set<string>();
+  // WR-01 : effet de bord exécuté une fois pendant retrieve (simule une course avant le verrou).
+  const retrieveHooks = new Map<string, () => Promise<void>>();
 
   async function createOrgFor(cookie: string, name: string): Promise<string> {
     const res = await fetch(`${app.baseUrl}${CREATE_ORG}`, {
@@ -131,6 +135,17 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
         },
         retrieve: async (id: string) => {
           if (retrieveFailures.has(id)) throw new Error(`stripe boom sk_test_leak ${id}`);
+          if (retrieveMissing.has(id)) {
+            throw Object.assign(new Error(`No such payment_intent: ${id} sk_test_leak`), {
+              type: "StripeInvalidRequestError",
+              code: "resource_missing",
+            });
+          }
+          const hook = retrieveHooks.get(id);
+          if (hook) {
+            retrieveHooks.delete(id);
+            await hook();
+          }
           return {
             id,
             client_secret: `${id}_secret`,
@@ -391,6 +406,19 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
       } finally {
         warnSpy.mockRestore();
         retrieveFailures.delete(payment.stripePaymentIntentId);
+      }
+    });
+
+    it("CR-01 : PaymentIntent resource_missing -> pas de 409, marquage manuel accepté", async () => {
+      const id = await issuedInvoice();
+      expect((await payLink(id)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId: id } });
+      retrieveMissing.add(payment.stripePaymentIntentId);
+      try {
+        expect((await markPaid(id, { method: "TRANSFER" })).status).toBe(200);
+        expect((await reload(id)).status).toBe("PAID");
+      } finally {
+        retrieveMissing.delete(payment.stripePaymentIntentId);
       }
     });
 

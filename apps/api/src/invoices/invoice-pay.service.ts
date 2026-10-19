@@ -74,6 +74,11 @@ type InvoiceRow = {
 // Transaction interactive basePrisma : type dérivé du client pour ne pas importer le runtime Prisma (FOUND-05).
 type BaseTransaction = Parameters<Parameters<typeof basePrisma.$transaction>[0]>[0];
 
+// Seul le code d'erreur est lu, jamais le message (peut contenir des identifiants).
+function isStripeResourceMissing(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "resource_missing";
+}
+
 type PendingPaymentRow = {
   id: string;
   stripePaymentIntentId: string;
@@ -419,7 +424,10 @@ export class InvoicePayService {
       try {
         const pi = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
         status = pi.status;
-      } catch {
+      } catch (error: unknown) {
+        // PaymentIntent inexistant côté Stripe : aucun encaissement possible pour ce Payment (il reste
+        // traité par l'annulation post-commit). Toute autre erreur reste un refus prudent.
+        if (isStripeResourceMissing(error)) continue;
         this.logger.warn(
           `Vérification du paiement par carte de la facture ${invoiceId} impossible : marquage manuel refusé`,
         );
