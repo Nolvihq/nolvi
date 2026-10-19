@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Logger } from "@nestjs/common";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import Stripe from "stripe";
 import { parisToday } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
@@ -46,6 +47,9 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
   let orgId: string;
   let clientId: string;
   const cancelCalls: string[] = [];
+  // D-21 : statut du PaymentIntent par id (défaut annulable) et ids dont retrieve échoue.
+  const piStatus = new Map<string, string>();
+  const retrieveFailures = new Set<string>();
 
   async function createOrgFor(cookie: string, name: string): Promise<string> {
     const res = await fetch(`${app.baseUrl}${CREATE_ORG}`, {
@@ -97,6 +101,22 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
     });
   }
 
+  async function sendSucceeded(paymentIntentId: string): Promise<Response> {
+    const payload = JSON.stringify({
+      id: `evt_mp_d21_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+      type: "payment_intent.succeeded",
+      data: {
+        object: { id: paymentIntentId, object: "payment_intent", status: "succeeded", metadata: { orgId } },
+      },
+    });
+    const header = stripeInstance.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
+    return fetch(`${app.baseUrl}/api/webhooks/stripe`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": header },
+      body: payload,
+    });
+  }
+
   async function reload(id: string) {
     return app.basePrisma.invoice.findUniqueOrThrow({ where: { id } });
   }
@@ -109,11 +129,14 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
           const id = `pi_mp_${Date.now()}_${Math.random().toString(36).slice(2)}`;
           return { id, client_secret: `${id}_secret` };
         },
-        retrieve: async (id: string) => ({
-          id,
-          client_secret: `${id}_secret`,
-          status: "requires_payment_method",
-        }),
+        retrieve: async (id: string) => {
+          if (retrieveFailures.has(id)) throw new Error(`stripe boom sk_test_leak ${id}`);
+          return {
+            id,
+            client_secret: `${id}_secret`,
+            status: piStatus.get(id) ?? "requires_payment_method",
+          };
+        },
         cancel: async (id: string) => {
           cancelCalls.push(id);
           return { id, status: "canceled" };
@@ -284,6 +307,7 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
       expect((await markPaid(id, { method: "OTHER" })).status).toBe(200);
       const before = await reload(id);
 
+      const warnSpy = vi.spyOn(Logger.prototype, "warn");
       const payload = JSON.stringify({
         id: `evt_mp_late_${Date.now()}_${Math.random().toString(36).slice(2)}`,
         type: "payment_intent.succeeded",
@@ -297,17 +321,93 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
         },
       });
       const header = stripeInstance.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
-      const res = await fetch(`${app.baseUrl}/api/webhooks/stripe`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "stripe-signature": header },
-        body: payload,
-      });
-      expect(res.status).toBe(200);
+      try {
+        const res = await fetch(`${app.baseUrl}/api/webhooks/stripe`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "stripe-signature": header },
+          body: payload,
+        });
+        expect(res.status).toBe(200);
+        const logs = warnSpy.mock.calls.map((c) => String(c[0])).join(" | ");
+        expect(logs).toContain("remboursement à vérifier");
+        expect(logs).toContain(id);
+        expect(logs).not.toContain(payment.stripePaymentIntentId);
+      } finally {
+        warnSpy.mockRestore();
+      }
 
       const after = await reload(id);
       expect(after.status).toBe("PAID");
       expect(after.paidAt?.toISOString()).toBe(before.paidAt?.toISOString());
       expect(after.paymentMethod).toBe("OTHER");
+    });
+  });
+
+  describe("paiement carte reçu ou en cours (D-21)", () => {
+    it("D-21 : Payment PAID -> 409, facture reste ISSUED sans paymentMethod", async () => {
+      const id = await issuedInvoice();
+      expect((await payLink(id)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId: id } });
+      await app.basePrisma.payment.update({ where: { id: payment.id }, data: { status: "PAID" } });
+
+      expect((await markPaid(id, { method: "TRANSFER" })).status).toBe(409);
+      const row = await reload(id);
+      expect(row.status).toBe("ISSUED");
+      expect(row.paidAt).toBeNull();
+      expect(row.paymentMethod).toBeNull();
+    });
+
+    for (const status of ["succeeded", "processing"]) {
+      it(`D-21 : PaymentIntent ${status} -> 409, rien n'est annulé`, async () => {
+        const id = await issuedInvoice();
+        expect((await payLink(id)).status).toBe(201);
+        const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId: id } });
+        piStatus.set(payment.stripePaymentIntentId, status);
+
+        expect((await markPaid(id, { method: "TRANSFER" })).status).toBe(409);
+        expect((await reload(id)).status).toBe("ISSUED");
+        expect(cancelCalls).not.toContain(payment.stripePaymentIntentId);
+        const after = await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+        expect(after.status).toBe("PENDING");
+      });
+    }
+
+    it("D-21 : erreur Stripe à la vérification -> 409 prudent sans fuite (réponse ni logs)", async () => {
+      const id = await issuedInvoice();
+      expect((await payLink(id)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId: id } });
+      retrieveFailures.add(payment.stripePaymentIntentId);
+      const warnSpy = vi.spyOn(Logger.prototype, "warn");
+      try {
+        const res = await markPaid(id, { method: "TRANSFER" });
+        expect(res.status).toBe(409);
+        const text = await res.text();
+        const logs = warnSpy.mock.calls.map((c) => String(c[0])).join(" | ");
+        for (const leak of ["stripe boom", "sk_test_leak", payment.stripePaymentIntentId]) {
+          expect(text).not.toContain(leak);
+          expect(logs).not.toContain(leak);
+        }
+        expect((await reload(id)).status).toBe("ISSUED");
+      } finally {
+        warnSpy.mockRestore();
+        retrieveFailures.delete(payment.stripePaymentIntentId);
+      }
+    });
+
+    it("D-21 : pas de warn « remboursement à vérifier » sur facture payée par Stripe (event rejoué)", async () => {
+      const id = await issuedInvoice();
+      expect((await payLink(id)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId: id } });
+      const warnSpy = vi.spyOn(Logger.prototype, "warn");
+      try {
+        expect((await sendSucceeded(payment.stripePaymentIntentId)).status).toBe(200);
+        expect((await reload(id)).status).toBe("PAID");
+        expect((await sendSucceeded(payment.stripePaymentIntentId)).status).toBe(200);
+        const logs = warnSpy.mock.calls.map((c) => String(c[0])).join(" | ");
+        expect(logs).not.toContain("remboursement à vérifier");
+      } finally {
+        warnSpy.mockRestore();
+      }
     });
   });
 
