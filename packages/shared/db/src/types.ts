@@ -234,6 +234,7 @@ export type Organization = {
     legalCity: string | null;
     legalCountry: Generated<string>;
     brandColor: string | null;
+    contactEmail: string | null;
 };
 export type OrgNote = {
     id: string;
@@ -253,6 +254,9 @@ export type Payment = {
     currency: Generated<string>;
     paymentTokenHash: string | null;
     invoiceId: string | null;
+    tokenExpiresAt: Timestamp | null;
+    tokenRevokedAt: Timestamp | null;
+    tokenKid: string | null;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };

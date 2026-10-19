@@ -55,6 +55,7 @@ model Organization {
   legalCountry    String  @default("FR")
   // === Branding portail (Phase 8, PORT-07) — colonne Prisma-only, Better Auth l'ignore ===
   brandColor String? // hex validé /^#[0-9a-fA-F]{6}$/ au boundary serveur (CSS injection — Pitfall 5)
+  contactEmail String? // v1.3 D-03/D-08 — affiché sur les liens expirés, Reply-To des emails
   notes     OrgNote[]
   contacts  Contact[]
   deals     Deal[]
@@ -634,6 +635,9 @@ model Payment {
   currency              String        @default("EUR")
   paymentTokenHash      String?       @unique // SHA-256 (hex) du payment token public (PAY-02, Phase 3) — jamais le token brut
   invoiceId             String? // v1.2 INV-08 — lie le PaymentIntent -> facture pour ISSUED->PAID à la capture
+  tokenExpiresAt        DateTime? // v1.3 PROD-01/D-01 — lien de facture valable 30 j ; NULL = pas d'expiration (acomptes/soldes)
+  tokenRevokedAt        DateTime? // v1.3 D-02 — lien remplacé ; jamais FAILED comme marqueur
+  tokenKid              String? // v1.3 PROD-02 — identifiant du secret de dérivation ; NULL = lien hérité (kid logique legacy, BETTER_AUTH_SECRET)
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   org                   Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
