@@ -16,7 +16,7 @@ import {
   SELECTION_REQUIRED_MESSAGE,
   buildCreateInvoiceInput,
   countIgnoredTimeEntries,
-  defaultVatRate,
+  orgDefaultVatRate,
   findBudgetInvoice,
   hasSelection,
   validateFreeLine,
@@ -73,7 +73,7 @@ export function InvoiceComposePage() {
   const { data: projectInvoices } = useInvoices(projectId ? { projectId } : undefined);
   const existingBudgetInvoice = projectId ? findBudgetInvoice(projectInvoices ?? []) : null;
 
-  const defaultVat = defaultVatRate(legal?.vatRegime ?? null);
+  const defaultVat = orgDefaultVatRate(legal);
   const hasProject = projectId !== "";
 
   const [chosenClientId, setChosenClientId] = useState("");
