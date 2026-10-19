@@ -352,6 +352,17 @@ export class InvoicingService {
         throw new ForbiddenException("Facture émise : immuable.");
       }
 
+      // CR-03 : invariant A4/D-08 (taux 0 hors régime NORMAL) tenu côté serveur, y compris pour un brouillon dont
+      // l'org a changé de régime après création. Contrôle avant toute écriture : le refus est atomique.
+      if (patch.lineVatRates?.length) {
+        // Organization est hors SCOPED_MODELS : filtre par id explicite (orgId du contexte de session).
+        const org = await tx.organization.findUnique({ where: { id: orgId }, select: { vatRegime: true } });
+        if (!org) throw new NotFoundException("Organisation introuvable.");
+        if (org.vatRegime !== "NORMAL") {
+          throw new BadRequestException("Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.");
+        }
+      }
+
       const data: Record<string, unknown> = {};
       if (patch.dueDate !== undefined) {
         data.dueDate = patch.dueDate ? new Date(patch.dueDate) : null;
