@@ -6,6 +6,7 @@ import { Label } from "@/shared/ui/label";
 import { toast } from "@/shared/ui/sonner";
 import { useUpdateInvoice } from "@/entities/invoice/api";
 import {
+  alignFreeLineVatRates,
   changedLineVatRates,
   freeLineDraftsFromInvoice,
   freeLinesEqual,
@@ -27,13 +28,14 @@ interface DraftEditorProps {
   invoice: InvoiceDetailDto;
   vatEdits: Readonly<Record<string, number>>;
   defaultVat: number;
+  vatLocked: boolean;
 }
 
 function toDateInput(iso: string | null): string {
   return iso ? iso.slice(0, DATE_LENGTH) : "";
 }
 
-export function DraftEditor({ invoice, vatEdits, defaultVat }: DraftEditorProps) {
+export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftEditorProps) {
   const updateInvoice = useUpdateInvoice(invoice.id);
   const [dueDate, setDueDate] = useState(() => toDateInput(invoice.dueDate));
   const [lines, setLines] = useState<FreeLineDraft[]>(() => freeLineDraftsFromInvoice(invoice.lines));
@@ -46,6 +48,11 @@ export function DraftEditor({ invoice, vatEdits, defaultVat }: DraftEditorProps)
     setErrors({});
     // Dépend de `updatedAt` seul : toute réponse serveur le fait évoluer.
   }, [invoice.updatedAt]);
+
+  // Le taux org peut arriver après le montage : seules les lignes ajoutées non touchées le suivent (WR-02, D-22).
+  useEffect(() => {
+    setLines((current) => alignFreeLineVatRates(current, defaultVat));
+  }, [defaultVat]);
 
   const initialLines = freeLineDraftsFromInvoice(invoice.lines);
   const lineVatRates = changedLineVatRates(invoice.lines, vatEdits);
@@ -105,6 +112,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat }: DraftEditorProps)
         onChange={handleLinesChange}
         errors={errors}
         defaultVat={defaultVat}
+        vatLocked={vatLocked}
         disabled={updateInvoice.isPending}
       />
 

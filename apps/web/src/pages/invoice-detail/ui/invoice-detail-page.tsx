@@ -7,7 +7,7 @@ import { Badge } from "@/shared/ui/badge";
 import { PageError } from "@/shared/ui/page-states";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useInvoice } from "@/entities/invoice/api";
-import { canEditLineVatRate, orgDefaultVatRate, hasDepositDeductionLines } from "@/entities/invoice/compose";
+import { canEditFreeLineVatRate, canEditLineVatRate, orgDefaultVatRate, hasDepositDeductionLines } from "@/entities/invoice/compose";
 import {
   computeLegalChecklist,
   deriveInvoiceDisplayStatus,
@@ -181,6 +181,7 @@ export function InvoiceDetailPage() {
           invoice={invoice}
           vatEdits={vatEdits}
           defaultVat={orgDefaultVatRate(legal)}
+          vatLocked={!canEditFreeLineVatRate(legal)}
         />
       )}
 

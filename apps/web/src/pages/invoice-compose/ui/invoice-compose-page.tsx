@@ -15,6 +15,8 @@ import { conflictInvoiceId, mutationErrorMessage } from "@/entities/invoice/mode
 import {
   SELECTION_REQUIRED_MESSAGE,
   buildCreateInvoiceInput,
+  alignFreeLineVatRates,
+  canEditFreeLineVatRate,
   countIgnoredTimeEntries,
   orgDefaultVatRate,
   findBudgetInvoice,
@@ -43,11 +45,7 @@ const HTTP_CONFLICT = 409;
 const TOTALS_HELP ="Les totaux HT, TVA et TTC sont calculés par le serveur à l'émission.";
 
 function newFreeLine(vatRate: number): FreeLineDraft {
-  return { key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "", vatRate };
-}
-
-function isPristine(line: FreeLineDraft): boolean {
-  return line.description === "" && line.unitPrice === "";
+  return { key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "", vatRate, vatTouched: false };
 }
 
 function pluralElements(count: number): string {
@@ -74,6 +72,7 @@ export function InvoiceComposePage() {
   const existingBudgetInvoice = projectId ? findBudgetInvoice(projectInvoices ?? []) : null;
 
   const defaultVat = orgDefaultVatRate(legal);
+  const freeLineVatLocked = !canEditFreeLineVatRate(legal);
   const hasProject = projectId !== "";
 
   const [chosenClientId, setChosenClientId] = useState("");
@@ -90,13 +89,10 @@ export function InvoiceComposePage() {
     if (budgetLocked) setIncludeBudget(false);
   }, [budgetLocked]);
 
-  // Le régime de TVA arrive de façon asynchrone : on aligne seulement les lignes encore vierges.
+  // Le taux org arrive de façon asynchrone ; toute ligne dont le champ TVA n'a pas été touché le suit,
+  // description saisie ou non (WR-02, D-22).
   useEffect(() => {
-    setFreeLines((lines) =>
-      lines.some((l) => isPristine(l) && l.vatRate !== defaultVat)
-        ? lines.map((l) => (isPristine(l) ? { ...l, vatRate: defaultVat } : l))
-        : lines,
-    );
+    setFreeLines((lines) => alignFreeLineVatRates(lines, defaultVat));
   }, [defaultVat]);
 
   const knownClientId = queryClientOrgId ?? project?.clientOrgId ?? null;
@@ -225,6 +221,7 @@ export function InvoiceComposePage() {
           onChange={handleFreeLinesChange}
           errors={freeLineErrors}
           defaultVat={defaultVat}
+          vatLocked={freeLineVatLocked}
           disabled={createInvoice.isPending}
         />
       </section>

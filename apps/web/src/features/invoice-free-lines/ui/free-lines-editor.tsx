@@ -20,6 +20,7 @@ interface FreeLinesEditorProps {
   onChange: (next: FreeLineDraft[]) => void;
   errors: Readonly<Record<string, FreeLineErrors>>;
   defaultVat: number;
+  vatLocked: boolean;
   disabled?: boolean;
 }
 
@@ -29,7 +30,7 @@ function fieldClass(error: string | undefined): string | undefined {
   return error ? ERROR_CLASS : undefined;
 }
 
-export function FreeLinesEditor({ lines, onChange, errors, defaultVat, disabled = false }: FreeLinesEditorProps) {
+export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked, disabled = false }: FreeLinesEditorProps) {
   const descriptionRefs = useRef(new Map<string, HTMLInputElement>());
   const focusKey = useRef<string | null>(null);
 
@@ -56,7 +57,7 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, disabled 
   const add = () => {
     const key = crypto.randomUUID();
     focusKey.current = key;
-    onChange([...lines, { key, description: "", quantity: "1", unitPrice: "", vatRate: defaultVat }]);
+    onChange([...lines, { key, description: "", quantity: "1", unitPrice: "", vatRate: defaultVat, vatTouched: false }]);
   };
 
   return (
@@ -124,8 +125,8 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, disabled 
                 </Label>
                 <Select
                   value={String(line.vatRate)}
-                  disabled={disabled}
-                  onValueChange={(value) => update(line.key, { vatRate: Number(value) })}
+                  disabled={disabled || vatLocked}
+                  onValueChange={(value) => update(line.key, { vatRate: Number(value), vatTouched: true })}
                 >
                   <SelectTrigger id={`free-vat-${line.key}`}>
                     <SelectValue />
