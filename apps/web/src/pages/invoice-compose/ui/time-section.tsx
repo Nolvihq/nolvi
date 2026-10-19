@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { AlertTriangle, ExternalLink } from "lucide-react";
+import { Link } from "react-router-dom";
 import { formatDuration } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -16,8 +18,9 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { EM_DASH, formatEur } from "@/shared/lib/format-eur";
+import { useIsOwner } from "@/shared/lib/use-is-owner";
 import { useBillableTime } from "@/entities/invoice/api";
-import { sumMinutes } from "@/entities/invoice/compose";
+import { countZeroAmountEntries, isZeroAmount, sumMinutes } from "@/entities/invoice/compose";
 import { formatDateFr } from "@/entities/profitability/model";
 
 // Section « Temps approuvé » : saisies APPROVED non facturées du projet, saisie par saisie (D-03).
@@ -34,8 +37,16 @@ interface TimeSectionProps {
   onSelectedChange: (ids: string[]) => void;
 }
 
+const ZERO_RATE_LABEL = "Taux horaire non défini";
+const SET_RATE_LINK_LABEL = "Définir le taux dans le projet";
+const SET_RATE_OWNER_ONLY = "À définir par le propriétaire de l'organisation.";
+
 function pluralSaisies(count: number): string {
   return `${count} ${count === 1 ? "saisie sélectionnée" : "saisies sélectionnées"}`;
+}
+
+function zeroAmountBanner(count: number): string {
+  return `${count} ${count === 1 ? "saisie sélectionnée" : "saisies sélectionnées"} à 0 € : taux horaire non défini.`;
 }
 
 export function TimeSection({
@@ -47,6 +58,7 @@ export function TimeSection({
 }: TimeSectionProps) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const { isOwner } = useIsOwner();
   const { data, isPending, isError, refetch } = useBillableTime(projectId, {
     from: from || null,
     to: to || null,
@@ -63,6 +75,7 @@ export function TimeSection({
   const selected = new Set(selectedIds);
   const chosen = entries.filter((entry) => selected.has(entry.id));
   const allSelected = entries.length > 0 && chosen.length === entries.length;
+  const zeroCount = countZeroAmountEntries(chosen);
 
   const toggle = (id: string, checked: boolean) => {
     onSelectedChange(
@@ -188,7 +201,16 @@ export function TimeSection({
                           )}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{formatDuration(entry.durationMinutes)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{formatEur(entry.amountHt)}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {isZeroAmount(entry.amountHt) ? (
+                            <span className="inline-flex items-center justify-end gap-1 text-amber-700">
+                              {formatEur(entry.amountHt)}
+                              <AlertTriangle className="h-4 w-4" role="img" aria-label={ZERO_RATE_LABEL} />
+                            </span>
+                          ) : (
+                            formatEur(entry.amountHt)
+                          )}
+                        </TableCell>
                       </TableRow>
                     );
                   })}
@@ -196,6 +218,27 @@ export function TimeSection({
               </Table>
             )}
           </TableContainer>
+
+          {zeroCount > 0 && (
+            <div
+              role="status"
+              className="mt-2 flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-700"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{zeroAmountBanner(zeroCount)}</span>
+              {isOwner ? (
+                <Link
+                  to={`/projects/${projectId}`}
+                  className="inline-flex items-center gap-1 text-xs font-semibold underline"
+                >
+                  {SET_RATE_LINK_LABEL}
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ) : (
+                <span>{SET_RATE_OWNER_ONLY}</span>
+              )}
+            </div>
+          )}
 
           {entries.length > 0 && (
             <p className="mt-2 text-xs text-slate-500">
