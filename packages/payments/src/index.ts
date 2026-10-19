@@ -2,7 +2,7 @@
 // La logique domaine (PaymentService) consomme @kessel/db + @kessel/shared uniquement.
 // Les controllers apps/api l'injectent via DI NestJS. @kessel/proposals N'IMPORTE JAMAIS ce package.
 
-export { PaymentService } from "./payment.service";
+export { PaymentService, PAYMENT_LINK_TTL_DAYS } from "./payment.service";
 export type {
   CreateDepositArgs,
   CreateDepositResult,

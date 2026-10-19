@@ -19,10 +19,15 @@ import {
   PaymentService,
   STRIPE_CLIENT,
   type StripeLike,
-  derivePaymentToken,
-  hashPaymentToken,
   isPayablePaymentIntent,
 } from "@kessel/payments";
+import {
+  buildKeyring,
+  currentSecret,
+  legacyFallbackWarning,
+  redisplayToken,
+  type Keyring,
+} from "./payment-link-keyring";
 
 // InvoicePayService — orchestration facturation <-> paiements (INV-08). Vit dans apps/api car le
 // couplage cross-domaine invoicing<->payments est INTERDIT dans les packages domain (FOUND-05).
@@ -30,7 +35,8 @@ import {
 // createPayLink (CONTEXT Q2, D-10, D-20) : lien de paiement À LA DEMANDE — aucun PaymentIntent n'est
 //   créé à l'émission. Crée (ou réutilise un PENDING existant) un PaymentIntent Stripe pour ttcTotal, lié
 //   via Payment.invoiceId, et renvoie { clientSecret, paymentToken, url }. Le token public est DÉRIVÉ
-//   (HMAC du secret serveur + id du Payment) : stable, sans expiration, seul son hash est stocké.
+//   (HMAC d'un secret du trousseau + id du Payment) : stable, expire à 30 jours (D-01), seul son hash est stocké.
+//   regeneratePayLink (D-02) révoque l'ancien lien puis en crée un nouveau.
 //   Facture avoirée / avoir : jamais payables (D-17). Le find-or-create du Payment s'exécute sous verrou
 //   de ligne Invoice (deux demandes simultanées -> un seul Payment, un seul token). client_secret et
 //   token JAMAIS loggés (T-3-card / T-02-27).
@@ -56,6 +62,7 @@ import {
 const PAY_LINK_TX_TIMEOUT_MS = 15_000;
 
 // D-21 : messages 409 constants, sans détail Stripe.
+const LINK_REVOKE_CONFLICT_MESSAGE = "Un paiement est en cours sur ce lien. Réessayez dans quelques minutes.";
 const CARD_PAYMENT_RECEIVED_MESSAGE = "Un paiement par carte a déjà été reçu pour cette facture.";
 const CARD_PAYMENT_IN_PROGRESS_MESSAGE =
   "Un paiement par carte est en cours ou reçu pour cette facture : à vérifier avant de la marquer payée.";
@@ -88,6 +95,9 @@ type PendingPaymentRow = {
   id: string;
   stripePaymentIntentId: string;
   paymentTokenHash: string | null;
+  tokenKid: string | null;
+  tokenExpiresAt: Date | null;
+  tokenRevokedAt: Date | null;
 };
 
 @Injectable()
@@ -98,15 +108,15 @@ export class InvoicePayService {
   constructor(
     @Inject(PaymentService) private readonly payments: PaymentService,
     @Inject(STRIPE_CLIENT) private readonly stripe: StripeLike,
-  ) {}
+  ) {
+    // PROD-02 : repli sur le secret legacy signalé une seule fois par boot (service singleton).
+    const warning = legacyFallbackWarning(buildKeyring(process.env));
+    if (warning) this.logger.warn(warning);
+  }
 
-  // Secret HMAC du token public : requis au boot (Better Auth), jamais de valeur par défaut.
-  private tokenSecret(): string {
-    const secret = process.env.BETTER_AUTH_SECRET;
-    if (!secret) {
-      throw new Error("BETTER_AUTH_SECRET manquant : lien de paiement indisponible");
-    }
-    return secret;
+  // Trousseau relu à chaque appel pour suivre l'env (rotation PROD-02).
+  private keyring(): Keyring {
+    return buildKeyring(process.env);
   }
 
   // URL publique de la page de paiement (même origine que le lien de proposition).
@@ -139,12 +149,43 @@ export class InvoicePayService {
     }
   }
 
-  // INV-08 : génère/réutilise le lien de paiement d'une facture ÉMISE. 404 si absente/cross-org
-  // (forOrg), 400 si avoir, avoirée ou non ISSUED. client_secret et token JAMAIS loggés (T-3-card).
+  // INV-08 : génère/réutilise le lien de paiement d'une facture ÉMISE (D-01 : expire 30 jours après création).
+  // 404 si absente/cross-org (forOrg), 400 si avoir, avoirée ou non ISSUED. Un lien actif, non expiré et
+  // ré-affichable est renvoyé tel quel ; un lien expiré est révoqué puis remplacé. client_secret et token
+  // JAMAIS loggés (T-3-card).
   async createPayLink(orgId: string, id: string): Promise<InvoicePayLinkDto> {
-    const secret = this.tokenSecret();
+    return this.withLockedInvoice(orgId, id, async (tx, current) => {
+      const now = new Date();
+      const active = await this.findActiveLink(tx, orgId, id);
+      if (active) {
+        const reused = await this.tryReuse(active, now);
+        if (reused) return reused;
+        await this.revokeLink(tx, id, active, now);
+      }
+      return this.createLink(tx, orgId, current, now);
+    });
+  }
 
-    // Pré-contrôle sans verrou : échoue vite (404/400) sans ouvrir de transaction.
+  // D-02 : révoque le lien actif (même valide) et en crée un nouveau. Un seul lien actif par facture,
+  // tout sous le verrou de ligne Invoice (Pitfall 5). PI non annulable -> 409 sans écriture.
+  async regeneratePayLink(orgId: string, id: string): Promise<InvoicePayLinkDto> {
+    return this.withLockedInvoice(orgId, id, async (tx, current) => {
+      const now = new Date();
+      const active = await this.findActiveLink(tx, orgId, id);
+      if (active) await this.revokeLink(tx, id, active, now);
+      return this.createLink(tx, orgId, current, now);
+    });
+  }
+
+  // Pré-contrôle sans verrou (échoue vite en 404/400), puis transaction sous SELECT ... FOR UPDATE.
+  // Exception assumée à T-3-resilience (appel Stripe hors transaction) : le find-or-create/révocation doit
+  // être atomique, sinon deux demandes simultanées créeraient deux PaymentIntents. Le verrou ne porte que
+  // sur la ligne de CETTE facture et la transaction est bornée par PAY_LINK_TX_TIMEOUT_MS.
+  private async withLockedInvoice(
+    orgId: string,
+    id: string,
+    work: (tx: BaseTransaction, current: InvoiceRow) => Promise<InvoicePayLinkDto>,
+  ): Promise<InvoicePayLinkDto> {
     const invoice = (await forOrg(orgId).invoice.findFirst({
       where: { id },
     })) as unknown as InvoiceRow | null;
@@ -154,10 +195,7 @@ export class InvoicePayService {
     const early = await forOrg(orgId).invoice.findFirst({ where: { correctedInvoiceId: id } });
     this.assertPayable(invoice, early != null);
 
-    // Exception assumée à T-3-resilience (appel Stripe hors transaction) : le find-or-create doit être
-    // atomique, sinon deux demandes simultanées créeraient deux PaymentIntents et deux tokens. Le verrou
-    // ne porte que sur la ligne de CETTE facture et la transaction est bornée par PAY_LINK_TX_TIMEOUT_MS.
-    const result = await basePrisma.$transaction(
+    return basePrisma.$transaction(
       async (tx): Promise<InvoicePayLinkDto> => {
         // forOrg ne scope pas le SQL brut (Pitfall 2) : orgId explicite.
         const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Invoice"
@@ -166,7 +204,6 @@ export class InvoicePayService {
         if (locked.length === 0) {
           throw new NotFoundException("Facture introuvable dans l'organisation.");
         }
-
         // Re-contrôle sous verrou : un avoir a pu être commité entre le pré-contrôle et le verrou.
         const current = (await tx.invoice.findFirst({
           where: { id, orgId },
@@ -176,53 +213,99 @@ export class InvoicePayService {
         }
         const creditNote = await tx.invoice.findFirst({ where: { correctedInvoiceId: id, orgId } });
         this.assertPayable(current, creditNote != null);
-
-        // Réutilise le PaymentIntent PENDING déjà émis pour cette facture (pas de doublon de PI).
-        const existing = (await tx.payment.findFirst({
-          where: { invoiceId: id, orgId, status: "PENDING" },
-          orderBy: { createdAt: "desc" },
-        })) as unknown as PendingPaymentRow | null;
-        if (existing) {
-          // WR-10 : un PaymentIntent succeeded/canceled n'est jamais ré-exposé ; une nouvelle tentative est créée.
-          const pi = await this.stripe.paymentIntents.retrieve(existing.stripePaymentIntentId);
-          if (pi.client_secret && isPayablePaymentIntent(pi)) {
-            const paymentToken = derivePaymentToken(secret, existing.id);
-            const paymentTokenHash = hashPaymentToken(paymentToken);
-            // Re-hash paresseux : un Payment antérieur à Phase 6 porte un hash aléatoire.
-            if (existing.paymentTokenHash !== paymentTokenHash) {
-              await tx.payment.update({
-                where: { id: existing.id },
-                data: { paymentTokenHash },
-              });
-            }
-            // T-3-card : client_secret JAMAIS loggé.
-            return { clientSecret: pi.client_secret, paymentToken, url: this.payUrl(paymentToken) };
-          }
-        }
-
-        // Sinon : création à la demande. amountCents = ttcTotal server-side (T-3-amount, decimal->cents).
-        // attempt lu sous verrou : la clé d'idempotence Stripe change après un PI annulé/échoué.
-        const attempt = await tx.payment.count({ where: { invoiceId: id, orgId } });
-        const created = await this.payments.createInvoicePayLink(
-          {
-            orgId,
-            invoiceId: id,
-            projectId: current.projectId,
-            amountCents: toCents(current.ttcTotal!.toString()),
-            tokenSecret: secret,
-            attempt,
-          },
-          tx,
-        );
-        return {
-          clientSecret: created.clientSecret,
-          paymentToken: created.paymentToken,
-          url: this.payUrl(created.paymentToken),
-        };
+        return work(tx, current);
       },
       { timeout: PAY_LINK_TX_TIMEOUT_MS },
     );
-    return result;
+  }
+
+  private async findActiveLink(
+    tx: BaseTransaction,
+    orgId: string,
+    invoiceId: string,
+  ): Promise<PendingPaymentRow | null> {
+    return (await tx.payment.findFirst({
+      where: { invoiceId, orgId, status: "PENDING", tokenRevokedAt: null },
+      orderBy: { createdAt: "desc" },
+    })) as unknown as PendingPaymentRow | null;
+  }
+
+  // D-05 : ré-affichage sans AUCUNE écriture (l'empreinte d'un lien déjà envoyé n'est jamais modifiée).
+  // Réutilisable ssi non expiré, PaymentIntent encore payable (WR-10) et token re-dérivable (empreinte égale).
+  private async tryReuse(link: PendingPaymentRow, now: Date): Promise<InvoicePayLinkDto | null> {
+    if (!link.tokenExpiresAt || link.tokenExpiresAt.getTime() <= now.getTime()) return null;
+    const pi = await this.stripe.paymentIntents.retrieve(link.stripePaymentIntentId);
+    if (!pi.client_secret || !isPayablePaymentIntent(pi)) return null;
+    const paymentToken = redisplayToken(this.keyring(), link);
+    if (!paymentToken) return null;
+    // T-3-card : client_secret JAMAIS loggé.
+    return {
+      clientSecret: pi.client_secret,
+      paymentToken,
+      url: this.payUrl(paymentToken),
+      expiresAt: link.tokenExpiresAt.toISOString(),
+    };
+  }
+
+  // D-02 : PI annulé et confirmé avant de poser tokenRevokedAt. Si Stripe n'annule pas (paiement en cours),
+  // 409 sans écriture. PI déjà non payable (canceled/succeeded) : seul tokenRevokedAt est posé, le webhook
+  // reste la source de vérité du paiement (CR-02).
+  private async revokeLink(
+    tx: BaseTransaction,
+    invoiceId: string,
+    link: PendingPaymentRow,
+    now: Date,
+  ): Promise<void> {
+    let cancelled = false;
+    try {
+      const pi = await this.stripe.paymentIntents.retrieve(link.stripePaymentIntentId);
+      if (isPayablePaymentIntent(pi)) {
+        const result = await this.stripe.paymentIntents.cancel(link.stripePaymentIntentId);
+        if (result.status !== "canceled") throw new Error("PaymentIntent non annulé");
+        cancelled = true;
+      }
+    } catch (error: unknown) {
+      // Jamais le message Stripe, l'id de PaymentIntent ni le token : id de facture et code seulement.
+      this.logger.warn(
+        `Révocation du lien de la facture ${invoiceId} impossible (code ${stripeErrorCode(error)})`,
+      );
+      throw new ConflictException(LINK_REVOKE_CONFLICT_MESSAGE);
+    }
+    await tx.payment.updateMany({
+      where: { id: link.id, status: "PENDING" },
+      data: cancelled ? { tokenRevokedAt: now, status: "FAILED" } : { tokenRevokedAt: now },
+    });
+  }
+
+  private async createLink(
+    tx: BaseTransaction,
+    orgId: string,
+    current: InvoiceRow,
+    now: Date,
+  ): Promise<InvoicePayLinkDto> {
+    const keyring = this.keyring();
+    // amountCents = ttcTotal server-side (T-3-amount). attempt lu sous verrou : la clé d'idempotence Stripe
+    // change après un PI annulé/échoué.
+    const attempt = await tx.payment.count({ where: { invoiceId: current.id, orgId } });
+    const created = await this.payments.createInvoicePayLink(
+      {
+        orgId,
+        invoiceId: current.id,
+        projectId: current.projectId,
+        amountCents: toCents(current.ttcTotal!.toString()),
+        tokenSecret: currentSecret(keyring),
+        tokenKid: keyring.currentKid,
+        attempt,
+        now,
+      },
+      tx,
+    );
+    return {
+      clientSecret: created.clientSecret,
+      paymentToken: created.paymentToken,
+      url: this.payUrl(created.paymentToken),
+      expiresAt: created.tokenExpiresAt.toISOString(),
+    };
   }
 
   // D-17 : annule (best-effort) les PaymentIntents en attente d'une facture qui vient d'être avoirée.

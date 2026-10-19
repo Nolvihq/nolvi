@@ -66,6 +66,10 @@ export interface CreateBalanceResult {
   paymentToken: string;
 }
 
+// D-01 : durée de vie d'un lien de paiement de facture.
+export const PAYMENT_LINK_TTL_DAYS = 30;
+const MS_PER_DAY = 86_400_000;
+
 export interface CreateInvoicePayLinkArgs {
   orgId: string;
   invoiceId: string;
@@ -73,6 +77,8 @@ export interface CreateInvoicePayLinkArgs {
   amountCents: number; // ttcTotal en centimes — calculé server-side (T-3-amount)
   tokenSecret: string; // secret HMAC du token public dérivé (D-20) — jamais loggé
   attempt: number; // nb de Payments déjà créés pour la facture (lu sous verrou) -> clé d'idempotence Stripe
+  tokenKid: string; // identifiant du secret qui signe le token (PROD-02) -> Payment.tokenKid
+  now: Date; // instant de création : base de l'expiration (D-01)
 }
 
 // Écrivain Payment injectable : permet à l'appelant (apps/api) de créer la ligne dans sa transaction.
@@ -84,6 +90,7 @@ export interface CreateInvoicePayLinkResult {
   paymentId: string;
   clientSecret: string;
   paymentToken: string; // token public dérivé (D-20) — retourné au propriétaire, jamais persisté en clair
+  tokenExpiresAt: Date;
 }
 
 export interface PublicPaymentView {
@@ -239,7 +246,8 @@ export class PaymentService {
     args: CreateInvoicePayLinkArgs,
     writer?: PaymentWriter,
   ): Promise<CreateInvoicePayLinkResult> {
-    const { orgId, invoiceId, projectId, amountCents, tokenSecret, attempt } = args;
+    const { orgId, invoiceId, projectId, amountCents, tokenSecret, attempt, tokenKid, now } = args;
+    const tokenExpiresAt = new Date(now.getTime() + PAYMENT_LINK_TTL_DAYS * MS_PER_DAY);
 
     const pi = await this.stripe.paymentIntents.create(
       {
@@ -272,11 +280,13 @@ export class PaymentService {
         currency: "EUR",
         stripePaymentIntentId: pi.id,
         paymentTokenHash,
+        tokenKid,
+        tokenExpiresAt,
       } as never,
     });
 
     // T-3-card : client_secret et token JAMAIS loggés.
-    return { paymentId: id, clientSecret: pi.client_secret, paymentToken };
+    return { paymentId: id, clientSecret: pi.client_secret, paymentToken, tokenExpiresAt };
   }
 
   /**

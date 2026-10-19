@@ -198,6 +198,16 @@ export class InvoicesController {
     return this.invoicePay.createPayLink(requireOrg(session), id);
   }
 
+  // D-02 : révoque le lien de paiement actif (PaymentIntent annulé) et en émet un nouveau. 409 si un paiement
+  // est en cours sur l'ancien lien. Mêmes rôles que pay-link.
+  @Post(":id/pay-link/regenerate")
+  async regeneratePayLink(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+  ): Promise<InvoicePayLinkDto> {
+    return this.invoicePay.regeneratePayLink(requireOrg(session), id);
+  }
+
   // INV-10 (CONTEXT Q3) : relance RECORD-ONLY sur une facture ÉMISE EN RETARD. Aucun email (pas de
   // mailer dans le stack — envoi réel déféré). Enregistre lastReminderAt = now + reminderCount++.
   // Rejette (400) toute relance sur une facture DRAFT/PAID ou non échue (guard status + dueDate).

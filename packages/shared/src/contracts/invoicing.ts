@@ -196,4 +196,6 @@ export interface InvoicePayLinkDto {
   clientSecret: string;
   paymentToken: string;
   url: string;
+  /** Expiration du lien (ISO, D-01 : 30 jours après création). */
+  expiresAt: string;
 }

@@ -341,18 +341,19 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
     expect(count).toBe(1);
   });
 
-  it("re-hash paresseux : Payment PENDING au hash legacy -> token dérivé renvoyé et hash mis à jour", async () => {
+  it("D-05 : empreinte non re-dérivable -> jamais réécrite, ancien lien révoqué et nouveau lien émis", async () => {
     const invoiceId = await issueInvoice(cookie);
     const first = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
     const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
-    await app.basePrisma.payment.update({
-      where: { id: payment.id },
-      data: { paymentTokenHash: `legacy-${Math.random().toString(36).slice(2)}` },
-    });
+    const legacyHash = `legacy-${Math.random().toString(36).slice(2)}`;
+    await app.basePrisma.payment.update({ where: { id: payment.id }, data: { paymentTokenHash: legacyHash } });
 
     const again = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
-    expect(again.paymentToken).toBe(first.paymentToken);
+    expect(again.paymentToken).not.toBe(first.paymentToken);
     expect((await publicPayment(again.paymentToken)).status).toBe(200);
+    const old = await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+    expect(old.paymentTokenHash).toBe(legacyHash);
+    expect(old.tokenRevokedAt).not.toBeNull();
   });
 
   it("D-19 : GET public sans cookie -> orgName, montant, invoice { number, dueDate }, alreadyPaid false, sans lignes ni client ni notes", async () => {
