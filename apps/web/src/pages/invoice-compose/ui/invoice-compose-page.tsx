@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ApiError } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
 import { PageError } from "@/shared/ui/page-states";
@@ -7,12 +9,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/shared/ui/skeleton";
 import { toast } from "@/shared/ui/sonner";
 import { useClientOrgs } from "@/entities/client-org/api";
-import { useCreateInvoice } from "@/entities/invoice/api";
+import { useCreateInvoice, useInvoices } from "@/entities/invoice/api";
+import { INVOICES_KEY } from "@/entities/invoice/keys";
+import { conflictInvoiceId, mutationErrorMessage } from "@/entities/invoice/model";
 import {
   SELECTION_REQUIRED_MESSAGE,
   buildCreateInvoiceInput,
   countIgnoredTimeEntries,
   defaultVatRate,
+  findBudgetInvoice,
   hasSelection,
   validateFreeLine,
   type ComposeSelection,
@@ -29,7 +34,13 @@ import { TimeSection } from "./time-section";
 // sur les totaux et sur l'éligibilité du temps (claim « bill-what-you-can »), l'UI lit le résultat réel.
 
 const CREATE_ERROR_MESSAGE = "Impossible de créer le brouillon. Réessayez.";
-const TOTALS_HELP = "Les totaux HT, TVA et TTC sont calculés par le serveur à l'émission.";
+const BUDGET_ALREADY_BILLED_MESSAGE = "Le budget de ce projet est déjà facturé.";
+const VIEW_INVOICE_LABEL = "Voir la facture";
+const FOREIGN_ENTRIES_MESSAGE =
+  "Certaines saisies n'appartiennent pas au projet de cette facture. Rechargez la page puis réessayez.";
+const HTTP_BAD_REQUEST = 400;
+const HTTP_CONFLICT = 409;
+const TOTALS_HELP ="Les totaux HT, TVA et TTC sont calculés par le serveur à l'émission.";
 
 function newFreeLine(vatRate: number): FreeLineDraft {
   return { key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "", vatRate };
@@ -58,6 +69,9 @@ export function InvoiceComposePage() {
   const { data: clients = [] } = useClientOrgs();
   const { data: legal } = useOrgLegalIdentity();
   const createInvoice = useCreateInvoice();
+  const queryClient = useQueryClient();
+  const { data: projectInvoices } = useInvoices(projectId ? { projectId } : undefined);
+  const existingBudgetInvoice = projectId ? findBudgetInvoice(projectInvoices ?? []) : null;
 
   const defaultVat = defaultVatRate(legal?.vatRegime ?? null);
   const hasProject = projectId !== "";
@@ -69,6 +83,12 @@ export function InvoiceComposePage() {
   const [freeLines, setFreeLines] = useState<FreeLineDraft[]>(() => (hasProject ? [] : [newFreeLine(defaultVat)]));
   const [freeLineErrors, setFreeLineErrors] = useState<Record<string, FreeLineErrors>>({});
   const [submitted, setSubmitted] = useState(false);
+
+  // D-09 : budget déjà facturé → la case est verrouillée, on ne l'envoie jamais.
+  const budgetLocked = existingBudgetInvoice !== null;
+  useEffect(() => {
+    if (budgetLocked) setIncludeBudget(false);
+  }, [budgetLocked]);
 
   // Le régime de TVA arrive de façon asynchrone : on aligne seulement les lignes encore vierges.
   useEffect(() => {
@@ -122,7 +142,23 @@ export function InvoiceComposePage() {
         toast.success(ignored === 0 ? "Brouillon créé." : ignoredMessage(ignored));
         navigate(`/invoices/${created.id}`, { state: { ignoredCount: ignored } });
       },
-      onError: () => toast.error(CREATE_ERROR_MESSAGE),
+      onError: (error) => {
+        if (error instanceof ApiError && error.status === HTTP_CONFLICT) {
+          setIncludeBudget(false);
+          void queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+          const existingId = conflictInvoiceId(error);
+          toast.error(
+            BUDGET_ALREADY_BILLED_MESSAGE,
+            existingId
+              ? { action: { label: VIEW_INVOICE_LABEL, onClick: () => navigate(`/invoices/${existingId}`) } }
+              : undefined,
+          );
+          return;
+        }
+        toast.error(
+          mutationErrorMessage(error, { [HTTP_BAD_REQUEST]: FOREIGN_ENTRIES_MESSAGE }, CREATE_ERROR_MESSAGE),
+        );
+      },
     });
   };
 
@@ -165,7 +201,12 @@ export function InvoiceComposePage() {
       ) : (
         hasProject && (
           <>
-            <BudgetSection lines={budgetLines} included={includeBudget} onIncludedChange={setIncludeBudget} />
+            <BudgetSection
+              lines={budgetLines}
+              included={includeBudget}
+              onIncludedChange={setIncludeBudget}
+              existingBudgetInvoice={existingBudgetInvoice}
+            />
             <TimeSection
               projectId={projectId}
               included={includeTime}
