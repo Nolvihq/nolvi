@@ -10,10 +10,7 @@ import type {
   ProposalGenerator,
 } from "@kessel/ai";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // e2e GÉNÉRATION IA (PROP-04/05/06, AI-02) — Postgres RÉEL via Testcontainers, AUCUN mock DB.
 // SEULE I/O fakée : le ProposalGenerator (frontière LLM), injecté via overrideProvider(PROPOSAL_GENERATOR).
@@ -34,19 +31,6 @@ const SIGNUP = "/api/auth/sign-up/email";
 const CREATE_ORG = "/api/auth/organization/create";
 const SET_ACTIVE = "/api/auth/organization/set-active";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const dbPackageDir = resolve(here, "../../../../packages/shared/db");
-
-function pushPrismaSchema(databaseUrl: string): void {
-  const require = createRequire(resolve(dbPackageDir, "package.json"));
-  const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-  const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-  execFileSync(
-    process.execPath,
-    [prismaBin, "db", "push", "--schema", schemaPath, "--url", databaseUrl, "--accept-data-loss"],
-    { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: "inherit" },
-  );
-}
 
 // Wrapper qui MÉMORISE le dernier input reçu (pour asserter wonExamples transmis) en déléguant à un
 // generator de base (le vrai FakeProposalGenerator, chargé dynamiquement). Sa sortie DÉPEND donc de
@@ -201,7 +185,7 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
     process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
     process.env.BETTER_AUTH_URL = "http://localhost";
 
-    pushPrismaSchema(pg.uri);
+    applyMigrations(pg.uri);
 
     const { runBetterAuthMigrations, closeAuthPool } = await import("@kessel/auth");
     await runBetterAuthMigrations();

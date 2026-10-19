@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ValidationPipe } from "@nestjs/common";
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 import { generateTestP12 } from "../test-cert";
 
 // e2e WON ATOMIQUE (AI-01, Phase 6) — Postgres RÉEL (Testcontainers) + signature PAdES RÉELLE (cert
@@ -23,19 +20,6 @@ const SIGNUP = "/api/auth/sign-up/email";
 const CREATE_ORG = "/api/auth/organization/create";
 const SET_ACTIVE = "/api/auth/organization/set-active";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const dbPackageDir = resolve(here, "../../../../packages/shared/db");
-
-function pushPrismaSchema(databaseUrl: string): void {
-  const require = createRequire(resolve(dbPackageDir, "package.json"));
-  const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-  const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-  execFileSync(
-    process.execPath,
-    [prismaBin, "db", "push", "--schema", schemaPath, "--url", databaseUrl, "--accept-data-loss"],
-    { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: "inherit" },
-  );
-}
 
 function cookieFrom(res: Response): string {
   const raw = res.headers.get("set-cookie") ?? "";
@@ -191,7 +175,7 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
     process.env.SIGNING_P12_PATH = p12Path;
     process.env.SIGNING_P12_PASSPHRASE = passphrase;
 
-    pushPrismaSchema(pg.uri);
+    applyMigrations(pg.uri);
 
     const { runBetterAuthMigrations, closeAuthPool } = await import("@kessel/auth");
     await runBetterAuthMigrations();

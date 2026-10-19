@@ -1,9 +1,6 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'INTÉGRATION du read-model de rentabilité projet (PROFIT-01, D-03..D-06) — Postgres RÉEL via
 // Testcontainers, AUCUN mock. Prouve :
@@ -13,8 +10,6 @@ import { startPostgres } from "../../../../tests/setup/testcontainers";
 //   - ISOLATION cross-org avec anti faux-vert ;
 //   - UNE seule requête SQL (compteur réel) et < 200 ms sur 20 projets x 200 saisies.
 
-const here = dirname(fileURLToPath(import.meta.url)); // apps/api/src/profitability
-const dbPackageDir = resolve(here, "../../../../packages/shared/db");
 
 const ORG_A = "org-profit-A";
 const ORG_B = "org-profit-B";
@@ -131,14 +126,7 @@ describe("ProfitabilityReadService: rentabilité par projet en une requête (rea
   beforeAll(async () => {
     pg = await startPostgres();
 
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg, basePrisma, closeDb, db } = await import("@kessel/db"));

@@ -1,9 +1,6 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'INTÉGRATION du CA mensuel (PROFIT-02, D-07/D-08/D-09) — Postgres RÉEL via Testcontainers, AUCUN mock.
 // Prouve :
@@ -13,8 +10,6 @@ import { startPostgres } from "../../../../tests/setup/testcontainers";
 //   - mois vides à "0.00", mois négatif, brouillons et hors-fenêtre ignorés, totaux serveur, flag partial ;
 //   - ISOLATION cross-org avec anti faux-vert (ORG_A a des données non nulles).
 
-const here = dirname(fileURLToPath(import.meta.url)); // apps/api/src/profitability
-const dbPackageDir = resolve(here, "../../../../packages/shared/db");
 
 const ORG_A = "org-revenue-A";
 const ORG_B = "org-revenue-B";
@@ -68,14 +63,7 @@ describe("RevenueReadService: CA mensuel HT en Europe/Paris (real Postgres)", ()
   beforeAll(async () => {
     pg = await startPostgres();
 
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ basePrisma, closeDb } = await import("@kessel/db"));

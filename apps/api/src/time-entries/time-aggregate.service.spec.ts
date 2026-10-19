@@ -1,9 +1,6 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'INTÉGRATION de l'agrégation temps par projet (TIME-06 / TIME-03) — Postgres RÉEL via
 // Testcontainers, AUCUN mock. Prouve les invariants du read-model consommé par la facturation (Phase 2)
@@ -17,8 +14,6 @@ import { startPostgres } from "../../../../tests/setup/testcontainers";
 // conteneur AVANT l'import dynamique du service + du client @kessel/db (Kysely `db` lit l'URL à la
 // construction — instanciation paresseuse via dynamic import).
 
-const here = dirname(fileURLToPath(import.meta.url)); // apps/api/src/time-entries
-const dbPackageDir = resolve(here, "../../../../packages/shared/db"); // packages/shared/db
 
 const ORG_A = "org-aggregate-A";
 const ORG_B = "org-aggregate-B";
@@ -92,15 +87,8 @@ describe("TimeAggregateService: agrégation billable/non-billable par projet + i
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] push du schéma sur le Postgres réel (crée Project + TimeEntry + FK).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    // [BLOCKING] migrate deploy du schéma sur le Postgres réel (crée Project + TimeEntry + FK).
+    applyMigrations(pg.uri);
 
     // Fixer DATABASE_URL AVANT d'importer @kessel/db (Kysely db) + le service.
     process.env.DATABASE_URL = pg.uri;
