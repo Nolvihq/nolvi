@@ -1,17 +1,12 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'ISOLATION CROSS-TENANT du modèle Deal (CRM-02, T-2-iso) — real Postgres, AUCUN mock.
-// [BLOCKING] Schéma poussé sur Postgres réel AVANT assertions (sinon faux positif type-only).
+// [BLOCKING] Schéma migré sur Postgres réel AVANT assertions (sinon faux positif type-only).
 // Prouve que l'Org B ne lit/maj/supprime JAMAIS un Deal d'Org A, avec garde-fou anti faux-vert
 // (forOrg(org RÉEL).deal.findMany() > 0). orgId injecté par forOrg (non fourni au create).
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 const ORG_A = "org-A";
 const ORG_B = "org-B";
@@ -31,19 +26,8 @@ describe("deal-isolation: Org A cannot read/write Org B Deal (real Postgres)", (
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] push du schéma sur le Postgres réel (crée les tables Contact/Deal).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(
-      dirname(require.resolve("prisma/package.json")),
-      "build",
-      "index.js",
-    );
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: packageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    // [BLOCKING] migrate deploy du schéma sur le Postgres réel (crée les tables Contact/Deal).
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg } = await import("./tenant-client"));

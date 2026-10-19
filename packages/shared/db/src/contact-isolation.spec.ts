@@ -1,12 +1,9 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'ISOLATION CROSS-TENANT du modèle Contact (CRM-01/02, T-2-iso) — real Postgres, AUCUN mock.
-// [BLOCKING] Le schéma est POUSSÉ sur un Postgres réel AVANT toute assertion : sans push, les types
+// [BLOCKING] Le schéma est migré sur un Postgres réel AVANT toute assertion : sans migrate deploy, les types
 // compilent mais les tables n'existent pas (faux positif). On prouve, sur Postgres réel, que :
 //   - GARDE-FOU anti faux-vert : forOrg(org RÉEL).contact.findMany() renvoie >0 ligne (orgId réel,
 //     pas fantôme — sinon l'isolation serait un artefact d'un org inexistant, T-1-10) ;
@@ -17,8 +14,6 @@ import { startPostgres } from "../../../../tests/setup/testcontainers";
 // org-A / org-B sont les id CANONIQUES (= activeOrganizationId Better Auth). Contact.orgId et
 // Deal.orgId sont des FK vers organization.id : un seul espace d'id.
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 const ORG_A = "org-A";
 const ORG_B = "org-B";
@@ -40,20 +35,9 @@ describe("contact-isolation: Org A cannot read/write Org B Contact + RESTRICT (r
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] Pousser le schéma sur le Postgres réel du conteneur (crée vraiment les tables
+    // [BLOCKING] Appliquer les migrations sur le Postgres réel du conteneur (crée vraiment les tables
     // Contact/Deal). Bin Prisma via `node <bin>` (cross-platform ; évite spawnSync npx.cmd EINVAL).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(
-      dirname(require.resolve("prisma/package.json")),
-      "build",
-      "index.js",
-    );
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: packageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     // Fixer DATABASE_URL AVANT d'importer le client Prisma (lu à la construction du module).
     process.env.DATABASE_URL = pg.uri;

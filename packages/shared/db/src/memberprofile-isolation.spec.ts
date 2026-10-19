@@ -1,16 +1,11 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'ISOLATION CROSS-TENANT de MemberProfile (Phase 4, D-11, T-04-01/T-04-02) — real Postgres, AUCUN mock.
 // MemberProfile porte une donnée salariale (costRate) : Org B ne doit JAMAIS la lire, la modifier, la
 // supprimer ni l'écraser (upsert sur la clé composite orgId_userId). Garde-fou anti faux-vert inclus.
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 const ORG_A = "org-mp-iso-A";
 const ORG_B = "org-mp-iso-B";
@@ -31,15 +26,8 @@ describe("memberprofile-isolation: Org B cannot read/write Org A MemberProfile (
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] push du schéma sur le Postgres réel avant toute assertion.
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: packageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    // [BLOCKING] migrate deploy du schéma sur le Postgres réel avant toute assertion.
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg } = await import("./tenant-client"));

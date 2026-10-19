@@ -1,12 +1,9 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'ISOLATION CROSS-TENANT des 4 modèles Phase 3 (PROP-03/iso, T-3-iso) — real Postgres, AUCUN mock.
-// [BLOCKING] Schéma poussé sur Postgres réel AVANT assertions (sinon faux positif type-only).
+// [BLOCKING] Schéma migré sur Postgres réel AVANT assertions (sinon faux positif type-only).
 // Prouve, pour CHAQUE modèle scopé, que l'Org B ne lit/maj/supprime JAMAIS une ligne d'Org A, avec
 // garde-fou anti faux-vert (forOrg(org RÉEL).<model>.findMany() > 0). orgId injecté par forOrg.
 //
@@ -17,8 +14,6 @@ import { startPostgres } from "../../../../tests/setup/testcontainers";
 // de service est : les lignes ne se lisent JAMAIS via QuoteLine.findMany direct, TOUJOURS via une
 // Proposal forOrg-scopée (medié par le parent).
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 const ORG_A = "org-A";
 const ORG_B = "org-B";
@@ -42,19 +37,8 @@ describe("proposals-isolation: Org A cannot read/write Org B (4 modèles, real P
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] push du schéma sur le Postgres réel (crée les 4 tables Phase 3).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(
-      dirname(require.resolve("prisma/package.json")),
-      "build",
-      "index.js",
-    );
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: packageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    // [BLOCKING] migrate deploy du schéma sur le Postgres réel (crée les 4 tables Phase 3).
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg } = await import("./tenant-client"));

@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 // Config vitest du package db. Tests d'INTÉGRATION sur Postgres réel (Testcontainers) — pas de mock DB.
-// hookTimeout élevé : démarrage du conteneur Postgres + prisma db push (~30-60s la première fois).
+// hookTimeout élevé : démarrage du conteneur Postgres + prisma migrate deploy (~30-60s la première fois).
 export default defineConfig({
   test: {
     name: "shared-db",

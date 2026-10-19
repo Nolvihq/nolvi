@@ -1,13 +1,10 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'ISOLATION CROSS-TENANT des modèles e-sign Phase 5 — real Postgres, AUCUN mock (T-5-iso).
-// [BLOCKING] Schéma poussé sur Postgres réel AVANT assertions : le push (db push) crée vraiment les
-// tables ProposalEvent + Signature (les types qui compilent sans DB sont un faux positif). Si le push
+// [BLOCKING] Schéma migré sur Postgres réel AVANT assertions : migrate deploy crée vraiment les
+// tables ProposalEvent + Signature (les types qui compilent sans DB sont un faux positif). Si migrate deploy
 // échoue (schéma invalide), beforeAll throw -> tout le spec échoue (pas de faux-vert).
 //
 // ProposalEvent et Signature n'ont PAS de colonne orgId : ils sont scopés VIA leur parent Proposal
@@ -17,8 +14,6 @@ import { startPostgres } from "../../../../tests/setup/testcontainers";
 // inatteignables. Le contrat de service : les events/signatures se lisent TOUJOURS via une Proposal
 // forOrg-scopée (médiation par le parent), JAMAIS via proposalEvent.findMany / signature.findMany direct.
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 const ORG_A = "org-A";
 const ORG_B = "org-B";
@@ -41,20 +36,9 @@ describe("delivery-isolation: Org B cannot reach Org A's ProposalEvent/Signature
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] push du schéma étendu sur le Postgres réel : crée ProposalEvent + Signature (+ les
+    // [BLOCKING] migrate deploy du schéma étendu sur le Postgres réel : crée ProposalEvent + Signature (+ les
     // colonnes shareTokenHash/sentAt/signedAt sur Proposal). Doit réussir AVANT toute assertion.
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(
-      dirname(require.resolve("prisma/package.json")),
-      "build",
-      "index.js",
-    );
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: packageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg } = await import("./tenant-client"));

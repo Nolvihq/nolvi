@@ -1,12 +1,9 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'ISOLATION CROSS-TENANT d'Invoice (T-02-01) — real Postgres, AUCUN mock.
-// [BLOCKING] Schéma poussé sur Postgres réel AVANT assertions (sinon faux positif type-only).
+// [BLOCKING] Schéma migré sur Postgres réel AVANT assertions (sinon faux positif type-only).
 // Valide l'ajout d'Invoice à SCOPED_MODELS : Org B ne lit/maj/supprime JAMAIS une Invoice d'Org A,
 // avec garde-fou anti faux-vert (forOrg(org RÉEL).invoice.findMany() > 0 — orgId pas fantôme, T-1-10).
 //
@@ -15,8 +12,6 @@ import { startPostgres } from "../../../../tests/setup/testcontainers";
 // (projectId/clientOrgId nullable) — l'isolation ne dépend PAS d'une chaîne FK mais du mécanisme
 // central forOrg ; les assertions passent donc TOUJOURS par forOrg(ORG_B), jamais basePrisma.
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 const ORG_A = "org-inv-iso-A";
 const ORG_B = "org-inv-iso-B";
@@ -37,19 +32,8 @@ describe("invoice-isolation: Org B cannot read/write Org A Invoice (real Postgre
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] push du schéma sur le Postgres réel (crée Invoice + FK).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(
-      dirname(require.resolve("prisma/package.json")),
-      "build",
-      "index.js",
-    );
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: packageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    // [BLOCKING] migrate deploy du schéma sur le Postgres réel (crée Invoice + FK).
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg } = await import("./tenant-client"));

@@ -1,12 +1,9 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'ISOLATION CROSS-TENANT de ProposalOutcome (Phase 6, AI-01, T-6-iso) — real Postgres, AUCUN mock.
-// [BLOCKING] Schéma poussé sur Postgres réel AVANT assertions (sinon faux positif type-only).
+// [BLOCKING] Schéma migré sur Postgres réel AVANT assertions (sinon faux positif type-only).
 //
 // ProposalOutcome n'a PAS de colonne orgId : il est scopé VIA son parent Proposal (FK proposalId).
 // On prouve donc qu'org-B ne peut PAS atteindre le ProposalOutcome d'org-A : la Proposal parente est
@@ -15,8 +12,6 @@ import { startPostgres } from "../../../../tests/setup/testcontainers";
 // Le contrat de service : l'outcome ne se lit/écrit JAMAIS via proposalOutcome.findMany/.create direct,
 // TOUJOURS via une Proposal forOrg-scopée (médié par le parent).
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 const ORG_A = "org-A";
 const ORG_B = "org-B";
@@ -37,19 +32,8 @@ describe("outcome-isolation: Org B cannot reach Org A's ProposalOutcome (via par
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] push du schéma sur le Postgres réel (crée la table ProposalOutcome).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(
-      dirname(require.resolve("prisma/package.json")),
-      "build",
-      "index.js",
-    );
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: packageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    // [BLOCKING] migrate deploy du schéma sur le Postgres réel (crée la table ProposalOutcome).
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg } = await import("./tenant-client"));

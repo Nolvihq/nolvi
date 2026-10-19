@@ -1,16 +1,11 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'ISOLATION CROSS-TENANT de TimerSession (Phase 5, TIME-02, T-05-01/T-05-02) — real Postgres, AUCUN mock.
-// [BLOCKING] Schéma poussé depuis schema.prisma sur Postgres réel AVANT assertions.
+// [BLOCKING] Schéma appliqué par migrate deploy sur Postgres réel AVANT assertions.
 // Org B ne lit/maj/supprime JAMAIS le chrono d'Org A ; l'unicité (orgId, userId) (D-02) est garantie par la base.
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 const ORG_A = "org-ts-iso-A";
 const ORG_B = "org-ts-iso-B";
@@ -58,14 +53,7 @@ describe("timersession-isolation: Org B cannot read/write Org A TimerSession (re
   beforeAll(async () => {
     pg = await startPostgres();
 
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: packageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg } = await import("./tenant-client"));

@@ -1,9 +1,6 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../../tests/setup/migrations";
 
 // Test d'ISOLATION CROSS-TENANT (FOUND-01, T-1-01) — LE test le plus critique de la phase.
 // Real DB via Testcontainers (AUCUN mock — règle projet). Prouve, sur un Postgres réel, que :
@@ -14,8 +11,6 @@ import { startPostgres } from "../../../../tests/setup/testcontainers";
 // Les orgId A et B sont les id CANONIQUES (= ceux que Better Auth utilisera comme
 // activeOrganizationId). OrgNote.orgId est un FK vers organization.id : un seul espace d'id.
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = resolve(here, ".."); // packages/shared/db
 
 const ORG_A = "org-A";
 const ORG_B = "org-B";
@@ -37,20 +32,9 @@ describe("tenant-isolation: Org A cannot read/write Org B (FOUND-01, real Postgr
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // Pousser le schéma sur le Postgres réel du conteneur (le push crée vraiment les tables).
+    // Appliquer les migrations sur le Postgres réel du conteneur (migrate deploy crée vraiment les tables).
     // Bin Prisma invoqué via `node <bin>` (cross-platform ; évite spawnSync npx.cmd EINVAL Windows).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(
-      dirname(require.resolve("prisma/package.json")),
-      "build",
-      "index.js",
-    );
-    const schemaPath = resolve(packageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: packageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     // Fixer DATABASE_URL AVANT d'importer le client Prisma (lu à la construction du module).
     process.env.DATABASE_URL = pg.uri;
