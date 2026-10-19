@@ -751,7 +751,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       await basePrisma.$executeRaw`UPDATE "Payment" SET "updatedAt" = ${paidAt} WHERE "id" = ${row.id}`;
     }
 
-    const deductionsOf = (inv: { lines: { sourceType: string; quantity: string }[] }) =>
+    const deductionsOf = <L extends { sourceType: string; quantity: string }>(inv: { lines: L[] }): L[] =>
       inv.lines.filter((l) => l.sourceType === "BUDGET" && new Decimal(l.quantity).lt(0));
 
     // Budget 1 x 1800.00 HT à 20 % -> 2160.00 TTC.

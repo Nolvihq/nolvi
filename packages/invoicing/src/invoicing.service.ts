@@ -17,6 +17,8 @@ import {
   type InvoiceLineInput,
   type InvoiceLineVatRateInput,
   type VatTotals,
+  buildDepositDeductionLines,
+  parisToday,
   resolveLineVatRate,
   timeEntryInvoiceLabel,
 } from "@kessel/shared";
@@ -110,6 +112,8 @@ type ClaimedTimeEntryRow = {
 
 // Forme d'un budgetSnapshot JSONB (Project.budgetSnapshot) — seules les lignes nous intéressent ici.
 type BudgetSnapshotShape = {
+  // Présent sur les snapshots récents : les paiements Stripe v1.1 sont alors en TTC (WR-01).
+  ttcTotal?: string;
   lines?: { label: string; qty: string; unitPrice: string; lineTotal: string; vatRate?: string }[];
 };
 
@@ -184,14 +188,51 @@ export class InvoicingService {
       // 0 hors régime NORMAL.
       if (input.budgetLines && project) {
         const snap = (project.budgetSnapshot ?? {}) as BudgetSnapshotShape;
-        for (const l of snap.lines ?? []) {
+        const budgetLines: LineCreate[] = (snap.lines ?? []).map((l) => ({
+          sourceType: InvoiceSource.BUDGET,
+          timeEntryId: null,
+          description: l.label,
+          quantity: l.qty,
+          unitPrice: l.unitPrice,
+          vatRate: resolveLineVatRate(org.vatRegime, l.vatRate, orgDefaultRate),
+          position: position++,
+        }));
+        lines.push(...budgetLines);
+
+        // D-11 : déduction des acomptes/soldes v1.1 déjà encaissés (Payment DEPOSIT|BALANCE PAID du projet).
+        // Représentation Factur-X : quantité -1 et prix unitaire POSITIF (BR-27 interdit le prix négatif),
+        // une ligne par paiement et par groupe de taux, convertie TTC -> HT (les paiements Stripe sont en TTC
+        // quand le snapshot porte ttcTotal). Ces lignes ne passent pas par InvoiceLineInputDto (CR-05) et
+        // updateDraft les préserve (il ne remplace que les lignes FREE).
+        // Limites connues (plan 07-12) : aucune facture d'acompte Kessel n'existe pour ces paiements (A5), le
+        // libellé cite donc la date ; la rentabilité « Facturé HT » ne compte pas leur HT (non corrigé en Phase 7).
+        // Payment est lu via forOrg (modèle scopé), sans importer le domaine paiements (frontière domaine).
+        const payments = await tx.payment.findMany({
+          where: { projectId: input.projectId, kind: { in: ["DEPOSIT", "BALANCE"] }, status: "PAID" },
+          orderBy: { updatedAt: "asc" },
+          select: { kind: true, amountCents: true, updatedAt: true },
+        });
+        const deductions = buildDepositDeductionLines({
+          budgetLines: budgetLines.map((l) => ({
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            vatRate: l.vatRate,
+          })),
+          payments: payments.map((p) => ({
+            kind: p.kind as "DEPOSIT" | "BALANCE",
+            amountCents: p.amountCents,
+            paidOn: parisToday(p.updatedAt),
+          })),
+          paymentsAreTtc: snap.ttcTotal !== undefined,
+        });
+        for (const d of deductions) {
           lines.push({
             sourceType: InvoiceSource.BUDGET,
             timeEntryId: null,
-            description: l.label,
-            quantity: l.qty,
-            unitPrice: l.unitPrice,
-            vatRate: resolveLineVatRate(org.vatRegime, l.vatRate, orgDefaultRate),
+            description: d.description,
+            quantity: d.quantity,
+            unitPrice: d.unitPrice,
+            vatRate: d.vatRate,
             position: position++,
           });
         }
