@@ -342,4 +342,94 @@ describe("e2e D-13 — marquer payée hors Stripe (real Postgres)", () => {
       expect(await app.basePrisma.payment.count({ where: { invoiceId: id } })).toBe(0);
     });
   });
+
+  describe("read-models (D-09, D-13)", () => {
+    interface ListItem {
+      id: string;
+      docType: string;
+      hasBudgetLines: boolean;
+    }
+
+    async function listInvoices(): Promise<ListItem[]> {
+      const res = await fetch(`${app.baseUrl}/api/invoices`, { headers: { cookie: ownerCookie } });
+      expect(res.status).toBe(200);
+      return (await res.json()) as ListItem[];
+    }
+
+    async function detail(id: string): Promise<{ paymentMethod: string | null }> {
+      const res = await fetch(`${app.baseUrl}/api/invoices/${id}`, { headers: { cookie: ownerCookie } });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { paymentMethod: string | null };
+    }
+
+    it("GET /api/invoices : hasBudgetLines true avec une ligne BUDGET, false sinon, true sur son avoir", async () => {
+      const freeId = await createDraft();
+      const budgetId = await createDraft();
+      await app.basePrisma.invoiceLine.create({
+        data: {
+          invoiceId: budgetId,
+          sourceType: "BUDGET",
+          description: "Budget forfaitaire",
+          quantity: "1",
+          unitPrice: "300",
+          vatRate: "0.2",
+          position: 5,
+        },
+      });
+      expect(
+        (await fetch(`${app.baseUrl}/api/invoices/${budgetId}/issue`, {
+          method: "POST",
+          headers: { cookie: ownerCookie },
+        })).status,
+      ).toBe(201);
+      const cnRes = await fetch(`${app.baseUrl}/api/invoices/${budgetId}/credit-note`, {
+        method: "POST",
+        headers: { cookie: ownerCookie },
+      });
+      expect(cnRes.status).toBe(201);
+      const cn = (await cnRes.json()) as { id: string };
+
+      const items = await listInvoices();
+      const byId = new Map(items.map((i) => [i.id, i]));
+      expect(byId.get(freeId)?.hasBudgetLines).toBe(false);
+      expect(byId.get(budgetId)?.hasBudgetLines).toBe(true);
+      // Les lignes miroir d'un avoir sont BUDGET : le filtrage docType est fait côté web (findBudgetInvoice).
+      expect(byId.get(cn.id)?.docType).toBe("CREDIT_NOTE");
+      expect(byId.get(cn.id)?.hasBudgetLines).toBe(true);
+    });
+
+    it("GET /api/invoices/:id : paymentMethod TRANSFER après mark-paid, null avant et via webhook Stripe", async () => {
+      const manualId = await issuedInvoice();
+      expect((await detail(manualId)).paymentMethod).toBeNull();
+      const res = await markPaid(manualId, { method: "TRANSFER" });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { paymentMethod: string | null }).paymentMethod).toBe("TRANSFER");
+      expect((await detail(manualId)).paymentMethod).toBe("TRANSFER");
+
+      const stripeId = await issuedInvoice();
+      expect((await payLink(stripeId)).status).toBe(201);
+      const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId: stripeId } });
+      const payload = JSON.stringify({
+        id: `evt_mp_paid_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        type: "payment_intent.succeeded",
+        data: {
+          object: {
+            id: payment.stripePaymentIntentId,
+            object: "payment_intent",
+            status: "succeeded",
+            metadata: { orgId },
+          },
+        },
+      });
+      const header = stripeInstance.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
+      const hook = await fetch(`${app.baseUrl}/api/webhooks/stripe`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "stripe-signature": header },
+        body: payload,
+      });
+      expect(hook.status).toBe(200);
+      expect((await reload(stripeId)).status).toBe("PAID");
+      expect((await detail(stripeId)).paymentMethod).toBeNull();
+    });
+  });
 });
