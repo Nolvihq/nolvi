@@ -9,7 +9,7 @@
 ![Backend: NestJS](https://img.shields.io/badge/backend-NestJS-e0234e)
 ![Frontend: React](https://img.shields.io/badge/frontend-React_19-61dafb)
 ![Database: Postgres](https://img.shields.io/badge/database-Postgres-336791)
-![Status: v1.0 shipped · v1.1 planning](https://img.shields.io/badge/status-v1.0_shipped_·_v1.1_planning-success)
+![Status: v1.2 shipped](https://img.shields.io/badge/status-v1.2_shipped-success)
 
 </div>
 
@@ -41,19 +41,31 @@ It is a modular monolith, full-stack TypeScript, designed to run with a single `
 - **Flywheel data loop** — won/lost outcomes are recorded into a dataset that feeds back into AI generation.
 - **Multi-tenant foundation** — Better Auth organizations, row-level `orgId` scoping at the ORM, RBAC, and cross-org negative tests throughout.
 
-### Planned / WIP (v1.1 — client portal + base loop)
+### Shipped (v1.1 — client portal + base loop)
 
-These domains have their module boundaries in place (`@kessel/projects`, `@kessel/portal`, `@kessel/invoicing`, `@kessel/timetrack` are intentional boundary stubs today) but **no feature implementation yet**. Roadmap, requirements, and success criteria are written; phase planning is the next step.
+- **Project module** — convert a signed proposal into a project with a frozen budget snapshot, a task list, and status tracking.
+- **Stripe payments** — Payment Element deposit on signature, verified webhooks.
+- **SEPA Direct Debit** — SEPA deposit option via SetupIntent (mandate collection).
+- **Client portal** — separate Vite app, magic-link sign-in, proposals/payments/project status, file upload and download (MinIO).
+- **Public API + outgoing webhooks** — `ksl_live_` API keys, `/api/v1/`, HMAC-SHA256-signed webhooks.
+- **CRM extensions** — kanban pipeline, client organizations, CSV import.
+- **VAT settings + i18n** — VAT settings page, FR/EN dashboard and portal.
+- **Per-org branding** — logo and brand colour applied to the client portal.
 
-- **Project module** — convert a signed proposal into a project with a frozen budget snapshot and tasks derived from quote lines.
-- **Stripe payments** — embedded Payment Element, deposit on signature, verified HMAC webhooks, idempotent updates.
-- **Client portal** — third Vite app, magic-link JWT (`role:client`), proposals/payments/project status.
-- **Public API + outgoing webhooks** — `ksl_live_` API keys, `/api/v1/`, HMAC-SHA256 webhooks.
-- **Full CRM** — kanban pipeline, client org, 360 view, activity log, CSV import.
-- **EU VAT + i18n** — per-line VAT, legal mentions, FR/EN switch for dashboard and portal.
-- **SEPA + portal files + branding** — SEPA SetupIntent, MinIO upload/download, per-org branding.
+### Shipped (v1.2 — time, invoicing & profitability)
 
-> Later milestones (v2) target time tracking, invoicing from time, Factur-X + Chorus Pro/PDP hand-off, profitability dashboards, and an MCP layer.
+- **Time tracking** — manual time entries (billable or not), owner approval workflow, server-side start/stop timer, weekly timesheet grid. Entries freeze the hourly and cost rate in force at creation; invoiced entries are locked.
+- **Invoicing** — invoices from a fixed project budget, from billable time (time & materials), or from free lines. Gap-free sequential numbering with a separate credit-note series. Draft → Issued → Paid lifecycle, credit notes that release their time entries, deposits deducted from the budget invoice, guards against double billing, PDF download.
+- **VAT by rate group** — VAT computed per rate, following the organization's VAT regime.
+- **Payments on invoices** — Stripe payment link and public pay page with webhook, manual "paid by transfer" marking, overdue reminders.
+- **Legal identity** — seller and buyer identity (e.g. SIREN) with a checklist that must pass before issuance.
+- **Factur-X** — Python microservice (`services/facturx`) generating PDF/A-3b with embedded EN 16931 CII XML. Totals are computed once in the API; if the service is unavailable, issuance and API startup are not blocked.
+- **Profitability & exports** — per-project profitability (budget vs. time cost vs. invoiced), monthly revenue (invoiced and collected), team utilization, and CSV exports of invoices and time entries for accountants.
+
+### Planned (v2)
+
+- **Chorus Pro / PDP hand-off** — transmission of Factur-X invoices to the French e-invoicing platforms.
+- **MCP layer** — Model Context Protocol access to Kessel data.
 >
 > **Payments — exploration:** alongside the planned Stripe/SEPA path (v1.1), we are exploring [GNU Taler](https://taler.net) as a sovereign, privacy-preserving payment option. This is a roadmap exploration, not a shipped feature.
 
@@ -74,8 +86,10 @@ Modular monolith in an **Nx monorepo**, full-stack TypeScript, with strict modul
 | E-sign | pdf-lib + PKCS#12 + PAdES (Documenso pattern) |
 | PDF | Puppeteer / Chromium |
 | Storage | MinIO (S3-compatible) |
+| Payments | Stripe (Payment Element, SEPA SetupIntent, verified webhooks) |
+| Invoicing | decimal.js money math; Factur-X service in Python (FastAPI, WeasyPrint, veraPDF gate) |
 | Testing | Vitest + Testcontainers (real Postgres) |
-| Self-host | Docker Compose (api + web + postgres + redis + minio + caddy) |
+| Self-host | Docker Compose (api + web + facturx + postgres + redis + minio + caddy) |
 
 ## Getting Started
 
@@ -134,6 +148,13 @@ Copy `.env.example` to `.env` and fill in real values. Never commit secrets.
 | `REDIS_URL` | Redis connection string | `redis://redis:6379` |
 | `PUPPETEER_SKIP_DOWNLOAD` | Skip bundled Chromium download in container | `true` |
 | `PUPPETEER_EXECUTABLE_PATH` | System Chromium path | `/usr/bin/chromium` |
+| `STRIPE_SECRET_KEY` | Stripe secret key; the API refuses to boot without it | `sk_test_xxx` |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret | `whsec_xxx` |
+| `PORTAL_JWT_SECRET` | Client portal JWT signing key (≥ 32 chars, required) | `changeme-portal-secret-min-32-characters` |
+| `PORTAL_APP_URL` | Public URL of the client portal (default `http://localhost:5174`) | `http://localhost:5174` |
+| `WEBHOOK_ENCRYPTION_KEY` | Encryption key for outgoing webhook secrets (64 hex chars, required) | `openssl rand -hex 32` |
+| `API_RATE_LIMIT_PER_MIN` | Per-minute API rate limit (default `100`) | `100` |
+| `FACTURX_URL` | Factur-X service URL (set by Docker Compose; optional, best-effort) | `http://facturx:8000` |
 
 See `.env.example` for inline notes and key-generation commands.
 
@@ -143,20 +164,26 @@ See `.env.example` for inline notes and key-generation commands.
 kessel/
 ├── apps/
 │   ├── api/         NestJS — orchestration, controllers, DTOs, e2e specs
-│   │                (contacts, deals, pricing, proposals, public link/sign, RBAC, health)
-│   └── web/         React/Vite dashboard (Feature-Sliced Design: app/pages/features/entities)
+│   │                (contacts, deals, pricing, proposals, public link/sign, projects, time,
+│   │                invoices, payments, portal, public API v1, webhooks, RBAC, health)
+│   ├── web/         React/Vite dashboard (Feature-Sliced Design: app/pages/features/entities)
+│   └── portal/      React/Vite client portal (magic-link access to proposals, payments, projects)
 │
 ├── packages/
 │   ├── ai/          Proposal generation + flywheel (Anthropic generator + fake generator)
 │   ├── auth/        Better Auth setup + migrations
 │   ├── crm/         Contacts, deals, pipeline
+│   ├── invoicing/   Invoices, numbering, credit notes, VAT, Factur-X payload
+│   ├── payments/    Stripe payments and deposits
+│   ├── portal/      Client portal domain (magic-link sessions)
+│   ├── projects/    Projects and budget snapshots
 │   ├── proposals/   Quotes, templates, PDF, e-sign, money/token helpers, outcomes, delivery
 │   ├── shared/      Cross-cutting contracts, Tiptap extensions
 │   │   └── db/      Prisma schema, tenant-scoped client, isolation specs
-│   ├── invoicing/   Boundary stub (WIP)
-│   ├── portal/      Boundary stub (WIP)
-│   ├── projects/    Boundary stub (WIP)
-│   └── timetrack/   Boundary stub (WIP)
+│   └── timetrack/   Time entries, timer, timesheets
+│
+├── services/
+│   └── facturx/     Python (FastAPI) Factur-X microservice: PDF/A-3b + EN 16931 XML (uv-managed)
 │
 ├── docker-compose.yml · Caddyfile · nx.json · pnpm-workspace.yaml
 ```
@@ -165,15 +192,16 @@ Multi-tenancy: every scoped model carries `orgId` and is accessed through `forOr
 
 ## Status
 
-**Honest snapshot: roughly 55% of the full product vision.** This is a working codebase, not a scaffold.
+**Honest snapshot: roughly 70% of the full product vision.** This is a working codebase, not a scaffold.
 
-- **v1.0 — AI proposal engine: shipped.** 6 phases / 25 plans completed (2026-06-13). The full prospect → AI-generated priced proposal → public link → PAdES e-sign → won/lost flywheel loop is implemented and tested (41 spec files, real-Postgres integration tests via Testcontainers).
-- **v1.1 — Client portal + base loop: planning.** Roadmap, requirements, and per-phase success criteria are written (8 phases). Implementation has not started (0/8). The `projects`, `portal`, `invoicing`, and `timetrack` packages exist only as module-boundary stubs today.
-- **v2 and beyond: not started.** Time tracking, invoicing, Factur-X / Chorus Pro, profitability dashboards, MCP layer.
+- **v1.0 — AI proposal engine: shipped** (2026-06-13). The full prospect → AI-generated priced proposal → public link → PAdES e-sign → won/lost flywheel loop is implemented and tested (real-Postgres integration tests via Testcontainers).
+- **v1.1 — Client portal + base loop: shipped** (2026-06-16). Projects, Stripe and SEPA deposits, client portal, public API with outgoing webhooks, CRM extensions, VAT settings, FR/EN, branding.
+- **v1.2 — Time, invoicing & profitability: shipped** (2026-10-19). Time tracking, invoicing with sequential numbering and credit notes, Factur-X output, invoice payments, profitability dashboards, and CSV exports.
+- **Next: Chorus Pro / PDP hand-off and the MCP layer.** Not started.
 
-What works now: CRM (contacts/deals), pricing grid, Tiptap proposal/template editor with autosave, AI generation, PDF export, public proposal page with e-sign, won/lost dataset, multi-tenant auth + RBAC, Docker Compose self-host.
+What works now: CRM (contacts, deals, kanban pipeline, client organizations), pricing grid, Tiptap proposal/template editor with autosave, AI generation, PDF export, public proposal page with e-sign, won/lost dataset, projects with deposits (Stripe, SEPA), client portal, public API and webhooks, time tracking and timesheets, invoicing (budget, time-based, or free lines) with Factur-X, profitability and accountant exports, multi-tenant auth + RBAC, Docker Compose self-host.
 
-What is WIP: everything in the v1.1 feature list above (projects, payments, client portal, public API/webhooks, full CRM, EU VAT/i18n, SEPA/files/branding).
+What is still WIP: Chorus Pro / PDP hand-off, MCP layer.
 
 ## Contributing
 

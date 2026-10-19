@@ -45,6 +45,8 @@ Kessel is a modular monolith in an Nx monorepo, full-stack TypeScript.
   (rates, snapshot prices, `orgId`, protected status) from a client DTO.
 - **Money is exposed as `string`** in output DTOs (never `number`); use decimal.js
   for calculation.
+- **Invoice totals are computed once, in the NestJS API.** The Factur-X service
+  (`services/facturx/`, Python) renders precomputed values and must not recompute them.
 - **Errors**: typed NestJS exceptions, fail-closed, no silent swallowing.
 
 ## Tests
@@ -53,11 +55,23 @@ Kessel is a modular monolith in an Nx monorepo, full-stack TypeScript.
 - A **cross-org negative test (IDOR)** is mandatory for every tenant-scoped endpoint.
 - Use real PostgreSQL via Testcontainers (no mocking of real I/O).
 
+The Factur-X service is a separate Python 3.12 project outside the pnpm workspace,
+managed by [uv](https://docs.astral.sh/uv/). Run its tests from its directory:
+
+```bash
+cd services/facturx
+uv sync --frozen
+uv run pytest -x              # fast tests; PDF/A conformance runs in the Docker image
+```
+
+See [services/facturx/README.md](services/facturx/README.md) for the conformance gate.
+
 ## Commit & PR
 
 - Conventional commit style: `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`.
 - Keep commits atomic (one logical change per commit).
-- Ensure `pnpm test` and `pnpm nx run-many -t lint` pass before opening a PR.
+- Ensure `pnpm test` and `pnpm nx run-many -t lint` pass before opening a PR (plus
+  `uv run pytest -x` in `services/facturx/` if you touched it).
 - Describe what changed and why; link the related issue.
 
 ## Questions

@@ -23,19 +23,21 @@ reasonable window to ship a fix before public disclosure.
 
 ## Supported Versions
 
-Kessel is pre-1.x in active development. Security fixes target the latest `main`.
-Tagged releases (`v1.0`, `v1.1`, …) are snapshots; fixes are not backported unless
-stated otherwise.
+Kessel is in active development. Security fixes target the latest release (`1.2.x`)
+and `main`. Tagged releases (`v1.0`, `v1.1`, `v1.2`, …) are snapshots; fixes are not
+backported unless stated otherwise.
 
 | Version | Supported |
 |---------|-----------|
 | `main`  | ✅ |
-| tagged releases | ⚠️ latest tag only |
+| `1.2.x` (latest tag) | ✅ |
+| `1.1.x`, `1.0.x` | ⚠️ not backported — upgrade to the latest tag |
 
 ## Scope
 
 In scope: the Kessel core (this repository) — API, web dashboard, client portal,
-domain packages, multi-tenant isolation, auth, and payment flows.
+domain packages, the Factur-X service (`services/facturx`), multi-tenant isolation,
+auth, and payment and invoicing flows.
 
 Out of scope: third-party services (Stripe, Anthropic, MinIO), your own deployment
 configuration, and the contents of `.env` files (operator responsibility).
