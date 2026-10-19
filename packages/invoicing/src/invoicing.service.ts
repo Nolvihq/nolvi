@@ -238,6 +238,7 @@ export class InvoicingService {
         }
       }
 
+      // Lignes FREE : taux saisi en NORMAL, 0 hors NORMAL (D-20, A4/D-08).
       if (input.freeLines) {
         for (const fl of input.freeLines) {
           lines.push({
@@ -246,7 +247,7 @@ export class InvoicingService {
             description: fl.description,
             quantity: fl.quantity,
             unitPrice: fl.unitPrice,
-            vatRate: fl.vatRate,
+            vatRate: resolveLineVatRate(org.vatRegime, fl.vatRate, orgDefaultRate),
             position: position++,
           });
         }
@@ -352,15 +353,20 @@ export class InvoicingService {
         throw new ForbiddenException("Facture émise : immuable.");
       }
 
-      // CR-03 : invariant A4/D-08 (taux 0 hors régime NORMAL) tenu côté serveur, y compris pour un brouillon dont
-      // l'org a changé de régime après création. Contrôle avant toute écriture : le refus est atomique.
-      if (patch.lineVatRates?.length) {
+      // CR-03 / D-20 : invariant A4/D-08 (taux 0 hors régime NORMAL) tenu côté serveur, y compris pour un brouillon
+      // dont l'org a changé de régime après création. Lecture unique sous verrou, avant toute écriture : le refus
+      // lineVatRates est atomique ; les freeLines sont coercées à 0 sans erreur pour qu'un brouillon FRANCHISE s'enregistre.
+      let org: { vatRegime: "FRANCHISE" | "NORMAL" | "INTRACOM"; defaultVatRate: { toString(): string } } | null = null;
+      if (patch.lineVatRates?.length || patch.freeLines !== undefined) {
         // Organization est hors SCOPED_MODELS : filtre par id explicite (orgId du contexte de session).
-        const org = await tx.organization.findUnique({ where: { id: orgId }, select: { vatRegime: true } });
+        org = await tx.organization.findUnique({
+          where: { id: orgId },
+          select: { vatRegime: true, defaultVatRate: true },
+        });
         if (!org) throw new NotFoundException("Organisation introuvable.");
-        if (org.vatRegime !== "NORMAL") {
-          throw new BadRequestException("Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.");
-        }
+      }
+      if (patch.lineVatRates?.length && org && org.vatRegime !== "NORMAL") {
+        throw new BadRequestException("Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.");
       }
 
       const data: Record<string, unknown> = {};
@@ -385,6 +391,7 @@ export class InvoicingService {
           where: { invoiceId: id },
         })) as { position: number }[];
         let position = remaining.reduce((max, l) => Math.max(max, l.position), -1) + 1;
+        if (!org) throw new NotFoundException("Organisation introuvable.");
         const freeLines = patch.freeLines.map((fl) => ({
           invoiceId: id,
           sourceType: InvoiceSource.FREE,
@@ -392,7 +399,7 @@ export class InvoicingService {
           description: fl.description,
           quantity: fl.quantity,
           unitPrice: fl.unitPrice,
-          vatRate: fl.vatRate,
+          vatRate: resolveLineVatRate(org.vatRegime, fl.vatRate, org.defaultVatRate.toString()),
           position: position++,
         }));
         if (freeLines.length) {
