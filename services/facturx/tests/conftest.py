@@ -7,7 +7,8 @@ rate group sum) — the Python service never recomputes them, tests included:
 the numbers below are hard-coded literals.
 
 Fixtures: NORMAL mono-rate, NORMAL multi-rate, NORMAL multi-rate with fractional cents
-(CR-01 non-regression), FRANCHISE, INTRACOM.
+(CR-01 non-regression), FRANCHISE, INTRACOM, plus three D-11 deposit-deduction invoices
+(negative-quantity lines, positive unit price) : mono-rate, multi-rate, net zero.
 """
 
 from __future__ import annotations
@@ -23,6 +24,9 @@ REGIME_FIXTURE_IDS = (
     "normal_multi_fractional",
     "franchise",
     "intracom",
+    "normal_deposit_deduction",
+    "normal_multi_deposit_deduction",
+    "net_zero",
 )
 
 _FRANCHISE_MENTION = "Article 293B du CGI — TVA non applicable"
@@ -229,18 +233,128 @@ def _payload_intracom() -> dict[str, Any]:
     )
 
 
+def _deduction_line(*, label: str, unit_price: str, rate: float, total: str) -> dict[str, Any]:
+    # D-11 : acompte deja verse = quantite -1 et prix unitaire POSITIF (BR-27 interdit le prix negatif).
+    return {
+        "description": label,
+        "quantity": "-1",
+        "unitPrice": unit_price,
+        "vatRate": rate,
+        "lineTotal": total,
+    }
+
+
+def _payload_normal_deposit_deduction() -> dict[str, Any]:
+    # 1 x 1000.00 @ 20 % moins un acompte de 300.00 HT : HT 700.00, TVA 140.00, TTC 840.00.
+    return _payload(
+        invoice_number="FA-2026-0006",
+        seller=_seller(vat_number="FR12912345678"),
+        buyer=_buyer(),
+        lines=[
+            {
+                "description": "Forfait",
+                "quantity": "1",
+                "unitPrice": "1000.00",
+                "vatRate": 20,
+                "lineTotal": "1000.00",
+            },
+            _deduction_line(
+                label="Acompte déjà versé (15/03/2026)", unit_price="300.00", rate=20, total="-300.00"
+            ),
+        ],
+        ht="700.00",
+        vat="140.00",
+        ttc="840.00",
+        regime="NORMAL",
+        tva=[{"rate": 20, "amount": "140.00", "base": "700.00"}],
+        legal_mention=None,
+    )
+
+
+def _payload_normal_multi_deposit_deduction() -> dict[str, Any]:
+    # 600.00 @ 20 % + 400.00 @ 10 %, acompte deduit par groupe (180.00 @ 20 %, 120.00 @ 10 %) :
+    # @10 % base 280.00 TVA 28.00 ; @20 % base 420.00 TVA 84.00 -> HT 700.00, TVA 112.00, TTC 812.00.
+    return _payload(
+        invoice_number="FA-2026-0007",
+        seller=_seller(vat_number="FR12912345678"),
+        buyer=_buyer(),
+        lines=[
+            {
+                "description": "Conception",
+                "quantity": "1",
+                "unitPrice": "600.00",
+                "vatRate": 20,
+                "lineTotal": "600.00",
+            },
+            {
+                "description": "Support imprime",
+                "quantity": "1",
+                "unitPrice": "400.00",
+                "vatRate": 10,
+                "lineTotal": "400.00",
+            },
+            _deduction_line(
+                label="Acompte déjà versé (15/03/2026)", unit_price="180.00", rate=20, total="-180.00"
+            ),
+            _deduction_line(
+                label="Acompte déjà versé (15/03/2026)", unit_price="120.00", rate=10, total="-120.00"
+            ),
+        ],
+        ht="700.00",
+        vat="112.00",
+        ttc="812.00",
+        regime="NORMAL",
+        tva=[
+            {"rate": 10, "amount": "28.00", "base": "280.00"},
+            {"rate": 20, "amount": "84.00", "base": "420.00"},
+        ],
+        legal_mention=None,
+    )
+
+
+def _payload_net_zero_deduction() -> dict[str, Any]:
+    # Budget entierement regle par acompte + solde : 1000.00 - 1000.00 @ 20 % -> HT/TVA/TTC a 0.00,
+    # le groupe de TVA reste present (base 0.00, montant 0.00).
+    return _payload(
+        invoice_number="FA-2026-0008",
+        seller=_seller(vat_number="FR12912345678"),
+        buyer=_buyer(),
+        lines=[
+            {
+                "description": "Forfait",
+                "quantity": "1",
+                "unitPrice": "1000.00",
+                "vatRate": 20,
+                "lineTotal": "1000.00",
+            },
+            _deduction_line(
+                label="Acompte déjà versé (15/03/2026)", unit_price="1000.00", rate=20, total="-1000.00"
+            ),
+        ],
+        ht="0.00",
+        vat="0.00",
+        ttc="0.00",
+        regime="NORMAL",
+        tva=[{"rate": 20, "amount": "0.00", "base": "0.00"}],
+        legal_mention=None,
+    )
+
+
 _BUILDERS = {
     "normal_mono": _payload_normal_mono,
     "normal_multi": _payload_normal_multi,
     "normal_multi_fractional": _payload_normal_multi_fractional,
     "franchise": _payload_franchise,
     "intracom": _payload_intracom,
+    "normal_deposit_deduction": _payload_normal_deposit_deduction,
+    "normal_multi_deposit_deduction": _payload_normal_multi_deposit_deduction,
+    "net_zero": _payload_net_zero_deduction,
 }
 
 
 @pytest.fixture(params=REGIME_FIXTURE_IDS)
 def regime_payload(request: pytest.FixtureRequest) -> dict[str, Any]:
-    """Each of the five regime payloads in turn (parametrized fixture)."""
+    """Each regime / deposit-deduction payload in turn (parametrized fixture)."""
     return _BUILDERS[request.param]()
 
 

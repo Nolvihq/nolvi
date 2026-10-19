@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from facturx import xml_check_schematron
+from facturx import xml_check_schematron, xml_check_xsd
 from lxml import etree
 
 from app import cii
@@ -205,6 +205,46 @@ def test_buyer_is_mandatory_for_en16931(make_payload: Any) -> None:
 def test_regime_fixtures_pass_en16931_schematron(regime_payload: dict[str, Any]) -> None:
     """The mapping is not just numerically faithful: the EN16931 rules accept it."""
     assert xml_check_schematron(build_cii_xml(InvoicePayload(**regime_payload))) is True
+
+
+DEDUCTION_FIXTURE_IDS = ("normal_deposit_deduction", "normal_multi_deposit_deduction", "net_zero")
+
+
+@pytest.mark.parametrize("fixture_id", DEDUCTION_FIXTURE_IDS)
+def test_deposit_deduction_passes_xsd_and_en16931_schematron(make_payload: Any, fixture_id: str) -> None:
+    """D-11 : quantite -1 / prix unitaire positif est valide (XSD + schematron EN16931), y compris net zero."""
+    payload = make_payload(fixture_id)
+    assert any(line["quantity"] == "-1" for line in payload["lines"])
+    assert all(not line["unitPrice"].startswith("-") for line in payload["lines"])
+    xml = build_cii_xml(InvoicePayload(**payload))
+    assert xml_check_xsd(xml, flavor="factur-x", level="en16931") is True
+    assert xml_check_schematron(xml) is True
+
+
+def test_deposit_deduction_line_is_negative_quantity_positive_price(make_payload: Any) -> None:
+    root = _build(make_payload("normal_deposit_deduction"))
+    items = "//ram:IncludedSupplyChainTradeLineItem"
+    assert _texts(root, items + "//ram:BilledQuantity") == ["1", "-1"]
+    assert _texts(root, items + "//ram:ChargeAmount") == ["1000.00", "300.00"]
+    assert _texts(root, items + "//ram:LineTotalAmount") == ["1000.00", "-300.00"]
+
+
+def test_net_zero_invoice_keeps_its_vat_group(make_payload: Any) -> None:
+    root = _build(make_payload("net_zero"))
+    group_path = SETTLEMENT + "/ram:ApplicableTradeTax"
+    assert _texts(root, group_path + "/ram:BasisAmount") == ["0.00"]
+    assert _texts(root, group_path + "/ram:CalculatedAmount") == ["0.00"]
+    assert _text(root, SUMMATION + "/ram:DuePayableAmount") == "0.00"
+
+
+def test_negative_unit_price_is_rejected_by_br27(make_payload: Any) -> None:
+    """Controle negatif : un prix unitaire < 0 viole BR-27 ; verrouille la convention qty -1 / prix positif."""
+    payload = make_payload("normal_deposit_deduction")
+    payload["lines"][1]["quantity"] = "1"
+    payload["lines"][1]["unitPrice"] = "-300.00"
+    xml = build_cii_xml(InvoicePayload(**payload))
+    with pytest.raises(Exception, match="BR-27"):
+        xml_check_schematron(xml)
 
 
 def test_free_text_is_escaped_not_interpreted(make_payload: Any) -> None:
