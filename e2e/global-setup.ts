@@ -1,14 +1,14 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { request, type FullConfig } from "@playwright/test";
 import { AUTH_DIR, SEED_FILE, seed, storageStatePath } from "./fixtures/harness";
 
 // Global setup UAT (D-14) : construit puis lance le harness (API réelle + Postgres Testcontainers), attend READY,
 // et enregistre un storageState par rôle (sessions Better Auth via le proxy Vite, comme un navigateur).
 
-const here = dirname(fileURLToPath(import.meta.url));
+// Playwright charge ces fichiers en CommonJS : __dirname, pas import.meta.
+const here = __dirname;
 const repoRoot = resolve(here, "..");
 const READY_TIMEOUT_MS = 240_000;
 const READY_MARKER = "READY";

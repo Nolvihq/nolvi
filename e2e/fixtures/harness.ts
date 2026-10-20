@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import type { UatSeed } from "./seed";
 
 // Client typé du serveur d'inspection du harness (127.0.0.1:3999, voir e2e/serve-test-app.ts) et accès au seed.
 
 export const INSPECT_URL = "http://127.0.0.1:3999";
-const here = dirname(fileURLToPath(import.meta.url));
+// Playwright charge ces fichiers en CommonJS : __dirname, pas import.meta.
+const here = __dirname;
 export const AUTH_DIR = resolve(here, "../.auth");
 export const SEED_FILE = resolve(AUTH_DIR, "seed.json");
 
