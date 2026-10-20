@@ -42,7 +42,8 @@ export class UpdateOrgSettingsDto {
 
   // D-01 : SIRET du vendeur (14 chiffres, BT-29) ; le SIREN (BT-30) en est dérivé. Owner-only (gate au contrôleur).
   // Espaces/séparateurs strippés avant validation (Luhn + exception La Poste) ; stocké nettoyé (M5).
-  @IsOptional()
+  // ValidateIf (et non IsOptional) : null est rejeté en 400 au lieu d'être traité comme « fourni ».
+  @ValidateIf((_, value) => value !== undefined)
   @Transform(({ value }) => (typeof value === "string" ? value.replace(/[\s.-]/g, "") : value))
   @Matches(/^\d{14}$/, { message: i18nValidationMessage("common.validation.SIRET_LENGTH") })
   @IsSirenSiret()
@@ -84,12 +85,12 @@ export class UpdateOrgSettingsDto {
   contactEmail?: string | null;
 
   // D-08/D-09 : option TVA sur les débits (régime NORMAL uniquement, règle au service).
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsBoolean({ message: i18nValidationMessage("common.validation.IS_BOOLEAN") })
   vatOnDebits?: boolean;
 
   // Nature d'opération par défaut des nouvelles factures.
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsEnum(["GOODS", "SERVICES", "MIXED"], { message: i18nValidationMessage("common.validation.IS_ENUM") })
   defaultOperationCategory?: string;
 

@@ -12,7 +12,8 @@ export class UpdateClientOrgDto {
   @MaxLength(100)
   name?: string;
 
-  @IsOptional()
+  // null rejeté (400) : ValidateIf ne saute que undefined, pas d'effacement du SIREN.
+  @ValidateIf((_, value) => value !== undefined)
   @Transform(({ value }) => (typeof value === "string" ? value.replace(/[\s.-]/g, "") : value))
   @IsSirenSiret()
   siren?: string;
@@ -40,7 +41,7 @@ export class UpdateClientOrgDto {
   city?: string;
 
   // D-04 : acheteur public (Chorus Pro) ; aucune contrainte à la sauvegarde, la checklist bloque à l'émission.
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   isPublicEntity?: boolean;
 

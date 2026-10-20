@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Inject, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
 import { CrmService } from "@kessel/crm";
 import type { ClientOrgDto, ClientOrgOverviewDto } from "@kessel/shared";
+import { getMemberRole } from "../rbac/member-role";
 import { requireOrg } from "../shared/require-org";
 import { CreateClientOrgDto } from "./dto/create-client-org.dto";
 import { UpdateClientOrgDto } from "./dto/update-client-org.dto";
@@ -48,7 +49,20 @@ export class ClientOrgsController {
     @Param("id") id: string,
     @Body() dto: UpdateClientOrgDto,
   ): Promise<ClientOrgDto> {
-    return this.crm.updateClientOrg(requireOrg(session), id, dto);
+    const orgId = requireOrg(session);
+    await this.assertOwnerForLegalFields(orgId, session.user.id, dto);
+    return this.crm.updateClientOrg(orgId, id, dto);
+  }
+
+  // Sécurité : siren, isPublicEntity et routingAddress décident du destinataire de la facture électronique ;
+  // un member pourrait détourner la facturation d'un client existant -> owner-only (403, rien modifié).
+  private async assertOwnerForLegalFields(orgId: string, userId: string, dto: UpdateClientOrgDto): Promise<void> {
+    const touchesLegalField =
+      dto.siren !== undefined || dto.isPublicEntity !== undefined || dto.routingAddress !== undefined;
+    if (!touchesLegalField) return;
+    if ((await getMemberRole(orgId, userId)) !== "owner") {
+      throw new ForbiddenException("Seul le propriétaire peut modifier les champs légaux du client.");
+    }
   }
 
   @Get(":id")

@@ -158,7 +158,7 @@ export class OrgSettingsService {
   private assertRoutingAddressMatches(dto: UpdateOrgSettingsDto, current: CurrentLegalState): void {
     const routing = dto.routingAddress !== undefined ? dto.routingAddress : current.routingAddress;
     if (routing === null) return;
-    if (!isValidRoutingAddress(routing, dto.siret ?? current.siret)) {
+    if (!isValidRoutingAddress(routing, dto.siret !== undefined ? dto.siret : current.siret)) {
       this.throwBadRequest("common.errors.routing_address_prefix_mismatch");
     }
   }

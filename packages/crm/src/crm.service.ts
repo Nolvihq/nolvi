@@ -260,7 +260,7 @@ export class CrmService {
     const current = await forOrg(orgId).clientOrg.findFirst({ where: { id } });
     const routing = patch.routingAddress !== undefined ? patch.routingAddress : (current?.routingAddress ?? null);
     if (routing === null) return;
-    if (!isValidRoutingAddress(routing, patch.siren ?? current?.siren ?? null)) {
+    if (!isValidRoutingAddress(routing, patch.siren !== undefined ? patch.siren : (current?.siren ?? null))) {
       throw new BadRequestException("L'adresse de facturation électronique doit commencer par le SIREN du client.");
     }
   }
