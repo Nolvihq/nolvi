@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import {
@@ -21,6 +22,8 @@ import {
 import { toast } from "@/shared/ui/sonner";
 import { cn } from "@/shared/lib/utils";
 import { EU_COUNTRIES } from "@/shared/lib/countries";
+import { useIsOwner } from "@/shared/lib/use-is-owner";
+import { isFrenchLegalCountry } from "@kessel/shared";
 import { useUpdateClientOrg } from "@/entities/client-org/api";
 import {
   clientOrgEditSchema,
@@ -36,6 +39,13 @@ import {
 
 const NAME_MAX_LENGTH = 100;
 const DEFAULT_COUNTRY = "FR";
+const OWNER_ONLY_HELP = "Modifiable par le propriétaire de l'organisation.";
+const OWNER_TO_COMPLETE = "À compléter par le propriétaire de l'organisation.";
+const PUBLIC_ENTITY_HELP =
+  "Administration, collectivité ou établissement public. Un SIRET de 14 chiffres est alors requis pour émettre.";
+const PUBLIC_SIRET_HELP = "14 chiffres (SIRET) obligatoires pour une entité publique.";
+const ROUTING_HELP =
+  "Laissez vide : le SIREN du client est utilisé. Renseignez une adresse spécifique déclarée par le client, par exemple SIREN_SIRET.";
 
 export interface EditableClientOrg {
   id: string;
@@ -45,6 +55,8 @@ export interface EditableClientOrg {
   street: string | null;
   postalCode: string | null;
   city: string | null;
+  isPublicEntity?: boolean;
+  routingAddress?: string | null;
 }
 
 interface ClientOrgEditDialogProps {
@@ -63,6 +75,8 @@ function toDefaults(clientOrg: EditableClientOrg): ClientOrgEditValues {
     street: clientOrg.street ?? "",
     postalCode: clientOrg.postalCode ?? "",
     city: clientOrg.city ?? "",
+    isPublicEntity: clientOrg.isPublicEntity ?? false,
+    routingAddress: clientOrg.routingAddress ?? "",
   };
 }
 
@@ -95,7 +109,10 @@ export function ClientOrgEditDialog({
   }, [open, reset]);
 
   const { mutate, isPending } = useUpdateClientOrg(clientOrg.id);
+  const { isOwner } = useIsOwner();
   const country = watch("country");
+  const isPublicEntity = watch("isPublicEntity");
+  const isFrench = isFrenchLegalCountry(country);
   const countryOptions = EU_COUNTRIES.some((c) => c.code === country)
     ? EU_COUNTRIES
     : [...EU_COUNTRIES, { code: country, label: country }];
@@ -110,19 +127,36 @@ export function ClientOrgEditDialog({
         street: values.street ?? "",
         postalCode: values.postalCode ?? "",
         city: values.city ?? "",
+        isPublicEntity: values.isPublicEntity,
       });
       const entries = Object.entries(strictErrors) as [
         "siren" | "street" | "postalCode" | "city",
         string,
       ][];
-      if (entries.length > 0) {
-        entries.forEach(([field, message], index) =>
+      // Non-owner : le champ SIREN/SIRET est désactivé, on l'annonce sans le focaliser et sans bloquer le reste.
+      const blocking = isOwner ? entries : entries.filter(([field]) => field !== "siren");
+      if (!isOwner && entries.length > blocking.length) {
+        setError("siren", { type: "strict", message: OWNER_TO_COMPLETE });
+      }
+      if (blocking.length > 0) {
+        blocking.forEach(([field, message], index) =>
           setError(field, { type: "strict", message }, { shouldFocus: index === 0 }),
         );
         return;
       }
     }
-    mutate(toClientOrgPatch(values), {
+    const patch = toClientOrgPatch(values);
+    // Champs légaux réservés à l'owner : jamais envoyés par un non-owner (le serveur répond 403 sinon).
+    const body = isOwner
+      ? patch
+      : {
+          name: patch.name,
+          country: patch.country,
+          street: patch.street,
+          postalCode: patch.postalCode,
+          city: patch.city,
+        };
+    mutate(body, {
       onSuccess: () => {
         toast.success("Organisation mise à jour.");
         close();
@@ -133,13 +167,20 @@ export function ClientOrgEditDialog({
   };
 
   function textField(
-    field: "name" | "siren" | "street" | "postalCode" | "city",
+    field: "name" | "siren" | "street" | "postalCode" | "city" | "routingAddress",
     id: string,
     label: string,
     help?: string,
+    options: { ownerOnly?: boolean; mono?: boolean } = {},
   ) {
     const error = errors[field]?.message;
-    const describedBy = [help ? `${id}-help` : null, error ? `${id}-error` : null]
+    const locked = options.ownerOnly === true && !isOwner;
+    const ownerHelpId = `${id}-owner-help`;
+    const describedBy = [
+      help ? `${id}-help` : null,
+      locked ? ownerHelpId : null,
+      error ? `${id}-error` : null,
+    ]
       .filter(Boolean)
       .join(" ");
     return (
@@ -150,7 +191,8 @@ export function ClientOrgEditDialog({
         <Input
           id={id}
           {...register(field)}
-          className={cn(error && "border-red-400")}
+          className={cn(options.mono && "font-mono tabular-nums", error && "border-red-400")}
+          disabled={locked}
           maxLength={field === "name" ? NAME_MAX_LENGTH : undefined}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={describedBy || undefined}
@@ -158,6 +200,11 @@ export function ClientOrgEditDialog({
         {help && (
           <p id={`${id}-help`} className="mt-1 text-xs text-slate-500">
             {help}
+          </p>
+        )}
+        {locked && (
+          <p id={ownerHelpId} className="mt-1 text-xs text-slate-500">
+            {OWNER_ONLY_HELP}
           </p>
         )}
         {error && (
@@ -187,7 +234,10 @@ export function ClientOrgEditDialog({
             "siren",
             "client-org-siren",
             "SIREN / SIRET",
-            "9 chiffres (SIREN) ou 14 chiffres (SIRET). Obligatoire pour les clients français.",
+            isPublicEntity && isFrench
+              ? PUBLIC_SIRET_HELP
+              : "9 chiffres (SIREN) ou 14 chiffres (SIRET). Obligatoire pour les clients français.",
+            { ownerOnly: true },
           )}
 
           <div className="flex flex-col">
@@ -220,6 +270,42 @@ export function ClientOrgEditDialog({
           {textField("street", "client-org-street", "Rue")}
           {textField("postalCode", "client-org-postal-code", "Code postal")}
           {textField("city", "client-org-city", "Ville")}
+
+          {isFrench && (
+            <>
+              <div className="flex flex-col">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="client-org-public-entity"
+                    checked={isPublicEntity}
+                    onCheckedChange={(checked) => setValue("isPublicEntity", checked, { shouldDirty: true })}
+                    disabled={isPending || !isOwner}
+                    aria-describedby={
+                      ["client-org-public-entity-help", !isOwner ? "client-org-public-entity-owner-help" : null]
+                        .filter(Boolean)
+                        .join(" ")
+                    }
+                  />
+                  <Label htmlFor="client-org-public-entity">Entité publique</Label>
+                </div>
+                <p id="client-org-public-entity-help" className="mt-1 text-xs text-slate-500">
+                  {PUBLIC_ENTITY_HELP}
+                </p>
+                {!isOwner && (
+                  <p id="client-org-public-entity-owner-help" className="mt-1 text-xs text-slate-500">
+                    {OWNER_ONLY_HELP}
+                  </p>
+                )}
+              </div>
+              {textField(
+                "routingAddress",
+                "client-org-routing-address",
+                "Adresse de facturation électronique (facultatif)",
+                ROUTING_HELP,
+                { ownerOnly: true, mono: true },
+              )}
+            </>
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={isPending}>

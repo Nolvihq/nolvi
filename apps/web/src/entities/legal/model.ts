@@ -152,8 +152,9 @@ export interface ClientOrgPatch {
   street: string | null;
   postalCode: string | null;
   city: string | null;
-  isPublicEntity: boolean;
-  routingAddress: string | null;
+  // Champs owner-only : omis du corps par un non-owner (le serveur répond 403 sinon).
+  isPublicEntity?: boolean;
+  routingAddress?: string | null;
 }
 
 const emptyToNull = (v: string | undefined): string | null => {

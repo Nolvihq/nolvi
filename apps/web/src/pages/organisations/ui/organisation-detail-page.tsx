@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { Pencil } from "lucide-react";
 import { Button } from "@/shared/ui/button";
+import { Badge } from "@/shared/ui/badge";
 import { Skeleton } from "@/shared/ui/skeleton";
 import {
   Table,
@@ -64,7 +65,10 @@ export function OrganisationDetailPage() {
     <div>
       <header className="mb-8 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{clientOrg.name}</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">{clientOrg.name}</h1>
+            {clientOrg.isPublicEntity && <Badge className="bg-slate-100 text-slate-700">Entité publique</Badge>}
+          </div>
           <p className="mt-1 text-sm text-slate-500">
             {contactCount} contact{contactCount !== 1 ? "s" : ""} · {dealCount} deal{dealCount !== 1 ? "s" : ""}
           </p>
