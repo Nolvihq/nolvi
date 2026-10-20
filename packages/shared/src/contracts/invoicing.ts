@@ -21,6 +21,39 @@ export const InvoiceStatus = {
 export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
 export const INVOICE_STATUS_VALUES = Object.values(InvoiceStatus) as InvoiceStatus[];
 
+// v1.3 P2 (LEGAL-03) : nature de l'opération, miroir de l'enum Prisma OperationCategory.
+export const OperationCategory = {
+  GOODS: "GOODS",
+  SERVICES: "SERVICES",
+  MIXED: "MIXED",
+} as const;
+export type OperationCategory = (typeof OperationCategory)[keyof typeof OperationCategory];
+
+/** Libellés UI de la catégorie d'opération. */
+export const OPERATION_CATEGORY_LABEL: Record<OperationCategory, string> = {
+  SERVICES: "Prestation de services",
+  GOODS: "Livraison de biens",
+  MIXED: "Biens et services",
+};
+
+/** Libellés PDF de la catégorie d'opération (mention de nature de l'opération). */
+export const OPERATION_CATEGORY_PDF_LABEL: Record<OperationCategory, string> = {
+  SERVICES: "Prestation de services",
+  GOODS: "Livraison de biens",
+  MIXED: "Livraison de biens et prestation de services",
+};
+
+/** Mention légale de l'option TVA sur les débits (D-09). */
+export const VAT_ON_DEBITS_MENTION = "Option pour le paiement de la TVA d'après les débits.";
+
+/** Adresse de livraison facultative d'une facture (D-12, BG-15). */
+export interface DeliveryAddress {
+  street: string;
+  postalCode: string;
+  city: string;
+  country: string;
+}
+
 // D-13 : moyen d'un paiement manuel hors Stripe (NULL = Stripe ou historique).
 export const InvoicePaymentMethod = {
   TRANSFER: "TRANSFER",
@@ -116,8 +149,10 @@ export interface InvoiceDto {
   dueDate: string | null;
   correctedInvoiceId: string | null;
   vatSnapshot: VatTotals | null; // figé à l'émission (INV-06)
-  sellerSnapshot: unknown | null; // identité org figée (name, vatNumber, country, regime)
-  buyerSnapshot: unknown | null; // identité client figée (name, siren)
+  sellerSnapshot: unknown | null; // identité org figée (name, vatNumber, country, regime, siret, vatOnDebits, routingAddress)
+  buyerSnapshot: unknown | null; // identité client figée (name, siren, isPublicEntity, routingAddress)
+  operationCategory: OperationCategory | null; // null = facture émise avant la phase 2, jamais inventé
+  deliveryAddress: DeliveryAddress | null;
   htTotal: string | null;
   vatTotal: string | null;
   ttcTotal: string | null;

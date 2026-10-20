@@ -1,11 +1,12 @@
-// Identité légale requise à l'émission d'une facture (Phase 6 v1.2, D-08/D-09).
+// Identité légale requise à l'émission d'une facture (Phase 6 v1.2, D-08/D-09 ; étendue v1.3 P2).
 // Règle pure, source unique API (autorité) + web (checklist). TypeScript pur, sans import (FOUND-05).
 // FX-03/D-GAP-03 : un Factur-X FAILED pour donnée manquante est définitif, d'où le blocage
 // en amont de l'émission plutôt qu'une correction après coup.
 
-export type LegalScope = "seller" | "buyer";
+export type LegalScope = "seller" | "buyer" | "invoice";
 
 export type LegalField =
+  | "siret"
   | "siren"
   | "legalStreet"
   | "legalPostalCode"
@@ -15,7 +16,8 @@ export type LegalField =
   | "street"
   | "postalCode"
   | "city"
-  | "country";
+  | "country"
+  | "operationCategory";
 
 export interface MissingLegalField {
   scope: LegalScope;
@@ -23,7 +25,7 @@ export interface MissingLegalField {
 }
 
 export interface SellerLegalIdentity {
-  siren?: string | null;
+  siret?: string | null;
   legalStreet?: string | null;
   legalPostalCode?: string | null;
   legalCity?: string | null;
@@ -32,14 +34,21 @@ export interface SellerLegalIdentity {
 
 export interface BuyerLegalIdentity {
   siren?: string | null;
+  isPublicEntity?: boolean | null;
   country?: string | null;
   street?: string | null;
   postalCode?: string | null;
   city?: string | null;
 }
 
+export interface InvoiceLegalIdentity {
+  operationCategory?: string | null;
+}
+
 /** Code d'erreur stable du 400 renvoyé par l'API quand l'identité est incomplète. */
 export const LEGAL_IDENTITY_INCOMPLETE = "LEGAL_IDENTITY_INCOMPLETE" as const;
+
+export const LEGAL_IDENTITY_INCOMPLETE_MESSAGE = "Identité légale incomplète : émission impossible.";
 
 export interface LegalIdentityIncompleteBody {
   statusCode: 400;
@@ -49,14 +58,23 @@ export interface LegalIdentityIncompleteBody {
   missing: MissingLegalField[];
 }
 
+export const SIREN_DIGITS = 9;
+export const SIRET_DIGITS = 14;
+export const ROUTING_ADDRESS_MAX_LENGTH = 125;
+/** SIREN suivi d'au plus 2 suffixes séparés par `_` (BR-FR-21/22) ; `_` exclu de la classe, sinon `a_b_c` passerait. */
+export const ROUTING_ADDRESS_PATTERN = /^\d{9}(_[A-Za-z0-9.-]{1,100}){0,2}$/;
+
 /** Pays par défaut côté DB quand l'acheteur n'en précise pas. */
 export const DEFAULT_LEGAL_COUNTRY = "FR";
 
 /** Valeurs (en majuscules) désignant la France dans le champ pays de l'acheteur (ISO 2, ISO 3, libellé). */
 const FRENCH_COUNTRY_ALIASES: ReadonlySet<string> = new Set([DEFAULT_LEGAL_COUNTRY, "FRA", "FRANCE"]);
 
+/** Catégories d'opération pour lesquelles l'option TVA sur les débits a un effet (D-09). */
+const VAT_ON_DEBITS_CATEGORIES: ReadonlySet<string> = new Set(["SERVICES", "MIXED"]);
+
 const SELLER_FIELDS = [
-  "siren",
+  "siret",
   "legalStreet",
   "legalPostalCode",
   "legalCity",
@@ -74,35 +92,105 @@ function isBlank(value: string | null | undefined): boolean {
   return value == null || value.trim() === "";
 }
 
+/** Chiffres d'un identifiant saisi (espaces, points, tirets tolérés) ; chaîne vide si autre caractère. */
+function digitsOf(value: string | null | undefined): string {
+  if (value == null) return "";
+  const stripped = value.replace(/[\s.-]/g, "");
+  return /^\d+$/.test(stripped) ? stripped : "";
+}
+
+function hasExactDigits(value: string | null | undefined, count: number): boolean {
+  return digitsOf(value).length === count;
+}
+
+/** SIREN (9 premiers chiffres) d'un SIREN ou SIRET ; null si moins de 9 chiffres (D-01). */
+export function deriveSiren(value: string | null | undefined): string | null {
+  const digits = (value ?? "").replace(/\D/g, "");
+  return digits.length >= SIREN_DIGITS ? digits.slice(0, SIREN_DIGITS) : null;
+}
+
+/**
+ * Adresse de routage (BT-34/BT-49) : surcharge si renseignée, sinon SIREN nu (D-10).
+ * Jamais de préfixe Peppol (rejeté par BR-FR-23).
+ */
+export function deriveRoutingAddress(p: { siren: string | null | undefined; override?: string | null }): string | null {
+  const override = p.override?.trim();
+  if (override) return override;
+  return deriveSiren(p.siren);
+}
+
+export function isValidRoutingAddress(value: string, siren: string | null | undefined): boolean {
+  const siren9 = deriveSiren(siren);
+  if (siren9 === null) return false;
+  return value.length <= ROUTING_ADDRESS_MAX_LENGTH && ROUTING_ADDRESS_PATTERN.test(value) && value.startsWith(siren9);
+}
+
+/** Pays vide ou null = France (défaut DB). */
+export function isFrenchLegalCountry(country: string | null | undefined): boolean {
+  if (isBlank(country)) return true;
+  return FRENCH_COUNTRY_ALIASES.has(country!.trim().toUpperCase());
+}
+
+/**
+ * D-09, seule implémentation : l'option débits est portée par la facture si elle est active,
+ * le régime est NORMAL et la catégorie est services ou mixte.
+ */
+export function isVatOnDebitsApplicable(p: {
+  vatOnDebits: boolean | null | undefined;
+  vatRegime: string | null | undefined;
+  operationCategory: string | null | undefined;
+}): boolean {
+  return p.vatOnDebits === true && p.vatRegime === "NORMAL" && VAT_ON_DEBITS_CATEGORIES.has(p.operationCategory ?? "");
+}
+
+export function legalIdentityIncompleteBody(missing: MissingLegalField[]): LegalIdentityIncompleteBody {
+  return {
+    statusCode: 400,
+    error: "Bad Request",
+    message: LEGAL_IDENTITY_INCOMPLETE_MESSAGE,
+    code: LEGAL_IDENTITY_INCOMPLETE,
+    missing,
+  };
+}
+
 /**
  * Liste les champs d'identité légale manquants pour émettre une facture.
- * Vendeur : 5 champs. Acheteur : 4 champs d'adresse, plus SIREN si le pays est FR
- * (pays vide ou null traité comme FR). Absence de client : un seul manquant `client`.
+ * Vendeur : SIRET 14 chiffres + 4 champs d'adresse. Acheteur : 4 champs d'adresse, plus SIREN si FR
+ * (SIRET 14 chiffres si entité publique). Facture : catégorie d'opération si `invoice` est fourni.
+ * Absence de client : un seul manquant `client`. Ordre : vendeur, acheteur, facture.
+ * La livraison et l'option débits ne sont jamais bloquantes (D-12, D-09).
  */
 export function computeLegalChecklist(
   org: SellerLegalIdentity | null,
   client: BuyerLegalIdentity | null,
+  invoice?: InvoiceLegalIdentity,
 ): MissingLegalField[] {
   const missing: MissingLegalField[] = [];
 
   for (const field of SELLER_FIELDS) {
-    if (isBlank(org?.[field])) missing.push({ scope: "seller", field });
+    const isMissing = field === "siret" ? !hasExactDigits(org?.siret, SIRET_DIGITS) : isBlank(org?.[field]);
+    if (isMissing) missing.push({ scope: "seller", field });
   }
 
   if (client === null) {
     missing.push({ scope: "buyer", field: "client" });
-    return missing;
+  } else {
+    for (const field of BUYER_ADDRESS_FIELDS) {
+      if (isBlank(client[field])) missing.push({ scope: "buyer", field });
+    }
+
+    // WR-09 : un acheteur français saisi "France" ou "FRA" reste soumis à l'exigence SIREN.
+    if (isFrenchLegalCountry(client.country)) {
+      if (client.isPublicEntity === true) {
+        if (!hasExactDigits(client.siren, SIRET_DIGITS)) missing.push({ scope: "buyer", field: "siret" });
+      } else if (isBlank(client.siren)) {
+        missing.push({ scope: "buyer", field: "siren" });
+      }
+    }
   }
 
-  for (const field of BUYER_ADDRESS_FIELDS) {
-    if (isBlank(client[field])) missing.push({ scope: "buyer", field });
-  }
-
-  // WR-09 : un acheteur français saisi "France" ou "FRA" reste soumis à l'exigence SIREN.
-  const country = isBlank(client.country) ? DEFAULT_LEGAL_COUNTRY : client.country!.trim().toUpperCase();
-  const isFrench = FRENCH_COUNTRY_ALIASES.has(country);
-  if (isFrench && isBlank(client.siren)) {
-    missing.push({ scope: "buyer", field: "siren" });
+  if (invoice !== undefined && isBlank(invoice.operationCategory)) {
+    missing.push({ scope: "invoice", field: "operationCategory" });
   }
 
   return missing;

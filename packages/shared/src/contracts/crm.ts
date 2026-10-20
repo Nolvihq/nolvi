@@ -115,6 +115,8 @@ export interface ClientOrgDto {
   street: string | null;
   postalCode: string | null;
   city: string | null;
+  isPublicEntity: boolean;
+  routingAddress: string | null;
   createdAt: string;
 }
 
