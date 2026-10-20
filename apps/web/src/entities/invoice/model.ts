@@ -1,9 +1,18 @@
-import type { InvoiceDocType, InvoiceLineDto, InvoiceStatus, MissingLegalField } from "@kessel/shared";
+import type {
+  DeliveryAddress,
+  InvoiceDocType,
+  InvoiceLineDto,
+  InvoiceStatus,
+  LegalField,
+  LegalScope,
+  MissingLegalField,
+  OperationCategory,
+} from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
 import { roleFlags } from "@/shared/lib/use-is-owner";
 import { LINE_SOURCE_LABEL, type InvoiceDisplayStatus } from "./status";
 
-export { computeLegalChecklist } from "@kessel/shared";
+export { computeLegalChecklist, OPERATION_CATEGORY_LABEL } from "@kessel/shared";
 export type { MissingLegalField } from "@kessel/shared";
 
 // Règles d'affichage des factures (pures, testées). Le serveur reste l'autorité (403/400) ;
@@ -243,4 +252,75 @@ export function formatVatRate(vatRate: string): string {
 export function formatDateParis(iso: string): string {
   const [year, month, day] = parisDate(new Date(iso)).split("-");
   return `${day}/${month}/${year}`;
+}
+
+const LEGAL_SCOPES: readonly LegalScope[] = ["seller", "buyer", "invoice"];
+
+/** 400 LEGAL_IDENTITY_INCOMPLETE (émission, avoir) : manques lus de façon défensive, sinon null. */
+export function legalMissingFromError(error: unknown): MissingLegalField[] | null {
+  if (!(error instanceof ApiError) || error.status !== 400) return null;
+  const body = error.body;
+  if (typeof body !== "object" || body === null) return null;
+  const { code, missing } = body as { code?: unknown; missing?: unknown };
+  if (code !== "LEGAL_IDENTITY_INCOMPLETE" || !Array.isArray(missing)) return null;
+  const items: MissingLegalField[] = [];
+  for (const entry of missing) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { scope, field } = entry as { scope?: unknown; field?: unknown };
+    if (typeof field !== "string" || !LEGAL_SCOPES.includes(scope as LegalScope)) continue;
+    items.push({ scope: scope as LegalScope, field: field as LegalField });
+  }
+  return items;
+}
+
+export interface DeliveryAddressDraft {
+  street: string;
+  postalCode: string;
+  city: string;
+  country: string;
+}
+
+export const EMPTY_DELIVERY_ADDRESS: DeliveryAddressDraft = { street: "", postalCode: "", city: "", country: "FR" };
+
+export function deliveryAddressFromInvoice(address: DeliveryAddress | null | undefined): DeliveryAddressDraft {
+  return address ? { ...address } : { ...EMPTY_DELIVERY_ADDRESS };
+}
+
+/** D-12 : l'adresse de livraison n'existe que pour les biens (ou biens et services). */
+export function isDeliverySectionVisible(category: OperationCategory | null): boolean {
+  return category === "GOODS" || category === "MIXED";
+}
+
+function isAddressBlank(draft: DeliveryAddressDraft): boolean {
+  return [draft.street, draft.postalCode, draft.city].every((v) => v.trim() === "");
+}
+
+export interface DeliveryAddressErrors {
+  address?: string;
+  country?: string;
+}
+
+/** Tout-ou-rien : rue, code postal et ville vides = pas d'adresse ; sinon tous requis, pays compris. */
+export function deliveryAddressErrors(draft: DeliveryAddressDraft): DeliveryAddressErrors {
+  if (isAddressBlank(draft)) return {};
+  const errors: DeliveryAddressErrors = {};
+  if ([draft.street, draft.postalCode, draft.city].some((v) => v.trim() === "")) {
+    errors.address = "Complétez la rue, le code postal et la ville, ou videz l'adresse.";
+  }
+  if (draft.country.trim() === "") errors.country = "Choisissez un pays pour l'adresse de livraison.";
+  return errors;
+}
+
+/** Payload PATCH : null pour des services ou une adresse vide (le serveur force aussi null en services). */
+export function toDeliveryAddressPayload(
+  category: OperationCategory | null,
+  draft: DeliveryAddressDraft,
+): DeliveryAddress | null {
+  if (!isDeliverySectionVisible(category) || isAddressBlank(draft)) return null;
+  return {
+    street: draft.street.trim(),
+    postalCode: draft.postalCode.trim(),
+    city: draft.city.trim(),
+    country: draft.country.trim().toUpperCase(),
+  };
 }

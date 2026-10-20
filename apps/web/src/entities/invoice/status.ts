@@ -24,8 +24,13 @@ export const OWNER_ONLY_TOOLTIP = "Réservé au propriétaire de l'organisation.
 export const LEGAL_INCOMPLETE_TOOLTIP = "Complétez l'identité légale avant d'émettre.";
 export const CREDIT_NOTE_EXISTS_TOOLTIP = "Un avoir existe déjà pour cette facture.";
 
+export const BUYER_SIREN_LABEL = "SIREN/SIRET du client (clients français)";
+export const BUYER_SIRET_LABEL = "SIRET du client (14 chiffres, entité publique)";
+
 export const LEGAL_FIELD_LABEL: Record<LegalField, string> = {
-  siren: "SIREN de votre organisation",
+  siret: "SIRET de votre organisation (14 chiffres)",
+  siren: BUYER_SIREN_LABEL,
+  operationCategory: "Catégorie d'opération de la facture",
   legalStreet: "Adresse légale : rue",
   legalPostalCode: "Adresse légale : code postal",
   legalCity: "Adresse légale : ville",
@@ -37,10 +42,8 @@ export const LEGAL_FIELD_LABEL: Record<LegalField, string> = {
   client: "Aucun client rattaché. Rattachez un client avant d'émettre.",
 };
 
-export const BUYER_SIREN_LABEL = "SIREN/SIRET du client (clients français)";
-
-// Le champ `siren` existe côté vendeur ET acheteur : le libellé dépend du scope.
+// Le champ `siret` existe côté vendeur ET acheteur : le libellé dépend du scope.
 export function legalItemLabel(item: MissingLegalField): string {
-  if (item.scope === "buyer" && item.field === "siren") return BUYER_SIREN_LABEL;
+  if (item.scope === "buyer" && item.field === "siret") return BUYER_SIRET_LABEL;
   return LEGAL_FIELD_LABEL[item.field];
 }

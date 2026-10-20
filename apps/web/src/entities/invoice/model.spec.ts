@@ -4,6 +4,11 @@ import {
   canIssue,
   conflictInvoiceId,
   daysOverdue,
+  deliveryAddressErrors,
+  EMPTY_DELIVERY_ADDRESS,
+  isDeliverySectionVisible,
+  legalMissingFromError,
+  toDeliveryAddressPayload,
   deriveInvoiceDisplayStatus,
   formatQuantity,
   invoiceActionFlags,
@@ -20,7 +25,7 @@ import {
 import { legalItemLabel } from "./status";
 
 const NOW = new Date("2026-10-18T10:00:00Z");
-const MISSING: MissingLegalField[] = [{ scope: "seller", field: "siren" }];
+const MISSING: MissingLegalField[] = [{ scope: "seller", field: "siret" }];
 
 type Inv = Parameters<typeof invoiceActionFlags>[0];
 const inv = (over: Partial<Inv> = {}): Inv => ({
@@ -221,7 +226,9 @@ describe("mutationErrorMessage", () => {
 
 describe("legalItemLabel", () => {
   it("distingue le SIREN vendeur et acheteur", () => {
-    expect(legalItemLabel({ scope: "seller", field: "siren" })).toBe("SIREN de votre organisation");
+    expect(legalItemLabel({ scope: "seller", field: "siret" })).toBe("SIRET de votre organisation (14 chiffres)");
+    expect(legalItemLabel({ scope: "buyer", field: "siret" })).toBe("SIRET du client (14 chiffres, entité publique)");
+    expect(legalItemLabel({ scope: "invoice", field: "operationCategory" })).toBe("Catégorie d'opération de la facture");
     expect(legalItemLabel({ scope: "buyer", field: "siren" })).toBe("SIREN/SIRET du client (clients français)");
     expect(legalItemLabel({ scope: "buyer", field: "city" })).toBe("Adresse du client : ville");
   });
@@ -345,5 +352,82 @@ describe("ApiError.body / conflictInvoiceId (D-09)", () => {
     expect(conflictInvoiceId(new ApiError(409, { invoiceId: 3 }))).toBeNull();
     expect(conflictInvoiceId(new ApiError(409))).toBeNull();
     expect(conflictInvoiceId(new Error("x"))).toBeNull();
+  });
+});
+
+describe("isDeliverySectionVisible (D-12)", () => {
+  it("biens et mixte seulement", () => {
+    expect(isDeliverySectionVisible("GOODS")).toBe(true);
+    expect(isDeliverySectionVisible("MIXED")).toBe(true);
+    expect(isDeliverySectionVisible("SERVICES")).toBe(false);
+    expect(isDeliverySectionVisible(null)).toBe(false);
+  });
+});
+
+describe("deliveryAddressErrors (tout-ou-rien)", () => {
+  it("adresse vide = facultative", () => {
+    expect(deliveryAddressErrors(EMPTY_DELIVERY_ADDRESS)).toEqual({});
+    expect(deliveryAddressErrors({ street: "", postalCode: "", city: "", country: "FR" })).toEqual({});
+  });
+  it("adresse partielle -> erreur de complétion", () => {
+    const errors = deliveryAddressErrors({ street: "3 rue", postalCode: "", city: "", country: "FR" });
+    expect(errors.address).toBe("Complétez la rue, le code postal et la ville, ou videz l'adresse.");
+  });
+  it("pays manquant -> erreur pays", () => {
+    const errors = deliveryAddressErrors({ street: "3 rue", postalCode: "13001", city: "Marseille", country: "" });
+    expect(errors.country).toBe("Choisissez un pays pour l'adresse de livraison.");
+    expect(errors.address).toBeUndefined();
+  });
+  it("adresse complète -> aucune erreur", () => {
+    expect(deliveryAddressErrors({ street: "3 rue", postalCode: "13001", city: "Marseille", country: "FR" })).toEqual({});
+  });
+});
+
+describe("toDeliveryAddressPayload", () => {
+  const full = { street: " 3 rue X ", postalCode: " 13001 ", city: " Marseille ", country: "fr" };
+  it("SERVICES -> null même avec adresse complète", () => {
+    expect(toDeliveryAddressPayload("SERVICES", full)).toBeNull();
+  });
+  it("GOODS adresse vide -> null", () => {
+    expect(toDeliveryAddressPayload("GOODS", EMPTY_DELIVERY_ADDRESS)).toBeNull();
+  });
+  it("GOODS adresse complète -> trimée, pays en majuscules", () => {
+    expect(toDeliveryAddressPayload("GOODS", full)).toEqual({
+      street: "3 rue X",
+      postalCode: "13001",
+      city: "Marseille",
+      country: "FR",
+    });
+  });
+});
+
+describe("legalMissingFromError (400 LEGAL_IDENTITY_INCOMPLETE)", () => {
+  it("lit missing[]", () => {
+    const error = new ApiError(400, {
+      code: "LEGAL_IDENTITY_INCOMPLETE",
+      missing: [{ scope: "seller", field: "siret" }],
+    });
+    expect(legalMissingFromError(error)).toEqual([{ scope: "seller", field: "siret" }]);
+  });
+  it("autre code, statut, corps absent ou non-ApiError -> null", () => {
+    expect(legalMissingFromError(new ApiError(400))).toBeNull();
+    expect(legalMissingFromError(new ApiError(400, { code: "OTHER", missing: [] }))).toBeNull();
+    expect(
+      legalMissingFromError(new ApiError(409, { code: "LEGAL_IDENTITY_INCOMPLETE", missing: [] })),
+    ).toBeNull();
+    expect(legalMissingFromError(new Error("network"))).toBeNull();
+  });
+  it("ignore les entrées mal formées", () => {
+    const error = new ApiError(400, {
+      code: "LEGAL_IDENTITY_INCOMPLETE",
+      missing: [
+        { scope: "seller", field: "siret" },
+        { scope: "alien", field: "siret" },
+        { scope: "buyer", field: 3 },
+        null,
+        "x",
+      ],
+    });
+    expect(legalMissingFromError(error)).toEqual([{ scope: "seller", field: "siret" }]);
   });
 });

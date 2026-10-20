@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import type {
   BillableTimeListDto,
   CreateInvoiceInput,
+  DeliveryAddress,
   InvoiceDetailDto,
   InvoiceDto,
   InvoiceLineInput,
@@ -9,6 +10,7 @@ import type {
   InvoiceListItemDto,
   InvoicePayLinkDto,
   MarkInvoicePaidInput,
+  OperationCategory,
 } from "@kessel/shared";
 import { ApiError, api } from "@/shared/api/client";
 import { isRetryable } from "@/entities/profitability/model";
@@ -86,6 +88,8 @@ export interface UpdateInvoiceInput {
   dueDate?: string | null;
   freeLines?: InvoiceLineInput[];
   lineVatRates?: InvoiceLineVatRateInput[];
+  operationCategory?: OperationCategory;
+  deliveryAddress?: DeliveryAddress | null;
 }
 
 export function useUpdateInvoice(id: string) {
