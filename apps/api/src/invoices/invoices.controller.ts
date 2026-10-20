@@ -12,7 +12,9 @@ import {
   Post,
   Query,
   StreamableFile,
+  UseGuards,
 } from "@nestjs/common";
+import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
 import { forOrg } from "@kessel/db";
@@ -34,12 +36,17 @@ import { requireOrg } from "../shared/require-org";
 import { InvoicesReadService } from "./invoices-read.service";
 import { InvoiceFinalizationService } from "./invoice-finalization.service";
 import { InvoicePayService } from "./invoice-pay.service";
+import { InvoiceEmailService } from "./invoice-email.service";
 import { InvoiceLegalGuard } from "./invoice-legal.guard";
 import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
+import { SendInvoiceEmailDto } from "./dto/send-invoice-email.dto";
 import { MarkInvoicePaidDto } from "./dto/mark-paid.dto";
 import { BillableTimeQueryDto } from "./dto/billable-time-query.dto";
 import { ListInvoicesQueryDto } from "./dto/list-invoices-query.dto";
+
+const EMAIL_SEND_LIMIT = 10;
+const EMAIL_SEND_TTL_MS = 60_000;
 
 // GET/POST/PATCH/DELETE /api/invoices (INV-01/02/03/05/07) — derrière l'AuthGuard global, préfixe "api/".
 // Scoping org : orgId = session.activeOrganizationId (requireOrg), source canonique Better Auth.
@@ -61,6 +68,7 @@ export class InvoicesController {
     @Inject(StorageService) private readonly storage: StorageService,
     @Inject(InvoiceLegalGuard) private readonly legalGuard: InvoiceLegalGuard,
     @Inject(InvoiceFinalizationService) private readonly finalization: InvoiceFinalizationService,
+    @Inject(InvoiceEmailService) private readonly invoiceEmail: InvoiceEmailService,
   ) {}
 
   // INV-07/10 : liste des factures de l'org, plus récentes d'abord, avec overdue dérivé.
@@ -208,8 +216,34 @@ export class InvoicesController {
     return this.invoicePay.regeneratePayLink(requireOrg(session), id);
   }
 
-  // INV-10 (CONTEXT Q3) : relance RECORD-ONLY sur une facture ÉMISE EN RETARD. Aucun email (pas de
-  // mailer dans le stack — envoi réel déféré). Enregistre lastReminderAt = now + reminderCount++.
+  // D-06.3 : envoie la facture émise par email (PDF + lien de paiement actif). Non-viewer (RolesGuard global).
+  // Sans SMTP -> 409 ; échec d'envoi -> 502 ; PDF > 10 Mo -> 413.
+  @Post(":id/send")
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: EMAIL_SEND_LIMIT, ttl: EMAIL_SEND_TTL_MS } })
+  async sendInvoiceEmail(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+    @Body() dto: SendInvoiceEmailDto,
+  ): Promise<{ sent: true; to: string }> {
+    return this.invoiceEmail.send(requireOrg(session), id, { to: dto.to, locale: dto.locale, kind: "invoice" });
+  }
+
+  // D-06.2 : relance RÉELLE par email avec lien de paiement ; reminderCount/lastReminderAt incrémentés
+  // seulement après envoi réussi (502 sinon, compteurs inchangés). Même garde « en retard » que la relance record-only.
+  @Post(":id/reminder/send")
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: EMAIL_SEND_LIMIT, ttl: EMAIL_SEND_TTL_MS } })
+  async sendReminderEmail(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+    @Body() dto: SendInvoiceEmailDto,
+  ): Promise<{ sent: true; to: string }> {
+    return this.invoiceEmail.send(requireOrg(session), id, { to: dto.to, locale: dto.locale, kind: "reminder" });
+  }
+
+  // INV-10 (CONTEXT Q3) : relance RECORD-ONLY sur une facture ÉMISE EN RETARD (conservée, v1.2). Aucun email :
+  // l'envoi réel est `POST :id/reminder/send`. Enregistre lastReminderAt = now + reminderCount++.
   // Rejette (400) toute relance sur une facture DRAFT/PAID ou non échue (guard status + dueDate).
   @Post(":id/reminder")
   async sendReminder(
