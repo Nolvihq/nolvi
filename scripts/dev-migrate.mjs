@@ -84,5 +84,4 @@ if (!ok) {
   process.exit(1);
 }
 
-console.log("
-[dev-migrate] OK — DB prête (schéma métier + tables auth).");
+console.log("\n[dev-migrate] OK — DB prête (schéma métier + tables auth).");
