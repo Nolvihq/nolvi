@@ -14,7 +14,8 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
-    VERAPDF_VERSION=1.26.2
+    VERAPDF_VERSION=1.26.2 \
+    VERAPDF_SHA256=b6c50ab65d574bff0cbc0449ffacf587e325a3a53f8a6ecc0d578966abc800ec
 
 # --- System dependencies ---------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -46,8 +47,11 @@ RUN mkdir -p /etc/apt/keyrings \
     && apt-get update && apt-get install -y --no-install-recommends temurin-17-jre \
     && rm -rf /var/lib/apt/lists/*
 
+# Supply chain (T-01-SC) : archive verifiee par SHA-256 epingle avant unzip.
+# Mettre a jour VERAPDF_SHA256 en meme temps que VERAPDF_VERSION.
 # --- veraPDF CLI (headless IzPack auto-install into /opt/verapdf) -----------
 RUN curl -fsSL "https://software.verapdf.org/rel/${VERAPDF_VERSION%.*}/verapdf-greenfield-${VERAPDF_VERSION}-installer.zip" -o /tmp/verapdf.zip \
+    && echo "${VERAPDF_SHA256}  /tmp/verapdf.zip" | sha256sum -c - \
     && unzip -q /tmp/verapdf.zip -d /tmp/verapdf-installer \
     && printf '%s\n' \
         '<?xml version="1.0" encoding="UTF-8" standalone="no"?>' \
