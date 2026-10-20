@@ -7,6 +7,7 @@ import {
   IsISO8601,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -35,18 +36,23 @@ export class InvoiceLineVatRateDto implements InvoiceLineVatRateInput {
   vatRate!: number;
 }
 
+const trimString = ({ value }: { value: unknown }): unknown => (typeof value === "string" ? value.trim() : value);
+
 // Adresse de livraison facultative (BG-15, D-12). Le pays est obligatoire (BR-57) et normalisé en majuscules.
 export class DeliveryAddressDto implements DeliveryAddress {
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
   street!: string;
 
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(20)
   postalCode!: string;
 
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
@@ -85,13 +91,14 @@ export class UpdateInvoiceDto {
   lineVatRates?: InvoiceLineVatRateDto[];
 
   // D-05 : nature de l'opération, modifiable tant que la facture est un brouillon.
-  @IsOptional()
+  @ValidateIf((_, v) => v !== undefined)
   @IsIn(["GOODS", "SERVICES", "MIXED"])
   operationCategory?: OperationCategory;
 
   // D-12 : adresse de livraison facultative ; null l'efface (le service l'efface aussi pour SERVICES).
   @IsOptional()
   @ValidateIf((_, v) => v !== null)
+  @IsObject()
   @ValidateNested()
   @Type(() => DeliveryAddressDto)
   deliveryAddress?: DeliveryAddressDto | null;

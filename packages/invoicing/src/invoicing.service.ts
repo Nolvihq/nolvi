@@ -436,6 +436,12 @@ export class InvoicingService {
     if (patch.operationCategory === undefined && patch.deliveryAddress === undefined) {
       return {};
     }
+    if ((patch.operationCategory as unknown) === null) {
+      throw new BadRequestException("La catégorie d'opération ne peut pas être vide.");
+    }
+    const address = patch.deliveryAddress === undefined || patch.deliveryAddress === null
+      ? null
+      : this.rebuildDeliveryAddress(patch.deliveryAddress);
     const current = (await tx.invoice.findFirst({
       where: { id },
       select: { operationCategory: true },
@@ -448,11 +454,22 @@ export class InvoicingService {
     }
     if (category === "SERVICES" || patch.deliveryAddress === null) {
       fields.deliveryAddress = DbNull;
-    } else if (patch.deliveryAddress !== undefined) {
-      const { street, postalCode, city, country } = patch.deliveryAddress;
-      fields.deliveryAddress = { street, postalCode, city, country };
+    } else if (address) {
+      fields.deliveryAddress = address;
     }
     return fields;
+  }
+
+  // Défense en profondeur (BR-57) : objet non tableau dont les 4 champs sont des chaînes non vides.
+  private rebuildDeliveryAddress(raw: unknown): DeliveryAddress {
+    const source = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const { street, postalCode, city, country } = source;
+    for (const value of [street, postalCode, city, country]) {
+      if (typeof value !== "string" || value.trim() === "") {
+        throw new BadRequestException("L'adresse de livraison doit comporter rue, code postal, ville et pays.");
+      }
+    }
+    return { street, postalCode, city, country } as DeliveryAddress;
   }
 
   // D-10 : refuse (400) toute saisie d'un autre projet que celui de la facture, et toute saisie sur une facture
