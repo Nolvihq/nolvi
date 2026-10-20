@@ -159,6 +159,33 @@ export function useRecordReminder() {
   });
 }
 
+export interface SendInvoiceEmailInput {
+  id: string;
+  to: string;
+  locale: "fr" | "en";
+}
+
+function useSendEmailMutation(suffix: "send" | "reminder/send") {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, to, locale }: SendInvoiceEmailInput) =>
+      api.post<{ sent: true; to: string }>(`/invoices/${id}/${suffix}`, { to, locale }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+    },
+  });
+}
+
+/** D-06.3 : envoi de la facture par email (PDF + lien de paiement). */
+export function useSendInvoiceEmail() {
+  return useSendEmailMutation("send");
+}
+
+/** D-06.2 : relance réelle par email (lien de paiement, sans PDF) ; incrémente le compteur de relances. */
+export function useSendReminderEmail() {
+  return useSendEmailMutation("reminder/send");
+}
+
 export function useRegenerateFacturx() {
   const queryClient = useQueryClient();
   return useMutation({
