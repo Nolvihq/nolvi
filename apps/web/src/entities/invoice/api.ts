@@ -138,6 +138,17 @@ export function useCreatePayLink() {
   });
 }
 
+/** D-02 : révoque l'ancien lien et en crée un nouveau (409 si un paiement est en cours). */
+export function useRegeneratePayLink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<InvoicePayLinkDto>(`/invoices/${id}/pay-link/regenerate`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+    },
+  });
+}
+
 export function useRecordReminder() {
   const queryClient = useQueryClient();
   return useMutation({

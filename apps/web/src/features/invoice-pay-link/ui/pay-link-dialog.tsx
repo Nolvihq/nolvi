@@ -1,12 +1,34 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { MouseEvent } from "react";
+import { AlertTriangle, Check, Copy, RefreshCw } from "lucide-react";
+import type { InvoiceDetailDto, InvoicePayLinkDto } from "@kessel/shared";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { toast } from "@/shared/ui/sonner";
-import { useCreatePayLink } from "@/entities/invoice/api";
+import { useCreatePayLink, useRegeneratePayLink } from "@/entities/invoice/api";
+import {
+  REGENERATE_CONFIRM_ACTION,
+  REGENERATE_CONFIRM_BODY,
+  REGENERATE_CONFIRM_CANCEL,
+  REGENERATE_CONFIRM_PENDING,
+  REGENERATE_CONFIRM_TITLE,
+  REGENERATE_SUCCESS_TOAST,
+  REGENERATE_TRIGGER_LABEL,
+  expiryMessage,
+  regenerateErrorMessage,
+} from "../model";
 
 // Lien de paiement public copiable (D-10). Le serveur renvoie le même token à chaque ouverture (D-20) :
 // on peut donc rappeler la création sans risque. Le token n'est jamais loggé (T-6-47).
@@ -19,14 +41,17 @@ const COPY_FAILURE_TOAST = "Copie impossible. Sélectionnez le lien et copiez-le
 const CREATE_ERROR_TOAST = "Impossible de créer le lien de paiement. Réessayez.";
 
 interface PayLinkDialogProps {
-  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber">;
+  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status">;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProps) {
   const { mutate, data, isPending, reset } = useCreatePayLink();
+  const { mutate: regenerate, isPending: isRegenerating } = useRegeneratePayLink();
   const [copied, setCopied] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [regeneratedLink, setRegeneratedLink] = useState<InvoicePayLinkDto | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -41,6 +66,8 @@ export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProp
     return () => {
       reset();
       setCopied(false);
+      setConfirmOpen(false);
+      setRegeneratedLink(null);
     };
   }, [open, invoice.id]); // seule l'ouverture déclenche la création (mutate/reset stables)
 
@@ -51,7 +78,29 @@ export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProp
     [],
   );
 
-  const url = data?.url ?? "";
+  const link = regeneratedLink ?? data ?? null;
+  const url = link?.url ?? "";
+  const canRegenerate = invoice.status !== "PAID";
+  const expiry = link && canRegenerate ? expiryMessage(link.expiresAt, new Date()) : null;
+
+  const handleRegenerate = (event: MouseEvent<HTMLButtonElement>) => {
+    // Radix ferme l'AlertDialog au clic sur Action : on garde la main jusqu'à la réponse.
+    event.preventDefault();
+    if (isRegenerating) return;
+    regenerate(invoice.id, {
+      onSuccess: (next) => {
+        setRegeneratedLink(next);
+        setCopied(false);
+        setConfirmOpen(false);
+        toast.success(REGENERATE_SUCCESS_TOAST);
+        setTimeout(() => inputRef.current?.focus(), 0);
+      },
+      onError: (error) => {
+        toast.error(regenerateErrorMessage(error));
+        setConfirmOpen(false);
+      },
+    });
+  };
 
   const handleCopy = async () => {
     if (!url) return;
@@ -88,16 +137,55 @@ export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProp
             onFocus={(event) => event.currentTarget.select()}
           />
         )}
-        <DialogFooter>
+        {expiry && url && (
+          <p
+            role={expiry.tone === "amber" ? "status" : undefined}
+            className={
+              expiry.tone === "amber"
+                ? "mt-2 flex items-center gap-1 text-xs text-amber-700"
+                : "mt-2 text-xs text-slate-500"
+            }
+          >
+            {expiry.tone === "amber" && <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />}
+            <span className="tabular-nums">{expiry.text}</span>
+          </p>
+        )}
+        <DialogFooter className="flex-wrap gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Fermer sans copier
           </Button>
+          {canRegenerate && (
+            <Button variant="outline" disabled={!url} onClick={() => setConfirmOpen(true)}>
+              <RefreshCw className="h-4 w-4" />
+              {REGENERATE_TRIGGER_LABEL}
+            </Button>
+          )}
           <Button disabled={!url} onClick={handleCopy}>
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             {copied ? "Lien copié" : "Copier le lien"}
           </Button>
         </DialogFooter>
       </DialogContent>
+      <AlertDialog open={confirmOpen} onOpenChange={(next) => !isRegenerating && setConfirmOpen(next)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{REGENERATE_CONFIRM_TITLE}</AlertDialogTitle>
+            <AlertDialogDescription>{REGENERATE_CONFIRM_BODY}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel asChild>
+              <Button variant="outline" disabled={isRegenerating}>
+                {REGENERATE_CONFIRM_CANCEL}
+              </Button>
+            </AlertDialogCancel>
+            <AlertDialogAction asChild onClick={handleRegenerate}>
+              <Button disabled={isRegenerating} aria-busy={isRegenerating}>
+                {isRegenerating ? REGENERATE_CONFIRM_PENDING : REGENERATE_CONFIRM_ACTION}
+              </Button>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }
