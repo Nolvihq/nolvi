@@ -8,6 +8,10 @@ matching business terms (FX-02, T-3-11):
     tva[i].amount -> BT-117 CalculatedAmount   vatTotal -> BT-110 TaxTotalAmount
     tva[i].rate   -> BT-119 RateApplicable%    ttcTotal -> BT-112 GrandTotal, BT-115 DuePayable
 
+Reform fields (phase 2): SIRET BT-29/BT-46 (GlobalID 0009), SIREN BT-30/BT-47 (0002), routing
+address BT-34/BT-49 (URIID 0225), framework BT-23 (B1/S1/M1), delivery address BG-15, VAT-on-debits
+BT-8 (DueDateTypeCode 5, only when the payload says so) and the three payment notes (AAB/PMD/PMT).
+
 VAT category (BT-118) is chosen from `vatSnapshot.regime`:
 NORMAL -> S, FRANCHISE -> E, INTRACOM -> AE. For the two zero-rate regimes the
 single tax group has rate 0, basis = `htTotal` (verbatim) and tax `"0.00"`, with
@@ -31,7 +35,16 @@ NS_UDT = "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100"
 _NSMAP = {"rsm": NS_RSM, "ram": NS_RAM, "udt": NS_UDT}
 
 GUIDELINE_EN16931 = "urn:cen.eu:en16931:2017"
-SIREN_SCHEME = "0002"  # ISO 6523 ICD: SIRENE (SIREN/SIRET)
+SIREN_SCHEME = "0002"  # ISO 6523 ICD: SIRENE, SIREN (9 digits) only (BR-FR-10)
+SIRET_SCHEME = "0009"  # ISO 6523 ICD: SIRET (14 digits), BT-29 / BT-46
+ROUTING_SCHEME = "0225"  # electronic address scheme: routing address, BT-34 / BT-49
+DUE_DATE_TYPE_DEBITS = "5"  # BT-8: VAT due on payment received (debits)
+FRAMEWORK_BY_CATEGORY = {"GOODS": "B1", "SERVICES": "S1", "MIXED": "M1"}  # BT-23 code mapping
+PAYMENT_NOTES = (
+    ("AAB", "Pas d'escompte pour paiement anticipé."),
+    ("PMD", "En cas de retard de paiement, pénalités au taux de trois fois le taux d'intérêt légal."),
+    ("PMT", "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €."),
+)
 TAX_REGISTRATION_SCHEME = "FC"  # BT-32 seller tax registration identifier (fiscal number)
 DATE_FORMAT_102 = "102"  # CCYYMMDD
 UNIT_CODE_DEFAULT = "C62"  # UN/ECE Rec 20: "one" (unit)
@@ -104,8 +117,17 @@ def _postal_address(
     _add(address, "ram:CountryID", country)
 
 
+def _routing(party: etree._Element, routing_address: str | None) -> None:
+    """BT-34 / BT-49: URIUniversalCommunication/URIID, right after the postal address."""
+    if routing_address:
+        uri = _add(party, "ram:URIUniversalCommunication")
+        _add(uri, "ram:URIID", routing_address, schemeID=ROUTING_SCHEME)
+
+
 def _seller_party(parent: etree._Element, seller: SellerParty, regime: str) -> None:
     party = _add(parent, "ram:SellerTradeParty")
+    if seller.siret:  # BT-29
+        _add(party, "ram:GlobalID", seller.siret, schemeID=SIRET_SCHEME)
     _add(party, "ram:Name", seller.name)
     if seller.siren:  # BT-30
         legal = _add(party, "ram:SpecifiedLegalOrganization")
@@ -117,6 +139,7 @@ def _seller_party(parent: etree._Element, seller: SellerParty, regime: str) -> N
         city=seller.legalCity,
         country=seller.legalCountry,
     )
+    _routing(party, seller.routingAddress)
     if seller.vatNumber:  # BT-31
         registration = _add(party, "ram:SpecifiedTaxRegistration")
         _add(registration, "ram:ID", seller.vatNumber, schemeID="VA")
@@ -129,6 +152,8 @@ def _seller_party(parent: etree._Element, seller: SellerParty, regime: str) -> N
 
 def _buyer_party(parent: etree._Element, buyer: BuyerParty) -> None:
     party = _add(parent, "ram:BuyerTradeParty")
+    if buyer.siret:  # BT-46
+        _add(party, "ram:GlobalID", buyer.siret, schemeID=SIRET_SCHEME)
     _add(party, "ram:Name", buyer.name)
     if buyer.siren:  # BT-47
         legal = _add(party, "ram:SpecifiedLegalOrganization")
@@ -140,6 +165,7 @@ def _buyer_party(parent: etree._Element, buyer: BuyerParty) -> None:
         city=buyer.city,
         country=buyer.country,
     )
+    _routing(party, buyer.routingAddress)
 
 
 def _line_item(parent: etree._Element, position: int, line: Line, regime: str) -> None:
@@ -168,6 +194,7 @@ def _tax_group(
     base: str,
     amount: str,
     exemption_reason: str | None,
+    due_date_type: str | None,
 ) -> None:
     """One BG-23 breakdown. Child order follows the CII XSD sequence."""
     tax = _add(parent, "ram:ApplicableTradeTax")
@@ -177,12 +204,16 @@ def _tax_group(
         _add(tax, "ram:ExemptionReason", exemption_reason)  # BT-120
     _add(tax, "ram:BasisAmount", base)  # BT-116
     _add(tax, "ram:CategoryCode", category)  # BT-118
+    if due_date_type:
+        _add(tax, "ram:DueDateTypeCode", due_date_type)  # BT-8
     _add(tax, "ram:RateApplicablePercent", rate)  # BT-119
 
 
 def _tax_groups(settlement: etree._Element, payload: InvoicePayload) -> None:
     snapshot = payload.vatSnapshot
     category = CATEGORY_BY_REGIME[snapshot.regime]
+    # The applicability rule (D-09) lives in the TS `isVatOnDebitsApplicable`; copy its verdict.
+    due_date_type = DUE_DATE_TYPE_DEBITS if payload.vatOnDebitsApplies else None
     if snapshot.regime == "NORMAL":
         for group in snapshot.tva:
             _tax_group(
@@ -192,6 +223,7 @@ def _tax_groups(settlement: etree._Element, payload: InvoicePayload) -> None:
                 base=group.base,
                 amount=group.amount,
                 exemption_reason=None,
+                due_date_type=due_date_type,
             )
         return
     _tax_group(
@@ -201,6 +233,7 @@ def _tax_groups(settlement: etree._Element, payload: InvoicePayload) -> None:
         base=payload.htTotal,
         amount=ZERO_AMOUNT,
         exemption_reason=snapshot.legalMention,
+        due_date_type=due_date_type,
     )
 
 
@@ -217,6 +250,9 @@ def build_cii_xml(payload: InvoicePayload) -> bytes:
     root = etree.Element(_qn("rsm:CrossIndustryInvoice"), nsmap=_NSMAP)
 
     context = _add(root, "rsm:ExchangedDocumentContext")
+    if payload.operationCategory:  # BT-23, must precede the guideline in the XSD sequence
+        framework = _add(context, "ram:BusinessProcessSpecifiedDocumentContextParameter")
+        _add(framework, "ram:ID", FRAMEWORK_BY_CATEGORY[payload.operationCategory])
     guideline = _add(context, "ram:GuidelineSpecifiedDocumentContextParameter")
     _add(guideline, "ram:ID", GUIDELINE_EN16931)
 
@@ -224,6 +260,10 @@ def build_cii_xml(payload: InvoicePayload) -> bytes:
     _add(document, "ram:ID", payload.invoiceNumber)  # BT-1
     _add(document, "ram:TypeCode", TYPE_CODE_BY_DOC[payload.docType])  # BT-3
     _date(document, "ram:IssueDateTime", payload.issuedAt)  # BT-2
+    for subject_code, content in PAYMENT_NOTES:
+        note = _add(document, "ram:IncludedNote")
+        _add(note, "ram:Content", content)
+        _add(note, "ram:SubjectCode", subject_code)
 
     transaction = _add(root, "rsm:SupplyChainTradeTransaction")
     for position, line in enumerate(payload.lines, start=1):
@@ -236,6 +276,15 @@ def build_cii_xml(payload: InvoicePayload) -> bytes:
     # Mandatory in the CII sequence yet forbidden empty (schematron R008): fill with
     # the delivery date (BT-72 = issue date for a service invoice).
     delivery = _add(transaction, "ram:ApplicableHeaderTradeDelivery")
+    if payload.deliveryAddress:  # BG-15
+        ship_to = _add(delivery, "ram:ShipToTradeParty")
+        _postal_address(
+            ship_to,
+            street=payload.deliveryAddress.street,
+            postal_code=payload.deliveryAddress.postalCode,
+            city=payload.deliveryAddress.city,
+            country=payload.deliveryAddress.country,
+        )
     event = _add(delivery, "ram:ActualDeliverySupplyChainEvent")
     _date(event, "ram:OccurrenceDateTime", payload.issuedAt)
 

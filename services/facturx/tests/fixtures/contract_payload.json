@@ -1,1 +1,62 @@
-{}
+{
+  "buyer": {
+    "city": "Lyon",
+    "country": "FR",
+    "name": "Client Exemple SARL",
+    "postalCode": "69001",
+    "routingAddress": "732829320",
+    "siren": "732829320",
+    "siret": "73282932000009",
+    "street": "5 Avenue des Champs"
+  },
+  "currency": "EUR",
+  "deliveryAddress": {
+    "city": "Marseille",
+    "country": "FR",
+    "postalCode": "13001",
+    "street": "3 rue du Dépôt"
+  },
+  "docType": "INVOICE",
+  "dueDate": "20260804",
+  "htTotal": "99.95",
+  "invoiceNumber": "FA-2026-0001",
+  "issuedAt": "20260705",
+  "lines": [
+    {
+      "description": "Prestation de conseil",
+      "lineTotal": "99.95",
+      "quantity": "5",
+      "unitPrice": "19.99",
+      "vatRate": 20.0
+    }
+  ],
+  "operationCategory": "MIXED",
+  "seller": {
+    "country": "FR",
+    "legalCity": "Paris",
+    "legalCountry": "FR",
+    "legalPostalCode": "75002",
+    "legalStreet": "10 Rue de la Paix",
+    "name": "Kessel SAS",
+    "routingAddress": "552100554_FACT",
+    "siren": "552100554",
+    "siret": "55210055400005",
+    "vatNumber": "FR12912345678"
+  },
+  "ttcTotal": "119.94",
+  "vatOnDebitsApplies": true,
+  "vatSnapshot": {
+    "ht": "99.95",
+    "legalMention": null,
+    "regime": "NORMAL",
+    "ttc": "119.94",
+    "tva": [
+      {
+        "amount": "19.99",
+        "base": "99.95",
+        "rate": 20.0
+      }
+    ]
+  },
+  "vatTotal": "19.99"
+}

@@ -2,6 +2,9 @@
 
 Mirrors `InvoiceDto` + `OrgIdentity`/`ClientIdentity` snapshots + `VatTotals`
 (with the per-rate `base`, BT-116) from `packages/shared` / `packages/invoicing`.
+Phase 2 adds the reform fields: SIRET and routing address per party (BT-29/34, BT-46/49),
+`operationCategory` (BT-23), `deliveryAddress` (BG-15) and `vatOnDebitsApplies` (BT-8, computed
+by the TS side via `isVatOnDebitsApplicable`; never recomputed here).
 Attribute names stay camelCase on purpose: they ARE the JSON contract.
 
 Money discipline (FX-02): every monetary value is a `str` validated by regex,
@@ -34,8 +37,11 @@ Money = Annotated[str, StringConstraints(strict=True, pattern=r"^-?\d+\.\d{2}$")
 # Unit price / quantity keep the stored precision (Decimal column, any scale).
 DecimalString = Annotated[str, StringConstraints(strict=True, pattern=r"^-?\d+(\.\d+)?$")]
 CountryCode = Annotated[str, StringConstraints(strict=True, pattern=r"^[A-Z]{2}$")]
-# SIREN (9 digits) or SIRET (14 digits) — both valid under ISO 6523 scheme 0002.
-Siren = Annotated[str, StringConstraints(strict=True, pattern=r"^\d{9}(\d{5})?$")]
+# BR-FR-10: BT-30 / BT-47 (scheme 0002) is a SIREN, exactly 9 digits. The SIRET (14 digits) goes to BT-29 / BT-46.
+Siren = Annotated[str, StringConstraints(strict=True, pattern=r"^\d{9}$")]
+Siret = Annotated[str, StringConstraints(strict=True, pattern=r"^\d{14}$")]
+# BR-FR-23/25: routing address (BT-34 / BT-49), SIREN-prefixed, no ISO 6523 prefix.
+RoutingAddress = Annotated[str, StringConstraints(strict=True, pattern=r"^[A-Za-z0-9._-]{1,125}$")]
 Rate = Annotated[float, Field(ge=0, le=100)]  # percentage, never money
 
 
@@ -62,6 +68,14 @@ def _to_compact_date(value: object) -> object:
     return parsed.strftime("%Y%m%d")
 
 
+def _check_party_identifiers(siren: str | None, siret: str | None, routing: str | None) -> None:
+    """BR-FR-21/22: SIRET starts with the SIREN; the routing address starts with the SIREN."""
+    if siret and siren and siret[:9] != siren:
+        raise ValueError("siret must start with the siren")
+    if routing and not (siren and routing.startswith(siren)):
+        raise ValueError("routingAddress must start with the party siren")
+
+
 class SellerParty(BaseModel):
     """Frozen seller identity (`OrgIdentity`)."""
 
@@ -70,6 +84,8 @@ class SellerParty(BaseModel):
     name: XmlText
     vatNumber: XmlText | None = None
     siren: Siren | None = None
+    siret: Siret | None = None
+    routingAddress: RoutingAddress | None = None
     country: CountryCode
     legalStreet: XmlText | None = None
     legalPostalCode: XmlText | None = None
@@ -81,6 +97,7 @@ class SellerParty(BaseModel):
         # BR-CO-26: the seller must carry at least one legal identifier (BT-30 or BT-31).
         if not self.siren and not self.vatNumber:
             raise ValueError("seller needs a SIREN or a VAT number (BR-CO-26)")
+        _check_party_identifiers(self.siren, self.siret, self.routingAddress)
         return self
 
     @field_validator("name", "vatNumber", "legalStreet", "legalPostalCode", "legalCity")
@@ -96,15 +113,38 @@ class BuyerParty(BaseModel):
 
     name: XmlText
     siren: Siren | None = None
+    siret: Siret | None = None
+    routingAddress: RoutingAddress | None = None
     country: CountryCode
     street: XmlText | None = None
     postalCode: XmlText | None = None
     city: XmlText | None = None
 
+    @model_validator(mode="after")
+    def _consistent_identifiers(self) -> BuyerParty:
+        _check_party_identifiers(self.siren, self.siret, self.routingAddress)
+        return self
+
     @field_validator("name", "street", "postalCode", "city")
     @classmethod
     def _xml_safe(cls, value: str | None) -> str | None:
         return None if value is None else _check_xml_text(value)
+
+
+class DeliveryAddress(BaseModel):
+    """Delivery address (BG-15). `country` is mandatory (BR-57)."""
+
+    model_config = _FROZEN
+
+    street: XmlText
+    postalCode: XmlText
+    city: XmlText
+    country: CountryCode
+
+    @field_validator("street", "postalCode", "city")
+    @classmethod
+    def _xml_safe(cls, value: str) -> str:
+        return _check_xml_text(value)
 
 
 class Line(BaseModel):
@@ -178,6 +218,10 @@ class InvoicePayload(BaseModel):
     htTotal: Money
     vatTotal: Money
     ttcTotal: Money
+    operationCategory: Literal["GOODS", "SERVICES", "MIXED"] | None = None  # BT-23 (None = pre-phase invoice)
+    deliveryAddress: DeliveryAddress | None = None  # BG-15
+    # BT-8 = 5. Computed by the TS side (isVatOnDebitsApplicable, D-09); Python never recomputes it.
+    vatOnDebitsApplies: bool = False
 
     @field_validator("issuedAt", "dueDate", mode="before")
     @classmethod
