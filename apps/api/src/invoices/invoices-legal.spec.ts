@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
-import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
+import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e garde légale d'émission (D-05, D-08, D-09) + client même org (T-6-05) — Postgres RÉEL, aucun mock.
 
 const CREATE_ORG = "/api/auth/organization/create";
+
+/** SIRET valide Luhn (SIREN 732829320) pour un client public. */
+const PUBLIC_SIRET = "73282932000009";
 
 const FREE_LINES = [
   { sourceType: "FREE", description: "Conseil", quantity: "2", unitPrice: "50", vatRate: 0.2, position: 0 },
@@ -97,7 +100,7 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     const body = (await res.json()) as MissingBody;
     expect(body.code).toBe("LEGAL_IDENTITY_INCOMPLETE");
     expect(body.missing).toEqual(
-      ["siren", "legalStreet", "legalPostalCode", "legalCity"].map((field) => ({
+      ["siret", "legalStreet", "legalPostalCode", "legalCity"].map((field) => ({
         scope: "seller",
         field,
       })),
@@ -110,6 +113,48 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as MissingBody;
     expect(body.missing).toEqual([{ scope: "buyer", field: "siren" }]);
+  });
+
+  it("D-02 : org avec ancien SIREN 9 chiffres -> 400 seller.siret", async () => {
+    const legacyOrg = await signup(app, "legal-legacy");
+    const legacyOrgId = await createOrg(legacyOrg.cookie, "LegalLegacy");
+    await seedIssuableIdentity(app, legacyOrgId);
+    await app.basePrisma.organization.update({ where: { id: legacyOrgId }, data: { siret: ISSUABLE_SIREN } });
+    const clientId = await createIssuableClient(app, legacyOrgId);
+    const res = await issue(legacyOrg.cookie, await draft(legacyOrg.cookie, clientId));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.missing).toEqual([{ scope: "seller", field: "siret" }]);
+  });
+
+  it("D-04 : client public avec SIREN 9 chiffres -> 400 buyer.siret", async () => {
+    const clientId = await createIssuableClient(app, orgId, { isPublicEntity: true, siren: ISSUABLE_SIREN });
+    const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.missing).toEqual([{ scope: "buyer", field: "siret" }]);
+  });
+
+  it("D-04 : client public avec SIRET 14 chiffres -> 201", async () => {
+    const clientId = await createIssuableClient(app, orgId, { isPublicEntity: true, siren: PUBLIC_SIRET });
+    const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
+    expect(res.status).toBe(201);
+  });
+
+  it("D-11 : client BE public sans siren -> 201", async () => {
+    const clientId = await createIssuableClient(app, orgId, { isPublicEntity: true, country: "BE", siren: null });
+    const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
+    expect(res.status).toBe(201);
+  });
+
+  it("D-14 : brouillon sans catégorie d'opération -> 400 invoice.operationCategory", async () => {
+    const clientId = await createIssuableClient(app, orgId);
+    const id = await draft(ownerCookie, clientId);
+    await app.basePrisma.invoice.update({ where: { id }, data: { operationCategory: null } });
+    const res = await issue(ownerCookie, id);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.missing).toEqual([{ scope: "invoice", field: "operationCategory" }]);
   });
 
   it("org complète + client BE sans siren -> 201", async () => {

@@ -6,12 +6,15 @@ import type { TestApp } from "./time-fixtures";
 /** SIREN valide Luhn. */
 export const ISSUABLE_SIREN = "552100554";
 
+/** SIRET valide Luhn (SIREN 552100554) pour l'identité vendeur (D-01). */
+export const ISSUABLE_SIRET = "55210055400005";
+
 /** Complète l'identité légale vendeur de l'org pour que l'émission soit autorisée (D-08). */
 export async function seedIssuableIdentity(app: TestApp, orgId: string): Promise<void> {
   await app.basePrisma.organization.update({
     where: { id: orgId },
     data: {
-      siren: ISSUABLE_SIREN,
+      siret: ISSUABLE_SIRET,
       legalStreet: "12 rue de la Paix",
       legalPostalCode: "75002",
       legalCity: "Paris",
@@ -27,6 +30,8 @@ export interface ClientOverrides {
   street: string | null;
   postalCode: string | null;
   city: string | null;
+  isPublicEntity: boolean;
+  routingAddress: string | null;
 }
 
 /** Crée un client complet (émettable) dans l'org ; retourne son id. */
