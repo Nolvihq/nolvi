@@ -16,6 +16,7 @@ const migrationsDir = resolve(packageDir, "prisma", "migrations");
 const TIMER_MIGRATION = "20261018100000_v1_2_timer_ui";
 const PAYMENT_KIND_BACKFILL_MIGRATION = "20261018210100_v1_2_payment_kind_invoice_backfill";
 const PAYMENT_LINK_EXPIRY_BACKFILL_MIGRATION = "20261019120100_v1_3_payment_link_expiry_backfill";
+const LEGAL_IDENTITY_DRAFT_BACKFILL_MIGRATION = "20261020120100_v1_3_legal_identity_draft_backfill";
 
 type BasePrisma = typeof import("./client").basePrisma;
 type CloseDb = typeof import("./client").closeDb;
@@ -165,5 +166,64 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
     expect(second.find((r) => r.id === "d04-pending")?.expiresAt).toEqual(
       first.find((r) => r.id === "d04-pending")?.expiresAt,
     );
+  });
+
+  it("v1.3 P2 : colonnes identité légale", async () => {
+    const rows = await basePrisma.$queryRaw<{ table_name: string; column_name: string; is_nullable: string }[]>`
+      SELECT table_name, column_name, is_nullable FROM information_schema.columns
+      WHERE (table_name = 'organization' AND column_name IN ('siren', 'siret', 'vatOnDebits', 'defaultOperationCategory', 'routingAddress'))
+         OR (table_name = 'ClientOrg' AND column_name IN ('isPublicEntity', 'routingAddress'))
+         OR (table_name = 'Invoice' AND column_name IN ('operationCategory', 'deliveryAddress'))
+      ORDER BY table_name, column_name`;
+    expect(rows).toEqual([
+      { table_name: "ClientOrg", column_name: "isPublicEntity", is_nullable: "NO" },
+      { table_name: "ClientOrg", column_name: "routingAddress", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "deliveryAddress", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "operationCategory", is_nullable: "YES" },
+      { table_name: "organization", column_name: "defaultOperationCategory", is_nullable: "NO" },
+      { table_name: "organization", column_name: "routingAddress", is_nullable: "YES" },
+      { table_name: "organization", column_name: "siret", is_nullable: "YES" },
+      { table_name: "organization", column_name: "vatOnDebits", is_nullable: "NO" },
+    ]);
+
+    const labels = await basePrisma.$queryRaw<{ enumlabel: string }[]>`
+      SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'OperationCategory' ORDER BY e.enumsortorder`;
+    expect(labels.map((l) => l.enumlabel)).toEqual(["GOODS", "SERVICES", "MIXED"]);
+
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-p2cols', 'Org P2', 'org-p2cols')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Invoice" ("id", "orgId", "updatedAt") VALUES ('inv-p2cols', 'org-p2cols', now())`;
+    const org = await basePrisma.$queryRaw<{ vatOnDebits: boolean; category: string }[]>`
+      SELECT "vatOnDebits", "defaultOperationCategory"::text AS "category" FROM "organization" WHERE "id" = 'org-p2cols'`;
+    expect(org).toEqual([{ vatOnDebits: false, category: "SERVICES" }]);
+    const inv = await basePrisma.$queryRaw<{ category: string | null }[]>`
+      SELECT "operationCategory"::text AS "category" FROM "Invoice" WHERE "id" = 'inv-p2cols'`;
+    expect(inv).toEqual([{ category: "SERVICES" }]);
+  });
+
+  it("D-07 : le backfill ne pose SERVICES que sur les brouillons, idempotent", async () => {
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-d07', 'Org D-07', 'org-d07')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Invoice" ("id", "orgId", "status", "operationCategory", "updatedAt")
+      VALUES
+        ('inv-d07-draft', 'org-d07', 'DRAFT', NULL, now()),
+        ('inv-d07-issued', 'org-d07', 'ISSUED', NULL, now())`;
+
+    const backfill = readFileSync(
+      resolve(migrationsDir, LEGAL_IDENTITY_DRAFT_BACKFILL_MIGRATION, "migration.sql"),
+      "utf8",
+    );
+    await basePrisma.$executeRawUnsafe(backfill);
+    await basePrisma.$executeRawUnsafe(backfill);
+
+    const rows = await basePrisma.$queryRaw<{ id: string; category: string | null }[]>`
+      SELECT "id", "operationCategory"::text AS "category" FROM "Invoice" WHERE "orgId" = 'org-d07' ORDER BY "id"`;
+    expect(rows).toEqual([
+      { id: "inv-d07-draft", category: "SERVICES" },
+      { id: "inv-d07-issued", category: null },
+    ]);
   });
 });

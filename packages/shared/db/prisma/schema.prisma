@@ -48,7 +48,10 @@ model Organization {
   country       String    @default("FR")
   defaultLocale String    @default("fr")
   // === Identité légale vendeur (v1.2 Phase 3, FX-01 — EN16931 BR-CO-26 / BR-09) — Prisma-only, Better Auth ignore ===
-  siren           String?
+  siret           String? // SIRET 14 chiffres (v1.3 P2, D-01) ; une valeur héritée à 9 chiffres est signalée SIRET manquant par la checklist, D-02
+  vatOnDebits     Boolean @default(false) // v1.3 P2 D-08 : option TVA sur les débits (owner-only, NORMAL seulement)
+  defaultOperationCategory OperationCategory @default(SERVICES) // v1.3 P2 D-05
+  routingAddress  String? // v1.3 P2 D-10 : surcharge facultative de l'adresse de routage (BT-34)
   legalStreet     String?
   legalPostalCode String?
   legalCity       String?
@@ -105,6 +108,13 @@ enum VatRegime {
   FRANCHISE
   NORMAL
   INTRACOM
+}
+
+// OperationCategory : nature de l'opération (v1.3 P2, LEGAL-03) — biens, services ou mixte.
+enum OperationCategory {
+  GOODS
+  SERVICES
+  MIXED
 }
 
 // === CRM minimal (Phase 2) ===
@@ -542,6 +552,9 @@ model Invoice {
   vatSnapshot        Json? // VatTotals figé à l'émission (INV-06)
   sellerSnapshot     Json? // identité org figée (name, vatNumber, country, regime)
   buyerSnapshot      Json? // identité client figée (name, siren) — immuabilité légale
+  // v1.3 P2 : nullable, une facture émise avant la phase garde NULL (aucune catégorie inventée) ; les brouillons reçoivent SERVICES par défaut
+  operationCategory  OperationCategory? @default(SERVICES)
+  deliveryAddress    Json? // {street, postalCode, city, country} facultatif (D-12, BG-15)
   htTotal            Decimal?       @db.Decimal(12, 2)
   vatTotal           Decimal?       @db.Decimal(12, 2)
   ttcTotal           Decimal?       @db.Decimal(12, 2)
@@ -756,6 +769,8 @@ model ClientOrg {
   street     String?
   postalCode String?
   city       String?
+  isPublicEntity Boolean @default(false) // v1.3 P2 D-04 : entité publique => SIRET 14 chiffres exigé
+  routingAddress String? // v1.3 P2 D-10 : surcharge facultative de l'adresse de routage (BT-49)
   createdAt DateTime  @default(now())
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   contacts  Contact[]

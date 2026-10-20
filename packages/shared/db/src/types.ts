@@ -10,6 +10,12 @@ export const VatRegime = {
     INTRACOM: "INTRACOM"
 } as const;
 export type VatRegime = (typeof VatRegime)[keyof typeof VatRegime];
+export const OperationCategory = {
+    GOODS: "GOODS",
+    SERVICES: "SERVICES",
+    MIXED: "MIXED"
+} as const;
+export type OperationCategory = (typeof OperationCategory)[keyof typeof OperationCategory];
 export const DealStatus = {
     LEAD: "LEAD",
     PROPOSAL_SENT: "PROPOSAL_SENT",
@@ -129,6 +135,8 @@ export type ClientOrg = {
     street: string | null;
     postalCode: string | null;
     city: string | null;
+    isPublicEntity: Generated<boolean>;
+    routingAddress: string | null;
     createdAt: Generated<Timestamp>;
 };
 export type Contact = {
@@ -175,6 +183,8 @@ export type Invoice = {
     vatSnapshot: unknown | null;
     sellerSnapshot: unknown | null;
     buyerSnapshot: unknown | null;
+    operationCategory: Generated<OperationCategory | null>;
+    deliveryAddress: unknown | null;
     htTotal: string | null;
     vatTotal: string | null;
     ttcTotal: string | null;
@@ -228,7 +238,10 @@ export type Organization = {
     defaultVatRate: Generated<string>;
     country: Generated<string>;
     defaultLocale: Generated<string>;
-    siren: string | null;
+    siret: string | null;
+    vatOnDebits: Generated<boolean>;
+    defaultOperationCategory: Generated<OperationCategory>;
+    routingAddress: string | null;
     legalStreet: string | null;
     legalPostalCode: string | null;
     legalCity: string | null;
