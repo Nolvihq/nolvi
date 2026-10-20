@@ -400,6 +400,21 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
     expect(row).toMatchObject({ isPublicEntity: false, routingAddress: null });
   });
 
+  it("null : PATCH { isPublicEntity: null } -> 400, base inchangée", async () => {
+    const { id } = await createClientOrg(cookieA, "Buyer Null Public");
+    expect((await patchClientOrg(cookieA, id, { isPublicEntity: null })).status).toBe(400);
+    const row = (await app.basePrisma.clientOrg.findUnique({ where: { id } })) as Record<string, unknown>;
+    expect(row["isPublicEntity"]).toBe(false);
+  });
+
+  it("null : PATCH { siren: null } -> 400 (pas d'effacement du SIREN), SIREN conservé", async () => {
+    const { id } = await createClientOrg(cookieA, "Buyer Null Siren");
+    await patchClientOrg(cookieA, id, { siren: "552100554", routingAddress: "552100554_X" });
+    expect((await patchClientOrg(cookieA, id, { siren: null })).status).toBe(400);
+    const row = (await app.basePrisma.clientOrg.findUnique({ where: { id } })) as Record<string, unknown>;
+    expect(row["siren"]).toBe("552100554");
+  });
+
   // === Phase 7 (D-16) : édition collaborative de l'identité acheteur — statu quo verrouillé ===
   // Aucun @OrgRoles sur PATCH /api/client-orgs/:id : le RolesGuard global ne bloque que viewer.
   // Tout member non-viewer édite ; l'émission reste owner-only avec checklist (autre surface).
@@ -467,6 +482,51 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
       const { id } = await createClientOrg(cookieA, "Buyer D16 Owner");
       const res = await patchClientOrg(cookieA, id, { city: "Paris" });
       expect(res.status).toBe(200);
+    });
+
+    // Champs légaux (destinataire de la facture électronique) : owner-only, un member ne peut pas détourner la facturation.
+    const OWNER_ONLY_PATCHES: Array<{ body: Record<string, unknown>; column: string; initial: unknown }> = [
+      { body: { siren: "552100554" }, column: "siren", initial: null },
+      { body: { isPublicEntity: true }, column: "isPublicEntity", initial: false },
+      { body: { routingAddress: "552100554_HACK" }, column: "routingAddress", initial: null },
+    ];
+
+    for (const { body, column, initial } of OWNER_ONLY_PATCHES) {
+      it(`sécurité : member PATCH ${JSON.stringify(body)} -> 403, ${column} inchangé`, async () => {
+        const { id } = await createClientOrg(cookieA, `Buyer Sec ${column}`);
+        const res = await patchClientOrg(memberCookie, id, body);
+        expect(res.status).toBe(403);
+        const row = (await app.basePrisma.clientOrg.findUnique({ where: { id } })) as Record<string, unknown>;
+        expect(row[column]).toBe(initial);
+      });
+    }
+
+    it("sécurité : member PATCH { city, siren } -> 403 et rien d'écrit (pas d'écriture partielle)", async () => {
+      const { id } = await createClientOrg(cookieA, "Buyer Sec Mixed");
+      expect((await patchClientOrg(memberCookie, id, { city: "Nantes", siren: "552100554" })).status).toBe(403);
+      const row = (await app.basePrisma.clientOrg.findUnique({ where: { id } })) as Record<string, unknown>;
+      expect(row["city"]).toBeNull();
+      expect(row["siren"]).toBeNull();
+    });
+
+    it("sécurité : owner PATCH siren + isPublicEntity + routingAddress -> 200 et persisté", async () => {
+      const { id } = await createClientOrg(cookieA, "Buyer Sec Owner");
+      const res = await patchClientOrg(cookieA, id, {
+        siren: "552100554",
+        isPublicEntity: true,
+        routingAddress: "552100554_SERVICE",
+      });
+      expect(res.status).toBe(200);
+      const row = (await app.basePrisma.clientOrg.findUnique({ where: { id } })) as Record<string, unknown>;
+      expect(row).toMatchObject({ siren: "552100554", isPublicEntity: true, routingAddress: "552100554_SERVICE" });
+    });
+
+    it("sécurité : member PATCH { routingAddress: null } sur un client routé -> 403, routage conservé", async () => {
+      const { id } = await createClientOrg(cookieA, "Buyer Sec Clear");
+      await patchClientOrg(cookieA, id, { siren: "552100554", routingAddress: "552100554_SERVICE" });
+      expect((await patchClientOrg(memberCookie, id, { routingAddress: null })).status).toBe(403);
+      const row = (await app.basePrisma.clientOrg.findUnique({ where: { id } })) as Record<string, unknown>;
+      expect(row["routingAddress"]).toBe("552100554_SERVICE");
     });
   });
 });

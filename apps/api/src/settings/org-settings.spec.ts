@@ -490,6 +490,18 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
     await app.basePrisma.organization.update({ where: { id: orgId }, data: { siret: LEGAL.siret } as never });
   });
 
+  it("null : PATCH { vatOnDebits | defaultOperationCategory | siret: null } -> 400, base inchangée", async () => {
+    const before = await dbOrg();
+    for (const body of [{ vatOnDebits: null }, { defaultOperationCategory: null }, { siret: null }]) {
+      const res = await patchSettings(ownerCookie, body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    const after = await dbOrg();
+    for (const k of ["siret", "vatOnDebits", "defaultOperationCategory"]) {
+      expect(after[k]).toEqual(before[k]);
+    }
+  });
+
   it("T-02-11 : member non-owner PATCH siret / vatOnDebits / defaultOperationCategory / routingAddress -> 403, rien modifié", async () => {
     const before = await dbOrg();
     for (const body of [
