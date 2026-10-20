@@ -42,6 +42,8 @@ function issuedDto(
     issuedAt: "2026-07-05T09:30:00.000Z",
     dueDate: "2026-08-04T00:00:00.000Z",
     correctedInvoiceId: null,
+    operationCategory: null,
+    deliveryAddress: null,
     vatSnapshot: vat,
     sellerSnapshot: {
       name: "Kessel SAS",
@@ -274,5 +276,68 @@ describe("toFacturxPayload", () => {
     };
     // Act / Assert
     expect(() => toFacturxPayload(legacy)).toThrow(/BR-CO-10/);
+  });
+
+  describe("identité de la réforme", () => {
+    const lines = [dtoLine(0, "1", "100", "0.2000")];
+    const newSeller = {
+      name: "Kessel SAS",
+      vatNumber: "FR12912345678",
+      country: "FR",
+      vatRegime: "NORMAL",
+      siret: "91234567800019",
+      vatOnDebits: true,
+      routingAddress: null,
+      legalStreet: "10 Rue de la Paix",
+      legalPostalCode: "75002",
+      legalCity: "Paris",
+      legalCountry: "FR",
+    };
+    const delivery = { street: "3 rue du Dépôt", postalCode: "13001", city: "Marseille", country: "FR" };
+
+    it("facture nouvelle : SIREN 9, SIRET, routage, catégorie et livraison recopiés", () => {
+      const p = toFacturxPayload(
+        issuedDto(lines, "NORMAL", {
+          sellerSnapshot: newSeller,
+          operationCategory: "SERVICES",
+          deliveryAddress: delivery,
+        }),
+      );
+      expect(p.seller).toMatchObject({ siren: "912345678", siret: "91234567800019", routingAddress: "912345678" });
+      expect(p.seller).not.toHaveProperty("vatOnDebits");
+      expect(p.buyer).toMatchObject({ siren: "852147963", siret: null, routingAddress: "852147963" });
+      expect(p.operationCategory).toBe("SERVICES");
+      expect(p.deliveryAddress).toEqual(delivery);
+    });
+
+    it.each([
+      ["SERVICES", true, "NORMAL", true],
+      ["MIXED", true, "NORMAL", true],
+      ["GOODS", true, "NORMAL", false],
+      [null, true, "NORMAL", false],
+      ["SERVICES", false, "NORMAL", false],
+      ["SERVICES", true, "FRANCHISE", false],
+    ] as const)("vatOnDebitsApplies : %s, option %s, %s -> %s", (category, option, regime, expected) => {
+      const p = toFacturxPayload(
+        issuedDto(lines, regime, {
+          sellerSnapshot: { ...newSeller, vatOnDebits: option },
+          operationCategory: category,
+        }),
+      );
+      expect(p.vatOnDebitsApplies).toBe(expected);
+    });
+
+    it("snapshot v1.2 vendeur siren 14 chiffres : SIREN = 9 premiers (BT-30), SIRET conservé", () => {
+      const p = toFacturxPayload(
+        issuedDto(lines, "NORMAL", { sellerSnapshot: { ...newSeller, siret: undefined, siren: "91234567800019" } }),
+      );
+      expect(p.seller.siren).toBe("912345678");
+      expect(p.seller.siret).toBe("91234567800019");
+    });
+
+    it("facture antérieure : catégorie null, pas de livraison, pas de débits", () => {
+      const p = toFacturxPayload(issuedDto(lines));
+      expect([p.operationCategory, p.deliveryAddress, p.vatOnDebitsApplies]).toEqual([null, null, false]);
+    });
   });
 });

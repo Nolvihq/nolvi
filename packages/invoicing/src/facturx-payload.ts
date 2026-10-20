@@ -1,6 +1,13 @@
 import Decimal from "decimal.js";
-import type { InvoiceDto, VatTotals } from "@kessel/shared";
+import {
+  isVatOnDebitsApplicable,
+  type DeliveryAddress,
+  type InvoiceDto,
+  type OperationCategory,
+  type VatTotals,
+} from "@kessel/shared";
 import type { ClientIdentity, OrgIdentity } from "./invoice-issue.service";
+import { readBuyerLegal, readSellerLegal } from "./legal-snapshot";
 
 // toFacturxPayload — mappe une InvoiceDto ÉMISE vers le JSON attendu par `services/facturx`
 // (services/facturx/app/models.py::InvoicePayload).
@@ -8,7 +15,9 @@ import type { ClientIdentity, OrgIdentity } from "./invoice-issue.service";
 // SOURCE DE VÉRITÉ : les snapshots FIGÉS à l'émission (sellerSnapshot, buyerSnapshot, vatSnapshot) et les
 // totaux persistés sont recopiés VERBATIM (FX-02, T-3-20) — aucun total ni aucune TVA n'est recalculé ici.
 // La SEULE valeur dérivée est `Line.lineTotal` (BT-131), que Python ne peut pas calculer sans multiplier :
-// voir allocateLineTotals. Fonction pure, sans I/O. Lève une Error si l'entrée n'est pas une facture
+// voir allocateLineTotals. Identifiants de la réforme (SIRET, SIREN 9 chiffres BT-30/BT-47, routage BT-34/BT-49)
+// lus par legal-snapshot (dérivation unique, snapshots v1.2 tolérés) ; `vatOnDebitsApplies` est le booléen D-09
+// évalué ici, Python l'affiche sans le recalculer. Fonction pure, sans I/O. Lève une Error si l'entrée n'est pas une facture
 // émise complète — l'appelant (best-effort) la traduit en facturxStatus=FAILED.
 
 const MONEY_SCALE = 2;
@@ -33,6 +42,8 @@ export interface FacturxPayload {
     name: string;
     vatNumber: string | null;
     siren: string | null;
+    siret: string | null;
+    routingAddress: string | null;
     country: string;
     legalStreet: string | null;
     legalPostalCode: string | null;
@@ -42,11 +53,16 @@ export interface FacturxPayload {
   buyer: {
     name: string;
     siren: string | null;
+    siret: string | null;
+    routingAddress: string | null;
     country: string;
     street: string | null;
     postalCode: string | null;
     city: string | null;
   } | null;
+  operationCategory: OperationCategory | null;
+  deliveryAddress: DeliveryAddress | null;
+  vatOnDebitsApplies: boolean;
   lines: FacturxLine[];
   vatSnapshot: VatTotals;
   htTotal: string;
@@ -121,6 +137,8 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
 
   const seller = dto.sellerSnapshot as OrgIdentity;
   const buyer = dto.buyerSnapshot as ClientIdentity | null;
+  const sellerLegal = readSellerLegal(dto.sellerSnapshot);
+  const buyerLegal = readBuyerLegal(dto.buyerSnapshot);
   const lines = [...dto.lines].sort((a, b) => a.position - b.position);
 
   const lineTotals = allocateLineTotals(lines, dto.vatSnapshot.regime);
@@ -143,7 +161,9 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
     seller: {
       name: seller.name,
       vatNumber: textOrNull(seller.vatNumber),
-      siren: textOrNull(seller.siren),
+      siren: sellerLegal.siren,
+      siret: sellerLegal.siret,
+      routingAddress: sellerLegal.routingAddress,
       country: seller.country,
       legalStreet: textOrNull(seller.legalStreet),
       legalPostalCode: textOrNull(seller.legalPostalCode),
@@ -153,13 +173,22 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
     buyer: buyer
       ? {
           name: buyer.name,
-          siren: textOrNull(buyer.siren),
+          siren: buyerLegal.siren,
+          siret: buyerLegal.siret,
+          routingAddress: buyerLegal.routingAddress,
           country: buyer.country ?? "FR",
           street: textOrNull(buyer.street),
           postalCode: textOrNull(buyer.postalCode),
           city: textOrNull(buyer.city),
         }
       : null,
+    operationCategory: dto.operationCategory ?? null,
+    deliveryAddress: dto.deliveryAddress ?? null,
+    vatOnDebitsApplies: isVatOnDebitsApplicable({
+      vatOnDebits: sellerLegal.vatOnDebits,
+      vatRegime: dto.vatSnapshot.regime,
+      operationCategory: dto.operationCategory,
+    }),
     lines: lines.map((l, i) => ({
       description: l.description,
       quantity: new Decimal(l.quantity).toFixed(),
