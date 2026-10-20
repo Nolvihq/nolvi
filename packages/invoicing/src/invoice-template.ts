@@ -3,7 +3,7 @@
 // acheteur (name/siren), numéro FA-YYYY-NNNN, date d'émission + échéance (fr-FR), tableau des lignes
 // (description, quantité, prix unitaire, taux TVA), puis le bloc HT/TVA/TTC + mention légale.
 //
-// SÉCURITÉ (T-02-23 / T-3-pdf-xss) : TOUT champ utilisateur (description, name, siren, vatNumber) est
+// SÉCURITÉ (T-02-23 / T-3-pdf-xss) : TOUT champ utilisateur (description, name, siren, siret, vatNumber, adresse de livraison, nature) est
 // échappé via escapeHtml AVANT injection. AUCUNE ressource réseau (pas de <link>/<img src=http>/@import) :
 // le HTML est autonome, rendu par page.setContent(...{waitUntil:"load"}) — jamais de navigation URL (SSRF).
 //
@@ -16,7 +16,13 @@
 
 import Decimal from "decimal.js";
 import { escapeHtml, renderVatBlock } from "@kessel/proposals";
-import type { VatTotals } from "@kessel/shared";
+import {
+  OPERATION_CATEGORY_PDF_LABEL,
+  VAT_ON_DEBITS_MENTION,
+  type DeliveryAddress,
+  type OperationCategory,
+  type VatTotals,
+} from "@kessel/shared";
 
 // Formateurs fr-FR — locale serveur hardcodée (Pitfall 6 : pas de contexte locale utilisateur).
 const EUR_FR = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
@@ -39,17 +45,27 @@ function formatVatRate(rate: string): string {
   return Number.isFinite(n) ? `${new Decimal(n).mul(100).toDecimalPlaces(2).toString()} %` : escapeHtml(rate);
 }
 
+// Groupes lisibles d'un SIREN (3-3-3) ou d'un SIRET (3-3-3-5) ; autre longueur inchangée.
+export function formatLegalId(digits: string): string {
+  if (/^\d{9}$/.test(digits)) return digits.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
+  if (/^\d{14}$/.test(digits)) return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{5})/, "$1 $2 $3 $4");
+  return digits;
+}
+
 // Identité vendeur figée (sellerSnapshot). country obligatoire ; vatNumber optionnel (franchise).
 export interface InvoiceSellerView {
   name: string;
   vatNumber: string | null;
   country: string;
+  siren: string | null;
+  siret: string | null;
 }
 
 // Identité acheteur figée (buyerSnapshot). Absente si la facture n'a pas de client.
 export interface InvoiceBuyerView {
   name: string;
   siren: string | null;
+  siret: string | null;
 }
 
 // Ligne de facture (montants string au boundary Decimal). vatRate = string Decimal(5,4).
@@ -69,6 +85,16 @@ export interface InvoicePdfInput {
   buyer: InvoiceBuyerView | null;
   lines: InvoiceTemplateLine[];
   vatTotals: VatTotals | undefined; // bloc HT/TVA/TTC figé à l'émission (INV-06)
+  operationCategory: OperationCategory | null;
+  deliveryAddress: DeliveryAddress | null;
+  // Règle D-09 évaluée une seule fois (toInvoicePdfInput) : le template n'affiche qu'un booléen.
+  vatOnDebitsApplies: boolean;
+}
+
+function sellerIdLine(seller: InvoiceSellerView): string {
+  if (!seller.siren) return "";
+  const siren = `SIREN ${formatLegalId(seller.siren)}`;
+  return seller.siret ? `${siren} · SIRET ${formatLegalId(seller.siret)}` : siren;
 }
 
 function renderPartyBlock(label: string, name: string, details: string[]): string {
@@ -120,12 +146,28 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
 
   const sellerBlock = seller
     ? renderPartyBlock("Émetteur", seller.name, [
+        sellerIdLine(seller),
         seller.vatNumber ? `TVA : ${seller.vatNumber}` : "",
         `Pays : ${seller.country}`,
       ])
     : "";
   const buyerBlock = buyer
-    ? renderPartyBlock("Client", buyer.name, [buyer.siren ? `SIREN : ${buyer.siren}` : ""])
+    ? renderPartyBlock("Client", buyer.name, [
+        buyer.siren ? `SIREN ${formatLegalId(buyer.siren)}` : "",
+        buyer.siret ? `SIRET ${formatLegalId(buyer.siret)}` : "",
+      ])
+    : "";
+  const deliveryBlock = input.deliveryAddress
+    ? renderPartyBlock("Adresse de livraison", input.deliveryAddress.street, [
+        `${input.deliveryAddress.postalCode} ${input.deliveryAddress.city}`,
+        input.deliveryAddress.country,
+      ])
+    : "";
+  const categoryRow = input.operationCategory
+    ? `<div>Nature de l'opération : ${escapeHtml(OPERATION_CATEGORY_PDF_LABEL[input.operationCategory])}</div>`
+    : "";
+  const debitsMention = input.vatOnDebitsApplies
+    ? `<p class="legal-mention">${escapeHtml(VAT_ON_DEBITS_MENTION)}</p>`
     : "";
 
   const numberLabel = invoiceNumber ? escapeHtml(invoiceNumber) : "Brouillon";
@@ -163,6 +205,7 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
   tfoot .total-value { font-weight: 700; color: #0f172a; padding: 12px 8px 0; font-size: 13px; }
   .vat-block { margin-top: 16px; }
   .vat-block tfoot .total-ttc { color: #0f172a; font-size: 14px; border-top: 1px solid #e2e8f0; padding-top: 8px; }
+  .party, .vat-block, .legal-mention { break-inside: avoid; }
   .legal-mention { margin-top: 10px; font-size: 10px; color: #64748b; font-style: italic; }
 </style>
 </head>
@@ -174,15 +217,18 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
         <div class="num">${numberLabel}</div>
         <div>Émise le ${formatDateFr(issuedAt)}</div>
         <div>Échéance : ${formatDateFr(dueDate)}</div>
+        ${categoryRow}
       </div>
     </div>
     <hr class="hairline" />
     <div class="parties">
       ${sellerBlock}
       ${buyerBlock}
+      ${deliveryBlock}
     </div>
     ${renderLinesTable(lines)}
     ${renderVatBlock(vatTotals)}
+    ${debitsMention}
   </div>
 </body>
 </html>`;
