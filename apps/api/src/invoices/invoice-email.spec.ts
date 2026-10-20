@@ -231,7 +231,7 @@ describe("e2e envoi facture / relance par email (real Postgres)", () => {
       // Imports dynamiques : ces modules lisent DATABASE_URL à l'import (fixée par bootTestApp).
       const { InvoicePdfService } = await import("@kessel/invoicing");
       const { MAX_ATTACHMENT_BYTES } = await import("./invoice-email.service");
-      const pdf = app._nestApp.get(InvoicePdfService) as InvoicePdfService;
+      const pdf = app._nestApp.get(InvoicePdfService) as InstanceType<typeof InvoicePdfService>;
       vi.spyOn(pdf, "getOrRender").mockResolvedValue(Buffer.alloc(MAX_ATTACHMENT_BYTES + 1));
       await app.basePrisma.invoice.update({ where: { id }, data: { facturxStatus: "FAILED" } });
       expect((await post(`${id}/send`)).status).toBe(413);
