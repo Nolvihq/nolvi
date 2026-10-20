@@ -114,7 +114,11 @@ export function InvoiceDetailPage() {
 
   const isDraft = invoice.status === "DRAFT" && invoice.docType !== "CREDIT_NOTE";
   const client = clients?.find((c) => c.id === invoice.clientOrgId) ?? null;
-  const missing = computeLegalChecklist(legal ?? null, client);
+  const missing = computeLegalChecklist(
+    legal ?? null,
+    client,
+    isDraft ? { operationCategory: invoice.operationCategory } : undefined,
+  );
   // Fail-closed : tant que l'identité vendeur ou la liste des clients n'est pas chargée (ou en erreur),
   // l'émission reste bloquée. Le serveur reste l'autorité (garde d'identité légale, 400).
   const legalReady = legal !== undefined && clients !== undefined;
@@ -125,6 +129,11 @@ export function InvoiceDetailPage() {
       : { ...baseFlags, issueEnabled: false, issueDisabledReason: "legal" };
   const statusMeta = INVOICE_STATUS_META[deriveInvoiceDisplayStatus(invoice)];
 
+  const onFocusCategory = () => {
+    const el = document.getElementById("invoice-operation-category");
+    el?.focus();
+    el?.scrollIntoView({ block: "center" });
+  };
   const onVatChange = (lineId: string, rate: number) => setVatEdits((prev) => ({ ...prev, [lineId]: rate }));
   const onVatChangeAllTime = (rate: number) => {
     const hasDeduction = hasDepositDeductionLines(invoice.lines, invoice.docType);
@@ -170,6 +179,7 @@ export function InvoiceDetailPage() {
           isOwner={isOwner}
           client={client}
           onAttachClient={() => setAttachOpen(true)}
+          onFocusCategory={onFocusCategory}
         />
       )}
       {isDraft && !legalReady && <Skeleton className="mb-6 h-24 w-full" />}

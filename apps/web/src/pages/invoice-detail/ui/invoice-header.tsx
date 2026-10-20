@@ -2,7 +2,12 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { InvoiceDetailDto } from "@kessel/shared";
 import { Badge } from "@/shared/ui/badge";
-import { daysOverdue, deriveInvoiceDisplayStatus, formatDateParis } from "@/entities/invoice/model";
+import {
+  daysOverdue,
+  deriveInvoiceDisplayStatus,
+  formatDateParis,
+  OPERATION_CATEGORY_LABEL,
+} from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
 import { paidNoticeText } from "@/features/invoice-mark-paid/model";
 
@@ -93,6 +98,24 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
           )}
         </Field>
       </div>
+
+      {display !== "DRAFT" && (invoice.operationCategory || invoice.deliveryAddress) && (
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {invoice.operationCategory && (
+            <Field label="Catégorie">
+              <span className="text-sm text-slate-900">{OPERATION_CATEGORY_LABEL[invoice.operationCategory]}</span>
+            </Field>
+          )}
+          {invoice.deliveryAddress && (
+            <Field label="Livraison">
+              <span className="text-sm text-slate-900">
+                {invoice.deliveryAddress.street}, {invoice.deliveryAddress.postalCode} {invoice.deliveryAddress.city},{" "}
+                {invoice.deliveryAddress.country}
+              </span>
+            </Field>
+          )}
+        </div>
+      )}
 
       {invoice.correctedInvoiceId && (
         <p className="mt-3 text-sm text-slate-700">

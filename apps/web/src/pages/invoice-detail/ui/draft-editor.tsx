@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { InvoiceDetailDto, OperationCategory } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { toast } from "@/shared/ui/sonner";
+import { EU_COUNTRIES } from "@/shared/lib/countries";
 import { useUpdateInvoice } from "@/entities/invoice/api";
 import {
   alignFreeLineVatRates,
@@ -15,6 +17,14 @@ import {
   type FreeLineDraft,
   type FreeLineErrors,
 } from "@/entities/invoice/compose";
+import {
+  deliveryAddressErrors,
+  deliveryAddressFromInvoice,
+  isDeliverySectionVisible,
+  OPERATION_CATEGORY_LABEL,
+  toDeliveryAddressPayload,
+  type DeliveryAddressDraft,
+} from "@/entities/invoice/model";
 import { FreeLinesEditor } from "@/features/invoice-free-lines/ui/free-lines-editor";
 
 // Édition d'un brouillon (D-02) : échéance + lignes libres. Les lignes BUDGET/TIME restent en
@@ -23,6 +33,9 @@ import { FreeLinesEditor } from "@/features/invoice-free-lines/ui/free-lines-edi
 const SAVE_OK = "Brouillon enregistré.";
 const SAVE_ERROR = "Impossible d'enregistrer le brouillon. Réessayez.";
 const DATE_LENGTH = 10; // YYYY-MM-DD
+const DEFAULT_CATEGORY: OperationCategory = "SERVICES";
+const CATEGORIES = Object.keys(OPERATION_CATEGORY_LABEL) as OperationCategory[];
+export const OPERATION_CATEGORY_SELECT_ID = "invoice-operation-category";
 
 interface DraftEditorProps {
   invoice: InvoiceDetailDto;
@@ -40,12 +53,20 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
   const [dueDate, setDueDate] = useState(() => toDateInput(invoice.dueDate));
   const [lines, setLines] = useState<FreeLineDraft[]>(() => freeLineDraftsFromInvoice(invoice.lines));
   const [errors, setErrors] = useState<Record<string, FreeLineErrors>>({});
+  const [category, setCategory] = useState<OperationCategory>(invoice.operationCategory ?? DEFAULT_CATEGORY);
+  const [delivery, setDelivery] = useState<DeliveryAddressDraft>(() =>
+    deliveryAddressFromInvoice(invoice.deliveryAddress),
+  );
+  const [deliveryErrors, setDeliveryErrors] = useState<ReturnType<typeof deliveryAddressErrors>>({});
 
   // Resynchronisation sur la réponse serveur (enregistrement, refetch) : l'état initial change aussi.
   useEffect(() => {
     setDueDate(toDateInput(invoice.dueDate));
     setLines(freeLineDraftsFromInvoice(invoice.lines));
     setErrors({});
+    setCategory(invoice.operationCategory ?? DEFAULT_CATEGORY);
+    setDelivery(deliveryAddressFromInvoice(invoice.deliveryAddress));
+    setDeliveryErrors({});
     // Dépend de `updatedAt` seul : toute réponse serveur le fait évoluer.
   }, [invoice.updatedAt]);
 
@@ -54,10 +75,22 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
     setLines((current) => alignFreeLineVatRates(current, defaultVat));
   }, [defaultVat]);
 
+  const countryOptions = EU_COUNTRIES.some((c) => c.code === delivery.country)
+    ? EU_COUNTRIES
+    : [...EU_COUNTRIES, { code: delivery.country, label: delivery.country }];
+
   const initialLines = freeLineDraftsFromInvoice(invoice.lines);
   const lineVatRates = changedLineVatRates(invoice.lines, vatEdits);
+  const savedDelivery = deliveryAddressFromInvoice(invoice.deliveryAddress);
+  const deliveryChanged =
+    isDeliverySectionVisible(category) &&
+    (["street", "postalCode", "city", "country"] as const).some((k) => delivery[k] !== savedDelivery[k]);
   const isDirty =
-    dueDate !== toDateInput(invoice.dueDate) || !freeLinesEqual(lines, initialLines) || lineVatRates.length > 0;
+    dueDate !== toDateInput(invoice.dueDate) ||
+    !freeLinesEqual(lines, initialLines) ||
+    lineVatRates.length > 0 ||
+    category !== (invoice.operationCategory ?? DEFAULT_CATEGORY) ||
+    deliveryChanged;
 
   const handleLinesChange = (next: FreeLineDraft[]) => {
     setLines(next);
@@ -71,12 +104,16 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
       if (Object.keys(lineErrors).length > 0) nextErrors[line.key] = lineErrors;
     }
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    const nextDeliveryErrors = isDeliverySectionVisible(category) ? deliveryAddressErrors(delivery) : {};
+    setDeliveryErrors(nextDeliveryErrors);
+    if (Object.keys(nextErrors).length > 0 || Object.keys(nextDeliveryErrors).length > 0) return;
 
     updateInvoice.mutate(
       {
         dueDate: dueDate ? `${dueDate}T00:00:00.000Z` : null,
         freeLines: toFreeLineInputs(lines),
+        operationCategory: category,
+        deliveryAddress: toDeliveryAddressPayload(category, delivery),
         ...(lineVatRates.length > 0 ? { lineVatRates } : {}),
       },
       {
@@ -93,6 +130,114 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
   return (
     <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4" aria-busy={updateInvoice.isPending}>
       <h2 className="mb-3 text-base font-semibold text-slate-900">Modifier le brouillon</h2>
+
+      <div className="mb-4 flex flex-col">
+        <Label htmlFor={OPERATION_CATEGORY_SELECT_ID} className="mb-1.5">
+          Catégorie d'opération
+        </Label>
+        <Select
+          value={category}
+          onValueChange={(value) => setCategory(value as OperationCategory)}
+          disabled={updateInvoice.isPending}
+        >
+          <SelectTrigger
+            id={OPERATION_CATEGORY_SELECT_ID}
+            className="h-10 max-w-xs"
+            aria-describedby="operation-category-help"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CATEGORIES.map((value) => (
+              <SelectItem key={value} value={value}>
+                {OPERATION_CATEGORY_LABEL[value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p id="operation-category-help" className="mt-1 text-xs text-slate-500">
+          Figée à l'émission. Un avoir reprend la catégorie de la facture d'origine.
+        </p>
+      </div>
+
+      {isDeliverySectionVisible(category) && (
+        <fieldset className="mb-4 flex flex-col gap-3" disabled={updateInvoice.isPending}>
+          <legend className="text-sm font-semibold text-slate-900">Adresse de livraison</legend>
+          <p className="text-xs text-slate-500">
+            Facultatif. À renseigner si les biens sont livrés à une adresse différente de celle du client.
+          </p>
+          <div className="flex flex-col">
+            <Label htmlFor="delivery-street" className="mb-1.5">
+              Rue
+            </Label>
+            <Input
+              id="delivery-street"
+              value={delivery.street}
+              aria-invalid={deliveryErrors.address ? "true" : undefined}
+              aria-describedby={deliveryErrors.address ? "delivery-address-error" : undefined}
+              onChange={(e) => setDelivery({ ...delivery, street: e.target.value })}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col">
+              <Label htmlFor="delivery-postal-code" className="mb-1.5">
+                Code postal
+              </Label>
+              <Input
+                id="delivery-postal-code"
+                value={delivery.postalCode}
+                aria-invalid={deliveryErrors.address ? "true" : undefined}
+                aria-describedby={deliveryErrors.address ? "delivery-address-error" : undefined}
+                onChange={(e) => setDelivery({ ...delivery, postalCode: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col">
+              <Label htmlFor="delivery-city" className="mb-1.5">
+                Ville
+              </Label>
+              <Input
+                id="delivery-city"
+                value={delivery.city}
+                aria-invalid={deliveryErrors.address ? "true" : undefined}
+                aria-describedby={deliveryErrors.address ? "delivery-address-error" : undefined}
+                onChange={(e) => setDelivery({ ...delivery, city: e.target.value })}
+              />
+            </div>
+          </div>
+          {deliveryErrors.address && (
+            <p id="delivery-address-error" role="alert" className="text-xs text-red-600">
+              {deliveryErrors.address}
+            </p>
+          )}
+          <div className="flex flex-col">
+            <Label htmlFor="delivery-country" className="mb-1.5">
+              Pays
+            </Label>
+            <Select value={delivery.country} onValueChange={(value) => setDelivery({ ...delivery, country: value })}>
+              <SelectTrigger
+                id="delivery-country"
+                className="max-w-xs"
+                aria-invalid={deliveryErrors.country ? "true" : undefined}
+                aria-describedby={deliveryErrors.country ? "delivery-country-error" : undefined}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {countryOptions.map((c) => (
+                  <SelectItem key={c.code} value={c.code}>
+                    {c.code} — {c.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {deliveryErrors.country && (
+              <p id="delivery-country-error" role="alert" className="mt-1 text-xs text-red-600">
+                {deliveryErrors.country}
+              </p>
+            )}
+          </div>
+        </fieldset>
+      )}
 
       <div className="mb-4 flex w-56 flex-col">
         <Label htmlFor="draft-due-date" className="mb-1.5">
