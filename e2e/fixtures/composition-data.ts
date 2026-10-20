@@ -32,6 +32,8 @@ export interface TimeSeed {
   date: string;
   minutes: number;
   description: string;
+  /** Facturable par défaut. */
+  billable?: boolean;
 }
 
 export interface InvoiceRef {
@@ -151,7 +153,7 @@ export async function addApprovedTime(owner: APIRequestContext, projectId: strin
           date: entry.date,
           durationMinutes: entry.minutes,
           description: entry.description,
-          billable: true,
+          billable: entry.billable ?? true,
         },
       }),
       "saisie de temps",
