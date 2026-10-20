@@ -192,3 +192,75 @@ def test_payload_model_does_not_mutate_input(make_payload: Any) -> None:
     snapshot = copy.deepcopy(payload)
     InvoicePayload(**payload)
     assert payload == snapshot
+
+
+# --- Phase 2: reform fields (identity, routing, operation category, delivery) ---
+
+
+def test_siren_rejects_fourteen_digits(make_payload: Any) -> None:
+    payload = make_payload("services")
+    payload["seller"]["siren"] = "91234567800003"
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
+def test_siret_rejects_wrong_length(make_payload: Any) -> None:
+    payload = make_payload("services")
+    payload["seller"]["siret"] = "123"
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
+def test_routing_address_rejects_iso6523_prefix(make_payload: Any) -> None:
+    payload = make_payload("services")
+    payload["seller"]["routingAddress"] = "iso6523-actorid-upis::0225:912345678"
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
+def test_routing_address_must_start_with_party_siren(make_payload: Any) -> None:
+    payload = make_payload("services")
+    payload["seller"]["routingAddress"] = "852147963_X"
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
+def test_siret_must_start_with_siren(make_payload: Any) -> None:
+    payload = make_payload("services")
+    payload["seller"]["siret"] = "85214796300003"
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
+def test_buyer_siret_must_start_with_siren(make_payload: Any) -> None:
+    payload = make_payload("client_public")
+    payload["buyer"]["siret"] = "91234567800003"
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
+def test_operation_category_rejects_unknown_value(make_payload: Any) -> None:
+    payload = make_payload("services")
+    payload["operationCategory"] = "OTHER"
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
+def test_delivery_address_requires_country(make_payload: Any) -> None:
+    payload = make_payload("biens_livraison")
+    del payload["deliveryAddress"]["country"]
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
+def test_delivery_address_rejects_xml_invalid_characters(make_payload: Any) -> None:
+    payload = make_payload("biens_livraison")
+    payload["deliveryAddress"]["street"] = "3 rue\x01 du Dépôt"
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
+def test_vat_on_debits_applies_defaults_to_false(make_payload: Any) -> None:
+    payload = make_payload("normal_mono")
+    del payload["vatOnDebitsApplies"]
+    assert InvoicePayload(**payload).vatOnDebitsApplies is False

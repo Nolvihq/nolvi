@@ -9,6 +9,11 @@ the numbers below are hard-coded literals.
 Fixtures: NORMAL mono-rate, NORMAL multi-rate, NORMAL multi-rate with fractional cents
 (CR-01 non-regression), FRANCHISE, INTRACOM, plus three D-11 deposit-deduction invoices
 (negative-quantity lines, positive unit price) : mono-rate, multi-rate, net zero.
+
+Phase 2 (reform fields): `services`, `biens_livraison`, `mixte_debits`, `client_public`,
+`client_etranger`, `avoir_services` carry SIRET/SIREN, routing addresses, operation category
+(BT-23), delivery address (BG-15) and `vatOnDebitsApplies` (BT-8). `contract_reference` is the
+payload frozen in `fixtures/contract_payload.json` (TS -> Python contract, replayed by plan 02-05).
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ REGIME_FIXTURE_IDS = (
     "normal_multi_deposit_deduction",
     "net_zero",
 )
+REFORM_FIXTURE_IDS = ("services", "biens_livraison", "mixte_debits", "client_public", "client_etranger")
 
 _FRANCHISE_MENTION = "Article 293B du CGI — TVA non applicable"
 _INTRACOM_MENTION = "Autoliquidation — TVA due par le preneur"
@@ -38,6 +44,8 @@ def _seller(*, vat_number: str | None) -> dict[str, Any]:
         "name": "Kessel SAS",
         "vatNumber": vat_number,
         "siren": "912345678",
+        "siret": "91234567800003",
+        "routingAddress": "912345678",
         "country": "FR",
         "legalStreet": "10 Rue de la Paix",
         "legalPostalCode": "75002",
@@ -50,6 +58,8 @@ def _buyer(*, country: str = "FR") -> dict[str, Any]:
     return {
         "name": "Client Exemple SARL",
         "siren": "852147963",
+        "siret": None,
+        "routingAddress": "852147963",
         "country": country,
         "street": "5 Avenue des Champs",
         "postalCode": "69001",
@@ -69,6 +79,9 @@ def _payload(
     regime: str,
     tva: list[dict[str, Any]],
     legal_mention: str | None,
+    operation_category: str | None = None,
+    delivery_address: dict[str, Any] | None = None,
+    vat_on_debits_applies: bool = False,
 ) -> dict[str, Any]:
     return {
         "invoiceNumber": invoice_number,
@@ -89,6 +102,9 @@ def _payload(
         "htTotal": ht,
         "vatTotal": vat,
         "ttcTotal": ttc,
+        "operationCategory": operation_category,
+        "deliveryAddress": delivery_address,
+        "vatOnDebitsApplies": vat_on_debits_applies,
     }
 
 
@@ -340,6 +356,77 @@ def _payload_net_zero_deduction() -> dict[str, Any]:
     )
 
 
+_DELIVERY = {"street": "3 rue du Dépôt", "postalCode": "13001", "city": "Marseille", "country": "FR"}
+
+
+def _payload_services() -> dict[str, Any]:
+    payload = _payload_normal_mono()
+    payload["operationCategory"] = "SERVICES"
+    return payload
+
+
+def _payload_biens_livraison() -> dict[str, Any]:
+    payload = _payload_normal_mono()
+    payload["operationCategory"] = "GOODS"
+    payload["deliveryAddress"] = copy.deepcopy(_DELIVERY)
+    return payload
+
+
+def _payload_mixte_debits() -> dict[str, Any]:
+    payload = _payload_normal_mono()
+    payload["operationCategory"] = "MIXED"
+    payload["vatOnDebitsApplies"] = True
+    return payload
+
+
+def _payload_client_public() -> dict[str, Any]:
+    payload = _payload_normal_mono()
+    payload["operationCategory"] = "SERVICES"
+    payload["buyer"].update({"siren": "732829320", "siret": "73282932000009", "routingAddress": "732829320"})
+    return payload
+
+
+def _payload_client_etranger() -> dict[str, Any]:
+    payload = _payload_normal_mono()
+    payload["operationCategory"] = "SERVICES"
+    payload["buyer"].update({"country": "BE", "siren": None, "siret": None, "routingAddress": None})
+    return payload
+
+
+def _payload_avoir_services() -> dict[str, Any]:
+    # Avoir : montants et quantite negatifs, memes identites que `services`.
+    payload = _payload_services()
+    payload["docType"] = "CREDIT_NOTE"
+    payload["lines"] = [
+        {
+            "description": "Prestation de conseil",
+            "quantity": "-5",
+            "unitPrice": "19.99",
+            "vatRate": 20,
+            "lineTotal": "-99.95",
+        }
+    ]
+    payload["vatSnapshot"] = {
+        "ht": "-99.95",
+        "ttc": "-119.94",
+        "regime": "NORMAL",
+        "legalMention": None,
+        "tva": [{"rate": 20, "amount": "-19.99", "base": "-99.95"}],
+    }
+    payload.update({"htTotal": "-99.95", "vatTotal": "-19.99", "ttcTotal": "-119.94"})
+    return payload
+
+
+def _payload_contract_reference() -> dict[str, Any]:
+    payload = _payload_normal_mono()
+    payload["seller"].update({"siren": "552100554", "siret": "55210055400005", "routingAddress": "552100554_FACT"})
+    payload["buyer"].update({"siren": "732829320", "siret": "73282932000009", "routingAddress": "732829320"})
+    payload["operationCategory"] = "MIXED"
+    payload["deliveryAddress"] = copy.deepcopy(_DELIVERY)
+    payload["vatOnDebitsApplies"] = True
+    return payload
+
+
 _BUILDERS = {
     "normal_mono": _payload_normal_mono,
     "normal_multi": _payload_normal_multi,
@@ -349,6 +436,13 @@ _BUILDERS = {
     "normal_deposit_deduction": _payload_normal_deposit_deduction,
     "normal_multi_deposit_deduction": _payload_normal_multi_deposit_deduction,
     "net_zero": _payload_net_zero_deduction,
+    "services": _payload_services,
+    "biens_livraison": _payload_biens_livraison,
+    "mixte_debits": _payload_mixte_debits,
+    "client_public": _payload_client_public,
+    "client_etranger": _payload_client_etranger,
+    "avoir_services": _payload_avoir_services,
+    "contract_reference": _payload_contract_reference,
 }
 
 
