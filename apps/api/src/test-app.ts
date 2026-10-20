@@ -1,6 +1,7 @@
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 import { generateTestP12 } from "./test-cert";
+import { FakeMailer } from "./test-helpers/fake-mailer";
 
 // Helper de boot e2e (FOUND-02/03) — démarre la stack COMPLÈTE sur un Postgres réel :
 //   1. conteneur Postgres jetable (Testcontainers, AUCUN mock) ;
@@ -21,6 +22,8 @@ type BootedApp = {
   forOrg: typeof import("@kessel/db").forOrg;
   basePrisma: typeof import("@kessel/db").basePrisma;
   auth: typeof import("@kessel/auth").auth;
+  // Faux mailer injecté à la place du MAILER SMTP/console : inspecter `sent`, forcer `failNext`/`configured`.
+  fakeMailer: FakeMailer;
   // Exposé pour les specs qui accèdent au DI NestJS (ex: reset throttler via getStorageToken).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   _nestApp: any;
@@ -77,6 +80,7 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
   const { AppModule } = await import("./app.module");
   const { StorageService } = await import("@kessel/proposals");
   const { STRIPE_CLIENT } = await import("@kessel/payments");
+  const { MAILER } = await import("./mail/mailer.port");
   const { Test } = await import("@nestjs/testing");
   const { default: Stripe } = await import("stripe");
 
@@ -169,6 +173,7 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
   // Par défaut le throttle reste actif — les specs qui testent le rate-limit (public-proposals
   // test 7) l'exigent. Seules les specs qui seedent > 5 requêtes sign (project-status.spec.ts)
   // doivent passer { disableThrottle: true }.
+  const fakeMailer = new FakeMailer();
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(StorageService)
     .useValue(new StorageStub())
@@ -177,7 +182,10 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
     // Défaut : stub no-op qui lève une erreur (sécurité — force les specs à fournir un stub explicite
     // si elles testent PAY-01, sinon createDeposit retourne depositPending:true sans ligne Payment).
     .overrideProvider(STRIPE_CLIENT)
-    .useValue(defaultStripeStub);
+    .useValue(defaultStripeStub)
+    // PROD-06 : aucun SMTP en e2e ; les envois sont capturés par FakeMailer.
+    .overrideProvider(MAILER)
+    .useValue(fakeMailer);
 
   if (opts.disableThrottle) {
     const { ThrottlerGuard } = await import("@nestjs/throttler");
@@ -217,6 +225,7 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
     forOrg,
     basePrisma,
     auth,
+    fakeMailer,
     _nestApp: app,
     stop: async () => {
       await app.close();
