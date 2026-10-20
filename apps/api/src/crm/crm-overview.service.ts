@@ -133,6 +133,8 @@ export class CrmOverviewService {
         "ClientOrg.street",
         "ClientOrg.postalCode",
         "ClientOrg.city",
+        "ClientOrg.isPublicEntity",
+        "ClientOrg.routingAddress",
         "ClientOrg.createdAt",
       ])
       .executeTakeFirst();
@@ -149,6 +151,8 @@ export class CrmOverviewService {
       street: clientOrgRow.street ?? null,
       postalCode: clientOrgRow.postalCode ?? null,
       city: clientOrgRow.city ?? null,
+      isPublicEntity: clientOrgRow.isPublicEntity ?? false,
+      routingAddress: clientOrgRow.routingAddress ?? null,
       createdAt:
         clientOrgRow.createdAt instanceof Date
           ? clientOrgRow.createdAt.toISOString()

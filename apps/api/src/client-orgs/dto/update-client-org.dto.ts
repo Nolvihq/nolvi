@@ -1,5 +1,6 @@
-import { IsISO31661Alpha2, IsOptional, IsString, MaxLength } from "class-validator";
+import { IsBoolean, IsISO31661Alpha2, IsOptional, IsString, Matches, MaxLength, ValidateIf } from "class-validator";
 import { Transform } from "class-transformer";
+import { ROUTING_ADDRESS_MAX_LENGTH, ROUTING_ADDRESS_PATTERN } from "@kessel/shared";
 import { IsSirenSiret } from "../../shared/is-siren-siret";
 
 // DTO de mise à jour d'une organisation cliente (CRM-05 / FX-04). Tous les champs optionnels.
@@ -37,4 +38,18 @@ export class UpdateClientOrgDto {
   @IsString()
   @MaxLength(100)
   city?: string;
+
+  // D-04 : acheteur public (Chorus Pro) ; aucune contrainte à la sauvegarde, la checklist bloque à l'émission.
+  @IsOptional()
+  @IsBoolean()
+  isPublicEntity?: boolean;
+
+  // D-10 : surcharge de l'adresse de facturation électronique. "" -> null (effacement) ; préfixe SIREN vérifié au service.
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === "string" && value.trim() === "" ? null : value))
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(ROUTING_ADDRESS_MAX_LENGTH)
+  @Matches(ROUTING_ADDRESS_PATTERN)
+  routingAddress?: string | null;
 }

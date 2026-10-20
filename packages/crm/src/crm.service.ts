@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { basePrisma, forOrg } from "@kessel/db";
 import Papa from "papaparse";
+import { isValidRoutingAddress } from "@kessel/shared";
 import type {
   ActivityType,
   ClientOrgDto,
@@ -45,6 +46,8 @@ type ClientOrgRow = {
   street: string | null;
   postalCode: string | null;
   city: string | null;
+  isPublicEntity: boolean;
+  routingAddress: string | null;
   createdAt: Date;
 };
 
@@ -93,6 +96,8 @@ function toClientOrgDto(row: ClientOrgRow): ClientOrgDto {
     street: row.street ?? null,
     postalCode: row.postalCode ?? null,
     city: row.city ?? null,
+    isPublicEntity: row.isPublicEntity ?? false,
+    routingAddress: row.routingAddress ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -219,9 +224,14 @@ export class CrmService {
       street?: string;
       postalCode?: string;
       city?: string;
+      isPublicEntity?: boolean;
+      routingAddress?: string | null;
     },
   ): Promise<ClientOrgDto> {
     await this.assertClientOrgInOrg(orgId, id);
+    if (patch.routingAddress !== undefined || patch.siren !== undefined) {
+      await this.assertRoutingAddressMatchesSiren(orgId, id, patch);
+    }
 
     const data: Record<string, unknown> = {};
     if (patch.name !== undefined) data.name = patch.name;
@@ -230,12 +240,29 @@ export class CrmService {
     if (patch.street !== undefined) data.street = patch.street;
     if (patch.postalCode !== undefined) data.postalCode = patch.postalCode;
     if (patch.city !== undefined) data.city = patch.city;
+    if (patch.isPublicEntity !== undefined) data.isPublicEntity = patch.isPublicEntity;
+    if (patch.routingAddress !== undefined) data.routingAddress = patch.routingAddress;
 
     const row = await forOrg(orgId).clientOrg.update({
       where: { id },
       data: data as never,
     });
     return toClientOrgDto(row as ClientOrgRow);
+  }
+
+  // D-10 : la surcharge de routage effective doit commencer par le SIREN effectif du client (couvre aussi un
+  // changement de SIREN qui invaliderait une surcharge existante). Aucune règle public/SIRET ici (D-04).
+  private async assertRoutingAddressMatchesSiren(
+    orgId: string,
+    id: string,
+    patch: { siren?: string; routingAddress?: string | null },
+  ): Promise<void> {
+    const current = await forOrg(orgId).clientOrg.findFirst({ where: { id } });
+    const routing = patch.routingAddress !== undefined ? patch.routingAddress : (current?.routingAddress ?? null);
+    if (routing === null) return;
+    if (!isValidRoutingAddress(routing, patch.siren ?? current?.siren ?? null)) {
+      throw new BadRequestException("L'adresse de facturation électronique doit commencer par le SIREN du client.");
+    }
   }
 
   // findOrCreateClientOrg : utilisé par l'import CSV (Plan 04) pour associer la colonne "organisation"

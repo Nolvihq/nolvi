@@ -320,6 +320,86 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
     expect(row).toMatchObject({ country: "FR", city: null });
   });
 
+  // === v1.3 02-03 : entité publique + surcharge de routage ===
+
+  it("D-04 : PATCH { isPublicEntity: true } -> 200, persisté, exposé par GET :id, liste et overview", async () => {
+    const { id } = await createClientOrg(cookieA, "Public Buyer");
+    const res = await patchClientOrg(cookieA, id, { isPublicEntity: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ isPublicEntity: true, routingAddress: null });
+
+    const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+    expect(row).toMatchObject({ isPublicEntity: true });
+
+    const one = await fetch(`${app.baseUrl}/api/client-orgs/${id}`, { headers: { cookie: cookieA } });
+    expect(await one.json()).toMatchObject({ isPublicEntity: true, routingAddress: null });
+    const list = (await (await fetch(`${app.baseUrl}/api/client-orgs`, { headers: { cookie: cookieA } })).json()) as {
+      id: string;
+      isPublicEntity: boolean;
+      routingAddress: string | null;
+    }[];
+    expect(list.find((c) => c.id === id)).toMatchObject({ isPublicEntity: true, routingAddress: null });
+    const ov = (await (
+      await fetch(`${app.baseUrl}/api/client-orgs/${id}/overview`, { headers: { cookie: cookieA } })
+    ).json()) as { clientOrg: Record<string, unknown> };
+    expect(ov.clientOrg).toMatchObject({ isPublicEntity: true, routingAddress: null });
+  });
+
+  it("D-04 : isPublicEntity non booléen -> 400", async () => {
+    const { id } = await createClientOrg(cookieA, "Public Bad");
+    expect((await patchClientOrg(cookieA, id, { isPublicEntity: "oui" })).status).toBe(400);
+    const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+    expect(row).toMatchObject({ isPublicEntity: false });
+  });
+
+  it("D-10 : routingAddress client préfixée par son SIREN -> 200 ; autre SIREN / ':' / trop long -> 400 ; '' -> null", async () => {
+    const { id } = await createClientOrg(cookieA, "Routing Buyer");
+    expect((await patchClientOrg(cookieA, id, { siren: "552100554" })).status).toBe(200);
+    const ok = await patchClientOrg(cookieA, id, { routingAddress: "552100554_SERVICE" });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { routingAddress: string }).routingAddress).toBe("552100554_SERVICE");
+
+    for (const routingAddress of ["732829320", "a:b", `552100554_${"a".repeat(120)}`]) {
+      expect((await patchClientOrg(cookieA, id, { routingAddress })).status, routingAddress).toBe(400);
+    }
+    const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+    expect(row).toMatchObject({ routingAddress: "552100554_SERVICE" });
+
+    const cleared = await patchClientOrg(cookieA, id, { routingAddress: "" });
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as { routingAddress: string | null }).routingAddress).toBeNull();
+  });
+
+  it("D-10 : routingAddress sur client sans SIREN -> 400 ; changer le SIREN invalidant la surcharge -> 400", async () => {
+    const { id } = await createClientOrg(cookieA, "Routing No Siren");
+    expect((await patchClientOrg(cookieA, id, { routingAddress: "552100554_X" })).status).toBe(400);
+
+    await patchClientOrg(cookieA, id, { siren: "552100554" });
+    await patchClientOrg(cookieA, id, { routingAddress: "552100554_X" });
+    expect((await patchClientOrg(cookieA, id, { siren: "732829320" })).status).toBe(400);
+    const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+    expect(row).toMatchObject({ siren: "552100554", routingAddress: "552100554_X" });
+  });
+
+  it("D-03/D-04 : siren 14 chiffres accepté ; isPublicEntity true avec siren 9 chiffres accepté (validation souple)", async () => {
+    const { id } = await createClientOrg(cookieA, "Public Siret");
+    const res = await patchClientOrg(cookieA, id, { siren: "73282932000009", isPublicEntity: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ siren: "73282932000009", isPublicEntity: true });
+
+    const other = await createClientOrg(cookieA, "Public Siren9");
+    await patchClientOrg(cookieA, other.id, { siren: "552100554" });
+    expect((await patchClientOrg(cookieA, other.id, { isPublicEntity: true })).status).toBe(200);
+  });
+
+  it("T-02-14 IDOR : PATCH isPublicEntity / routingAddress d'un ClientOrg d'une AUTRE org -> 404, rien modifié", async () => {
+    const { id } = await createClientOrg(cookieB, "Buyer Of B Public");
+    const res = await patchClientOrg(cookieA, id, { isPublicEntity: true, routingAddress: "552100554_X" });
+    expect(res.status).toBe(404);
+    const row = await app.basePrisma.clientOrg.findUnique({ where: { id } });
+    expect(row).toMatchObject({ isPublicEntity: false, routingAddress: null });
+  });
+
   // === Phase 7 (D-16) : édition collaborative de l'identité acheteur — statu quo verrouillé ===
   // Aucun @OrgRoles sur PATCH /api/client-orgs/:id : le RolesGuard global ne bloque que viewer.
   // Tout member non-viewer édite ; l'émission reste owner-only avec checklist (autre surface).
