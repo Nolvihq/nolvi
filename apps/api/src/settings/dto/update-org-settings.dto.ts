@@ -1,4 +1,6 @@
-import { IsEnum, IsISO31661Alpha2, IsNumber, IsOptional, IsString, IsUrl, Max, MaxLength, Min } from "class-validator";
+import {
+  IsEmail, IsEnum, IsISO31661Alpha2, IsNumber, IsOptional, IsString, IsUrl, Max, MaxLength, Min, ValidateIf,
+} from "class-validator";
 import { Transform } from "class-transformer";
 import { i18nValidationMessage } from "nestjs-i18n";
 import { IsSirenSiret } from "../../shared/is-siren-siret";
@@ -69,4 +71,12 @@ export class UpdateOrgSettingsDto {
   @Min(0, { message: i18nValidationMessage("common.validation.MIN") })
   @Max(1, { message: i18nValidationMessage("common.validation.MAX") })
   defaultVatRate?: number;
+
+  // D-08 : email de contact public de l'agence (page « lien expiré », Reply-To). "" -> null (effacement).
+  @IsOptional()
+  @Transform(({ value }) => (value === "" ? null : value))
+  @ValidateIf((_, value) => value !== null)
+  @IsEmail({}, { message: i18nValidationMessage("common.validation.IS_EMAIL") })
+  @MaxLength(254, { message: i18nValidationMessage("common.validation.MAX_LENGTH") })
+  contactEmail?: string | null;
 }

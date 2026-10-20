@@ -9,7 +9,8 @@
     "MAX": "{{property}} must be at most {{constraints.0}}",
     "IS_ENUM": "{{property}} must be one of the following values: {{constraints.0}}",
     "IS_OBJECT": "{{property}} must be an object",
-    "IS_URL": "{{property}} must be a valid URL"
+    "IS_URL": "{{property}} must be a valid URL",
+    "IS_EMAIL": "Invalid email address"
   },
   "errors": {
     "not_found": "Resource not found",

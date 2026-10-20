@@ -28,6 +28,8 @@ export interface OrgSettingsDto {
   legalCountry: string | null;
   // D-07 : taux de TVA par défaut (string Decimal "0.2000").
   defaultVatRate: string;
+  // D-08 : email de contact public de l'agence (jamais l'email de connexion de l'owner).
+  contactEmail: string | null;
 }
 
 // Forme brute lue en base (defaultVatRate = Decimal Prisma / string selon le client).
@@ -44,7 +46,7 @@ export class OrgSettingsService {
       where: { id: orgId },
       select: { vatRegime: true, vatNumber: true, country: true, defaultLocale: true, logo: true, brandColor: true,
         siren: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true,
-        defaultVatRate: true },
+        defaultVatRate: true, contactEmail: true },
     });
     const o = org as OrgSettingsRow | null;
     return {
@@ -60,6 +62,7 @@ export class OrgSettingsService {
       legalCity: o?.legalCity ?? null,
       legalCountry: o?.legalCountry ?? null,
       defaultVatRate: new Decimal(String(o?.defaultVatRate ?? DEFAULT_VAT_RATE_FALLBACK)).toFixed(4),
+      contactEmail: o?.contactEmail ?? null,
     };
   }
 
@@ -99,6 +102,7 @@ export class OrgSettingsService {
     if (dto.legalPostalCode !== undefined) data["legalPostalCode"] = dto.legalPostalCode;
     if (dto.legalCity !== undefined) data["legalCity"] = dto.legalCity;
     if (dto.legalCountry !== undefined) data["legalCountry"] = dto.legalCountry;
+    if (dto.contactEmail !== undefined) data["contactEmail"] = dto.contactEmail;
     // Taux passé en string pour éviter tout artefact flottant vers Decimal(5,4).
     if (dto.defaultVatRate !== undefined) data["defaultVatRate"] = String(dto.defaultVatRate);
 

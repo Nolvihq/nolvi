@@ -362,4 +362,48 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
     expect(res.status).toBe(403);
     expect((await getSettings(ownerCookie))["defaultVatRate"]).toBe(before);
   });
+
+  // === v1.3 (D-08) : email de contact public de l'agence — owner-only, vide -> null ===
+
+  it("D-08 : GET expose contactEmail null par défaut", async () => {
+    expect((await getSettings(ownerCookie))["contactEmail"]).toBeNull();
+  });
+
+  it("D-08 : owner PATCH { contactEmail } -> 200 et GET le renvoie", async () => {
+    const res = await patchSettings(ownerCookie, { contactEmail: "contact@agence.fr" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { contactEmail: string }).contactEmail).toBe("contact@agence.fr");
+    expect((await getSettings(ownerCookie))["contactEmail"]).toBe("contact@agence.fr");
+  });
+
+  it("D-08 : PATCH partiel sans contactEmail ne le modifie pas", async () => {
+    await patchSettings(ownerCookie, { contactEmail: "contact@agence.fr" });
+    expect((await patchSettings(ownerCookie, { legalCity: "Paris" })).status).toBe(200);
+    expect((await getSettings(ownerCookie))["contactEmail"]).toBe("contact@agence.fr");
+  });
+
+  it("D-08 : contactEmail '' ou null -> efface (null)", async () => {
+    for (const cleared of ["", null]) {
+      await patchSettings(ownerCookie, { contactEmail: "contact@agence.fr" });
+      const res = await patchSettings(ownerCookie, { contactEmail: cleared });
+      expect(res.status).toBe(200);
+      expect((await getSettings(ownerCookie))["contactEmail"]).toBeNull();
+    }
+  });
+
+  it("D-08 : contactEmail invalide ou > 254 caractères -> 400, valeur inchangée", async () => {
+    await patchSettings(ownerCookie, { contactEmail: "contact@agence.fr" });
+    for (const contactEmail of ["pas-un-email", `${"a".repeat(250)}@x.fr`]) {
+      const res = await patchSettings(ownerCookie, { contactEmail });
+      expect(res.status, contactEmail).toBe(400);
+    }
+    expect((await getSettings(ownerCookie))["contactEmail"]).toBe("contact@agence.fr");
+  });
+
+  it("D-08 : member non-owner PATCH { contactEmail } -> 403, valeur inchangée (T-01-35)", async () => {
+    await patchSettings(ownerCookie, { contactEmail: "contact@agence.fr" });
+    const res = await patchSettings(memberCookie, { contactEmail: "pirate@evil.test" });
+    expect(res.status).toBe(403);
+    expect((await getSettings(ownerCookie))["contactEmail"]).toBe("contact@agence.fr");
+  });
 });
