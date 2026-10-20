@@ -72,6 +72,37 @@ describe("envValidationSchema — validation des secrets au boot", () => {
     expect(result.error).toBeUndefined();
   });
 
+  it("accepte les variables SMTP vides et applique les défauts (port 587, secure false)", () => {
+    const result = envValidationSchema.validate({
+      ...validInput,
+      SMTP_HOST: "",
+      SMTP_PORT: "",
+      SMTP_USER: "",
+      SMTP_PASSWORD: "",
+      MAIL_FROM: "",
+      SMTP_SECURE: "",
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.value.SMTP_PORT).toBe(587);
+    expect(result.value.SMTP_SECURE).toBe(false);
+  });
+
+  it("exige MAIL_FROM quand SMTP_HOST est défini", () => {
+    const sansFrom = envValidationSchema.validate({ ...validInput, SMTP_HOST: "smtp.test" });
+    expect(sansFrom.error?.message).toContain("MAIL_FROM est requis quand SMTP_HOST est défini");
+    const videFrom = envValidationSchema.validate({ ...validInput, SMTP_HOST: "smtp.test", MAIL_FROM: "" });
+    expect(videFrom.error?.message).toContain("MAIL_FROM est requis quand SMTP_HOST est défini");
+  });
+
+  it("valide MAIL_FROM comme email dès qu'il est non vide", () => {
+    const invalide = envValidationSchema.validate({ ...validInput, SMTP_HOST: "smtp.test", MAIL_FROM: "pas-un-email" });
+    expect(invalide.error).toBeDefined();
+    const valide = envValidationSchema.validate({ ...validInput, SMTP_HOST: "smtp.test", MAIL_FROM: "noreply@agence.fr" });
+    expect(valide.error).toBeUndefined();
+    const sansHote = envValidationSchema.validate({ ...validInput, MAIL_FROM: "pas-un-email" });
+    expect(sansHote.error).toBeDefined();
+  });
+
   it("ne retourne pas d'erreur si tous les requis sont présents et les optionnels absents", () => {
     // STRIPE_WEBHOOK_SECRET optionnel : ne crash pas.
     const result = envValidationSchema.validate(validInput);

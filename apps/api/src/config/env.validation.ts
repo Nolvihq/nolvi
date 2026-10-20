@@ -31,6 +31,17 @@ export const envValidationSchema = Joi.object({
       "string.pattern.base":
         "PAYMENT_LINK_SECRET_PREVIOUS doit suivre le format kid:secret,kid:secret (secrets de 32 caractères minimum)",
     }),
+  // PROD-06 : SMTP optionnel (D-07). Vide = absent -> mode console. MAIL_FROM requis seulement si SMTP_HOST non vide.
+  SMTP_HOST: Joi.string().empty("").hostname().optional(),
+  SMTP_PORT: Joi.number().empty("").port().default(587),
+  SMTP_SECURE: Joi.boolean().empty("").truthy("true").falsy("false").default(false),
+  SMTP_USER: Joi.string().empty("").optional(),
+  SMTP_PASSWORD: Joi.string().empty("").optional(),
+  MAIL_FROM: Joi.string()
+    .empty("")
+    .email()
+    .when("SMTP_HOST", { is: Joi.exist(), then: Joi.required(), otherwise: Joi.optional() })
+    .messages({ "any.required": "MAIL_FROM est requis quand SMTP_HOST est défini" }),
   STRIPE_SECRET_KEY: Joi.string().required().messages({
     "any.required": "STRIPE_SECRET_KEY is required — set it in your .env",
     "string.empty": "STRIPE_SECRET_KEY cannot be empty",
