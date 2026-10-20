@@ -133,7 +133,10 @@ test.describe("05 : grille hebdomadaire (owner)", () => {
       for (const day of days) {
         await expect(cellInput(page, project.title, day)).toHaveValue("1:00", { timeout: SLOW_UI_TIMEOUT_MS });
       }
-      await expect(weekTotal(page)).toHaveText("7:00");
+      // Total de la ligne du projet (la semaine du 25 octobre contient aussi les saisies du chrono réel du jour).
+      await expect(
+        page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(escapeRegex(project.title)) }) }).getByRole("cell").last(),
+      ).toHaveText("7:00");
       await shotRef(page, "05-1", `dst-${c.monday}`);
 
       await page.getByRole("button", { name: "Semaine suivante" }).click();
