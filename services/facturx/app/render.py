@@ -33,7 +33,31 @@ def _fr_date(yyyymmdd: str | None) -> str:
     return f"{yyyymmdd[6:8]}/{yyyymmdd[4:6]}/{yyyymmdd[0:4]}"
 
 
+_SIREN_LENGTH = 9
+_SIRET_LENGTH = 14
+
+
+def _legal_id(value: str | None) -> str:
+    """Group a SIREN as 3-3-3 and a SIRET as 3-3-3-5; anything else is shown as is."""
+    if not value or not value.isdigit():
+        return value or ""
+    if len(value) == _SIREN_LENGTH:
+        return f"{value[0:3]} {value[3:6]} {value[6:9]}"
+    if len(value) == _SIRET_LENGTH:
+        return f"{value[0:3]} {value[3:6]} {value[6:9]} {value[9:14]}"
+    return value
+
+
 _jinja.filters["fr_date"] = _fr_date
+_jinja.filters["legal_id"] = _legal_id
+# Same wording as OPERATION_CATEGORY_PDF_LABEL / VAT_ON_DEBITS_MENTION in
+# packages/shared/src/contracts/invoicing.ts (checked by facturx-contract.spec.ts): one literal per line.
+_jinja.globals["OPERATION_CATEGORY_PDF_LABEL"] = {
+    "SERVICES": "Prestation de services",
+    "GOODS": "Livraison de biens",
+    "MIXED": "Livraison de biens et prestation de services",
+}
+_jinja.globals["VAT_ON_DEBITS_MENTION"] = "Option pour le paiement de la TVA d'après les débits."
 
 
 def _blocking_url_fetcher(url: str, *_args: object, **_kwargs: object) -> dict:

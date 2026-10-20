@@ -11,8 +11,9 @@
       body { font-size: 11pt; overflow-wrap: anywhere; }
       h1 { font-size: 18pt; margin: 0 0 4pt; }
       .muted { color: #555; font-size: 10pt; }
+      .party, .totals, .muted { break-inside: avoid; }
       .parties { display: flex; justify-content: space-between; margin: 16pt 0; }
-      .party { width: 48%; }
+      .party { flex: 1; padding-right: 8pt; }
       .party h2 { font-size: 11pt; margin: 0 0 4pt; }
       table { width: 100%; border-collapse: collapse; margin-top: 12pt; }
       th, td { border: 1px solid #999; padding: 4pt 6pt; text-align: left; }
@@ -30,13 +31,14 @@
       Date d'émission : {{ issuedAt | fr_date }}
       {% if dueDate %}&middot; Échéance : {{ dueDate | fr_date }}{% endif %}
       &middot; Devise : {{ currency }}
+      {% if operationCategory %}&middot; Nature de l'opération : {{ OPERATION_CATEGORY_PDF_LABEL[operationCategory] }}{% endif %}
     </p>
 
     <div class="parties">
       <div class="party">
         <h2>Vendeur</h2>
         {{ seller.name }}<br />
-        {% if seller.siren %}SIREN {{ seller.siren }}<br />{% endif %}
+        {% if seller.siren %}SIREN {{ seller.siren | legal_id }}{% if seller.siret %} &middot; SIRET {{ seller.siret | legal_id }}{% endif %}<br />{% endif %}
         {% if seller.vatNumber %}TVA {{ seller.vatNumber }}<br />{% endif %}
         {% if seller.legalStreet %}{{ seller.legalStreet }}<br />{% endif %}
         {{ seller.legalPostalCode or "" }} {{ seller.legalCity or "" }} ({{ seller.legalCountry }})
@@ -45,11 +47,19 @@
         <h2>Acheteur</h2>
         {% if buyer %}
         {{ buyer.name }}<br />
-        {% if buyer.siren %}SIREN {{ buyer.siren }}<br />{% endif %}
+        {% if buyer.siren %}SIREN {{ buyer.siren | legal_id }}<br />{% endif %}
+        {% if buyer.siret %}SIRET {{ buyer.siret | legal_id }}<br />{% endif %}
         {% if buyer.street %}{{ buyer.street }}<br />{% endif %}
         {{ buyer.postalCode or "" }} {{ buyer.city or "" }} ({{ buyer.country }})
         {% endif %}
       </div>
+      {% if deliveryAddress %}
+      <div class="party">
+        <h2>Adresse de livraison</h2>
+        {{ deliveryAddress.street }}<br />
+        {{ deliveryAddress.postalCode }} {{ deliveryAddress.city }} ({{ deliveryAddress.country }})
+      </div>
+      {% endif %}
     </div>
 
     <table>
@@ -97,6 +107,9 @@
       <tr><td>TVA</td><td class="num">{{ vatTotal }} {{ currency }}</td></tr>
       <tr class="grand"><td>Total TTC</td><td class="num">{{ ttcTotal }} {{ currency }}</td></tr>
     </table>
+    {% if vatOnDebitsApplies %}
+    <p class="muted">{{ VAT_ON_DEBITS_MENTION }}</p>
+    {% endif %}
     {% if vatSnapshot.legalMention %}
     <p class="muted">{{ vatSnapshot.legalMention }}</p>
     {% endif %}
