@@ -1,0 +1,205 @@
+import { request, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { INSPECT_URL, seed, storageStatePath } from "./harness";
+
+// Données propres aux UAT du plan 01-17 (composition, paiement manuel, réglages, temps). Tout passe par l'API
+// HTTP réelle, via le proxy Vite et le storageState du rôle, comme un navigateur. Seuls le rattachement
+// projet -> client et les acomptes Stripe v1.1 (aucune route) passent par le serveur d'inspection du harness.
+
+const WEB_ORIGIN = "http://localhost:5173";
+const MAX_ERROR_BODY = 300;
+const HTTP_OK_MIN = 200;
+const HTTP_OK_MAX = 299;
+
+export type Role = "owner" | "member" | "viewer";
+
+export interface OrgSettings {
+  vatRegime: string | null;
+  vatNumber: string | null;
+  defaultVatRate: string;
+  siren: string | null;
+  legalStreet: string | null;
+  legalPostalCode: string | null;
+  legalCity: string | null;
+  legalCountry: string | null;
+}
+
+export interface ProjectRef {
+  id: string;
+  title: string;
+}
+
+export interface TimeSeed {
+  date: string;
+  minutes: number;
+  description: string;
+}
+
+export interface InvoiceRef {
+  id: string;
+  number: string | null;
+}
+
+export async function apiAs(role: Role): Promise<APIRequestContext> {
+  return request.newContext({
+    baseURL: WEB_ORIGIN,
+    storageState: storageStatePath(role),
+    extraHTTPHeaders: { origin: WEB_ORIGIN },
+  });
+}
+
+async function ok<T>(res: APIResponse, what: string): Promise<T> {
+  if (res.status() < HTTP_OK_MIN || res.status() > HTTP_OK_MAX) {
+    const detail = (await res.text().catch(() => "")).slice(0, MAX_ERROR_BODY);
+    throw new Error(`UAT 01-17 : ${what} a répondu ${res.status()} ${detail}`);
+  }
+  return (await res.json().catch(() => ({}))) as T;
+}
+
+export async function getSettings(api: APIRequestContext): Promise<OrgSettings> {
+  return ok<OrgSettings>(await api.get("/api/orgs/me/settings"), "lecture des réglages");
+}
+
+export async function patchSettings(api: APIRequestContext, body: Record<string, unknown>): Promise<OrgSettings> {
+  return ok<OrgSettings>(await api.patch("/api/orgs/me/settings", { data: body }), "mise à jour des réglages");
+}
+
+/** Remet les réglages TVA / identité légale à l'état relevé avant le scénario (les specs partagent une même org). */
+export async function restoreSettings(api: APIRequestContext, before: OrgSettings): Promise<void> {
+  await patchSettings(api, {
+    vatRegime: before.vatRegime ?? "FRANCHISE",
+    defaultVatRate: Number(before.defaultVatRate),
+    siren: before.siren ?? undefined,
+    legalStreet: before.legalStreet ?? undefined,
+    legalPostalCode: before.legalPostalCode ?? undefined,
+    legalCity: before.legalCity ?? undefined,
+    legalCountry: before.legalCountry ?? undefined,
+  });
+}
+
+let counter = 0;
+const nextId = (): string => `${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+interface ProjectOptions {
+  title: string;
+  budgetUnitPrice: number;
+  /** Taux horaire fixé avant toute saisie ; absent = taux non défini (0 €). */
+  hourlyRate?: string;
+  /** Acomptes / soldes Stripe v1.1 déjà encaissés (centimes, TTC). */
+  deposits?: { kind: "DEPOSIT" | "BALANCE"; amountCents: number }[];
+}
+
+/** Proposition signée -> projet rattaché au client du seed, avec budget d'une ligne. */
+export async function createProject(owner: APIRequestContext, options: ProjectOptions): Promise<ProjectRef> {
+  const data = seed();
+  const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Offre." }] }] };
+  const contact = await ok<{ id: string }>(
+    await owner.post("/api/contacts", { data: { name: `Contact ${options.title}`, email: `c-${nextId()}@client-uat.test` } }),
+    "contact",
+  );
+  const deal = await ok<{ id: string }>(
+    await owner.post("/api/deals", { data: { title: `Deal ${options.title}`, contactId: contact.id, status: "LEAD" } }),
+    "deal",
+  );
+  const proposal = await ok<{ id: string }>(
+    await owner.post("/api/proposals", { data: { dealId: deal.id, title: options.title, bodyJson: doc } }),
+    "proposition",
+  );
+  await ok(
+    await owner.post(`/api/proposals/${proposal.id}/lines`, {
+      data: { description: "Conception", quantity: 1, unitPrice: options.budgetUnitPrice, position: 0 },
+    }),
+    "ligne de proposition",
+  );
+  const sent = await ok<{ token: string }>(await owner.post(`/api/proposals/${proposal.id}/send`), "envoi de la proposition");
+  const signer = await request.newContext({ baseURL: WEB_ORIGIN });
+  try {
+    await ok(
+      await signer.post(`/api/public/proposals/${sent.token}/sign`, {
+        data: { signerName: "Bob", signerEmail: "bob@client-uat.test", consent: true },
+      }),
+      "signature",
+    );
+  } finally {
+    await signer.dispose();
+  }
+
+  const link = await fetch(`${INSPECT_URL}/data/link-project`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ proposalId: proposal.id, clientOrgId: data.clientOrgId, deposits: options.deposits ?? [] }),
+  });
+  if (!link.ok) throw new Error(`UAT 01-17 : rattachement du projet a répondu ${link.status}`);
+  const { projectId } = (await link.json()) as { projectId: string };
+
+  if (options.hourlyRate !== undefined) {
+    await ok(
+      await owner.patch(`/api/projects/${projectId}/hourly-rate`, { data: { hourlyRate: options.hourlyRate } }),
+      "taux horaire",
+    );
+  }
+  return { id: projectId, title: options.title };
+}
+
+/** Saisies créées par l'owner puis soumises et approuvées (taux figé à la création). Renvoie les ids. */
+export async function addApprovedTime(owner: APIRequestContext, projectId: string, entries: TimeSeed[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const entry of entries) {
+    const created = await ok<{ id: string }>(
+      await owner.post("/api/time-entries", {
+        data: {
+          projectId,
+          date: entry.date,
+          durationMinutes: entry.minutes,
+          description: entry.description,
+          billable: true,
+        },
+      }),
+      "saisie de temps",
+    );
+    await ok(await owner.patch(`/api/time-entries/${created.id}/submit`), "soumission");
+    await ok(await owner.patch(`/api/time-entries/${created.id}/approve`), "approbation");
+    ids.push(created.id);
+  }
+  return ids;
+}
+
+interface DraftOptions {
+  projectId?: string;
+  budgetLines?: boolean;
+  timeEntryIds?: string[];
+  freeLines?: { description: string; quantity: string; unitPrice: string; vatRate: number }[];
+}
+
+export async function createDraft(owner: APIRequestContext, options: DraftOptions): Promise<InvoiceRef> {
+  const data = seed();
+  const freeLines = (options.freeLines ?? []).map((line, position) => ({ sourceType: "FREE", position, ...line }));
+  const draft = await ok<{ id: string }>(
+    await owner.post("/api/invoices", {
+      data: {
+        clientOrgId: data.clientOrgId,
+        projectId: options.projectId,
+        budgetLines: options.budgetLines,
+        timeEntryIds: options.timeEntryIds,
+        freeLines,
+      },
+    }),
+    "brouillon",
+  );
+  return { id: draft.id, number: null };
+}
+
+export async function issueInvoice(owner: APIRequestContext, invoiceId: string): Promise<InvoiceRef> {
+  const issued = await ok<{ id: string; invoiceNumber: string | null }>(
+    await owner.post(`/api/invoices/${invoiceId}/issue`),
+    "émission",
+  );
+  return { id: issued.id, number: issued.invoiceNumber };
+}
+
+export async function createCreditNote(owner: APIRequestContext, invoiceId: string): Promise<void> {
+  await ok(await owner.post(`/api/invoices/${invoiceId}/credit-note`), "avoir");
+}
+
+export function uniqueTitle(prefix: string): string {
+  return `${prefix} ${nextId()}`;
+}

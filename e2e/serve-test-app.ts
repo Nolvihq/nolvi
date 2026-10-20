@@ -62,6 +62,36 @@ async function expirePayLink(app: TestApp, body: Record<string, unknown>): Promi
   return result.count;
 }
 
+const DEPOSIT_KINDS = ["DEPOSIT", "BALANCE"] as const;
+
+// Données hors API pour les UAT de composition (plan 01-17) : rattache le projet issu d'une proposition signée à un
+// client (le lien deal -> client n'a pas de route) et pose des acomptes Stripe v1.1 encaissés (aucune route non plus).
+async function linkProject(app: TestApp, body: Record<string, unknown>): Promise<string | null> {
+  const proposalId = typeof body.proposalId === "string" ? body.proposalId : null;
+  const clientOrgId = typeof body.clientOrgId === "string" ? body.clientOrgId : null;
+  if (!proposalId || !clientOrgId) return null;
+  const project = await app.basePrisma.project.findFirst({ where: { proposalId } });
+  if (!project) return null;
+  await app.basePrisma.deal.update({ where: { id: project.dealId }, data: { clientOrgId } });
+  const deposits = Array.isArray(body.deposits) ? (body.deposits as unknown[]) : [];
+  for (const [index, raw] of deposits.entries()) {
+    const deposit = raw as { kind?: string; amountCents?: number };
+    const kind = DEPOSIT_KINDS.find((k) => k === deposit.kind);
+    if (!kind || !Number.isInteger(deposit.amountCents)) continue;
+    await app.basePrisma.payment.create({
+      data: {
+        orgId: project.orgId,
+        projectId: project.id,
+        stripePaymentIntentId: `pi_uat_${project.id}_${index}`,
+        kind,
+        status: "PAID",
+        amountCents: deposit.amountCents as number,
+      },
+    });
+  }
+  return project.id;
+}
+
 async function handle(app: TestApp, seed: UatSeed, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const route = `${req.method} ${req.url}`;
   if (route === "GET /health") return reply(res, HTTP_OK, { ok: true });
@@ -80,6 +110,10 @@ async function handle(app: TestApp, seed: UatSeed, req: IncomingMessage, res: Se
   if (route === "POST /time/expire-pay-link") {
     const count = await expirePayLink(app, await readJson(req));
     return reply(res, count > 0 ? HTTP_OK : HTTP_NOT_FOUND, { expired: count });
+  }
+  if (route === "POST /data/link-project") {
+    const projectId = await linkProject(app, await readJson(req));
+    return projectId ? reply(res, HTTP_OK, { projectId }) : reply(res, HTTP_NOT_FOUND, { error: "projet introuvable" });
   }
   return reply(res, HTTP_NOT_FOUND, { error: "route inconnue" });
 }

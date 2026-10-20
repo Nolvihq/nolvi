@@ -12,3 +12,9 @@ export async function shot(page: Page, scenario: 1 | 3 | 4, step: string): Promi
   mkdirSync(SHOT_DIR, { recursive: true });
   await page.screenshot({ path: resolve(SHOT_DIR, `06-${scenario}-${step}.png`), fullPage: true });
 }
+
+/** Capture d'un scénario d'un autre fichier UAT v1.2 : e2e/artifacts/uat/<source>-<scénario>-<étape>.png (ex. 07-4-composition). */
+export async function shotRef(page: Page, ref: string, step: string): Promise<void> {
+  mkdirSync(SHOT_DIR, { recursive: true });
+  await page.screenshot({ path: resolve(SHOT_DIR, `${ref}-${step}.png`), fullPage: true });
+}
