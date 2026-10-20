@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { computeLegalChecklist } from "./legal-identity";
+import {
+  computeLegalChecklist,
+  deriveRoutingAddress,
+  deriveSiren,
+  isFrenchLegalCountry,
+  isValidRoutingAddress,
+  isVatOnDebitsApplicable,
+  LEGAL_IDENTITY_INCOMPLETE_MESSAGE,
+  legalIdentityIncompleteBody,
+} from "./legal-identity";
 
 const FULL_SELLER = {
-  siren: "552100554",
+  siret: "55210055400005",
   legalStreet: "1 rue de la Paix",
   legalPostalCode: "75002",
   legalCity: "Paris",
@@ -25,12 +34,21 @@ describe("computeLegalChecklist (D-08, D-09)", () => {
   it("org null : 5 champs vendeur manquants dans l'ordre", () => {
     const missing = computeLegalChecklist(null, FULL_FR_BUYER);
     expect(missing).toEqual([
-      { scope: "seller", field: "siren" },
+      { scope: "seller", field: "siret" },
       { scope: "seller", field: "legalStreet" },
       { scope: "seller", field: "legalPostalCode" },
       { scope: "seller", field: "legalCity" },
       { scope: "seller", field: "legalCountry" },
     ]);
+  });
+
+  it("D-02 : ancien SIREN à 9 chiffres côté vendeur = siret manquant", () => {
+    const missing = computeLegalChecklist({ ...FULL_SELLER, siret: "552100554" }, FULL_FR_BUYER);
+    expect(missing).toEqual([{ scope: "seller", field: "siret" }]);
+  });
+
+  it("siret vendeur avec espaces accepté comme 14 chiffres", () => {
+    expect(computeLegalChecklist({ ...FULL_SELLER, siret: "552 100 554 00005" }, FULL_FR_BUYER)).toEqual([]);
   });
 
   it("champ composé d'espaces = manquant", () => {
@@ -98,5 +116,128 @@ describe("computeLegalChecklist (D-08, D-09)", () => {
     const seller = Object.freeze({ ...FULL_SELLER });
     const buyer = Object.freeze({ ...FULL_FR_BUYER });
     expect(() => computeLegalChecklist(seller, buyer)).not.toThrow();
+  });
+});
+
+describe("computeLegalChecklist : entité publique (D-04, D-11)", () => {
+  it("client FR public avec SIREN 9 chiffres : siret manquant (et pas siren)", () => {
+    const missing = computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, isPublicEntity: true, siren: "552100554" });
+    expect(missing).toEqual([{ scope: "buyer", field: "siret" }]);
+  });
+
+  it("client FR public avec siren vide : siret seul", () => {
+    const missing = computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, isPublicEntity: true, siren: "" });
+    expect(missing).toEqual([{ scope: "buyer", field: "siret" }]);
+  });
+
+  it("client FR public avec SIRET 14 chiffres : rien", () => {
+    expect(
+      computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, isPublicEntity: true, siren: "73282932000009" }),
+    ).toEqual([]);
+  });
+
+  it("client BE public sans siren : dispensé (D-11)", () => {
+    expect(
+      computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, country: "BE", isPublicEntity: true, siren: null }),
+    ).toEqual([]);
+  });
+});
+
+describe("computeLegalChecklist : facture (D-12, D-14)", () => {
+  it("sans 3e argument : aucun item invoice", () => {
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER)).toEqual([]);
+  });
+
+  it("catégorie nulle : invoice operationCategory en dernier", () => {
+    const missing = computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, siren: null }, { operationCategory: null });
+    expect(missing).toEqual([
+      { scope: "buyer", field: "siren" },
+      { scope: "invoice", field: "operationCategory" },
+    ]);
+  });
+
+  it("client null + catégorie nulle : items facture ajoutés quand même", () => {
+    expect(computeLegalChecklist(FULL_SELLER, null, { operationCategory: null })).toEqual([
+      { scope: "buyer", field: "client" },
+      { scope: "invoice", field: "operationCategory" },
+    ]);
+  });
+
+  it("catégorie SERVICES : aucun item invoice", () => {
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, { operationCategory: "SERVICES" })).toEqual([]);
+  });
+});
+
+describe("deriveSiren / deriveRoutingAddress (D-01, D-10)", () => {
+  it("deriveSiren prend les 9 premiers chiffres", () => {
+    expect(deriveSiren("55210055400005")).toBe("552100554");
+    expect(deriveSiren("552 100 554")).toBe("552100554");
+    expect(deriveSiren("1234")).toBeNull();
+    expect(deriveSiren(null)).toBeNull();
+    expect(deriveSiren(undefined)).toBeNull();
+  });
+
+  it("deriveRoutingAddress : SIREN nu par défaut, surcharge sinon", () => {
+    expect(deriveRoutingAddress({ siren: "55210055400005" })).toBe("552100554");
+    expect(deriveRoutingAddress({ siren: "552100554", override: "  552100554_FACT  " })).toBe("552100554_FACT");
+    expect(deriveRoutingAddress({ siren: "552100554", override: "" })).toBe("552100554");
+    expect(deriveRoutingAddress({ siren: null })).toBeNull();
+  });
+});
+
+describe("isValidRoutingAddress (BR-FR-21/22/23)", () => {
+  it("accepte SIREN_suffixes (2 max)", () => {
+    expect(isValidRoutingAddress("552100554_55210055400005", "552100554")).toBe(true);
+    expect(isValidRoutingAddress("552100554_a_b", "552100554")).toBe(true);
+    expect(isValidRoutingAddress("552100554", "552100554")).toBe(true);
+  });
+
+  it("refuse 3 suffixes, préfixe Peppol, autre SIREN, trop long, siren null", () => {
+    expect(isValidRoutingAddress("552100554_a_b_c", "552100554")).toBe(false);
+    expect(isValidRoutingAddress("iso6523-actorid-upis::0225:552100554", "552100554")).toBe(false);
+    expect(isValidRoutingAddress("732829320_X", "552100554")).toBe(false);
+    expect(isValidRoutingAddress(`552100554_${"a".repeat(116)}`, "552100554")).toBe(false);
+    expect(isValidRoutingAddress("552100554_X", null)).toBe(false);
+  });
+});
+
+describe("isFrenchLegalCountry", () => {
+  it("vide/null = FR, alias FR/FRA/FRANCE", () => {
+    expect(isFrenchLegalCountry(null)).toBe(true);
+    expect(isFrenchLegalCountry("")).toBe(true);
+    expect(isFrenchLegalCountry("fra")).toBe(true);
+    expect(isFrenchLegalCountry("BE")).toBe(false);
+  });
+});
+
+describe("isVatOnDebitsApplicable (D-09)", () => {
+  const base = { vatOnDebits: true, vatRegime: "NORMAL", operationCategory: "SERVICES" };
+
+  it("vrai pour SERVICES et MIXED en NORMAL avec option active", () => {
+    expect(isVatOnDebitsApplicable(base)).toBe(true);
+    expect(isVatOnDebitsApplicable({ ...base, operationCategory: "MIXED" })).toBe(true);
+  });
+
+  it("faux pour GOODS, catégorie nulle, autre régime, option inactive", () => {
+    expect(isVatOnDebitsApplicable({ ...base, operationCategory: "GOODS" })).toBe(false);
+    expect(isVatOnDebitsApplicable({ ...base, operationCategory: null })).toBe(false);
+    expect(isVatOnDebitsApplicable({ ...base, vatRegime: "FRANCHISE" })).toBe(false);
+    expect(isVatOnDebitsApplicable({ ...base, vatRegime: "INTRACOM" })).toBe(false);
+    expect(isVatOnDebitsApplicable({ ...base, vatRegime: null })).toBe(false);
+    expect(isVatOnDebitsApplicable({ ...base, vatOnDebits: false })).toBe(false);
+    expect(isVatOnDebitsApplicable({ ...base, vatOnDebits: null })).toBe(false);
+  });
+});
+
+describe("legalIdentityIncompleteBody", () => {
+  it("construit le corps 400 structuré", () => {
+    const missing = [{ scope: "seller" as const, field: "siret" as const }];
+    expect(legalIdentityIncompleteBody(missing)).toEqual({
+      statusCode: 400,
+      error: "Bad Request",
+      message: LEGAL_IDENTITY_INCOMPLETE_MESSAGE,
+      code: "LEGAL_IDENTITY_INCOMPLETE",
+      missing,
+    });
   });
 });
