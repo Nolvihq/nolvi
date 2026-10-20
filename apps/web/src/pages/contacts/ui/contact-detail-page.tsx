@@ -13,6 +13,8 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/sonner";
+import { useActiveRole } from "@/shared/lib/use-is-owner";
+import { PortalAccessSection } from "@/features/portal-access/ui/portal-access-section";
 import { useContactOverview } from "@/entities/client-org/api";
 import { ActivityTimeline } from "@/features/deal-activity/ui/activity-timeline";
 import type { OverviewDealDto, OverviewProposalDto, OverviewProjectDto } from "@kessel/shared";
@@ -38,6 +40,7 @@ function formatAmount(amount: string | null): string {
 
 export function ContactDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { isViewer } = useActiveRole();
   const { data: overview, isPending, isError } = useContactOverview(id ?? "");
 
   if (isPending) {
@@ -122,6 +125,9 @@ export function ContactDetailPage() {
 
       {/* Section Fichiers partagés (PORT-06 — Surface 2 UI-SPEC) */}
       {id && <PortalFilesSection contactId={id} />}
+
+      {/* Accès portail (D-06.4, Surface 4 UI-SPEC) : écriture, masqué pour le viewer */}
+      {!isViewer && <PortalAccessSection contact={{ id: contact.id, email: contact.email }} />}
     </div>
   );
 }

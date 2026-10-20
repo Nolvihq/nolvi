@@ -53,3 +53,17 @@ export function useUpdateContact(id: string, onSuccess?: () => void) {
     onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
   });
 }
+
+export interface PortalAccessResult {
+  link: string;
+  emailSent: boolean;
+}
+
+// Génère l'accès portail d'un contact ; sendEmail déclenche aussi l'envoi par email (D-06.4).
+// Pas de toast ici : le lien est porteur et ne doit jamais apparaître dans un message.
+export function useIssuePortalAccess(contactId: string) {
+  return useMutation({
+    mutationFn: (input: { sendEmail: boolean; locale?: "fr" | "en" }) =>
+      api.post<PortalAccessResult>(`/portal/issue/${contactId}`, input),
+  });
+}
