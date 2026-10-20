@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
 import {
-  LEGAL_IDENTITY_INCOMPLETE,
   computeLegalChecklist,
+  legalIdentityIncompleteBody,
   type BuyerLegalIdentity,
   type SellerLegalIdentity,
 } from "@kessel/shared";
@@ -10,6 +10,7 @@ import {
 interface InvoiceLegalRow {
   status: string;
   clientOrgId: string | null;
+  operationCategory: string | null;
 }
 
 // Garde légale d'émission (D-08/D-09) + appartenance du client à l'org (Pitfall 6). Service appelé par le
@@ -29,7 +30,7 @@ export class InvoiceLegalGuard {
 
     const org = (await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
-      select: { siren: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true },
+      select: { siret: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true },
     })) as SellerLegalIdentity | null;
 
     // Client relu UNIQUEMENT via forOrg : un client d'une autre org est invisible = « pas de client ».
@@ -39,15 +40,9 @@ export class InvoiceLegalGuard {
         })) as BuyerLegalIdentity | null)
       : null;
 
-    const missing = computeLegalChecklist(org, client);
+    const missing = computeLegalChecklist(org, client, { operationCategory: invoice.operationCategory });
     if (missing.length > 0) {
-      throw new BadRequestException({
-        statusCode: 400,
-        error: "Bad Request",
-        message: "Identité légale incomplète : émission impossible.",
-        code: LEGAL_IDENTITY_INCOMPLETE,
-        missing,
-      });
+      throw new BadRequestException(legalIdentityIncompleteBody(missing));
     }
   }
 
