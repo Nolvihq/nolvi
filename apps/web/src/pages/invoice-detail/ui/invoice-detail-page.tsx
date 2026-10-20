@@ -164,7 +164,7 @@ export function InvoiceDetailPage() {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{invoiceTitle(invoice)}</h1>
           <Badge className={statusMeta.badge}>{statusMeta.label}</Badge>
         </div>
-        <InvoiceActions invoice={invoice} flags={flags} />
+        <InvoiceActions invoice={invoice} flags={flags} client={client} isOwner={isOwner} />
       </header>
 
       {ignoredCount > 0 && !noticeDismissed && (

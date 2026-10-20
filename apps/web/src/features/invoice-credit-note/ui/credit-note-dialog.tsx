@@ -1,7 +1,8 @@
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle } from "lucide-react";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { InvoiceDetailDto, MissingLegalField } from "@kessel/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,12 +15,15 @@ import {
 } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
+import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
 import { useCreateCreditNote } from "@/entities/invoice/api";
-import { mutationErrorMessage } from "@/entities/invoice/model";
+import { legalMissingFromError, mutationErrorMessage } from "@/entities/invoice/model";
+import { ORG_SETTINGS_KEY } from "@/entities/legal/api";
 import { creditNoteRefundWarning } from "../model";
 
 // Confirmation destructive avant création d'un avoir total (D-05, B-06). Le serveur reste l'autorité
-// (owner-only 403, un seul avoir par facture 409). Le dialog reste ouvert pendant l'envoi.
+// (owner-only 403, un seul avoir par facture 409, identité légale incomplète 400). Le dialog reste ouvert
+// pendant l'envoi et après un refus légal : il liste les manques, un nouvel essai se fait en un clic.
 
 const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
@@ -34,10 +38,14 @@ interface CreditNoteDialogProps {
   invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "lines">;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Slot fourni par la page : mêmes libellés et actions que la checklist d'émission (la feature n'importe pas la page). */
+  renderLegalMissing: (missing: readonly MissingLegalField[]) => ReactNode;
 }
 
-export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDialogProps) {
+export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissing }: CreditNoteDialogProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [legalMissing, setLegalMissing] = useState<MissingLegalField[] | null>(null);
   const { mutate, isPending } = useCreateCreditNote();
   const label = invoice.invoiceNumber ?? "cette facture";
   const refundWarning = creditNoteRefundWarning(invoice.status);
@@ -46,6 +54,7 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
 
   const handleOpenChange = (next: boolean) => {
     if (isPending) return;
+    if (!next) setLegalMissing(null);
     onOpenChange(next);
   };
 
@@ -53,6 +62,7 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
     // Radix ferme l'AlertDialog au clic sur Action : on garde la main jusqu'à la réponse.
     event.preventDefault();
     if (isPending) return;
+    setLegalMissing(null);
     mutate(invoice.id, {
       onSuccess: (creditNote) => {
         toast.success(
@@ -62,6 +72,13 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
         onOpenChange(false);
       },
       onError: (error) => {
+        const missing = legalMissingFromError(error);
+        if (missing && missing.length > 0) {
+          setLegalMissing(missing);
+          queryClient.invalidateQueries({ queryKey: ORG_SETTINGS_KEY });
+          queryClient.invalidateQueries({ queryKey: CLIENT_ORGS_KEY });
+          return;
+        }
         toast.error(
           mutationErrorMessage(
             error,
@@ -93,6 +110,25 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <p className="flex-1">{refundWarning}</p>
+          </div>
+        )}
+        {legalMissing && (
+          <div
+            role="alert"
+            className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="flex-1">
+                <p className="text-sm font-semibold">
+                  Identité légale incomplète : l'avoir ne peut pas être créé.
+                </p>
+                <p className="mt-1 text-xs">
+                  Complétez ces informations puis cliquez de nouveau sur Créer l'avoir :
+                </p>
+                {renderLegalMissing(legalMissing)}
+              </div>
+            </div>
           </div>
         )}
         <AlertDialogFooter>

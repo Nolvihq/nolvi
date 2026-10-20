@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { BellRing, CircleCheck, Download, FileMinus, Link2, Send, Trash2 } from "lucide-react";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { ClientOrgDto, InvoiceDetailDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
@@ -19,7 +19,7 @@ import {
   OWNER_ONLY_TOOLTIP,
 } from "@/entities/invoice/status";
 import { useOrgSettings } from "@/pages/settings-vat/api";
-import { LEGAL_CHECKLIST_ID } from "./legal-checklist";
+import { LEGAL_CHECKLIST_ID, LegalMissingList } from "./legal-checklist";
 
 // Groupe d'actions du détail : téléchargements PDF / Factur-X (INVUI-02/03), émission et suppression d'un
 // brouillon (INVUI-02/04), avoir, relance et lien de paiement (INVUI-02).
@@ -179,9 +179,11 @@ function PayLinkButton({ enabled, onClick }: PayLinkButtonProps) {
 interface InvoiceActionsProps {
   invoice: InvoiceDetailDto;
   flags: InvoiceActionFlags;
+  client: ClientOrgDto | null;
+  isOwner: boolean;
 }
 
-export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
+export function InvoiceActions({ invoice, flags, client, isOwner }: InvoiceActionsProps) {
   const [pending, setPending] = useState<DownloadKind | null>(null);
   const [issueOpen, setIssueOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -251,7 +253,12 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
         <IssueInvoiceDialog invoice={invoice} open={issueOpen} onOpenChange={setIssueOpen} />
       )}
       {flags.creditNoteEnabled && (
-        <CreditNoteDialog invoice={invoice} open={creditNoteOpen} onOpenChange={setCreditNoteOpen} />
+        <CreditNoteDialog
+          invoice={invoice}
+          open={creditNoteOpen}
+          onOpenChange={setCreditNoteOpen}
+          renderLegalMissing={(missing) => <LegalMissingList missing={missing} isOwner={isOwner} client={client} />}
+        />
       )}
       {flags.markPaidEnabled && <MarkPaidDialog invoice={invoice} open={markPaidOpen} onOpenChange={setMarkPaidOpen} />}
       {flags.showPayLink && flags.payLinkEnabled && (
