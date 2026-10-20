@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  GoneException,
   Inject,
   NotFoundException,
   Param,
@@ -9,6 +10,7 @@ import {
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { PaymentService } from "@kessel/payments";
+import { resolveOrgContactEmail } from "../shared/org-contact";
 import { PaymentTokenResponseDto } from "./dto/payment-token-response.dto";
 
 // PublicPaymentsController — GET /api/public/payments/:token
@@ -16,6 +18,8 @@ import { PaymentTokenResponseDto } from "./dto/payment-token-response.dto";
 // SÉCURITÉ (T-3-enum) : route publique (@AllowAnonymous — bypasse le global Better Auth AuthGuard,
 // identique au pattern PublicProposalsController / Pitfall 5 RESEARCH.md). Token inconnu → 404
 // indifférencié (pas de 401/403/500 — anti-énumération T-3-enum). Le token n'est jamais loggé.
+// Exception D-03 : une empreinte CONNUE dont le lien de facture est expiré/révoqué (non payé) répond
+// 410 { expired, orgName, contactEmail } — rien d'autre (ni montant, ni facture, ni clientSecret).
 //
 // SÉCURITÉ (T-5-rate) : @UseGuards(ThrottlerGuard) CIBLÉ sur ce contrôleur public (pas APP_GUARD
 // global) + @Throttle 20 req/min — identique au pattern PublicProposalsController.
@@ -42,6 +46,10 @@ export class PublicPaymentsController {
     const view = await this.payments.getPublicPaymentByToken(token);
     if (!view) {
       throw new NotFoundException();
+    }
+    if ("expired" in view) {
+      const contactEmail = await resolveOrgContactEmail(view.orgId);
+      throw new GoneException({ expired: true, orgName: view.orgName, contactEmail });
     }
     const dto = new PaymentTokenResponseDto();
     dto.clientSecret = view.clientSecret;

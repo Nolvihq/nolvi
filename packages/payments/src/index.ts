@@ -10,6 +10,7 @@ export type {
   CreateBalanceArgs,
   CreateBalanceResult,
   PublicPaymentView,
+  ExpiredPaymentView,
   PaymentWriter,
   PaymentReceivedPayload,
   PaymentWebhookResult,

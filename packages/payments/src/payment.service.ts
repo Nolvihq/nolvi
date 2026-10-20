@@ -93,6 +93,13 @@ export interface CreateInvoicePayLinkResult {
   tokenExpiresAt: Date;
 }
 
+// D-03 : lien de facture expiré ou révoqué (non payé). Aucune donnée de facture : seul l'org est exposée.
+export interface ExpiredPaymentView {
+  expired: true;
+  orgId: string;
+  orgName: string;
+}
+
 export interface PublicPaymentView {
   // null quand la facture est déjà payée (D-11) : aucun appel Stripe, rien à régler.
   clientSecret: string | null;
@@ -303,7 +310,7 @@ export class PaymentService {
    */
   async getPublicPaymentByToken(
     token: string,
-  ): Promise<PublicPaymentView | null> {
+  ): Promise<PublicPaymentView | ExpiredPaymentView | null> {
     const tokenHash = hashPaymentToken(token);
 
     // Kysely read — lookup O(1) par index unique (T-3-enum : findUnique, pas scan).
@@ -315,6 +322,15 @@ export class PaymentService {
       .executeTakeFirst();
 
     if (!payment) return null;
+
+    // Lookup org name pour affichage sur la page de paiement publique.
+    const orgRow = await kysely
+      .selectFrom("organization")
+      .where("id", "=", payment.orgId)
+      .select("name")
+      .executeTakeFirst();
+
+    const orgName = orgRow?.name ?? "";
 
     let invoiceView: PublicPaymentView["invoice"] = null;
     let invoicePaid = false;
@@ -346,15 +362,6 @@ export class PaymentService {
       };
     }
 
-    // Lookup org name pour affichage sur la page de paiement publique.
-    const orgRow = await kysely
-      .selectFrom("organization")
-      .where("id", "=", payment.orgId)
-      .select("name")
-      .executeTakeFirst();
-
-    const orgName = orgRow?.name ?? "";
-
     const base = {
       kind: payment.kind,
       amountCents: payment.amountCents,
@@ -366,6 +373,17 @@ export class PaymentService {
     // D-11 : facture déjà payée -> pas de clientSecret, pas d'appel Stripe (flux acompte inchangé).
     if (payment.invoiceId && (payment.status === "PAID" || invoicePaid)) {
       return { ...base, clientSecret: null, alreadyPaid: true };
+    }
+
+    // D-03 : lien de facture révoqué ou expiré (et non payé : PAID prime, test ci-dessus) -> vue minimale,
+    // contrôle AVANT tout appel Stripe (aucun clientSecret) et sans aucune donnée de facture.
+    // FAILED n'est jamais le marqueur de révocation : seul tokenRevokedAt l'est.
+    if (
+      payment.invoiceId &&
+      (payment.tokenRevokedAt != null ||
+        (payment.tokenExpiresAt != null && new Date(payment.tokenExpiresAt).getTime() <= Date.now()))
+    ) {
+      return { expired: true, orgId: payment.orgId, orgName };
     }
 
     // Re-fetch client_secret depuis Stripe (T-3-card : jamais persisté en DB).

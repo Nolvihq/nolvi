@@ -565,8 +565,8 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
       const second = (await (await payLink(cookie, invoiceId)).json()) as PayLinkBody;
       expect(second.clientSecret).not.toBe(first.clientSecret);
       expect(second.paymentToken).not.toBe(first.paymentToken);
-      // Le lien précédent ne doit plus exposer de formulaire de paiement.
-      expect((await publicPayment(first.paymentToken)).status).toBe(404);
+      // Le lien précédent (révoqué) ne doit plus exposer de formulaire de paiement : 410 « lien expiré » (D-03).
+      expect((await publicPayment(first.paymentToken)).status).toBe(410);
     });
 
     it("WR-10 : PaymentIntent réussi côté Stripe, Payment encore PENDING -> lien public sans client_secret (404)", async () => {
