@@ -500,6 +500,42 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     }
   });
 
+  it("revue 02-04 : tableau, adresse blanche ou catégorie null -> 400, base inchangée", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect((await patchInvoice(draft.id, { operationCategory: "GOODS", deliveryAddress: DELIVERY })).status).toBe(200);
+    const bad = [
+      { deliveryAddress: [DELIVERY] },
+      { deliveryAddress: [] },
+      { deliveryAddress: { ...DELIVERY, street: "   " } },
+      { deliveryAddress: { ...DELIVERY, postalCode: "  " } },
+      { deliveryAddress: { ...DELIVERY, city: "\t" } },
+      { deliveryAddress: { ...DELIVERY, country: "  " } },
+      { operationCategory: null },
+    ];
+    for (const body of bad) {
+      expect((await patchInvoice(draft.id, body)).status).toBe(400);
+    }
+    const after = (await getJson<{ operationCategory: string; deliveryAddress: unknown }>(
+      ownerCookie,
+      `/api/invoices/${draft.id}`,
+    )).body;
+    expect(after.operationCategory).toBe("GOODS");
+    expect(after.deliveryAddress).toEqual({ ...DELIVERY, country: "FR" });
+  });
+
+  it("revue 02-04 : adresse valide entourée d'espaces -> 200, stockée sans espaces", async () => {
+    const draft = await createDraft(ownerCookie);
+    const res = await patchInvoice(draft.id, {
+      operationCategory: "GOODS",
+      deliveryAddress: { street: "  3 rue du Dépôt ", postalCode: " 13001 ", city: " Marseille  ", country: " fr " },
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { deliveryAddress: unknown }).deliveryAddress).toEqual({
+      ...DELIVERY,
+      country: "FR",
+    });
+  });
+
   it("T-02-17 : sellerSnapshot dans le PATCH est ignoré (whitelist)", async () => {
     const draft = await createDraft(ownerCookie);
     const res = await patchInvoice(draft.id, { sellerSnapshot: { name: "Pirate" }, operationCategory: "MIXED" });

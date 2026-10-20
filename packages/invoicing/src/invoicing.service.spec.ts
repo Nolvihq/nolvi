@@ -520,6 +520,31 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       expect(updated.deliveryAddress).toBeNull();
     });
 
+    it("défense en profondeur : adresse tableau, champ vide ou non-chaîne, catégorie null -> 400, base inchangée", async () => {
+      const inv = await service.createDraft(LEGAL_ORG, "user", { freeLines: [freeLine] });
+      await service.updateDraft(LEGAL_ORG, inv.id, { operationCategory: "GOODS", deliveryAddress: address });
+      const bad = [
+        { deliveryAddress: [address] },
+        { deliveryAddress: [] },
+        { deliveryAddress: { ...address, street: "" } },
+        { deliveryAddress: { ...address, country: undefined } },
+        { deliveryAddress: { ...address, city: 12 } },
+        { deliveryAddress: "texte" },
+        { operationCategory: null },
+      ];
+      for (const patch of bad) {
+        await expect(service.updateDraft(LEGAL_ORG, inv.id, patch as never)).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+      }
+      const row = (await forOrg(LEGAL_ORG).invoice.findFirst({ where: { id: inv.id } })) as {
+        operationCategory: string;
+        deliveryAddress: unknown;
+      };
+      expect(row.operationCategory).toBe("GOODS");
+      expect(row.deliveryAddress).toEqual(address);
+    });
+
     it("patch catégorie/adresse sur une facture ISSUED -> 403, rien ne change", async () => {
       const inv = await service.createDraft(LEGAL_ORG, "user", { freeLines: [freeLine] });
       await forOrg(LEGAL_ORG).invoice.update({ where: { id: inv.id }, data: { status: "ISSUED" } as never });
