@@ -2,15 +2,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { INVOICES_KEY } from "@/entities/invoice/api";
 import { isRetryable } from "@/entities/profitability/model";
+import type { OperationCategory } from "@kessel/shared";
 import type { SellerLegalForm } from "./model";
 
-// Identité légale vendeur (SIREN + adresse). Même clé que settings-vat pour partager le cache.
+// Identité légale vendeur (SIRET + adresse + réforme). Même clé que settings-vat pour partager le cache.
 // GET ouvert à tous les membres ; PATCH réservé owner côté serveur (403).
 
 export const ORG_SETTINGS_KEY = ["org-settings"] as const;
 
 export interface OrgLegalIdentity {
-  siren: string | null;
+  siret: string | null;
   legalStreet: string | null;
   legalPostalCode: string | null;
   legalCity: string | null;
@@ -18,6 +19,9 @@ export interface OrgLegalIdentity {
   vatRegime: string | null;
   defaultVatRate: string;
   contactEmail: string | null;
+  vatOnDebits: boolean;
+  defaultOperationCategory: OperationCategory;
+  routingAddress: string | null;
 }
 
 export function useOrgLegalIdentity() {
@@ -33,11 +37,14 @@ export function useUpdateOrgLegalIdentity() {
   return useMutation({
     mutationFn: (values: SellerLegalForm & { contactEmail: string }) =>
       api.patch<OrgLegalIdentity>("/orgs/me/settings", {
-        siren: values.siren,
+        siret: values.siret,
         legalStreet: values.legalStreet,
         legalPostalCode: values.legalPostalCode,
         legalCity: values.legalCity,
         legalCountry: values.legalCountry,
+        defaultOperationCategory: values.defaultOperationCategory,
+        vatOnDebits: values.vatOnDebits,
+        routingAddress: values.routingAddress, // "" efface (le DTO convertit en null)
         contactEmail: values.contactEmail, // "" efface (owner-only côté serveur)
       }),
     onSuccess: () => {
