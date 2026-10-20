@@ -47,3 +47,9 @@ graphify-out/
 
 # Funding / ecosystem research (private)
 /_funding-ecosystem/
+
+# Playwright UAT (D-14) : artefacts, sessions et rapports locaux
+e2e/artifacts/
+e2e/.auth/
+playwright-report/
+test-results/

@@ -13,6 +13,10 @@
 #     plus la chaine de migrations (`migrate deploy`), l'isolation et la garde anti `db push`
 #     (packages/shared/db, packages/timetrack).
 #
+#   e2e-uat (NON requis, a ne pas ajouter a la protection de branche) : UAT Playwright (D-14) --
+#     API reelle sur Postgres Testcontainers + web Vite + Chromium. Les captures et traces sont
+#     publiees en artefact pour le controle visuel humain.
+#
 # Aucun secret, aucun deploiement. Les valeurs de test (BETTER_AUTH_SECRET, PORTAL_JWT_SECRET,
 # WEBHOOK_ENCRYPTION_KEY...) sont des valeurs factices posees par apps/api/src/test-app.ts.
 
@@ -122,3 +126,53 @@ jobs:
       - name: API full suite
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run --root apps/api
+
+  # UAT Playwright (D-14) : parcours facturation joues dans un vrai navigateur. Non requis : un echec ici
+  # ne bloque pas le merge (pas dans la protection de branche) mais reste visible dans les checks.
+  e2e-uat:
+    name: e2e-uat
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+      # Memes valeurs factices que api-tests (jamais de vrais secrets).
+      BETTER_AUTH_SECRET: test-secret-not-for-prod-min32-padding
+      STRIPE_SECRET_KEY: sk_test_not_for_prod
+      PORTAL_JWT_SECRET: test-portal-secret-32chars-minimum-ok
+      WEBHOOK_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      PAYMENT_LINK_SECRET: test-payment-link-secret-min-32-chars-ok
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma generate
+        run: pnpm --filter @kessel/db exec prisma generate
+        env:
+          DATABASE_URL: postgresql://build:build@localhost:5432/build
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: UAT Playwright (facturation)
+        run: pnpm test:uat
+
+      - name: Upload UAT artifacts (captures, traces, rapport)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-uat-artifacts
+          path: e2e/artifacts
+          if-no-files-found: ignore
+          retention-days: 7

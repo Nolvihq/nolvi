@@ -30,7 +30,16 @@ type BootedApp = {
   stop: () => Promise<void>;
 };
 
-export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClient?: object } = {}): Promise<BootedApp> {
+export interface BootTestAppOptions {
+  disableThrottle?: boolean;
+  stripeClient?: object;
+  // Port d'écoute fixe (UAT Playwright : le proxy Vite vise localhost:3000). Défaut : port éphémère.
+  port?: number;
+  // Origine publique du web (UAT Playwright) : liens de paiement et baseURL Better Auth. Défaut : http://localhost.
+  publicOrigin?: string;
+}
+
+export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<BootedApp> {
   const pg = await startPostgres();
 
   // Fixer DATABASE_URL AVANT tout import des modules db/auth (URL lue à la construction du module).
@@ -51,7 +60,8 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
   process.env.PAYMENT_LINK_SECRET = process.env.PAYMENT_LINK_SECRET ?? "test-payment-link-secret-min-32-chars-ok";
   process.env.PAYMENT_LINK_KID = process.env.PAYMENT_LINK_KID ?? "v1";
   // baseURL trusted par Better Auth pour les cookies/CSRF en test.
-  process.env.BETTER_AUTH_URL = "http://localhost";
+  process.env.BETTER_AUTH_URL = opts.publicOrigin ?? "http://localhost";
+  if (opts.publicOrigin) process.env.APP_ORIGIN = opts.publicOrigin;
   // Cert de signature PAdES (DELIV-03) : généré une fois en tmpdir, réutilisé (idempotent).
   // Requis par SigningService — sans lui, POST /sign -> 503. bootTestApp intègre la signature
   // réelle (pas mockée) exactement comme sign-proposal.spec.ts.
@@ -214,7 +224,7 @@ export async function bootTestApp(opts: { disableThrottle?: boolean; stripeClien
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   app.use(bodyParser.urlencoded({ verify: rawBodyBuffer as any, extended: true }));
 
-  await app.listen(0); // port éphémère
+  await app.listen(opts.port ?? 0); // port éphémère par défaut
   const server = app.getHttpServer();
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 3000;
