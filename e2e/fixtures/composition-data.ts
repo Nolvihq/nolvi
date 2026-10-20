@@ -164,6 +164,8 @@ export async function addApprovedTime(owner: APIRequestContext, projectId: strin
 }
 
 interface DraftOptions {
+  /** Client du brouillon ; par défaut le client du seed (légalement complet). */
+  clientOrgId?: string;
   projectId?: string;
   budgetLines?: boolean;
   timeEntryIds?: string[];
@@ -176,7 +178,7 @@ export async function createDraft(owner: APIRequestContext, options: DraftOption
   const draft = await ok<{ id: string }>(
     await owner.post("/api/invoices", {
       data: {
-        clientOrgId: data.clientOrgId,
+        clientOrgId: options.clientOrgId ?? data.clientOrgId,
         projectId: options.projectId,
         budgetLines: options.budgetLines,
         timeEntryIds: options.timeEntryIds,
@@ -202,4 +204,10 @@ export async function createCreditNote(owner: APIRequestContext, invoiceId: stri
 
 export function uniqueTitle(prefix: string): string {
   return `${prefix} ${nextId()}`;
+}
+
+/** Client sans SIREN ni adresse : la checklist légale d'émission le signale. */
+export async function createClientOrg(owner: APIRequestContext, name: string): Promise<{ id: string; name: string }> {
+  const created = await ok<{ id: string }>(await owner.post("/api/client-orgs", { data: { name } }), "client");
+  return { id: created.id, name };
 }
