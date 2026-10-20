@@ -6,16 +6,18 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { forOrg } from "@kessel/db";
+import { DbNull, forOrg } from "@kessel/db";
 import {
   InvoiceDocType,
   InvoiceSource,
   InvoiceStatus,
   type CreateInvoiceInput,
+  type DeliveryAddress,
   type InvoiceDto,
   type InvoiceLineDto,
   type InvoiceLineInput,
   type InvoiceLineVatRateInput,
+  type OperationCategory,
   type VatTotals,
   buildDepositDeductionLines,
   parisToday,
@@ -37,6 +39,9 @@ export type UpdateInvoicePatch = {
   clientOrgId?: string | null;
   freeLines?: InvoiceLineInput[];
   lineVatRates?: InvoiceLineVatRateInput[];
+  // v1.3 P2 (D-05, D-12) : nature de l'opération et adresse de livraison, modifiables en DRAFT seulement.
+  operationCategory?: OperationCategory;
+  deliveryAddress?: DeliveryAddress | null;
 };
 
 // InvoicingService — write-path du moteur de facturation (@kessel/invoicing, type:domain scope:invoicing).
@@ -94,6 +99,8 @@ type InvoiceRow = {
   paidAt: Date | null;
   lastReminderAt: Date | null;
   reminderCount: number;
+  operationCategory: string | null;
+  deliveryAddress: unknown;
   createdAt: Date;
   updatedAt: Date;
   lines: InvoiceLineRow[];
@@ -173,7 +180,7 @@ export class InvoicingService {
       // SCOPED_MODELS (pas d'orgId injecté) : filtre par id explicite.
       const org = await tx.organization.findUnique({
         where: { id: orgId },
-        select: { vatRegime: true, defaultVatRate: true },
+        select: { vatRegime: true, defaultVatRate: true, defaultOperationCategory: true },
       });
       if (!org) {
         throw new NotFoundException("Organisation introuvable.");
@@ -261,6 +268,8 @@ export class InvoicingService {
           projectId: input.projectId ?? null,
           clientOrgId: input.clientOrgId ?? null,
           dueDate: input.dueDate ? new Date(input.dueDate) : null,
+          // D-05 : catégorie par défaut de l'org à la création, modifiable ensuite sur le brouillon.
+          operationCategory: org.defaultOperationCategory,
           lines: { create: lines },
         } as never,
         include: { lines: true },
@@ -376,6 +385,7 @@ export class InvoicingService {
       if (patch.clientOrgId !== undefined) {
         data.clientOrgId = patch.clientOrgId ?? null;
       }
+      Object.assign(data, await this.legalDraftFields(tx, id, patch));
       if (Object.keys(data).length) {
         await tx.invoice.update({ where: { id }, data: data as never });
       }
@@ -413,6 +423,36 @@ export class InvoicingService {
       })) as InvoiceRow;
       return this.toDto(full);
     });
+  }
+
+  // D-05/D-12 : catégorie d'opération et adresse de livraison d'un brouillon (appelée sous le verrou DRAFT).
+  // Une prestation de services n'a pas d'adresse de livraison : elle est effacée dès que la catégorie finale
+  // est SERVICES, jamais d'adresse orpheline. L'adresse est reconstruite champ par champ (pas l'instance DTO).
+  private async legalDraftFields(
+    tx: OrgTransaction,
+    id: string,
+    patch: UpdateInvoicePatch,
+  ): Promise<Record<string, unknown>> {
+    if (patch.operationCategory === undefined && patch.deliveryAddress === undefined) {
+      return {};
+    }
+    const current = (await tx.invoice.findFirst({
+      where: { id },
+      select: { operationCategory: true },
+    })) as { operationCategory: string | null } | null;
+    const category = patch.operationCategory ?? current?.operationCategory ?? null;
+
+    const fields: Record<string, unknown> = {};
+    if (patch.operationCategory !== undefined) {
+      fields.operationCategory = patch.operationCategory;
+    }
+    if (category === "SERVICES" || patch.deliveryAddress === null) {
+      fields.deliveryAddress = DbNull;
+    } else if (patch.deliveryAddress !== undefined) {
+      const { street, postalCode, city, country } = patch.deliveryAddress;
+      fields.deliveryAddress = { street, postalCode, city, country };
+    }
+    return fields;
   }
 
   // D-10 : refuse (400) toute saisie d'un autre projet que celui de la facture, et toute saisie sur une facture
@@ -565,6 +605,8 @@ export class InvoicingService {
       paidAt: inv.paidAt != null ? inv.paidAt.toISOString() : null,
       lastReminderAt: inv.lastReminderAt != null ? inv.lastReminderAt.toISOString() : null,
       reminderCount: inv.reminderCount,
+      operationCategory: (inv.operationCategory as OperationCategory | null) ?? null,
+      deliveryAddress: (inv.deliveryAddress as DeliveryAddress | null) ?? null,
       overdue,
       lines: [...inv.lines].sort((a, b) => a.position - b.position).map((l) => this.toLineDto(l)),
       createdAt: inv.createdAt.toISOString(),

@@ -461,6 +461,58 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect((await reminder(ownerCookie, draft.id)).status).toBe(400);
   });
 
+  // === v1.3 P2 : catégorie d'opération et adresse de livraison du brouillon (D-05, D-12) ===
+
+  async function patchInvoice(id: string, body: unknown): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/invoices/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const DELIVERY = { street: "3 rue du Dépôt", postalCode: "13001", city: "Marseille", country: "fr" };
+
+  it("D-05/D-12 : PATCH catégorie + adresse -> 200, pays normalisé en FR ; SERVICES efface l'adresse", async () => {
+    const draft = await createDraft(ownerCookie);
+
+    const res = await patchInvoice(draft.id, { operationCategory: "GOODS", deliveryAddress: DELIVERY });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { operationCategory: string; deliveryAddress: { country: string } };
+    expect(body.operationCategory).toBe("GOODS");
+    expect(body.deliveryAddress).toEqual({ ...DELIVERY, country: "FR" });
+
+    const back = await patchInvoice(draft.id, { operationCategory: "SERVICES" });
+    expect(back.status).toBe(200);
+    expect(((await back.json()) as { deliveryAddress: unknown }).deliveryAddress).toBeNull();
+  });
+
+  it("D-12 : adresse invalide (pays absent ou ZZ, rue de 201 caractères) ou catégorie inconnue -> 400", async () => {
+    const draft = await createDraft(ownerCookie);
+    const bad = [
+      { deliveryAddress: { street: "x", postalCode: "1", city: "y" } },
+      { deliveryAddress: { ...DELIVERY, country: "ZZ" } },
+      { deliveryAddress: { ...DELIVERY, street: "a".repeat(201) } },
+      { operationCategory: "OTHER" },
+    ];
+    for (const body of bad) {
+      expect((await patchInvoice(draft.id, body)).status).toBe(400);
+    }
+  });
+
+  it("T-02-17 : sellerSnapshot dans le PATCH est ignoré (whitelist)", async () => {
+    const draft = await createDraft(ownerCookie);
+    const res = await patchInvoice(draft.id, { sellerSnapshot: { name: "Pirate" }, operationCategory: "MIXED" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { sellerSnapshot: unknown }).sellerSnapshot).toBeNull();
+  });
+
+  it("T-02-16 : PATCH catégorie sur une facture ISSUED -> 403", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect((await issue(ownerCookie, draft.id)).status).toBe(201);
+    expect((await patchInvoice(draft.id, { operationCategory: "GOODS" })).status).toBe(403);
+  });
+
   // === Phase 7 (07-04) : taux de TVA par ligne sur brouillon (D-07) ===
 
   async function patchLineVatRates(id: string, lineVatRates: unknown): Promise<Response> {

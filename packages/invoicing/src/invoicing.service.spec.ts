@@ -425,6 +425,93 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
     return (project as { id: string }).id;
   }
 
+  describe("v1.3 P2 : catégorie d'opération et adresse de livraison du brouillon (D-05, D-12)", () => {
+    const LEGAL_ORG = "org-inv-legal-draft";
+    const freeLine = {
+      sourceType: "FREE" as const,
+      description: "Ligne",
+      quantity: "1",
+      unitPrice: "10.00",
+      vatRate: 0.2,
+      position: 0,
+    };
+    const address = { street: "3 rue du Dépôt", postalCode: "13001", city: "Marseille", country: "FR" };
+
+    beforeAll(async () => {
+      await basePrisma.organization.create({
+        data: { id: LEGAL_ORG, name: "Org legal", slug: "org-inv-legal-draft", vatRegime: "NORMAL" } as never,
+      });
+    });
+
+    it("un brouillon reçoit la catégorie par défaut de l'org, figée ensuite", async () => {
+      const first = await service.createDraft(LEGAL_ORG, "user", { freeLines: [freeLine] });
+      expect(first.operationCategory).toBe("SERVICES");
+
+      await basePrisma.organization.update({
+        where: { id: LEGAL_ORG },
+        data: { defaultOperationCategory: "GOODS" } as never,
+      });
+      const second = await service.createDraft(LEGAL_ORG, "user", { freeLines: [freeLine] });
+      expect(second.operationCategory).toBe("GOODS");
+
+      await basePrisma.organization.update({
+        where: { id: LEGAL_ORG },
+        data: { defaultOperationCategory: "MIXED" } as never,
+      });
+      const reread = await forOrg(LEGAL_ORG).invoice.findFirst({ where: { id: second.id } });
+      expect((reread as { operationCategory: string }).operationCategory).toBe("GOODS");
+      await basePrisma.organization.update({
+        where: { id: LEGAL_ORG },
+        data: { defaultOperationCategory: "SERVICES" } as never,
+      });
+    });
+
+    it("updateDraft pose catégorie GOODS et adresse de livraison", async () => {
+      const inv = await service.createDraft(LEGAL_ORG, "user", { freeLines: [freeLine] });
+      const updated = await service.updateDraft(LEGAL_ORG, inv.id, {
+        operationCategory: "GOODS",
+        deliveryAddress: address,
+      });
+      expect(updated.operationCategory).toBe("GOODS");
+      expect(updated.deliveryAddress).toEqual(address);
+    });
+
+    it("passer en SERVICES efface l'adresse de livraison", async () => {
+      const inv = await service.createDraft(LEGAL_ORG, "user", { freeLines: [freeLine] });
+      await service.updateDraft(LEGAL_ORG, inv.id, { operationCategory: "MIXED", deliveryAddress: address });
+
+      const updated = await service.updateDraft(LEGAL_ORG, inv.id, { operationCategory: "SERVICES" });
+
+      expect(updated.operationCategory).toBe("SERVICES");
+      expect(updated.deliveryAddress).toBeNull();
+    });
+
+    it("une adresse patchée sur une catégorie SERVICES n'est jamais conservée", async () => {
+      const inv = await service.createDraft(LEGAL_ORG, "user", { freeLines: [freeLine] });
+      const updated = await service.updateDraft(LEGAL_ORG, inv.id, { deliveryAddress: address });
+      expect(updated.deliveryAddress).toBeNull();
+    });
+
+    it("deliveryAddress null efface l'adresse d'un brouillon GOODS", async () => {
+      const inv = await service.createDraft(LEGAL_ORG, "user", { freeLines: [freeLine] });
+      await service.updateDraft(LEGAL_ORG, inv.id, { operationCategory: "GOODS", deliveryAddress: address });
+      const updated = await service.updateDraft(LEGAL_ORG, inv.id, { deliveryAddress: null });
+      expect(updated.operationCategory).toBe("GOODS");
+      expect(updated.deliveryAddress).toBeNull();
+    });
+
+    it("patch catégorie/adresse sur une facture ISSUED -> 403, rien ne change", async () => {
+      const inv = await service.createDraft(LEGAL_ORG, "user", { freeLines: [freeLine] });
+      await forOrg(LEGAL_ORG).invoice.update({ where: { id: inv.id }, data: { status: "ISSUED" } as never });
+
+      await expect(
+        service.updateDraft(LEGAL_ORG, inv.id, { operationCategory: "GOODS" }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      const row = await forOrg(LEGAL_ORG).invoice.findFirst({ where: { id: inv.id } });
+      expect((row as { operationCategory: string }).operationCategory).toBe("SERVICES");
+    });
+  });
+
   describe("Phase 7 — TVA réelle (D-06/D-07/D-08)", () => {
     it("NORMAL : la ligne BUDGET porte le taux du snapshot (0.1)", async () => {
       const { orgId, projectId } = await seedPhase7Project({ snapshotVatRate: "0.1" });

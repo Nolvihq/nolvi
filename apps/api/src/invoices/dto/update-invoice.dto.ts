@@ -1,16 +1,22 @@
-import { Type } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
   IsArray,
+  IsIn,
+  IsISO31661Alpha2,
   IsISO8601,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
-import type { InvoiceLineVatRateInput } from "@kessel/shared";
+import type { DeliveryAddress, InvoiceLineVatRateInput, OperationCategory } from "@kessel/shared";
 import { InvoiceLineInputDto } from "./create-invoice.dto";
 
 const VAT_RATE_MIN = 0;
@@ -29,8 +35,30 @@ export class InvoiceLineVatRateDto implements InvoiceLineVatRateInput {
   vatRate!: number;
 }
 
+// Adresse de livraison facultative (BG-15, D-12). Le pays est obligatoire (BR-57) et normalisé en majuscules.
+export class DeliveryAddressDto implements DeliveryAddress {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  street!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  postalCode!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  city!: string;
+
+  @Transform(({ value }) => (typeof value === "string" ? value.trim().toUpperCase() : value))
+  @IsISO31661Alpha2()
+  country!: string;
+}
+
 // DTO d'édition d'une facture DRAFT (INV-05). Sous-ensemble patchable : dueDate, clientOrgId, freeLines,
-// lineVatRates. Les champs légaux (invoiceNumber/status/snapshots/totaux) restent figés à l'émission et
+// lineVatRates, operationCategory, deliveryAddress. Les champs légaux (invoiceNumber/status/snapshots/totaux) restent figés à l'émission et
 // hors DTO (whitelist ValidationPipe -> strippés). freeLines remplace intégralement les lignes FREE
 // existantes (les lignes BUDGET/TIME dérivées serveur sont préservées côté service) ; lineVatRates ne
 // touche que le taux des lignes BUDGET/TIME.
@@ -55,4 +83,16 @@ export class UpdateInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => InvoiceLineVatRateDto)
   lineVatRates?: InvoiceLineVatRateDto[];
+
+  // D-05 : nature de l'opération, modifiable tant que la facture est un brouillon.
+  @IsOptional()
+  @IsIn(["GOODS", "SERVICES", "MIXED"])
+  operationCategory?: OperationCategory;
+
+  // D-12 : adresse de livraison facultative ; null l'efface (le service l'efface aussi pour SERVICES).
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @ValidateNested()
+  @Type(() => DeliveryAddressDto)
+  deliveryAddress?: DeliveryAddressDto | null;
 }
