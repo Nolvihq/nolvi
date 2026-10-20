@@ -1,11 +1,8 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import Decimal from "decimal.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { startPostgres } from "../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../tests/setup/migrations";
 
 // Test d'INTÉGRATION du service de facturation (INV-01/02/03/05, TIME-07) — real Postgres via
 // Testcontainers, AUCUN mock. Prouve les invariants critiques du write-path facturation :
@@ -19,8 +16,6 @@ import { startPostgres } from "../../../tests/setup/testcontainers";
 // Le schéma est poussé sur le Postgres réel AVANT les assertions. DATABASE_URL est fixé sur l'URI du
 // conteneur AVANT l'import dynamique du service + du client @kessel/db.
 
-const here = dirname(fileURLToPath(import.meta.url)); // packages/invoicing/src
-const dbPackageDir = resolve(here, "../../shared/db"); // packages/shared/db
 
 const ORG_A = "org-invoicing-A";
 const ORG_B = "org-invoicing-B";
@@ -74,14 +69,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
   beforeAll(async () => {
     pg = await startPostgres();
 
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));

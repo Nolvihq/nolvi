@@ -1,17 +1,12 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { TIME_ENTRY_ERRORS, TIMER_ERRORS, TimeEntryStatus, TimerState } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../tests/setup/migrations";
 
 // Test d'INTÉGRATION du chrono persisté (TIME-02) — real Postgres via Testcontainers.
 // Le temps est simulé en passant `now` explicitement (pas de fake timers).
 
-const here = dirname(fileURLToPath(import.meta.url));
-const dbPackageDir = resolve(here, "../../shared/db");
 
 const ORG = "org-timer";
 const ORG_B = "org-timer-b";
@@ -70,14 +65,7 @@ describe("TimerService (real Postgres)", () => {
   beforeAll(async () => {
     pg = await startPostgres();
 
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));

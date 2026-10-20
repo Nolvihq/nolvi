@@ -1,11 +1,8 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { parisYear } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../tests/setup/migrations";
 
 // Test d'INTÉGRATION de l'émission (DRAFT -> ISSUED, INV-05/06/09) — real Postgres via Testcontainers,
 // AUCUN mock. Prouve les invariants légaux critiques (menaces T-02-15..19) :
@@ -19,8 +16,6 @@ import { startPostgres } from "../../../tests/setup/testcontainers";
 // Le schéma est poussé sur le Postgres réel AVANT les assertions. DATABASE_URL est fixé sur l'URI du
 // conteneur AVANT l'import dynamique des services + du client @kessel/db.
 
-const here = dirname(fileURLToPath(import.meta.url)); // packages/invoicing/src
-const dbPackageDir = resolve(here, "../../shared/db"); // packages/shared/db
 
 type ForOrg = typeof import("@kessel/db").forOrg;
 type BasePrisma = typeof import("@kessel/db").basePrisma;
@@ -78,14 +73,7 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
   beforeAll(async () => {
     pg = await startPostgres();
 
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));

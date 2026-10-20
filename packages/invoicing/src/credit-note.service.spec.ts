@@ -1,12 +1,9 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { parisYear } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../tests/setup/migrations";
 
 // Test d'INTÉGRATION de l'avoir (CREDIT_NOTE, INV-09) — real Postgres via Testcontainers, AUCUN mock.
 // L'avoir est la SEULE correction légale d'une facture émise (jamais d'édition en place). Prouve :
@@ -17,8 +14,6 @@ import { startPostgres } from "../../../tests/setup/testcontainers";
 //   - GARDE : un avoir contre un DRAFT -> 403 (seuls les documents émis se corrigent) ;
 //   - ISOLATION : un avoir contre la facture d'une AUTRE org -> 404.
 
-const here = dirname(fileURLToPath(import.meta.url)); // packages/invoicing/src
-const dbPackageDir = resolve(here, "../../shared/db"); // packages/shared/db
 
 type ForOrg = typeof import("@kessel/db").forOrg;
 type BasePrisma = typeof import("@kessel/db").basePrisma;
@@ -72,14 +67,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
   beforeAll(async () => {
     pg = await startPostgres();
 
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));

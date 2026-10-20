@@ -1,9 +1,6 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startPostgres } from "../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../tests/setup/migrations";
 import { formatInvoiceNumber, allocateNextNumber } from "./invoice-numbering";
 
 // ============================================================================
@@ -38,8 +35,6 @@ describe("formatInvoiceNumber (pure)", () => {
 // conteneur AVANT l'import dynamique de @kessel/db (le client Prisma lit l'URL à la construction du module).
 // ============================================================================
 
-const here = dirname(fileURLToPath(import.meta.url)); // packages/invoicing/src
-const dbPackageDir = resolve(here, "../../shared/db"); // packages/shared/db
 
 const YEAR = 2026;
 
@@ -64,16 +59,9 @@ describe("allocateNextNumber: gapless sous concurrence + rollback-safe + isolati
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] push du schéma sur le Postgres réel (crée Organization + InvoiceCounter + FK + enum).
+    // [BLOCKING] migrate deploy du schéma sur le Postgres réel (crée Organization + InvoiceCounter + FK + enum).
     // Bin Prisma invoqué via `node <bin>` (cross-platform ; évite spawnSync npx.cmd EINVAL Windows).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     // Fixer DATABASE_URL AVANT d'importer le client Prisma (instanciation paresseuse via dynamic import).
     process.env.DATABASE_URL = pg.uri;

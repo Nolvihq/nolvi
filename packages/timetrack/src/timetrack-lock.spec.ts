@@ -1,11 +1,8 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { TIME_ENTRY_ERRORS, TimeEntryStatus } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../tests/setup/migrations";
 
 // Test d'INTÉGRATION du verrou de facturation TimeEntry (TIME-07) — real Postgres via Testcontainers.
 // Prouve qu'une saisie de temps FACTURÉE (invoicedAt non-null) est verrouillée en lecture seule :
@@ -15,8 +12,6 @@ import { startPostgres } from "../../../tests/setup/testcontainers";
 // La garde est un `updateMany/deleteMany where invoicedAt:null` count-checké (pas de course
 // read-then-write) : count===0 distingue 404 (inexistante) de 403 (verrouillée).
 
-const here = dirname(fileURLToPath(import.meta.url)); // packages/timetrack/src
-const dbPackageDir = resolve(here, "../../shared/db"); // packages/shared/db
 
 const ORG = "org-tt-lock";
 
@@ -46,14 +41,7 @@ describe("TimetrackService: verrou de facturation TIME-07 (real Postgres)", () =
   beforeAll(async () => {
     pg = await startPostgres();
 
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(dirname(require.resolve("prisma/package.json")), "build", "index.js");
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
     ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));

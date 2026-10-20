@@ -1,11 +1,8 @@
-import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { TIME_ENTRY_ERRORS, TIMER_ERRORS } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
+import { applyMigrations } from "../../../tests/setup/migrations";
 
 // Test d'INTÉGRATION du domaine TimeEntry (TIME-01/TIME-04) — real Postgres via Testcontainers, AUCUN mock.
 // Prouve les invariants critiques de la fondation temps :
@@ -16,8 +13,6 @@ import { startPostgres } from "../../../tests/setup/testcontainers";
 // DATABASE_URL est fixé sur l'URI du conteneur AVANT l'import dynamique du service + du client @kessel/db
 // (le client Prisma lit l'URL à la construction du module — instanciation paresseuse via dynamic import).
 
-const here = dirname(fileURLToPath(import.meta.url)); // packages/timetrack/src
-const dbPackageDir = resolve(here, "../../shared/db"); // packages/shared/db
 
 const ORG_A = "org-timetrack-A";
 const ORG_B = "org-timetrack-B";
@@ -40,20 +35,9 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
   beforeAll(async () => {
     pg = await startPostgres();
 
-    // [BLOCKING] push du schéma sur le Postgres réel (crée Project + TimeEntry + FK).
+    // [BLOCKING] migrate deploy du schéma sur le Postgres réel (crée Project + TimeEntry + FK).
     // Bin Prisma invoqué via `node <bin>` (cross-platform ; évite spawnSync npx.cmd EINVAL Windows).
-    const require = createRequire(import.meta.url);
-    const prismaBin = resolve(
-      dirname(require.resolve("prisma/package.json")),
-      "build",
-      "index.js",
-    );
-    const schemaPath = resolve(dbPackageDir, "prisma", "schema.prisma");
-    execFileSync(
-      process.execPath,
-      [prismaBin, "db", "push", "--schema", schemaPath, "--url", pg.uri, "--accept-data-loss"],
-      { cwd: dbPackageDir, env: { ...process.env, DATABASE_URL: pg.uri }, stdio: "inherit" },
-    );
+    applyMigrations(pg.uri);
 
     // Fixer DATABASE_URL AVANT d'importer le client Prisma + le service (qui importe @kessel/db).
     process.env.DATABASE_URL = pg.uri;
