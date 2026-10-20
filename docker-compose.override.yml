@@ -4,3 +4,11 @@ services:
   postgres:
     ports:
       - "5433:5432"
+  # API lancée sur l'host (pnpm dev) : MinIO doit être joignable sur localhost:9000
+  minio:
+    ports:
+      - "127.0.0.1:9000:9000"
+  # Idem Factur-X : l'api de l'host l'appelle via FACTURX_URL=http://127.0.0.1:8000 (localhost seul)
+  facturx:
+    ports:
+      - "127.0.0.1:8000:8000"
