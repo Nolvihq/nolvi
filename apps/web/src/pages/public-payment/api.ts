@@ -24,8 +24,9 @@ export function publicPaymentPath(token: string): string {
   return `/public/payments/${encodeURIComponent(token)}`;
 }
 
-// Lecture du paiement public par token. 404 (token inconnu/révoqué/expiré) -> remonte PublicApiError
-// telle quelle (la page traduit en état expired, copie neutre, anti-énumération T-3-enum).
+// Lecture du paiement public par token. 410 (lien de facture expiré ou révoqué) -> PublicApiError avec le
+// corps { expired, orgName, contactEmail } ; 404 (token inconnu) -> PublicApiError sans nom d'agence
+// (anti-énumération T-3-enum). La page traduit via publicErrorState (model.ts).
 // `retry: false` pour ne pas marteler un endpoint rate-limité sur un 404 légitime.
 export function usePublicPayment(token: string) {
   return useQuery<PublicPayment>({

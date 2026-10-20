@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PublicPayment } from "./api";
 import { publicPaymentPath } from "./api";
-import { publicPaymentDisplay, redirectReturnState } from "./model";
+import { PublicApiError } from "@/shared/api/public-client";
+import { publicErrorState, publicPaymentDisplay, redirectReturnState } from "./model";
 
 function payment(overrides: Partial<PublicPayment> = {}): PublicPayment {
   return {
@@ -124,5 +125,38 @@ describe("publicPaymentPath (WR-12 — jeton encodé dans le chemin)", () => {
 
   it("laisse intact un jeton base64url", () => {
     expect(publicPaymentPath("AbC_-123")).toBe("/public/payments/AbC_-123");
+  });
+});
+
+describe("publicErrorState", () => {
+  it("410 valide : expiré avec agence et contact", () => {
+    const error = new PublicApiError(410, { expired: true, orgName: "Acme", contactEmail: "c@a.fr" });
+    expect(publicErrorState(error)).toEqual({ kind: "expired", orgName: "Acme", contactEmail: "c@a.fr" });
+  });
+
+  it("410 sans contactEmail : null, aucun repli", () => {
+    const error = new PublicApiError(410, { expired: true, orgName: "Acme", contactEmail: null });
+    expect(publicErrorState(error)).toEqual({ kind: "expired", orgName: "Acme", contactEmail: null });
+  });
+
+  it("contactEmail non-string ou sans @ : null", () => {
+    expect(publicErrorState(new PublicApiError(410, { orgName: "Acme", contactEmail: 42 }))).toMatchObject({
+      contactEmail: null,
+    });
+    expect(publicErrorState(new PublicApiError(410, { orgName: "Acme", contactEmail: "pas-un-email" }))).toMatchObject({
+      contactEmail: null,
+    });
+  });
+
+  it("410 au corps invalide : indisponible", () => {
+    expect(publicErrorState(new PublicApiError(410, { expired: true }))).toEqual({ kind: "unavailable" });
+    expect(publicErrorState(new PublicApiError(410, { orgName: 12 }))).toEqual({ kind: "unavailable" });
+    expect(publicErrorState(new PublicApiError(410))).toEqual({ kind: "unavailable" });
+    expect(publicErrorState(new PublicApiError(410, "texte"))).toEqual({ kind: "unavailable" });
+  });
+
+  it("404 et erreur réseau : indisponible, sans agence", () => {
+    expect(publicErrorState(new PublicApiError(404, { orgName: "Acme" }))).toEqual({ kind: "unavailable" });
+    expect(publicErrorState(new TypeError("Failed to fetch"))).toEqual({ kind: "unavailable" });
   });
 });

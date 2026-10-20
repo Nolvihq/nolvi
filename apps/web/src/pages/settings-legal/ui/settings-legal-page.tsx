@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Scale } from "lucide-react";
+import { AlertTriangle, Scale } from "lucide-react";
 import { toast } from "@/shared/ui/sonner";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -19,6 +19,9 @@ import { useIsOwner } from "@/shared/lib/use-is-owner";
 import { useOrgLegalIdentity, useUpdateOrgLegalIdentity } from "@/entities/legal/api";
 import type { OrgLegalIdentity } from "@/entities/legal/api";
 import {
+  CONTACT_EMAIL_INVALID_MESSAGE,
+  CONTACT_EMAIL_MISSING_HINT,
+  isValidContactEmail,
   normalizeSiren,
   validateSellerLegalForm,
   type SellerLegalForm,
@@ -39,6 +42,11 @@ const FIELD_IDS: Record<keyof SellerLegalForm, string> = {
   legalCity: "legal-city",
   legalCountry: "legal-country",
 };
+
+const CONTACT_EMAIL_ID = "legal-contact-email";
+const CONTACT_EMAIL_HELP =
+  "Affiché aux clients sur les liens expirés et utilisé comme adresse de réponse des emails.";
+const CONTACT_EMAIL_PLACEHOLDER = "contact@votre-agence.fr";
 
 const FIELD_ORDER: readonly (keyof SellerLegalForm)[] = [
   "siren",
@@ -75,7 +83,7 @@ function isSameValues(a: SellerLegalForm, b: SellerLegalForm): boolean {
 function SkeletonForm() {
   return (
     <div className="flex max-w-xl flex-col gap-6" aria-hidden="true">
-      {Array.from({ length: 5 }).map((_, i) => (
+      {Array.from({ length: 6 }).map((_, i) => (
         <div key={i} className="flex flex-col gap-2">
           <Skeleton className="h-4 w-32" />
           <Skeleton className="h-10 w-full" />
@@ -122,13 +130,19 @@ function LegalForm({ initial }: LegalFormProps) {
 
   const [values, setValues] = useState<SellerLegalForm>(() => toFormValues(initial));
   const [errors, setErrors] = useState<FormErrors>({});
+  const savedContactEmail = initial.contactEmail ?? "";
+  const [contactEmail, setContactEmail] = useState(savedContactEmail);
+  const [contactEmailError, setContactEmailError] = useState<string | null>(null);
 
   // Resync si les données serveur changent (refetch après enregistrement).
   useEffect(() => {
     setValues(toFormValues(initial));
     setErrors({});
+    setContactEmail(savedContactEmail);
+    setContactEmailError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    savedContactEmail,
     initial.siren,
     initial.legalStreet,
     initial.legalPostalCode,
@@ -136,7 +150,8 @@ function LegalForm({ initial }: LegalFormProps) {
     initial.legalCountry,
   ]);
 
-  const isDirty = !isSameValues(normalizeValues(values), baseline);
+  const isDirty =
+    !isSameValues(normalizeValues(values), baseline) || contactEmail.trim() !== savedContactEmail.trim();
 
   function setField(field: keyof SellerLegalForm, value: string) {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -152,12 +167,18 @@ function LegalForm({ initial }: LegalFormProps) {
     e.preventDefault();
     const found = validateSellerLegalForm(values);
     setErrors(found);
+    const contactInvalid = !isValidContactEmail(contactEmail);
+    setContactEmailError(contactInvalid ? CONTACT_EMAIL_INVALID_MESSAGE : null);
     const firstInvalid = FIELD_ORDER.find((field) => found[field]);
     if (firstInvalid) {
       document.getElementById(FIELD_IDS[firstInvalid])?.focus();
       return;
     }
-    update(normalizeValues(values), {
+    if (contactInvalid) {
+      document.getElementById(CONTACT_EMAIL_ID)?.focus();
+      return;
+    }
+    update({ ...normalizeValues(values), contactEmail: contactEmail.trim() }, {
       onSuccess: () => toast.success("Identité légale enregistrée."),
       onError: () => toast.error("Impossible d'enregistrer l'identité légale. Réessayez."),
     });
@@ -224,6 +245,37 @@ function LegalForm({ initial }: LegalFormProps) {
             ))}
           </SelectContent>
         </Select>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={CONTACT_EMAIL_ID}>Email de contact</Label>
+        <Input
+          id={CONTACT_EMAIL_ID}
+          type="email"
+          className={cn("h-10", contactEmailError && "border-red-400")}
+          placeholder={CONTACT_EMAIL_PLACEHOLDER}
+          value={contactEmail}
+          onChange={(e) => {
+            setContactEmail(e.target.value);
+            if (contactEmailError) setContactEmailError(null);
+          }}
+          onBlur={() =>
+            setContactEmailError(isValidContactEmail(contactEmail) ? null : CONTACT_EMAIL_INVALID_MESSAGE)
+          }
+          disabled={isPending}
+          aria-invalid={contactEmailError ? "true" : undefined}
+          aria-describedby={`${CONTACT_EMAIL_ID}-help${contactEmailError ? ` ${CONTACT_EMAIL_ID}-error` : ""}`}
+        />
+        <p id={`${CONTACT_EMAIL_ID}-help`} className="text-xs text-slate-500">
+          {CONTACT_EMAIL_HELP}
+        </p>
+        {savedContactEmail.trim() === "" && (
+          <p role="status" className="flex items-start gap-1 text-xs text-amber-700">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{CONTACT_EMAIL_MISSING_HINT}</span>
+          </p>
+        )}
+        <FieldError id={`${CONTACT_EMAIL_ID}-error`} message={contactEmailError ?? undefined} />
       </div>
 
       <div>

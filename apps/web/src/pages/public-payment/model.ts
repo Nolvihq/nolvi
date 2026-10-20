@@ -1,3 +1,4 @@
+import { PublicApiError } from "@/shared/api/public-client";
 import type { PublicPayment } from "./api";
 
 // Logique pure d'affichage de la page publique /pay/:token (acompte, solde ou facture). Aucun accès DOM :
@@ -83,5 +84,26 @@ export function publicPaymentDisplay(payment: PublicPayment): PublicPaymentDispl
     dueDateLabel: null,
     successHeading: "Paiement confirmé",
     successBody: "Merci. Votre paiement a bien été enregistré.",
+  };
+}
+
+// État d'erreur de la page publique (D-03). Le corps du 410 vient d'un réseau non fiable : validation stricte,
+// seuls orgName (string) et contactEmail (string avec @, sinon null) sont repris (T-01-43).
+const HTTP_GONE = 410;
+
+export type PublicErrorState =
+  | { kind: "expired"; orgName: string; contactEmail: string | null }
+  | { kind: "unavailable" };
+
+export function publicErrorState(error: unknown): PublicErrorState {
+  if (!(error instanceof PublicApiError) || error.status !== HTTP_GONE) return { kind: "unavailable" };
+  const body = error.body;
+  if (typeof body !== "object" || body === null) return { kind: "unavailable" };
+  const { orgName, contactEmail } = body as { orgName?: unknown; contactEmail?: unknown };
+  if (typeof orgName !== "string" || orgName.trim() === "") return { kind: "unavailable" };
+  return {
+    kind: "expired",
+    orgName,
+    contactEmail: typeof contactEmail === "string" && contactEmail.includes("@") ? contactEmail : null,
   };
 }

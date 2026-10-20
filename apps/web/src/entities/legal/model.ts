@@ -41,6 +41,17 @@ export function validateClientSiren(raw: string): string | null {
   return isValidSirenSiret(siren) ? null : CLIENT_CHECK_MESSAGE;
 }
 
+// Email de contact d'agence (D-03/D-08) : vide = effacement. Le DTO serveur (IsEmail) reste l'autorité.
+export const CONTACT_EMAIL_INVALID_MESSAGE = "Saisissez une adresse email valide.";
+export const CONTACT_EMAIL_MISSING_HINT =
+  "Renseignez un email de contact : il apparaît sur la page de lien expiré et sert d'adresse de réponse aux emails.";
+const CONTACT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isValidContactEmail(raw: string): boolean {
+  const value = raw.trim();
+  return value === "" || CONTACT_EMAIL_PATTERN.test(value);
+}
+
 export interface SellerLegalForm {
   siren: string;
   legalStreet: string;

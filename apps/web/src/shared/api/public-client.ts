@@ -13,7 +13,11 @@
 // état invalid-token, anti-énumération) de 503 (cert signature absent) ou d'un échec générique,
 // sans parser de message serveur (pas de leak).
 export class PublicApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    // Corps JSON de l'erreur s'il existe (ex. 410 « lien expiré »). Non fiable : à valider avant tout usage.
+    readonly body?: unknown,
+  ) {
     super(`PublicAPI ${status}`);
     this.name = "PublicApiError";
   }
@@ -29,7 +33,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   });
 
   if (!res.ok) {
-    throw new PublicApiError(res.status);
+    let errorBody: unknown;
+    try {
+      errorBody = await res.json();
+    } catch {
+      errorBody = undefined; // corps absent ou non JSON : seul le statut compte
+    }
+    throw new PublicApiError(res.status, errorBody);
   }
 
   // 204 No Content (POST /view) : pas de corps à parser.

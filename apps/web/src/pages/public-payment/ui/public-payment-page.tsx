@@ -6,12 +6,12 @@ import { Separator } from "@/shared/ui/separator";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { getStripe } from "@/shared/lib/stripe";
 import { usePublicPayment, type PublicPayment } from "../api";
-import { publicPaymentDisplay, redirectReturnState } from "../model";
+import { publicErrorState, publicPaymentDisplay, redirectReturnState, type PublicErrorState } from "../model";
 import { CheckoutForm } from "./checkout-form";
 
 // Page de paiement publique tokenisée — /pay/:token (hors AppShell authentifié).
 // Machine à 6 états pilotée par la 03-UI-SPEC §States & Transitions :
-//   loading → (404/réseau) → expired  [terminal, anti-énumération T-3-enum]
+//   loading → (410) → expired [terminal, agence + contact] ; (404/réseau) → unavailable [anti-énumération T-3-enum]
 //   loading → (client_secret reçu) → ready → processing → succeeded | failed
 //   failed → (réessayer) → ready  [bouton "Réessayer" dans CheckoutForm]
 //
@@ -32,7 +32,7 @@ export function PublicPaymentPage() {
     }
   }, [query.data, pageState]);
 
-  // Passer à l'état "expired" sur toute erreur (404 token inconnu, réseau, etc.)
+  // Passer à l'état "expired" sur toute erreur ; publicErrorState distingue 410 (agence) de 404/réseau
   useEffect(() => {
     if (query.isError) {
       setPageState("expired");
@@ -54,7 +54,7 @@ export function PublicPaymentPage() {
   }, []);
 
   if (pageState === "expired") {
-    return <ExpiredCard />;
+    return <ExpiredCard state={publicErrorState(query.error)} />;
   }
 
   return (
@@ -178,21 +178,46 @@ function PaymentSkeleton() {
   );
 }
 
-// Carte expirée / token invalide — copie IDENTIQUE à InvalidToken de la page publique-proposition.
-// Anti-énumération T-3-enum : même surface pour token inconnu, révoqué, ou réseau.
-function ExpiredCard() {
+// Carte « lien expiré » (410 : nom d'agence + email de contact) ou « lien indisponible » (404/réseau : aucun
+// nom d'agence, anti-énumération T-3-enum). Aucun montant, numéro, logo ni couleur d'org (D-03, C-08).
+// Rendu JSX uniquement : les champs du corps 410 sont validés par publicErrorState (T-01-43).
+function ExpiredCard({ state }: { state: PublicErrorState }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  const isExpired = state.kind === "expired";
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <LinkIcon className="mx-auto h-10 w-10 text-slate-400" aria-hidden="true" />
-        <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">
-          Lien indisponible
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">
-          Ce lien n'est plus valide ou a expiré. Contactez la personne qui vous l'a envoyé pour
-          obtenir un nouveau lien.
-        </p>
-        <p className="mt-8 text-xs text-slate-500">Propulsé par Kessel</p>
+      <div className="mx-auto max-w-md px-4 py-12">
+        <div className="rounded-lg border border-slate-200 bg-white p-6 text-center">
+          <LinkIcon className="mx-auto h-10 w-10 text-slate-400" aria-hidden="true" />
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="mt-4 text-xl font-semibold tracking-tight text-slate-900 focus:outline-none"
+          >
+            {isExpired ? "Ce lien a expiré" : "Lien indisponible"}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            {isExpired
+              ? `Ce lien de paiement n'est plus valide. Contactez ${state.orgName} pour en obtenir un nouveau.`
+              : "Ce lien n'est pas valide. Contactez la personne qui vous l'a envoyé."}
+          </p>
+          {isExpired && state.contactEmail && (
+            <p className="mt-4 text-sm">
+              <a
+                href={`mailto:${state.contactEmail}`}
+                className="font-semibold text-slate-900 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              >
+                {state.contactEmail}
+              </a>
+            </p>
+          )}
+        </div>
+        <p className="mt-8 text-center text-xs text-slate-500">Propulsé par Kessel</p>
       </div>
     </div>
   );

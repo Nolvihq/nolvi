@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  CONTACT_EMAIL_MISSING_HINT,
   clientOrgEditSchema,
+  isValidContactEmail,
   issuableClientErrors,
   normalizeSiren,
   toClientOrgPatch,
@@ -131,5 +133,27 @@ describe("toClientOrgPatch", () => {
   });
   it("omet le SIREN vide", () => {
     expect(toClientOrgPatch({ name: "A", siren: "", country: "FR" })).not.toHaveProperty("siren");
+  });
+});
+
+describe("isValidContactEmail", () => {
+  it("accepte le vide (effacement) et une adresse valide", () => {
+    expect(isValidContactEmail("")).toBe(true);
+    expect(isValidContactEmail("  ")).toBe(true);
+    expect(isValidContactEmail("a@b.fr")).toBe(true);
+  });
+
+  it("refuse une adresse mal formée", () => {
+    expect(isValidContactEmail("x")).toBe(false);
+    expect(isValidContactEmail("a@b")).toBe(false);
+    expect(isValidContactEmail("a b@c.fr")).toBe(false);
+  });
+});
+
+describe("CONTACT_EMAIL_MISSING_HINT", () => {
+  it("reprend la copie de l'UI-SPEC", () => {
+    expect(CONTACT_EMAIL_MISSING_HINT).toBe(
+      "Renseignez un email de contact : il apparaît sur la page de lien expiré et sert d'adresse de réponse aux emails.",
+    );
   });
 });

@@ -17,6 +17,7 @@ export interface OrgLegalIdentity {
   legalCountry: string | null;
   vatRegime: string | null;
   defaultVatRate: string;
+  contactEmail: string | null;
 }
 
 export function useOrgLegalIdentity() {
@@ -30,13 +31,14 @@ export function useOrgLegalIdentity() {
 export function useUpdateOrgLegalIdentity() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: SellerLegalForm) =>
+    mutationFn: (values: SellerLegalForm & { contactEmail: string }) =>
       api.patch<OrgLegalIdentity>("/orgs/me/settings", {
         siren: values.siren,
         legalStreet: values.legalStreet,
         legalPostalCode: values.legalPostalCode,
         legalCity: values.legalCity,
         legalCountry: values.legalCountry,
+        contactEmail: values.contactEmail, // "" efface (owner-only côté serveur)
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ORG_SETTINGS_KEY });
