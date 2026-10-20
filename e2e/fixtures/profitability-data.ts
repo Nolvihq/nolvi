@@ -33,7 +33,9 @@ export interface ProjectProfitability {
   timeValue: string;
   invoiced: string;
   marginPlanned: string | null;
+  marginPlannedPct: string | null;
   marginRealized: string | null;
+  marginRealizedPct: string | null;
 }
 
 export interface MemberOccupancy {
