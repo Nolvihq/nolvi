@@ -16,6 +16,7 @@ import {
 import { cn } from "@/shared/lib/utils";
 import { EU_COUNTRIES } from "@/shared/lib/countries";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
+import { TestEmailCard } from "@/features/test-email/ui/test-email-card";
 import { useOrgLegalIdentity, useUpdateOrgLegalIdentity } from "@/entities/legal/api";
 import type { OrgLegalIdentity } from "@/entities/legal/api";
 import {
@@ -305,7 +306,12 @@ export function SettingsLegalPage() {
         />
       );
     }
-    return <LegalForm initial={data} />;
+    return (
+      <>
+        <LegalForm initial={data} />
+        <TestEmailCard />
+      </>
+    );
   }
 
   return (
