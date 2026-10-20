@@ -24,6 +24,9 @@ export default defineConfig({
     screenshot: "on",
     locale: "fr-FR",
     timezoneId: "Europe/Paris",
+    // `locale` n'atteint pas le parseur des <input type=number> : sans locale navigateur FR,
+    // Chromium Linux (CI) ignore la virgule décimale (« 3,5 » devient « 35 »).
+    launchOptions: { args: ["--lang=fr-FR"], env: { ...process.env, LANG: "fr_FR.UTF-8", LANGUAGE: "fr_FR" } },
   },
   projects: [{ name: "chromium" }],
   webServer: {
