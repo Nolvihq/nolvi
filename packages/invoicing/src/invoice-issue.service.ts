@@ -5,9 +5,11 @@ import {
   InvoiceStatus,
   computeVatTotals,
   parisYear,
+  type DeliveryAddress,
   type InvoiceDto,
   type InvoiceLineDto,
   type InvoiceSource,
+  type OperationCategory,
   type VatTotals,
 } from "@kessel/shared";
 import {
@@ -37,8 +39,12 @@ export interface OrgIdentity {
   vatNumber: string | null;
   country: string;
   vatRegime: "FRANCHISE" | "NORMAL" | "INTRACOM";
-  // Identité légale EN16931 (BR-CO-26 SIREN vendeur, adresse postale BT-35..40) — null si non renseignée.
-  siren: string | null;
+  // Identité légale EN16931 : SIRET (BT-29, le SIREN BT-30 est dérivé au mapper), adresse postale
+  // BT-35..40 — null si non renseignée.
+  siret: string | null;
+  // Option TVA sur les débits (valeur EFFECTIVE à l'émission, D-04) et adresse de routage BT-34.
+  vatOnDebits: boolean;
+  routingAddress: string | null;
   legalStreet: string | null;
   legalPostalCode: string | null;
   legalCity: string | null;
@@ -49,6 +55,9 @@ export interface OrgIdentity {
 export interface ClientIdentity {
   name: string;
   siren: string | null;
+  // Entité publique (D-08) et surcharge de routage BT-49, figées à l'émission.
+  isPublicEntity: boolean;
+  routingAddress: string | null;
   // Pays (BR-11, défaut FR) + adresse postale acheteur (BT-50..55).
   country: string;
   street: string | null;
@@ -93,6 +102,8 @@ export type IssueInvoiceRow = {
   paidAt: Date | null;
   lastReminderAt: Date | null;
   reminderCount: number;
+  operationCategory: string | null;
+  deliveryAddress: unknown;
   createdAt: Date;
   updatedAt: Date;
   lines: IssueLineRow[];
@@ -151,7 +162,10 @@ export function buildIssuanceData(params: {
       vatNumber: org.vatNumber,
       country: org.country,
       vatRegime: org.vatRegime,
-      siren: org.siren ?? null,
+      siret: org.siret ?? null,
+      // Valeur effective : l'option n'a de sens qu'en régime NORMAL (D-09), jamais relue après l'émission.
+      vatOnDebits: org.vatRegime === "NORMAL" && org.vatOnDebits === true,
+      routingAddress: org.routingAddress ?? null,
       legalStreet: org.legalStreet ?? null,
       legalPostalCode: org.legalPostalCode ?? null,
       legalCity: org.legalCity ?? null,
@@ -161,6 +175,8 @@ export function buildIssuanceData(params: {
       ? {
           name: client.name,
           siren: client.siren,
+          isPublicEntity: client.isPublicEntity === true,
+          routingAddress: client.routingAddress ?? null,
           country: client.country ?? "FR",
           street: client.street ?? null,
           postalCode: client.postalCode ?? null,
@@ -216,6 +232,8 @@ export function toInvoiceDto(inv: IssueInvoiceRow): InvoiceDto {
     paidAt: inv.paidAt != null ? inv.paidAt.toISOString() : null,
     lastReminderAt: inv.lastReminderAt != null ? inv.lastReminderAt.toISOString() : null,
     reminderCount: inv.reminderCount,
+    operationCategory: (inv.operationCategory as OperationCategory | null) ?? null,
+    deliveryAddress: (inv.deliveryAddress as DeliveryAddress | null) ?? null,
     overdue,
     lines: [...inv.lines].sort((a, b) => a.position - b.position).map(lineDto),
     createdAt: inv.createdAt.toISOString(),

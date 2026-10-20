@@ -51,7 +51,7 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
         vatRegime: regime,
         vatNumber: "FR12345678901",
         country: "FR",
-        siren: "552100554",
+        siret: "55210055400005",
         legalStreet: "1 rue de la Paix",
         legalPostalCode: "75002",
         legalCity: "Paris",
@@ -155,12 +155,14 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
         vatNumber: "FR12345678901",
         country: "FR",
         vatRegime: "NORMAL",
-        siren: "552100554",
+        siret: "55210055400005",
         legalStreet: "1 rue de la Paix",
         legalPostalCode: "75002",
         legalCity: "Paris",
         legalCountry: "FR",
       });
+      // H1 (revue 02-01) : l'ancien champ siren ne doit plus exister dans le snapshot vendeur.
+      expect(issued.sellerSnapshot).not.toHaveProperty("siren");
     });
 
     it("PROD-07 : émise le 31/12 à 23:30 UTC (1er janvier Paris) -> année N+1", async () => {
@@ -229,7 +231,13 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
 
       const issued = await issue.issueInvoice(orgId, draftId);
 
-      expect(issued.sellerSnapshot).toMatchObject({ siren: null, legalStreet: null, legalCountry: "FR" });
+      expect(issued.sellerSnapshot).toMatchObject({
+        siret: null,
+        vatOnDebits: false,
+        routingAddress: null,
+        legalStreet: null,
+        legalCountry: "FR",
+      });
       expect(issued.buyerSnapshot).toMatchObject({ country: "FR", street: null, postalCode: null, city: null });
     });
 
@@ -240,6 +248,97 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       const issued = await issue.issueInvoice(orgId, draftId);
 
       expect(issued.buyerSnapshot ?? null).toBeNull();
+    });
+  });
+
+  describe("gel des identités de la réforme (D-04, D-08)", () => {
+    it("gèle siret, vatOnDebits effectif et routingAddress vendeur", async () => {
+      const orgId = await seedOrg("NORMAL");
+      await basePrisma.organization.update({
+        where: { id: orgId },
+        data: { vatOnDebits: true, routingAddress: "552100554_FACT" } as never,
+      });
+      const draftId = await seedDraft(orgId, [line("50.00")]);
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect(issued.sellerSnapshot).toMatchObject({
+        siret: "55210055400005",
+        vatOnDebits: true,
+        routingAddress: "552100554_FACT",
+      });
+    });
+
+    it("FRANCHISE avec vatOnDebits true en base -> vatOnDebits effectif false", async () => {
+      const orgId = await seedOrg("FRANCHISE");
+      await basePrisma.organization.update({ where: { id: orgId }, data: { vatOnDebits: true } as never });
+      const draftId = await seedDraft(orgId, [line("50.00")]);
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect(issued.sellerSnapshot).toMatchObject({ vatOnDebits: false });
+    });
+
+    it("gèle isPublicEntity et routingAddress acheteur", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const client = (await forOrg(orgId).clientOrg.create({
+        data: { name: "Mairie", siren: "552100554", isPublicEntity: true } as never,
+      })) as { id: string };
+      const draftId = await seedDraft(orgId, [line("50.00")], client.id);
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect(issued.buyerSnapshot).toMatchObject({
+        siren: "552100554",
+        isPublicEntity: true,
+        routingAddress: null,
+      });
+    });
+
+    it("un changement ultérieur de l'org ou du client ne modifie pas la facture émise", async () => {
+      const orgId = await seedOrg("NORMAL");
+      await basePrisma.organization.update({ where: { id: orgId }, data: { vatOnDebits: true } as never });
+      const client = (await forOrg(orgId).clientOrg.create({
+        data: { name: "Mairie", siren: "552100554", isPublicEntity: true } as never,
+      })) as { id: string };
+      const draftId = await seedDraft(orgId, [line("50.00")], client.id);
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      await basePrisma.organization.update({
+        where: { id: orgId },
+        data: { vatOnDebits: false, siret: "73282932000074" } as never,
+      });
+      await basePrisma.clientOrg.update({
+        where: { id: client.id },
+        data: { isPublicEntity: false } as never,
+      });
+
+      const row = await basePrisma.invoice.findUniqueOrThrow({ where: { id: issued.id } });
+      expect(row.sellerSnapshot).toMatchObject({ siret: "55210055400005", vatOnDebits: true });
+      expect(row.buyerSnapshot).toMatchObject({ isPublicEntity: true });
+    });
+
+    it("toInvoiceDto recopie operationCategory et deliveryAddress ; null -> null", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const withCat = await seedDraft(orgId, [line("10.00")]);
+      const address = { street: "3 rue du Dépôt", postalCode: "13001", city: "Marseille", country: "FR" };
+      await basePrisma.invoice.update({
+        where: { id: withCat },
+        data: { operationCategory: "GOODS", deliveryAddress: address } as never,
+      });
+      const legacy = await seedDraft(orgId, [line("10.00")]);
+      await basePrisma.invoice.update({
+        where: { id: legacy },
+        data: { operationCategory: null } as never,
+      });
+
+      const a = await issue.issueInvoice(orgId, withCat);
+      const b = await issue.issueInvoice(orgId, legacy);
+
+      expect(a.operationCategory).toBe("GOODS");
+      expect(a.deliveryAddress).toEqual(address);
+      expect(b.operationCategory).toBeNull();
+      expect(b.deliveryAddress).toBeNull();
     });
   });
 
