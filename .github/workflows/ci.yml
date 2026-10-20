@@ -9,7 +9,9 @@
 #     `verapdf -f 3b` + schematron EN16931 + /AFRelationship + profil EN 16931, 4 regimes de TVA)
 #     et FX-02 (reconciliation CII, ecart = 0). Les tests de conformite sont "container-only" :
 #     veraPDF n'existe que dans l'image.
-#   api-tests : suites NestJS / invoicing sur Postgres reel (Testcontainers, Docker du runner).
+#   api-tests : suites NestJS / invoicing sur Postgres reel (Testcontainers, Docker du runner),
+#     plus la chaine de migrations (`migrate deploy`), l'isolation et la garde anti `db push`
+#     (packages/shared/db, packages/timetrack).
 #
 # Aucun secret, aucun deploiement. Les valeurs de test (BETTER_AUTH_SECRET, PORTAL_JWT_SECRET,
 # WEBHOOK_ENCRYPTION_KEY...) sont des valeurs factices posees par apps/api/src/test-app.ts.
@@ -75,6 +77,7 @@ jobs:
       STRIPE_SECRET_KEY: sk_test_not_for_prod
       PORTAL_JWT_SECRET: test-portal-secret-32chars-minimum-ok
       WEBHOOK_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      PAYMENT_LINK_SECRET: test-payment-link-secret-min-32-chars-ok
     steps:
       - uses: actions/checkout@v4
         with:
@@ -102,6 +105,13 @@ jobs:
         run: |
           pnpm exec vitest run --root packages/shared src/vat.spec.ts src/money.spec.ts src/branding.spec.ts src/budget-snapshot.spec.ts
           pnpm exec vitest run --root packages/invoicing
+
+      # Chaine de migrations (`prisma migrate deploy`, D-11) + isolation, garde anti `db push`.
+      - name: Database migrations + isolation (migrate deploy, D-11)
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm exec vitest run --root packages/shared/db
+          pnpm exec vitest run --root packages/timetrack
 
       # Inclut invoices-facturx.spec.ts (FX-03 : service Factur-X absent/en panne -> ISSUED + FAILED).
       - name: API invoicing + FX-03 e2e
