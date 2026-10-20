@@ -80,6 +80,8 @@ export interface InvoiceActionFlags {
   markPaidDisabledReason: "role" | "credit-note" | null;
   paidNotice: boolean;
   showReminder: boolean;
+  canSendEmail: boolean;
+  canSendReminderEmail: boolean;
   showCreditNote: boolean;
   creditNoteEnabled: boolean;
   creditNoteDisabledReason: "role" | "exists" | null;
@@ -139,6 +141,10 @@ export function invoiceActionFlags(
     paidNotice: display === "PAID",
     // Une facture avoirée est annulée : aucune relance de paiement (WR-02, serveur refuse aussi).
     showReminder: writer && display === "OVERDUE" && !inv.hasCreditNote,
+    // D-06.3 : facture émise/échue/payée (jamais brouillon ni avoir), non-viewer.
+    canSendEmail: writer && !isDraft && !isCreditNote,
+    // D-06.2 : le serveur refuse la relance d'une facture non échue (400) ; même garde que showReminder.
+    canSendReminderEmail: writer && display === "OVERDUE" && !inv.hasCreditNote,
     showCreditNote: canCreditNote,
     creditNoteEnabled: canCreditNote && creditNoteDisabledReason === null,
     creditNoteDisabledReason: canCreditNote ? creditNoteDisabledReason : null,

@@ -9,6 +9,7 @@ import { IssueInvoiceDialog } from "@/features/invoice-issue/ui/issue-invoice-di
 import { CreditNoteDialog } from "@/features/invoice-credit-note/ui/credit-note-dialog";
 import { MarkPaidDialog } from "@/features/invoice-mark-paid/ui/mark-paid-dialog";
 import { PayLinkDialog } from "@/features/invoice-pay-link/ui/pay-link-dialog";
+import { MailActionButtons } from "@/features/invoice-send-email/ui/mail-action-buttons";
 import { ReminderDialog } from "@/features/invoice-reminder/ui/reminder-dialog";
 import { downloadInvoiceFile } from "@/entities/invoice/api";
 import type { InvoiceActionFlags } from "@/entities/invoice/model";
@@ -17,6 +18,7 @@ import {
   LEGAL_INCOMPLETE_TOOLTIP,
   OWNER_ONLY_TOOLTIP,
 } from "@/entities/invoice/status";
+import { useOrgSettings } from "@/pages/settings-vat/api";
 import { LEGAL_CHECKLIST_ID } from "./legal-checklist";
 
 // Groupe d'actions du détail : téléchargements PDF / Factur-X (INVUI-02/03), émission et suppression d'un
@@ -187,6 +189,7 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
   const [reminderOpen, setReminderOpen] = useState(false);
   const [payLinkOpen, setPayLinkOpen] = useState(false);
   const [markPaidOpen, setMarkPaidOpen] = useState(false);
+  const { data: orgSettings } = useOrgSettings();
 
   const download = async (kind: DownloadKind) => {
     setPending(kind);
@@ -233,6 +236,7 @@ export function InvoiceActions({ invoice, flags }: InvoiceActionsProps) {
         />
       )}
       {flags.paidNotice && <p className="self-center text-xs text-green-700">Facture déjà payée.</p>}
+      <MailActionButtons invoice={invoice} flags={flags} orgLocale={orgSettings?.defaultLocale} />
       {flags.showReminder && (
         <Button variant="outline" onClick={() => setReminderOpen(true)}>
           <BellRing className="h-4 w-4" />

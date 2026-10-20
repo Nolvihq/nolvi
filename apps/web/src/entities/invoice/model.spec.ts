@@ -139,6 +139,23 @@ describe("invoiceActionFlags", () => {
     );
     expect(f.showReminder).toBe(false);
   });
+  it("canSendEmail : ISSUED, OVERDUE et PAID, non-viewer", () => {
+    expect(invoiceActionFlags(inv(), "member", [], NOW).canSendEmail).toBe(true);
+    expect(invoiceActionFlags(inv({ dueDate: "2026-10-01T00:00:00Z" }), "member", [], NOW).canSendEmail).toBe(true);
+    expect(invoiceActionFlags(inv({ status: "PAID" }), "owner", [], NOW).canSendEmail).toBe(true);
+  });
+  it("canSendEmail : faux pour brouillon, avoir et viewer", () => {
+    expect(invoiceActionFlags(inv({ status: "DRAFT" }), "owner", [], NOW).canSendEmail).toBe(false);
+    expect(invoiceActionFlags(inv({ docType: "CREDIT_NOTE" }), "owner", [], NOW).canSendEmail).toBe(false);
+    expect(invoiceActionFlags(inv(), "viewer", [], NOW).canSendEmail).toBe(false);
+  });
+  it("canSendReminderEmail : suit la relance (échue, non avoirée, non-viewer)", () => {
+    const overdue = inv({ dueDate: "2026-10-01T00:00:00Z" });
+    expect(invoiceActionFlags(overdue, "member", [], NOW).canSendReminderEmail).toBe(true);
+    expect(invoiceActionFlags(overdue, "viewer", [], NOW).canSendReminderEmail).toBe(false);
+    expect(invoiceActionFlags(inv({ status: "PAID" }), "owner", [], NOW).canSendReminderEmail).toBe(false);
+    expect(invoiceActionFlags(inv(), "member", [], NOW).canSendReminderEmail).toBe(false);
+  });
   it("PAID : pas de lien de paiement, mention payée", () => {
     const f = invoiceActionFlags(inv({ status: "PAID" }), "owner", [], NOW);
     expect(f.showPayLink).toBe(false);
