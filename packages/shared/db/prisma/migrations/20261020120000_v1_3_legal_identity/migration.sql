@@ -1,5 +1,5 @@
 -- v1.3 Phase 2 : identité légale de la réforme (LEGAL-01..05). Additif, sauf renommage non destructif.
--- Aucune écriture sur sellerSnapshot / buyerSnapshot / vatSnapshot : les factures émises restent intactes (D-07).
+-- Aucune écriture sur les snapshots JSONB : les factures émises restent intactes (D-07).
 
 -- CreateEnum
 CREATE TYPE "OperationCategory" AS ENUM ('GOODS', 'SERVICES', 'MIXED');
