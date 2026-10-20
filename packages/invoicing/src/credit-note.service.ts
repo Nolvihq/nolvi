@@ -1,13 +1,23 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import Decimal from "decimal.js";
 import { basePrisma } from "@kessel/db";
 import {
   InvoiceDocType,
   InvoiceSeries,
   InvoiceStatus,
+  computeLegalChecklist,
+  legalIdentityIncompleteBody,
   negateVatTotals,
   parisYear,
+  type BuyerLegalIdentity,
   type InvoiceDto,
+  type SellerLegalIdentity,
   type VatTotals,
 } from "@kessel/shared";
 import { allocateNextNumber } from "./invoice-numbering";
@@ -28,6 +38,11 @@ import {
 // La série AV a son PROPRE compteur (@@unique[orgId, year, series]) : le 1er avoir est AV-YYYY-0001,
 // indépendamment de l'avancement de la série FA. On réutilise le pipeline d'émission (buildIssuanceData
 // + allocateNextNumber) pour geler l'identité, snapshoter la TVA et flip ISSUED dans UNE transaction.
+//
+// v1.3 P2 : l'avoir hérite de la catégorie d'opération et de l'adresse de livraison de l'original (D-06),
+// et applique la même checklist d'identité légale vendeur/acheteur que l'émission (LEGAL-04). La garde
+// précède la création et l'allocation du numéro : un refus annule la transaction sans trou dans la série AV.
+// La catégorie n'est pas contrôlée (une facture antérieure à la phase peut l'avoir à null).
 
 @Injectable()
 export class CreditNoteService {
@@ -71,6 +86,27 @@ export class CreditNoteService {
         throw new Error(`Facture ${original.id} émise sans snapshot TVA : avoir impossible.`);
       }
 
+      // Identité à geler (vendeur/acheteur) lue AVANT toute écriture : client scopé { id, orgId } explicite
+      // (basePrisma non scopé). La garde légale (D-14) lève avant l'avoir et avant le numéro AV.
+      const org = (await tx.organization.findUnique({
+        where: { id: orgId },
+      })) as unknown as OrgIdentity | null;
+      if (!org) {
+        throw new NotFoundException("Organisation introuvable.");
+      }
+      const client = original.clientOrgId
+        ? ((await tx.clientOrg.findFirst({
+            where: { id: original.clientOrgId, orgId },
+          })) as unknown as ClientIdentity | null)
+        : null;
+      const missing = computeLegalChecklist(
+        org as SellerLegalIdentity,
+        client as BuyerLegalIdentity | null,
+      );
+      if (missing.length > 0) {
+        throw new BadRequestException(legalIdentityIncompleteBody(missing));
+      }
+
       // Créer l'avoir (DRAFT) avec les lignes miroir à quantité NÉGATÉE. orgId explicite (basePrisma
       // non scopé). timeEntryId=null : l'avoir ne (re)verrouille aucune entrée de temps.
       // D-12 : il LIBÈRE les saisies de la facture d'origine (invoicedAt/invoiceId -> null, même
@@ -84,6 +120,9 @@ export class CreditNoteService {
           projectId: original.projectId,
           clientOrgId: original.clientOrgId,
           correctedInvoiceId: original.id,
+          // D-06 / A-04-2 : l'avoir reprend la nature de l'opération et la livraison de l'original.
+          operationCategory: original.operationCategory,
+          ...(original.deliveryAddress != null ? { deliveryAddress: original.deliveryAddress } : {}),
           lines: {
             create: original.lines.map((l) => ({
               sourceType: l.sourceType,
@@ -106,19 +145,6 @@ export class CreditNoteService {
         where: { orgId, invoiceId: original.id },
         data: { invoicedAt: null, invoiceId: null } as never,
       });
-
-      // Geler l'identité vendeur/acheteur (comme à l'émission d'une facture normale).
-      const org = (await tx.organization.findUnique({
-        where: { id: orgId },
-      })) as unknown as OrgIdentity | null;
-      if (!org) {
-        throw new NotFoundException("Organisation introuvable.");
-      }
-      const client = original.clientOrgId
-        ? ((await tx.clientOrg.findFirst({
-            where: { id: original.clientOrgId, orgId },
-          })) as unknown as ClientIdentity | null)
-        : null;
 
       // Allouer le numéro sur la série AV (compteur indépendant) et émettre l'avoir.
       const year = parisYear(now);

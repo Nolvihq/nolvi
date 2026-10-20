@@ -358,6 +358,11 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         defaultVatRate: opts.defaultVatRate ?? "0.2",
         vatNumber: "FR12345678901",
         country: "FR",
+        // Identité vendeur complète : les avoirs de ce bloc passent la garde légale (LEGAL-04).
+        siret: "55210055400005",
+        legalStreet: "1 rue de la Paix",
+        legalPostalCode: "75002",
+        legalCity: "Paris",
       } as never,
     });
     const contact = await forOrg(orgId).contact.create({ data: { name: "Client", email: `c${n}@p7.test` } as never });
@@ -399,6 +404,21 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
   }
 
   // Second projet signé dans une org existante (cas « saisie d'un autre projet de la même org »).
+  // Client acheteur à l'identité complète (garde légale de l'avoir, LEGAL-04).
+  async function seedCompleteClient(orgId: string): Promise<string> {
+    const client = (await forOrg(orgId).clientOrg.create({
+      data: {
+        name: "ACME SARL",
+        siren: "552100554",
+        country: "FR",
+        street: "10 avenue des Champs",
+        postalCode: "69001",
+        city: "Lyon",
+      } as never,
+    })) as { id: string };
+    return client.id;
+  }
+
   async function seedPhase7ProjectIn(orgId: string): Promise<string> {
     const n = ++phase7Seq;
     const contact = await forOrg(orgId).contact.create({ data: { name: "Client 2", email: `c${n}@p7.test` } as never });
@@ -803,7 +823,8 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
 
     it("D-09 : après un avoir, le budget peut être refacturé (les lignes miroir de l'avoir ne bloquent pas)", async () => {
       const { orgId, projectId } = await seedPhase7Project({});
-      const first = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+      const clientOrgId = await seedCompleteClient(orgId);
+      const first = await service.createDraft(orgId, "user", { projectId, budgetLines: true, clientOrgId });
       await issueService.issueInvoice(orgId, first.id);
       await creditNoteService.createCreditNote(orgId, first.id);
 
@@ -1060,7 +1081,8 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
     it("avoir sur facture avec déduction : toutes les lignes niées, budget refacturable avec déduction recalculée", async () => {
       const { orgId, projectId } = await seedSingleRate();
       await seedPayment(orgId, projectId, { amountCents: 43200 });
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+      const clientOrgId = await seedCompleteClient(orgId);
+      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true, clientOrgId });
       const issued = await issueService.issueInvoice(orgId, inv.id);
 
       const cn = await creditNoteService.createCreditNote(orgId, issued.id);

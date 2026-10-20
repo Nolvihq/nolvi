@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { parisYear } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
@@ -42,6 +42,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
   let credit: InstanceType<CreditNoteServiceCtor>;
 
   let orgSeq = 0;
+  const clientOf = new Map<string, string>(); // orgId -> client complet rattaché aux originaux
 
   async function seedOrg(regime: "NORMAL" | "FRANCHISE" | "INTRACOM" = "NORMAL"): Promise<string> {
     const id = `org-credit-${regime}-${++orgSeq}`;
@@ -53,14 +54,30 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
         vatRegime: regime,
         vatNumber: "FR12345678901",
         country: "FR",
+        // Identité légale complète : la garde de l'avoir applique la checklist d'émission (LEGAL-04).
+        siret: "55210055400005",
+        legalStreet: "1 rue de la Paix",
+        legalPostalCode: "75002",
+        legalCity: "Paris",
       } as never,
     });
+    const client = (await forOrg(id).clientOrg.create({
+      data: {
+        name: "ACME SARL",
+        siren: "552100554",
+        country: "FR",
+        street: "10 avenue des Champs",
+        postalCode: "69001",
+        city: "Lyon",
+      } as never,
+    })) as { id: string };
+    clientOf.set(id, client.id);
     return id;
   }
 
   // Crée un DRAFT puis l'émet -> renvoie la facture ISSUED.
   async function seedIssued(orgId: string, lines = [line("50.00")]) {
-    const draft = await invoicing.createDraft(orgId, "user", { freeLines: lines });
+    const draft = await invoicing.createDraft(orgId, "user", { freeLines: lines, clientOrgId: clientOf.get(orgId) });
     return issue.issueInvoice(orgId, draft.id);
   }
 
@@ -270,6 +287,95 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     expect(await avCounter(orgId)).toBe(1);
   });
 
+  describe("v1.3 P2 : héritage catégorie/livraison et garde légale (D-06, D-14, LEGAL-04)", () => {
+    const DELIVERY = { street: "3 rue du Dépôt", postalCode: "13001", city: "Marseille", country: "FR" };
+
+    const creditNoteCount = (orgId: string): Promise<number> =>
+      basePrisma.invoice.count({ where: { orgId, docType: "CREDIT_NOTE" } });
+
+    async function catchBody(promise: Promise<unknown>): Promise<Record<string, unknown>> {
+      const err = await promise.then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(BadRequestException);
+      return (err as BadRequestException).getResponse() as Record<string, unknown>;
+    }
+
+    it("l'avoir hérite de la catégorie et de l'adresse de livraison de l'original (D-06)", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draft = await invoicing.createDraft(orgId, "user", { freeLines: [line("50.00")], clientOrgId: clientOf.get(orgId) });
+      await invoicing.updateDraft(orgId, draft.id, { operationCategory: "GOODS", deliveryAddress: DELIVERY });
+      const original = await issue.issueInvoice(orgId, draft.id);
+
+      const cn = await credit.createCreditNote(orgId, original.id);
+
+      expect(cn.operationCategory).toBe("GOODS");
+      expect(cn.deliveryAddress).toEqual(DELIVERY);
+    });
+
+    it("original émis avant la phase (catégorie null) : avoir créé avec catégorie null, sans 400", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const original = await seedIssued(orgId);
+      await basePrisma.invoice.update({ where: { id: original.id }, data: { operationCategory: null } as never });
+
+      const cn = await credit.createCreditNote(orgId, original.id);
+
+      expect(cn.operationCategory).toBeNull();
+      expect(cn.deliveryAddress).toBeNull();
+    });
+
+    it("SIRET vendeur invalide -> 400 LEGAL_IDENTITY_INCOMPLETE, aucun avoir ni numéro AV consommé", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const original = await seedIssued(orgId);
+      await basePrisma.organization.update({ where: { id: orgId }, data: { siret: "552100554" } as never });
+
+      const body = await catchBody(credit.createCreditNote(orgId, original.id));
+
+      expect(body).toMatchObject({
+        statusCode: 400,
+        code: "LEGAL_IDENTITY_INCOMPLETE",
+        missing: [{ scope: "seller", field: "siret" }],
+      });
+      expect(await creditNoteCount(orgId)).toBe(0);
+      expect(await avCounter(orgId)).toBe(0);
+
+      // Après correction, l'avoir reçoit AV-YYYY-0001 : aucun trou dans la série.
+      await basePrisma.organization.update({ where: { id: orgId }, data: { siret: "55210055400005" } as never });
+      const cn = await credit.createCreditNote(orgId, original.id);
+      expect(cn.invoiceNumber).toBe(`AV-${parisYear(new Date())}-0001`);
+    });
+
+    it("client public avec SIREN à 9 chiffres -> 400, missing [{buyer, siret}]", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const original = await seedIssued(orgId);
+      await forOrg(orgId).clientOrg.update({
+        where: { id: clientOf.get(orgId)! },
+        data: { isPublicEntity: true } as never,
+      });
+
+      const body = await catchBody(credit.createCreditNote(orgId, original.id));
+
+      expect(body).toMatchObject({ code: "LEGAL_IDENTITY_INCOMPLETE", missing: [{ scope: "buyer", field: "siret" }] });
+      expect(await creditNoteCount(orgId)).toBe(0);
+    });
+
+    it("les contrôles existants gardent la priorité sur l'identité incomplète (403, 404, 409)", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draft = await invoicing.createDraft(orgId, "user", { freeLines: [line("50.00")] });
+      const original = await seedIssued(orgId);
+      const cn = await credit.createCreditNote(orgId, original.id);
+      const other = await seedIssued(orgId);
+      const otherOrg = await seedOrg("NORMAL");
+      await basePrisma.organization.update({ where: { id: orgId }, data: { siret: null } as never });
+
+      await expect(credit.createCreditNote(orgId, draft.id)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(credit.createCreditNote(orgId, cn.id)).rejects.toBeInstanceOf(ConflictException);
+      await expect(credit.createCreditNote(orgId, original.id)).rejects.toBeInstanceOf(ConflictException);
+      await expect(credit.createCreditNote(otherOrg, other.id)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
   describe("D-12 — l'avoir libère le temps", () => {
     // Projet signé minimal + saisies APPROVED billables (le claim exige un projet, D-10).
     async function seedProjectWithEntries(count: number): Promise<{ orgId: string; projectId: string; entryIds: string[] }> {
@@ -328,7 +434,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
 
     it("libère invoicedAt/invoiceId des saisies de la facture d'origine, lignes miroir timeEntryId=null", async () => {
       const { orgId, projectId, entryIds } = await seedProjectWithEntries(2);
-      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds, clientOrgId: clientOf.get(orgId) });
       const original = await issue.issueInvoice(orgId, draft.id);
       for (const id of entryIds) {
         expect((await lockOf(id)).invoiceId).toBe(original.id);
@@ -345,11 +451,11 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
 
     it("après l'avoir, les saisies sont refacturables (nouveau brouillon les réclame)", async () => {
       const { orgId, projectId, entryIds } = await seedProjectWithEntries(2);
-      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds, clientOrgId: clientOf.get(orgId) });
       const original = await issue.issueInvoice(orgId, draft.id);
       await credit.createCreditNote(orgId, original.id);
 
-      const redraft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const redraft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds, clientOrgId: clientOf.get(orgId) });
 
       expect(redraft.lines.filter((l) => l.sourceType === "TIME")).toHaveLength(2);
       for (const id of entryIds) {
@@ -360,7 +466,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     it("une saisie réclamée par une AUTRE facture de la même org n'est pas touchée", async () => {
       const { orgId, projectId, entryIds } = await seedProjectWithEntries(2);
       const [s1, s3] = entryIds;
-      const draft1 = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: [s1] });
+      const draft1 = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: [s1], clientOrgId: clientOf.get(orgId) });
       const original = await issue.issueInvoice(orgId, draft1.id);
       const other = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: [s3] });
       expect((await lockOf(s3)).invoiceId).toBe(other.id);
@@ -375,10 +481,10 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
 
     it("avoir refusé (double avoir) : les saisies reréclamées ailleurs ne bougent pas (rollback)", async () => {
       const { orgId, projectId, entryIds } = await seedProjectWithEntries(1);
-      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds, clientOrgId: clientOf.get(orgId) });
       const original = await issue.issueInvoice(orgId, draft.id);
       await credit.createCreditNote(orgId, original.id);
-      const redraft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const redraft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds, clientOrgId: clientOf.get(orgId) });
 
       await expect(credit.createCreditNote(orgId, original.id)).rejects.toBeInstanceOf(ConflictException);
 
@@ -387,7 +493,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
 
     it("avoir refusé (DRAFT) : les saisies du brouillon restent réclamées", async () => {
       const { orgId, projectId, entryIds } = await seedProjectWithEntries(1);
-      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds, clientOrgId: clientOf.get(orgId) });
 
       await expect(credit.createCreditNote(orgId, draft.id)).rejects.toBeInstanceOf(ForbiddenException);
 
@@ -396,7 +502,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
 
     it("avoir refusé (cross-org) : les saisies de l'autre org restent réclamées", async () => {
       const { orgId, projectId, entryIds } = await seedProjectWithEntries(1);
-      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds });
+      const draft = await invoicing.createDraft(orgId, "user", { projectId, timeEntryIds: entryIds, clientOrgId: clientOf.get(orgId) });
       const original = await issue.issueInvoice(orgId, draft.id);
       const otherOrg = await seedOrg("NORMAL");
 
