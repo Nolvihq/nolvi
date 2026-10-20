@@ -201,18 +201,18 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
   // === Phase 3 (FX-01) : identité légale vendeur — owner-only ===
 
   const LEGAL = {
-    siren: "552100554",
+    siret: "55210055400005",
     legalStreet: "12 rue de la Paix",
     legalPostalCode: "75002",
     legalCity: "Paris",
     legalCountry: "FR",
   };
 
-  it("FX-01 : owner PATCH { siren, legalStreet, legalPostalCode, legalCity, legalCountry } -> 200 + persisté (GET + DB)", async () => {
+  it("FX-01 : owner PATCH { siret, legalStreet, legalPostalCode, legalCity, legalCountry } -> 200 + persisté (GET + DB)", async () => {
     const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
       method: "PATCH",
       headers: { "content-type": "application/json", cookie: ownerCookie },
-      body: JSON.stringify({ ...LEGAL, siren: "552 100 554" }),
+      body: JSON.stringify({ ...LEGAL, siret: "552 100 554 00005" }),
     });
     expect(res.status).toBe(200);
     const patched = (await res.json()) as Record<string, string>;
@@ -252,28 +252,28 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
     }
   });
 
-  it("FX-01 : siren invalide (Luhn / longueur / non numérique) -> 400, rien de persisté", async () => {
-    for (const siren of ["552100555", "12345", "abcdefghi"]) {
+  it("FX-01 : siret invalide (9 chiffres / Luhn / non numérique) -> 400, rien de persisté", async () => {
+    for (const siret of ["552100554", "55210055400006", "abcdefghijklmn"]) {
       const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
         method: "PATCH",
         headers: { "content-type": "application/json", cookie: ownerCookie },
-        body: JSON.stringify({ siren }),
+        body: JSON.stringify({ siret }),
       });
       expect(res.status).toBe(400);
     }
     const row = await app.basePrisma.organization.findUnique({ where: { id: orgId } });
-    expect((row as { siren: string | null }).siren).toBe(LEGAL.siren);
+    expect((row as { siret: string | null }).siret).toBe(LEGAL.siret);
   });
 
   it("FX-01 : member non-owner PATCH des champs légaux -> 403 et rien de modifié (T-3-07)", async () => {
     const res = await fetch(`${app.baseUrl}/api/orgs/me/settings`, {
       method: "PATCH",
       headers: { "content-type": "application/json", cookie: memberCookie },
-      body: JSON.stringify({ siren: "732829320", legalCity: "Hacked", legalCountry: "US" }),
+      body: JSON.stringify({ siret: "73282932000009", legalCity: "Hacked", legalCountry: "US" }),
     });
     expect(res.status).toBe(403);
     const row = await app.basePrisma.organization.findUnique({ where: { id: orgId } });
-    expect(row).toMatchObject({ siren: LEGAL.siren, legalCity: LEGAL.legalCity, legalCountry: "FR" });
+    expect(row).toMatchObject({ siret: LEGAL.siret, legalCity: LEGAL.legalCity, legalCountry: "FR" });
   });
 
   it("FX-01 : un member peut LIRE l'identité légale (GET non owner-only)", async () => {
@@ -405,5 +405,105 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
     const res = await patchSettings(memberCookie, { contactEmail: "pirate@evil.test" });
     expect(res.status).toBe(403);
     expect((await getSettings(ownerCookie))["contactEmail"]).toBe("contact@agence.fr");
+  });
+
+  // === v1.3 02-03 : identité légale de la réforme (SIRET, option débits, catégorie, routage) ===
+
+  async function dbOrg(): Promise<Record<string, unknown>> {
+    return (await app.basePrisma.organization.findUnique({ where: { id: orgId } })) as Record<string, unknown>;
+  }
+
+  it("D-02 : un SIRET hérité à 9 chiffres est renvoyé tel quel par GET", async () => {
+    await app.basePrisma.organization.update({ where: { id: orgId }, data: { siret: "552100554" } as never });
+    expect((await getSettings(ownerCookie))["siret"]).toBe("552100554");
+    await app.basePrisma.organization.update({ where: { id: orgId }, data: { siret: LEGAL.siret } as never });
+  });
+
+  it("D-01 : GET expose siret, vatOnDebits, defaultOperationCategory, routingAddress (défauts)", async () => {
+    const s = await getSettings(ownerCookie);
+    expect(s["siret"]).toBe(LEGAL.siret);
+    expect(s["vatOnDebits"]).toBe(false);
+    expect(s["defaultOperationCategory"]).toBe("SERVICES");
+    expect(s["routingAddress"]).toBeNull();
+  });
+
+  it("D-08 : vatOnDebits true en NORMAL -> 200 ; en FRANCHISE -> 400 ; PATCH conjoint NORMAL+true -> 200", async () => {
+    expect((await patchSettings(ownerCookie, { vatRegime: "NORMAL" })).status).toBe(200);
+    expect((await patchSettings(ownerCookie, { vatOnDebits: true })).status).toBe(200);
+    expect((await getSettings(ownerCookie))["vatOnDebits"]).toBe(true);
+
+    await patchSettings(ownerCookie, { vatRegime: "FRANCHISE" });
+    const refused = await patchSettings(ownerCookie, { vatOnDebits: true });
+    expect(refused.status).toBe(400);
+
+    const joint = await patchSettings(ownerCookie, { vatRegime: "NORMAL", vatOnDebits: true });
+    expect(joint.status).toBe(200);
+    expect((await getSettings(ownerCookie))["vatOnDebits"]).toBe(true);
+  });
+
+  it("D-09 : passer le régime à FRANCHISE ou INTRACOM remet vatOnDebits à false", async () => {
+    for (const regime of ["FRANCHISE", "INTRACOM"]) {
+      await patchSettings(ownerCookie, { vatRegime: "NORMAL", vatOnDebits: true });
+      expect((await patchSettings(ownerCookie, { vatRegime: regime })).status).toBe(200);
+      expect((await dbOrg())["vatOnDebits"]).toBe(false);
+    }
+  });
+
+  it("owner PATCH defaultOperationCategory GOODS -> 200 ; 'OTHER' -> 400", async () => {
+    expect((await patchSettings(ownerCookie, { defaultOperationCategory: "GOODS" })).status).toBe(200);
+    expect((await getSettings(ownerCookie))["defaultOperationCategory"]).toBe("GOODS");
+    expect((await patchSettings(ownerCookie, { defaultOperationCategory: "OTHER" })).status).toBe(400);
+    expect((await dbOrg())["defaultOperationCategory"]).toBe("GOODS");
+    await patchSettings(ownerCookie, { defaultOperationCategory: "SERVICES" });
+  });
+
+  it("D-10 : routingAddress préfixée par le SIREN -> 200 ; autre SIREN / ':' / trop long -> 400 ; '' -> null", async () => {
+    expect((await patchSettings(ownerCookie, { routingAddress: "552100554_55210055400005" })).status).toBe(200);
+    expect((await dbOrg())["routingAddress"]).toBe("552100554_55210055400005");
+
+    for (const routingAddress of [
+      "732829320_X",
+      "iso6523-actorid-upis::0225:552100554",
+      `552100554_${"a".repeat(120)}`,
+      "552100554_a_b_c",
+    ]) {
+      const res = await patchSettings(ownerCookie, { routingAddress });
+      expect(res.status, routingAddress).toBe(400);
+    }
+    expect((await dbOrg())["routingAddress"]).toBe("552100554_55210055400005");
+
+    expect((await patchSettings(ownerCookie, { routingAddress: "" })).status).toBe(200);
+    expect((await dbOrg())["routingAddress"]).toBeNull();
+  });
+
+  it("D-10 : changer le SIRET vers un autre SIREN invalide une surcharge de routage existante -> 400", async () => {
+    await patchSettings(ownerCookie, { routingAddress: "552100554_X" });
+    const res = await patchSettings(ownerCookie, { siret: "73282932000074" });
+    expect(res.status).toBe(400);
+    expect((await dbOrg())["siret"]).toBe(LEGAL.siret);
+    await patchSettings(ownerCookie, { routingAddress: null });
+  });
+
+  it("D-10 : routingAddress sans SIRET en base -> 400", async () => {
+    await app.basePrisma.organization.update({ where: { id: orgId }, data: { siret: null } as never });
+    expect((await patchSettings(ownerCookie, { routingAddress: "552100554_X" })).status).toBe(400);
+    await app.basePrisma.organization.update({ where: { id: orgId }, data: { siret: LEGAL.siret } as never });
+  });
+
+  it("T-02-11 : member non-owner PATCH siret / vatOnDebits / defaultOperationCategory / routingAddress -> 403, rien modifié", async () => {
+    const before = await dbOrg();
+    for (const body of [
+      { siret: "73282932000074" },
+      { vatOnDebits: true },
+      { defaultOperationCategory: "GOODS" },
+      { routingAddress: "552100554_HACK" },
+    ]) {
+      const res = await patchSettings(memberCookie, body);
+      expect(res.status, JSON.stringify(body)).toBe(403);
+    }
+    const after = await dbOrg();
+    for (const k of ["siret", "vatOnDebits", "defaultOperationCategory", "routingAddress"]) {
+      expect(after[k]).toEqual(before[k]);
+    }
   });
 });

@@ -1,8 +1,10 @@
 import {
-  IsEmail, IsEnum, IsISO31661Alpha2, IsNumber, IsOptional, IsString, IsUrl, Max, MaxLength, Min, ValidateIf,
+  IsBoolean, IsEmail, IsEnum, IsISO31661Alpha2, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min,
+  ValidateIf,
 } from "class-validator";
 import { Transform } from "class-transformer";
 import { i18nValidationMessage } from "nestjs-i18n";
+import { ROUTING_ADDRESS_MAX_LENGTH, ROUTING_ADDRESS_PATTERN } from "@kessel/shared";
 import { IsSirenSiret } from "../../shared/is-siren-siret";
 
 // DTO PATCH /api/orgs/me/settings — tous les champs sont optionnels (mise à jour partielle).
@@ -38,12 +40,13 @@ export class UpdateOrgSettingsDto {
   @IsString({ message: i18nValidationMessage("common.validation.IS_STRING") })
   brandColor?: string;
 
-  // FX-01 : identité légale du vendeur (EN16931 BT-30 / BG-5). Owner-only (gate au contrôleur).
-  // Espaces/séparateurs strippés avant validation Luhn ; stocké nettoyé.
+  // D-01 : SIRET du vendeur (14 chiffres, BT-29) ; le SIREN (BT-30) en est dérivé. Owner-only (gate au contrôleur).
+  // Espaces/séparateurs strippés avant validation (Luhn + exception La Poste) ; stocké nettoyé (M5).
   @IsOptional()
   @Transform(({ value }) => (typeof value === "string" ? value.replace(/[\s.-]/g, "") : value))
+  @Matches(/^\d{14}$/, { message: i18nValidationMessage("common.validation.SIRET_LENGTH") })
   @IsSirenSiret()
-  siren?: string;
+  siret?: string;
 
   @IsOptional()
   @IsString({ message: i18nValidationMessage("common.validation.IS_STRING") })
@@ -79,4 +82,24 @@ export class UpdateOrgSettingsDto {
   @IsEmail({}, { message: i18nValidationMessage("common.validation.IS_EMAIL") })
   @MaxLength(254, { message: i18nValidationMessage("common.validation.MAX_LENGTH") })
   contactEmail?: string | null;
+
+  // D-08/D-09 : option TVA sur les débits (régime NORMAL uniquement, règle au service).
+  @IsOptional()
+  @IsBoolean({ message: i18nValidationMessage("common.validation.IS_BOOLEAN") })
+  vatOnDebits?: boolean;
+
+  // Nature d'opération par défaut des nouvelles factures.
+  @IsOptional()
+  @IsEnum(["GOODS", "SERVICES", "MIXED"], { message: i18nValidationMessage("common.validation.IS_ENUM") })
+  defaultOperationCategory?: string;
+
+  // D-10 : surcharge de l'adresse de facturation électronique. "" -> null (effacement). Le préfixe SIREN
+  // est vérifié au service (isValidRoutingAddress) car il dépend du SIRET effectif.
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === "string" && value.trim() === "" ? null : value))
+  @ValidateIf((_, value) => value !== null)
+  @IsString({ message: i18nValidationMessage("common.validation.IS_STRING") })
+  @MaxLength(ROUTING_ADDRESS_MAX_LENGTH, { message: i18nValidationMessage("common.validation.MAX_LENGTH") })
+  @Matches(ROUTING_ADDRESS_PATTERN, { message: i18nValidationMessage("common.validation.ROUTING_ADDRESS") })
+  routingAddress?: string | null;
 }

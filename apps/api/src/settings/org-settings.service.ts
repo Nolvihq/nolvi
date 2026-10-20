@@ -6,7 +6,7 @@ import jsvatNext from "jsvat-next";
 const { checkVAT, countries } = jsvatNext;
 import Decimal from "decimal.js";
 import { forOrg } from "@kessel/db";
-import { isValidBrandColor } from "@kessel/shared";
+import { isValidBrandColor, isValidRoutingAddress } from "@kessel/shared";
 import type { UpdateOrgSettingsDto } from "./dto/update-org-settings.dto";
 
 // Repli si l'org est introuvable (le défaut base est 0.2000).
@@ -20,8 +20,8 @@ export interface OrgSettingsDto {
   defaultLocale: string | null;
   logo: string | null;
   brandColor: string | null;
-  // FX-01 : identité légale vendeur (EN16931).
-  siren: string | null;
+  // FX-01 / D-01 : identité légale vendeur (EN16931). SIRET 14 chiffres ; un SIRET hérité à 9 chiffres est renvoyé tel quel (D-02).
+  siret: string | null;
   legalStreet: string | null;
   legalPostalCode: string | null;
   legalCity: string | null;
@@ -30,6 +30,17 @@ export interface OrgSettingsDto {
   defaultVatRate: string;
   // D-08 : email de contact public de l'agence (jamais l'email de connexion de l'owner).
   contactEmail: string | null;
+  // Réforme : option TVA sur les débits (D-08), nature d'opération par défaut, surcharge d'adresse de routage (D-10).
+  vatOnDebits: boolean;
+  defaultOperationCategory: string;
+  routingAddress: string | null;
+}
+
+// État courant lu avant une mise à jour qui dépend d'autres champs (régime, SIRET, routage).
+interface CurrentLegalState {
+  vatRegime: string | null;
+  siret: string | null;
+  routingAddress: string | null;
 }
 
 // Forme brute lue en base (defaultVatRate = Decimal Prisma / string selon le client).
@@ -45,8 +56,9 @@ export class OrgSettingsService {
     const org = await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
       select: { vatRegime: true, vatNumber: true, country: true, defaultLocale: true, logo: true, brandColor: true,
-        siren: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true,
-        defaultVatRate: true, contactEmail: true },
+        siret: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true,
+        defaultVatRate: true, contactEmail: true, vatOnDebits: true, defaultOperationCategory: true,
+        routingAddress: true },
     });
     const o = org as OrgSettingsRow | null;
     return {
@@ -56,13 +68,16 @@ export class OrgSettingsService {
       defaultLocale: o?.defaultLocale ?? null,
       logo: o?.logo ?? null,
       brandColor: o?.brandColor ?? null,
-      siren: o?.siren ?? null,
+      siret: o?.siret ?? null,
       legalStreet: o?.legalStreet ?? null,
       legalPostalCode: o?.legalPostalCode ?? null,
       legalCity: o?.legalCity ?? null,
       legalCountry: o?.legalCountry ?? null,
       defaultVatRate: new Decimal(String(o?.defaultVatRate ?? DEFAULT_VAT_RATE_FALLBACK)).toFixed(4),
       contactEmail: o?.contactEmail ?? null,
+      vatOnDebits: o?.vatOnDebits ?? false,
+      defaultOperationCategory: o?.defaultOperationCategory ?? "SERVICES",
+      routingAddress: o?.routingAddress ?? null,
     };
   }
 
@@ -89,6 +104,18 @@ export class OrgSettingsService {
       }
     }
 
+    const needsCurrent =
+      dto.vatOnDebits !== undefined || dto.vatRegime !== undefined || dto.siret !== undefined || dto.routingAddress !== undefined;
+    if (needsCurrent) {
+      const current = (await forOrg(orgId).organization.findUnique({
+        where: { id: orgId },
+        select: { vatRegime: true, siret: true, routingAddress: true },
+      })) as CurrentLegalState | null;
+      const state: CurrentLegalState = current ?? { vatRegime: null, siret: null, routingAddress: null };
+      this.assertVatOnDebitsAllowed(dto, state);
+      this.assertRoutingAddressMatches(dto, state);
+    }
+
     // Ne mettre à jour que les champs explicitement fournis dans le DTO (mise à jour partielle).
     const data: Record<string, unknown> = {};
     if (dto.vatRegime !== undefined) data["vatRegime"] = dto.vatRegime;
@@ -97,7 +124,12 @@ export class OrgSettingsService {
     if (dto.defaultLocale !== undefined) data["defaultLocale"] = dto.defaultLocale;
     if (dto.logo !== undefined) data["logo"] = dto.logo;
     if (dto.brandColor !== undefined) data["brandColor"] = dto.brandColor;
-    if (dto.siren !== undefined) data["siren"] = dto.siren;
+    if (dto.siret !== undefined) data["siret"] = dto.siret;
+    if (dto.vatOnDebits !== undefined) data["vatOnDebits"] = dto.vatOnDebits;
+    if (dto.defaultOperationCategory !== undefined) data["defaultOperationCategory"] = dto.defaultOperationCategory;
+    if (dto.routingAddress !== undefined) data["routingAddress"] = dto.routingAddress;
+    // Pitfall 7 : hors régime NORMAL l'option débits n'a pas de sens -> remise à false avec le changement de régime.
+    if (dto.vatRegime !== undefined && dto.vatRegime !== "NORMAL") data["vatOnDebits"] = false;
     if (dto.legalStreet !== undefined) data["legalStreet"] = dto.legalStreet;
     if (dto.legalPostalCode !== undefined) data["legalPostalCode"] = dto.legalPostalCode;
     if (dto.legalCity !== undefined) data["legalCity"] = dto.legalCity;
@@ -112,5 +144,26 @@ export class OrgSettingsService {
     });
 
     return this.getOrgSettings(orgId);
+  }
+
+  // D-08 : l'option débits n'existe qu'en régime NORMAL ; le régime effectif est celui du PATCH s'il est fourni.
+  private assertVatOnDebitsAllowed(dto: UpdateOrgSettingsDto, current: CurrentLegalState): void {
+    if (dto.vatOnDebits !== true) return;
+    const regime = dto.vatRegime ?? current.vatRegime;
+    if (regime !== "NORMAL") this.throwBadRequest("common.errors.vat_on_debits_requires_normal");
+  }
+
+  // D-10 : la surcharge de routage effective doit commencer par le SIREN du SIRET effectif
+  // (couvre aussi un changement de SIRET qui invaliderait une surcharge existante).
+  private assertRoutingAddressMatches(dto: UpdateOrgSettingsDto, current: CurrentLegalState): void {
+    const routing = dto.routingAddress !== undefined ? dto.routingAddress : current.routingAddress;
+    if (routing === null) return;
+    if (!isValidRoutingAddress(routing, dto.siret ?? current.siret)) {
+      this.throwBadRequest("common.errors.routing_address_prefix_mismatch");
+    }
+  }
+
+  private throwBadRequest(key: string): never {
+    throw new BadRequestException(this.i18n.translate(key, { lang: I18nContext.current()?.lang ?? "fr" }));
   }
 }
