@@ -8,7 +8,7 @@ from typing import Any
 from app.models import InvoicePayload
 from app.render import render_html
 
-DEBITS_MENTION = "Option pour le paiement de la TVA d'après les débits."
+DEBITS_MENTION = "Option pour le paiement de la taxe d'après les débits."
 
 
 def _html(payload: dict[str, Any]) -> str:

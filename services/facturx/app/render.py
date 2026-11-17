@@ -57,7 +57,7 @@ _jinja.globals["OPERATION_CATEGORY_PDF_LABEL"] = {
     "GOODS": "Livraison de biens",
     "MIXED": "Livraison de biens et prestation de services",
 }
-_jinja.globals["VAT_ON_DEBITS_MENTION"] = "Option pour le paiement de la TVA d'après les débits."
+_jinja.globals["VAT_ON_DEBITS_MENTION"] = "Option pour le paiement de la taxe d'après les débits."
 
 
 def _blocking_url_fetcher(url: str, *_args: object, **_kwargs: object) -> dict:

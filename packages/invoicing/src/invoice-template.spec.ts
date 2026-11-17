@@ -54,22 +54,22 @@ describe("PDF facture : mentions de la réforme", () => {
     expect(out).toContain("SIREN 552 100 554 · SIRET 552 100 554 00005");
     expect(out).toContain("SIREN 852 147 963");
     expect(out).toContain("Nature de l'opération : Prestation de services");
-    expect(out).toContain("Option pour le paiement de la TVA d'après les débits.");
+    expect(out).toContain("Option pour le paiement de la taxe d'après les débits.");
   });
 
   it("GOODS : pas de mention débits ; MIXED : mention et libellé mixte", () => {
     const goods = dto({ operationCategory: "GOODS" });
     expect(toInvoicePdfInput(goods).vatOnDebitsApplies).toBe(false);
-    expect(html(goods)).not.toContain("paiement de la TVA");
+    expect(html(goods)).not.toContain("paiement de la taxe");
     const mixed = html(dto({ operationCategory: "MIXED" }));
     expect(mixed).toContain("Livraison de biens et prestation de services");
-    expect(mixed).toContain("paiement de la TVA");
+    expect(mixed).toContain("paiement de la taxe");
   });
 
   it("le template n'applique aucune règle : booléen seul", () => {
     const base = toInvoicePdfInput(dto({ operationCategory: "GOODS" }));
-    expect(renderInvoiceHtml({ ...base, vatOnDebitsApplies: true })).toContain("paiement de la TVA");
-    expect(renderInvoiceHtml({ ...base, vatOnDebitsApplies: false })).not.toContain("paiement de la TVA");
+    expect(renderInvoiceHtml({ ...base, vatOnDebitsApplies: true })).toContain("paiement de la taxe");
+    expect(renderInvoiceHtml({ ...base, vatOnDebitsApplies: false })).not.toContain("paiement de la taxe");
   });
 
   it("adresse de livraison", () => {
@@ -96,7 +96,7 @@ describe("PDF facture : mentions de la réforme", () => {
     );
     expect(out).toContain("SIREN 552 100 554");
     expect(out).not.toContain("Nature de");
-    expect(out).not.toContain("paiement de la TVA");
+    expect(out).not.toContain("paiement de la taxe");
     expect(out).not.toContain("SIRET");
   });
 

@@ -44,7 +44,7 @@ export const OPERATION_CATEGORY_PDF_LABEL: Record<OperationCategory, string> = {
 };
 
 /** Mention légale de l'option TVA sur les débits (D-09). */
-export const VAT_ON_DEBITS_MENTION = "Option pour le paiement de la TVA d'après les débits.";
+export const VAT_ON_DEBITS_MENTION = "Option pour le paiement de la taxe d'après les débits.";
 
 /** Adresse de livraison facultative d'une facture (D-12, BG-15). */
 export interface DeliveryAddress {
