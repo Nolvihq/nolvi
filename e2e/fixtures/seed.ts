@@ -9,6 +9,7 @@ type TestApp = Awaited<ReturnType<typeof bootTestApp>>;
 
 export const UAT_PASSWORD = "Sup3r-Secret-Pw!";
 export const UAT_SIREN = "552100554";
+export const UAT_SIRET = "55210055400005";
 export const UAT_ORG_NAME = "Agence UAT";
 export const UAT_CONTACT_EMAIL = "contact@agence-uat.test";
 export const UAT_CLIENT_NAME = "Client UAT";
@@ -194,7 +195,7 @@ export async function seedUat(app: TestApp): Promise<UatSeed> {
   await app.basePrisma.organization.update({
     where: { id: org.id },
     data: {
-      siren: UAT_SIREN,
+      siret: UAT_SIRET,
       legalStreet: "12 rue de la Paix",
       legalPostalCode: "75002",
       legalCity: "Paris",

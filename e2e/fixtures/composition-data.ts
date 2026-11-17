@@ -16,7 +16,10 @@ export interface OrgSettings {
   vatRegime: string | null;
   vatNumber: string | null;
   defaultVatRate: string;
-  siren: string | null;
+  siret: string | null;
+  vatOnDebits: boolean;
+  defaultOperationCategory: string;
+  routingAddress: string | null;
   legalStreet: string | null;
   legalPostalCode: string | null;
   legalCity: string | null;
@@ -65,17 +68,24 @@ export async function patchSettings(api: APIRequestContext, body: Record<string,
   return ok<OrgSettings>(await api.patch("/api/orgs/me/settings", { data: body }), "mise à jour des réglages");
 }
 
-/** Remet les réglages TVA / identité légale à l'état relevé avant le scénario (les specs partagent une même org). */
+/**
+ * Remet les réglages TVA / identité légale à l'état relevé avant le scénario (les specs partagent une même org).
+ * Deux PATCH : le régime d'abord (hors NORMAL, le serveur remet vatOnDebits à false), puis l'option débits
+ * (refusée en 400 hors NORMAL).
+ */
 export async function restoreSettings(api: APIRequestContext, before: OrgSettings): Promise<void> {
   await patchSettings(api, {
     vatRegime: before.vatRegime ?? "FRANCHISE",
     defaultVatRate: Number(before.defaultVatRate),
-    siren: before.siren ?? undefined,
+    siret: before.siret ?? undefined,
+    defaultOperationCategory: before.defaultOperationCategory,
+    routingAddress: before.routingAddress ?? "",
     legalStreet: before.legalStreet ?? undefined,
     legalPostalCode: before.legalPostalCode ?? undefined,
     legalCity: before.legalCity ?? undefined,
     legalCountry: before.legalCountry ?? undefined,
   });
+  await patchSettings(api, { vatOnDebits: before.vatOnDebits });
 }
 
 let counter = 0;

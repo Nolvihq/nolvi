@@ -13,16 +13,22 @@ import { storageStatePath } from "../fixtures/harness";
 import { shotRef } from "../fixtures/shots";
 
 // UAT v1.2 07 #6 (taux de TVA par défaut, owner / member), 06 #2 (identité légale vendeur et acheteur, checklist qui
-// débloque l'émission) et 01 #1 (SIREN / SIRET depuis le CRM). Les réglages de l'org du seed sont restaurés après
-// chaque scénario qui les modifie : les specs suivantes retrouvent l'état du seed.
+// débloque l'émission) et 01 #1 (SIREN / SIRET depuis le CRM), étendus à la réforme (phase 02 v1.3) : SIRET vendeur,
+// SIREN hérité à 9 chiffres, option débits, entité publique et surcharge de routage du client, champs légaux
+// réservés à l'owner. Les réglages de l'org du seed sont restaurés après chaque scénario qui les modifie : les specs
+// suivantes retrouvent l'état du seed.
 
 const SLOW_UI_TIMEOUT_MS = 15_000;
 const VALID_SIREN = "552100554";
 const VALID_SIRET = "55210055400005";
 const LUHN_INVALID = "123456789";
+const SELLER_LUHN_INVALID = "55210055400006";
+const LEGACY_SIREN = "552100554";
+const ROUTING_OVERRIDE = "552100554_SERVICE";
 const HTTP_FORBIDDEN = 403;
 const HTTP_BAD_REQUEST = 400;
-const SELLER_CHECK_ERROR = "SIREN invalide : le numéro de contrôle est incorrect.";
+const SELLER_SIRET_ERROR = "Saisissez un SIRET valide de 14 chiffres.";
+const OWNER_ONLY_HELP = "Modifiable par le propriétaire de l'organisation.";
 const CLIENT_CHECK_ERROR = "Numéro invalide : le numéro de contrôle est incorrect.";
 const CLIENT_LENGTH_ERROR = "Saisissez 9 chiffres (SIREN) ou 14 chiffres (SIRET).";
 const CHECKLIST_COMPLETE = "Identité légale complète. La facture peut être émise.";
@@ -156,16 +162,18 @@ test.describe("06 #2 : identité légale", () => {
       await expect(page).toHaveURL(/\/settings\/legal$/);
       await expect(page.getByRole("heading", { name: "Identité légale" })).toBeVisible();
 
-      // SIREN invalide refusé (contrôle Luhn), aucune sauvegarde.
-      await page.locator("#legal-siren").fill(LUHN_INVALID);
-      await page.locator("#legal-siren").blur();
-      await expect(page.locator("#legal-siren-error")).toHaveText(SELLER_CHECK_ERROR);
-      await page.locator("#legal-siren").fill("12345");
-      await page.locator("#legal-siren").blur();
-      await expect(page.locator("#legal-siren-error")).toHaveText("SIREN invalide : 9 chiffres attendus.");
-      await shotRef(page, "06-2", "siren-invalide");
+      // SIRET invalide refusé (14 chiffres + contrôle Luhn), aucune sauvegarde.
+      await page.locator("#legal-siret").fill(SELLER_LUHN_INVALID);
+      await page.locator("#legal-siret").blur();
+      await expect(page.locator("#legal-siret-error")).toHaveText(SELLER_SIRET_ERROR);
+      await page.locator("#legal-siret").fill("12345");
+      await page.locator("#legal-siret").blur();
+      await expect(page.locator("#legal-siret-error")).toHaveText(SELLER_SIRET_ERROR);
+      await shotRef(page, "06-2", "siret-invalide");
 
-      await page.locator("#legal-siren").fill(VALID_SIREN);
+      // SIRET valide : le SIREN (BT-30) en est déduit et affiché.
+      await page.locator("#legal-siret").fill(VALID_SIRET);
+      await expect(page.getByText(`SIREN déduit : ${VALID_SIREN}`)).toBeVisible();
       await page.locator("#legal-street").fill("12 rue de la Paix");
       await page.locator("#legal-postal-code").fill("75002");
       await page.locator("#legal-city").fill("Paris");
@@ -224,9 +232,61 @@ test.describe("06 #2 : identité légale", () => {
       await page.goto("/settings/legal");
       await expect(page.getByRole("heading", { name: "Accès réservé" })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
       await expect(page.getByText("Cette page est réservée au propriétaire de l'organisation.")).toBeVisible();
-      await expect(page.locator("#legal-siren")).toHaveCount(0);
+      await expect(page.locator("#legal-siret")).toHaveCount(0);
       await shotRef(page, "06-2", "member-acces-reserve");
     });
+  });
+});
+
+test.describe("02 : réglages de la réforme (SIRET hérité, option débits)", () => {
+  test.use({ storageState: storageStatePath("owner") });
+  let before: OrgSettings;
+
+  test.beforeEach(async () => {
+    const owner = await apiAs("owner");
+    before = await getSettings(owner);
+    await owner.dispose();
+  });
+
+  test.afterEach(async () => {
+    const owner = await apiAs("owner");
+    await restoreSettings(owner, before);
+    await owner.dispose();
+  });
+
+  test("02 : SIREN hérité à 9 chiffres, champ pré-rempli et avertissement à compléter", async ({ page }) => {
+    // Le DTO refuse d'écrire 9 chiffres : la valeur v1.2 est simulée sur la réponse réelle de la lecture.
+    await page.route("**/api/orgs/me/settings", async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      return route.fulfill({ response, json: { ...body, siret: LEGACY_SIREN } });
+    });
+    await page.goto("/settings/legal");
+    await expect(page.locator("#legal-siret")).toHaveValue(LEGACY_SIREN, { timeout: SLOW_UI_TIMEOUT_MS });
+    const warning = page.getByRole("status").filter({ hasText: "Votre SIREN est enregistré sur 9 chiffres" });
+    await expect(warning).toBeVisible();
+    await shotRef(page, "02", "siren-herite-avertissement");
+  });
+
+  test("02 : option débits désactivée en franchise, active en régime normal, persistée", async ({ page }) => {
+    const owner = await apiAs("owner");
+    await patchSettings(owner, { vatRegime: "FRANCHISE" });
+    await page.goto("/settings/legal");
+    const debits = page.locator("#legal-vat-on-debits");
+    await expect(debits).toBeDisabled({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByText("Indisponible en franchise en base de TVA.")).toBeVisible();
+    await shotRef(page, "02", "debits-franchise");
+
+    await patchSettings(owner, { vatRegime: "NORMAL" });
+    await page.reload();
+    await expect(debits).toBeEnabled({ timeout: SLOW_UI_TIMEOUT_MS });
+    await debits.click();
+    await page.getByRole("button", { name: "Enregistrer l'identité légale" }).click();
+    await toastText(page, /Identité légale enregistrée\./);
+    await shotRef(page, "02", "debits-actives");
+    expect((await getSettings(owner)).vatOnDebits).toBe(true);
+    await owner.dispose();
   });
 });
 
@@ -272,5 +332,79 @@ test.describe("01 #1 : SIREN / SIRET depuis le CRM", () => {
     await expect(shown).toHaveText(VALID_SIREN);
     await shotRef(page, "01-1", "siren-persiste");
     await owner.dispose();
+  });
+});
+
+test.describe("02 : champs légaux du client (entité publique, routage)", () => {
+  test.describe("owner", () => {
+    test.use({ storageState: storageStatePath("owner") });
+
+    test("02-2 : entité publique et surcharge persistées, badge sur la fiche, masquées hors France", async ({ page }) => {
+      const owner = await apiAs("owner");
+      const client = await createClientOrg(owner, uniqueTitle("Client public"));
+      await owner.patch(`/api/client-orgs/${client.id}`, { data: { siren: VALID_SIRET } });
+      await page.goto(`/organisations/${client.id}`);
+      await expect(page.getByRole("heading", { name: client.name })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+
+      await page.getByRole("button", { name: "Modifier l'organisation" }).click();
+      const dialog = page.getByRole("dialog", { name: "Modifier l'organisation" });
+      await dialog.getByRole("checkbox", { name: "Entité publique" }).check();
+      await dialog.getByLabel("Adresse de facturation électronique (facultatif)").fill(ROUTING_OVERRIDE);
+      await shotRef(page, "02-2", "entite-publique-surcharge");
+      await dialog.getByRole("button", { name: "Enregistrer l'organisation" }).click();
+      await toastText(page, /Organisation mise à jour\./);
+      await expect(page.getByText("Entité publique", { exact: true })).toBeVisible();
+
+      await page.reload();
+      await expect(page.getByText("Entité publique", { exact: true })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+      await page.getByRole("button", { name: "Modifier l'organisation" }).click();
+      await expect(dialog.getByRole("checkbox", { name: "Entité publique" })).toBeChecked();
+      await expect(dialog.getByLabel("Adresse de facturation électronique (facultatif)")).toHaveValue(ROUTING_OVERRIDE);
+
+      // Hors France : ni la case ni la surcharge, les deux valeurs sont neutralisées à l'enregistrement.
+      await dialog.locator("#client-org-country").click();
+      await page.getByRole("option", { name: /^BE/ }).click();
+      await expect(dialog.getByRole("checkbox", { name: "Entité publique" })).toHaveCount(0);
+      await expect(dialog.getByLabel("Adresse de facturation électronique (facultatif)")).toHaveCount(0);
+      await shotRef(page, "02-2", "client-etranger");
+      await dialog.getByRole("button", { name: "Enregistrer l'organisation" }).click();
+      await toastText(page, /Organisation mise à jour\./);
+      const saved = (await (await owner.get(`/api/client-orgs/${client.id}`)).json()) as {
+        isPublicEntity: boolean;
+        routingAddress: string | null;
+        country: string;
+      };
+      expect(saved).toMatchObject({ country: "BE", isPublicEntity: false, routingAddress: null });
+      await owner.dispose();
+    });
+  });
+
+  test.describe("member", () => {
+    test.use({ storageState: storageStatePath("member") });
+
+    test("02-3 : le member voit les champs légaux désactivés, modifie la ville, le SIREN reste inchangé", async ({ page }) => {
+      const owner = await apiAs("owner");
+      const client = await createClientOrg(owner, uniqueTitle("Client member"));
+      await owner.patch(`/api/client-orgs/${client.id}`, { data: { siren: VALID_SIREN } });
+      await page.goto(`/organisations/${client.id}`);
+      await expect(page.getByRole("heading", { name: client.name })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+
+      await page.getByRole("button", { name: "Modifier l'organisation" }).click();
+      const dialog = page.getByRole("dialog", { name: "Modifier l'organisation" });
+      await expect(dialog.getByLabel("SIREN / SIRET")).toBeDisabled();
+      await expect(dialog.getByRole("checkbox", { name: "Entité publique" })).toBeDisabled();
+      await expect(dialog.getByLabel("Adresse de facturation électronique (facultatif)")).toBeDisabled();
+      await expect(dialog.getByText(OWNER_ONLY_HELP)).toHaveCount(3);
+      await shotRef(page, "02-3", "member-champs-legaux-desactives");
+
+      await dialog.getByLabel("Ville").fill("Lille");
+      await dialog.getByRole("button", { name: "Enregistrer l'organisation" }).click();
+      await toastText(page, /Organisation mise à jour\./);
+
+      const saved = (await (await owner.get(`/api/client-orgs/${client.id}`)).json()) as { city: string; siren: string };
+      expect(saved.city).toBe("Lille");
+      expect(saved.siren).toBe(VALID_SIREN);
+      await owner.dispose();
+    });
   });
 });
