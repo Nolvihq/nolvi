@@ -20,6 +20,7 @@ import {
   OPERATION_CATEGORY_PDF_LABEL,
   VAT_ON_DEBITS_MENTION,
   type DeliveryAddress,
+  type InvoiceDto,
   type OperationCategory,
   type VatTotals,
 } from "@kessel/shared";
@@ -86,6 +87,7 @@ export interface InvoiceTemplateLine {
 
 // Entrées de rendu du PDF de facture — dérivées d'un InvoiceDto ÉMIS (snapshots figés source de vérité).
 export interface InvoicePdfInput {
+  docType: InvoiceDto["docType"];
   invoiceNumber: string | null;
   issuedAt: string | null;
   dueDate: string | null;
@@ -188,6 +190,7 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
     ? `<p class="legal-mention">${escapeHtml(VAT_ON_DEBITS_MENTION)}</p>`
     : "";
 
+  const docTitle = input.docType === "CREDIT_NOTE" ? "Avoir" : "Facture";
   const numberLabel = invoiceNumber ? escapeHtml(invoiceNumber) : "Brouillon";
 
   return `<!DOCTYPE html>
@@ -230,7 +233,7 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
 <body>
   <div class="page">
     <div class="doc-head">
-      <h1 class="doc-title">Facture</h1>
+      <h1 class="doc-title">${docTitle}</h1>
       <div class="doc-meta">
         <div class="num">${numberLabel}</div>
         <div>Émise le ${formatDateFr(issuedAt)}</div>

@@ -20,6 +20,7 @@ export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
   const buyerLegal = readBuyerLegal(invoice.buyerSnapshot);
 
   return {
+    docType: invoice.docType,
     invoiceNumber: invoice.invoiceNumber,
     issuedAt: invoice.issuedAt,
     dueDate: invoice.dueDate,

@@ -149,6 +149,13 @@ describe("PDF facture : mentions de la réforme", () => {
     expect(out).not.toContain("<img src=x");
   });
 
+  it("IN-02 : le titre est « Avoir » pour un avoir, « Facture » sinon", () => {
+    expect(html(dto({ docType: "CREDIT_NOTE", invoiceNumber: "AV-2026-0001" }))).toContain(
+      '<h1 class="doc-title">Avoir</h1>',
+    );
+    expect(html(dto())).toContain('<h1 class="doc-title">Facture</h1>');
+  });
+
   it("échappe l'adresse de livraison (XSS)", () => {
     const out = html(dto({ deliveryAddress: { ...delivery, street: "<script>alert(1)</script>" } }));
     expect(out).toContain("&lt;script&gt;");
