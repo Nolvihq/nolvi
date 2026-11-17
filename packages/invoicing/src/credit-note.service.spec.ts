@@ -360,6 +360,15 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
       expect(await creditNoteCount(orgId)).toBe(0);
     });
 
+    // La mention imprimée sur l'avoir suit celle de l'original (même règle D-09 que le PDF).
+    async function expectSameDebitsMention(
+      original: Awaited<ReturnType<typeof seedIssued>>,
+      cn: Awaited<ReturnType<typeof credit.createCreditNote>>,
+    ): Promise<void> {
+      const { toInvoicePdfInput } = await import("./invoice-pdf.service");
+      expect(toInvoicePdfInput(cn).vatOnDebitsApplies).toBe(toInvoicePdfInput(original).vatOnDebitsApplies);
+    }
+
     it("CR-01 : option débits activée APRÈS l'original -> l'avoir garde l'absence de l'option de l'original", async () => {
       const orgId = await seedOrg("NORMAL");
       const original = await seedIssued(orgId);
@@ -369,6 +378,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
       const cn = await credit.createCreditNote(orgId, original.id);
 
       expect((cn.sellerSnapshot as { vatOnDebits?: boolean }).vatOnDebits).toBe(false);
+      await expectSameDebitsMention(original, cn);
     });
 
     it("CR-01 : option débits désactivée APRÈS l'original -> l'avoir garde l'option de l'original", async () => {
@@ -381,6 +391,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
       const cn = await credit.createCreditNote(orgId, original.id);
 
       expect((cn.sellerSnapshot as { vatOnDebits?: boolean }).vatOnDebits).toBe(true);
+      await expectSameDebitsMention(original, cn);
     });
 
     it("les contrôles existants gardent la priorité sur l'identité incomplète (403, 404, 409)", async () => {
