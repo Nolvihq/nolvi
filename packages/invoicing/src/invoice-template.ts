@@ -59,6 +59,10 @@ export interface InvoiceSellerView {
   country: string;
   siren: string | null;
   siret: string | null;
+  // Adresse postale légale figée (mention obligatoire) ; null pour les snapshots antérieurs à la phase.
+  street: string | null;
+  postalCode: string | null;
+  city: string | null;
 }
 
 // Identité acheteur figée (buyerSnapshot). Absente si la facture n'a pas de client.
@@ -66,6 +70,10 @@ export interface InvoiceBuyerView {
   name: string;
   siren: string | null;
   siret: string | null;
+  country: string | null;
+  street: string | null;
+  postalCode: string | null;
+  city: string | null;
 }
 
 // Ligne de facture (montants string au boundary Decimal). vatRate = string Decimal(5,4).
@@ -95,6 +103,11 @@ function sellerIdLine(seller: InvoiceSellerView): string {
   if (!seller.siren) return "";
   const siren = `SIREN ${formatLegalId(seller.siren)}`;
   return seller.siret ? `${siren} · SIRET ${formatLegalId(seller.siret)}` : siren;
+}
+
+// "CP ville" sans espace parasite quand l'un des deux manque.
+function postalCityLine(postalCode: string | null, city: string | null): string {
+  return [postalCode, city].filter((p): p is string => p != null && p !== "").join(" ");
 }
 
 function renderPartyBlock(label: string, name: string, details: string[]): string {
@@ -146,6 +159,8 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
 
   const sellerBlock = seller
     ? renderPartyBlock("Émetteur", seller.name, [
+        seller.street ?? "",
+        postalCityLine(seller.postalCode, seller.city),
         sellerIdLine(seller),
         seller.vatNumber ? `TVA : ${seller.vatNumber}` : "",
         `Pays : ${seller.country}`,
@@ -153,6 +168,9 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
     : "";
   const buyerBlock = buyer
     ? renderPartyBlock("Client", buyer.name, [
+        buyer.street ?? "",
+        postalCityLine(buyer.postalCode, buyer.city),
+        buyer.country ?? "",
         buyer.siren ? `SIREN ${formatLegalId(buyer.siren)}` : "",
         buyer.siret ? `SIRET ${formatLegalId(buyer.siret)}` : "",
       ])

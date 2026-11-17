@@ -7,9 +7,15 @@ import { readBuyerLegal, readSellerLegal } from "./legal-snapshot";
 // Construit les entrées de rendu depuis un InvoiceDto (snapshots figés). Les snapshots sont typés
 // `unknown` au contrat -> cast borné pour nom/TVA/pays, identifiants via legal-snapshot (lecture tolérante).
 // D-09 (TVA sur les débits) est évaluée ICI, une seule fois ; le template reçoit un booléen.
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
 export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
   const seller = invoice.sellerSnapshot as { name: string; vatNumber: string | null; country: string } | null;
   const buyer = invoice.buyerSnapshot as { name: string } | null;
+  const sellerRecord = (invoice.sellerSnapshot ?? {}) as Record<string, unknown>;
+  const buyerRecord = (invoice.buyerSnapshot ?? {}) as Record<string, unknown>;
   const sellerLegal = readSellerLegal(invoice.sellerSnapshot);
   const buyerLegal = readBuyerLegal(invoice.buyerSnapshot);
 
@@ -24,9 +30,22 @@ export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
           country: seller.country ?? "FR",
           siren: sellerLegal.siren,
           siret: sellerLegal.siret,
+          street: textOrNull(sellerRecord["legalStreet"]),
+          postalCode: textOrNull(sellerRecord["legalPostalCode"]),
+          city: textOrNull(sellerRecord["legalCity"]),
         }
       : null,
-    buyer: buyer ? { name: buyer.name, siren: buyerLegal.siren, siret: buyerLegal.siret } : null,
+    buyer: buyer
+      ? {
+          name: buyer.name,
+          siren: buyerLegal.siren,
+          siret: buyerLegal.siret,
+          country: textOrNull(buyerRecord["country"]),
+          street: textOrNull(buyerRecord["street"]),
+          postalCode: textOrNull(buyerRecord["postalCode"]),
+          city: textOrNull(buyerRecord["city"]),
+        }
+      : null,
     lines: invoice.lines.map((l) => ({
       description: l.description,
       quantity: l.quantity,

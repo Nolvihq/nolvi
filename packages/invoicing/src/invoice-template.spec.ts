@@ -100,6 +100,55 @@ describe("PDF facture : mentions de la réforme", () => {
     expect(out).not.toContain("SIRET");
   });
 
+  it("WR-02 : adresses vendeur et acheteur figées, rendues dans le PDF", () => {
+    const out = html(
+      dto({
+        sellerSnapshot: {
+          name: "Kessel SAS",
+          vatNumber: "FR12912345678",
+          country: "FR",
+          siret: "55210055400005",
+          legalStreet: "1 rue de la Paix",
+          legalPostalCode: "75002",
+          legalCity: "Paris",
+          legalCountry: "FR",
+        },
+        buyerSnapshot: {
+          name: "Client SARL",
+          siren: "852147963",
+          country: "BE",
+          street: "10 avenue des Champs",
+          postalCode: "1000",
+          city: "Bruxelles",
+        },
+      }),
+    );
+    expect(out).toContain("1 rue de la Paix");
+    expect(out).toContain("75002 Paris");
+    expect(out).toContain("10 avenue des Champs");
+    expect(out).toContain("1000 Bruxelles");
+    expect(out).toContain("BE");
+  });
+
+  it("WR-02 : snapshots sans adresse (factures v1.2) : aucune ligne d'adresse inventée", () => {
+    const input = toInvoicePdfInput(dto());
+    expect(input.seller).toMatchObject({ street: null, postalCode: null, city: null });
+    expect(input.buyer).toMatchObject({ street: null, postalCode: null, city: null });
+    expect(html(dto())).not.toContain("null");
+  });
+
+  it("WR-02 : échappe les adresses vendeur et acheteur (XSS)", () => {
+    const out = html(
+      dto({
+        sellerSnapshot: { name: "S", country: "FR", legalStreet: "<img src=x onerror=1>" },
+        buyerSnapshot: { name: "B", siren: "852147963", country: "FR", street: "<b>x</b>" },
+      }),
+    );
+    expect(out).toContain("&lt;img src=x onerror=1&gt;");
+    expect(out).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(out).not.toContain("<img src=x");
+  });
+
   it("échappe l'adresse de livraison (XSS)", () => {
     const out = html(dto({ deliveryAddress: { ...delivery, street: "<script>alert(1)</script>" } }));
     expect(out).toContain("&lt;script&gt;");
