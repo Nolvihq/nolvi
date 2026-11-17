@@ -502,6 +502,32 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
     }
   });
 
+  // WR-03 : la lecture, la validation et l'écriture sont sérialisées par un verrou de ligne. Test probabiliste
+  // contre une régression (la course n'est pas déclenchable de façon déterministe) ; les cas séquentiels sont
+  // couverts par les tests D-10 ci-dessus. Sérialisé, exactement un des deux PATCH passe et l'autre est refusé.
+  it("WR-03 : PATCH concurrents { siret autre SIREN } et { routingAddress } -> un 200 et un 400, jamais d'incohérence", async () => {
+    const OTHER_SIRET = "73282932000074";
+    for (let round = 0; round < 6; round++) {
+      await app.basePrisma.organization.update({
+        where: { id: orgId },
+        data: { siret: LEGAL.siret, routingAddress: null } as never,
+      });
+      const results = await Promise.all([
+        patchSettings(ownerCookie, { siret: OTHER_SIRET }),
+        patchSettings(ownerCookie, { routingAddress: "552100554_RACE" }),
+      ]);
+      const statuses = results.map((r) => r.status).sort();
+      expect(statuses, `round ${round}`).toEqual([200, 400]);
+      const row = await dbOrg();
+      const routing = row["routingAddress"] as string | null;
+      expect(routing === null || routing.startsWith((row["siret"] as string).slice(0, 9)), `round ${round}`).toBe(true);
+    }
+    await app.basePrisma.organization.update({
+      where: { id: orgId },
+      data: { siret: LEGAL.siret, routingAddress: null } as never,
+    });
+  });
+
   it("WR-01 : PATCH { country | legalCountry | vatRegime | defaultLocale | defaultVatRate: null } -> 400 (colonnes NOT NULL), base inchangée", async () => {
     const before = await dbOrg();
     const bodies = [

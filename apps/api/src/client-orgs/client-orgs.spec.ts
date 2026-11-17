@@ -415,6 +415,26 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
     expect(row["siren"]).toBe("552100554");
   });
 
+  // WR-03 : lecture, validation et écriture sérialisées par un verrou de ligne. Test probabiliste contre une
+  // régression (course non déterministe) ; les cas séquentiels sont couverts par les tests D-10.
+  it("WR-03 : PATCH concurrents { siren autre } et { routingAddress } -> un 200 et un 400, jamais d'incohérence", async () => {
+    const { id } = await createClientOrg(cookieA, "Buyer Race Routing");
+    for (let round = 0; round < 6; round++) {
+      await app.basePrisma.clientOrg.update({
+        where: { id },
+        data: { siren: "552100554", routingAddress: null } as never,
+      });
+      const results = await Promise.all([
+        patchClientOrg(cookieA, id, { siren: "732829320" }),
+        patchClientOrg(cookieA, id, { routingAddress: "552100554_RACE" }),
+      ]);
+      expect(results.map((r) => r.status).sort(), `round ${round}`).toEqual([200, 400]);
+      const row = (await app.basePrisma.clientOrg.findUnique({ where: { id } })) as unknown as Record<string, string | null>;
+      const routing = row["routingAddress"];
+      expect(routing === null || routing.startsWith(row["siren"] as string), `round ${round}`).toBe(true);
+    }
+  });
+
   it("WR-01 : PATCH { country: null } ou { name: null } -> 400 (colonnes NOT NULL), valeurs conservées", async () => {
     const { id } = await createClientOrg(cookieA, "Buyer Null Country");
     expect((await patchClientOrg(cookieA, id, { country: null })).status).toBe(400);

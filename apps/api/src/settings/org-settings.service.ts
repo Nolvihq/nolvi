@@ -5,7 +5,7 @@ import { I18nContext, I18nService } from "nestjs-i18n";
 import jsvatNext from "jsvat-next";
 const { checkVAT, countries } = jsvatNext;
 import Decimal from "decimal.js";
-import { forOrg } from "@kessel/db";
+import { basePrisma, forOrg } from "@kessel/db";
 import { isValidBrandColor, isValidRoutingAddress } from "@kessel/shared";
 import type { UpdateOrgSettingsDto } from "./dto/update-org-settings.dto";
 
@@ -104,18 +104,6 @@ export class OrgSettingsService {
       }
     }
 
-    const needsCurrent =
-      dto.vatOnDebits !== undefined || dto.vatRegime !== undefined || dto.siret !== undefined || dto.routingAddress !== undefined;
-    if (needsCurrent) {
-      const current = (await forOrg(orgId).organization.findUnique({
-        where: { id: orgId },
-        select: { vatRegime: true, siret: true, routingAddress: true },
-      })) as CurrentLegalState | null;
-      const state: CurrentLegalState = current ?? { vatRegime: null, siret: null, routingAddress: null };
-      this.assertVatOnDebitsAllowed(dto, state);
-      this.assertRoutingAddressMatches(dto, state);
-    }
-
     // Ne mettre à jour que les champs explicitement fournis dans le DTO (mise à jour partielle).
     const data: Record<string, unknown> = {};
     if (dto.vatRegime !== undefined) data["vatRegime"] = dto.vatRegime;
@@ -138,12 +126,35 @@ export class OrgSettingsService {
     // Taux passé en string pour éviter tout artefact flottant vers Decimal(5,4).
     if (dto.defaultVatRate !== undefined) data["defaultVatRate"] = String(dto.defaultVatRate);
 
-    await forOrg(orgId).organization.update({
-      where: { id: orgId },
-      data: data as never,
-    });
+    const needsCurrent =
+      dto.vatOnDebits !== undefined || dto.vatRegime !== undefined || dto.siret !== undefined || dto.routingAddress !== undefined;
+    if (needsCurrent) {
+      await this.updateWithLegalChecks(orgId, dto, data);
+    } else {
+      await forOrg(orgId).organization.update({
+        where: { id: orgId },
+        data: data as never,
+      });
+    }
 
     return this.getOrgSettings(orgId);
+  }
+
+  // WR-03 : lecture de l'état courant, validations croisées (débits, routage) et écriture dans UNE transaction
+  // sous verrou de ligne : deux PATCH concurrents (SIRET / routage) sont sérialisés, aucune incohérence n'est
+  // persistée. orgId explicite : basePrisma n'est pas scopé (organization.id == orgId).
+  private async updateWithLegalChecks(orgId: string, dto: UpdateOrgSettingsDto, data: Record<string, unknown>): Promise<void> {
+    await basePrisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "organization" WHERE "id" = ${orgId} FOR UPDATE`;
+      const current = (await tx.organization.findUnique({
+        where: { id: orgId },
+        select: { vatRegime: true, siret: true, routingAddress: true },
+      })) as CurrentLegalState | null;
+      const state: CurrentLegalState = current ?? { vatRegime: null, siret: null, routingAddress: null };
+      this.assertVatOnDebitsAllowed(dto, state);
+      this.assertRoutingAddressMatches(dto, state);
+      await tx.organization.update({ where: { id: orgId }, data: data as never });
+    });
   }
 
   // D-08 : l'option débits n'existe qu'en régime NORMAL ; le régime effectif est celui du PATCH s'il est fourni.

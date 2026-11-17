@@ -229,9 +229,6 @@ export class CrmService {
     },
   ): Promise<ClientOrgDto> {
     await this.assertClientOrgInOrg(orgId, id);
-    if (patch.routingAddress !== undefined || patch.siren !== undefined) {
-      await this.assertRoutingAddressMatchesSiren(orgId, id, patch);
-    }
 
     const data: Record<string, unknown> = {};
     if (patch.name !== undefined) data.name = patch.name;
@@ -243,6 +240,19 @@ export class CrmService {
     if (patch.isPublicEntity !== undefined) data.isPublicEntity = patch.isPublicEntity;
     if (patch.routingAddress !== undefined) data.routingAddress = patch.routingAddress;
 
+    if (patch.routingAddress !== undefined || patch.siren !== undefined) {
+      // WR-03 : validation du routage et écriture dans UNE transaction sous verrou de ligne (course SIREN / routage).
+      // orgId explicite partout : basePrisma n'est pas scopé (le verrou brut non plus).
+      const row = await basePrisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "ClientOrg" WHERE "id" = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
+        const current = await tx.clientOrg.findFirst({ where: { id, orgId } });
+        if (!current) throw new NotFoundException("clientOrgId introuvable dans l'organisation.");
+        this.assertRoutingAddressMatchesSiren(current, patch);
+        return tx.clientOrg.update({ where: { id }, data: data as never });
+      });
+      return toClientOrgDto(row as ClientOrgRow);
+    }
+
     const row = await forOrg(orgId).clientOrg.update({
       where: { id },
       data: data as never,
@@ -252,12 +262,10 @@ export class CrmService {
 
   // D-10 : la surcharge de routage effective doit commencer par le SIREN effectif du client (couvre aussi un
   // changement de SIREN qui invaliderait une surcharge existante). Aucune règle public/SIRET ici (D-04).
-  private async assertRoutingAddressMatchesSiren(
-    orgId: string,
-    id: string,
+  private assertRoutingAddressMatchesSiren(
+    current: { siren: string | null; routingAddress: string | null } | null,
     patch: { siren?: string; routingAddress?: string | null },
-  ): Promise<void> {
-    const current = await forOrg(orgId).clientOrg.findFirst({ where: { id } });
+  ): void {
     const routing = patch.routingAddress !== undefined ? patch.routingAddress : (current?.routingAddress ?? null);
     if (routing === null) return;
     if (!isValidRoutingAddress(routing, patch.siren !== undefined ? patch.siren : (current?.siren ?? null))) {
