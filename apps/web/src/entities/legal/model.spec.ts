@@ -8,6 +8,7 @@ import {
   issuableClientErrors,
   normalizeSiren,
   toClientOrgPatch,
+  toNonOwnerClientOrgPatch,
   validateClientSiren,
   validateSellerLegalForm,
   validateSellerSiret,
@@ -246,6 +247,27 @@ describe("toClientOrgPatch", () => {
     const patch = toClientOrgPatch({ ...input, country: "be", routingAddress: "552100554_A" });
     expect(patch.isPublicEntity).toBe(false);
     expect(patch.routingAddress).toBeNull();
+  });
+});
+
+describe("toNonOwnerClientOrgPatch", () => {
+  it("WR-04 : ne garde que nom et adresse, jamais siren, pays, entité publique ni routage (owner-only)", () => {
+    const patch = toClientOrgPatch({
+      name: "Acme",
+      siren: "552100554",
+      country: "be",
+      street: "1 rue X",
+      postalCode: "1000",
+      city: "Bruxelles",
+      isPublicEntity: true,
+      routingAddress: "",
+    });
+    expect(toNonOwnerClientOrgPatch(patch)).toEqual({
+      name: "Acme",
+      street: "1 rue X",
+      postalCode: "1000",
+      city: "Bruxelles",
+    });
   });
 });
 

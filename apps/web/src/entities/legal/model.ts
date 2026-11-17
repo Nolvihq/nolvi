@@ -148,11 +148,11 @@ export function issuableClientErrors(
 export interface ClientOrgPatch {
   name: string;
   siren?: string;
-  country: string;
   street: string | null;
   postalCode: string | null;
   city: string | null;
   // Champs owner-only : omis du corps par un non-owner (le serveur répond 403 sinon).
+  country?: string;
   isPublicEntity?: boolean;
   routingAddress?: string | null;
 }
@@ -161,6 +161,13 @@ const emptyToNull = (v: string | undefined): string | null => {
   const t = (v ?? "").trim();
   return t === "" ? null : t;
 };
+
+/** Corps PATCH d'un non-owner : seuls nom et adresse (siren, pays, entité publique, routage sont owner-only, 403 sinon). */
+export function toNonOwnerClientOrgPatch(
+  patch: ClientOrgPatch,
+): Pick<ClientOrgPatch, "name" | "street" | "postalCode" | "city"> {
+  return { name: patch.name, street: patch.street, postalCode: patch.postalCode, city: patch.city };
+}
 
 /** Corps PATCH : SIREN normalisé et omis si vide (le serveur rejette ""), adresses vides -> null, champs de réforme neutralisés hors France (D-11). */
 export function toClientOrgPatch(values: ClientOrgEditValues): ClientOrgPatch {

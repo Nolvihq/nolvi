@@ -517,6 +517,8 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
       { body: { siren: "552100554" }, column: "siren", initial: null },
       { body: { isPublicEntity: true }, column: "isPublicEntity", initial: false },
       { body: { routingAddress: "552100554_HACK" }, column: "routingAddress", initial: null },
+      // WR-04 : le pays pilote l'exigence SIREN/SIRET de la checklist (client non français = aucun identifiant requis).
+      { body: { country: "US" }, column: "country", initial: "FR" },
     ];
 
     for (const { body, column, initial } of OWNER_ONLY_PATCHES) {

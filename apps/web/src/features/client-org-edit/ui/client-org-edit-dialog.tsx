@@ -29,6 +29,7 @@ import {
   clientOrgEditSchema,
   issuableClientErrors,
   toClientOrgPatch,
+  toNonOwnerClientOrgPatch,
   type ClientOrgEditValues,
 } from "@/entities/legal/model";
 
@@ -147,15 +148,7 @@ export function ClientOrgEditDialog({
     }
     const patch = toClientOrgPatch(values);
     // Champs légaux réservés à l'owner : jamais envoyés par un non-owner (le serveur répond 403 sinon).
-    const body = isOwner
-      ? patch
-      : {
-          name: patch.name,
-          country: patch.country,
-          street: patch.street,
-          postalCode: patch.postalCode,
-          city: patch.city,
-        };
+    const body = isOwner ? patch : toNonOwnerClientOrgPatch(patch);
     mutate(body, {
       onSuccess: () => {
         toast.success("Organisation mise à jour.");
@@ -247,9 +240,13 @@ export function ClientOrgEditDialog({
             <Select
               value={country}
               onValueChange={(value) => setValue("country", value, { shouldDirty: true })}
-              disabled={isPending}
+              disabled={isPending || !isOwner}
             >
-              <SelectTrigger id="client-org-country" aria-invalid={errors.country ? "true" : undefined}>
+              <SelectTrigger
+                id="client-org-country"
+                aria-invalid={errors.country ? "true" : undefined}
+                aria-describedby={!isOwner ? "client-org-country-owner-help" : undefined}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -260,6 +257,11 @@ export function ClientOrgEditDialog({
                 ))}
               </SelectContent>
             </Select>
+            {!isOwner && (
+              <p id="client-org-country-owner-help" className="mt-1 text-xs text-slate-500">
+                {OWNER_ONLY_HELP}
+              </p>
+            )}
             {errors.country && (
               <p role="alert" className="mt-1 text-xs text-red-600">
                 {errors.country.message}
