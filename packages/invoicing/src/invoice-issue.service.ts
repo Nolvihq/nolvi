@@ -113,6 +113,7 @@ export type IssueInvoiceRow = {
 // aucune I/O — le numéro alloué (next) est fourni par l'appelant DANS sa transaction.
 // frozenVat : totaux DÉJÀ figés, repris tels quels (avoir = négation exacte de l'original). Absent ->
 // TVA recalculée via computeVatTotals (émission d'un DRAFT).
+// frozenVatOnDebits : option débits figée de l'original (avoir, D-06) ; absente -> valeur effective de l'org.
 export function buildIssuanceData(params: {
   lines: IssueLineRow[];
   org: OrgIdentity;
@@ -121,6 +122,7 @@ export function buildIssuanceData(params: {
   year: number;
   next: number;
   frozenVat?: VatTotals;
+  frozenVatOnDebits?: boolean;
 }): {
   status: string;
   invoiceNumber: string;
@@ -132,7 +134,7 @@ export function buildIssuanceData(params: {
   vatTotal: string;
   ttcTotal: string;
 } {
-  const { lines, org, client, series, year, next, frozenVat } = params;
+  const { lines, org, client, series, year, next, frozenVat, frozenVatOnDebits } = params;
 
   // TVA calculée UNE SEULE FOIS (computeVatTotals verbatim), sauf snapshot figé fourni (avoir).
   // Number(vatRate) = un TAUX, pas un montant.
@@ -164,7 +166,7 @@ export function buildIssuanceData(params: {
       vatRegime: org.vatRegime,
       siret: org.siret ?? null,
       // Valeur effective : l'option n'a de sens qu'en régime NORMAL (D-09), jamais relue après l'émission.
-      vatOnDebits: org.vatRegime === "NORMAL" && org.vatOnDebits === true,
+      vatOnDebits: frozenVatOnDebits ?? (org.vatRegime === "NORMAL" && org.vatOnDebits === true),
       routingAddress: org.routingAddress ?? null,
       legalStreet: org.legalStreet ?? null,
       legalPostalCode: org.legalPostalCode ?? null,

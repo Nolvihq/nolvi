@@ -360,6 +360,29 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
       expect(await creditNoteCount(orgId)).toBe(0);
     });
 
+    it("CR-01 : option débits activée APRÈS l'original -> l'avoir garde l'absence de l'option de l'original", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const original = await seedIssued(orgId);
+      expect((original.sellerSnapshot as { vatOnDebits?: boolean }).vatOnDebits).toBe(false);
+      await basePrisma.organization.update({ where: { id: orgId }, data: { vatOnDebits: true } as never });
+
+      const cn = await credit.createCreditNote(orgId, original.id);
+
+      expect((cn.sellerSnapshot as { vatOnDebits?: boolean }).vatOnDebits).toBe(false);
+    });
+
+    it("CR-01 : option débits désactivée APRÈS l'original -> l'avoir garde l'option de l'original", async () => {
+      const orgId = await seedOrg("NORMAL");
+      await basePrisma.organization.update({ where: { id: orgId }, data: { vatOnDebits: true } as never });
+      const original = await seedIssued(orgId);
+      expect((original.sellerSnapshot as { vatOnDebits?: boolean }).vatOnDebits).toBe(true);
+      await basePrisma.organization.update({ where: { id: orgId }, data: { vatOnDebits: false } as never });
+
+      const cn = await credit.createCreditNote(orgId, original.id);
+
+      expect((cn.sellerSnapshot as { vatOnDebits?: boolean }).vatOnDebits).toBe(true);
+    });
+
     it("les contrôles existants gardent la priorité sur l'identité incomplète (403, 404, 409)", async () => {
       const orgId = await seedOrg("NORMAL");
       const draft = await invoicing.createDraft(orgId, "user", { freeLines: [line("50.00")] });

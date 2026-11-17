@@ -157,6 +157,9 @@ export class CreditNoteService {
         year,
         next,
         frozenVat: negateVatTotals(originalVat),
+        // L'option débits qualifie la facture corrigée : l'avoir reprend la valeur figée de l'original,
+        // pas le réglage courant de l'org (identité/adresses restent ceux du moment, décision CR-01).
+        frozenVatOnDebits: (original.sellerSnapshot as { vatOnDebits?: unknown } | null)?.vatOnDebits === true,
       });
       const issued = (await tx.invoice.update({
         where: { id: cn.id },
