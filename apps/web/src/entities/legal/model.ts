@@ -76,9 +76,17 @@ export interface SellerLegalForm {
   routingAddress: string;
 }
 
-export function validateSellerLegalForm(values: SellerLegalForm): Partial<Record<keyof SellerLegalForm, string>> {
+/** Le SIRET n'est contrôlé que s'il est modifié : une valeur héritée (9 chiffres) ne bloque pas les réglages sans rapport. */
+export function isSiretUnchanged(siret: string, savedSiret: string | null | undefined): boolean {
+  return savedSiret !== undefined && normalizeSiren(siret) === normalizeSiren(savedSiret ?? "");
+}
+
+export function validateSellerLegalForm(
+  values: SellerLegalForm,
+  savedSiret?: string | null,
+): Partial<Record<keyof SellerLegalForm, string>> {
   const errors: Partial<Record<keyof SellerLegalForm, string>> = {};
-  const siretError = validateSellerSiret(values.siret);
+  const siretError = isSiretUnchanged(values.siret, savedSiret) ? null : validateSellerSiret(values.siret);
   if (siretError) errors.siret = siretError;
   for (const field of ["legalStreet", "legalPostalCode", "legalCity"] as const) {
     if (values[field].trim() === "") errors[field] = REQUIRED_MESSAGE;
@@ -91,6 +99,23 @@ export function validateSellerLegalForm(values: SellerLegalForm): Partial<Record
     errors.routingAddress = ROUTING_SELLER_MESSAGE;
   }
   return errors;
+}
+
+/** Corps PATCH des réglages légaux : valeurs normalisées, SIRET omis s'il est inchangé (le serveur exige 14 chiffres). */
+export function toSellerSettingsPatch(
+  values: SellerLegalForm,
+  savedSiret: string | null | undefined,
+): Omit<SellerLegalForm, "siret"> & { siret?: string } {
+  const { siret, ...rest } = values;
+  const normalized = {
+    ...rest,
+    legalStreet: values.legalStreet.trim(),
+    legalPostalCode: values.legalPostalCode.trim(),
+    legalCity: values.legalCity.trim(),
+    legalCountry: values.legalCountry.trim().toUpperCase(),
+    routingAddress: values.routingAddress.trim(),
+  };
+  return isSiretUnchanged(siret, savedSiret) ? normalized : { ...normalized, siret: normalizeSiren(siret) };
 }
 
 export const clientOrgEditSchema = z

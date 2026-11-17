@@ -27,6 +27,7 @@ import {
   isLegacySiren,
   isValidContactEmail,
   normalizeSiren,
+  toSellerSettingsPatch,
   validateSellerLegalForm,
   validateSellerSiret,
   type SellerLegalForm,
@@ -205,13 +206,13 @@ function LegalForm({ initial }: LegalFormProps) {
   }
 
   function validateField(field: keyof SellerLegalForm) {
-    const message = validateSellerLegalForm(values)[field];
+    const message = validateSellerLegalForm(values, initial.siret ?? null)[field];
     setErrors((prev) => ({ ...prev, [field]: message }));
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const found = validateSellerLegalForm(values);
+    const found = validateSellerLegalForm(values, initial.siret ?? null);
     setErrors(found);
     const contactInvalid = !isValidContactEmail(contactEmail);
     setContactEmailError(contactInvalid ? CONTACT_EMAIL_INVALID_MESSAGE : null);
@@ -224,8 +225,8 @@ function LegalForm({ initial }: LegalFormProps) {
       document.getElementById(CONTACT_EMAIL_ID)?.focus();
       return;
     }
-    const normalized = normalizeValues(values);
-    update({ ...normalized, vatOnDebits: canToggleDebits && normalized.vatOnDebits, contactEmail: contactEmail.trim() }, {
+    const patch = toSellerSettingsPatch(normalizeValues(values), initial.siret ?? null);
+    update({ ...patch, vatOnDebits: canToggleDebits && patch.vatOnDebits, contactEmail: contactEmail.trim() }, {
       onSuccess: () => toast.success("Identité légale enregistrée."),
       onError: () => toast.error("Impossible d'enregistrer l'identité légale. Réessayez."),
     });

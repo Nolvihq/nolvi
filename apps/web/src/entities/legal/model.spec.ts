@@ -9,6 +9,7 @@ import {
   normalizeSiren,
   toClientOrgPatch,
   toNonOwnerClientOrgPatch,
+  toSellerSettingsPatch,
   validateClientSiren,
   validateSellerLegalForm,
   validateSellerSiret,
@@ -211,6 +212,51 @@ describe("validateSellerLegalForm", () => {
     expect(validateSellerLegalForm({ ...valid, routingAddress: "732829320" }).routingAddress).toBe(
       ROUTING_SELLER_MESSAGE,
     );
+  });
+
+  describe("IN-01 : SIRET hérité à 9 chiffres non modifié", () => {
+    const legacy = { ...valid, siret: "552100554" };
+    it("ne bloque pas l'enregistrement d'autres champs", () => {
+      expect(validateSellerLegalForm(legacy, "552100554")).toEqual({});
+      expect(validateSellerLegalForm({ ...legacy, siret: "552 100 554" }, "552100554")).toEqual({});
+    });
+    it("sans SIRET enregistré et laissé vide : pas d'erreur sur le SIRET (la checklist bloque à l'émission)", () => {
+      expect(validateSellerLegalForm({ ...valid, siret: "" }, null)).toEqual({});
+    });
+    it("un SIRET modifié est validé sur 14 chiffres", () => {
+      expect(validateSellerLegalForm({ ...legacy, siret: "5521005540" }, "552100554").siret).toBe(SIRET_MESSAGE);
+      expect(validateSellerLegalForm(legacy).siret).toBe(SIRET_MESSAGE);
+    });
+    it("garde la validation du routage sur le SIREN du SIRET hérité", () => {
+      expect(validateSellerLegalForm({ ...legacy, routingAddress: "552100554_X" }, "552100554")).toEqual({});
+      expect(validateSellerLegalForm({ ...legacy, routingAddress: "732829320" }, "552100554").routingAddress).toBe(
+        ROUTING_SELLER_MESSAGE,
+      );
+    });
+  });
+});
+
+describe("toSellerSettingsPatch", () => {
+  const values = {
+    siret: "552100554",
+    legalStreet: " 1 rue X ",
+    legalPostalCode: "75001",
+    legalCity: "Paris",
+    legalCountry: "fr",
+    defaultOperationCategory: "SERVICES" as const,
+    vatOnDebits: false,
+    routingAddress: "",
+  };
+  it("IN-01 : omet le SIRET inchangé (le serveur le rejetterait à 9 chiffres)", () => {
+    const patch = toSellerSettingsPatch(values, "552100554");
+    expect(patch).not.toHaveProperty("siret");
+    expect(patch).toMatchObject({ legalStreet: "1 rue X", legalCountry: "FR" });
+  });
+  it("omet le SIRET inchangé malgré des espaces de saisie", () => {
+    expect(toSellerSettingsPatch({ ...values, siret: "552 100 554" }, "552100554")).not.toHaveProperty("siret");
+  });
+  it("envoie le SIRET normalisé quand il change", () => {
+    expect(toSellerSettingsPatch({ ...values, siret: "552 100 554 00005" }, "552100554").siret).toBe("55210055400005");
   });
 });
 

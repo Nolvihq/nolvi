@@ -35,9 +35,9 @@ export function useOrgLegalIdentity() {
 export function useUpdateOrgLegalIdentity() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: SellerLegalForm & { contactEmail: string }) =>
+    mutationFn: (values: Omit<SellerLegalForm, "siret"> & { siret?: string; contactEmail: string }) =>
       api.patch<OrgLegalIdentity>("/orgs/me/settings", {
-        siret: values.siret,
+        siret: values.siret, // omis s'il est inchangé (un SIRET hérité à 9 chiffres est rejeté par le serveur)
         legalStreet: values.legalStreet,
         legalPostalCode: values.legalPostalCode,
         legalCity: values.legalCity,
