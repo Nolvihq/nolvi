@@ -502,6 +502,25 @@ describe("e2e /api/orgs/me/settings (TVA-01/05 : PATCH vatRegime, vatNumber inva
     }
   });
 
+  it("WR-01 : PATCH { country | legalCountry | vatRegime | defaultLocale | defaultVatRate: null } -> 400 (colonnes NOT NULL), base inchangée", async () => {
+    const before = await dbOrg();
+    const bodies = [
+      { country: null },
+      { legalCountry: null },
+      { vatRegime: null },
+      { defaultLocale: null },
+      { defaultVatRate: null },
+    ];
+    for (const body of bodies) {
+      const res = await patchSettings(ownerCookie, body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    const after = await dbOrg();
+    for (const k of ["country", "legalCountry", "vatRegime", "defaultLocale", "defaultVatRate"]) {
+      expect(after[k]).toEqual(before[k]);
+    }
+  });
+
   it("T-02-11 : member non-owner PATCH siret / vatOnDebits / defaultOperationCategory / routingAddress -> 403, rien modifié", async () => {
     const before = await dbOrg();
     for (const body of [

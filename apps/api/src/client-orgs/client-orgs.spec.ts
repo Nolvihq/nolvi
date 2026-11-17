@@ -415,6 +415,14 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
     expect(row["siren"]).toBe("552100554");
   });
 
+  it("WR-01 : PATCH { country: null } ou { name: null } -> 400 (colonnes NOT NULL), valeurs conservées", async () => {
+    const { id } = await createClientOrg(cookieA, "Buyer Null Country");
+    expect((await patchClientOrg(cookieA, id, { country: null })).status).toBe(400);
+    expect((await patchClientOrg(cookieA, id, { name: null })).status).toBe(400);
+    const row = (await app.basePrisma.clientOrg.findUnique({ where: { id } })) as Record<string, unknown>;
+    expect(row).toMatchObject({ country: "FR", name: "Buyer Null Country" });
+  });
+
   // === Phase 7 (D-16) : édition collaborative de l'identité acheteur — statu quo verrouillé ===
   // Aucun @OrgRoles sur PATCH /api/client-orgs/:id : le RolesGuard global ne bloque que viewer.
   // Tout member non-viewer édite ; l'émission reste owner-only avec checklist (autre surface).

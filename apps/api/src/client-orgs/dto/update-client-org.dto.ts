@@ -7,7 +7,8 @@ import { IsSirenSiret } from "../../shared/is-siren-siret";
 // siren : les espaces/séparateurs sont STRIPPÉS avant validation (@Transform) — l'utilisateur peut
 // saisir "552 100 554", on valide la valeur nettoyée puis on la persiste nettoyée (format pur).
 export class UpdateClientOrgDto {
-  @IsOptional()
+  // null rejeté (400) : colonne NOT NULL, ValidateIf ne saute que undefined.
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @MaxLength(100)
   name?: string;
@@ -20,7 +21,8 @@ export class UpdateClientOrgDto {
 
   // FX-01 : pays de l'acheteur (ISO 3166-1 alpha-2, BT-55) + adresse postale (BG-8) pour la facture Factur-X.
   // Normalisé en majuscules avant validation (l'utilisateur peut saisir "fr").
-  @IsOptional()
+  // null rejeté (400) : colonne NOT NULL.
+  @ValidateIf((_, value) => value !== undefined)
   @Transform(({ value }) => (typeof value === "string" ? value.trim().toUpperCase() : value))
   @IsISO31661Alpha2()
   country?: string;

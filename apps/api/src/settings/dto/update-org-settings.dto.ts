@@ -11,7 +11,9 @@ import { IsSirenSiret } from "../../shared/is-siren-siret";
 // La validation de FORMAT du n° TVA (jsvat-next) est dans OrgSettingsService, pas ici.
 // Messages de validation localisés via i18nValidationMessage (I18N-03).
 export class UpdateOrgSettingsDto {
-  @IsOptional()
+  // Colonnes NOT NULL (vatRegime, country, defaultLocale, legalCountry, defaultVatRate) : null rejeté en 400,
+  // ValidateIf ne saute que undefined (IsOptional laisserait null atteindre Prisma -> 500).
+  @ValidateIf((_, value) => value !== undefined)
   @IsEnum(["FRANCHISE", "NORMAL", "INTRACOM"], {
     message: i18nValidationMessage("common.validation.IS_ENUM"),
   })
@@ -21,12 +23,12 @@ export class UpdateOrgSettingsDto {
   @IsString({ message: i18nValidationMessage("common.validation.IS_STRING") })
   vatNumber?: string;
 
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsString({ message: i18nValidationMessage("common.validation.IS_STRING") })
   @MaxLength(2, { message: i18nValidationMessage("common.validation.MAX_LENGTH") })
   country?: string;
 
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsEnum(["fr", "en"], {
     message: i18nValidationMessage("common.validation.IS_ENUM"),
   })
@@ -64,13 +66,13 @@ export class UpdateOrgSettingsDto {
   @MaxLength(100, { message: i18nValidationMessage("common.validation.MAX_LENGTH") })
   legalCity?: string;
 
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @Transform(({ value }) => (typeof value === "string" ? value.trim().toUpperCase() : value))
   @IsISO31661Alpha2()
   legalCountry?: string;
 
   // D-07 : taux de TVA par défaut de l'org (fraction 0..1, 4 décimales max ; Decimal(5,4) en base).
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsNumber({ maxDecimalPlaces: 4 }, { message: i18nValidationMessage("common.validation.IS_NUMBER") })
   @Min(0, { message: i18nValidationMessage("common.validation.MIN") })
   @Max(1, { message: i18nValidationMessage("common.validation.MAX") })
