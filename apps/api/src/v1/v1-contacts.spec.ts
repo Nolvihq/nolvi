@@ -228,6 +228,28 @@ describe("e2e POST /api/v1/contacts (push d'un lead)", () => {
     expect(third.json.data.organizationName).toBe("Org E5");
   });
 
+  it("jokers ILIKE (_ et %) dans l'email -> jamais de rapprochement avec un autre contact", async () => {
+    const target = await push(keyA, { name: "Cible", email: `axb.${sfx}@wild.test` });
+    expect(target.status).toBe(201);
+    const underscore = await push(keyA, { name: "Souligné", email: `a_b.${sfx}@wild.test` });
+    expect(underscore.status).toBe(201);
+    expect(underscore.json.data.id).not.toBe(target.json.data.id);
+    const percent = await push(keyA, { name: "Pourcent", email: `%.${sfx}@wild.test` });
+    expect(percent.status).toBe(201);
+    expect(percent.json.data.id).not.toBe(target.json.data.id);
+    expect(percent.json.data.name).toBe("Pourcent");
+  });
+
+  it("contact déjà rattaché + nouveau SIREN -> aucune ClientOrg créée", async () => {
+    const first = await push(keyA, { name: "Rattaché", email: em("e7"), siren: ISSUABLE_SIREN });
+    expect(first.status).toBe(201);
+    const again = await push(keyA, { name: "Rattaché", email: em("e7"), siren: "356000000", organizationName: "Inutile" });
+    expect(again.status).toBe(200);
+    expect(again.json.data.clientOrgId).toBe(first.json.data.clientOrgId);
+    const orphan = (await clientOrgsOf(cookieA)).filter((c) => c.siren?.startsWith("356000000"));
+    expect(orphan).toHaveLength(0);
+  });
+
   it("ligne legacy (casse mixte, créée via POST /api/contacts) retrouvée -> 200", async () => {
     const res = await fetch(`${app.baseUrl}/api/contacts`, {
       method: "POST",

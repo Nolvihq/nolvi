@@ -81,6 +81,9 @@ const CONTACT_PUSH_LOCK_PREFIX = "v1-contact-push:";
 // Longueur d'un SIREN : un SIRET (14 chiffres) commence par son SIREN.
 const SIREN_DIGITS = 9;
 
+// L'attente du verrou advisory compte dans le timeout interactif Prisma (5 s par défaut) : marge pour une rafale.
+const PUSH_TX_OPTIONS = { maxWait: 5_000, timeout: 10_000 };
+
 function toContactDto(row: ContactRow): ContactDto {
   return {
     id: row.id,
@@ -219,12 +222,18 @@ export class CrmService {
     return basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CONTACT_PUSH_LOCK_PREFIX + orgId}))`;
 
-      const clientOrgId = input.siren ? await this.resolveClientOrgBySiren(tx, orgId, input.siren, input) : null;
-
-      const existing = await tx.contact.findFirst({
+      // `equals` + `mode: "insensitive"` devient un ILIKE où `_` et `%` restent des jokers : la requête ne
+      // sert qu'à présélectionner, l'égalité exacte (insensible à la casse) est vérifiée ici.
+      const candidates = await tx.contact.findMany({
         where: { orgId, email: { equals: input.email, mode: "insensitive" } },
         orderBy: { createdAt: "asc" },
       });
+      const existing = candidates.find((c) => c.email.toLowerCase() === input.email) ?? null;
+
+      // ClientOrg résolue (ou créée) seulement si elle sera utilisée : jamais pour un contact déjà rattaché.
+      const needsClientOrg = input.siren && (!existing || existing.clientOrgId === null);
+      const clientOrgId = needsClientOrg ? await this.resolveClientOrgBySiren(tx, orgId, input.siren as string, input) : null;
+
       if (!existing) {
         const row = await tx.contact.create({
           data: { orgId, name: input.name, email: input.email, organizationName: input.organizationName ?? null, clientOrgId },
@@ -235,10 +244,10 @@ export class CrmService {
       const patch: { clientOrgId?: string; organizationName?: string } = {};
       if (existing.clientOrgId === null && clientOrgId !== null) patch.clientOrgId = clientOrgId;
       if (existing.organizationName === null && input.organizationName) patch.organizationName = input.organizationName;
-      // Appartenance à l'org déjà prouvée par le findFirst filtré sur orgId, dans la même transaction.
+      // Appartenance à l'org déjà prouvée par le findMany filtré sur orgId, dans la même transaction.
       const row = Object.keys(patch).length > 0 ? await tx.contact.update({ where: { id: existing.id }, data: patch }) : existing;
       return { contact: toContactDto(row as ContactRow), created: false };
-    });
+    }, PUSH_TX_OPTIONS);
   }
 
   // Résout (ou crée) la ClientOrg d'un SIREN/SIRET dans l'org ; renvoie son id. Jamais de mise à jour.
