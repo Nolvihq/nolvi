@@ -75,6 +75,9 @@ type DealRow = {
   updatedAt: Date;
 };
 
+// Préfixe de la clé du verrou advisory (par org) qui sérialise les pushs de leads de l'API publique v1.
+const CONTACT_PUSH_LOCK_PREFIX = "v1-contact-push:";
+
 function toContactDto(row: ContactRow): ContactDto {
   return {
     id: row.id,
@@ -187,6 +190,35 @@ export class CrmService {
       data: data as never,
     });
     return toContactDto(row as ContactRow);
+  }
+
+  // API publique v1 : upsert d'un lead par email, une seule transaction sous verrou advisory par org.
+  // Le verrou (par org et non par email) sérialise les pushs concurrents : deux emails différents ne
+  // peuvent pas non plus créer chacun la même ClientOrg. Il est libéré au commit ou au rollback.
+  // La base n'a pas d'unicité (orgId,email) : la recherche est insensible à la casse (lignes legacy
+  // créées par createContact, email stocké tel quel) ; en cas de doublons historiques, le plus ancien gagne.
+  // Un contact existant n'est jamais écrasé. orgId EXPLICITE partout : basePrisma n'est pas scopé.
+  async upsertContactByEmail(
+    orgId: string,
+    input: {
+      name: string;
+      email: string;
+    },
+  ): Promise<{ contact: ContactDto; created: boolean }> {
+    return basePrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CONTACT_PUSH_LOCK_PREFIX + orgId}))`;
+
+      const existing = await tx.contact.findFirst({
+        where: { orgId, email: { equals: input.email, mode: "insensitive" } },
+        orderBy: { createdAt: "asc" },
+      });
+      if (existing) return { contact: toContactDto(existing as ContactRow), created: false };
+
+      const row = await tx.contact.create({
+        data: { orgId, name: input.name, email: input.email, organizationName: null, clientOrgId: null },
+      });
+      return { contact: toContactDto(row as ContactRow), created: true };
+    });
   }
 
   // ── ClientOrg (CRM-05) ────────────────────────────────────────────────────
