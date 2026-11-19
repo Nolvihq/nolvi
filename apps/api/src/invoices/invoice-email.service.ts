@@ -5,12 +5,13 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Logger,
   PayloadTooLargeException,
 } from "@nestjs/common";
 import { basePrisma, forOrg } from "@kessel/db";
 import { InvoicePdfService } from "@kessel/invoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
-import type { InvoiceDto, InvoicePayLinkDto } from "@kessel/shared";
+import type { DepositEmailStatus, InvoiceDto, InvoicePayLinkDto } from "@kessel/shared";
 import { MAILER, MailerError, type MailAttachment, type MailerPort } from "../mail/mailer.port";
 import type { MailBranding } from "../mail/templates/layout";
 import { resolveMailLocale } from "../mail/templates/mail-helpers";
@@ -24,6 +25,9 @@ import { InvoicesReadService } from "./invoices-read.service";
 // D-08 : From = nom de l'agence ; Reply-To = Organization.contactEmail seul (jamais l'email de l'owner).
 // D-09 : langue = `locale` demandé, sinon Organization.defaultLocale, repli FR.
 // RECUR-04 (phase 5) réutilisera `send` hors HTTP.
+
+// Statuts d'une tentative d'envoi automatique d'acompte (D-19) : valeurs fixes, jamais un message d'erreur.
+type DepositSendOutcome = Exclude<DepositEmailStatus, "PENDING">;
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
@@ -55,6 +59,8 @@ interface OrgMailContext {
 
 @Injectable()
 export class InvoiceEmailService {
+  private readonly logger = new Logger(InvoiceEmailService.name);
+
   // @Inject explicite : esbuild/SWC n'émet pas design:paramtypes de façon fiable.
   constructor(
     @Inject(MAILER) private readonly mailer: MailerPort,
@@ -78,7 +84,8 @@ export class InvoiceEmailService {
         branding: org.branding,
         invoiceNumber: invoice.invoiceNumber ?? invoice.id,
         amountTtcCents: Math.round(Number(invoice.ttcTotal ?? 0) * CENTS_PER_EURO),
-        dueDate: invoice.dueDate ? new Date(invoice.dueDate) : null,
+        // Un acompte naît payé : aucune échéance à mentionner.
+        dueDate: invoice.dueDate && invoice.depositPaymentId == null ? new Date(invoice.dueDate) : null,
         payUrl: payLink?.url ?? null,
         payLinkExpiresAt: payLink ? new Date(payLink.expiresAt) : null,
       },
@@ -101,7 +108,58 @@ export class InvoiceEmailService {
 
     // D-06.2 / T-01-49 : compteur incrémenté APRÈS envoi réussi seulement.
     if (opts.kind === "reminder") await this.recordReminder(orgId, invoiceId);
+    // D-19 : un renvoi réussi d'une facture d'acompte efface l'échec affiché sur la fiche.
+    if (opts.kind === "invoice" && invoice.depositPaymentId != null) {
+      await this.recordDepositEmail(orgId, invoiceId, "SENT");
+    }
     return { sent: true, to: opts.to };
+  }
+
+  // D-19 : envoi automatique d'une facture d'acompte émise. Ne lève JAMAIS : l'émission est déjà committée, un
+  // échec devient un statut fixe persisté (FAILED, NO_SMTP, NO_RECIPIENT), sans message brut (T-3-22).
+  async sendDepositInvoiceAutomatically(orgId: string, invoice: InvoiceDto): Promise<DepositEmailStatus> {
+    const outcome = await this.attemptDepositSend(orgId, invoice);
+    // SENT est déjà écrit par `send` ; seuls les échecs restent à enregistrer.
+    if (outcome !== "SENT") await this.recordDepositEmail(orgId, invoice.id, outcome);
+    return outcome;
+  }
+
+  private async attemptDepositSend(orgId: string, invoice: InvoiceDto): Promise<DepositSendOutcome> {
+    if (!this.mailer.configured) return "NO_SMTP";
+    try {
+      const to = await this.depositRecipient(orgId, invoice.projectId);
+      if (!to) return "NO_RECIPIENT";
+      await this.send(orgId, invoice.id, { to, kind: "invoice" });
+      return "SENT";
+    } catch (err: unknown) {
+      const type = err instanceof Error ? err.name : "unknown";
+      this.logger.warn(`Facture d'acompte ${invoice.id} : envoi automatique en échec (${type})`);
+      return "FAILED";
+    }
+  }
+
+  // T-3-21 : contact du deal relu via le projet de la facture, filtré par orgId, jamais tiré d'un événement.
+  private async depositRecipient(orgId: string, projectId: string | null): Promise<string | null> {
+    if (!projectId) return null;
+    const project = await basePrisma.project.findFirst({
+      where: { id: projectId, orgId },
+      select: { deal: { select: { contact: { select: { email: true } } } } },
+    });
+    const email = project?.deal.contact.email.trim();
+    return email ? email : null;
+  }
+
+  // Statut d'envoi d'un acompte, jamais bloquant : un échec d'écriture ne doit pas faire croire à un échec d'envoi.
+  private async recordDepositEmail(orgId: string, invoiceId: string, status: DepositEmailStatus): Promise<void> {
+    try {
+      await forOrg(orgId).invoice.update({
+        where: { id: invoiceId },
+        data: { depositEmailStatus: status, depositEmailAt: new Date() } as never,
+      });
+    } catch (err: unknown) {
+      const type = err instanceof Error ? err.name : "unknown";
+      this.logger.warn(`Facture d'acompte ${invoiceId} : statut d'email non enregistré (${type})`);
+    }
   }
 
   private async assertSendable(orgId: string, invoiceId: string, kind: InvoiceEmailKind): Promise<InvoiceDto> {

@@ -44,11 +44,17 @@ export class InvoiceFinalizationService {
   async finalize(orgId: string, id: string): Promise<InvoiceDto> {
     await this.legalGuard.assertIssuable(orgId, id);
     const dto = await this.issue.issueInvoice(orgId, id);
+    return this.completeIssued(orgId, dto);
+  }
+
+  // Documents d'une facture déjà émise : PDF puis Factur-X, best-effort. Ne lève JAMAIS : l'émission est déjà
+  // committée (numéro alloué), le endpoint PDF dispose d'un fallback render-on-demand. Aussi appelée hors
+  // contrôleur pour une facture d'acompte née à l'encaissement (webhook).
+  async completeIssued(orgId: string, dto: InvoiceDto): Promise<InvoiceDto> {
     try {
       await this.invoicePdf.renderAndStore(orgId, dto);
     } catch {
-      // Stockage PDF best-effort : l'émission est déjà committée (numéro alloué). Le endpoint PDF
-      // dispose d'un fallback render-on-demand -> pas de 500 sur un stockage objet transitoirement KO.
+      // Stockage PDF best-effort (voir ci-dessus) : pas de 500 sur un stockage objet transitoirement KO.
     }
     const outcome = await this.generateFacturx(orgId, dto);
     return { ...dto, facturxStatus: outcome.status, facturxError: outcome.error };

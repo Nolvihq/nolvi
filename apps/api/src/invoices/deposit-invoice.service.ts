@@ -16,6 +16,9 @@ import {
   type SellerLegalIdentity,
 } from "@kessel/shared";
 import { DepositDraftAlertService } from "./deposit-draft-alert.service";
+import { InvoiceEmailService } from "./invoice-email.service";
+import { InvoiceFinalizationService } from "./invoice-finalization.service";
+import { InvoicesReadService } from "./invoices-read.service";
 
 // DepositInvoiceService — facture d'acompte automatique (DEP-01, D-01). Vit dans apps/api : l'orchestration
 // cross-domaine paiements <-> facturation est interdite dans les packages domaine (FOUND-05, C-01).
@@ -34,10 +37,17 @@ import { DepositDraftAlertService } from "./deposit-draft-alert.service";
 //
 // Garde de bascule (C-03) : un Payment legacyUninvoiced (déjà PAID à la migration) ne produit jamais de facture.
 //
+// Livraison (D-19, C-01) : PDF, Factur-X puis email au contact du deal, APRÈS le commit de l'émission, hors de
+// toute transaction. Rien de ce qui suit ne lève : l'acompte est encaissé, Stripe n'a pas à rejouer pour un email.
+// Une réservation atomique (updateMany) empêche le double envoi entre livraisons parallèles ; une réservation
+// plus vieille que DEPOSIT_DELIVERY_CLAIM_MS (crash entre commit et envoi) est reprise au rejeu suivant.
+//
 // Org lue sur le Payment (jamais les metadata Stripe), projet et client relus par { id, orgId } (T-3-03).
 // basePrisma (non scopé) : l'émission s'appuie sur du SQL brut que forOrg ne scope pas (Pitfall 2).
 
 const UNIQUE_VIOLATION = "P2002";
+/** Durée pendant laquelle une livraison réservée est considérée en cours ; au-delà, un rejeu la reprend. */
+export const DEPOSIT_DELIVERY_CLAIM_MS = 600_000;
 
 // Forme d'un budgetSnapshot (Project.budgetSnapshot) : seules les lignes comptent ici.
 interface BudgetSnapshotShape {
@@ -60,6 +70,13 @@ interface DepositContext {
   client: unknown;
 }
 
+// Facture d'acompte déjà créée : de quoi décider s'il reste une livraison à faire.
+interface ExistingDeposit {
+  id: string;
+  status: string;
+  depositEmailStatus: string | null;
+}
+
 // Résultat de la transaction : id du brouillon, facture émise (identité complète) et champs manquants sinon.
 interface CreatedDeposit {
   invoiceId: string;
@@ -78,26 +95,73 @@ export class DepositInvoiceService {
   constructor(
     @Inject(InvoiceIssueService) private readonly issuer: InvoiceIssueService,
     @Inject(DepositDraftAlertService) private readonly alerts: DepositDraftAlertService,
+    @Inject(InvoiceFinalizationService) private readonly finalization: InvoiceFinalizationService,
+    @Inject(InvoiceEmailService) private readonly email: InvoiceEmailService,
+    @Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService,
   ) {}
 
   async ensureForPaymentIntent(paymentIntentId: string): Promise<void> {
     const payment = await this.findEligiblePayment(paymentIntentId);
     if (!payment) return;
-    // Facture déjà là (brouillon ou émise) : rien à créer, et aucune alerte (D-04, D-05).
-    if (await this.hasDepositInvoice(payment.id)) return;
+    // Facture déjà là : rien à créer, aucune alerte (D-04). Un acompte émis resté PENDING reprend sa livraison.
+    const existing = await this.findDepositInvoice(payment.id);
+    if (existing) return this.resumeDelivery(payment.orgId, existing);
     let created: CreatedDeposit | null;
     try {
       created = await this.createDeposit(payment);
     } catch (err: unknown) {
       // Livraison concurrente : l'index unique de depositPaymentId a départagé, l'autre transaction a gagné.
-      if (isUniqueViolation(err) && (await this.hasDepositInvoice(payment.id))) return;
-      throw err;
+      const winner = isUniqueViolation(err) ? await this.findDepositInvoice(payment.id) : null;
+      if (!winner) throw err;
+      return this.resumeDelivery(payment.orgId, winner);
     }
-    if (!created || created.issued) return;
+    if (!created) return;
+    if (created.issued) return this.deliverIssued(payment.orgId, created.issued, { documentsReady: false });
     this.logger.warn(
       `Acompte ${payment.id} encaissé : facture d'acompte laissée en brouillon, identité légale incomplète (${created.missing.length} champ(s))`,
     );
     await this.alerts.notifyOwner(payment.orgId, created.invoiceId, created.missing);
+  }
+
+  // Livraison d'une facture d'acompte émise. `documentsReady` : le PDF et le Factur-X viennent d'être produits
+  // par l'appelant (émission par clic), sinon ils sont générés ici. Ne lève jamais.
+  async deliverIssued(orgId: string, invoice: InvoiceDto, opts: { documentsReady: boolean }): Promise<void> {
+    try {
+      if (!(await this.claimDelivery(orgId, invoice.id))) return;
+      const ready = opts.documentsReady ? invoice : await this.finalization.completeIssued(orgId, invoice);
+      await this.email.sendDepositInvoiceAutomatically(orgId, ready);
+    } catch (err: unknown) {
+      const type = err instanceof Error ? err.name : "unknown";
+      this.logger.warn(`Livraison de la facture d'acompte ${invoice.id} en échec (${type})`);
+    }
+  }
+
+  // Réservation atomique (T-3-25) : un seul appelant obtient la livraison. Statut PENDING sans réservation, ou
+  // réservation périmée (crash avant l'envoi).
+  private async claimDelivery(orgId: string, invoiceId: string): Promise<boolean> {
+    const now = Date.now();
+    const { count } = await basePrisma.invoice.updateMany({
+      where: {
+        id: invoiceId,
+        orgId,
+        depositEmailStatus: "PENDING",
+        OR: [{ depositEmailAt: null }, { depositEmailAt: { lt: new Date(now - DEPOSIT_DELIVERY_CLAIM_MS) } }],
+      },
+      data: { depositEmailAt: new Date(now) },
+    });
+    return count > 0;
+  }
+
+  // Reprise après crash entre commit et envoi : acompte émis (PAID) dont l'email est resté PENDING.
+  private async resumeDelivery(orgId: string, existing: ExistingDeposit): Promise<void> {
+    if (existing.status !== InvoiceStatus.PAID || existing.depositEmailStatus !== "PENDING") return;
+    try {
+      const invoice = await this.invoicesRead.getForOrg(orgId, existing.id);
+      if (invoice) await this.deliverIssued(orgId, invoice, { documentsReady: false });
+    } catch (err: unknown) {
+      const type = err instanceof Error ? err.name : "unknown";
+      this.logger.warn(`Reprise de la livraison de la facture d'acompte ${existing.id} en échec (${type})`);
+    }
   }
 
   // Un Payment DEPOSIT PAID rattaché à un projet, hors bascule historique (C-03). Org lue sur le Payment.
@@ -201,11 +265,10 @@ export class DepositInvoiceService {
     });
   }
 
-  private async hasDepositInvoice(paymentId: string): Promise<boolean> {
-    const existing = await basePrisma.invoice.findUnique({
+  private async findDepositInvoice(paymentId: string): Promise<ExistingDeposit | null> {
+    return basePrisma.invoice.findUnique({
       where: { depositPaymentId: paymentId },
-      select: { id: true },
+      select: { id: true, status: true, depositEmailStatus: true },
     });
-    return existing !== null;
   }
 }
