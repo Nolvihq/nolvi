@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Download } from "lucide-react";
 import { Button } from "@/shared/ui/button";
@@ -16,6 +16,7 @@ import { QuoteBuilder } from "@/features/quote-builder/ui/quote-builder";
 import { AiDraftBanner } from "@/features/generate-proposal/ui/ai-draft-banner";
 import { SendProposalActions } from "@/features/send-proposal/ui/send-proposal-actions";
 import { ProposalTimeline } from "@/features/proposal-timeline/ui/proposal-timeline";
+import { DepositReadinessNotice, useDepositNoticeReadiness } from "./deposit-readiness-notice";
 
 // Page éditeur de proposition (route /proposals/:id, 03-UI-SPEC §Proposal Editor page). Layout pleine
 // largeur (WideAppShell) : header sticky (Retour + titre borderless + indicateur autosave + Exporter
@@ -46,6 +47,9 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
   const [title, setTitle] = useState(proposal.title);
   const { exportPdf, isExporting } = useExportPdf(proposal.id, title, autosave.flush);
   const statusMeta = PROPOSAL_STATUS_META[proposal.status];
+  // D-03 : le bouton d'envoi pointe vers l'avertissement quand il est affiché (jamais désactivé pour autant).
+  const noticeTitleId = useId();
+  const noticeShown = useDepositNoticeReadiness(proposal.id, proposal.status) !== null;
 
   // Le corps initial est lu UNE fois (ref) : on ne re-set jamais le content de Tiptap (Pitfall 2).
   const initialBody = useRef(proposal.bodyJson).current;
@@ -85,6 +89,7 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
             status={proposal.status}
             title={title}
             flush={autosave.flush}
+            describedBy={noticeShown ? noticeTitleId : undefined}
           />
           <Button onClick={exportPdf} disabled={isExporting}>
             <Download className="mr-2 h-4 w-4" />
@@ -92,6 +97,8 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
           </Button>
         </div>
       </header>
+
+      <DepositReadinessNotice proposalId={proposal.id} status={proposal.status} titleId={noticeTitleId} />
 
       <div className="flex flex-col gap-8 px-8 py-8 lg:flex-row">
         <div className="min-w-0 flex-1">

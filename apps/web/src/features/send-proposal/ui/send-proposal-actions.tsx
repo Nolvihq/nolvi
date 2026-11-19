@@ -55,6 +55,8 @@ interface SendProposalActionsProps {
   // Flush de l'autosave en attente — garantit que le client ne voit jamais d'edits non persistés
   // (T-5-web-stale, même règle que l'export PDF Phase 3).
   flush: () => Promise<void>;
+  // id d'un avertissement affiché (ex. D-03) à relier au bouton d'envoi ; sans effet sur son comportement.
+  describedBy?: string;
 }
 
 export function SendProposalActions({
@@ -62,6 +64,7 @@ export function SendProposalActions({
   status,
   title,
   flush,
+  describedBy,
 }: SendProposalActionsProps) {
   const send = useSendProposal(proposalId);
   // url du fallback : non null quand la copie clipboard a échoué -> on ouvre un Popover de copie manuelle.
@@ -113,7 +116,7 @@ export function SendProposalActions({
   return (
     <div className="flex items-center gap-2">
       {status === "DRAFT" ? (
-        <SendButton busy={busy} fallbackUrl={fallbackUrl} onSend={sendAndCopy} />
+        <SendButton busy={busy} fallbackUrl={fallbackUrl} onSend={sendAndCopy} describedBy={describedBy} />
       ) : (
         <Button variant="outline" onClick={sendAndCopy} disabled={busy}>
           <LinkIcon className="mr-2 h-4 w-4" />
@@ -137,10 +140,12 @@ function SendButton({
   busy,
   fallbackUrl,
   onSend,
+  describedBy,
 }: {
   busy: boolean;
   fallbackUrl: string | null;
   onSend: () => void;
+  describedBy?: string;
 }) {
   const open = fallbackUrl !== null;
 
@@ -155,7 +160,7 @@ function SendButton({
   return (
     <Popover open={open}>
       <PopoverTrigger asChild>
-        <Button onClick={onSend} disabled={busy}>
+        <Button onClick={onSend} disabled={busy} aria-describedby={describedBy}>
           <Send className="mr-2 h-4 w-4" />
           {busy ? "Envoi…" : "Envoyer"}
         </Button>
