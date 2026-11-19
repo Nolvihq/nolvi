@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { InvoiceLineDto, InvoiceListItemDto } from "@kessel/shared";
+import type { DepositRef, InvoiceLineDto, InvoiceListItemDto } from "@kessel/shared";
 import {
   alignFreeLineVatRates,
   buildCreateInvoiceInput,
@@ -10,8 +10,12 @@ import {
   countIgnoredTimeEntries,
   countZeroAmountEntries,
   findBudgetInvoice,
+  depositCheckedByDefault,
+  depositRefKey,
   hasDepositDeductionLines,
+  hasLegacyDeductionLines,
   isZeroAmount,
+  resolveDepositChecked,
   defaultVatRate,
   orgDefaultVatRate,
   estimateLineHt,
@@ -41,6 +45,7 @@ const sel = (over: Partial<ComposeSelection> = {}): ComposeSelection => ({
   includeBudget: false,
   timeEntryIds: [],
   freeLines: [],
+  depositRefs: [],
   ...over,
 });
 
@@ -380,5 +385,74 @@ describe("isFreeLineVatRateUnknown : pas de taux 20 % implicite si l'identité l
   it("identité chargée (y compris null ou régime non renseigné) : taux connu", () => {
     expect(isFreeLineVatRateUnknown({ vatRegime: "NORMAL", defaultVatRate: "0.1000" }, [line()])).toBe(false);
     expect(isFreeLineVatRateUnknown(null, [line()])).toBe(false);
+  });
+});
+
+describe("acomptes à la composition (D-09)", () => {
+  const invoiceRef: DepositRef = { kind: "INVOICE", id: "inv-1" };
+  const paymentRef: DepositRef = { kind: "PAYMENT", id: "pay-1" };
+
+  it("buildCreateInvoiceInput : depositRefs absent si vide, présent sinon", () => {
+    expect(buildCreateInvoiceInput(sel({ includeBudget: true }))).not.toHaveProperty("depositRefs");
+    expect(buildCreateInvoiceInput(sel({ includeBudget: true, depositRefs: [invoiceRef, paymentRef] })).depositRefs).toEqual([
+      invoiceRef,
+      paymentRef,
+    ]);
+  });
+  it("hasSelection : une sélection d'acompte seule ne compte pas", () => {
+    expect(hasSelection(sel({ depositRefs: [invoiceRef] }))).toBe(false);
+    expect(hasSelection(sel({ includeBudget: true, depositRefs: [invoiceRef] }))).toBe(true);
+  });
+  it("depositRefKey distingue le type et l'identifiant", () => {
+    expect(depositRefKey(invoiceRef)).not.toBe(depositRefKey({ kind: "PAYMENT", id: "inv-1" }));
+    expect(depositRefKey(invoiceRef)).toBe(depositRefKey({ kind: "INVOICE", id: "inv-1" }));
+  });
+  it("depositCheckedByDefault suit l'inclusion du budget", () => {
+    expect(depositCheckedByDefault(true)).toBe(true);
+    expect(depositCheckedByDefault(false)).toBe(false);
+  });
+  it("resolveDepositChecked : non touchée, suit includeBudget", () => {
+    const touched = new Map<string, boolean>();
+    expect(resolveDepositChecked(invoiceRef, true, touched)).toBe(true);
+    expect(resolveDepositChecked(invoiceRef, false, touched)).toBe(false);
+  });
+  it("resolveDepositChecked : touchée, garde sa valeur quel que soit includeBudget", () => {
+    const touched = new Map([
+      [depositRefKey(invoiceRef), false],
+      [depositRefKey(paymentRef), true],
+    ]);
+    expect(resolveDepositChecked(invoiceRef, true, touched)).toBe(false);
+    expect(resolveDepositChecked(paymentRef, false, touched)).toBe(true);
+  });
+});
+
+describe("reprises DEPOSIT et verrou de taux (D-07, D-18)", () => {
+  const depositReprise = dto({ sourceType: "DEPOSIT", quantity: "-1" });
+  const legacyReprise = dto({ sourceType: "BUDGET", quantity: "-1" });
+  const budget = dto({ sourceType: "BUDGET", quantity: "1" });
+
+  it("hasDepositDeductionLines reconnaît DEPOSIT et BUDGET négatifs", () => {
+    expect(hasDepositDeductionLines([budget, depositReprise], "INVOICE")).toBe(true);
+    expect(hasDepositDeductionLines([budget, legacyReprise], "INVOICE")).toBe(true);
+    expect(hasDepositDeductionLines([budget], "INVOICE")).toBe(false);
+  });
+  it("hasLegacyDeductionLines ne reconnaît que les BUDGET négatifs", () => {
+    expect(hasLegacyDeductionLines([budget, legacyReprise], "INVOICE")).toBe(true);
+    expect(hasLegacyDeductionLines([budget, depositReprise], "INVOICE")).toBe(false);
+    expect(hasLegacyDeductionLines([budget, legacyReprise], "CREDIT_NOTE")).toBe(false);
+  });
+  it("ligne BUDGET éditable avec reprises DEPOSIT, verrouillée avec lignes BUDGET négatives", () => {
+    const withDeposit = [budget, depositReprise];
+    const withLegacy = [budget, legacyReprise];
+    expect(
+      canEditLineVatRate(budget, "INVOICE", "DRAFT", "NORMAL", hasLegacyDeductionLines(withDeposit, "INVOICE")),
+    ).toBe(true);
+    expect(
+      canEditLineVatRate(budget, "INVOICE", "DRAFT", "NORMAL", hasLegacyDeductionLines(withLegacy, "INVOICE")),
+    ).toBe(false);
+  });
+  it("une ligne de reprise n'est jamais éditable", () => {
+    expect(canEditLineVatRate(depositReprise, "INVOICE", "DRAFT", "NORMAL", false)).toBe(false);
+    expect(canEditLineVatRate(legacyReprise, "INVOICE", "DRAFT", "NORMAL", false)).toBe(false);
   });
 });
