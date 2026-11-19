@@ -35,6 +35,15 @@ Que faire en cas de code 2 :
 
 Passez d'abord par l'image v1.2 (démarrez-la une fois jusqu'à ce que l'API réponde sur `/api/health`), puis passez à la v1.3. La baseline automatique ne reconnaît que le schéma v1.2.
 
+## Acomptes et chiffre d'affaires encaissé
+
+Au déploiement, le chiffre d'affaires encaissé de mois passés augmente une fois. Les acomptes et soldes déjà encaissés avant la v1.3, qui n'ont pas de facture, sont désormais comptés en HT à leur vrai mois d'encaissement. Ce changement est attendu, il ne se reproduit pas aux déploiements suivants.
+
+- Le chiffre d'affaires facturé d'une facture déjà émise ne change pas : aucune facture d'acompte n'est créée rétroactivement.
+- Pour une facture finale émise après la mise à niveau qui reprend un acompte antérieur sans facture, le HT de cet acompte s'ajoute au facturé du mois de la facture. Pour une facture émise avant la mise à niveau, il n'entre que dans la rentabilité cumulée du projet, jamais dans la série mensuelle.
+- Les paiements de solde en attente créés automatiquement avant la v1.3 disparaissent des listes et ne sont comptés dans aucun agrégat. Aucun appel n'est fait à Stripe et aucun paiement n'est annulé.
+- Le HT d'un acompte historique est recalculé depuis le budget figé du projet ; un budget illisible retombe sur le taux de TVA par défaut de l'organisation. Faites relire ces montants par votre comptable.
+
 ## Image Node 22
 
 L'image de l'API est désormais basée sur `node:22-slim` (au lieu de `node:20-slim`). Reconstruisez l'image : `docker compose build api`. Pour le développement local, utilisez Node 22.

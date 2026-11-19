@@ -481,8 +481,8 @@ describe("ProfitabilityReadService: rentabilité par projet en une requête (rea
       expect(await service.getProject(ORG_DEP, dep.other)).toBeNull();
       expect((await service.getProject(ORG_DEP_B, dep.other))?.invoiced).toBe("1000.00");
       const list = await service.listProjects(ORG_DEP);
-      expect(list).toHaveLength(7);
-      expect(new Set(list.map((p) => p.projectId)).size).toBe(7);
+      expect(list).toHaveLength(8);
+      expect(new Set(list.map((p) => p.projectId)).size).toBe(8);
     });
   });
 
