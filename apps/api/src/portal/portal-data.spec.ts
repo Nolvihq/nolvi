@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { SignJWT } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { STRIPE_CLIENT } from "@kessel/payments";
 import { bootTestApp } from "../test-app";
 
 // e2e portail client — DATA (PORT-02/03/04 + isolation SC5) — RED specs.
@@ -63,6 +64,8 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
   let projectXId: string;
   let paymentDepositId: string;
   let paymentBalanceId: string;
+  let paymentBalancePaidId: string;
+  let paymentBalanceFailedId: string;
   let paymentInvoiceId: string;
 
   // Cookies portail pour les tests (obtenus via exchange)
@@ -207,6 +210,32 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
     });
     paymentBalanceId = payBalance.id;
 
+    // D-17 : un solde PAID et un solde FAILED restent visibles ; seul le BALANCE PENDING est masqué.
+    const payBalancePaid = await app.basePrisma.payment.create({
+      data: {
+        orgId: orgAId,
+        projectId: projectXId,
+        stripePaymentIntentId: `pi_test_balance_paid_${Date.now()}`,
+        kind: "BALANCE",
+        status: "PAID",
+        amountCents: 5000,
+        currency: "eur",
+      },
+    });
+    paymentBalancePaidId = payBalancePaid.id;
+    const payBalanceFailed = await app.basePrisma.payment.create({
+      data: {
+        orgId: orgAId,
+        projectId: projectXId,
+        stripePaymentIntentId: `pi_test_balance_failed_${Date.now()}`,
+        kind: "BALANCE",
+        status: "FAILED",
+        amountCents: 6000,
+        currency: "eur",
+      },
+    });
+    paymentBalanceFailedId = payBalanceFailed.id;
+
     // Payment INVOICE (D-19, v1.2 INV-08) : pay-link d'une facture ISSUED du projet de X.
     const invoiceX = await app.basePrisma.invoice.create({
       data: {
@@ -327,7 +356,7 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
 
   // ---- PORT-04 : Payments ----
 
-  it("GET /portal/payments avec JWT de X -> acompte/solde/facture (DEPOSIT/BALANCE/INVOICE, PENDING/PAID/FAILED)", async () => {
+  it("GET /portal/payments avec JWT de X -> acompte/solde payé ou échoué/facture, sans solde PENDING (D-17)", async () => {
     const jwtX = await forgeJwt(contactXId, orgAId);
     const res = await fetch(`${app.baseUrl}/portal/payments`, {
       headers: { Authorization: `Bearer ${jwtX}` },
@@ -337,12 +366,43 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
     expect(Array.isArray(body)).toBe(true);
     const ids = body.map((p) => p.id);
     expect(ids).toContain(paymentDepositId);
-    expect(ids).toContain(paymentBalanceId);
+    // D-17 : le BALANCE PENDING reste en base mais n'est plus listé ; BALANCE PAID/FAILED le sont.
+    expect(ids).not.toContain(paymentBalanceId);
+    expect(ids).toContain(paymentBalancePaidId);
+    expect(ids).toContain(paymentBalanceFailedId);
     // D-19 : le portail renvoie aussi les paiements kind INVOICE (pay-link facture).
     expect(ids).toContain(paymentInvoiceId);
     expect(body.some((p) => p.kind === "INVOICE")).toBe(true);
     expect(body.every((p) => ["DEPOSIT", "BALANCE", "INVOICE"].includes(p.kind))).toBe(true);
     expect(body.every((p) => ["PENDING", "PAID", "FAILED"].includes(p.status))).toBe(true);
+  });
+
+  it("D-17: le BALANCE PENDING masqué reste intact en base, sans appel Stripe", async () => {
+    const stored = await app.basePrisma.payment.findUnique({ where: { id: paymentBalanceId } });
+    expect(stored?.kind).toBe("BALANCE");
+    expect(stored?.status).toBe("PENDING");
+    expect(stored?.amountCents).toBe(70000);
+
+    const stripe = app._nestApp.get(STRIPE_CLIENT) as {
+      paymentIntents: { create: (...a: unknown[]) => Promise<unknown>; cancel: (...a: unknown[]) => Promise<unknown> };
+    };
+    const createSpy = vi.spyOn(stripe.paymentIntents, "create");
+    const cancelSpy = vi.spyOn(stripe.paymentIntents, "cancel");
+    try {
+      const jwtX = await forgeJwt(contactXId, orgAId);
+      const res = await fetch(`${app.baseUrl}/portal/payments`, {
+        headers: { Authorization: `Bearer ${jwtX}` },
+      });
+      expect(res.status).toBe(200);
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(cancelSpy).not.toHaveBeenCalled();
+    } finally {
+      createSpy.mockRestore();
+      cancelSpy.mockRestore();
+    }
+
+    const after = await app.basePrisma.payment.findUnique({ where: { id: paymentBalanceId } });
+    expect(after?.status).toBe("PENDING");
   });
 
   it("cross-contact: JWT de Y (même org A) ne voit AUCUN payment de X", async () => {

@@ -351,6 +351,55 @@ describe("e2e POST /api/webhooks/stripe (PAY-03/04 / D-16 / T-3-sig / T-3-replay
     }
   });
 
+  it("D-17: GET /api/projects/:id masque le BALANCE PENDING (intact en base), garde BALANCE PAID/FAILED et DEPOSIT PENDING", async () => {
+    const { projectId } = await createProjectForOrg(cookie, dealId, orgId);
+    const tag = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    async function seed(kind: "DEPOSIT" | "BALANCE", status: "PENDING" | "PAID" | "FAILED", cents: number) {
+      const row = await app.basePrisma.payment.create({
+        data: {
+          orgId,
+          projectId,
+          stripePaymentIntentId: `pi_list_${kind}_${status}_${tag}`,
+          kind,
+          status,
+          amountCents: cents,
+          currency: "EUR",
+        },
+      });
+      return row.id;
+    }
+    const depositPendingId = await seed("DEPOSIT", "PENDING", 111);
+    const balancePendingId = await seed("BALANCE", "PENDING", 222);
+    const balancePaidId = await seed("BALANCE", "PAID", 333);
+    const balanceFailedId = await seed("BALANCE", "FAILED", 444);
+
+    const stripe = app._nestApp.get(STRIPE_CLIENT) as {
+      paymentIntents: { create: (...a: unknown[]) => Promise<unknown>; cancel: (...a: unknown[]) => Promise<unknown> };
+    };
+    const createSpy = vi.spyOn(stripe.paymentIntents, "create");
+    const cancelSpy = vi.spyOn(stripe.paymentIntents, "cancel");
+    try {
+      const res = await fetch(`${app.baseUrl}/api/projects/${projectId}`, { headers: { cookie } });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { payments: { id: string; kind: string; status: string }[] };
+      const ids = body.payments.map((p) => p.id);
+      expect(ids).toContain(depositPendingId);
+      expect(ids).toContain(balancePaidId);
+      expect(ids).toContain(balanceFailedId);
+      expect(ids).not.toContain(balancePendingId);
+      expect(body.payments.some((p) => p.kind === "BALANCE" && p.status === "PENDING")).toBe(false);
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(cancelSpy).not.toHaveBeenCalled();
+    } finally {
+      createSpy.mockRestore();
+      cancelSpy.mockRestore();
+    }
+
+    const stored = await app.basePrisma.payment.findUnique({ where: { id: balancePendingId } });
+    expect(stored?.status).toBe("PENDING");
+    expect(stored?.amountCents).toBe(222);
+  });
+
   it("D-16: PaymentService n'expose plus de méthode de création de solde", () => {
     expect(Object.getOwnPropertyNames(PaymentService.prototype)).not.toContain("createBalance");
     expect((PaymentService.prototype as unknown as Record<string, unknown>).createBalance).toBeUndefined();
