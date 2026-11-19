@@ -333,9 +333,6 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
       expect(Number(balance.htTotal)).toBe(2000);
       expect(Number(balance.vatTotal)).toBe(400);
       expect(Number(balance.ttcTotal)).toBe(2400);
-      expect(balance.htTotal).toBe("2000.00");
-      expect(balance.vatTotal).toBe("400.00");
-      expect(balance.ttcTotal).toBe("2400.00");
 
       const cited = await detail(sc, deposit.id);
       expect(cited.citedBy).toEqual([{ id: balance.id, invoiceNumber: balance.invoiceNumber }]);

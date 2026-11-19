@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  ArrayMaxSize,
   Matches,
   Max,
   MaxLength,
@@ -20,6 +21,7 @@ import {
 import {
   INVOICE_SOURCE_VALUES,
   type CreateInvoiceInput,
+  type DepositRef,
   type InvoiceLineInput,
   type InvoiceSource,
 } from "@kessel/shared";
@@ -35,6 +37,9 @@ const VAT_RATE_MIN = 0;
 const VAT_RATE_MAX = 1;
 // Entier ou décimal positif ; le lookahead refuse toute valeur nulle (0, 0.0000) ; pas de signe.
 const QUANTITY_PATTERN = /^(?!0+(\.0+)?$)\d+(\.\d{1,4})?$/;
+// T-3-20 : borne de la sélection d'acomptes, avant toute lecture en base (le service en pose une plus stricte).
+export const DEPOSIT_REFS_MAX = 100;
+const DEPOSIT_REF_KINDS = ["INVOICE", "PAYMENT"] as const;
 
 // Ligne libre fournie à la création/édition (sourceType whitelisté @IsIn).
 export class InvoiceLineInputDto implements InvoiceLineInput {
@@ -68,6 +73,15 @@ export class InvoiceLineInputDto implements InvoiceLineInput {
   position!: number;
 }
 
+// Acompte à reprendre sur une facture finale (D-09) : facture d'acompte ou paiement v1.1 sans facture.
+export class DepositRefDto implements DepositRef {
+  @IsIn(DEPOSIT_REF_KINDS)
+  kind!: DepositRef["kind"];
+
+  @IsUUID()
+  id!: string;
+}
+
 export class CreateInvoiceDto implements CreateInvoiceInput {
   @IsOptional()
   @IsUUID()
@@ -95,4 +109,12 @@ export class CreateInvoiceDto implements CreateInvoiceInput {
   @ValidateNested({ each: true })
   @Type(() => InvoiceLineInputDto)
   freeLines?: InvoiceLineInputDto[];
+
+  // Sans ce champ, le ValidationPipe en whitelist retirerait la sélection d'acomptes.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(DEPOSIT_REFS_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => DepositRefDto)
+  depositRefs?: DepositRefDto[];
 }

@@ -9,6 +9,7 @@
 // (ex. 0.20) côté Input pour l'appel computeVatTotals, string côté Dto (reflet de la colonne Decimal).
 
 import type { VatTotals } from "../vat";
+import type { MissingLegalField } from "./legal-identity";
 
 // === Enums const-object (miroirs des enums Prisma) ===
 
@@ -254,6 +255,7 @@ export interface InvoiceListItemDto {
   correctedInvoiceId: string | null;
   hasCreditNote: boolean;
   hasBudgetLines: boolean; // D-09 : la facture porte au moins une ligne BUDGET
+  isDeposit: boolean; // v1.3 P3 : facture d'acompte (depositPaymentId non nul)
 }
 
 /** Détail d'une facture : DTO complet + libellés résolus et avoir lié. */
@@ -264,6 +266,19 @@ export interface InvoiceDetailDto extends InvoiceDto {
   creditNoteId: string | null; // avoir existant pour cette facture
   creditNoteNumber: string | null;
   paymentMethod: InvoicePaymentMethod | null; // D-13 ; NULL = Stripe ou historique
+  isDeposit: boolean;
+  collectedAt: string | null; // ISO, acompte seulement (depositSnapshot)
+  collectedAmountTtc: string | null; // "1200.00", acompte seulement
+  roundingGapCents: number | null; // D-23 : non nul seulement si l'écart est non nul
+  citedBy: { id: string; invoiceNumber: string | null }[]; // factures actives qui reprennent cet acompte (D-20)
+  autoEmail: { status: DepositEmailStatus; at: string | null } | null; // D-19
+}
+
+/** Avertissement avant envoi d'une proposition (D-03) : acompte prévu et informations légales manquantes. Jamais bloquant. */
+export interface ProposalDepositReadinessDto {
+  depositPlanned: boolean; // proposal.depositPercent ?? org.defaultDepositPercent > 0
+  clientOrgId: string | null; // Deal.clientOrgId
+  missing: MissingLegalField[]; // computeLegalChecklist(org, client)
 }
 
 /** Pool de temps facturable : `truncated` = true quand le pool dépasse la borne et que des saisies sont omises (WR-11). */

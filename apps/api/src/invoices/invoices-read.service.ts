@@ -1,13 +1,18 @@
 import { Injectable } from "@nestjs/common";
 import { db, forOrg } from "@kessel/db";
+import Decimal from "decimal.js";
 import { sql } from "kysely";
 import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
-import type {
-  BillableTimeListDto,
-  InvoiceDetailDto,
-  InvoiceDto,
-  InvoiceListItemDto,
-  InvoicePaymentMethod,
+import {
+  InvoiceDocType,
+  InvoiceStatus,
+  type BillableTimeListDto,
+  type DepositEmailStatus,
+  type DepositSnapshot,
+  type InvoiceDetailDto,
+  type InvoiceDto,
+  type InvoiceListItemDto,
+  type InvoicePaymentMethod,
 } from "@kessel/shared";
 
 // InvoicesReadService — read-model de facturation (INV-07/10, INVUI-01/03).
@@ -22,6 +27,9 @@ import type {
 
 // Pool de temps facturable : borne anti-DoS (T-6-19).
 const BILLABLE_TIME_LIMIT = 1000;
+
+const CENTS_PER_UNIT = 100;
+const AMOUNT_DECIMALS = 2;
 
 type ListRow = {
   id: string;
@@ -48,6 +56,7 @@ type ListRow = {
   correctedInvoiceId: string | null;
   hasCreditNote: boolean;
   hasBudgetLines: boolean;
+  depositPaymentId: string | null;
 };
 
 type BillableTimeRow = {
@@ -131,6 +140,7 @@ export class InvoicesReadService {
         "Invoice.projectId",
         "Project.title as projectTitle",
         "Invoice.correctedInvoiceId",
+        "Invoice.depositPaymentId",
         hasCreditNoteExpr.as("hasCreditNote"),
         hasBudgetLinesExpr.as("hasBudgetLines"),
         overdueExpr.as("overdue"),
@@ -165,7 +175,7 @@ export class InvoicesReadService {
     const base = await this.getForOrg(orgId, id);
     if (!base) return null;
 
-    const [client, project, original, creditNote, paid] = await Promise.all([
+    const [client, project, original, creditNote, paid, citedBy] = await Promise.all([
       base.clientOrgId
         ? db
             .selectFrom("ClientOrg")
@@ -205,7 +215,11 @@ export class InvoicesReadService {
         .where("id", "=", id)
         .where("orgId", "=", orgId)
         .executeTakeFirst(),
+      this.listCitedBy(orgId, id),
     ]);
+
+    const isDeposit = base.depositPaymentId != null;
+    const snapshot: DepositSnapshot | null = isDeposit ? base.depositSnapshot : null;
 
     return {
       ...base,
@@ -215,7 +229,47 @@ export class InvoicesReadService {
       creditNoteId: creditNote?.id ?? null,
       creditNoteNumber: creditNote?.invoiceNumber ?? null,
       paymentMethod: (paid?.paymentMethod ?? null) as InvoicePaymentMethod | null,
+      isDeposit,
+      collectedAt: snapshot?.collectedAt ?? null,
+      collectedAmountTtc: snapshot
+        ? new Decimal(snapshot.collectedCents).div(CENTS_PER_UNIT).toFixed(AMOUNT_DECIMALS)
+        : null,
+      roundingGapCents: snapshot && snapshot.gapCents !== 0 ? snapshot.gapCents : null,
+      citedBy,
+      autoEmail:
+        base.depositEmailStatus == null
+          ? null
+          : { status: base.depositEmailStatus as DepositEmailStatus, at: base.depositEmailAt },
     };
+  }
+
+  // D-20 : factures qui reprennent cet acompte tant que la reprise est ACTIVE (INVOICE DRAFT/ISSUED/PAID sans avoir),
+  // même définition que l'avoir d'un acompte. InvoiceLine n'a pas d'orgId : Invoice.orgId explicite dans la jointure
+  // (T-3-27). Une ligne par taux possible : ids distincts.
+  private async listCitedBy(orgId: string, depositInvoiceId: string): Promise<{ id: string; invoiceNumber: string | null }[]> {
+    const rows = await db
+      .selectFrom("InvoiceLine")
+      .innerJoin("Invoice", "Invoice.id", "InvoiceLine.invoiceId")
+      .where("Invoice.orgId", "=", orgId)
+      .where("InvoiceLine.depositInvoiceId", "=", depositInvoiceId)
+      .where("Invoice.docType", "=", InvoiceDocType.INVOICE)
+      .where("Invoice.status", "in", [InvoiceStatus.DRAFT, InvoiceStatus.ISSUED, InvoiceStatus.PAID])
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom("Invoice as cn")
+              .select("cn.id")
+              .whereRef("cn.correctedInvoiceId", "=", "Invoice.id")
+              .whereRef("cn.orgId", "=", "Invoice.orgId"),
+          ),
+        ),
+      )
+      .select(["Invoice.id", "Invoice.invoiceNumber", "Invoice.createdAt"])
+      .distinct()
+      .orderBy("Invoice.createdAt", "asc")
+      .orderBy("Invoice.id", "asc")
+      .execute();
+    return rows.map((r) => ({ id: r.id, invoiceNumber: r.invoiceNumber ?? null }));
   }
 
   // INVUI-01/D-18 : pool de temps facturable d'un projet (APPROVED + billable + non facturé), toute l'org.
@@ -306,6 +360,7 @@ export class InvoicesReadService {
       correctedInvoiceId: r.correctedInvoiceId ?? null,
       hasCreditNote: r.hasCreditNote === true,
       hasBudgetLines: r.hasBudgetLines === true,
+      isDeposit: r.depositPaymentId != null,
     };
   }
 }

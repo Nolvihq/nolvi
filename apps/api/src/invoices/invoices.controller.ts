@@ -25,6 +25,7 @@ import {
 } from "@kessel/invoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
 import type {
+  AvailableDepositDto,
   BillableTimeListDto,
   InvoiceDetailDto,
   InvoiceDto,
@@ -43,6 +44,7 @@ import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
 import { SendInvoiceEmailDto } from "./dto/send-invoice-email.dto";
 import { MarkInvoicePaidDto } from "./dto/mark-paid.dto";
+import { AvailableDepositsQueryDto } from "./dto/available-deposits-query.dto";
 import { BillableTimeQueryDto } from "./dto/billable-time-query.dto";
 import { ListInvoicesQueryDto } from "./dto/list-invoices-query.dto";
 
@@ -94,6 +96,16 @@ export class InvoicesController {
     @Query() query: BillableTimeQueryDto,
   ): Promise<BillableTimeListDto> {
     return this.invoicesRead.listBillableTime(requireOrg(session), query);
+  }
+
+  // D-09 : acomptes proposables à la reprise sur une facture du projet, scopés à l'organisation (lisibles par tous les
+  // membres). Route statique déclarée AVANT `:id` (sinon capturée comme un id).
+  @Get("available-deposits")
+  async availableDeposits(
+    @Session() session: UserSession<typeof auth>,
+    @Query() query: AvailableDepositsQueryDto,
+  ): Promise<AvailableDepositDto[]> {
+    return this.invoicing.listAvailableDeposits(requireOrg(session), query.projectId);
   }
 
   // INVUI-01/03 : détail (lignes, totaux, statut Factur-X, libellés, avoir lié). Cross-org / inconnu -> 404.

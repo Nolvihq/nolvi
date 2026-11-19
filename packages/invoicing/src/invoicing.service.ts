@@ -589,10 +589,9 @@ export class InvoicingService {
   // D-09 : acomptes proposables à la reprise sur une facture du projet (reste par taux, avoirs et brouillons déduits).
   async listAvailableDeposits(orgId: string, projectId: string): Promise<AvailableDepositDto[]> {
     return forOrg(orgId).$transaction(async (tx) => {
+      // Projet inconnu ou d'une autre org : liste vide, comme le pool de temps facturable (T-3-26).
       const project = await tx.project.findFirst({ where: { id: projectId }, select: { id: true } });
-      if (!project) {
-        throw new NotFoundException("Projet introuvable dans l'organisation.");
-      }
+      if (!project) return [];
       return listProjectDeposits(tx, orgId, projectId);
     });
   }
