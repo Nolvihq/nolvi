@@ -544,4 +544,39 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
       vi.restoreAllMocks();
     }
   });
+
+  it("(u) paiement de 0 centime : 200, aucune facture d'acompte, log d'erreur citant l'id du paiement", async () => {
+    const errors = spyLoggerError();
+    try {
+      const fx = await newFixture("DepU");
+      const payment = await seedPayment(fx, { amountCents: 0 });
+      const { payload, header } = signed(payment.stripePaymentIntentId, fx.orgId, Math.floor(Date.now() / 1000));
+
+      expect((await postWebhook(payload, header)).status).toBe(200);
+
+      expect(await app.basePrisma.invoice.count({ where: { depositPaymentId: payment.id } })).toBe(0);
+      expect(errors().some((line) => line.includes(payment.id))).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("(v) projet d'une autre organisation : 200, aucune facture, log d'erreur sans identifiant ni titre de l'autre org", async () => {
+    const errors = spyLoggerError();
+    try {
+      const fxA = await newFixture("DepVa");
+      const fxB = await newFixture("DepVb");
+      const payment = await seedPayment(fxA, { projectId: fxB.projectId });
+      const { payload, header } = signed(payment.stripePaymentIntentId, fxA.orgId, Math.floor(Date.now() / 1000));
+
+      expect((await postWebhook(payload, header)).status).toBe(200);
+
+      expect(await app.basePrisma.invoice.count({ where: { depositPaymentId: payment.id } })).toBe(0);
+      expect(errors().some((line) => line.includes(payment.id))).toBe(true);
+      const leaked = errors().filter((line) => line.includes(fxB.orgId) || line.includes(fxB.projectId));
+      expect(leaked).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
