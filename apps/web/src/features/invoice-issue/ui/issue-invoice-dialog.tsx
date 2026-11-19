@@ -20,6 +20,7 @@ import { useIssueInvoice, useUpdateInvoice } from "@/entities/invoice/api";
 import {
   apiErrorCode,
   depositDraftIdFromError,
+  isBalanceInvoice,
   isDepositDeductionLine,
   mutationErrorMessage,
   undeductedDepositCopy,
@@ -67,18 +68,24 @@ interface IssueInvoiceDialogProps {
 
 interface DepositPendingAlertProps {
   depositInvoiceId: string;
+  isBalance: boolean;
   onNavigate: () => void;
 }
 
+const DEPOSIT_PENDING_BALANCE_SENTENCE =
+  "Émettez d'abord la facture d'acompte. Vous la déduirez ensuite de ce solde avant de l'émettre.";
+// Facture de temps ou libre : émettre sans déduire reste permis (D-09).
+const DEPOSIT_PENDING_SENTENCE = "Émettez d'abord la facture d'acompte, puis émettez celle-ci.";
+
 // D-22 : refus d'émission du solde tant qu'un acompte du projet attend sa facture ; même construction que le refus légal d'avoir.
-function DepositPendingAlert({ depositInvoiceId, onNavigate }: DepositPendingAlertProps) {
+function DepositPendingAlert({ depositInvoiceId, isBalance, onNavigate }: DepositPendingAlertProps) {
   return (
     <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="flex-1">
           <p className="text-sm font-semibold">Un acompte du projet attend sa facture.</p>
-          <p className="mt-1 text-xs">Émettez d'abord la facture d'acompte, puis émettez celle-ci.</p>
+          <p className="mt-1 text-xs">{isBalance ? DEPOSIT_PENDING_BALANCE_SENTENCE : DEPOSIT_PENDING_SENTENCE}</p>
           <Link
             to={`/invoices/${depositInvoiceId}`}
             onClick={onNavigate}
@@ -234,7 +241,11 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
           {hasDeductions && <p className="text-xs text-slate-500">{DEDUCTIONS_ISSUE_NOTE}</p>}
         </AlertDialogHeader>
         {depositPendingId !== null && (
-          <DepositPendingAlert depositInvoiceId={depositPendingId} onNavigate={() => handleOpenChange(false)} />
+          <DepositPendingAlert
+            depositInvoiceId={depositPendingId}
+            isBalance={isBalanceInvoice(invoice)}
+            onNavigate={() => handleOpenChange(false)}
+          />
         )}
         {undeducted !== null && (
           <UndeductedDepositsAlert

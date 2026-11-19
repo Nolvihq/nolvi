@@ -340,6 +340,22 @@ export function isDepositDeductionLine(
   return line.quantity.trim().startsWith("-");
 }
 
+/**
+ * Un solde = facture portant une ligne BUDGET de quantité strictement positive (hors reprise, hors avoir) : c'est la
+ * portée de la garde CR-01 du serveur (plan 03-17). Ne sert qu'à choisir un texte, le serveur reste l'autorité.
+ */
+export function isBalanceInvoice(inv: {
+  docType: InvoiceDocType;
+  lines: readonly Pick<InvoiceLineDto, "sourceType" | "quantity">[];
+}): boolean {
+  if (inv.docType !== "INVOICE") return false;
+  return inv.lines.some((line) => {
+    if (line.sourceType !== "BUDGET" || isDepositDeductionLine(line, inv.docType)) return false;
+    const scaled = toScaledInt(line.quantity);
+    return scaled !== null && scaled > BigInt(0);
+  });
+}
+
 export const DEPOSIT_DEDUCTION_LABEL = "Acompte déduit";
 
 export function lineOriginLabel(line: Pick<InvoiceLineDto, "sourceType" | "quantity">, docType: InvoiceDocType): string {
