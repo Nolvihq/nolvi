@@ -25,3 +25,9 @@ export const PAYMENT_KIND_LABEL: Record<Payment["kind"], string> = {
   BALANCE: "Solde",
   INVOICE: "Facture",
 };
+
+// D-17 : un solde en attente n'est jamais montré (le serveur ne l'expose plus, ce filtre est un second filet).
+// Un solde payé ou échoué garde son libellé.
+export function isHiddenPayment(payment: Pick<Payment, "kind" | "status">): boolean {
+  return payment.kind === "BALANCE" && payment.status === "PENDING";
+}

@@ -11,7 +11,7 @@ import { portalApi, PortalUnauthorizedError, type PortalFileDto } from "@/shared
 import { usePortalLang } from "@/shared/lib/use-portal-lang";
 import { PROPOSAL_STATUS_META } from "@/entities/proposal/status";
 import { PROJECT_STATUS_META } from "@/entities/project/status";
-import { PAYMENT_KIND_LABEL, PAYMENT_STATUS_META } from "@/entities/payment/model";
+import { PAYMENT_KIND_LABEL, PAYMENT_STATUS_META, isHiddenPayment } from "@/entities/payment/model";
 
 // Screen 2 — Dashboard portail client (lecture seule).
 // 3 sections : Mes propositions (PORT-02), Mon projet (PORT-03), Paiements (PORT-04).
@@ -74,6 +74,8 @@ export function DashboardPage() {
   const paymentsQuery = usePortalQuery("payments", portalApi.payments);
   // PORT-05 : fichiers portail — staleTime 0 (TTL présignée 5 min, pas de cache côté client).
   const filesQuery = usePortalQuery("files", portalApi.files);
+  // Filtre avant le test de liste vide : un solde en attente seul affiche la copy vide (D-17).
+  const visiblePayments = paymentsQuery.data?.filter((payment) => !isHiddenPayment(payment));
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -217,13 +219,13 @@ export function DashboardPage() {
               <Skeleton className="h-10 w-full" aria-hidden="true" />
               <Skeleton className="h-10 w-full" aria-hidden="true" />
             </div>
-          ) : !paymentsQuery.data || paymentsQuery.data.length === 0 ? (
+          ) : !visiblePayments || visiblePayments.length === 0 ? (
             <div className="py-8 text-center">
               <p className="text-sm text-slate-500">{t("portal.payments.empty")}</p>
             </div>
           ) : (
             <ul className="mt-2">
-              {paymentsQuery.data.map((payment) => {
+              {visiblePayments.map((payment) => {
                 const kindLabel = PAYMENT_KIND_LABEL[payment.kind];
                 const meta = PAYMENT_STATUS_META[payment.status];
                 const formattedAmount = formatCents(payment.amountCents, payment.currency);
