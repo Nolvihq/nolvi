@@ -19,7 +19,8 @@ import {
   OWNER_ONLY_TOOLTIP,
 } from "@/entities/invoice/status";
 import { useOrgSettings } from "@/pages/settings-vat/api";
-import { LEGAL_CHECKLIST_ID, LegalMissingList } from "./legal-checklist";
+import { LEGAL_CHECKLIST_ID } from "./legal-checklist";
+import { LegalMissingList } from "@/widgets/legal-missing-list/ui/legal-missing-list";
 
 // Groupe d'actions du détail : téléchargements PDF / Factur-X (INVUI-02/03), émission et suppression d'un
 // brouillon (INVUI-02/04), avoir, relance et lien de paiement (INVUI-02).
