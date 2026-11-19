@@ -120,7 +120,8 @@ describe("e2e brouillon de facture d'acompte, alerte de l'owner et émission par
     });
   }
 
-  const mailsTo = (to: string) => app.fakeMailer.sent.filter((m) => m.to === to);
+  // Better Auth stocke les emails en minuscules.
+  const mailsTo = (to: string) => app.fakeMailer.sent.filter((m) => m.to === to.toLowerCase());
 
   async function depositInvoices(paymentId: string) {
     return app.basePrisma.invoice.findMany({ where: { depositPaymentId: paymentId } });

@@ -1,4 +1,5 @@
 // Gabarits d'email purs (data, locale) => { subject, html, text } — aucune I/O, aucun log (D-07, D-09).
+import type { MissingLegalField } from "@kessel/shared";
 import { renderLayout, renderTextLayout, type LayoutOptions, type MailBranding } from "./layout";
 import { formatMailDate, formatMailMoney, type MailLocale } from "./mail-helpers";
 import { MESSAGES } from "./messages";
@@ -21,6 +22,12 @@ export interface InvoiceMailData {
 export interface PortalMailData {
   branding: MailBranding;
   portalUrl: string;
+}
+
+export interface DepositDraftAlertMailData {
+  branding: MailBranding;
+  missing: readonly MissingLegalField[];
+  draftUrl: string;
 }
 
 /** Objet : une seule ligne (défense en profondeur contre l'injection d'en-tête). */
@@ -89,6 +96,21 @@ export function renderPortalEmail(data: PortalMailData, locale: MailLocale): Ren
     paragraphs: [m.greeting, m.portalBody],
     cta: { label: m.portalCta, url: data.portalUrl },
     linkFallback: m.linkFallback(data.portalUrl),
+    footer: m.footer(data.branding.orgName),
+  });
+}
+
+// D-02, D-04 : prévient l'owner qu'un acompte encaissé attend son identité légale. Les champs manquants sont
+// des paragraphes (LayoutOptions n'a pas de liste) : chacun passe par l'échappement de renderLayout.
+export function renderDepositDraftAlertEmail(data: DepositDraftAlertMailData, locale: MailLocale): RenderedMail {
+  const m = MESSAGES[locale];
+  const fields = data.missing.map((item) => `- ${m.legalFieldLabel(item)}`);
+  return assemble(m.depositAlertSubject, {
+    locale,
+    branding: data.branding,
+    paragraphs: [m.greeting, m.depositAlertBody, m.depositAlertFieldsIntro, ...fields],
+    cta: { label: m.depositAlertCta, url: data.draftUrl },
+    linkFallback: m.linkFallback(data.draftUrl),
     footer: m.footer(data.branding.orgName),
   });
 }

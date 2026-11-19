@@ -1,4 +1,5 @@
 // Dictionnaire FR/EN des emails transactionnels (UI-SPEC « Emails transactionnels »).
+import type { LegalField, MissingLegalField } from "@kessel/shared";
 import type { MailLocale } from "./mail-helpers";
 
 export interface InvoiceBodyArgs {
@@ -24,7 +25,52 @@ export interface MailMessages {
   attachment: string;
   linkFallback: (url: string) => string;
   footer: (agency: string) => string;
+  depositAlertSubject: string;
+  depositAlertBody: string;
+  depositAlertFieldsIntro: string;
+  depositAlertCta: string;
+  legalFieldLabel: (item: MissingLegalField) => string;
 }
+
+// Libellés des champs d'identité manquants, alignés sur LEGAL_FIELD_LABEL de l'interface web (status.ts).
+// Le champ `siret` existe côté vendeur ET acheteur : le libellé dépend du scope.
+type FieldLabels = Record<LegalField, string> & { buyerSiret: string };
+
+function labelOf(labels: FieldLabels, item: MissingLegalField): string {
+  return item.scope === "buyer" && item.field === "siret" ? labels.buyerSiret : labels[item.field];
+}
+
+const FR_FIELDS: FieldLabels = {
+  siret: "SIRET de votre organisation (14 chiffres)",
+  siren: "SIREN/SIRET du client (clients français)",
+  buyerSiret: "SIRET du client (14 chiffres, entité publique)",
+  operationCategory: "Catégorie d'opération de la facture",
+  legalStreet: "Adresse légale : rue",
+  legalPostalCode: "Adresse légale : code postal",
+  legalCity: "Adresse légale : ville",
+  legalCountry: "Adresse légale : pays",
+  street: "Adresse du client : rue",
+  postalCode: "Adresse du client : code postal",
+  city: "Adresse du client : ville",
+  country: "Adresse du client : pays",
+  client: "Aucun client rattaché. Rattachez un client avant d'émettre.",
+};
+
+const EN_FIELDS: FieldLabels = {
+  siret: "Your organisation's SIRET (14 digits)",
+  siren: "Client SIREN/SIRET (French clients)",
+  buyerSiret: "Client SIRET (14 digits, public entity)",
+  operationCategory: "Invoice operation category",
+  legalStreet: "Legal address: street",
+  legalPostalCode: "Legal address: postal code",
+  legalCity: "Legal address: city",
+  legalCountry: "Legal address: country",
+  street: "Client address: street",
+  postalCode: "Client address: postal code",
+  city: "Client address: city",
+  country: "Client address: country",
+  client: "No client attached. Attach a client before issuing.",
+};
 
 const FR: MailMessages = {
   greeting: "Bonjour,",
@@ -48,6 +94,12 @@ const FR: MailMessages = {
   attachment: "La facture est jointe à cet email (PDF).",
   linkFallback: (url) => `Si le bouton ne fonctionne pas, copiez ce lien : ${url}`,
   footer: (agency) => `Envoyé au nom de ${agency}. Répondez à cet email pour contacter ${agency}.`,
+  depositAlertSubject: "Acompte encaissé : une facture attend vos informations",
+  depositAlertBody:
+    "Le paiement d'un acompte est bien enregistré. Sa facture reste en brouillon, sans numéro, car des informations légales manquent.",
+  depositAlertFieldsIntro: "Complétez ces informations, puis émettez la facture :",
+  depositAlertCta: "Ouvrir le brouillon",
+  legalFieldLabel: (item) => labelOf(FR_FIELDS, item),
 };
 
 const EN: MailMessages = {
@@ -71,6 +123,12 @@ const EN: MailMessages = {
   attachment: "The invoice is attached to this email (PDF).",
   linkFallback: (url) => `If the button does not work, copy this link: ${url}`,
   footer: (agency) => `Sent on behalf of ${agency}. Reply to this email to contact ${agency}.`,
+  depositAlertSubject: "Deposit received: an invoice is waiting for your details",
+  depositAlertBody:
+    "A deposit payment has been recorded. Its invoice stays a draft, without a number, because legal details are missing.",
+  depositAlertFieldsIntro: "Complete these details, then issue the invoice:",
+  depositAlertCta: "Open the draft",
+  legalFieldLabel: (item) => labelOf(EN_FIELDS, item),
 };
 
 export const MESSAGES: Record<MailLocale, MailMessages> = { fr: FR, en: EN };

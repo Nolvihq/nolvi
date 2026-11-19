@@ -33,13 +33,13 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     projectId: string;
   }
 
-  interface BudgetLine {
+  type BudgetLine = {
     label: string;
     qty: string;
     unitPrice: string;
     lineTotal: string;
     vatRate?: string;
-  }
+  };
   interface FixtureOptions {
     lines?: BudgetLine[];
     ttcTotal?: string | null;

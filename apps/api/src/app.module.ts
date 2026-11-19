@@ -62,6 +62,7 @@ import { InvoicesReadService } from "./invoices/invoices-read.service";
 import { InvoiceFinalizationService } from "./invoices/invoice-finalization.service";
 import { InvoicePayService } from "./invoices/invoice-pay.service";
 import { DepositInvoiceService } from "./invoices/deposit-invoice.service";
+import { DepositDraftAlertService } from "./invoices/deposit-draft-alert.service";
 import { InvoiceEmailService } from "./invoices/invoice-email.service";
 import { InvoiceLegalGuard } from "./invoices/invoice-legal.guard";
 import { PortalAuthService } from "./portal/portal-auth.service";
@@ -161,6 +162,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     InvoicesReadService,
     InvoicePayService,
     DepositInvoiceService,
+    DepositDraftAlertService,
     InvoiceEmailService,
     InvoiceFinalizationService,
     InvoiceLegalGuard,
