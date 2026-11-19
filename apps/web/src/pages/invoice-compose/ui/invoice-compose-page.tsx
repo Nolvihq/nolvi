@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { INVOICE_ERROR_CODE, type DepositRef } from "@kessel/shared";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
 import { PageError } from "@/shared/ui/page-states";
@@ -9,9 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/shared/ui/skeleton";
 import { toast } from "@/shared/ui/sonner";
 import { useClientOrgs } from "@/entities/client-org/api";
-import { useCreateInvoice, useInvoices } from "@/entities/invoice/api";
-import { INVOICES_KEY } from "@/entities/invoice/keys";
-import { conflictInvoiceId, mutationErrorMessage } from "@/entities/invoice/model";
+import { useAvailableDeposits, useCreateInvoice, useInvoices } from "@/entities/invoice/api";
+import { AVAILABLE_DEPOSITS_KEY, INVOICES_KEY } from "@/entities/invoice/keys";
+import { apiErrorCode, conflictInvoiceId, mutationErrorMessage } from "@/entities/invoice/model";
 import {
   LEGAL_IDENTITY_UNAVAILABLE_MESSAGE,
   SELECTION_REQUIRED_MESSAGE,
@@ -20,7 +20,9 @@ import {
   canEditFreeLineVatRate,
   countIgnoredTimeEntries,
   orgDefaultVatRate,
+  resolveDepositChecked,
   findBudgetInvoice,
+  depositRefKey,
   hasSelection,
   isFreeLineVatRateUnknown,
   validateFreeLine,
@@ -32,6 +34,7 @@ import { useOrgLegalIdentity } from "@/entities/legal/api";
 import { useProject } from "@/entities/project/api";
 import { FreeLinesEditor } from "@/features/invoice-free-lines/ui/free-lines-editor";
 import { BudgetSection } from "./budget-section";
+import { DepositsSection } from "./deposits-section";
 import { TimeSection } from "./time-section";
 
 // Page /invoices/new (D-02) : un seul écran, trois sections incluables. Le serveur reste l'autorité
@@ -39,11 +42,12 @@ import { TimeSection } from "./time-section";
 
 const CREATE_ERROR_MESSAGE = "Impossible de créer le brouillon. Réessayez.";
 const BUDGET_ALREADY_BILLED_MESSAGE = "Le budget de ce projet est déjà facturé.";
+const UNAVAILABLE_DEPOSIT_MESSAGE = "Un acompte sélectionné n'est plus disponible. La liste a été actualisée.";
+const DEPOSITS_NOT_LOADED_MESSAGE = "Le brouillon ne peut pas être créé tant que les acomptes ne sont pas chargés.";
 const VIEW_INVOICE_LABEL = "Voir la facture";
 const FOREIGN_ENTRIES_MESSAGE =
   "Certaines saisies n'appartiennent pas au projet de cette facture. Rechargez la page puis réessayez.";
 const HTTP_BAD_REQUEST = 400;
-const HTTP_CONFLICT = 409;
 const TOTALS_HELP ="Les totaux HT, TVA et TTC sont calculés par le serveur à l'émission.";
 
 function newFreeLine(vatRate: number): FreeLineDraft {
@@ -72,6 +76,12 @@ export function InvoiceComposePage() {
   const queryClient = useQueryClient();
   const { data: projectInvoices } = useInvoices(projectId ? { projectId } : undefined);
   const existingBudgetInvoice = projectId ? findBudgetInvoice(projectInvoices ?? []) : null;
+  const {
+    data: availableDeposits = [],
+    isPending: depositsPending,
+    isError: depositsError,
+    refetch: refetchDeposits,
+  } = useAvailableDeposits(projectId !== "" ? projectId : null);
 
   const defaultVat = orgDefaultVatRate(legal);
   const freeLineVatLocked = !canEditFreeLineVatRate(legal);
@@ -84,6 +94,8 @@ export function InvoiceComposePage() {
   const [freeLines, setFreeLines] = useState<FreeLineDraft[]>(() => (hasProject ? [] : [newFreeLine(defaultVat)]));
   const [freeLineErrors, setFreeLineErrors] = useState<Record<string, FreeLineErrors>>({});
   const [submitted, setSubmitted] = useState(false);
+  // D-09 : une case touchée ne suit plus le budget ; Map recréée à chaque changement, jamais mutée.
+  const [touchedDeposits, setTouchedDeposits] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const vatRateUnknown = isFreeLineVatRateUnknown(legal, freeLines);
 
   // D-09 : budget déjà facturé → la case est verrouillée, on ne l'envoie jamais.
@@ -103,13 +115,24 @@ export function InvoiceComposePage() {
   const clientName = clients.find((c) => c.id === effectiveClientId)?.name ?? null;
   const budgetLines = project?.budgetSnapshot?.lines ?? [];
 
+  const depositsBlocking = hasProject && (depositsPending || depositsError);
+  const depositRefs: DepositRef[] = hasProject
+    ? availableDeposits
+        .filter((deposit) => resolveDepositChecked(deposit.ref, includeBudget, touchedDeposits))
+        .map((deposit) => deposit.ref)
+    : [];
+
+  const handleDepositToggle = (ref: DepositRef, checked: boolean) => {
+    setTouchedDeposits((previous) => new Map(previous).set(depositRefKey(ref), checked));
+  };
+
   const selection: ComposeSelection = {
     projectId: hasProject ? projectId : null,
     clientOrgId: effectiveClientId,
     includeBudget: hasProject && includeBudget,
     timeEntryIds: hasProject && includeTime ? selectedTimeIds : [],
     freeLines,
-    depositRefs: [],
+    depositRefs,
   };
   const selectedCount =
     (selection.includeBudget ? budgetLines.length : 0) + selection.timeEntryIds.length + freeLines.length;
@@ -144,7 +167,8 @@ export function InvoiceComposePage() {
         navigate(`/invoices/${created.id}`, { state: { ignoredCount: ignored } });
       },
       onError: (error) => {
-        if (error instanceof ApiError && error.status === HTTP_CONFLICT) {
+        const code = apiErrorCode(error);
+        if (code === INVOICE_ERROR_CODE.BUDGET_ALREADY_BILLED) {
           setIncludeBudget(false);
           void queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
           const existingId = conflictInvoiceId(error);
@@ -154,6 +178,11 @@ export function InvoiceComposePage() {
               ? { action: { label: VIEW_INVOICE_LABEL, onClick: () => navigate(`/invoices/${existingId}`) } }
               : undefined,
           );
+          return;
+        }
+        if (code === INVOICE_ERROR_CODE.DEPOSIT_UNAVAILABLE) {
+          void queryClient.invalidateQueries({ queryKey: AVAILABLE_DEPOSITS_KEY });
+          toast.error(UNAVAILABLE_DEPOSIT_MESSAGE);
           return;
         }
         toast.error(
@@ -207,7 +236,17 @@ export function InvoiceComposePage() {
               included={includeBudget}
               onIncludedChange={setIncludeBudget}
               existingBudgetInvoice={existingBudgetInvoice}
-              hasAvailableDeposits={false}
+              hasAvailableDeposits={availableDeposits.length > 0}
+            />
+            <DepositsSection
+              deposits={availableDeposits}
+              isPending={depositsPending}
+              isError={depositsError}
+              onRetry={() => void refetchDeposits()}
+              includeBudget={includeBudget}
+              touched={touchedDeposits}
+              onToggle={handleDepositToggle}
+              disabled={createInvoice.isPending}
             />
             <TimeSection
               projectId={projectId}
@@ -238,6 +277,11 @@ export function InvoiceComposePage() {
             <p className="text-sm text-slate-700">{pluralElements(selectedCount)}</p>
             <p className="text-xs text-slate-500">{TOTALS_HELP}</p>
             {showSelectionError && <p className="text-xs text-red-600">{SELECTION_REQUIRED_MESSAGE}</p>}
+            {hasProject && depositsError && (
+              <p role="alert" className="text-xs text-red-600">
+                {DEPOSITS_NOT_LOADED_MESSAGE}
+              </p>
+            )}
             {vatRateUnknown && legalError && (
               <p role="alert" className="text-xs text-red-600">
                 {LEGAL_IDENTITY_UNAVAILABLE_MESSAGE}
@@ -249,7 +293,7 @@ export function InvoiceComposePage() {
               Annuler la création
             </Button>
             <Button
-              disabled={createInvoice.isPending || (hasProject && projectPending) || vatRateUnknown}
+              disabled={createInvoice.isPending || (hasProject && projectPending) || depositsBlocking || vatRateUnknown}
               onClick={handleSubmit}
             >
               {createInvoice.isPending ? "Création…" : "Créer le brouillon"}
