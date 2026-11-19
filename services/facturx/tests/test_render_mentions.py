@@ -5,6 +5,8 @@ from __future__ import annotations
 from html import unescape
 from typing import Any
 
+import pytest
+
 from app.models import InvoicePayload
 from app.render import render_html
 
@@ -60,3 +62,83 @@ def test_delivery_address_is_html_escaped(make_payload: Any) -> None:
     raw = render_html(InvoicePayload(**payload).model_dump())
     assert "&lt;script&gt;" in raw
     assert "<script>" not in raw
+
+
+def test_paid_deposit_shows_title_collection_date_and_net_due(make_payload: Any) -> None:
+    html = _html(make_payload("depot_paye"))
+    assert "<title>Facture d'acompte FA-2026-0010</title>" in html
+    assert "<h1>Facture d'acompte FA-2026-0010</h1>" in html
+    assert "Acompte versé le 01/07/2026" in html
+    assert "Échéance" not in html
+    assert "Date d'émission : 05/07/2026" in html
+    assert "Net à payer</td><td class=\"num\">0.00 EUR</td>" in html
+
+
+def test_paid_deposit_net_due_is_the_last_totals_row(make_payload: Any) -> None:
+    html = _html(make_payload("depot_paye"))
+    totals = html[html.index('<table class="totals">') :]
+    assert totals.index("Total TTC") < totals.index("Net à payer") < totals.index("</table>")
+
+
+def test_paid_deposit_without_gap_has_no_gap_note(make_payload: Any) -> None:
+    assert "Écart de" not in _html(make_payload("depot_paye"))
+
+
+def test_paid_deposit_with_gap_shows_the_rounding_note(make_payload: Any) -> None:
+    payload = make_payload("depot_paye")
+    payload["deposit"].update({"collectedAmount": "600.01", "gapAmount": "0.01"})
+    html = _html(payload)
+    assert (
+        "Écart de 0.01 EUR entre le TTC de la facture et le montant encaissé (600.01 EUR) : "
+        "arrondi du HT et de la TVA."
+    ) in html
+
+
+@pytest.mark.parametrize("fixture_id", ["services", "solde_historique", "avoir_depot", "avoir_services"])
+def test_net_due_and_gap_note_only_appear_on_the_paid_deposit(make_payload: Any, fixture_id: str) -> None:
+    html = _html(make_payload(fixture_id))
+    assert "Net à payer" not in html
+    assert "Écart de" not in html
+    assert "Acompte versé le" not in html.replace("Acompte versé le 15/03/2026", "")
+
+
+def test_balance_lists_the_numbered_deposit_invoices(make_payload: Any) -> None:
+    html = _html(make_payload("solde_deux_taux"))
+    assert "Factures d'acompte : FA-2026-0001 du 01/11/2026, FA-2026-0002 du 05/11/2026" in html
+    assert "<title>Facture FA-2026-0100</title>" in html
+
+
+def test_balance_with_only_historic_deposits_has_no_reference_line(make_payload: Any) -> None:
+    html = _html(make_payload("solde_historique"))
+    assert "Factures d'acompte" not in html
+
+
+def test_deposit_credit_note_keeps_the_credit_note_title(make_payload: Any) -> None:
+    html = _html(make_payload("avoir_depot"))
+    assert "<h1>Avoir FA-2026-0001</h1>" in html
+    assert "Facture d'acompte FA" not in html
+
+
+def test_standard_invoice_keeps_title_and_due_date(make_payload: Any) -> None:
+    html = _html(make_payload("services"))
+    assert "<h1>Facture FA-2026-0001</h1>" in html
+    assert "Échéance : 04/08/2026" in html
+
+
+def test_deposit_labels_are_exposed_as_template_globals() -> None:
+    from app.render import _jinja
+
+    assert _jinja.globals["DEPOSIT_INVOICE_TITLE"] == "Facture d'acompte"
+    assert _jinja.globals["DEPOSIT_PAID_ON_LABEL"] == "Acompte versé le"
+    assert _jinja.globals["DEPOSIT_NET_DUE_LABEL"] == "Net à payer"
+    assert _jinja.globals["DEPOSIT_REFERENCES_LABEL"] == "Factures d'acompte"
+    assert _jinja.globals["DEPOSIT_GAP_NOTE_SUFFIX"] == "arrondi du HT et de la TVA."
+
+
+def test_deposit_reference_numbers_are_html_escaped(make_payload: Any) -> None:
+    payload = make_payload("solde_plafonne")
+    parsed = InvoicePayload(**payload).model_dump()
+    parsed["priorInvoices"][0]["number"] = "<b>x</b>"
+    raw = render_html(parsed)
+    assert "&lt;b&gt;x&lt;/b&gt;" in raw
+    assert "<b>x</b>" not in raw
