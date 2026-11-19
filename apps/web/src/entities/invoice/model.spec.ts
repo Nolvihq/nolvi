@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/shared/api/client";
+import type { InvoiceDetailDto, InvoiceListItemDto } from "@kessel/shared";
 import {
+  apiErrorCode,
+  autoEmailNotice,
   canIssue,
+  citedByFromError,
   conflictInvoiceId,
+  depositDraftBanner,
+  depositDraftIdFromError,
+  isFullyCoveredByDeposits,
+  roundingGapNote,
   daysOverdue,
   deliveryAddressErrors,
   EMPTY_DELIVERY_ADDRESS,
@@ -429,5 +437,212 @@ describe("legalMissingFromError (400 LEGAL_IDENTITY_INCOMPLETE)", () => {
       ],
     });
     expect(legalMissingFromError(error)).toEqual([{ scope: "seller", field: "siret" }]);
+  });
+});
+
+describe("invoiceTitle acompte (D-05)", () => {
+  it("brouillon d'acompte, acompte émis, avoir d'acompte", () => {
+    expect(invoiceTitle({ docType: "INVOICE", status: "DRAFT", invoiceNumber: null, isDeposit: true })).toBe(
+      "Brouillon de facture d'acompte",
+    );
+    expect(invoiceTitle({ docType: "INVOICE", status: "ISSUED", invoiceNumber: "FA-2026-0001", isDeposit: true })).toBe(
+      "Facture d'acompte FA-2026-0001",
+    );
+    expect(
+      invoiceTitle({ docType: "CREDIT_NOTE", status: "ISSUED", invoiceNumber: "AV-2026-0001", isDeposit: true }),
+    ).toBe("Avoir AV-2026-0001");
+  });
+  it("isDeposit absent : titres inchangés", () => {
+    expect(invoiceTitle({ docType: "INVOICE", status: "DRAFT", invoiceNumber: null })).toBe("Brouillon de facture");
+  });
+});
+
+describe("invoiceActionFlags acompte (D-05, D-06, D-20)", () => {
+  const depositDraft = inv({ status: "DRAFT", dueDate: null, isDeposit: true });
+  const ordinaryDraft = inv({ status: "DRAFT", dueDate: null });
+
+  it("brouillon d'acompte owner : ni édition ni suppression, émission et rattachement client ouverts", () => {
+    const f = invoiceActionFlags(depositDraft, "owner", [], NOW);
+    expect(f.canEditDraft).toBe(false);
+    expect(f.showDelete).toBe(false);
+    expect(f.showIssue).toBe(true);
+    expect(f.issueEnabled).toBe(true);
+    expect(f.canAttachClient).toBe(true);
+  });
+  it("brouillon d'acompte viewer : pas de rattachement client", () => {
+    expect(invoiceActionFlags(depositDraft, "viewer", [], NOW).canAttachClient).toBe(false);
+  });
+  it("brouillon ordinaire : édition et rattachement client", () => {
+    const f = invoiceActionFlags(ordinaryDraft, "member", [], NOW);
+    expect(f.canEditDraft).toBe(true);
+    expect(f.canAttachClient).toBe(true);
+    expect(f.showDelete).toBe(true);
+  });
+  it("facture émise : pas de rattachement client", () => {
+    expect(invoiceActionFlags(inv(), "owner", [], NOW).canAttachClient).toBe(false);
+  });
+  it("acompte émis cité : motif cited pour l'owner", () => {
+    const f = invoiceActionFlags(inv({ isDeposit: true, citedCount: 1 }), "owner", [], NOW);
+    expect(f.showCreditNote).toBe(true);
+    expect(f.creditNoteEnabled).toBe(false);
+    expect(f.creditNoteDisabledReason).toBe("cited");
+  });
+  it("acompte émis cité : role pour un membre, exists avant cited", () => {
+    expect(invoiceActionFlags(inv({ isDeposit: true, citedCount: 2 }), "member", [], NOW).creditNoteDisabledReason).toBe(
+      "role",
+    );
+    expect(
+      invoiceActionFlags(inv({ isDeposit: true, citedCount: 2, hasCreditNote: true }), "owner", [], NOW)
+        .creditNoteDisabledReason,
+    ).toBe("exists");
+  });
+  it("acompte libre : avoir possible", () => {
+    const f = invoiceActionFlags(inv({ isDeposit: true, citedCount: 0 }), "owner", [], NOW);
+    expect(f.creditNoteEnabled).toBe(true);
+    expect(f.creditNoteDisabledReason).toBeNull();
+  });
+});
+
+describe("isDepositDeductionLine reprise DEPOSIT (D-07, D-18)", () => {
+  it("DEPOSIT négatif sur facture : reprise", () => {
+    expect(isDepositDeductionLine({ sourceType: "DEPOSIT", quantity: "-1" }, "INVOICE")).toBe(true);
+  });
+  it("DEPOSIT positif (facture d'acompte) : non", () => {
+    expect(isDepositDeductionLine({ sourceType: "DEPOSIT", quantity: "1" }, "INVOICE")).toBe(false);
+  });
+  it("DEPOSIT négatif sur avoir : non", () => {
+    expect(isDepositDeductionLine({ sourceType: "DEPOSIT", quantity: "-1" }, "CREDIT_NOTE")).toBe(false);
+  });
+  it("ancienne ligne BUDGET négative : reprise", () => {
+    expect(isDepositDeductionLine({ sourceType: "BUDGET", quantity: "-1" }, "INVOICE")).toBe(true);
+  });
+  it("libellés : Acompte déduit, Acompte pour la ligne positive", () => {
+    expect(lineOriginLabel({ sourceType: "DEPOSIT", quantity: "-1" }, "INVOICE")).toBe("Acompte déduit");
+    expect(lineOriginLabel({ sourceType: "DEPOSIT", quantity: "1" }, "INVOICE")).toBe("Acompte");
+  });
+});
+
+describe("codes d'erreur du corps (D-20, D-22)", () => {
+  const err = (status: number, body?: unknown) => new ApiError(status, body);
+
+  it("apiErrorCode lit body.code, null sinon", () => {
+    expect(apiErrorCode(err(409, { code: "DEPOSIT_CITED" }))).toBe("DEPOSIT_CITED");
+    expect(apiErrorCode(err(409, { code: 12 }))).toBeNull();
+    expect(apiErrorCode(err(409))).toBeNull();
+    expect(apiErrorCode(err(409, "texte"))).toBeNull();
+    expect(apiErrorCode(new Error("x"))).toBeNull();
+    expect(apiErrorCode(null)).toBeNull();
+  });
+  it("depositDraftIdFromError : code DEPOSIT_DRAFT_PENDING et identifiant", () => {
+    expect(depositDraftIdFromError(err(409, { code: "DEPOSIT_DRAFT_PENDING", depositInvoiceId: "d1" }))).toBe("d1");
+    expect(depositDraftIdFromError(err(409, { code: "DEPOSIT_DRAFT_PENDING" }))).toBeNull();
+    expect(depositDraftIdFromError(err(409, { code: "AUTRE", depositInvoiceId: "d1" }))).toBeNull();
+    expect(depositDraftIdFromError(new Error("x"))).toBeNull();
+  });
+  it("citedByFromError : entrées valides seulement, [] sinon", () => {
+    const body = {
+      code: "DEPOSIT_CITED",
+      citedBy: [
+        { id: "a", invoiceNumber: "FA-1" },
+        { id: "b", invoiceNumber: null },
+        { id: 3 },
+        null,
+        { invoiceNumber: "x" },
+      ],
+    };
+    expect(citedByFromError(err(409, body))).toEqual([
+      { id: "a", invoiceNumber: "FA-1" },
+      { id: "b", invoiceNumber: null },
+    ]);
+    expect(
+      citedByFromError(err(409, { code: "CREDIT_NOTE_EXISTS", citedBy: [{ id: "a", invoiceNumber: null }] })),
+    ).toEqual([]);
+    expect(citedByFromError(err(409, { code: "DEPOSIT_CITED" }))).toEqual([]);
+    expect(citedByFromError(new Error("x"))).toEqual([]);
+  });
+});
+
+describe("isFullyCoveredByDeposits (D-11)", () => {
+  const reprise = { id: "l", sourceType: "DEPOSIT", quantity: "-1" } as InvoiceDetailDto["lines"][number];
+  const base = { status: "PAID", ttcTotal: "0", lines: [reprise], docType: "INVOICE" } as const;
+
+  it("PAID, TTC nul, reprise : couvert", () => {
+    expect(isFullyCoveredByDeposits(base)).toBe(true);
+    expect(isFullyCoveredByDeposits({ ...base, ttcTotal: "0.00" })).toBe(true);
+  });
+  it("TTC positif, non payée, sans reprise ou TTC illisible : non", () => {
+    expect(isFullyCoveredByDeposits({ ...base, ttcTotal: "10.00" })).toBe(false);
+    expect(isFullyCoveredByDeposits({ ...base, status: "ISSUED" })).toBe(false);
+    expect(isFullyCoveredByDeposits({ ...base, lines: [] })).toBe(false);
+    expect(isFullyCoveredByDeposits({ ...base, ttcTotal: null })).toBe(false);
+  });
+});
+
+describe("roundingGapNote (D-23)", () => {
+  it("phrase de l'UI-SPEC avec l'écart et le montant encaissé", () => {
+    expect(roundingGapNote(1, "100.00")).toMatch(
+      /^Écart de 0,01\s€ entre le TTC de la facture et le montant encaissé \(100,00\s€\) : arrondi du HT et de la TVA\.$/,
+    );
+  });
+  it("écart négatif : valeur absolue", () => {
+    expect(roundingGapNote(-2, "50.00")).toMatch(/^Écart de 0,02\s€/);
+  });
+  it("écart nul ou absent, encaissé absent : null", () => {
+    expect(roundingGapNote(0, "100.00")).toBeNull();
+    expect(roundingGapNote(null, "100.00")).toBeNull();
+    expect(roundingGapNote(1, null)).toBeNull();
+  });
+});
+
+describe("autoEmailNotice (D-19)", () => {
+  it("FAILED en rouge", () => {
+    expect(autoEmailNotice({ status: "FAILED", at: null })).toEqual({
+      tone: "red",
+      text: "L'envoi par email a échoué. L'émission de la facture n'est pas affectée. Renvoyez-la avec « Envoyer par email ».",
+    });
+  });
+  it("NO_SMTP et NO_RECIPIENT en ambre", () => {
+    expect(autoEmailNotice({ status: "NO_SMTP", at: null })).toEqual({
+      tone: "amber",
+      text: "Email non envoyé : SMTP non configuré. Téléchargez le PDF pour l'envoyer vous-même.",
+    });
+    expect(autoEmailNotice({ status: "NO_RECIPIENT", at: null })).toEqual({
+      tone: "amber",
+      text: "Email non envoyé : le contact du deal n'a pas d'adresse email. Utilisez « Envoyer par email » pour saisir le destinataire.",
+    });
+  });
+  it("SENT, PENDING, null : aucun bloc", () => {
+    expect(autoEmailNotice({ status: "SENT", at: "2026-11-19T10:00:00Z" })).toBeNull();
+    expect(autoEmailNotice({ status: "PENDING", at: null })).toBeNull();
+    expect(autoEmailNotice(null)).toBeNull();
+  });
+});
+
+describe("depositDraftBanner (D-04)", () => {
+  const item = (over: Partial<InvoiceListItemDto> = {}): InvoiceListItemDto =>
+    ({ id: "i1", status: "DRAFT", docType: "INVOICE", isDeposit: true, ...over }) as InvoiceListItemDto;
+
+  it("aucun brouillon d'acompte : null", () => {
+    expect(depositDraftBanner([])).toBeNull();
+    expect(depositDraftBanner([item({ status: "ISSUED" }), item({ isDeposit: false })])).toBeNull();
+  });
+  it("un brouillon : titre singulier, lien vers la facture, acompte émis ignoré", () => {
+    expect(depositDraftBanner([item({ id: "d1" }), item({ id: "x", status: "ISSUED" })])).toEqual({
+      title: "Une facture d'acompte attend d'être émise.",
+      body: "Le paiement du client est enregistré. Complétez l'identité légale, puis émettez le brouillon en un clic.",
+      linkLabel: "Voir le brouillon",
+      href: "/invoices/d1",
+    });
+  });
+  it("plusieurs brouillons : titre pluriel, lien vers la liste filtrée", () => {
+    expect(depositDraftBanner([item({ id: "d1" }), item({ id: "d2" })])).toEqual({
+      title: "2 factures d'acompte attendent d'être émises.",
+      body: "Les paiements des clients sont enregistrés. Complétez l'identité légale, puis émettez chaque brouillon en un clic.",
+      linkLabel: "Voir les brouillons",
+      href: "/invoices?status=DRAFT",
+    });
+  });
+  it("un avoir d'acompte en brouillon n'est pas compté", () => {
+    expect(depositDraftBanner([item({ docType: "CREDIT_NOTE" })])).toBeNull();
   });
 });
