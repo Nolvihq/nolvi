@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { parisYear } from "@kessel/shared";
+import { parisToday, parisYear } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 
@@ -543,6 +543,180 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
       await expect(credit.createCreditNote(otherOrg, original.id)).rejects.toBeInstanceOf(NotFoundException);
 
       expect((await lockOf(entryIds[0])).invoiceId).toBe(original.id);
+    });
+  });
+
+  // === Phase 3 (v1.3) : avoirs sur acompte et sur solde (D-20, D-21, BG-3) ===
+  describe("avoirs d'acompte et de solde (D-20, D-21)", () => {
+    let seq = 0;
+
+    // Facture d'acompte ÉMISE (PAID) rattachée à un Payment, client complet pour passer la garde légale.
+    async function seedIssuedDeposit(orgId: string) {
+      const payment = await basePrisma.payment.create({
+        data: {
+          orgId,
+          stripePaymentIntentId: `pi_p5cn_${++seq}`,
+          kind: "DEPOSIT",
+          status: "PAID",
+          amountCents: 12000,
+        },
+      });
+      const draft = await basePrisma.invoice.create({
+        data: {
+          orgId,
+          clientOrgId: clientOf.get(orgId),
+          docType: "INVOICE",
+          series: "FA",
+          status: "DRAFT",
+          depositPaymentId: payment.id,
+          depositSnapshot: { collectedAt: "2026-03-15T10:00:00.000Z", collectedCents: 12000, gapCents: 0 },
+          lines: {
+            create: [
+              { sourceType: "DEPOSIT", description: "Acompte", quantity: "1", unitPrice: "100.00", vatRate: "0.2", position: 0 },
+            ],
+          },
+        } as never,
+      });
+      return issue.issueInvoice(orgId, draft.id);
+    }
+
+    // Solde (brouillon) qui reprend l'acompte sur deux taux ; émis si `issued`.
+    async function seedBalance(orgId: string, depositId: string, issued: boolean) {
+      const draft = await basePrisma.invoice.create({
+        data: {
+          orgId,
+          clientOrgId: clientOf.get(orgId),
+          docType: "INVOICE",
+          series: "FA",
+          status: "DRAFT",
+          lines: {
+            create: [
+              { sourceType: "BUDGET", description: "Forfait", quantity: "1", unitPrice: "1000.00", vatRate: "0.2", position: 0 },
+              { sourceType: "BUDGET", description: "Acompte déjà versé", quantity: "-1", unitPrice: "60.00", vatRate: "0.2", depositInvoiceId: depositId, position: 1 },
+              { sourceType: "BUDGET", description: "Acompte déjà versé", quantity: "-1", unitPrice: "20.00", vatRate: "0.1", depositInvoiceId: depositId, position: 2 },
+            ],
+          },
+        } as never,
+      });
+      return issued ? issue.issueInvoice(orgId, draft.id) : { id: draft.id, invoiceNumber: null as string | null };
+    }
+
+    async function conflictBody(promise: Promise<unknown>): Promise<Record<string, unknown>> {
+      const err = await promise.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      return (err as ConflictException).getResponse() as Record<string, unknown>;
+    }
+
+    it("D-20 : acompte cité par un solde émis -> 409 DEPOSIT_CITED + citedBy, aucun numéro AV", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const deposit = await seedIssuedDeposit(orgId);
+      const balance = await seedBalance(orgId, deposit.id, true);
+      const before = await avCounter(orgId);
+
+      const body = await conflictBody(credit.createCreditNote(orgId, deposit.id));
+
+      expect(body).toMatchObject({
+        code: "DEPOSIT_CITED",
+        citedBy: [{ id: balance.id, invoiceNumber: balance.invoiceNumber }],
+      });
+      expect(await avCounter(orgId)).toBe(before);
+      expect(await basePrisma.invoice.count({ where: { orgId, correctedInvoiceId: deposit.id } })).toBe(0);
+    });
+
+    it("D-20 (durcissement) : acompte cité par un brouillon -> 409, entrée à invoiceNumber null", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const deposit = await seedIssuedDeposit(orgId);
+      const balance = await seedBalance(orgId, deposit.id, false);
+
+      const body = await conflictBody(credit.createCreditNote(orgId, deposit.id));
+
+      expect(body).toMatchObject({ code: "DEPOSIT_CITED", citedBy: [{ id: balance.id, invoiceNumber: null }] });
+    });
+
+    it("D-20 : acompte cité par un solde lui-même avoiré -> l'avoir de l'acompte passe", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const deposit = await seedIssuedDeposit(orgId);
+      const balance = await seedBalance(orgId, deposit.id, true);
+      await credit.createCreditNote(orgId, balance.id);
+
+      const cn = await credit.createCreditNote(orgId, deposit.id);
+
+      expect(cn.docType).toBe("CREDIT_NOTE");
+      expect(cn.correctedInvoiceId).toBe(deposit.id);
+    });
+
+    it("avoir sur acompte libre : depositSnapshot recopié, aucun lien de paiement, référence à l'acompte", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const deposit = await seedIssuedDeposit(orgId);
+
+      const cn = await credit.createCreditNote(orgId, deposit.id);
+
+      expect(cn.status).toBe("ISSUED");
+      expect(cn.depositSnapshot).toEqual(deposit.depositSnapshot);
+      expect(cn.depositPaymentId).toBeNull();
+      expect(cn.priorInvoiceRefs).toEqual([
+        { number: deposit.invoiceNumber, issuedAt: parisToday(new Date(deposit.issuedAt as string)) },
+      ]);
+    });
+
+    it("D-21 : avoir sur solde -> lignes miroir sans colonne de lien, référence au solde, TVA = négation du snapshot", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const deposit = await seedIssuedDeposit(orgId);
+      const balance = await seedBalance(orgId, deposit.id, true);
+
+      const cn = await credit.createCreditNote(orgId, balance.id);
+
+      const rows = await basePrisma.invoiceLine.findMany({ where: { invoiceId: cn.id } });
+      expect(rows).toHaveLength(3);
+      for (const r of rows) {
+        expect(r.depositInvoiceId).toBeNull();
+        expect(r.depositPaymentId).toBeNull();
+      }
+      expect(cn.priorInvoiceRefs).toEqual([
+        { number: balance.invoiceNumber, issuedAt: parisToday(new Date(balance.issuedAt as string)) },
+      ]);
+      const original = balance.vatSnapshot as { ht: string; ttc: string };
+      expect(new Decimal(cn.vatSnapshot?.ht ?? 0).plus(original.ht).isZero()).toBe(true);
+      expect(new Decimal(cn.vatSnapshot?.ttc ?? 0).plus(original.ttc).isZero()).toBe(true);
+      // Le solde d'origine garde ses reprises : l'acompte redevient disponible par dérivation, sans écriture.
+      const kept = await basePrisma.invoiceLine.count({ where: { invoiceId: balance.id, depositInvoiceId: deposit.id } });
+      expect(kept).toBe(2);
+    });
+
+    it("tout avoir référence sa facture d'origine (BG-3), y compris hors acompte", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const original = await seedIssued(orgId);
+
+      const cn = await credit.createCreditNote(orgId, original.id);
+
+      expect(cn.priorInvoiceRefs).toEqual([
+        { number: original.invoiceNumber, issuedAt: parisToday(new Date(original.issuedAt as string)) },
+      ]);
+    });
+
+    it("second avoir -> 409 CREDIT_NOTE_EXISTS, distinct de DEPOSIT_CITED", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const deposit = await seedIssuedDeposit(orgId);
+      await credit.createCreditNote(orgId, deposit.id);
+      const before = await avCounter(orgId);
+
+      const body = await conflictBody(credit.createCreditNote(orgId, deposit.id));
+
+      expect(body).toMatchObject({ code: "CREDIT_NOTE_EXISTS" });
+      expect(body.code).not.toBe("DEPOSIT_CITED");
+      expect(await avCounter(orgId)).toBe(before);
+    });
+
+    it("T-3-15 : une reprise d'une AUTRE org n'est ni comptée ni divulguée dans citedBy", async () => {
+      const orgA = await seedOrg("NORMAL");
+      const orgB = await seedOrg("NORMAL");
+      const deposit = await seedIssuedDeposit(orgA);
+      // Donnée incohérente forcée : le solde de l'org B pointe vers l'acompte de l'org A.
+      await seedBalance(orgB, deposit.id, false);
+
+      const cn = await credit.createCreditNote(orgA, deposit.id);
+
+      expect(cn.correctedInvoiceId).toBe(deposit.id);
     });
   });
 });
