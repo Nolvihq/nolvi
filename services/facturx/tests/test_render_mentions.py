@@ -94,6 +94,11 @@ def test_paid_deposit_with_gap_shows_the_rounding_note(make_payload: Any) -> Non
     ) in html
 
 
+@pytest.mark.parametrize("fixture_id", ["avoir_depot", "avoir_solde", "avoir_services"])
+def test_credit_notes_do_not_list_their_bg3_as_deposit_invoices(make_payload: Any, fixture_id: str) -> None:
+    assert "Factures d'acompte" not in _html(make_payload(fixture_id))
+
+
 @pytest.mark.parametrize("fixture_id", ["services", "solde_historique", "avoir_depot", "avoir_services"])
 def test_net_due_and_gap_note_only_appear_on_the_paid_deposit(make_payload: Any, fixture_id: str) -> None:
     html = _html(make_payload(fixture_id))

@@ -1,8 +1,11 @@
+{%- set is_paid_deposit = billingRole == "DEPOSIT_PAID" and deposit %}
+{%- set is_balance = billingRole == "FINAL_AFTER_DEPOSIT" and docType == "INVOICE" %}
+{%- set document_title = "Avoir" if docType == "CREDIT_NOTE" else (DEPOSIT_INVOICE_TITLE if is_paid_deposit else "Facture") -%}
 <!DOCTYPE html>
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <title>{{ "Avoir" if docType == "CREDIT_NOTE" else "Facture" }} {{ invoiceNumber }}</title>
+    <title>{{ document_title }} {{ invoiceNumber }}</title>
     <style>
       /* Inline-only CSS, ZERO external resources (SSRF discipline, T-3-01).
          Use an embeddable base-14 / DejaVu font family for PDF/A font embedding. */
@@ -26,13 +29,16 @@
     </style>
   </head>
   <body>
-    <h1>{{ "Avoir" if docType == "CREDIT_NOTE" else "Facture" }} {{ invoiceNumber }}</h1>
+    <h1>{{ document_title }} {{ invoiceNumber }}</h1>
     <p class="muted">
       Date d'émission : {{ issuedAt | fr_date }}
-      {% if dueDate %}&middot; Échéance : {{ dueDate | fr_date }}{% endif %}
+      {% if is_paid_deposit %}&middot; {{ DEPOSIT_PAID_ON_LABEL }} {{ deposit.collectedAt | fr_date }}{% elif dueDate %}&middot; Échéance : {{ dueDate | fr_date }}{% endif %}
       &middot; Devise : {{ currency }}
       {% if operationCategory %}&middot; Nature de l'opération : {{ OPERATION_CATEGORY_PDF_LABEL[operationCategory] }}{% endif %}
     </p>
+    {% if is_balance and priorInvoices %}
+    <p class="muted">{{ DEPOSIT_REFERENCES_LABEL }} : {% for prior in priorInvoices %}{{ prior.number }} du {{ prior.issuedAt | fr_date }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
 
     <div class="parties">
       <div class="party">
@@ -106,7 +112,13 @@
       <tr><td>Total HT</td><td class="num">{{ htTotal }} {{ currency }}</td></tr>
       <tr><td>TVA</td><td class="num">{{ vatTotal }} {{ currency }}</td></tr>
       <tr class="grand"><td>Total TTC</td><td class="num">{{ ttcTotal }} {{ currency }}</td></tr>
+      {% if is_paid_deposit %}
+      <tr><td>{{ DEPOSIT_NET_DUE_LABEL }}</td><td class="num">{{ duePayableAmount }} {{ currency }}</td></tr>
+      {% endif %}
     </table>
+    {% if is_paid_deposit and deposit.gapAmount != "0.00" %}
+    <p class="muted">Écart de {{ deposit.gapAmount }} {{ currency }} entre le TTC de la facture et le montant encaissé ({{ deposit.collectedAmount }} {{ currency }}) : {{ DEPOSIT_GAP_NOTE_SUFFIX }}</p>
+    {% endif %}
     {% if vatOnDebitsApplies %}
     <p class="muted">{{ VAT_ON_DEBITS_MENTION }}</p>
     {% endif %}

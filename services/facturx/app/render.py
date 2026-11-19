@@ -58,6 +58,13 @@ _jinja.globals["OPERATION_CATEGORY_PDF_LABEL"] = {
     "MIXED": "Livraison de biens et prestation de services",
 }
 _jinja.globals["VAT_ON_DEBITS_MENTION"] = "Option pour le paiement de la taxe d'après les débits."
+# Deposit-invoice labels: same literals as the deposit constants of packages/shared/src/contracts/invoicing.ts
+# (alignment checked by facturx-contract.spec.ts, plan 03-04).
+_jinja.globals["DEPOSIT_INVOICE_TITLE"] = "Facture d'acompte"
+_jinja.globals["DEPOSIT_PAID_ON_LABEL"] = "Acompte versé le"
+_jinja.globals["DEPOSIT_NET_DUE_LABEL"] = "Net à payer"
+_jinja.globals["DEPOSIT_REFERENCES_LABEL"] = "Factures d'acompte"
+_jinja.globals["DEPOSIT_GAP_NOTE_SUFFIX"] = "arrondi du HT et de la TVA."
 
 
 def _blocking_url_fetcher(url: str, *_args: object, **_kwargs: object) -> dict:
