@@ -13,7 +13,7 @@ export const SEED_FILE = resolve(AUTH_DIR, "seed.json");
 export interface CapturedMail {
   to: string;
   subject: string;
-  kind: "test" | "invoice" | "reminder" | "portal-access";
+  kind: "test" | "invoice" | "reminder" | "portal-access" | "deposit-draft-alert";
   resourceId: string | null;
   text: string;
 }

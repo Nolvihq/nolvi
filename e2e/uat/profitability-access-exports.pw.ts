@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createCreditNote, createDraft, createProject, issueInvoice, uniqueTitle } from "../fixtures/composition-data";
+import { availableDepositRefs, createCreditNote, createDraft, createProject, issueInvoice, uniqueTitle } from "../fixtures/composition-data";
 import {
   addTimeBy,
   apiAs,
@@ -194,8 +194,9 @@ test.describe("04 #6 : carte rentabilité de la fiche projet (owner)", () => {
     }
     await invoiceBudget(owner, project.id);
     const figures = await getProjectProfitability(owner, project.id);
-    // L'acompte de 30 € TTC (25 € HT) est déduit de la facture du budget : facturé 75 € HT, marge réalisée 15 €.
-    expect(figures).toMatchObject({ cost: "60.00", invoiced: "75.00", marginRealized: "15.00", marginPlanned: "40.00" });
+    // Le budget de 100 € HT est facturé sans reprise (D-09 : l'acompte n'est plus déduit d'office) : facturé 100 € HT,
+    // marge réalisée 40 €. L'acompte historique de 30 € TTC n'est jamais compté en plus (D-15).
+    expect(figures).toMatchObject({ cost: "60.00", invoiced: "100.00", marginRealized: "40.00", marginPlanned: "40.00" });
 
     await page.goto(`/projects/${project.id}`);
     const card = section(page, "Rentabilité");
@@ -230,6 +231,29 @@ test.describe("04 #6 : carte rentabilité de la fiche projet (owner)", () => {
     await shotRef(page, "04-6", "cout-partiel");
     await owner.dispose();
     await member.dispose();
+  });
+});
+
+test.describe("04 #6 bis : budget facturé avec reprise d'acompte", () => {
+  test.use({ storageState: storageStatePath("owner") });
+
+  test("04-6 : facture nette de 75 € HT, facturé du projet inchangé à 100 € HT (D-15, pas de double comptage)", async () => {
+    const owner = await apiAs("owner");
+    const project = await createProject(owner, {
+      title: uniqueTitle("Reprise rentabilité"),
+      budgetUnitPrice: 100,
+      hourlyRate: "80.00",
+      deposits: [{ kind: "DEPOSIT", amountCents: 3000 }],
+    });
+    const refs = await availableDepositRefs(owner, project.id);
+    expect(refs).toHaveLength(1);
+    const draft = await createDraft(owner, { projectId: project.id, budgetLines: true, depositRefs: refs });
+    const issued = await issueInvoice(owner, draft.id);
+    // L'acompte de 30 € TTC (25 € HT) est repris : la facture nette vaut 75 € HT, le facturé du projet reste le budget.
+    const invoice = (await (await owner.get(`/api/invoices/${issued.id}`)).json()) as { htTotal: string };
+    expect(Number(invoice.htTotal)).toBe(75);
+    expect(await getProjectProfitability(owner, project.id)).toMatchObject({ invoiced: "100.00" });
+    await owner.dispose();
   });
 });
 

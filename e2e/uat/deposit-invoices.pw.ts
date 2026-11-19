@@ -1,0 +1,305 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  apiAs,
+  availableDepositRefs,
+  createDraft,
+  createProject,
+  getSettings,
+  patchSettings,
+  restoreSettings,
+  uniqueTitle,
+  type OrgSettings,
+} from "../fixtures/composition-data";
+import { seedPaidDeposit, type SeededDeposit } from "../fixtures/deposit-data";
+import { mails, resetMails, seed, storageStatePath } from "../fixtures/harness";
+import { shotRef } from "../fixtures/shots";
+
+// UAT phase 03 v1.3 (DEP-01 à DEP-04, D-02 à D-06, D-19, D-20, D-22) : facture d'acompte automatique à l'encaissement,
+// reprise sur le solde, refus d'avoir sur un acompte cité, identité incomplète (brouillon verrouillé, bandeau, refus
+// D-22, émission en un clic), solde entièrement couvert, solde en attente masqué. Les acomptes sont encaissés par la
+// route pay-deposit du harnais (même chemin que le webhook). Org en régime normal à 20 % pour montrer les taux,
+// réglages restaurés en afterAll (org partagée avec les autres specs).
+
+const SLOW_UI_TIMEOUT_MS = 15_000;
+const SCENARIO_TIMEOUT_MS = 120_000;
+const NORMAL_20 = { vatRegime: "NORMAL", defaultVatRate: 0.2 };
+const INVOICE_NUMBER = /FA-\d{4}-\d{4}/;
+const CITED_DEPOSIT_REASON = "Cet acompte est déduit sur une facture : créez d'abord un avoir sur celle-ci.";
+const BANNER_TITLE = /factures? d'acompte attend(ent)? d'être émises?\./;
+
+interface InvoiceView {
+  invoiceNumber: string | null;
+  status: string;
+  htTotal: string | null;
+  ttcTotal: string | null;
+}
+
+// Totaux renvoyés en string sans zéros de fin ("50", "60.5") : comparés en nombres.
+function amounts(view: InvoiceView): { ht: number; ttc: number } {
+  return { ht: Number(view.htTotal), ttc: Number(view.ttcTotal) };
+}
+
+async function invoiceView(api: APIRequestContext, invoiceId: string): Promise<InvoiceView> {
+  const res = await api.get(`/api/invoices/${invoiceId}`);
+  expect(res.ok(), `GET facture ${res.status()}`).toBe(true);
+  return (await res.json()) as InvoiceView;
+}
+
+async function toastText(page: Page, pattern: RegExp): Promise<string> {
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: pattern }).first();
+  await expect(toast).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+  return (await toast.textContent()) ?? "";
+}
+
+async function confirmIssue(page: Page, title: string): Promise<void> {
+  await page.getByRole("button", { name: "Émettre la facture" }).click();
+  await page.getByRole("alertdialog", { name: title }).getByRole("button", { name: "Émettre la facture" }).click();
+}
+
+function requireInvoiceId(deposit: SeededDeposit): string {
+  if (!deposit.invoiceId) throw new Error("UAT 03-14 : aucune facture d'acompte créée par le harnais");
+  return deposit.invoiceId;
+}
+
+test.describe.configure({ mode: "serial" });
+
+test.describe("phase 03 : factures d'acompte", () => {
+  test.use({ storageState: storageStatePath("owner") });
+  test.setTimeout(SCENARIO_TIMEOUT_MS);
+
+  let before: OrgSettings;
+  // Acompte du scénario 1, repris par le solde du scénario 2 puis cité au scénario 3.
+  let composed: { deposit: SeededDeposit; number: string };
+
+  test.beforeAll(async () => {
+    const owner = await apiAs("owner");
+    before = await getSettings(owner);
+    await patchSettings(owner, NORMAL_20);
+    await owner.dispose();
+  });
+
+  test.afterAll(async () => {
+    const owner = await apiAs("owner");
+    await restoreSettings(owner, before);
+    await owner.dispose();
+  });
+
+  test("03-1 : identité complète, facture d'acompte émise, payée et envoyée au contact", async ({ page }) => {
+    const owner = await apiAs("owner");
+    await resetMails();
+    const deposit = await seedPaidDeposit(owner);
+    const invoiceId = requireInvoiceId(deposit);
+    const view = await invoiceView(owner, invoiceId);
+    expect(view.invoiceNumber).toMatch(INVOICE_NUMBER);
+    expect(view.status).toBe("PAID");
+    // 60,00 € TTC encaissés à 20 % : 50,00 € HT.
+    expect(amounts(view)).toEqual({ ht: 50, ttc: 60 });
+    const number = view.invoiceNumber as string;
+    composed = { deposit, number };
+
+    // D-19 : une facture d'acompte part par email au contact du deal, sans aucune action.
+    const sent = (await mails()).filter((mail) => mail.resourceId === invoiceId && mail.kind === "invoice");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toMatch(/@client-uat\.test$/);
+
+    await page.goto("/invoices");
+    const row = page.getByRole("row", { name: new RegExp(number) });
+    await expect(row).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(row.getByText("Acompte", { exact: true })).toBeVisible();
+    await shotRef(page, "03-1", "liste-badge-acompte");
+
+    await page.goto(`/invoices/${invoiceId}`);
+    await expect(page.getByRole("heading", { name: `Facture d'acompte ${number}` })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByText("Payée", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Pas encore déduit sur une facture.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Créer le lien de paiement" })).toHaveCount(0);
+    await shotRef(page, "03-1", "detail-acompte-paye");
+    await owner.dispose();
+  });
+
+  test("03-2 : solde composé avec l'acompte coché, reprise et totaux nets, déduit sur côté acompte", async ({ page }) => {
+    const owner = await apiAs("owner");
+    const { deposit, number } = composed;
+    const projectId = deposit.project.id;
+
+    await page.goto(`/invoices/new?projectId=${projectId}`);
+    await expect(page.getByRole("heading", { name: "Acomptes à déduire" })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    const budgetBox = page.getByRole("checkbox", { name: "Inclure les lignes du budget" });
+    const depositBox = page.getByRole("checkbox", { name: `Déduire l'acompte ${number}` });
+    // Case non touchée : elle suit le budget, cochée avec lui, décochée sans lui (D-09).
+    await expect(depositBox).not.toBeChecked();
+    await budgetBox.check();
+    await expect(depositBox).toBeChecked();
+    await budgetBox.uncheck();
+    await expect(depositBox).not.toBeChecked();
+    // Case touchée : elle garde son choix quand le budget bascule.
+    await depositBox.check();
+    await budgetBox.check();
+    await budgetBox.uncheck();
+    await expect(depositBox).toBeChecked();
+    await depositBox.uncheck();
+    await budgetBox.check();
+    await expect(depositBox).not.toBeChecked();
+    await depositBox.check();
+    await shotRef(page, "03-2", "composition-acompte-coche");
+
+    await page.getByRole("button", { name: "Créer le brouillon" }).click();
+    await expect(page).toHaveURL(/\/invoices\/[0-9a-f-]{36}$/);
+    await toastText(page, /Brouillon créé\./);
+    const balanceId = page.url().split("/").pop() as string;
+
+    // Brouillon : reprise verrouillée (aucun sélecteur), ligne de budget au taux modifiable, aide de recalcul.
+    const reprise = page.getByRole("row", { name: /Reprise acompte/ });
+    await expect(reprise).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(reprise.getByText("Acompte déduit")).toBeVisible();
+    await expect(reprise.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByText("Les acomptes déduits sont recalculés à chaque modification du brouillon.")).toBeVisible();
+    await shotRef(page, "03-2", "brouillon-solde-reprise");
+
+    await confirmIssue(page, "Émettre cette facture ?");
+    await toastText(page, /^Facture FA-\d{4}-\d{4} émise\.$/);
+    const balance = await invoiceView(owner, balanceId);
+    // Budget 100,00 € HT moins la reprise de 50,00 € HT : net 50,00 € HT, 60,00 € TTC.
+    expect(amounts(balance)).toEqual({ ht: 50, ttc: 60 });
+    await expect(page.getByRole("row", { name: new RegExp(`Reprise acompte ${number}`) })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.locator("dd", { hasText: /50,00\s€/ }).first()).toBeVisible();
+    await expect(page.locator("dd", { hasText: /60,00\s€/ })).toBeVisible();
+    await shotRef(page, "03-2", "solde-emis-totaux-nets");
+
+    // Côté acompte : « Déduit sur » le solde émis.
+    await page.goto(`/invoices/${requireInvoiceId(deposit)}`);
+    await expect(page.getByText(/Déduit sur :/)).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByRole("link", { name: balance.invoiceNumber as string })).toBeVisible();
+    await shotRef(page, "03-2", "acompte-deduit-sur");
+    await owner.dispose();
+  });
+
+  test("03-3 : avoir sur l'acompte cité refusé, bouton désactivé et raison annoncée (D-20)", async ({ page }) => {
+    await page.goto(`/invoices/${requireInvoiceId(composed.deposit)}`);
+    const button = page.getByRole("button", { name: "Créer un avoir" });
+    await expect(button).toBeDisabled({ timeout: SLOW_UI_TIMEOUT_MS });
+    const wrapper = page.locator('[aria-describedby="credit-note-disabled-reason"]');
+    await expect(wrapper).toHaveCount(1);
+    await expect(page.locator("#credit-note-disabled-reason")).toHaveText(CITED_DEPOSIT_REASON);
+    await wrapper.focus();
+    await expect(page.getByRole("tooltip").first()).toContainText(CITED_DEPOSIT_REASON);
+    await shotRef(page, "03-3", "avoir-acompte-cite-desactive");
+  });
+
+  test("03-4 : identité incomplète, bandeau owner, brouillon verrouillé, refus D-22, émission en un clic", async ({ page, browser }) => {
+    const owner = await apiAs("owner");
+    await resetMails();
+    const deposit = await seedPaidDeposit(owner, { incompleteIdentity: true });
+    const draftId = requireInvoiceId(deposit);
+    const client = deposit.incompleteClient;
+    if (!client) throw new Error("UAT 03-14 : client incomplet absent");
+    expect((await invoiceView(owner, draftId)).invoiceNumber).toBeNull();
+    // D-04 : seul l'owner est prévenu (une alerte), la facture n'est pas envoyée au client.
+    const draftMails = (await mails()).filter((mail) => mail.resourceId === draftId);
+    expect(draftMails.map((mail) => mail.kind)).toEqual(["deposit-draft-alert"]);
+    expect(draftMails[0].to).toBe(seed().users.owner.email);
+
+    // Solde du même projet pour un client complet : son émission se heurte au brouillon d'acompte (D-22).
+    const balance = await createDraft(owner, { projectId: deposit.project.id, budgetLines: true });
+
+    await page.goto("/invoices");
+    const banner = page.getByRole("status").filter({ hasText: BANNER_TITLE });
+    await expect(banner).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(banner.getByRole("link", { name: "Voir le brouillon" })).toHaveAttribute("href", `/invoices/${draftId}`);
+    await shotRef(page, "03-4", "bandeau-owner");
+
+    const memberContext = await browser.newContext({ storageState: storageStatePath("member") });
+    const memberPage = await memberContext.newPage();
+    await memberPage.goto("/invoices");
+    await expect(memberPage.getByRole("heading", { name: "Factures", level: 1 })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(memberPage.getByRole("status").filter({ hasText: BANNER_TITLE })).toHaveCount(0);
+    await memberContext.close();
+
+    // Brouillon verrouillé : titre dédié, notice, aucune suppression, émission bloquée par la checklist légale.
+    await page.goto(`/invoices/${draftId}`);
+    await expect(page.getByRole("heading", { name: "Brouillon de facture d'acompte" })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByText(/Brouillon verrouillé : le montant et les lignes viennent du paiement encaissé le/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Supprimer le brouillon" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Émettre la facture" })).toBeDisabled();
+    await shotRef(page, "03-4", "brouillon-verrouille");
+
+    // D-22 : émettre le solde tant que l'acompte attend sa facture ouvre le bloc de refus, dialogue maintenu.
+    await page.goto(`/invoices/${balance.id}`);
+    await page.getByRole("button", { name: "Émettre la facture" }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Émettre cette facture ?" });
+    await dialog.getByRole("button", { name: "Émettre la facture" }).click();
+    const refusal = dialog.getByRole("alert");
+    await expect(refusal.getByText("Un acompte du projet attend sa facture.")).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(refusal.getByRole("link", { name: "Voir le brouillon d'acompte" })).toHaveAttribute("href", `/invoices/${draftId}`);
+    await shotRef(page, "03-4", "refus-d22");
+    await refusal.getByRole("link", { name: "Voir le brouillon d'acompte" }).click();
+    await expect(page).toHaveURL(new RegExp(`/invoices/${draftId}$`));
+
+    // Complétion de l'identité du client, puis émission de l'acompte en un clic.
+    const patched = await owner.patch(`/api/client-orgs/${client.id}`, {
+      data: { siren: "552100554", country: "FR", street: "5 rue du Client", postalCode: "69003", city: "Lyon" },
+    });
+    expect(patched.ok(), `PATCH client ${patched.status()}`).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Émettre la facture" })).toBeEnabled({ timeout: SLOW_UI_TIMEOUT_MS });
+    await confirmIssue(page, "Émettre cette facture d'acompte ?");
+    await toastText(page, /^Facture FA-\d{4}-\d{4} émise\.$/);
+    expect((await invoiceView(owner, draftId)).status).toBe("PAID");
+
+    // Bandeau disparu, solde émissible.
+    await page.goto("/invoices");
+    await expect(page.getByRole("row").first()).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByRole("status").filter({ hasText: BANNER_TITLE })).toHaveCount(0);
+    await shotRef(page, "03-4", "bandeau-disparu");
+    await page.goto(`/invoices/${balance.id}`);
+    await confirmIssue(page, "Émettre cette facture ?");
+    await toastText(page, /^Facture FA-\d{4}-\d{4} émise\.$/);
+    expect((await invoiceView(owner, balance.id)).invoiceNumber).toMatch(INVOICE_NUMBER);
+    await owner.dispose();
+  });
+
+  test("03-5 : solde entièrement couvert par l'acompte, payé d'office, sans lien de paiement", async ({ page }) => {
+    const owner = await apiAs("owner");
+    // 120,00 € TTC à 20 % : 100,00 € HT, la totalité du budget.
+    const deposit = await seedPaidDeposit(owner, { amountCents: 12_000 });
+    const depositNumber = (await invoiceView(owner, requireInvoiceId(deposit))).invoiceNumber as string;
+    const refs = await availableDepositRefs(owner, deposit.project.id);
+    expect(refs).toHaveLength(1);
+    const balance = await createDraft(owner, { projectId: deposit.project.id, budgetLines: true, depositRefs: refs });
+
+    await page.goto(`/invoices/${balance.id}`);
+    await expect(page.getByRole("row", { name: new RegExp(`Reprise acompte ${depositNumber}`) })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await confirmIssue(page, "Émettre cette facture ?");
+    await toastText(page, /^Facture FA-\d{4}-\d{4} émise\.$/);
+    await expect(page.getByText("Entièrement couvert par les acomptes déduits.")).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByText("Payée", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("En retard", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Créer le lien de paiement" })).toHaveCount(0);
+    await shotRef(page, "03-5", "solde-entierement-couvert");
+    const view = await invoiceView(owner, balance.id);
+    expect(view.status).toBe("PAID");
+    expect(amounts(view).ttc).toBe(0);
+    await owner.dispose();
+  });
+
+  test("03-6 : solde en attente absent de la fiche projet, acompte payé visible (D-17)", async ({ page }) => {
+    const owner = await apiAs("owner");
+    const project = await createProject(owner, {
+      title: uniqueTitle("Paiements masqués"),
+      budgetUnitPrice: 100,
+      deposits: [
+        { kind: "DEPOSIT", amountCents: 3_000 },
+        { kind: "BALANCE", amountCents: 5_000, status: "PENDING" },
+      ],
+    });
+    await page.goto(`/projects/${project.id}`);
+    await expect(page.getByRole("heading", { name: "Paiements", exact: true })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    const payments = page.locator("section").filter({ has: page.getByRole("heading", { name: "Paiements", exact: true }) });
+    await expect(payments.getByText(/^Acompte — 30,00\s€$/)).toBeVisible();
+    await expect(payments.getByText("Payé", { exact: true })).toBeVisible();
+    // Le Payment DEPOSIT en attente créé à la signature reste affiché ; seul le BALANCE en attente est masqué.
+    await expect(payments.getByText(/Solde/)).toHaveCount(0);
+    await shotRef(page, "03-6", "paiements-solde-masque");
+    await owner.dispose();
+  });
+});
