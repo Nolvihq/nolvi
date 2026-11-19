@@ -1,9 +1,12 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { basePrisma, type Prisma } from "@kessel/db";
 import {
+  INVOICE_ERROR_CODE,
+  InvoiceDocType,
   InvoiceStatus,
   computeVatTotals,
+  parisToday,
   parisYear,
   type DeliveryAddress,
   type DepositEmailStatus,
@@ -78,6 +81,9 @@ export type IssueLineRow = {
   unitPrice: { toString(): string };
   vatRate: { toString(): string };
   position: number;
+  // v1.3 P3 : reprise d'un acompte (facture d'acompte émise, ou paiement v1.1 sans facture).
+  depositInvoiceId?: string | null;
+  depositPaymentId?: string | null;
 };
 
 // Facture brute (avec ses lignes) renvoyée par Prisma.
@@ -116,6 +122,18 @@ export type IssueInvoiceRow = {
   updatedAt: Date;
   lines: IssueLineRow[];
 };
+
+// D-11 : une facture dont les reprises d'acompte couvrent tout le TTC est quittée à l'émission. La ligne négative
+// distingue ce cas d'une facture à 0 € sans déduction, qui garde son comportement (ISSUED).
+export function isFullyCoveredByDeductions(
+  lines: { quantity: { toString(): string } | string }[],
+  ttcTotal: { toString(): string } | string,
+): boolean {
+  return (
+    new Decimal(ttcTotal.toString()).isZero() &&
+    lines.some((l) => new Decimal(l.quantity.toString()).isNegative())
+  );
+}
 
 // Données d'émission à écrire sur la facture (status/numéro/snapshots/totaux). Purement calculées :
 // aucune I/O — le numéro alloué (next) est fourni par l'appelant DANS sa transaction.
@@ -305,6 +323,27 @@ export class InvoiceIssueService {
         })) as unknown as ClientIdentity | null)
       : null;
 
+    // D-22 : tant qu'un acompte du projet est en brouillon, aucune facture du projet ne s'émet : sinon l'acompte,
+    // numéroté après elle, ne pourrait plus être repris. Refus AVANT le numéro (T-3-16).
+    if (inv.docType === InvoiceDocType.INVOICE && inv.depositPaymentId == null && inv.projectId != null) {
+      const pending = await tx.invoice.findFirst({
+        where: {
+          orgId,
+          projectId: inv.projectId,
+          status: InvoiceStatus.DRAFT,
+          depositPaymentId: { not: null },
+        },
+        select: { id: true },
+      });
+      if (pending) {
+        throw new ConflictException({
+          message: "Un acompte du projet est encore en brouillon.",
+          code: INVOICE_ERROR_CODE.DEPOSIT_DRAFT_PENDING,
+          depositInvoiceId: pending.id,
+        });
+      }
+    }
+
     // Numéro alloué UNIQUEMENT ici, DANS la tx (rollback -> relâché). Année = année Paris de `now`.
     const year = parisYear(now);
     const series = inv.series as InvoiceSeriesCode;
@@ -315,13 +354,44 @@ export class InvoiceIssueService {
       inv.depositPaymentId != null ? (inv.depositSnapshot as DepositSnapshot | null) : null;
     const settlement = deposit ? { paidAt: new Date(deposit.collectedAt) } : undefined;
 
-    const data = buildIssuanceData({ lines: inv.lines, org, client, series, year, next, settlement });
+    const built = buildIssuanceData({ lines: inv.lines, org, client, series, year, next, settlement });
+    // D-11 : reprises couvrant tout le TTC -> la facture naît PAID, paidAt = émission (jamais en retard).
+    const coveredByDeductions =
+      inv.depositPaymentId == null && isFullyCoveredByDeductions(inv.lines, built.ttcTotal);
+    const data = coveredByDeductions
+      ? { ...built, status: InvoiceStatus.PAID, paidAt: now }
+      : built;
+    // D-07 : références des acomptes figées une fois pour toutes, dans le même update.
+    const priorInvoiceRefs = await this.collectPriorInvoiceRefs(tx, orgId, inv.lines);
     const updated = (await tx.invoice.update({
       where: { id },
-      data: (settlement ? { ...data, depositEmailStatus: "PENDING" } : data) as never,
+      data: {
+        ...data,
+        ...(settlement ? { depositEmailStatus: "PENDING" } : {}),
+        ...(priorInvoiceRefs.length > 0 ? { priorInvoiceRefs } : {}),
+      } as never,
       include: { lines: true },
     })) as unknown as IssueInvoiceRow;
 
     return toInvoiceDto(updated);
+  }
+
+  // D-07 : une entrée par facture d'acompte NUMÉROTÉE citée par les lignes (dédoublonnée entre taux), triée par
+  // date d'émission (jour Paris) puis numéro. Un acompte historique (depositPaymentId) n'a pas de facture : aucune entrée.
+  // orgId explicite : lecture par la transaction non scopée (Pitfall 2, T-3-15).
+  private async collectPriorInvoiceRefs(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    lines: IssueLineRow[],
+  ): Promise<PriorInvoiceRef[]> {
+    const ids = [...new Set(lines.map((l) => l.depositInvoiceId).filter((v): v is string => v != null))];
+    if (ids.length === 0) return [];
+    const cited = await tx.invoice.findMany({
+      where: { orgId, id: { in: ids }, invoiceNumber: { not: null }, issuedAt: { not: null } },
+      select: { invoiceNumber: true, issuedAt: true },
+    });
+    return cited
+      .map((c) => ({ number: c.invoiceNumber as string, issuedAt: parisToday(c.issuedAt as Date) }))
+      .sort((a, b) => a.issuedAt.localeCompare(b.issuedAt) || a.number.localeCompare(b.number));
   }
 }
