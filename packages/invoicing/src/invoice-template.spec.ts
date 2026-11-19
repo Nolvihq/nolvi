@@ -166,3 +166,105 @@ describe("PDF facture : mentions de la réforme", () => {
     expect(html(dto())).toContain("break-inside: avoid");
   });
 });
+
+describe("PDF facture : acompte et références (phase 3)", () => {
+  const collectedAt = "2026-03-15T10:00:00.000Z";
+  const reference = { number: "FA-2026-0001", issuedAt: "2026-03-15" };
+  // Intl.NumberFormat fr-FR sépare le montant du symbole par des espaces insécables : on les normalise.
+  const text = (d: InvoiceDto): string => html(d).replace(/[\u00a0\u202f]/g, " ");
+
+  const deposit = (gapCents = 0, overrides: Partial<InvoiceDto> = {}): InvoiceDto =>
+    dto({
+      depositPaymentId: "pay-1",
+      depositSnapshot: { collectedAt, collectedCents: 10000, gapCents },
+      priorInvoiceRefs: [],
+      ...overrides,
+    });
+
+  const balance = (refs = [reference]): InvoiceDto =>
+    dto({
+      depositPaymentId: null,
+      depositSnapshot: null,
+      priorInvoiceRefs: refs,
+      lines: [
+        { id: "l1", sourceType: "BUDGET", description: "Projet", quantity: "1", unitPrice: "1000", vatRate: "0.2000", position: 0 },
+        { id: "l2", sourceType: "DEPOSIT", description: "Reprise acompte", quantity: "-1", unitPrice: "83.33", vatRate: "0.2000", position: 1 },
+      ],
+    } as unknown as Partial<InvoiceDto>);
+
+  it("toInvoicePdfInput déduit le rôle, les références et les faits d'encaissement du snapshot", () => {
+    const input = toInvoicePdfInput(deposit(1));
+    expect(input.billingRole).toBe("DEPOSIT_PAID");
+    expect(input.deposit).toEqual({ collectedAt: "2026-03-15", collectedAmount: "100.00", gapAmount: "0.01" });
+    expect(input.priorInvoices).toEqual([]);
+    const final = toInvoicePdfInput(balance());
+    expect(final.billingRole).toBe("FINAL_AFTER_DEPOSIT");
+    expect(final.priorInvoices).toEqual([reference]);
+    expect(final.deposit).toBeNull();
+  });
+
+  it("acompte : titre, date d'encaissement à la place de l'échéance, Net à payer à 0,00 € après les totaux", () => {
+    const out = text(deposit());
+    expect(out).toContain('<h1 class="doc-title">Facture d\'acompte</h1>');
+    expect(out).toContain("Acompte versé le 15 mars 2026");
+    expect(out).not.toContain("Échéance");
+    expect(out).toContain("Net à payer");
+    expect(out).toContain("0,00 €");
+    expect(out.indexOf("Net à payer")).toBeGreaterThan(out.indexOf("Total TTC"));
+  });
+
+  it("encaissement à 23 h 30 UTC un 31 décembre : affiché au 1er janvier (jour Paris)", () => {
+    const out = text(
+      deposit(0, { depositSnapshot: { collectedAt: "2026-12-31T23:30:00.000Z", collectedCents: 10000, gapCents: 0 } }),
+    );
+    expect(out).toContain("Acompte versé le 1 janvier 2027");
+  });
+
+  it("écart non nul : note d'arrondi avec l'encaissé ; écart nul : aucune note", () => {
+    expect(text(deposit(1))).toContain(
+      "Écart de 0,01 € entre le TTC de la facture et le montant encaissé (100,00 €) : arrondi du HT et de la TVA.",
+    );
+    expect(text(deposit(-2))).toContain("Écart de 0,02 € entre");
+    expect(text(deposit(0))).not.toContain("Écart de");
+  });
+
+  it("solde : une ligne de références, échéance conservée", () => {
+    const out = text(balance([reference, { number: "FA-2026-0002", issuedAt: "2026-04-02" }]));
+    expect(out).toContain("Factures d'acompte : FA-2026-0001 du 15 mars 2026, FA-2026-0002 du 2 avril 2026");
+    expect(out).toContain("Échéance");
+    expect(out).not.toContain("Net à payer");
+    expect(out).toContain('<h1 class="doc-title">Facture</h1>');
+  });
+
+  it("solde dont les acomptes sont historiques : aucune ligne de références", () => {
+    expect(text(balance([]))).not.toContain("Factures d'acompte");
+  });
+
+  it("avoir d'acompte : titre Avoir, ni références d'acompte ni Net à payer", () => {
+    const creditNote = deposit(0, {
+      docType: "CREDIT_NOTE",
+      invoiceNumber: "AV-2026-0001",
+      depositPaymentId: null,
+      priorInvoiceRefs: [reference],
+    });
+    const out = text(creditNote);
+    expect(toInvoicePdfInput(creditNote).billingRole).toBe("DEPOSIT_CREDIT_NOTE");
+    expect(out).toContain('<h1 class="doc-title">Avoir</h1>');
+    expect(out).not.toContain("Factures d'acompte");
+    expect(out).not.toContain("Net à payer");
+    expect(out).not.toContain("Acompte versé le");
+  });
+
+  it("facture standard : aucun bloc d'acompte, échéance conservée", () => {
+    const out = text(dto());
+    expect(toInvoicePdfInput(dto()).billingRole).toBe("STANDARD");
+    expect(out).toContain("Échéance");
+    for (const label of ["Acompte", "acompte", "Net à payer", "Écart de"]) expect(out).not.toContain(label);
+  });
+
+  it("échappe un numéro de facture d'acompte contenant du HTML", () => {
+    const out = html(balance([{ number: "<img src=x onerror=1>", issuedAt: "2026-03-15" }]));
+    expect(out).toContain("&lt;img src=x onerror=1&gt;");
+    expect(out).not.toContain("<img src=x");
+  });
+});
