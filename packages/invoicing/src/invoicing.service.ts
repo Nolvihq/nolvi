@@ -8,6 +8,7 @@ import {
 import Decimal from "decimal.js";
 import { DbNull, forOrg } from "@kessel/db";
 import {
+  INVOICE_ERROR_CODE,
   InvoiceDocType,
   InvoiceSource,
   InvoiceStatus,
@@ -358,6 +359,7 @@ export class InvoicingService {
       throw new NotFoundException("Facture introuvable dans l'organisation.");
     }
     assertDraft(existing as { status: string });
+    this.assertDepositDraftEditable(existing as { depositPaymentId: string | null }, patch);
 
     return forOrg(orgId).$transaction(async (tx) => {
       // CR-06 : re-contrôle DRAFT sous verrou de ligne. Un issue commité entre la lecture ci-dessus et cette
@@ -430,6 +432,26 @@ export class InvoicingService {
         include: { lines: true },
       })) as InvoiceRow;
       return this.toDto(full);
+    });
+  }
+
+  // D-06 / T-3-13 : le brouillon d'une facture d'acompte porte un montant issu d'un paiement encaissé. Seul le client
+  // rattaché se complète ; toute autre clé du patch est refusée, côté service et indépendamment du front.
+  private assertDepositDraftEditable(
+    existing: { depositPaymentId: string | null },
+    patch: UpdateInvoicePatch,
+  ): void {
+    if (existing.depositPaymentId == null) return;
+    const touchesLockedField = Object.entries(patch).some(
+      ([key, value]) => key !== "clientOrgId" && value !== undefined,
+    );
+    if (touchesLockedField) throw this.depositDraftLocked();
+  }
+
+  private depositDraftLocked(): ForbiddenException {
+    return new ForbiddenException({
+      message: "Brouillon d'acompte verrouillé.",
+      code: INVOICE_ERROR_CODE.DEPOSIT_DRAFT_LOCKED,
     });
   }
 
@@ -573,6 +595,9 @@ export class InvoicingService {
         throw new NotFoundException("Facture introuvable dans l'organisation.");
       }
       assertDraft(existing as { status: string });
+      if ((existing as { depositPaymentId: string | null }).depositPaymentId != null) {
+        throw this.depositDraftLocked();
+      }
 
       await tx.timeEntry.updateMany({
         where: { invoiceId: id },
