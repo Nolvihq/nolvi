@@ -94,11 +94,11 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   const { Test } = await import("@nestjs/testing");
   const { default: Stripe } = await import("stripe");
 
-  // Default e2e Stripe stub — couvre PAY-01/02/03/04/05 sans appel réseau réel.
+  // Default e2e Stripe stub — couvre PAY-01/02/03/04 sans appel réseau réel.
   //
   // paymentIntents.create : retourne un PI fake (id + client_secret).
   //   deposit-resilience.spec.ts utilise vi.spyOn pour remplacer create par test (stripeClient option).
-  //   PAY-05 : createBalance l'utilise après DEPOSIT PAID (webhook handler).
+  //   D-16 : plus de solde automatique, seuls l'acompte et les liens de facture l'utilisent.
   //
   // paymentIntents.retrieve : retourne un client_secret fake déterministe (PAY-02 getPublicPaymentByToken).
   //
