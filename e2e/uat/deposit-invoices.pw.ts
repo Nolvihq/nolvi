@@ -16,9 +16,9 @@ import { shotRef } from "../fixtures/shots";
 
 // UAT phase 03 v1.3 (DEP-01 à DEP-04, D-02 à D-06, D-19, D-20, D-22) : facture d'acompte automatique à l'encaissement,
 // reprise sur le solde, refus d'avoir sur un acompte cité, identité incomplète (brouillon verrouillé, bandeau, refus
-// D-22, émission en un clic), solde entièrement couvert, solde en attente masqué. Les acomptes sont encaissés par la
-// route pay-deposit du harnais (même chemin que le webhook). Org en régime normal à 20 % pour montrer les taux,
-// réglages restaurés en afterAll (org partagée avec les autres specs).
+// D-22, émission en un clic, refus CR-01 du solde puis émission avec la reprise), solde entièrement couvert, solde en
+// attente masqué. Les acomptes sont encaissés par la route pay-deposit du harnais (même chemin que le webhook). Org en
+// régime normal à 20 % pour montrer les taux, réglages restaurés en afterAll (org partagée avec les autres specs).
 
 const SLOW_UI_TIMEOUT_MS = 15_000;
 const SCENARIO_TIMEOUT_MS = 120_000;
@@ -186,7 +186,7 @@ test.describe("phase 03 : factures d'acompte", () => {
     await shotRef(page, "03-3", "avoir-acompte-cite-desactive");
   });
 
-  test("03-4 : identité incomplète, bandeau owner, brouillon verrouillé, refus D-22, émission en un clic", async ({ page, browser }) => {
+  test("03-4 : identité incomplète, refus D-22, acompte émis, refus CR-01 puis solde émis avec la reprise", async ({ page, browser }) => {
     const owner = await apiAs("owner");
     await resetMails();
     const deposit = await seedPaidDeposit(owner, { incompleteIdentity: true });
@@ -246,15 +246,48 @@ test.describe("phase 03 : factures d'acompte", () => {
     await toastText(page, /^Facture FA-\d{4}-\d{4} émise\.$/);
     expect((await invoiceView(owner, draftId)).status).toBe("PAID");
 
-    // Bandeau disparu, solde émissible.
+    // Bandeau disparu.
     await page.goto("/invoices");
     await expect(page.getByRole("row").first()).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
     await expect(page.getByRole("status").filter({ hasText: BANNER_TITLE })).toHaveCount(0);
     await shotRef(page, "03-4", "bandeau-disparu");
+    const depositNumber = (await invoiceView(owner, draftId)).invoiceNumber as string;
+    expect(depositNumber).toMatch(INVOICE_NUMBER);
+
+    // CR-01 : l'acompte est émis mais le solde, créé sans reprise, ne l'a pas déduit : l'émission est refusée avant
+    // tout numéro, le dialogue reste ouvert avec l'acompte non déduit et une issue en un clic.
     await page.goto(`/invoices/${balance.id}`);
+    await page.getByRole("button", { name: "Émettre la facture" }).click();
+    const issueDialog = page.getByRole("alertdialog", { name: "Émettre cette facture ?" });
+    await issueDialog.getByRole("button", { name: "Émettre la facture" }).click();
+    const undeducted = issueDialog.getByRole("alert");
+    await expect(undeducted.getByText("Un acompte du projet n'est pas déduit de ce solde.")).toBeVisible({
+      timeout: SLOW_UI_TIMEOUT_MS,
+    });
+    await expect(undeducted.getByText("Le client l'a déjà payé : déduisez-le de ce solde avant d'émettre.")).toBeVisible();
+    await expect(undeducted.getByText(new RegExp(`^Acompte ${depositNumber} · `))).toBeVisible();
+    expect((await invoiceView(owner, balance.id)).invoiceNumber).toBeNull();
+    await shotRef(page, "03-4", "refus-acompte-non-deduit");
+
+    // La déduction ajoute la reprise, ferme le dialogue et n'émet rien : l'owner voit le net avant de numéroter.
+    await undeducted.getByRole("button", { name: "Déduire de cette facture" }).click();
+    await toastText(page, /^Acompte déduit\. Vérifiez le net à payer, puis émettez la facture\.$/);
+    await expect(page.getByRole("row", { name: new RegExp(`Reprise acompte ${depositNumber}`) })).toBeVisible({
+      timeout: SLOW_UI_TIMEOUT_MS,
+    });
+    await expect(issueDialog).toHaveCount(0);
+    expect((await invoiceView(owner, balance.id)).invoiceNumber).toBeNull();
+
     await confirmIssue(page, "Émettre cette facture ?");
     await toastText(page, /^Facture FA-\d{4}-\d{4} émise\.$/);
-    expect((await invoiceView(owner, balance.id)).invoiceNumber).toMatch(INVOICE_NUMBER);
+    const issued = await invoiceView(owner, balance.id);
+    expect(issued.invoiceNumber).toMatch(INVOICE_NUMBER);
+    // Budget 100,00 € HT moins l'acompte de 50,00 € HT (60,00 € TTC encaissés à 20 %) : net 50,00 € HT, 60,00 € TTC.
+    expect(amounts(issued)).toEqual({ ht: 50, ttc: 60 });
+    await expect(page.getByRole("row", { name: new RegExp(`Reprise acompte ${depositNumber}`) })).toBeVisible({
+      timeout: SLOW_UI_TIMEOUT_MS,
+    });
+    await shotRef(page, "03-4", "solde-emis-avec-reprise");
     await owner.dispose();
   });
 

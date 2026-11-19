@@ -1,6 +1,7 @@
 import type {
   DeliveryAddress,
   DepositEmailStatus,
+  DepositRef,
   InvoiceDetailDto,
   InvoiceDocType,
   InvoiceLineDto,
@@ -236,6 +237,85 @@ export function citedByFromError(error: unknown): { id: string; invoiceNumber: s
     if (typeof id !== "string") return [];
     return [{ id, invoiceNumber: typeof invoiceNumber === "string" ? invoiceNumber : null }];
   });
+}
+
+export interface UndeductedDepositEntry {
+  ref: DepositRef;
+  invoiceNumber: string | null;
+  collectedAt: string;
+}
+
+export interface UndeductedDeposits {
+  entries: UndeductedDepositEntry[];
+  depositRefs: DepositRef[];
+}
+
+const DEPOSIT_REF_KINDS: readonly DepositRef["kind"][] = ["INVOICE", "PAYMENT"];
+
+function readDepositRef(raw: unknown): DepositRef | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { kind, id } = raw as { kind?: unknown; id?: unknown };
+  if (typeof id !== "string" || !DEPOSIT_REF_KINDS.includes(kind as DepositRef["kind"])) return null;
+  return { kind: kind as DepositRef["kind"], id };
+}
+
+function readUndeductedEntry(raw: unknown): UndeductedDepositEntry | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { ref, invoiceNumber, collectedAt } = raw as { ref?: unknown; invoiceNumber?: unknown; collectedAt?: unknown };
+  const depositRef = readDepositRef(ref);
+  if (depositRef === null || typeof collectedAt !== "string") return null;
+  return { ref: depositRef, invoiceNumber: typeof invoiceNumber === "string" ? invoiceNumber : null, collectedAt };
+}
+
+/**
+ * CR-01 : 409 DEPOSIT_AVAILABLE_UNSELECTED, acomptes qu'un solde laisse de côté et sélection complète à renvoyer au
+ * PATCH. Entrées illisibles ignorées ; null sans entrée lisible ou sans sélection exploitable.
+ */
+export function undeductedDepositsFromError(error: unknown): UndeductedDeposits | null {
+  const code = "DEPOSIT_AVAILABLE_UNSELECTED";
+  const rawEntries = errorBodyField(error, code, "undeducted");
+  const rawRefs = errorBodyField(error, code, "depositRefs");
+  if (!Array.isArray(rawEntries) || !Array.isArray(rawRefs)) return null;
+  const entries = rawEntries.flatMap((raw: unknown) => {
+    const entry = readUndeductedEntry(raw);
+    return entry === null ? [] : [entry];
+  });
+  const depositRefs = rawRefs.flatMap((raw: unknown) => {
+    const ref = readDepositRef(raw);
+    return ref === null ? [] : [ref];
+  });
+  if (entries.length === 0 || depositRefs.length === 0 || depositRefs.length !== rawRefs.length) return null;
+  return { entries, depositRefs };
+}
+
+export interface UndeductedDepositCopy {
+  title: string;
+  sentence: string;
+  success: string;
+}
+
+/** CR-01 : textes du refus d'un solde dont `count` acomptes ne sont pas déduits (singulier, pluriel). */
+export function undeductedDepositCopy(count: number): UndeductedDepositCopy {
+  if (count === 1) {
+    return {
+      title: "Un acompte du projet n'est pas déduit de ce solde.",
+      sentence: "Le client l'a déjà payé : déduisez-le de ce solde avant d'émettre.",
+      success: "Acompte déduit. Vérifiez le net à payer, puis émettez la facture.",
+    };
+  }
+  return {
+    title: `${count} acomptes du projet ne sont pas déduits de ce solde.`,
+    sentence: "Le client les a déjà payés : déduisez-les de ce solde avant d'émettre.",
+    success: "Acomptes déduits. Vérifiez le net à payer, puis émettez la facture.",
+  };
+}
+
+/** CR-01 : libellé d'un acompte non déduit, même forme que la section « Acomptes à déduire ». */
+export function undeductedDepositLabel(entry: Pick<UndeductedDepositEntry, "invoiceNumber" | "collectedAt">): string {
+  const date = formatDateParis(entry.collectedAt);
+  return entry.invoiceNumber === null
+    ? `Acompte encaissé le ${date} (sans facture)`
+    : `Acompte ${entry.invoiceNumber} · ${date}`;
 }
 
 /** 409 « budget déjà facturé » : id de la facture existante portée par le corps d'erreur, sinon null. */

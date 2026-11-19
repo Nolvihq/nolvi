@@ -16,25 +16,43 @@ import {
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
-import { useIssueInvoice } from "@/entities/invoice/api";
-import { apiErrorCode, depositDraftIdFromError, isDepositDeductionLine, mutationErrorMessage } from "@/entities/invoice/model";
+import { useIssueInvoice, useUpdateInvoice } from "@/entities/invoice/api";
+import {
+  apiErrorCode,
+  depositDraftIdFromError,
+  isDepositDeductionLine,
+  mutationErrorMessage,
+  undeductedDepositCopy,
+  undeductedDepositLabel,
+  undeductedDepositsFromError,
+  type UndeductedDeposits,
+} from "@/entities/invoice/model";
 import { ORG_SETTINGS_KEY } from "@/entities/legal/api";
 
 // Confirmation d'irréversibilité avant émission (T-6-45). Le dialog reste ouvert pendant l'envoi et le
 // bouton est désactivé : pas de double émission. Le serveur reste l'autorité (owner-only 403, garde
-// d'identité légale 400 LEGAL_IDENTITY_INCOMPLETE, acompte en brouillon 409 DEPOSIT_DRAFT_PENDING D-22) ;
-// l'aiguillage se fait sur le code du corps, jamais sur le statut seul. Sur refus légal on rafraîchit
-// l'identité vendeur et les clients pour recalculer la checklist. Sur D-22 le dialog reste ouvert.
+// d'identité légale 400 LEGAL_IDENTITY_INCOMPLETE, acompte en brouillon 409 DEPOSIT_DRAFT_PENDING D-22,
+// acompte disponible non déduit 409 DEPOSIT_AVAILABLE_UNSELECTED CR-01) ; l'aiguillage se fait sur le code du
+// corps, jamais sur le statut seul. Sur refus légal on rafraîchit l'identité vendeur et les clients pour
+// recalculer la checklist. Sur D-22 et CR-01 le dialog reste ouvert. CR-01 n'est reçu que sur un solde : le
+// bouton de déduction en est l'issue unique ; son succès ferme le dialog sans relancer l'émission (D-07 :
+// l'owner voit le nouveau net à payer avant de numéroter).
 
 const HTTP_FORBIDDEN = 403;
 const LEGAL_INCOMPLETE_CODE = "LEGAL_IDENTITY_INCOMPLETE";
 const DEPOSIT_DRAFT_PENDING_CODE = "DEPOSIT_DRAFT_PENDING";
+const DEPOSIT_AVAILABLE_UNSELECTED_CODE = "DEPOSIT_AVAILABLE_UNSELECTED";
+const DEPOSIT_UNAVAILABLE_CODE = "DEPOSIT_UNAVAILABLE";
 
 const LEGAL_MISSING_TOAST = "Informations légales manquantes. Complétez-les puis réessayez.";
 const OWNER_ONLY_TOAST = "Seul le propriétaire peut émettre une facture.";
 const GENERIC_ERROR_TOAST = "Impossible d'émettre la facture. Réessayez.";
 const DEPOSIT_PENDING_FALLBACK_TOAST = "Un acompte du projet est encore en brouillon. Émettez-le d'abord.";
-const DEPOSIT_TITLE = "Émettre cette facture d'acompte ?";
+const UNDEDUCTED_FALLBACK_TOAST =
+  "Un acompte du projet n'est pas déduit de ce solde. Rechargez la page et réessayez.";
+const DEDUCT_UNAVAILABLE_TOAST = "Un acompte sélectionné n'est plus disponible. La liste a été actualisée.";
+const DEDUCT_ERROR_TOAST = "Impossible de déduire l'acompte. Réessayez.";
+const DEPOSIT_TITLE ="Émettre cette facture d'acompte ?";
 const DEFAULT_TITLE = "Émettre cette facture ?";
 const DEPOSIT_ISSUE_NOTE =
   "Elle sera marquée Payée à l'émission, à la date d'encaissement, et envoyée par email au contact du deal, PDF joint.";
@@ -74,24 +92,95 @@ function DepositPendingAlert({ depositInvoiceId, onNavigate }: DepositPendingAle
   );
 }
 
+interface UndeductedDepositsAlertProps {
+  undeducted: UndeductedDeposits;
+  isDeducting: boolean;
+  disabled: boolean;
+  onDeduct: () => void;
+}
+
+// CR-01 : refus d'émission d'un solde qui laisse de côté un acompte disponible ; même construction que D-22.
+function UndeductedDepositsAlert({ undeducted, isDeducting, disabled, onDeduct }: UndeductedDepositsAlertProps) {
+  const copy = undeductedDepositCopy(undeducted.entries.length);
+  return (
+    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{copy.title}</p>
+          <p className="mt-1 text-xs">{copy.sentence}</p>
+          <ul className="mt-1 text-xs">
+            {undeducted.entries.map((entry) => (
+              <li key={`${entry.ref.kind}-${entry.ref.id}`} className="break-words">
+                {undeductedDepositLabel(entry)}
+              </li>
+            ))}
+          </ul>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            disabled={disabled}
+            aria-busy={isDeducting}
+            onClick={onDeduct}
+          >
+            {isDeducting ? "Déduction…" : "Déduire de cette facture"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoiceDialogProps) {
   const queryClient = useQueryClient();
   const { mutate, isPending } = useIssueInvoice();
+  const { mutate: updateInvoice, isPending: isDeducting } = useUpdateInvoice(invoice.id);
   const [depositPendingId, setDepositPendingId] = useState<string | null>(null);
+  const [undeducted, setUndeducted] = useState<UndeductedDeposits | null>(null);
+  const isBusy = isPending || isDeducting;
   const isDeposit = invoice.isDeposit && invoice.docType === "INVOICE";
   const hasDeductions = invoice.lines.some((line) => isDepositDeductionLine(line, invoice.docType));
 
   const handleOpenChange = (next: boolean) => {
-    if (isPending) return;
-    if (!next) setDepositPendingId(null);
+    if (isBusy) return;
+    if (!next) {
+      setDepositPendingId(null);
+      setUndeducted(null);
+    }
     onOpenChange(next);
+  };
+
+  const handleDeduct = () => {
+    if (undeducted === null || isBusy) return;
+    updateInvoice(
+      { depositRefs: undeducted.depositRefs },
+      {
+        onSuccess: () => {
+          toast.success(undeductedDepositCopy(undeducted.entries.length).success);
+          setUndeducted(null);
+          onOpenChange(false);
+        },
+        onError: (error) => {
+          if (apiErrorCode(error) === DEPOSIT_UNAVAILABLE_CODE) {
+            toast.error(DEDUCT_UNAVAILABLE_TOAST);
+            setUndeducted(null);
+            onOpenChange(false);
+            return;
+          }
+          toast.error(DEDUCT_ERROR_TOAST);
+        },
+      },
+    );
   };
 
   const handleIssue = (event: MouseEvent<HTMLButtonElement>) => {
     // Radix ferme l'AlertDialog au clic sur Action : on garde la main jusqu'à la réponse.
     event.preventDefault();
-    if (isPending) return;
+    if (isBusy) return;
     setDepositPendingId(null);
+    setUndeducted(null);
     mutate(invoice.id, {
       onSuccess: (issued) => {
         toast.success(issued.invoiceNumber ? `Facture ${issued.invoiceNumber} émise.` : "Facture émise.");
@@ -106,6 +195,16 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
             return;
           }
           toast.error(DEPOSIT_PENDING_FALLBACK_TOAST);
+          onOpenChange(false);
+          return;
+        }
+        if (code === DEPOSIT_AVAILABLE_UNSELECTED_CODE) {
+          const result = undeductedDepositsFromError(error);
+          if (result !== null) {
+            setUndeducted(result);
+            return;
+          }
+          toast.error(UNDEDUCTED_FALLBACK_TOAST);
           onOpenChange(false);
           return;
         }
@@ -137,14 +236,22 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
         {depositPendingId !== null && (
           <DepositPendingAlert depositInvoiceId={depositPendingId} onNavigate={() => handleOpenChange(false)} />
         )}
+        {undeducted !== null && (
+          <UndeductedDepositsAlert
+            undeducted={undeducted}
+            isDeducting={isDeducting}
+            disabled={isBusy}
+            onDeduct={handleDeduct}
+          />
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="outline" disabled={isPending}>
+            <Button variant="outline" disabled={isBusy}>
               Ne pas émettre
             </Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild onClick={handleIssue}>
-            <Button disabled={isPending} aria-busy={isPending}>
+            <Button disabled={isBusy} aria-busy={isPending}>
               {isPending ? "Émission…" : "Émettre la facture"}
             </Button>
           </AlertDialogAction>

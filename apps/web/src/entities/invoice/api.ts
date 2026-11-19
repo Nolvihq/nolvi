@@ -4,6 +4,7 @@ import type {
   BillableTimeListDto,
   CreateInvoiceInput,
   DeliveryAddress,
+  DepositRef,
   InvoiceDetailDto,
   InvoiceDto,
   InvoiceLineInput,
@@ -102,6 +103,7 @@ export interface UpdateInvoiceInput {
   lineVatRates?: InvoiceLineVatRateInput[];
   operationCategory?: OperationCategory;
   deliveryAddress?: DeliveryAddress | null;
+  depositRefs?: DepositRef[];
 }
 
 export function useUpdateInvoice(id: string) {
