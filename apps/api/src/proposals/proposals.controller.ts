@@ -18,8 +18,9 @@ import {
   type ProposalEventDto,
   type SendProposalResult,
 } from "@kessel/proposals";
-import type { ProposalDto } from "@kessel/shared";
+import type { ProposalDepositReadinessDto, ProposalDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
+import { ProposalDepositReadinessService } from "./proposal-deposit-readiness.service";
 import { CreateProposalDto } from "./dto/create-proposal.dto";
 import { CreateFromTemplateDto } from "./dto/create-from-template.dto";
 import { UpdateProposalDto } from "./dto/update-proposal.dto";
@@ -38,6 +39,7 @@ export class ProposalsController {
   constructor(
     @Inject(ProposalsService) private readonly proposals: ProposalsService,
     @Inject(DeliveryService) private readonly delivery: DeliveryService,
+    @Inject(ProposalDepositReadinessService) private readonly depositReadiness: ProposalDepositReadinessService,
   ) {}
 
   @Get()
@@ -103,6 +105,16 @@ export class ProposalsController {
     @Param("id") id: string,
   ): Promise<ProposalEventDto[]> {
     return this.delivery.listEvents(requireOrg(session), id);
+  }
+
+  // D-03 : acompte prévu et informations légales manquantes, pour avertir avant l'envoi (jamais bloquant).
+  // Déclaré AVANT :id. Lecture ouverte à tout membre ; 404 hors organisation.
+  @Get(":id/deposit-readiness")
+  async depositReadinessOf(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+  ): Promise<ProposalDepositReadinessDto> {
+    return this.depositReadiness.get(requireOrg(session), id);
   }
 
   @Get(":id")

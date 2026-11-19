@@ -36,6 +36,7 @@ import { ClientOrgsController } from "./client-orgs/client-orgs.controller";
 import { ContactsController } from "./contacts/contacts.controller";
 import { DealsController } from "./deals/deals.controller";
 import { ProposalsController } from "./proposals/proposals.controller";
+import { ProposalDepositReadinessService } from "./proposals/proposal-deposit-readiness.service";
 import { AiProposalsController } from "./proposals/ai-proposals.controller";
 import { OutcomesController } from "./proposals/outcomes.controller";
 import { TemplatesController } from "./proposals/templates.controller";
@@ -139,6 +140,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     CrmOverviewService,
     PdfService,
     ProposalsService,
+    ProposalDepositReadinessService,
     SigningService,
     StorageService,
     DeliveryService,
