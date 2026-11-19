@@ -136,6 +136,42 @@ async function replayPaymentKindBackfill(client: Client): Promise<void> {
   );
 }
 
+/**
+ * Balayage des paiements encaissés hors v1.3 (WR-03). La reprise de la migration 20261119120100 ne
+ * marque que les paiements déjà PAID à `migrate deploy` ; un paiement que l'ancienne version passe
+ * PAID ensuite garde `paidAt` NULL et `legacyUninvoiced` faux : ni facturé, ni compté. Le v1.3 écrit
+ * toujours `paidAt` avec PAID (handleWebhookEvent), donc `paidAt IS NULL` ne vise que du code antérieur.
+ * Idempotent. Renvoie le nombre de paiements rattachés aux acomptes historiques (DEP-04, C-03).
+ */
+export async function sweepUntrackedPaidPayments(client: Client): Promise<number> {
+  // `invoiceId IS NULL` et `NOT EXISTS` écartent un paiement qui règle une facture ou que cite déjà
+  // une facture d'acompte : le marquer legacy le compterait deux fois (DEP-03).
+  const attached = await client.query(
+    `UPDATE "Payment" p SET "paidAt" = p."updatedAt", "legacyUninvoiced" = true
+     WHERE p."status" = 'PAID' AND p."kind" IN ('DEPOSIT', 'BALANCE') AND p."paidAt" IS NULL
+       AND p."legacyUninvoiced" = false AND p."invoiceId" IS NULL
+       AND NOT EXISTS (SELECT 1 FROM "Invoice" i WHERE i."depositPaymentId" = p."id")`,
+  );
+  // Reprise C-05 de la migration, limitée aux lignes sans date d'encaissement.
+  await client.query(`UPDATE "Payment" SET "paidAt" = "updatedAt" WHERE "status" = 'PAID' AND "paidAt" IS NULL`);
+  return attached.rowCount ?? 0;
+}
+
+async function sweepAfterMigrate(opts: BootstrapOptions): Promise<void> {
+  const client = new Client({ connectionString: opts.databaseUrl });
+  await client.connect();
+  try {
+    const attached = await sweepUntrackedPaidPayments(client);
+    if (attached > 0) {
+      opts.log?.(
+        `[db-bootstrap] ${attached} acompte(s) encaissé(s) par une version antérieure, rattaché(s) aux acomptes historiques`,
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 async function baselineLegacyDatabase(opts: BootstrapOptions, baselineNames: string[]): Promise<void> {
   const client = new Client({ connectionString: opts.databaseUrl });
   await client.connect();
@@ -147,6 +183,7 @@ async function baselineLegacyDatabase(opts: BootstrapOptions, baselineNames: str
     await client.end();
   }
   migrateDeploy(opts);
+  await sweepAfterMigrate(opts);
 }
 
 function readBaselineNames(dbPackageDir: string): string[] {
@@ -173,6 +210,7 @@ export async function bootstrapDatabase(opts: BootstrapOptions): Promise<{ state
 
   if (state === "fresh" || state === "migrated") {
     migrateDeploy(opts);
+    await sweepAfterMigrate(opts);
     return { state };
   }
 
@@ -181,6 +219,7 @@ export async function bootstrapDatabase(opts: BootstrapOptions): Promise<{ state
     if (state === "legacy") throw new BaselineDivergenceError(gaps);
     // Installation neuve interrompue : les migrations restantes doivent réellement s'exécuter.
     migrateDeploy(opts);
+    await sweepAfterMigrate(opts);
     return { state: "migrated" };
   }
 
