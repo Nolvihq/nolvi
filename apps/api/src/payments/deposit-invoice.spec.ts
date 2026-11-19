@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Logger } from "@nestjs/common";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
 import {
@@ -506,5 +507,41 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     expect((await replay()).status).toBe(200);
     expect(mailsTo(fx.contactEmail)).toHaveLength(1);
     expect((await loadDeposit(payment.id)).depositEmailStatus).toBe("SENT");
+  });
+
+  // --- Plan 03-18 : budget illisible et sorties sans facture tracées (WR-01) ---
+
+  // Espionne Logger.prototype.error ; retourne les messages consignés. Restauré par vi.restoreAllMocks.
+  function spyLoggerError(): () => string[] {
+    const spy = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    return () => spy.mock.calls.map((call) => call.map(String).join(" "));
+  }
+
+  it("(t) budget illisible : 200, brouillon de facture d'acompte au taux de l'org, jamais émis, log sans le contenu du budget", async () => {
+    const errors = spyLoggerError();
+    try {
+      const badLines = [{ label: "Prestation", qty: "abc", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" }];
+      const fx = await newFixture("DepT", { lines: badLines });
+      const { payment, replay } = await pay(fx);
+
+      expect((await replay()).status).toBe(200);
+
+      const invoices = await app.basePrisma.invoice.findMany({
+        where: { depositPaymentId: payment.id },
+        include: { lines: true },
+      });
+      expect(invoices).toHaveLength(1);
+      expect(invoices[0].status).toBe("DRAFT");
+      expect(invoices[0].invoiceNumber).toBeNull();
+      expect(invoices[0].lines).toHaveLength(1);
+      expect(invoices[0].lines[0].sourceType).toBe("DEPOSIT");
+      expect(invoices[0].lines[0].description).toBe("Acompte sur Refonte du site (TVA 20 %)");
+      expect(Number(invoices[0].lines[0].vatRate)).toBe(0.2);
+      expect(app.fakeMailer.sent.filter((m) => m.meta?.kind === "deposit-draft-alert" || m.meta?.kind === "invoice")).toHaveLength(0);
+      expect(errors().some((line) => line.includes(payment.id))).toBe(true);
+      expect(errors().some((line) => line.includes("abc"))).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
