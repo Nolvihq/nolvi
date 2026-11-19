@@ -1,7 +1,10 @@
 import type {
   DeliveryAddress,
+  DepositEmailStatus,
+  InvoiceDetailDto,
   InvoiceDocType,
   InvoiceLineDto,
+  InvoiceListItemDto,
   InvoiceStatus,
   LegalField,
   LegalScope,
@@ -10,6 +13,7 @@ import type {
 } from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
 import { roleFlags } from "@/shared/lib/use-is-owner";
+import { formatEur } from "@/shared/lib/format-eur";
 import { LINE_SOURCE_LABEL, type InvoiceDisplayStatus } from "./status";
 
 export { computeLegalChecklist, OPERATION_CATEGORY_LABEL } from "@kessel/shared";
@@ -62,6 +66,8 @@ export function deriveInvoiceDisplayStatus(
   return isOverdue(inv, now) ? "OVERDUE" : "ISSUED";
 }
 
+export type CreditNoteBlockReason = "role" | "exists" | "cited";
+
 export type IssueBlockReason = "role" | "legal" | null;
 
 /** Émission : rôle testé d'abord (fail-closed), puis checklist légale. */
@@ -80,6 +86,7 @@ export interface InvoiceActionFlags {
   issueEnabled: boolean;
   issueDisabledReason: IssueBlockReason;
   showDelete: boolean;
+  canAttachClient: boolean;
   showDownloads: boolean;
   showPayLink: boolean;
   payLinkEnabled: boolean;
@@ -93,7 +100,7 @@ export interface InvoiceActionFlags {
   canSendReminderEmail: boolean;
   showCreditNote: boolean;
   creditNoteEnabled: boolean;
-  creditNoteDisabledReason: "role" | "exists" | null;
+  creditNoteDisabledReason: CreditNoteBlockReason | null;
   showRegenerate: boolean;
 }
 
@@ -105,6 +112,8 @@ export function invoiceActionFlags(
     dueDate: string | null;
     hasCreditNote: boolean;
     ttcTotal?: string | null;
+    isDeposit?: boolean;
+    citedCount?: number;
   },
   role: string | null,
   missing: readonly MissingLegalField[],
@@ -115,13 +124,17 @@ export function invoiceActionFlags(
   const isDraft = display === "DRAFT";
   const isCreditNote = display === "CREDIT_NOTE";
   const writer = !isViewer;
+  // D-05, D-06 : un brouillon d'acompte vient du paiement encaissé, ni éditable ni supprimable.
+  const lockedDeposit = inv.isDeposit === true && isDraft;
 
   const issue = canIssue(role, missing);
   const canCreditNote = writer && !isDraft && !isCreditNote;
 
-  let creditNoteDisabledReason: "role" | "exists" | null = null;
+  // D-20 : priorité role, puis exists, puis cited (acompte repris par une facture active).
+  let creditNoteDisabledReason: CreditNoteBlockReason | null = null;
   if (!isOwner) creditNoteDisabledReason = "role";
   else if (inv.hasCreditNote) creditNoteDisabledReason = "exists";
+  else if (inv.isDeposit === true && (inv.citedCount ?? 0) > 0) creditNoteDisabledReason = "cited";
 
   const isPayable = display === "ISSUED" || display === "OVERDUE";
   const ttcScaled = inv.ttcTotal == null ? null : toScaledInt(inv.ttcTotal);
@@ -133,11 +146,12 @@ export function invoiceActionFlags(
   const showMarkPaid = writer && isPayable;
 
   return {
-    canEditDraft: writer && isDraft,
+    canEditDraft: writer && isDraft && !lockedDeposit,
     showIssue: writer && isDraft,
     issueEnabled: writer && isDraft && issue.allowed,
     issueDisabledReason: writer && isDraft ? issue.reason : null,
-    showDelete: writer && isDraft,
+    showDelete: writer && isDraft && !lockedDeposit,
+    canAttachClient: writer && isDraft,
     showDownloads: !isDraft,
     // Une facture déjà avoirée n'est plus payable (D-17).
     showPayLink: writer && isPayable && !inv.hasCreditNote,
@@ -165,9 +179,12 @@ export function invoiceTitle(inv: {
   docType: InvoiceDocType;
   status: InvoiceStatus;
   invoiceNumber: string | null;
+  isDeposit?: boolean;
 }): string {
-  if (inv.invoiceNumber === null) return "Brouillon de facture";
-  return inv.docType === "CREDIT_NOTE" ? `Avoir ${inv.invoiceNumber}` : `Facture ${inv.invoiceNumber}`;
+  const isDeposit = inv.isDeposit === true && inv.docType === "INVOICE";
+  if (inv.invoiceNumber === null) return isDeposit ? "Brouillon de facture d'acompte" : "Brouillon de facture";
+  if (inv.docType === "CREDIT_NOTE") return `Avoir ${inv.invoiceNumber}`;
+  return isDeposit ? `Facture d'acompte ${inv.invoiceNumber}` : `Facture ${inv.invoiceNumber}`;
 }
 
 /** Quantité affichée : max 4 décimales, zéros de fin supprimés, virgule, moins typographique. */
@@ -189,6 +206,38 @@ export function mutationErrorMessage(
   return fallback;
 }
 
+/** Code métier du corps d'erreur (jamais le statut seul, D-20, D-22) ; null si absent ou d'un autre type. */
+export function apiErrorCode(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  const body = error.body;
+  if (typeof body !== "object" || body === null) return null;
+  const code = (body as { code?: unknown }).code;
+  return typeof code === "string" ? code : null;
+}
+
+function errorBodyField(error: unknown, code: string, field: string): unknown {
+  if (apiErrorCode(error) !== code) return undefined;
+  return ((error as ApiError).body as Record<string, unknown>)[field];
+}
+
+/** D-22 : 409 DEPOSIT_DRAFT_PENDING, identifiant de la facture d'acompte encore en brouillon. */
+export function depositDraftIdFromError(error: unknown): string | null {
+  const id = errorBodyField(error, "DEPOSIT_DRAFT_PENDING", "depositInvoiceId");
+  return typeof id === "string" ? id : null;
+}
+
+/** D-20 : 409 DEPOSIT_CITED, factures qui reprennent l'acompte ; entrées illisibles ignorées. */
+export function citedByFromError(error: unknown): { id: string; invoiceNumber: string | null }[] {
+  const raw = errorBodyField(error, "DEPOSIT_CITED", "citedBy");
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null) return [];
+    const { id, invoiceNumber } = entry as { id?: unknown; invoiceNumber?: unknown };
+    if (typeof id !== "string") return [];
+    return [{ id, invoiceNumber: typeof invoiceNumber === "string" ? invoiceNumber : null }];
+  });
+}
+
 /** 409 « budget déjà facturé » : id de la facture existante portée par le corps d'erreur, sinon null. */
 export function conflictInvoiceId(error: unknown): string | null {
   if (!(error instanceof ApiError) || error.status !== 409) return null;
@@ -198,12 +247,17 @@ export function conflictInvoiceId(error: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
-/** D-11 : ligne BUDGET à quantité négative d'une facture = acompte déduit (jamais sur un avoir). */
+/**
+ * D-07, D-18 : ligne de reprise d'acompte d'une facture = ligne DEPOSIT négative, ou ancienne ligne BUDGET
+ * négative (factures antérieures à la phase). Jamais sur un avoir, jamais la ligne DEPOSIT positive d'un acompte.
+ */
 export function isDepositDeductionLine(
   line: Pick<InvoiceLineDto, "sourceType" | "quantity">,
   docType: InvoiceDocType,
 ): boolean {
-  return docType === "INVOICE" && line.sourceType === "BUDGET" && line.quantity.trim().startsWith("-");
+  if (docType !== "INVOICE") return false;
+  if (line.sourceType !== "DEPOSIT" && line.sourceType !== "BUDGET") return false;
+  return line.quantity.trim().startsWith("-");
 }
 
 export const DEPOSIT_DEDUCTION_LABEL = "Acompte déduit";
@@ -223,6 +277,72 @@ function toScaledInt(value: string): bigint | null {
   const fraction = (match[3] ?? "").padEnd(AMOUNT_SCALE_DECIMALS, "0").slice(0, AMOUNT_SCALE_DECIMALS);
   const scaled = BigInt(match[2] + fraction);
   return match[1] ? -scaled : scaled;
+}
+
+/** D-11 : facture payée dont le net à payer est nul grâce aux reprises (TTC exactement nul, sans flottant). */
+export function isFullyCoveredByDeposits(inv: {
+  status: InvoiceStatus;
+  ttcTotal: string | null;
+  lines: readonly Pick<InvoiceLineDto, "sourceType" | "quantity">[];
+  docType: InvoiceDocType;
+}): boolean {
+  if (inv.status !== "PAID" || inv.ttcTotal === null) return false;
+  if (toScaledInt(inv.ttcTotal) !== BigInt(0)) return false;
+  return inv.lines.some((l) => isDepositDeductionLine(l, inv.docType));
+}
+
+/** D-23 : note d'écart d'arrondi (valeur absolue en euros), null sans écart ou sans montant encaissé. */
+export function roundingGapNote(gapCents: number | null, collectedAmountTtc: string | null): string | null {
+  if (gapCents === null || gapCents === 0 || collectedAmountTtc === null) return null;
+  const gap = formatEur(Math.abs(gapCents) / PERCENT);
+  return `Écart de ${gap} entre le TTC de la facture et le montant encaissé (${formatEur(collectedAmountTtc)}) : arrondi du HT et de la TVA.`;
+}
+
+const AUTO_EMAIL_NOTICES: Partial<Record<DepositEmailStatus, { tone: "red" | "amber"; text: string }>> = {
+  FAILED: {
+    tone: "red",
+    text: "L'envoi par email a échoué. L'émission de la facture n'est pas affectée. Renvoyez-la avec « Envoyer par email ».",
+  },
+  NO_SMTP: {
+    tone: "amber",
+    text: "Email non envoyé : SMTP non configuré. Téléchargez le PDF pour l'envoyer vous-même.",
+  },
+  NO_RECIPIENT: {
+    tone: "amber",
+    text: "Email non envoyé : le contact du deal n'a pas d'adresse email. Utilisez « Envoyer par email » pour saisir le destinataire.",
+  },
+};
+
+/** D-19 : bloc d'avertissement de l'envoi automatique ; SENT, PENDING et absence d'envoi n'en ont pas. */
+export function autoEmailNotice(email: InvoiceDetailDto["autoEmail"]): { tone: "red" | "amber"; text: string } | null {
+  return email ? (AUTO_EMAIL_NOTICES[email.status] ?? null) : null;
+}
+
+export interface DepositDraftBanner {
+  title: string;
+  body: string;
+  linkLabel: string;
+  href: string;
+}
+
+/** D-04 : bandeau global des factures d'acompte restées en brouillon ; null s'il n'y en a aucune. */
+export function depositDraftBanner(items: readonly InvoiceListItemDto[]): DepositDraftBanner | null {
+  const drafts = items.filter((i) => i.isDeposit && i.status === "DRAFT" && i.docType === "INVOICE");
+  if (drafts.length === 0) return null;
+  if (drafts.length === 1) {
+    return {
+      title: "Une facture d'acompte attend d'être émise.",
+      body: "Le paiement du client est enregistré. Complétez l'identité légale, puis émettez le brouillon en un clic.",
+      linkLabel: "Voir le brouillon",
+      href: `/invoices/${drafts[0].id}`,
+    };
+  }
+  return {
+    title: `${drafts.length} factures d'acompte attendent d'être émises.`,
+    body: "Les paiements des clients sont enregistrés. Complétez l'identité légale, puis émettez chaque brouillon en un clic.",
+    linkLabel: "Voir les brouillons",
+    href: "/invoices?status=DRAFT",
+  };
 }
 
 /** Total HT d'une ligne = quantité x PU, en centimes entiers (arrondi half-up), "x.yy" ; null si illisible. */
