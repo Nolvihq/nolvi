@@ -122,6 +122,13 @@ function MarkPaidButton({ flags, onClick }: MarkPaidButtonProps) {
 }
 
 const CREDIT_NOTE_REASON_ID = "credit-note-disabled-reason";
+const CITED_DEPOSIT_TOOLTIP = "Cet acompte est déduit sur une facture : créez d'abord un avoir sur celle-ci.";
+
+function creditNoteReason(reason: InvoiceActionFlags["creditNoteDisabledReason"]): string {
+  if (reason === "exists") return CREDIT_NOTE_EXISTS_TOOLTIP;
+  if (reason === "cited") return CITED_DEPOSIT_TOOLTIP;
+  return OWNER_ONLY_TOOLTIP;
+}
 
 interface CreditNoteButtonProps {
   flags: InvoiceActionFlags;
@@ -138,7 +145,7 @@ function CreditNoteButton({ flags, onClick }: CreditNoteButtonProps) {
   );
   if (flags.creditNoteEnabled) return button;
 
-  const reason = flags.creditNoteDisabledReason === "exists" ? CREDIT_NOTE_EXISTS_TOOLTIP : OWNER_ONLY_TOOLTIP;
+  const reason = creditNoteReason(flags.creditNoteDisabledReason);
   return (
     <TooltipProvider>
       <Tooltip>
