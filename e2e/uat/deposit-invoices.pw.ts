@@ -230,6 +230,10 @@ test.describe("phase 03 : factures d'acompte", () => {
     await dialog.getByRole("button", { name: "Émettre la facture" }).click();
     const refusal = dialog.getByRole("alert");
     await expect(refusal.getByText("Un acompte du projet attend sa facture.")).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    // Un solde : la phrase annonce la déduction ensuite, elle ne conduit plus à une émission sans reprise.
+    await expect(
+      refusal.getByText("Émettez d'abord la facture d'acompte. Vous la déduirez ensuite de ce solde avant de l'émettre."),
+    ).toBeVisible();
     await expect(refusal.getByRole("link", { name: "Voir le brouillon d'acompte" })).toHaveAttribute("href", `/invoices/${draftId}`);
     await shotRef(page, "03-4", "refus-d22");
     await refusal.getByRole("link", { name: "Voir le brouillon d'acompte" }).click();

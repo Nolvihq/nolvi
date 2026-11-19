@@ -26,6 +26,7 @@ import {
   formatDateParis,
   formatVatRate,
   invoiceTitle,
+  isBalanceInvoice,
   isDepositDeductionLine,
   lineOriginLabel,
   lineTotalHt,
@@ -643,6 +644,41 @@ describe("refus 409 DEPOSIT_AVAILABLE_UNSELECTED (CR-01)", () => {
     expect(undeductedDepositLabel({ invoiceNumber: null, collectedAt })).toBe(
       "Acompte encaissé le 15/03/2026 (sans facture)",
     );
+  });
+});
+
+describe("isBalanceInvoice (portée de la garde CR-01)", () => {
+  it("facture avec une ligne BUDGET de quantité positive : solde", () => {
+    expect(isBalanceInvoice({ docType: "INVOICE", lines: [{ sourceType: "BUDGET", quantity: "1" }] })).toBe(true);
+    expect(
+      isBalanceInvoice({
+        docType: "INVOICE",
+        lines: [
+          { sourceType: "TIME", quantity: "3" },
+          { sourceType: "BUDGET", quantity: "0.5000" },
+        ],
+      }),
+    ).toBe(true);
+  });
+  it("facture de temps ou libre : pas un solde (D-09)", () => {
+    expect(
+      isBalanceInvoice({
+        docType: "INVOICE",
+        lines: [
+          { sourceType: "TIME", quantity: "3" },
+          { sourceType: "FREE", quantity: "1" },
+        ],
+      }),
+    ).toBe(false);
+    expect(isBalanceInvoice({ docType: "INVOICE", lines: [] })).toBe(false);
+  });
+  it("ligne BUDGET négative (ancienne reprise) ou nulle : pas un solde", () => {
+    expect(isBalanceInvoice({ docType: "INVOICE", lines: [{ sourceType: "BUDGET", quantity: "-1" }] })).toBe(false);
+    expect(isBalanceInvoice({ docType: "INVOICE", lines: [{ sourceType: "BUDGET", quantity: "0.0000" }] })).toBe(false);
+    expect(isBalanceInvoice({ docType: "INVOICE", lines: [{ sourceType: "BUDGET", quantity: "illisible" }] })).toBe(false);
+  });
+  it("avoir avec une ligne BUDGET : pas un solde", () => {
+    expect(isBalanceInvoice({ docType: "CREDIT_NOTE", lines: [{ sourceType: "BUDGET", quantity: "1" }] })).toBe(false);
   });
 });
 
