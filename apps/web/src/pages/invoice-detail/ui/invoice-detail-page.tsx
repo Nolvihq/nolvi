@@ -13,12 +13,16 @@ import {
   deriveInvoiceDisplayStatus,
   invoiceActionFlags,
   invoiceTitle,
+  isFullyCoveredByDeposits,
+  roundingGapNote,
   type InvoiceActionFlags,
 } from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
 import { useOrgLegalIdentity } from "@/entities/legal/api";
 import { useClientOrgs } from "@/entities/client-org/api";
 import { AttachClientDialog } from "@/features/invoice-issue/ui/attach-client-dialog";
+import { DeliveryNotice } from "./delivery-notice";
+import { DepositLockNotice } from "./deposit-lock-notice";
 import { DraftEditor } from "./draft-editor";
 import { FacturxStatusCard } from "./facturx-status";
 import { InvoiceActions } from "./invoice-actions";
@@ -28,6 +32,8 @@ import { LegalChecklist } from "./legal-checklist";
 
 // Page /invoices/:id (D-04) : tout le cycle de vie se pilote ici. Émission / suppression : checklist légale
 // + InvoiceActions ; avoir / lien / relance (plan 11) s'ajoutent dans InvoiceActions.
+
+const DEPOSIT_BADGE_CLASS = "bg-slate-100 text-slate-700";
 
 interface IgnoredNoticeProps {
   count: number;
@@ -114,15 +120,21 @@ export function InvoiceDetailPage() {
 
   const isDraft = invoice.status === "DRAFT" && invoice.docType !== "CREDIT_NOTE";
   const client = clients?.find((c) => c.id === invoice.clientOrgId) ?? null;
+  const isDeposit = invoice.isDeposit && invoice.docType === "INVOICE";
+  // U-08 : la catégorie d'un brouillon d'acompte n'est pas modifiable (D-06), elle n'entre pas dans la checklist.
   const missing = computeLegalChecklist(
     legal ?? null,
     client,
-    isDraft ? { operationCategory: invoice.operationCategory } : undefined,
+    isDraft && !isDeposit ? { operationCategory: invoice.operationCategory } : undefined,
   );
   // Fail-closed : tant que l'identité vendeur ou la liste des clients n'est pas chargée (ou en erreur),
   // l'émission reste bloquée. Le serveur reste l'autorité (garde d'identité légale, 400).
   const legalReady = legal !== undefined && clients !== undefined;
-  const baseFlags = invoiceActionFlags({ ...invoice, hasCreditNote: invoice.creditNoteId !== null }, role, missing);
+  const baseFlags = invoiceActionFlags(
+    { ...invoice, hasCreditNote: invoice.creditNoteId !== null, isDeposit, citedCount: invoice.citedBy.length },
+    role,
+    missing,
+  );
   const flags: InvoiceActionFlags =
     legalReady || !baseFlags.issueEnabled
       ? baseFlags
@@ -162,7 +174,10 @@ export function InvoiceDetailPage() {
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{invoiceTitle(invoice)}</h1>
-          <Badge className={statusMeta.badge}>{statusMeta.label}</Badge>
+          <div className="flex items-center gap-2">
+            <Badge className={statusMeta.badge}>{statusMeta.label}</Badge>
+            {isDeposit && <Badge className={DEPOSIT_BADGE_CLASS}>Acompte</Badge>}
+          </div>
         </div>
         <InvoiceActions invoice={invoice} flags={flags} client={client} isOwner={isOwner} />
       </header>
@@ -171,7 +186,10 @@ export function InvoiceDetailPage() {
         <IgnoredNotice count={ignoredCount} onDismiss={() => setNoticeDismissed(true)} />
       )}
 
-      <InvoiceMeta invoice={invoice} onAttachClient={flags.canEditDraft ? () => setAttachOpen(true) : undefined} />
+      <InvoiceMeta invoice={invoice} onAttachClient={flags.canAttachClient ? () => setAttachOpen(true) : undefined} />
+
+      {isDraft && isDeposit && <DepositLockNotice collectedAt={invoice.collectedAt} />}
+      {isDeposit && !isDraft && <DeliveryNotice autoEmail={invoice.autoEmail} />}
 
       {isDraft && legalReady && (
         <LegalChecklist
@@ -184,7 +202,14 @@ export function InvoiceDetailPage() {
       )}
       {isDraft && !legalReady && <Skeleton className="mb-6 h-24 w-full" />}
 
-      <InvoiceLinesTable lines={invoice.lines} totals={invoice} edit={linesEdit} />
+      <InvoiceLinesTable
+        lines={invoice.lines}
+        totals={invoice}
+        docType={invoice.docType}
+        edit={linesEdit}
+        fullyCovered={isFullyCoveredByDeposits(invoice)}
+        roundingNote={roundingGapNote(invoice.roundingGapCents, invoice.collectedAmountTtc)}
+      />
 
       {flags.canEditDraft && (
         <DraftEditor
@@ -197,7 +222,7 @@ export function InvoiceDetailPage() {
 
       <FacturxStatusCard invoice={invoice} isOwner={isOwner} />
 
-      {isDraft && <AttachClientDialog invoiceId={invoice.id} open={attachOpen} onOpenChange={setAttachOpen} />}
+      {flags.canAttachClient && <AttachClientDialog invoiceId={invoice.id} open={attachOpen} onOpenChange={setAttachOpen} />}
     </div>
   );
 }

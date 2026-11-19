@@ -33,13 +33,21 @@ export interface InvoiceLinesEdit {
 interface InvoiceLinesTableProps {
   lines: readonly InvoiceLineDto[];
   totals: InvoiceTotals;
+  /** Type du document : un avoir ne porte jamais de reprise (D-18). INVOICE par défaut. */
+  docType?: InvoiceDocType;
   edit?: InvoiceLinesEdit;
+  /** D-11 : net à payer nul grâce aux acomptes déduits (facture émise). */
+  fullyCovered?: boolean;
+  /** D-23 : note d'écart d'arrondi, sous les totaux ; absente sans écart. */
+  roundingNote?: string | null;
 }
 
 const NUM_CELL = "text-right tabular-nums";
 const PENDING_TOTALS_NOTE = "Les totaux HT, TVA et TTC sont calculés par le serveur à l'émission.";
 const NON_NORMAL_REGIME_HELP = "Le régime de TVA de l'organisation impose un taux de 0 %.";
 const BUDGET_LOCKED_HELP = "Taux des lignes budget verrouillé : des acomptes déduits en dépendent.";
+const DEPOSIT_RECOMPUTED_HELP = "Les acomptes déduits sont recalculés à chaque modification du brouillon.";
+const FULLY_COVERED_NOTE = "Entièrement couvert par les acomptes déduits.";
 const ALL_TIME_LABEL = "Appliquer à toutes les lignes de temps";
 const ALL_TIME_PLACEHOLDER = "Choisir un taux";
 const MIN_TIME_LINES_FOR_BULK = 2;
@@ -97,12 +105,19 @@ function AllTimeVatSelect({ onChange }: { onChange: (rate: number) => void }) {
   );
 }
 
-export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProps) {
+export function InvoiceLinesTable({
+  lines,
+  totals,
+  docType: documentType,
+  edit,
+  fullyCovered = false,
+  roundingNote = null,
+}: InvoiceLinesTableProps) {
   const sorted = [...lines].sort((a, b) => a.position - b.position);
   const hasTotals = totals.htTotal !== null;
   const show = (value: string | null) => (hasTotals ? formatEur(value) : EM_DASH);
 
-  const docType = edit?.docType ?? "INVOICE";
+  const docType = edit?.docType ?? documentType ?? "INVOICE";
   const hasDeduction = edit ? hasLegacyDeductionLines(lines, edit.docType) : false;
   // Éditable par type de ligne et statut, indépendamment du régime (le régime pilote Select actif / désactivé).
   const isRateEditable = (line: InvoiceLineDto): boolean =>
@@ -112,6 +127,8 @@ export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProp
   const showBulk = edit !== undefined && isNormalRegime && editableTimeCount >= MIN_TIME_LINES_FOR_BULK;
   const showNonNormalHelp = edit !== undefined && !isNormalRegime && sorted.some(isRateEditable);
   const showBudgetLockedHelp = edit !== undefined && isNormalRegime && hasDeduction;
+  const showRecomputedHelp =
+    edit !== undefined && lines.some((l) => l.sourceType === "DEPOSIT" && isDepositDeductionLine(l, docType));
 
   const renderVat = (line: InvoiceLineDto) => {
     if (!edit || !isRateEditable(line)) return formatVatRate(line.vatRate);
@@ -149,7 +166,7 @@ export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProp
             {sorted.map((line) => (
               <TableRow key={line.id} className={isDepositDeductionLine(line, docType) ? "bg-slate-50" : undefined}>
                 <TableCell>
-                  <div className="text-sm text-slate-900">{line.description}</div>
+                  <div className="whitespace-normal break-words text-sm text-slate-900">{line.description}</div>
                   <div className="text-xs text-slate-500">{lineOriginLabel(line, docType)}</div>
                 </TableCell>
                 <TableCell className={NUM_CELL}>{formatQuantity(line.quantity)}</TableCell>
@@ -163,6 +180,7 @@ export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProp
       </TableContainer>
       {showNonNormalHelp && <p className={HELP_CLASS}>{NON_NORMAL_REGIME_HELP}</p>}
       {showBudgetLockedHelp && <p className={HELP_CLASS}>{BUDGET_LOCKED_HELP}</p>}
+      {showRecomputedHelp && <p className={HELP_CLASS}>{DEPOSIT_RECOMPUTED_HELP}</p>}
 
       <dl className="ml-auto mt-4 w-72 text-sm">
         <div className="flex justify-between py-1">
@@ -177,8 +195,10 @@ export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProp
           <dt className="font-semibold text-slate-900">Total TTC</dt>
           <dd className="font-semibold tabular-nums text-slate-900">{show(totals.ttcTotal)}</dd>
         </div>
+        {fullyCovered && <p className="mt-2 text-xs text-slate-500">{FULLY_COVERED_NOTE}</p>}
         {!hasTotals && <p className="mt-2 text-xs text-slate-500">{PENDING_TOTALS_NOTE}</p>}
       </dl>
+      {roundingNote && <p className="mt-2 text-right text-xs text-slate-500">{roundingNote}</p>}
     </div>
   );
 }

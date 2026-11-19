@@ -6,6 +6,7 @@ import {
   daysOverdue,
   deriveInvoiceDisplayStatus,
   formatDateParis,
+  isFullyCoveredByDeposits,
   OPERATION_CATEGORY_LABEL,
 } from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
@@ -19,6 +20,17 @@ const LINK_CLASS = "text-slate-900 underline-offset-2 hover:underline";
 function reminderText(count: number, lastReminderAt: string | null): string {
   if (count === 0 || lastReminderAt === null) return "Aucune relance enregistrée.";
   return `${count} relance(s) · dernière le ${formatDateParis(lastReminderAt)}`;
+}
+
+const COVERED_SUFFIX = "Couverte par les acomptes";
+const NOT_DEDUCTED_TEXT = "Pas encore déduit sur une facture.";
+const DRAFT_LABEL = "Brouillon";
+
+// D-11 : le suffixe de moyen de paiement est nul quand les acomptes couvrent tout le net.
+function paidText(invoice: InvoiceDetailDto): string {
+  if (!invoice.paidAt) return "Payée";
+  if (isFullyCoveredByDeposits(invoice)) return `Payée le ${formatDateParis(invoice.paidAt)} · ${COVERED_SUFFIX}`;
+  return paidNoticeText(invoice.paidAt, invoice.paymentMethod);
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -40,6 +52,8 @@ interface InvoiceMetaProps {
 export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) {
   const display = deriveInvoiceDisplayStatus(invoice, now);
   const overdueDays = display === "OVERDUE" && invoice.dueDate ? daysOverdue(invoice.dueDate, now) : 0;
+  // D-01, D-20 : un acompte émis dit où il est déduit ; un brouillon qui le reprend figure sous « Brouillon ».
+  const showDeductedOn = invoice.isDeposit && invoice.docType === "INVOICE" && display !== "DRAFT";
   const showReminders = display !== "DRAFT" && display !== "CREDIT_NOTE";
 
   return (
@@ -90,7 +104,12 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
           {overdueDays > 0 && <span className="text-xs text-red-600">{overdueDays} jour(s) de retard</span>}
           {display === "PAID" && (
             <span className="text-xs text-green-700">
-              {invoice.paidAt ? paidNoticeText(invoice.paidAt, invoice.paymentMethod) : "Payée"}
+              {paidText(invoice)}
+            </span>
+          )}
+          {invoice.autoEmail?.status === "SENT" && (
+            <span className="text-xs text-slate-500">
+              {invoice.autoEmail.at ? `Envoyée par email le ${formatDateParis(invoice.autoEmail.at)}` : "Envoyée par email"}
             </span>
           )}
           {showReminders && (
@@ -117,6 +136,25 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
         </div>
       )}
 
+      {showDeductedOn && (
+        <p className="mt-3 text-sm text-slate-700">
+          {invoice.citedBy.length === 0 ? (
+            NOT_DEDUCTED_TEXT
+          ) : (
+            <>
+              Déduit sur :{" "}
+              {invoice.citedBy.map((cited, index) => (
+                <span key={cited.id}>
+                  {index > 0 && ", "}
+                  <Link to={`/invoices/${cited.id}`} className={LINK_CLASS}>
+                    {cited.invoiceNumber ?? DRAFT_LABEL}
+                  </Link>
+                </span>
+              ))}
+            </>
+          )}
+        </p>
+      )}
       {invoice.correctedInvoiceId && (
         <p className="mt-3 text-sm text-slate-700">
           Facture d'origine :{" "}
