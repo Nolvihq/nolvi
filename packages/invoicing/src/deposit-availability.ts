@@ -4,8 +4,12 @@ import {
   InvoiceDocType,
   InvoiceSource,
   InvoiceStatus,
+  buildDepositRepriseLines,
   legacyDepositHtByRate,
+  parisToday,
   remainingByRate,
+  repriseLabelForInvoice,
+  repriseLabelForPayment,
   resolveLineVatRate,
   type AvailableDepositDto,
   type DepositRef,
@@ -252,10 +256,123 @@ export async function listAvailableDeposits(
   return (await loadAvailableDeposits(tx, orgId, projectId, opts)).map((d) => d.dto);
 }
 
-export async function lockDeposits(_tx: OrgTransaction, _orgId: string, _refs: readonly DepositRef[]): Promise<void> {
-  throw new Error("not implemented");
+
+const MAX_REF_ID_LENGTH = 64;
+const MAX_DEPOSIT_REFS = 50;
+const DEPOSIT_REF_KINDS: readonly DepositRef["kind"][] = ["INVOICE", "PAYMENT"];
+const LINKED_LINE_FILTER = { OR: [{ depositInvoiceId: { not: null } }, { depositPaymentId: { not: null } }] };
+
+/**
+ * Références d'acompte dédoublonnées, dans l'ordre reçu. `null` si la forme est invalide : l'appelant décide
+ * (400 pour une saisie client, ignoré pour une sélection déjà stockée).
+ */
+export function normalizeDepositRefs(raw: unknown): DepositRef[] | null {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_DEPOSIT_REFS) return null;
+  const refs = new Map<string, DepositRef>();
+  for (const item of raw) {
+    const { kind, id } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    const isValidKind = DEPOSIT_REF_KINDS.includes(kind as DepositRef["kind"]);
+    const isValidId = typeof id === "string" && id.length > 0 && id.length <= MAX_REF_ID_LENGTH;
+    if (!isValidKind || !isValidId) return null;
+    const ref: DepositRef = { kind: kind as DepositRef["kind"], id };
+    refs.set(refKey(ref), ref);
+  }
+  return [...refs.values()];
 }
 
-export async function syncDepositReprises(_tx: OrgTransaction, _orgId: string, _invoiceId: string): Promise<void> {
-  throw new Error("not implemented");
+/**
+ * Verrou de ligne sur chaque acompte, dans l'ordre fixe des identifiants (pas d'interblocage entre deux
+ * créations qui visent les mêmes acomptes). Même verrou que l'avoir d'un acompte (credit-note.service.ts) : un avoir
+ * et une reprise ne peuvent pas se croiser (C-06). orgId explicite : le SQL brut n'est pas scopé par forOrg.
+ * Une référence absente ne lève rien : aucun oracle d'existence, le contrôle de disponibilité tranche.
+ */
+export async function lockDeposits(tx: OrgTransaction, orgId: string, refs: readonly DepositRef[]): Promise<void> {
+  const unique = [...new Map(refs.map((ref) => [refKey(ref), ref])).values()];
+  unique.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const ref of unique) {
+    if (ref.kind === "INVOICE") {
+      await tx.$queryRaw`SELECT "id" FROM "Invoice"
+        WHERE "id" = ${ref.id} AND "orgId" = ${orgId}
+        FOR UPDATE`;
+    } else {
+      await tx.$queryRaw`SELECT "id" FROM "Payment"
+        WHERE "id" = ${ref.id} AND "orgId" = ${orgId}
+        FOR UPDATE`;
+    }
+  }
+}
+
+function repriseLabel(deposit: LoadedDeposit): (vatRate: number, ht: string) => string {
+  const { ref, invoiceNumber, collectedAt } = deposit.dto;
+  if (ref.kind === "INVOICE") {
+    const issuedOn = parisToday(deposit.issuedAt ?? new Date(collectedAt));
+    return (vatRate) => repriseLabelForInvoice(invoiceNumber ?? "", issuedOn, vatRate);
+  }
+  const paidOn = parisToday(deposit.paidAt ?? new Date(collectedAt));
+  return (vatRate, ht) => repriseLabelForPayment(paidOn, deposit.collectedCents, vatRate, ht);
+}
+
+/**
+ * Régénère les lignes de reprise d'un brouillon de facture finale (Pitfall 13) : elles sont DÉRIVÉES de la
+ * sélection `depositSelection` et des lignes non liées, jamais éditées. Appelée après toute mutation du brouillon,
+ * sous le verrou de la facture ; verrouille les acomptes AVANT de lire leur reste (C-06).
+ * Une sélection sans base au même taux ne produit aucune ligne et reste conservée : la reprise apparaît dès
+ * qu'une base existe.
+ */
+export async function syncDepositReprises(tx: OrgTransaction, orgId: string, invoiceId: string): Promise<void> {
+  const invoice = (await tx.invoice.findFirst({
+    where: { id: invoiceId },
+    select: { projectId: true, docType: true, depositSelection: true },
+  })) as { projectId: string | null; docType: string; depositSelection: unknown } | null;
+  if (!invoice) return;
+
+  const selection = normalizeDepositRefs(invoice.depositSelection) ?? [];
+  const linked = (await tx.invoiceLine.findMany({
+    where: { invoiceId, ...LINKED_LINE_FILTER },
+    select: { depositInvoiceId: true, depositPaymentId: true },
+  })) as { depositInvoiceId: string | null; depositPaymentId: string | null }[];
+  if (selection.length === 0 && linked.length === 0) return;
+  if (invoice.docType !== InvoiceDocType.INVOICE || !invoice.projectId) return;
+
+  const linkedRefs: DepositRef[] = linked.map((l) =>
+    l.depositInvoiceId
+      ? { kind: "INVOICE", id: l.depositInvoiceId }
+      : { kind: "PAYMENT", id: l.depositPaymentId as string },
+  );
+  await lockDeposits(tx, orgId, [...selection, ...linkedRefs]);
+
+  // Suppression par lien, pas par sourceType : une facture d'acompte porte ses propres lignes DEPOSIT non liées.
+  await tx.invoiceLine.deleteMany({ where: { invoiceId, ...LINKED_LINE_FILTER } });
+  const remaining = (await tx.invoiceLine.findMany({
+    where: { invoiceId },
+    select: { quantity: true, unitPrice: true, vatRate: true, position: true },
+  })) as (LineAmountRow & { position: number })[];
+
+  const available = await loadAvailableDeposits(tx, orgId, invoice.projectId, { excludeInvoiceId: invoiceId });
+  const byKey = new Map(available.map((d) => [refKey(d.dto.ref), d]));
+  const deposits = selection.flatMap((ref) => byKey.get(refKey(ref)) ?? []).map((d) => ({
+    ref: d.dto.ref,
+    perRate: d.dto.byRate.map((r) => ({ vatRate: Number(r.vatRate), ht: r.remainingHt })),
+    label: repriseLabel(d),
+  }));
+
+  const lines = buildDepositRepriseLines({ bases: amountsByRate(remaining), deposits });
+  if (lines.length === 0) return;
+
+  let position = remaining.reduce((max, l) => Math.max(max, l.position), -1) + 1;
+  await tx.invoiceLine.createMany({
+    data: lines.map((line) => ({
+      invoiceId,
+      sourceType: InvoiceSource.DEPOSIT,
+      timeEntryId: null,
+      description: line.description,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      vatRate: line.vatRate,
+      position: position++,
+      depositInvoiceId: line.ref.kind === "INVOICE" ? line.ref.id : null,
+      depositPaymentId: line.ref.kind === "PAYMENT" ? line.ref.id : null,
+    })) as never,
+  });
 }

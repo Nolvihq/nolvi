@@ -1326,6 +1326,18 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         expect(pricesOf(inv)).toEqual(["800.00"]);
       });
 
+      it("plus de 50 références : 400, rien n'est verrouillé ni créé", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const refs = Array.from({ length: 51 }, (_, i) => ({
+          kind: "INVOICE" as const,
+          id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        }));
+
+        await expect(
+          service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("10.00")], depositRefs: refs }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      });
+
       it("forme de référence invalide : 400", async () => {
         const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
 
