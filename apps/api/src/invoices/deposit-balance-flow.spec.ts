@@ -35,6 +35,7 @@ interface InvoiceBody {
   vatTotal: string | null;
   ttcTotal: string | null;
   paidAt: string | null;
+  priorInvoiceRefs?: { number: string; issuedAt: string }[];
   lines: { description: string; sourceType: string; quantity: string; unitPrice: string }[];
 }
 
@@ -154,6 +155,7 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
     });
   const get = (cookie: string, path: string): Promise<Response> => send(cookie, "GET", path);
   const post = (cookie: string, path: string, body?: unknown): Promise<Response> => send(cookie, "POST", path, body);
+  const patch = (cookie: string, path: string, body?: unknown): Promise<Response> => send(cookie, "PATCH", path, body);
 
   async function detail(sc: Scenario, id: string): Promise<DetailBody> {
     const res = await get(sc.ownerCookie, `/api/invoices/${id}`);
@@ -442,6 +444,27 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
       const reread = await app.basePrisma.invoice.findFirstOrThrow({ where: { id: draft.id } });
       expect(reread.status).toBe("DRAFT");
       expect(reread.invoiceNumber).toBeNull();
+
+      // CR-01 option 1 : l'owner renvoie les depositRefs du 409 sur le brouillon existant, sans le recréer.
+      const patched = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, { depositRefs: unselected.depositRefs });
+
+      expect(patched.status).toBe(200);
+      const patchedBody = (await patched.json()) as InvoiceBody;
+      const reprises = patchedBody.lines.filter((l) => l.sourceType === "DEPOSIT");
+      expect(reprises).toHaveLength(2);
+      expect(reprises.every((l) => l.description.startsWith("Reprise acompte FA-"))).toBe(true);
+      const issuedRes = await post(sc.ownerCookie, `/api/invoices/${draft.id}/issue`);
+      expect(issuedRes.status).toBe(201);
+      const balance = (await issuedRes.json()) as InvoiceBody;
+      expect(Number(balance.htTotal)).toBe(1900);
+      expect(Number(balance.vatTotal)).toBe(380);
+      expect(Number(balance.ttcTotal)).toBe(2280);
+      const firstNumber = (await detail(sc, first.id)).invoiceNumber;
+      const pendingNumber = (await detail(sc, pending.id)).invoiceNumber;
+      const cited = (balance.priorInvoiceRefs ?? []).map((r) => r.number);
+      expect(cited).toHaveLength(2);
+      expect(cited).toEqual(expect.arrayContaining([firstNumber, pendingNumber]));
+      expect(await availableDeposits(sc.ownerCookie, sc.projectId)).toEqual([]);
     });
 
     it("CR-01 : acompte en brouillon, solde créé sans reprise, acompte émis : émission du solde refusée sans numéro", async () => {
@@ -464,12 +487,27 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
       const refused = await post(sc.ownerCookie, `/api/invoices/${balance.id}/issue`);
 
       expect(refused.status).toBe(409);
-      expect(((await refused.json()) as { code: string }).code).toBe("DEPOSIT_AVAILABLE_UNSELECTED");
+      const refusedBody = (await refused.json()) as { code: string; depositRefs: { kind: string; id: string }[] };
+      expect(refusedBody.code).toBe("DEPOSIT_AVAILABLE_UNSELECTED");
       const counterAfter = await app.basePrisma.invoiceCounter.findFirst({ where: { orgId: sc.orgId, series: "FA" } });
       expect(counterAfter?.last).toBe(counterBefore?.last);
       const reread = await app.basePrisma.invoice.findFirstOrThrow({ where: { id: balance.id } });
       expect(reread.status).toBe("DRAFT");
       expect(reread.invoiceNumber).toBeNull();
+
+      // Résolution sur le brouillon existant : PATCH des depositRefs du 409, puis émission avec reprise.
+      const patched = await patch(sc.ownerCookie, `/api/invoices/${balance.id}`, { depositRefs: refusedBody.depositRefs });
+
+      expect(patched.status).toBe(200);
+      const issuedRes = await post(sc.ownerCookie, `/api/invoices/${balance.id}/issue`);
+      expect(issuedRes.status).toBe(201);
+      const issued = (await issuedRes.json()) as InvoiceBody;
+      expect(Number(issued.htTotal)).toBe(2000);
+      expect(Number(issued.vatTotal)).toBe(400);
+      expect(Number(issued.ttcTotal)).toBe(2400);
+      const depositNumber = (await detail(sc, deposit.id)).invoiceNumber as string;
+      const reprise = issued.lines.find((l) => l.sourceType === "DEPOSIT");
+      expect(reprise?.description).toContain(depositNumber);
     });
   });
 
@@ -510,6 +548,16 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
       const refs = Array.from({ length: DEPOSIT_REFS_OVER_LIMIT }, () => ({ kind: "INVOICE", id: UNKNOWN_UUID }));
 
       const res = await post(sc.ownerCookie, "/api/invoices", { projectId: sc.projectId, depositRefs: refs });
+
+      expect(res.status).toBe(400);
+    });
+
+    it("PATCH de 101 références : 400 ; même borne que la création", async () => {
+      const sc = await scenario("FlowRefsMaxPatch");
+      const draft = (await (await createBalance(sc, [])).json()) as InvoiceBody;
+      const refs = Array.from({ length: DEPOSIT_REFS_OVER_LIMIT }, () => ({ kind: "INVOICE", id: UNKNOWN_UUID }));
+
+      const res = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, { depositRefs: refs });
 
       expect(res.status).toBe(400);
     });
