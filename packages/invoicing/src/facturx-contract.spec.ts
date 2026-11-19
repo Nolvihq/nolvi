@@ -1,7 +1,17 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { computeVatTotals, OPERATION_CATEGORY_PDF_LABEL, VAT_ON_DEBITS_MENTION, type InvoiceDto } from "@kessel/shared";
+import {
+  computeVatTotals,
+  DEPOSIT_GAP_NOTE_SUFFIX,
+  DEPOSIT_INVOICE_TITLE,
+  DEPOSIT_NET_DUE_LABEL,
+  DEPOSIT_PAID_ON_LABEL,
+  DEPOSIT_REFERENCES_LABEL,
+  OPERATION_CATEGORY_PDF_LABEL,
+  VAT_ON_DEBITS_MENTION,
+  type InvoiceDto,
+} from "@kessel/shared";
 import { toFacturxPayload } from "./facturx-payload";
 
 // Test de contrat TS -> Python : les clés de toFacturxPayload doivent égaler celles de la fixture rejouée
@@ -66,6 +76,9 @@ const dto = {
   vatTotal: "19.99",
   ttcTotal: vat.ttc,
   currency: "EUR",
+  depositPaymentId: null,
+  depositSnapshot: null,
+  priorInvoiceRefs: [],
   lines: [
     {
       id: "l1",
@@ -94,13 +107,27 @@ describe("contrat Factur-X TS -> Python", () => {
       expect(payload.buyer[key]).toBe(fx.buyer[key]);
     }
     const root = payload as unknown as Record<string, unknown>;
-    for (const key of ["operationCategory", "deliveryAddress", "vatOnDebitsApplies"]) {
+    const phase3Keys = ["billingRole", "priorInvoices", "paidAmount", "duePayableAmount", "deposit"];
+    for (const key of ["operationCategory", "deliveryAddress", "vatOnDebitsApplies", ...phase3Keys]) {
       expect(root[key]).toEqual(fixture[key]);
     }
   });
 
   it("libellés PDF TS présents à l'identique dans render.py", () => {
     for (const label of [...Object.values(OPERATION_CATEGORY_PDF_LABEL), VAT_ON_DEBITS_MENTION]) {
+      expect(renderPy).toContain(label);
+    }
+  });
+
+  it("libellés d'acompte TS présents à l'identique dans render.py", () => {
+    const labels = [
+      DEPOSIT_INVOICE_TITLE,
+      DEPOSIT_PAID_ON_LABEL,
+      DEPOSIT_NET_DUE_LABEL,
+      DEPOSIT_REFERENCES_LABEL,
+      DEPOSIT_GAP_NOTE_SUFFIX,
+    ];
+    for (const label of labels) {
       expect(renderPy).toContain(label);
     }
   });

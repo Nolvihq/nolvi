@@ -1,4 +1,5 @@
 {
+  "billingRole": "STANDARD",
   "buyer": {
     "city": "Lyon",
     "country": "FR",
@@ -16,8 +17,10 @@
     "postalCode": "13001",
     "street": "3 rue du Dépôt"
   },
+  "deposit": null,
   "docType": "INVOICE",
   "dueDate": "20260804",
+  "duePayableAmount": null,
   "htTotal": "99.95",
   "invoiceNumber": "FA-2026-0001",
   "issuedAt": "20260705",
@@ -31,6 +34,8 @@
     }
   ],
   "operationCategory": "MIXED",
+  "paidAmount": null,
+  "priorInvoices": [],
   "seller": {
     "country": "FR",
     "legalCity": "Paris",

@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { describe, expect, it } from "vitest";
 import { computeVatTotals, type InvoiceDto, type InvoiceLineDto } from "@kessel/shared";
-import { allocateLineTotals, toFacturxPayload } from "./facturx-payload";
+import { allocateLineTotals, invoiceBillingRole, toFacturxPayload } from "./facturx-payload";
 
 // Mapper pur InvoiceDto -> payload du service Factur-X (FX-02 / FX-03). Aucun I/O.
 // Invariants : snapshots et totaux recopiés VERBATIM ; seul lineTotal est dérivé, et il doit
@@ -343,6 +343,179 @@ describe("toFacturxPayload", () => {
     it("facture antérieure : catégorie null, pas de livraison, pas de débits", () => {
       const p = toFacturxPayload(issuedDto(lines));
       expect([p.operationCategory, p.deliveryAddress, p.vatOnDebitsApplies]).toEqual([null, null, false]);
+    });
+  });
+});
+
+describe("rôle de facturation et champs d'acompte (phase 3)", () => {
+  const collectedAt = "2026-03-15T10:00:00.000Z";
+  const reference = { number: "FA-2026-0001", issuedAt: "2026-03-15" };
+
+  function sourced(position: number, sourceType: InvoiceLineDto["sourceType"], unitPrice: string): InvoiceLineDto {
+    return { ...dtoLine(position, "1", unitPrice, "0.2000"), sourceType };
+  }
+
+  // Acompte de 100,00 TTC : 83,33 HT + 16,67 de TVA. `gapCents` = TTC de la facture - encaissé.
+  function depositInvoice(
+    overrides: Partial<InvoiceDto> = {},
+    lines: InvoiceLineDto[] = [dtoLine(0, "1", "83.33", "0.2000")],
+  ): InvoiceDto {
+    return issuedDto(lines, "NORMAL", {
+      operationCategory: "SERVICES",
+      dueDate: null,
+      depositPaymentId: "pay-1",
+      depositSnapshot: { collectedAt, collectedCents: 10000, gapCents: 0 },
+      ...overrides,
+    });
+  }
+
+  function finalInvoice(
+    overrides: Partial<InvoiceDto> = {},
+    lines: InvoiceLineDto[] = [sourced(0, "BUDGET", "1000"), sourced(1, "DEPOSIT", "-83.33")],
+  ): InvoiceDto {
+    return issuedDto(lines, "NORMAL", {
+      operationCategory: "SERVICES",
+      priorInvoiceRefs: [reference],
+      ...overrides,
+    });
+  }
+
+  describe("invoiceBillingRole", () => {
+    it("acompte émis : DEPOSIT_PAID", () => {
+      expect(invoiceBillingRole(depositInvoice())).toBe("DEPOSIT_PAID");
+    });
+
+    it("facture avec une ligne DEPOSIT : FINAL_AFTER_DEPOSIT", () => {
+      expect(invoiceBillingRole(finalInvoice())).toBe("FINAL_AFTER_DEPOSIT");
+    });
+
+    it("avoir de l'acompte (depositSnapshot non nul) : DEPOSIT_CREDIT_NOTE, avant la règle des lignes", () => {
+      const creditNote = depositInvoice(
+        { docType: "CREDIT_NOTE", series: "AV", depositPaymentId: null },
+        [dtoLine(0, "-1", "83.33", "0.2000")],
+      );
+      expect(invoiceBillingRole(creditNote)).toBe("DEPOSIT_CREDIT_NOTE");
+    });
+
+    it("avoir de solde (ligne DEPOSIT, pas de depositSnapshot) : FINAL_AFTER_DEPOSIT", () => {
+      const creditNote = finalInvoice({ docType: "CREDIT_NOTE", series: "AV" }, [
+        sourced(0, "BUDGET", "-1000"),
+        sourced(1, "DEPOSIT", "83.33"),
+      ]);
+      expect(invoiceBillingRole(creditNote)).toBe("FINAL_AFTER_DEPOSIT");
+    });
+
+    it("lignes BUDGET négatives sans ligne DEPOSIT : STANDARD (D-18)", () => {
+      const legacy = issuedDto([sourced(0, "BUDGET", "1000"), sourced(1, "BUDGET", "-200")]);
+      expect(invoiceBillingRole(legacy)).toBe("STANDARD");
+    });
+
+    it("facture ordinaire : STANDARD", () => {
+      expect(invoiceBillingRole(issuedDto([dtoLine(0, "5", "19.99", "0.2000")]))).toBe("STANDARD");
+    });
+  });
+
+  describe("toFacturxPayload", () => {
+    it("acompte : paidAmount = TTC, reste à payer 0.00, échéance = date d'encaissement, faits d'encaissement", () => {
+      const p = toFacturxPayload(depositInvoice());
+      expect(p.billingRole).toBe("DEPOSIT_PAID");
+      expect(p.ttcTotal).toBe("100.00");
+      expect(p.paidAmount).toBe("100.00");
+      expect(p.duePayableAmount).toBe("0.00");
+      expect(p.dueDate).toBe("2026-03-15");
+      expect(p.deposit).toEqual({ collectedAt: "2026-03-15", collectedAmount: "100.00", gapAmount: "0.00" });
+      expect(p.priorInvoices).toEqual([]);
+    });
+
+    it("encaissement à 23 h 30 UTC un 31 décembre : date Paris du 1er janvier", () => {
+      const p = toFacturxPayload(
+        depositInvoice({ depositSnapshot: { collectedAt: "2026-12-31T23:30:00.000Z", collectedCents: 10000, gapCents: 0 } }),
+      );
+      expect(p.dueDate).toBe("2027-01-01");
+      expect(p.deposit?.collectedAt).toBe("2027-01-01");
+    });
+
+    it("écart d'arrondi : gapAmount en valeur absolue, quel que soit le signe", () => {
+      const over = toFacturxPayload(
+        depositInvoice({ depositSnapshot: { collectedAt, collectedCents: 10000, gapCents: 1 } }, [
+          dtoLine(0, "1", "83.34", "0.2000"),
+        ]),
+      );
+      const under = toFacturxPayload(
+        depositInvoice({ depositSnapshot: { collectedAt, collectedCents: 10000, gapCents: -2 } }, [
+          dtoLine(0, "1", "83.32", "0.2000"),
+        ]),
+      );
+      expect(over.deposit?.gapAmount).toBe("0.01");
+      expect(under.deposit?.gapAmount).toBe("0.02");
+    });
+
+    it("encaissé converti en euros sans dérive flottante (centimes)", () => {
+      const p = toFacturxPayload(
+        depositInvoice({ depositSnapshot: { collectedAt, collectedCents: 10007, gapCents: 0 } }),
+      );
+      expect(p.deposit?.collectedAmount).toBe("100.07");
+    });
+
+    it("acompte sans depositSnapshot : lève plutôt que d'inventer une date d'encaissement", () => {
+      expect(() => toFacturxPayload(depositInvoice({ depositSnapshot: null }))).toThrow(/encaissement/);
+    });
+
+    it("solde : FINAL_AFTER_DEPOSIT, références recopiées, ni paidAmount ni deposit ni duePayableAmount", () => {
+      const refs = [reference, { number: "FA-2026-0002", issuedAt: "2026-04-02" }];
+      const p = toFacturxPayload(finalInvoice({ priorInvoiceRefs: refs }));
+      expect(p.billingRole).toBe("FINAL_AFTER_DEPOSIT");
+      expect(p.priorInvoices).toEqual(refs);
+      expect([p.paidAmount, p.duePayableAmount, p.deposit]).toEqual([null, null, null]);
+      expect(p.dueDate).toBe("2026-08-04");
+    });
+
+    it("solde dont l'acompte est historique : aucune référence", () => {
+      const p = toFacturxPayload(finalInvoice({ priorInvoiceRefs: [] }));
+      expect(p.billingRole).toBe("FINAL_AFTER_DEPOSIT");
+      expect(p.priorInvoices).toEqual([]);
+    });
+
+    it("la garde BR-CO-10 reste valable sur un solde à lignes négatives", () => {
+      const fixed = finalInvoice();
+      const stale = { ...fixed, vatSnapshot: { ...fixed.vatSnapshot!, ht: "916.68" }, htTotal: "916.68" };
+      expect(() => toFacturxPayload(stale)).toThrow(/BR-CO-10/);
+      expect(toFacturxPayload(fixed).lines.map((l) => l.lineTotal)).toEqual(["1000.00", "-83.33"]);
+    });
+
+    it("avoir de l'acompte : DEPOSIT_CREDIT_NOTE, facture d'origine en référence, sans paidAmount", () => {
+      const p = toFacturxPayload(
+        depositInvoice(
+          {
+            docType: "CREDIT_NOTE",
+            series: "AV",
+            invoiceNumber: "AV-2026-0001",
+            depositPaymentId: null,
+            priorInvoiceRefs: [reference],
+          },
+          [dtoLine(0, "-1", "83.33", "0.2000")],
+        ),
+      );
+      expect(p.billingRole).toBe("DEPOSIT_CREDIT_NOTE");
+      expect(p.priorInvoices).toEqual([reference]);
+      expect([p.paidAmount, p.duePayableAmount, p.deposit]).toEqual([null, null, null]);
+    });
+
+    it("avoir de solde : FINAL_AFTER_DEPOSIT", () => {
+      const p = toFacturxPayload(
+        finalInvoice({ docType: "CREDIT_NOTE", series: "AV" }, [
+          sourced(0, "BUDGET", "-1000"),
+          sourced(1, "DEPOSIT", "83.33"),
+        ]),
+      );
+      expect(p.billingRole).toBe("FINAL_AFTER_DEPOSIT");
+    });
+
+    it("facture antérieure à la phase, lignes BUDGET négatives : STANDARD, champs neutres (D-18)", () => {
+      const p = toFacturxPayload(issuedDto([sourced(0, "BUDGET", "1000"), sourced(1, "BUDGET", "-200")]));
+      expect(p.billingRole).toBe("STANDARD");
+      expect(p.priorInvoices).toEqual([]);
+      expect([p.paidAmount, p.duePayableAmount, p.deposit]).toEqual([null, null, null]);
     });
   });
 });

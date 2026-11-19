@@ -26,22 +26,6 @@ SELLER = "//ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty"
 BUYER = "//ram:ApplicableHeaderTradeAgreement/ram:BuyerTradeParty"
 
 
-# Phase-3 fields that are still at their neutral value are left out of the comparison: the TS mapper and this
-# fixture only learn them in plan 03-04, which deletes this helper and adds the five keys to the JSON.
-_PHASE3_NEUTRAL: dict[str, Any] = {
-    "billingRole": "STANDARD",
-    "priorInvoices": [],
-    "paidAmount": None,
-    "duePayableAmount": None,
-    "deposit": None,
-}
-
-
-def _dump(payload: InvoicePayload) -> dict[str, Any]:
-    dumped = payload.model_dump(mode="json")
-    return {k: v for k, v in dumped.items() if k not in _PHASE3_NEUTRAL or v != _PHASE3_NEUTRAL[k]}
-
-
 @pytest.fixture(scope="module")
 def contract() -> dict[str, Any]:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
@@ -60,11 +44,11 @@ def _id(root: etree._Element, xpath: str) -> tuple[str, str | None]:
 
 def test_contract_round_trips_exactly(contract: dict[str, Any]) -> None:
     # extra="ignore" would drop a misnamed key; a declared field missing from the JSON would appear.
-    assert _dump(InvoicePayload(**contract)) == contract
+    assert InvoicePayload(**contract).model_dump(mode="json") == contract
 
 
 def test_contract_matches_reference_builder(contract: dict[str, Any], make_payload: Any) -> None:
-    assert _dump(InvoicePayload(**make_payload("contract_reference"))) == contract
+    assert InvoicePayload(**make_payload("contract_reference")).model_dump(mode="json") == contract
 
 
 def test_contract_xml_carries_reform_fields(contract_xml: bytes) -> None:
