@@ -78,10 +78,18 @@ interface ExistingDeposit {
 }
 
 // Résultat de la transaction : id du brouillon, facture émise (identité complète) et champs manquants sinon.
+// `fallback` : budget illisible, brouillon au taux par défaut de l'org, jamais émis automatiquement.
 interface CreatedDeposit {
   invoiceId: string;
   issued: InvoiceDto | null;
   missing: MissingLegalField[];
+  fallback: boolean;
+}
+
+interface BudgetLine {
+  quantity: string;
+  unitPrice: string;
+  vatRate: string;
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -117,6 +125,11 @@ export class DepositInvoiceService {
     }
     if (!created) return;
     if (created.issued) return this.deliverIssued(payment.orgId, created.issued, { documentsReady: false });
+    if (created.missing.length === 0) {
+      // Repli sur budget illisible, identité complète : pas d'alerte (son texte liste des champs d'identité manquants).
+      this.logger.warn(`Acompte ${payment.id} encaissé : facture d'acompte laissée en brouillon, taux à vérifier avant émission`);
+      return;
+    }
     this.logger.warn(
       `Acompte ${payment.id} encaissé : facture d'acompte laissée en brouillon, identité légale incomplète (${created.missing.length} champ(s))`,
     );
@@ -206,7 +219,7 @@ export class DepositInvoiceService {
       client as unknown as BuyerLegalIdentity | null,
       { operationCategory: org.defaultOperationCategory },
     );
-    const breakdown = this.computeBreakdown(ctx, payment);
+    const { breakdown, fallback } = this.breakdownOrFallback(ctx, payment);
     if (breakdown.lines.length === 0) return null;
 
     return basePrisma.$transaction(async (tx) => {
@@ -237,24 +250,51 @@ export class DepositInvoiceService {
         select: { id: true },
       });
       // D-02 : identité incomplète, le brouillon reste sans numéro (le paiement est déjà PAID).
-      if (missing.length > 0) return { invoiceId: draft.id, issued: null, missing };
+      // Repli : un taux deviné ne s'émet pas, l'owner le voit et émet par clic (D-05).
+      if (missing.length > 0 || fallback) return { invoiceId: draft.id, issued: null, missing, fallback };
       // Brouillon et émission dans la même transaction : un échec annule le brouillon et le numéro.
       const issued = await this.issuer.issueWithinTx(tx, { orgId: payment.orgId, id: draft.id, now: new Date() });
-      return { invoiceId: draft.id, issued, missing };
+      return { invoiceId: draft.id, issued, missing, fallback };
     });
   }
 
-  // Lignes de l'acompte par taux du budget (D-23) : l'encaissé est toujours un TTC. Taux résolus par la règle du
-  // régime (0 hors NORMAL), repli sur le taux de l'org sans ligne de budget. Libellé suffixé du taux en régime NORMAL.
-  private computeBreakdown(ctx: DepositContext, payment: EligiblePayment): DepositInvoiceBreakdown {
-    const { org, project } = ctx;
+  // Un budget illisible (WR-01) ne fait jamais répondre 500 au webhook : repli sur une liste de lignes vide, soit un
+  // groupe au taux par défaut de l'org. Le log ne porte que l'id du paiement et la classe d'erreur (T-3-46).
+  private breakdownOrFallback(
+    ctx: DepositContext,
+    payment: EligiblePayment,
+  ): { breakdown: DepositInvoiceBreakdown; fallback: boolean } {
+    try {
+      return { breakdown: this.computeBreakdown(ctx, payment, this.mapBudgetLines(ctx)), fallback: false };
+    } catch (err: unknown) {
+      const type = err instanceof Error ? err.name : "unknown";
+      this.logger.error(
+        `Acompte ${payment.id} encaissé : budget du projet illisible (${type}), brouillon au taux par défaut de l'organisation à vérifier avant émission`,
+      );
+      return { breakdown: this.computeBreakdown(ctx, payment, []), fallback: true };
+    }
+  }
+
+  // Lignes du budgetSnapshot : quantité, prix et taux résolu par la règle du régime (0 hors NORMAL).
+  private mapBudgetLines({ org, project }: DepositContext): BudgetLine[] {
     const orgDefaultRate = org.defaultVatRate.toString();
     const snapshot = (project.budgetSnapshot ?? {}) as BudgetSnapshotShape;
-    const budgetLines = (snapshot.lines ?? []).map((l) => ({
+    return (snapshot.lines ?? []).map((l) => ({
       quantity: l.qty,
       unitPrice: l.unitPrice,
       vatRate: resolveLineVatRate(org.vatRegime, l.vatRate, orgDefaultRate),
     }));
+  }
+
+  // Lignes de l'acompte par taux du budget (D-23) : l'encaissé est toujours un TTC. Repli sur le taux de l'org sans
+  // ligne de budget. Libellé suffixé du taux en régime NORMAL.
+  private computeBreakdown(
+    ctx: DepositContext,
+    payment: EligiblePayment,
+    budgetLines: BudgetLine[],
+  ): DepositInvoiceBreakdown {
+    const { org, project } = ctx;
+    const orgDefaultRate = org.defaultVatRate.toString();
     const groups = depositRateGroups(budgetLines, resolveLineVatRate(org.vatRegime, null, orgDefaultRate));
     const base = `Acompte sur ${project.title}`;
     return buildDepositInvoiceLines({
