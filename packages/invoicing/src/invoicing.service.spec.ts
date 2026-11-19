@@ -1185,4 +1185,121 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       }
     });
   });
+
+  // === Phase 3 (v1.3) : brouillon d'acompte verrouillé (D-06, T-3-13) ===
+  describe("brouillon de facture d'acompte : verrou serveur (D-06)", () => {
+    let depSeq = 0;
+
+    async function seedDepositDraft(orgId: string, projectId: string): Promise<string> {
+      const payment = await basePrisma.payment.create({
+        data: {
+          orgId,
+          projectId,
+          stripePaymentIntentId: `pi_d06_${++depSeq}`,
+          kind: "DEPOSIT",
+          status: "PAID",
+          amountCents: 12000,
+        },
+      });
+      const inv = await basePrisma.invoice.create({
+        data: {
+          orgId,
+          projectId,
+          docType: "INVOICE",
+          series: "FA",
+          status: "DRAFT",
+          dueDate: new Date("2026-06-30T00:00:00Z"),
+          depositPaymentId: payment.id,
+          depositSnapshot: { collectedAt: "2026-03-15T10:00:00.000Z", collectedCents: 12000, gapCents: 0 },
+          lines: {
+            create: [
+              { sourceType: "DEPOSIT", description: "Acompte", quantity: "1", unitPrice: "100.00", vatRate: "0.2", position: 0 },
+            ],
+          },
+        } as never,
+      });
+      return inv.id;
+    }
+
+    async function lockedCode(promise: Promise<unknown>): Promise<unknown> {
+      const err = await promise.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ForbiddenException);
+      return (err as ForbiddenException).getResponse();
+    }
+
+    it("PATCH clientOrgId seul : accepté", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId);
+      const client = (await forOrg(orgId).clientOrg.create({
+        data: { name: "Client rattaché", country: "FR" } as never,
+      })) as { id: string };
+
+      const dto = await service.updateDraft(orgId, depositId, { clientOrgId: client.id });
+
+      expect(dto.clientOrgId).toBe(client.id);
+      expect(dto.lines).toHaveLength(1);
+    });
+
+    it("freeLines, lineVatRates, dueDate, operationCategory, deliveryAddress : 403 DEPOSIT_DRAFT_LOCKED, aucune écriture", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId);
+      const before = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+      const lineId = before.lines[0].id;
+
+      const patches = [
+        { freeLines: [{ sourceType: "FREE" as const, description: "Autre", quantity: "1", unitPrice: "999.00", vatRate: 0.2, position: 0 }] },
+        { lineVatRates: [{ lineId, vatRate: 0.1 }] },
+        { dueDate: "2027-01-01T00:00:00.000Z" },
+        { operationCategory: "GOODS" as const },
+        { deliveryAddress: { street: "1 rue X", postalCode: "75001", city: "Paris", country: "FR" } },
+        // Combiné au client : tout refus est atomique.
+        { clientOrgId: null, dueDate: "2027-01-01T00:00:00.000Z" },
+      ];
+      for (const patch of patches) {
+        const body = await lockedCode(service.updateDraft(orgId, depositId, patch));
+        expect(body).toMatchObject({ code: "DEPOSIT_DRAFT_LOCKED" });
+      }
+
+      const after = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+      expect(after.updatedAt).toEqual(before.updatedAt);
+      expect(after.dueDate).toEqual(before.dueDate);
+      expect(after.operationCategory).toEqual(before.operationCategory);
+      expect(after.lines).toEqual(before.lines);
+    });
+
+    it("deleteDraft : 403 DEPOSIT_DRAFT_LOCKED, brouillon intact", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId);
+
+      const body = await lockedCode(service.deleteDraft(orgId, depositId));
+
+      expect(body).toMatchObject({ code: "DEPOSIT_DRAFT_LOCKED" });
+      const still = await basePrisma.invoice.findUnique({ where: { id: depositId }, include: { lines: true } });
+      expect(still?.status).toBe("DRAFT");
+      expect(still?.lines).toHaveLength(1);
+    });
+
+    it("un brouillon ordinaire garde son comportement (édition et suppression)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const draft = await service.createDraft(orgId, "user", {
+        projectId,
+        freeLines: [{ sourceType: "FREE", description: "Prestation", quantity: "1", unitPrice: "10.00", vatRate: 0.2, position: 0 }],
+      });
+
+      const patched = await service.updateDraft(orgId, draft.id, { dueDate: "2027-01-01T00:00:00.000Z" });
+      expect(patched.dueDate).toBe("2027-01-01T00:00:00.000Z");
+
+      await service.deleteDraft(orgId, draft.id);
+      expect(await basePrisma.invoice.findUnique({ where: { id: draft.id } })).toBeNull();
+    });
+
+    it("brouillon d'acompte d'une autre org : 404 avant tout refus de verrou", async () => {
+      const a = await seedPhase7Project({});
+      const b = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(a.orgId, a.projectId);
+
+      await expect(service.updateDraft(b.orgId, depositId, { dueDate: null })).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.deleteDraft(b.orgId, depositId)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
 });
