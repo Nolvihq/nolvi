@@ -123,6 +123,17 @@ export interface DepositRef {
   id: string;
 }
 
+/** Acompte proposé à la reprise sur une facture finale (D-09) : reste disponible, par taux. Montants en string. */
+export interface AvailableDepositDto {
+  ref: DepositRef;
+  invoiceNumber: string | null; // null pour un acompte v1.1 sans facture (D-18)
+  collectedAt: string; // ISO
+  collectedAmountTtc: string; // "1200.00"
+  remainingHt: string;
+  byRate: { vatRate: string; remainingHt: string }[];
+  partiallyDeducted: boolean;
+}
+
 export const INVOICE_ERROR_CODE = {
   BUDGET_ALREADY_BILLED: "BUDGET_ALREADY_BILLED",
   DEPOSIT_UNAVAILABLE: "DEPOSIT_UNAVAILABLE",
