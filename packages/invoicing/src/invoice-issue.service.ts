@@ -276,6 +276,9 @@ export class InvoiceIssueService {
     args: { orgId: string; id: string; now: Date },
   ): Promise<InvoiceDto> {
     const { orgId, id, now } = args;
+    // Verrou de ligne sur la facture : deux émissions concurrentes du même brouillon consommeraient deux
+    // numéros (la seconde relirait DRAFT avant le commit de la première). orgId explicite (Pitfall 2).
+    await tx.$queryRaw`SELECT "id" FROM "Invoice" WHERE "id" = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
     // Fetch scopé EXPLICITEMENT par { id, orgId } (forOrg ne scope pas la tx raw — Pitfall 2, T-02-19).
     const inv = (await tx.invoice.findFirst({
       where: { id, orgId },
