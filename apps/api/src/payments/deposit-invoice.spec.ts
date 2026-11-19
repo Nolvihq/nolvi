@@ -33,15 +33,33 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     projectId: string;
   }
 
-  // Org + client émettable + projet signé (budgetSnapshot à une ligne à 20 %, TTC 120.00), insérés par basePrisma.
-  async function newFixture(label: string): Promise<Fixture> {
+  interface BudgetLine {
+    label: string;
+    qty: string;
+    unitPrice: string;
+    lineTotal: string;
+    vatRate?: string;
+  }
+  interface FixtureOptions {
+    lines?: BudgetLine[];
+    ttcTotal?: string | null;
+    vatRegime?: "FRANCHISE" | "NORMAL";
+    contactEmail?: string;
+  }
+  const DEFAULT_LINES: BudgetLine[] = [
+    { label: "Prestation", qty: "1", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" },
+  ];
+
+  // Org + client émettable + projet signé (budgetSnapshot à une ligne à 20 %, TTC 120.00 par défaut), insérés par basePrisma.
+  async function newFixture(label: string, options: FixtureOptions = {}): Promise<Fixture> {
     const rnd = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const orgId = randomUUID();
     await app.basePrisma.organization.create({ data: { id: orgId, name: label, slug: `${label}-${rnd}` } });
     await seedIssuableIdentity(app, orgId);
+    if (options.vatRegime) await app.basePrisma.organization.update({ where: { id: orgId }, data: { vatRegime: options.vatRegime } });
     const clientOrgId = await createIssuableClient(app, orgId);
     const contact = await app.basePrisma.contact.create({
-      data: { orgId, name: "Client", email: `c+${rnd}@x.test`, clientOrgId },
+      data: { orgId, name: "Client", email: options.contactEmail ?? `c+${rnd}@x.test`, clientOrgId },
     });
     const deal = await app.basePrisma.deal.create({
       data: { orgId, contactId: contact.id, title: "Deal acompte", clientOrgId },
@@ -57,10 +75,10 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
         title: "Refonte du site",
         budgetSnapshot: {
           total: "100.00",
-          ttcTotal: "120.00",
+          ...(options.ttcTotal === null ? {} : { ttcTotal: options.ttcTotal ?? "120.00" }),
           currency: "EUR",
           signedAt: new Date().toISOString(),
-          lines: [{ label: "Prestation", qty: "1", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" }],
+          lines: options.lines ?? DEFAULT_LINES,
         },
       },
     });
@@ -69,7 +87,7 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
 
   async function seedPayment(
     fx: Fixture,
-    overrides: { kind?: "DEPOSIT" | "BALANCE" | "INVOICE"; projectId?: string | null } = {},
+    overrides: { kind?: "DEPOSIT" | "BALANCE" | "INVOICE"; projectId?: string | null; amountCents?: number } = {},
   ) {
     return app.basePrisma.payment.create({
       data: {
@@ -78,7 +96,7 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
         stripePaymentIntentId: `pi_dep_${Date.now()}_${Math.random().toString(36).slice(2)}`,
         kind: overrides.kind ?? "DEPOSIT",
         status: "PENDING",
-        amountCents: DEPOSIT_CENTS,
+        amountCents: overrides.amountCents ?? DEPOSIT_CENTS,
         currency: "EUR",
       },
     });
@@ -296,5 +314,71 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
     expect(await faCounter(fx.orgId)).toBe(1);
+  });
+
+  // --- Plan 03-07 Task 1 : multi-taux, écart D-23, régimes, repli ---
+
+  const TWO_RATES: BudgetLine[] = [
+    { label: "Design", qty: "1", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" },
+    { label: "Livre", qty: "1", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.055" },
+  ];
+
+  // Encaisse et attend la fin du webhook ; retourne la facture d'acompte avec ses lignes (ordre de position).
+  async function collectAndLoad(fx: Fixture, amountCents: number) {
+    const payment = await seedPayment(fx, { amountCents });
+    const { payload, header } = signed(payment.stripePaymentIntentId, fx.orgId, Math.floor(Date.now() / 1000));
+    expect((await postWebhook(payload, header)).status).toBe(200);
+    const invoice = await app.basePrisma.invoice.findFirstOrThrow({
+      where: { depositPaymentId: payment.id },
+      include: { lines: { orderBy: { position: "asc" } } },
+    });
+    return { payment, invoice };
+  }
+
+  it("(j) budget à deux taux : deux lignes DEPOSIT, TTC à 1 centime de l'encaissé, écart tracé (D-23)", async () => {
+    const fx = await newFixture("DepJ", { lines: TWO_RATES, ttcTotal: "225.50" });
+    const { invoice } = await collectAndLoad(fx, 9995);
+
+    expect(invoice.lines.map((l) => l.description)).toEqual([
+      "Acompte sur Refonte du site (TVA 5,5 %)",
+      "Acompte sur Refonte du site (TVA 20 %)",
+    ]);
+    expect(invoice.lines.map((l) => l.sourceType)).toEqual(["DEPOSIT", "DEPOSIT"]);
+    expect(invoice.lines.map((l) => Number(l.vatRate))).toEqual([0.055, 0.2]);
+    const ttcCents = Math.round(Number(invoice.ttcTotal) * 100);
+    expect(Math.abs(ttcCents - 9995)).toBeLessThanOrEqual(1);
+    expect(invoice.depositSnapshot).toMatchObject({ collectedCents: 9995, gapCents: ttcCents - 9995 });
+    expect(ttcCents - 9995).toBe(-1);
+    expect(invoice.status).toBe("PAID");
+  });
+
+  it("(k) franchise en base de TVA : une ligne au taux 0, libellé sans suffixe de TVA", async () => {
+    const fx = await newFixture("DepK", { vatRegime: "FRANCHISE" });
+    const { invoice } = await collectAndLoad(fx, DEPOSIT_CENTS);
+
+    expect(invoice.lines).toHaveLength(1);
+    expect(invoice.lines[0].description).toBe("Acompte sur Refonte du site");
+    expect(Number(invoice.lines[0].vatRate)).toBe(0);
+    expect(invoice.ttcTotal?.toFixed(2)).toBe("120.00");
+    expect(invoice.depositSnapshot).toMatchObject({ gapCents: 0 });
+  });
+
+  it("(l) budget sans ligne : taux par défaut de l'org (20 %)", async () => {
+    const fx = await newFixture("DepL", { lines: [], ttcTotal: "120.00" });
+    const { invoice } = await collectAndLoad(fx, DEPOSIT_CENTS);
+
+    expect(invoice.lines).toHaveLength(1);
+    expect(invoice.lines[0].description).toBe("Acompte sur Refonte du site (TVA 20 %)");
+    expect(invoice.htTotal?.toFixed(2)).toBe("100.00");
+    expect(invoice.ttcTotal?.toFixed(2)).toBe("120.00");
+  });
+
+  it("(m) snapshot sans ttcTotal sur un acompte récent : l'encaissé est traité comme TTC", async () => {
+    const fx = await newFixture("DepM", { ttcTotal: null });
+    const { invoice } = await collectAndLoad(fx, DEPOSIT_CENTS);
+
+    expect(invoice.htTotal?.toFixed(2)).toBe("100.00");
+    expect(invoice.ttcTotal?.toFixed(2)).toBe("120.00");
+    expect(invoice.depositSnapshot).toMatchObject({ gapCents: 0 });
   });
 });

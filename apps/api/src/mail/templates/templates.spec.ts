@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  renderDepositDraftAlertEmail,
   renderInvoiceEmail,
   renderPortalEmail,
   renderReminderEmail,
@@ -124,5 +125,46 @@ describe("sécurité du HTML", () => {
     const m = renderPortalEmail({ ...portalData, branding: { ...branding, brandColor: "red;x" } }, "fr");
     expect(m.html).toContain("#0f172a");
     expect(m.html).not.toContain("red;x");
+  });
+});
+
+
+describe("renderDepositDraftAlertEmail (D-02, D-04)", () => {
+  const alertData = {
+    branding,
+    draftUrl: "https://app.test/invoices/6f1c0d52-0000-4000-8000-000000000001",
+    missing: [
+      { scope: "seller", field: "siret" },
+      { scope: "buyer", field: "siret" },
+      { scope: "invoice", field: "client" },
+    ] as const,
+  };
+
+  it("FR : objet, paiement enregistré, libellés des champs, bouton vers le brouillon", () => {
+    const m = renderDepositDraftAlertEmail(alertData, "fr");
+    expect(m.subject).not.toMatch(/[\r\n]/);
+    expect(m.text).toContain("paiement");
+    expect(m.text).toContain("enregistré");
+    expect(m.text).toContain("SIRET de votre organisation (14 chiffres)");
+    expect(m.text).toContain("SIRET du client (14 chiffres, entité publique)");
+    expect(m.text).toContain("Aucun client rattaché");
+    expect(m.html).toContain('href="https://app.test/invoices/6f1c0d52-0000-4000-8000-000000000001"');
+  });
+
+  it("EN : libellés anglais, aucun libellé français", () => {
+    const m = renderDepositDraftAlertEmail(alertData, "en");
+    expect(m.html).toContain('<html lang="en">');
+    expect(m.text).toContain("payment");
+    expect(m.text).not.toContain("Aucun client rattaché");
+    expect(m.text).not.toContain("SIRET de votre organisation");
+  });
+
+  it("échappe le nom d'agence et l'URL du bouton", () => {
+    const m = renderDepositDraftAlertEmail(
+      { ...alertData, branding: { ...branding, orgName: "<b>x</b>" }, draftUrl: 'https://a.test/"><script>x</script>' },
+      "fr",
+    );
+    expect(m.html).not.toContain("<script>");
+    expect(m.html).not.toContain("<b>x</b>");
   });
 });
