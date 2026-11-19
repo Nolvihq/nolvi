@@ -55,6 +55,7 @@ import { TimeEntriesReadService } from "./time-entries/time-entries-read.service
 import { ProfitabilityController } from "./profitability/profitability.controller";
 import { ProfitabilityReadService } from "./profitability/profitability-read.service";
 import { RevenueReadService } from "./profitability/revenue-read.service";
+import { LegacyDepositsReadService } from "./profitability/legacy-deposits-read.service";
 import { OccupancyReadService } from "./profitability/occupancy-read.service";
 import { ExportsService } from "./profitability/exports.service";
 import { MemberProfileService } from "./profitability/member-profile.service";
@@ -153,6 +154,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     TimeEntriesReadService,
     ProfitabilityReadService,
     RevenueReadService,
+    LegacyDepositsReadService,
     OccupancyReadService,
     ExportsService,
     MemberProfileService,

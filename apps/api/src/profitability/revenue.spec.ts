@@ -472,7 +472,8 @@ describe("RevenueReadService: CA mensuel HT en Europe/Paris (real Postgres)", ()
   });
 
   describe("acomptes (D-12 à D-15, DEP-03, DEP-04)", () => {
-    const byMonth = (points: { month: string }[], month: string) => points.find((p) => p.month === month);
+    const byMonth = <T extends { month: string }>(points: T[], month: string): T | undefined =>
+      points.find((p) => p.month === month);
     const YEAR = { from: "2026-01-01", to: "2026-12-31" };
 
     it("acompte puis solde net : facturé mars 1000 et mai 2000, encaissé mars 1000 et juin 2000", async () => {
