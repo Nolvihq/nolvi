@@ -191,4 +191,110 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     // Le SIRET de référence reste valide : la fixture ne dépend pas d'une valeur codée en dur ailleurs.
     expect(ISSUABLE_SIRET).toHaveLength(14);
   });
+
+  // Compteur FA de l'org pour l'année courante (Paris) : `last` = dernier numéro consommé.
+  async function faCounter(orgId: string): Promise<number> {
+    const row = await app.basePrisma.invoiceCounter.findFirst({ where: { orgId, series: "FA" } });
+    return row?.last ?? 0;
+  }
+
+  it("(e) même event rejoué puis second event du même PaymentIntent : une facture, compteur inchangé (C-02)", async () => {
+    const fx = await newFixture("DepE");
+    const payment = await seedPayment(fx);
+    const created = Math.floor(Date.now() / 1000);
+    const first = signed(payment.stripePaymentIntentId, fx.orgId, created, `evt_dep_e_${Date.now()}`);
+
+    expect((await postWebhook(first.payload, first.header)).status).toBe(200);
+    const counterAfterFirst = await faCounter(fx.orgId);
+    expect(counterAfterFirst).toBe(1);
+
+    const replayHeader = stripe.webhooks.generateTestHeaderString({ payload: first.payload, secret: WEBHOOK_SECRET });
+    expect((await postWebhook(first.payload, replayHeader)).status).toBe(200);
+    const other = signed(payment.stripePaymentIntentId, fx.orgId, created);
+    expect((await postWebhook(other.payload, other.header)).status).toBe(200);
+
+    expect(await app.basePrisma.invoice.count({ where: { depositPaymentId: payment.id } })).toBe(1);
+    expect(await faCounter(fx.orgId)).toBe(counterAfterFirst);
+  });
+
+  it("(f) 10 livraisons parallèles sur un nouveau Payment : une facture, un seul numéro consommé", async () => {
+    const fx = await newFixture("DepF");
+    const payment = await seedPayment(fx);
+    const created = Math.floor(Date.now() / 1000);
+    const requests = Array.from({ length: 10 }, () => {
+      const { payload, header } = signed(payment.stripePaymentIntentId, fx.orgId, created);
+      return postWebhook(payload, header);
+    });
+    const responses = await Promise.all(requests);
+    expect(responses.map((r) => r.status)).toEqual(Array(10).fill(200));
+
+    const invoices = await app.basePrisma.invoice.findMany({ where: { depositPaymentId: payment.id } });
+    expect(invoices).toHaveLength(1);
+    expect(invoices[0].status).toBe("PAID");
+    expect(await faCounter(fx.orgId)).toBe(1);
+    const numbered = await app.basePrisma.invoice.findMany({
+      where: { orgId: fx.orgId, invoiceNumber: { not: null } },
+    });
+    expect(numbered.map((i) => i.invoiceNumber)).toEqual([invoices[0].invoiceNumber]);
+    expect(invoices[0].invoiceNumber).toMatch(/-0001$/);
+  });
+
+  it("(g) SIRET retiré : 200, Payment PAID, brouillon sans numéro rattaché au paiement (D-02, C-01)", async () => {
+    const fx = await newFixture("DepG");
+    await app.basePrisma.organization.update({ where: { id: fx.orgId }, data: { siret: null } });
+    const payment = await seedPayment(fx);
+    const { payload, header } = signed(payment.stripePaymentIntentId, fx.orgId, Math.floor(Date.now() / 1000));
+
+    expect((await postWebhook(payload, header)).status).toBe(200);
+
+    expect((await app.basePrisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe("PAID");
+    const drafts = await app.basePrisma.invoice.findMany({ where: { depositPaymentId: payment.id } });
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0].status).toBe("DRAFT");
+    expect(drafts[0].invoiceNumber).toBeNull();
+    expect(await faCounter(fx.orgId)).toBe(0);
+  });
+
+  it("(h) Payment PAID legacyUninvoiced et event rejoué : aucune facture (C-03)", async () => {
+    const fx = await newFixture("DepH");
+    const payment = await app.basePrisma.payment.create({
+      data: {
+        orgId: fx.orgId,
+        projectId: fx.projectId,
+        stripePaymentIntentId: `pi_dep_legacy_${Date.now()}`,
+        kind: "DEPOSIT",
+        status: "PAID",
+        paidAt: new Date(Date.now() - 86_400_000),
+        legacyUninvoiced: true,
+        amountCents: DEPOSIT_CENTS,
+        currency: "EUR",
+      },
+    });
+    const { payload, header } = signed(payment.stripePaymentIntentId, fx.orgId, Math.floor(Date.now() / 1000));
+
+    expect((await postWebhook(payload, header)).status).toBe(200);
+
+    expect(await app.basePrisma.invoice.count({ where: { orgId: fx.orgId } })).toBe(0);
+    expect(await faCounter(fx.orgId)).toBe(0);
+  });
+
+  it("(i) deux émissions simultanées du même brouillon : un seul numéro consommé (verrou de ligne)", async () => {
+    const fx = await newFixture("DepI");
+    const draft = await app.basePrisma.invoice.create({
+      data: {
+        orgId: fx.orgId,
+        clientOrgId: fx.clientOrgId,
+        status: "DRAFT",
+        lines: { create: [{ description: "Prestation", quantity: "1", unitPrice: "100.00", vatRate: "0.2", position: 0 }] },
+      },
+    });
+    const { InvoiceIssueService } = await import("@kessel/invoicing");
+    const issuer = new InvoiceIssueService();
+
+    const results = await Promise.allSettled([issuer.issueInvoice(fx.orgId, draft.id), issuer.issueInvoice(fx.orgId, draft.id)]);
+
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect(await faCounter(fx.orgId)).toBe(1);
+  });
 });
