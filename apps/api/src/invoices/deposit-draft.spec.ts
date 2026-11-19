@@ -241,4 +241,50 @@ describe("e2e brouillon de facture d'acompte, alerte de l'owner et émission par
     expect(drafts).toHaveLength(1);
     expect(drafts[0].status).toBe("DRAFT");
   });
+
+  // --- Plan 03-07 Task 2 : renvoi manuel ---
+
+  const post = (cookie: string, path: string, body?: unknown): Promise<Response> =>
+    fetch(`${app.baseUrl}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  it("renvoi manuel réussi d'un acompte en FAILED : statut SENT, date renseignée", async () => {
+    const sc = await scenario("DraftResend");
+    const { paymentId, piId } = await payDeposit(sc);
+    app.fakeMailer.failNext = true;
+    expect((await webhook(piId, sc.orgId)).status).toBe(200);
+    const [invoice] = await depositInvoices(paymentId);
+    expect(invoice.depositEmailStatus).toBe("FAILED");
+    app.fakeMailer.reset();
+
+    const res = await post(sc.ownerCookie, `/api/invoices/${invoice.id}/send`, { to: sc.contactEmail });
+
+    expect(res.status).toBe(201);
+    const after = (await depositInvoices(paymentId))[0];
+    expect(after.depositEmailStatus).toBe("SENT");
+    expect(after.depositEmailAt).not.toBeNull();
+    expect(mailsTo(sc.contactEmail)).toHaveLength(1);
+  });
+
+  it("send sur une facture ordinaire : colonnes d'email d'acompte intactes", async () => {
+    const sc = await scenario("DraftOrdinarySend");
+    const created = await post(sc.ownerCookie, "/api/invoices", {
+      dueDate: "2035-01-01T00:00:00.000Z",
+      clientOrgId: sc.clientOrgId,
+      freeLines: [{ sourceType: "FREE", description: "Conseil", quantity: "1", unitPrice: "50", vatRate: 0.2, position: 0 }],
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    expect((await post(sc.ownerCookie, `/api/invoices/${id}/issue`)).status).toBe(201);
+
+    const res = await post(sc.ownerCookie, `/api/invoices/${id}/send`, { to: sc.contactEmail });
+
+    expect(res.status).toBe(201);
+    const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id } });
+    expect(row.depositEmailStatus).toBeNull();
+    expect(row.depositEmailAt).toBeNull();
+  });
 });

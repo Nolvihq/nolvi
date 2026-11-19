@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
 import {
@@ -31,6 +31,7 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     orgId: string;
     clientOrgId: string;
     projectId: string;
+    contactEmail: string;
   }
 
   type BudgetLine = {
@@ -58,8 +59,9 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     await seedIssuableIdentity(app, orgId);
     if (options.vatRegime) await app.basePrisma.organization.update({ where: { id: orgId }, data: { vatRegime: options.vatRegime } });
     const clientOrgId = await createIssuableClient(app, orgId);
+    const contactEmail = options.contactEmail ?? `c+${rnd}@x.test`;
     const contact = await app.basePrisma.contact.create({
-      data: { orgId, name: "Client", email: options.contactEmail ?? `c+${rnd}@x.test`, clientOrgId },
+      data: { orgId, name: "Client", email: contactEmail, clientOrgId },
     });
     const deal = await app.basePrisma.deal.create({
       data: { orgId, contactId: contact.id, title: "Deal acompte", clientOrgId },
@@ -82,7 +84,7 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
         },
       },
     });
-    return { orgId, clientOrgId, projectId: project.id };
+    return { orgId, clientOrgId, projectId: project.id, contactEmail };
   }
 
   async function seedPayment(
@@ -158,7 +160,7 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     expect(invoice.htTotal?.toFixed(2)).toBe("100.00");
     expect(invoice.ttcTotal?.toFixed(2)).toBe("120.00");
     expect(invoice.depositSnapshot).toMatchObject({ collectedCents: DEPOSIT_CENTS, gapCents: 0 });
-    expect(invoice.depositEmailStatus).toBe("PENDING");
+    expect(invoice.depositEmailStatus).toBe("SENT");
 
     expect(invoice.lines).toHaveLength(1);
     expect(invoice.lines[0].sourceType).toBe("DEPOSIT");
@@ -380,5 +382,129 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     expect(invoice.htTotal?.toFixed(2)).toBe("100.00");
     expect(invoice.ttcTotal?.toFixed(2)).toBe("120.00");
     expect(invoice.depositSnapshot).toMatchObject({ gapCents: 0 });
+  });
+
+  // --- Plan 03-07 Task 2 : documents et email automatiques après émission, statut persisté (D-19, C-01) ---
+
+  const DELIVERY_CLAIM_AGE_MS = 11 * 60_000; // plus que DEPOSIT_DELIVERY_CLAIM_MS (10 min)
+
+  beforeEach(() => {
+    app.fakeMailer.reset();
+    app.fakeMailer.configured = true;
+  });
+
+  const mailsTo = (to: string) => app.fakeMailer.sent.filter((m) => m.to === to);
+
+  async function pay(fx: Fixture) {
+    const payment = await seedPayment(fx);
+    const replay = () => {
+      const { payload, header } = signed(payment.stripePaymentIntentId, fx.orgId, Math.floor(Date.now() / 1000));
+      return postWebhook(payload, header);
+    };
+    return { payment, replay };
+  }
+
+  const loadDeposit = (paymentId: string) =>
+    app.basePrisma.invoice.findFirstOrThrow({ where: { depositPaymentId: paymentId } });
+
+  it("(n) identité complète : PDF et Factur-X tentés, un mail au contact du deal avec le PDF joint, statut SENT", async () => {
+    const fx = await newFixture("DepN");
+    const { payment, replay } = await pay(fx);
+
+    expect((await replay()).status).toBe(200);
+
+    const invoice = await loadDeposit(payment.id);
+    expect(invoice.status).toBe("PAID");
+    expect(["DONE", "FAILED"]).toContain(invoice.facturxStatus);
+    expect(invoice.depositEmailStatus).toBe("SENT");
+    expect(invoice.depositEmailAt).not.toBeNull();
+    const mails = mailsTo(fx.contactEmail);
+    expect(mails).toHaveLength(1);
+    expect(mails[0].meta).toMatchObject({ kind: "invoice", resourceId: invoice.id });
+    expect(mails[0].attachments).toHaveLength(1);
+    expect(mails[0].attachments?.[0].contentType).toBe("application/pdf");
+    expect(mails[0].attachments?.[0].filename).toBe(`${invoice.invoiceNumber}.pdf`);
+    expect(mails[0].attachments?.[0].content.subarray(0, 4).toString()).toBe("%PDF");
+    // Facture déjà payée : le mail ne réclame aucune échéance.
+    expect(mails[0].text).not.toContain("à régler avant");
+  });
+
+  it("(o) mailer en échec : 200, facture PAID, statut FAILED sans message brut", async () => {
+    const fx = await newFixture("DepO");
+    const { payment, replay } = await pay(fx);
+    app.fakeMailer.failNext = true;
+
+    expect((await replay()).status).toBe(200);
+
+    const invoice = await loadDeposit(payment.id);
+    expect(invoice.status).toBe("PAID");
+    expect(invoice.depositEmailStatus).toBe("FAILED");
+    expect(mailsTo(fx.contactEmail)).toHaveLength(0);
+  });
+
+  it("(p) SMTP non configuré : émission conservée, statut NO_SMTP", async () => {
+    const fx = await newFixture("DepP");
+    const { payment, replay } = await pay(fx);
+    app.fakeMailer.configured = false;
+
+    expect((await replay()).status).toBe(200);
+
+    const invoice = await loadDeposit(payment.id);
+    expect(invoice.status).toBe("PAID");
+    expect(invoice.depositEmailStatus).toBe("NO_SMTP");
+    expect(app.fakeMailer.sent).toHaveLength(0);
+  });
+
+  it("(q) contact sans email : statut NO_RECIPIENT, aucun envoi", async () => {
+    const fx = await newFixture("DepQ", { contactEmail: " " });
+    const { payment, replay } = await pay(fx);
+
+    expect((await replay()).status).toBe(200);
+
+    const invoice = await loadDeposit(payment.id);
+    expect(invoice.status).toBe("PAID");
+    expect(invoice.depositEmailStatus).toBe("NO_RECIPIENT");
+    expect(app.fakeMailer.sent).toHaveLength(0);
+  });
+
+  it("(r) 10 livraisons parallèles : un seul mail au contact", async () => {
+    const fx = await newFixture("DepR");
+    const { payment, replay } = await pay(fx);
+
+    const responses = await Promise.all(Array.from({ length: 10 }, () => replay()));
+
+    expect(responses.map((r) => r.status)).toEqual(Array(10).fill(200));
+    expect(await app.basePrisma.invoice.count({ where: { depositPaymentId: payment.id } })).toBe(1);
+    expect(mailsTo(fx.contactEmail)).toHaveLength(1);
+    expect((await loadDeposit(payment.id)).depositEmailStatus).toBe("SENT");
+  });
+
+  it("(s) PENDING réservé depuis plus de 10 minutes : la livraison est reprise ; réservation récente ou SENT : aucun mail", async () => {
+    const fx = await newFixture("DepS");
+    const { payment, replay } = await pay(fx);
+    expect((await replay()).status).toBe(200);
+    const invoice = await loadDeposit(payment.id);
+    app.fakeMailer.reset();
+
+    // SENT puis rejeu : rien.
+    expect((await replay()).status).toBe(200);
+    expect(app.fakeMailer.sent).toHaveLength(0);
+
+    // Crash simulé pendant la livraison : PENDING, réservation encore fraîche -> un autre worker travaille.
+    await app.basePrisma.invoice.update({
+      where: { id: invoice.id },
+      data: { depositEmailStatus: "PENDING", depositEmailAt: new Date() },
+    });
+    expect((await replay()).status).toBe(200);
+    expect(app.fakeMailer.sent).toHaveLength(0);
+
+    // Réservation périmée : reprise.
+    await app.basePrisma.invoice.update({
+      where: { id: invoice.id },
+      data: { depositEmailStatus: "PENDING", depositEmailAt: new Date(Date.now() - DELIVERY_CLAIM_AGE_MS) },
+    });
+    expect((await replay()).status).toBe(200);
+    expect(mailsTo(fx.contactEmail)).toHaveLength(1);
+    expect((await loadDeposit(payment.id)).depositEmailStatus).toBe("SENT");
   });
 });
