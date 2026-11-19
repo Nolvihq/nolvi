@@ -16,6 +16,7 @@ import {
   type CreateInvoiceInput,
   type DeliveryAddress,
   type DepositEmailStatus,
+  type DepositRef,
   type DepositSnapshot,
   type InvoiceDto,
   type InvoiceLineDto,
@@ -52,6 +53,8 @@ export type UpdateInvoicePatch = {
   // v1.3 P2 (D-05, D-12) : nature de l'opération et adresse de livraison, modifiables en DRAFT seulement.
   operationCategory?: OperationCategory;
   deliveryAddress?: DeliveryAddress | null;
+  // CR-01 : remplace la sélection d'acomptes du brouillon ; [] la vide. Les reprises sont régénérées.
+  depositRefs?: DepositRef[];
 };
 
 // InvoicingService — write-path du moteur de facturation (@kessel/invoicing, type:domain scope:invoicing).
@@ -196,14 +199,7 @@ export class InvoicingService {
       // D-09 : la sélection d'acomptes est explicite. Verrou AVANT lecture du reste (C-06), puis refus unique si une
       // référence n'est pas proposable : inconnue, consommée, avoirée, d'un autre projet ou d'une autre org (T-3-18).
       if (depositRefs.length > 0 && input.projectId) {
-        await lockDeposits(tx, orgId, depositRefs);
-        const available = new Set((await listProjectDeposits(tx, orgId, input.projectId)).map((d) => `${d.ref.kind}:${d.ref.id}`));
-        if (depositRefs.some((ref) => !available.has(`${ref.kind}:${ref.id}`))) {
-          throw new ConflictException({
-            message: "Un acompte sélectionné n'est plus disponible.",
-            code: INVOICE_ERROR_CODE.DEPOSIT_UNAVAILABLE,
-          });
-        }
+        await this.assertDepositsAvailable(tx, orgId, input.projectId, depositRefs);
       }
 
       // TVA réelle (D-06/D-07/D-08, A4) : régime et taux par défaut lus sur l'org. Organization est hors
@@ -350,6 +346,7 @@ export class InvoicingService {
     }
     assertDraft(existing as { status: string });
     this.assertDepositDraftEditable(existing as { depositPaymentId: string | null }, patch);
+    const depositRefs = this.normalizePatchDepositRefs(patch.depositRefs, (existing as { projectId: string | null }).projectId);
 
     return forOrg(orgId).$transaction(async (tx) => {
       // CR-06 : re-contrôle DRAFT sous verrou de ligne. Un issue commité entre la lecture ci-dessus et cette
@@ -378,7 +375,17 @@ export class InvoicingService {
         throw new BadRequestException("Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.");
       }
 
+      // CR-01 : verrou des acomptes AVANT toute lecture de disponibilité (C-06), puis refus unique. La disponibilité
+      // exclut les reprises de ce brouillon, sinon un renvoi de la même sélection se jugerait indisponible.
+      if (depositRefs && depositRefs.length > 0) {
+        const projectId = (existing as { projectId: string | null }).projectId as string;
+        await this.assertDepositsAvailable(tx, orgId, projectId, depositRefs, id);
+      }
+
       const data: Record<string, unknown> = {};
+      if (depositRefs) {
+        data.depositSelection = depositRefs;
+      }
       if (patch.dueDate !== undefined) {
         data.dueDate = patch.dueDate ? new Date(patch.dueDate) : null;
       }
@@ -421,7 +428,7 @@ export class InvoicingService {
       }
 
       // Pitfall 13 : les reprises suivent les bases par taux, jamais un verrou de taux qui bloquerait l'utilisateur.
-      if (linesChanged) {
+      if (linesChanged || depositRefs !== undefined) {
         await syncDepositReprises(tx, orgId, id);
       }
 
@@ -431,6 +438,42 @@ export class InvoicingService {
       })) as InvoiceRow;
       return this.toDto(full);
     });
+  }
+
+  // Normalise la sélection d'un PATCH avec les mêmes refus que createDraft. undefined = sélection inchangée.
+  private normalizePatchDepositRefs(raw: unknown, projectId: string | null): DepositRef[] | undefined {
+    if (raw === undefined) return undefined;
+    const refs = normalizeDepositRefs(raw);
+    if (refs === null) {
+      throw new BadRequestException("Références d'acompte invalides.");
+    }
+    if (refs.length > 0 && !projectId) {
+      throw new BadRequestException("Une facture sans projet ne peut reprendre aucun acompte.");
+    }
+    return refs;
+  }
+
+  // D-09 : verrou AVANT lecture du reste (C-06), puis refus unique si une référence n'est pas proposable : inconnue,
+  // consommée, avoirée, d'un autre projet ou d'une autre org (T-3-18, T-3-51). Pas d'oracle d'existence.
+  private async assertDepositsAvailable(
+    tx: OrgTransaction,
+    orgId: string,
+    projectId: string,
+    refs: readonly DepositRef[],
+    excludeInvoiceId?: string,
+  ): Promise<void> {
+    await lockDeposits(tx, orgId, refs);
+    const available = new Set(
+      (await listProjectDeposits(tx, orgId, projectId, excludeInvoiceId ? { excludeInvoiceId } : undefined)).map(
+        (d) => `${d.ref.kind}:${d.ref.id}`,
+      ),
+    );
+    if (refs.some((ref) => !available.has(`${ref.kind}:${ref.id}`))) {
+      throw new ConflictException({
+        message: "Un acompte sélectionné n'est plus disponible.",
+        code: INVOICE_ERROR_CODE.DEPOSIT_UNAVAILABLE,
+      });
+    }
   }
 
   // D-06 / T-3-13 : le brouillon d'une facture d'acompte porte un montant issu d'un paiement encaissé. Seul le client

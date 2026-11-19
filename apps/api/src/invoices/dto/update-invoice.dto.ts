@@ -18,7 +18,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import type { DeliveryAddress, InvoiceLineVatRateInput, OperationCategory } from "@kessel/shared";
-import { InvoiceLineInputDto } from "./create-invoice.dto";
+import { DEPOSIT_REFS_MAX, DepositRefDto, InvoiceLineInputDto } from "./create-invoice.dto";
 
 const VAT_RATE_MIN = 0;
 const VAT_RATE_MAX = 1;
@@ -64,10 +64,11 @@ export class DeliveryAddressDto implements DeliveryAddress {
 }
 
 // DTO d'édition d'une facture DRAFT (INV-05). Sous-ensemble patchable : dueDate, clientOrgId, freeLines,
-// lineVatRates, operationCategory, deliveryAddress. Les champs légaux (invoiceNumber/status/snapshots/totaux) restent figés à l'émission et
+// lineVatRates, operationCategory, deliveryAddress, depositRefs. Les champs légaux (invoiceNumber/status/snapshots/totaux) restent figés à l'émission et
 // hors DTO (whitelist ValidationPipe -> strippés). freeLines remplace intégralement les lignes FREE
 // existantes (les lignes BUDGET/TIME dérivées serveur sont préservées côté service) ; lineVatRates ne
-// touche que le taux des lignes BUDGET/TIME.
+// touche que le taux des lignes BUDGET/TIME ; depositRefs remplace la sélection d'acomptes du brouillon
+// (les lignes de reprise sont régénérées côté service).
 export class UpdateInvoiceDto {
   @IsOptional()
   @IsISO8601()
@@ -102,4 +103,12 @@ export class UpdateInvoiceDto {
   @ValidateNested()
   @Type(() => DeliveryAddressDto)
   deliveryAddress?: DeliveryAddressDto | null;
+
+  // CR-01 : remplace la sélection d'acomptes du brouillon. Sans ce champ, le ValidationPipe en whitelist le retirerait.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(DEPOSIT_REFS_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => DepositRefDto)
+  depositRefs?: DepositRefDto[];
 }
