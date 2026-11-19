@@ -211,7 +211,7 @@ describe("legacyDepositHtByRate — C-04", () => {
 
   it("deux taux : réparti au prorata du TTC, taux croissants", () => {
     const rows = legacyDepositHtByRate({
-      amountCents: 66000,
+      amountCents: 114000,
       budgetLines: [
         { quantity: "1", unitPrice: "400.00", vatRate: 0.2 },
         { quantity: "1", unitPrice: "600.00", vatRate: 0.1 },
@@ -219,7 +219,8 @@ describe("legacyDepositHtByRate — C-04", () => {
       paymentsAreTtc: true,
       fallbackRate: 0.2,
     });
-    expect(rows).toEqual([amount(0.1, "330.00"), amount(0.2, "275.00")]);
+    // TTC budget : 400 x 1,2 = 480 et 600 x 1,1 = 660 ; un encaissé égal au TTC budget redonne les HT du budget.
+    expect(rows).toEqual([amount(0.1, "600.00"), amount(0.2, "400.00")]);
   });
 
   it("deux appels identiques donnent le même résultat", () => {

@@ -58,3 +58,6 @@ export * from "./deposit-deduction";
 
 // Facture d'acompte (Phase 3 v1.3, D-23) : encaissé -> lignes par taux, TTC le plus proche, écart tracé.
 export * from "./deposit-invoice";
+
+// Reprise des acomptes sur la facture de solde (Phase 3 v1.3, D-07/D-09/D-18) : reste par taux, lignes, libellés.
+export * from "./deposit-reprise";
