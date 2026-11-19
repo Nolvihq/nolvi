@@ -2,7 +2,7 @@ import type { InvoiceDocType, InvoiceLineDto, InvoiceStatus } from "@kessel/shar
 import { EM_DASH, formatEur } from "@/shared/lib/format-eur";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { canEditLineVatRate, hasDepositDeductionLines, VAT_RATE_OPTIONS } from "@/entities/invoice/compose";
+import { canEditLineVatRate, hasLegacyDeductionLines, VAT_RATE_OPTIONS } from "@/entities/invoice/compose";
 import {
   formatQuantity,
   formatVatRate,
@@ -103,7 +103,7 @@ export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProp
   const show = (value: string | null) => (hasTotals ? formatEur(value) : EM_DASH);
 
   const docType = edit?.docType ?? "INVOICE";
-  const hasDeduction = edit ? hasDepositDeductionLines(lines, edit.docType) : false;
+  const hasDeduction = edit ? hasLegacyDeductionLines(lines, edit.docType) : false;
   // Éditable par type de ligne et statut, indépendamment du régime (le régime pilote Select actif / désactivé).
   const isRateEditable = (line: InvoiceLineDto): boolean =>
     edit !== undefined && canEditLineVatRate(line, edit.docType, edit.status, NORMAL_REGIME, hasDeduction);

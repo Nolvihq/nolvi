@@ -109,6 +109,7 @@ export function InvoiceComposePage() {
     includeBudget: hasProject && includeBudget,
     timeEntryIds: hasProject && includeTime ? selectedTimeIds : [],
     freeLines,
+    depositRefs: [],
   };
   const selectedCount =
     (selection.includeBudget ? budgetLines.length : 0) + selection.timeEntryIds.length + freeLines.length;

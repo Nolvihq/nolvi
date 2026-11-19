@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
-import type { GenerateProposalRequest, ProposalEventDto } from "@kessel/shared";
+import type { GenerateProposalRequest, ProposalDepositReadinessDto, ProposalEventDto } from "@kessel/shared";
 import type { Proposal } from "./model";
 
 // Couche data de l'entité Proposal (couche `entities`). Hooks TanStack Query consommant /api/proposals
@@ -16,6 +16,8 @@ import type { Proposal } from "./model";
 const PROPOSALS_KEY = ["proposals"] as const;
 const proposalKey = (id: string) => [...PROPOSALS_KEY, id] as const;
 const proposalEventsKey = (id: string) => [...proposalKey(id), "events"] as const;
+const DEPOSIT_READINESS_PATH = "deposit-readiness";
+const depositReadinessKey = (id: string) => [...proposalKey(id), DEPOSIT_READINESS_PATH] as const;
 
 export function useProposals() {
   return useQuery({
@@ -208,6 +210,16 @@ export function useProposalEvents(id: string, enabled = true) {
     queryFn: () => api.get<ProposalEventDto[]>(`/proposals/${id}/events`),
     enabled: enabled && id !== "",
     refetchOnWindowFocus: true,
+  });
+}
+
+// D-03 : avertissement avant envoi, jamais bloquant. Sous proposalKey(id) : invalidé avec la proposition
+// (donc après un envoi) ; l'appelant l'active seulement tant que la proposition est modifiable.
+export function useDepositReadiness(id: string, enabled = true) {
+  return useQuery({
+    queryKey: depositReadinessKey(id),
+    queryFn: () => api.get<ProposalDepositReadinessDto>(`/proposals/${id}/${DEPOSIT_READINESS_PATH}`),
+    enabled: enabled && id !== "",
   });
 }
 

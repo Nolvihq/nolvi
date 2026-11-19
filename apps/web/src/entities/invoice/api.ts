@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
+  AvailableDepositDto,
   BillableTimeListDto,
   CreateInvoiceInput,
   DeliveryAddress,
@@ -15,6 +16,7 @@ import type {
 import { ApiError, api } from "@/shared/api/client";
 import { isRetryable } from "@/entities/profitability/model";
 import {
+  AVAILABLE_DEPOSITS_KEY,
   BILLABLE_TIME_KEY,
   CREATE_DRAFT_INVALIDATES,
   CREDIT_NOTE_INVALIDATES,
@@ -70,6 +72,16 @@ export function useBillableTime(projectId: string | null, range: { from: string 
       if (range.to) query.to = range.to;
       return api.get<BillableTimeListDto>("/invoices/billable-time", query);
     },
+    enabled: projectId != null,
+    retry: isRetryable,
+  });
+}
+
+/** D-09 : acomptes encaissés du projet, proposés à la reprise ; liste vide pour un projet inconnu (jamais 404). */
+export function useAvailableDeposits(projectId: string | null) {
+  return useQuery({
+    queryKey: [...AVAILABLE_DEPOSITS_KEY, projectId],
+    queryFn: () => api.get<AvailableDepositDto[]>("/invoices/available-deposits", { projectId: projectId as string }),
     enabled: projectId != null,
     retry: isRetryable,
   });

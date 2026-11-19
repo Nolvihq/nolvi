@@ -7,7 +7,7 @@ import { Badge } from "@/shared/ui/badge";
 import { PageError } from "@/shared/ui/page-states";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useInvoice } from "@/entities/invoice/api";
-import { canEditFreeLineVatRate, canEditLineVatRate, orgDefaultVatRate, hasDepositDeductionLines } from "@/entities/invoice/compose";
+import { canEditFreeLineVatRate, canEditLineVatRate, orgDefaultVatRate, hasLegacyDeductionLines } from "@/entities/invoice/compose";
 import {
   computeLegalChecklist,
   deriveInvoiceDisplayStatus,
@@ -136,7 +136,7 @@ export function InvoiceDetailPage() {
   };
   const onVatChange = (lineId: string, rate: number) => setVatEdits((prev) => ({ ...prev, [lineId]: rate }));
   const onVatChangeAllTime = (rate: number) => {
-    const hasDeduction = hasDepositDeductionLines(invoice.lines, invoice.docType);
+    const hasDeduction = hasLegacyDeductionLines(invoice.lines, invoice.docType);
     const timeIds = invoice.lines
       .filter(
         (l) => l.sourceType === "TIME" && canEditLineVatRate(l, invoice.docType, invoice.status, "NORMAL", hasDeduction),
