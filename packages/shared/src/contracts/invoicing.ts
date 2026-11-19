@@ -74,11 +74,12 @@ export interface InvoiceLineVatRateInput {
   vatRate: number;
 }
 
-// Provenance d'une ligne : budget projet, temps facturable (T&M), ou saisie libre.
+// Provenance d'une ligne : budget projet, temps facturable (T&M), saisie libre, ou acompte encaissé (v1.3 P3).
 export const InvoiceSource = {
   BUDGET: "BUDGET",
   TIME: "TIME",
   FREE: "FREE",
+  DEPOSIT: "DEPOSIT",
 } as const;
 export type InvoiceSource = (typeof InvoiceSource)[keyof typeof InvoiceSource];
 export const INVOICE_SOURCE_VALUES = Object.values(InvoiceSource) as InvoiceSource[];
@@ -98,6 +99,46 @@ export const InvoiceDocType = {
 } as const;
 export type InvoiceDocType = (typeof InvoiceDocType)[keyof typeof InvoiceDocType];
 export const INVOICE_DOC_TYPE_VALUES = Object.values(InvoiceDocType) as InvoiceDocType[];
+
+// === Factures d'acompte (v1.3 P3, DEP-*) ===
+
+/** Encaissement figé sur une facture d'acompte (D-23) : `gapCents` = TTC de la facture moins l'encaissé, en centimes signés. */
+export interface DepositSnapshot {
+  collectedAt: string; // ISO, Payment.paidAt
+  collectedCents: number; // Payment.amountCents
+  gapCents: number;
+}
+
+/** Facture d'acompte citée par une facture finale (BT-25/BT-26) ; `issuedAt` = YYYY-MM-DD Europe/Paris. */
+export interface PriorInvoiceRef {
+  number: string;
+  issuedAt: string;
+}
+
+export type DepositEmailStatus = "PENDING" | "SENT" | "FAILED" | "NO_SMTP" | "NO_RECIPIENT";
+
+/** Acompte repris sur une facture finale : une facture d'acompte émise, ou un paiement v1.1 sans facture. */
+export interface DepositRef {
+  kind: "INVOICE" | "PAYMENT";
+  id: string;
+}
+
+export const INVOICE_ERROR_CODE = {
+  BUDGET_ALREADY_BILLED: "BUDGET_ALREADY_BILLED",
+  DEPOSIT_UNAVAILABLE: "DEPOSIT_UNAVAILABLE",
+  DEPOSIT_DRAFT_PENDING: "DEPOSIT_DRAFT_PENDING",
+  DEPOSIT_DRAFT_LOCKED: "DEPOSIT_DRAFT_LOCKED",
+  DEPOSIT_CITED: "DEPOSIT_CITED",
+  CREDIT_NOTE_EXISTS: "CREDIT_NOTE_EXISTS",
+} as const;
+export type InvoiceErrorCode = (typeof INVOICE_ERROR_CODE)[keyof typeof INVOICE_ERROR_CODE];
+
+// Libellés PDF partagés TS / render.py (contrôlés par facturx-contract.spec.ts).
+export const DEPOSIT_INVOICE_TITLE = "Facture d'acompte";
+export const DEPOSIT_PAID_ON_LABEL = "Acompte versé le";
+export const DEPOSIT_NET_DUE_LABEL = "Net à payer";
+export const DEPOSIT_REFERENCES_LABEL = "Factures d'acompte";
+export const DEPOSIT_GAP_NOTE_SUFFIX = "arrondi du HT et de la TVA.";
 
 // === Shapes Input (boundary d'écriture) ===
 
@@ -121,6 +162,7 @@ export interface CreateInvoiceInput {
   budgetLines?: boolean; // true => matérialise les lignes depuis Project.budgetSnapshot
   timeEntryIds?: string[];
   freeLines?: InvoiceLineInput[];
+  depositRefs?: DepositRef[]; // v1.3 P3 : acomptes à reprendre sur la facture finale
 }
 
 // === Shapes Dto (boundary de lecture) — Decimal -> string, dates ISO string ===
@@ -162,6 +204,11 @@ export interface InvoiceDto {
   paidAt: string | null;
   lastReminderAt: string | null;
   reminderCount: number;
+  depositPaymentId: string | null; // v1.3 P3 : paiement dont cette facture est la facture d'acompte
+  depositSnapshot: DepositSnapshot | null;
+  priorInvoiceRefs: PriorInvoiceRef[]; // [] si aucune facture d'acompte citée
+  depositEmailStatus: DepositEmailStatus | null;
+  depositEmailAt: string | null;
   overdue: boolean; // DÉRIVÉ (ISSUED + dueDate < now, INV-10) — jamais stocké
   lines: InvoiceLineDto[];
   createdAt: string;

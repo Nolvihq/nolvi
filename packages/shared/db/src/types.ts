@@ -79,9 +79,18 @@ export type InvoiceSeries = (typeof InvoiceSeries)[keyof typeof InvoiceSeries];
 export const InvoiceSource = {
     BUDGET: "BUDGET",
     TIME: "TIME",
-    FREE: "FREE"
+    FREE: "FREE",
+    DEPOSIT: "DEPOSIT"
 } as const;
 export type InvoiceSource = (typeof InvoiceSource)[keyof typeof InvoiceSource];
+export const DepositEmailStatus = {
+    PENDING: "PENDING",
+    SENT: "SENT",
+    FAILED: "FAILED",
+    NO_SMTP: "NO_SMTP",
+    NO_RECIPIENT: "NO_RECIPIENT"
+} as const;
+export type DepositEmailStatus = (typeof DepositEmailStatus)[keyof typeof DepositEmailStatus];
 export const InvoicePaymentMethod = {
     TRANSFER: "TRANSFER",
     CHECK: "CHECK",
@@ -195,6 +204,13 @@ export type Invoice = {
     paymentMethod: InvoicePaymentMethod | null;
     lastReminderAt: Timestamp | null;
     reminderCount: Generated<number>;
+    depositPaymentId: string | null;
+    depositSnapshot: unknown | null;
+    priorInvoiceRefs: unknown | null;
+    depositSelection: unknown | null;
+    depositEmailStatus: DepositEmailStatus | null;
+    depositEmailAt: Timestamp | null;
+    issuedBeforeDepositCutover: Generated<boolean>;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
@@ -215,6 +231,8 @@ export type InvoiceLine = {
     unitPrice: string;
     vatRate: Generated<string>;
     position: number;
+    depositInvoiceId: string | null;
+    depositPaymentId: string | null;
 };
 export type MemberProfile = {
     id: string;
@@ -270,6 +288,8 @@ export type Payment = {
     tokenExpiresAt: Timestamp | null;
     tokenRevokedAt: Timestamp | null;
     tokenKid: string | null;
+    paidAt: Timestamp | null;
+    legacyUninvoiced: Generated<boolean>;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };

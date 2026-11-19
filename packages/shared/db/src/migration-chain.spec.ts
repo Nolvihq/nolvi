@@ -17,6 +17,8 @@ const TIMER_MIGRATION = "20261018100000_v1_2_timer_ui";
 const PAYMENT_KIND_BACKFILL_MIGRATION = "20261018210100_v1_2_payment_kind_invoice_backfill";
 const PAYMENT_LINK_EXPIRY_BACKFILL_MIGRATION = "20261019120100_v1_3_payment_link_expiry_backfill";
 const LEGAL_IDENTITY_DRAFT_BACKFILL_MIGRATION = "20261020120100_v1_3_legal_identity_draft_backfill";
+const DEPOSIT_INVOICES_MIGRATION = "20261119120100_v1_3_deposit_invoices";
+const DATA_BACKFILL_MARKER = "-- reprise de données";
 
 type BasePrisma = typeof import("./client").basePrisma;
 type CloseDb = typeof import("./client").closeDb;
@@ -224,6 +226,79 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
     expect(rows).toEqual([
       { id: "inv-d07-draft", category: "SERVICES" },
       { id: "inv-d07-issued", category: null },
+    ]);
+  });
+
+  it("v1.3 P3 : InvoiceSource contient DEPOSIT et les colonnes d'acompte existent", async () => {
+    const labels = await basePrisma.$queryRaw<{ enumlabel: string }[]>`
+      SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'InvoiceSource' ORDER BY e.enumsortorder`;
+    expect(labels.map((l) => l.enumlabel)).toContain("DEPOSIT");
+
+    const emailLabels = await basePrisma.$queryRaw<{ enumlabel: string }[]>`
+      SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'DepositEmailStatus' ORDER BY e.enumsortorder`;
+    expect(emailLabels.map((l) => l.enumlabel)).toEqual(["PENDING", "SENT", "FAILED", "NO_SMTP", "NO_RECIPIENT"]);
+
+    const rows = await basePrisma.$queryRaw<{ table_name: string; column_name: string; is_nullable: string }[]>`
+      SELECT table_name, column_name, is_nullable FROM information_schema.columns
+      WHERE (table_name = 'Payment' AND column_name IN ('paidAt', 'legacyUninvoiced'))
+         OR (table_name = 'Invoice' AND column_name IN ('depositPaymentId', 'depositSnapshot', 'priorInvoiceRefs', 'depositSelection', 'depositEmailStatus', 'depositEmailAt', 'issuedBeforeDepositCutover'))
+         OR (table_name = 'InvoiceLine' AND column_name IN ('depositInvoiceId', 'depositPaymentId'))
+      ORDER BY table_name, column_name`;
+    expect(rows).toEqual([
+      { table_name: "Invoice", column_name: "depositEmailAt", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "depositEmailStatus", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "depositPaymentId", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "depositSelection", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "depositSnapshot", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "issuedBeforeDepositCutover", is_nullable: "NO" },
+      { table_name: "Invoice", column_name: "priorInvoiceRefs", is_nullable: "YES" },
+      { table_name: "InvoiceLine", column_name: "depositInvoiceId", is_nullable: "YES" },
+      { table_name: "InvoiceLine", column_name: "depositPaymentId", is_nullable: "YES" },
+      { table_name: "Payment", column_name: "legacyUninvoiced", is_nullable: "NO" },
+      { table_name: "Payment", column_name: "paidAt", is_nullable: "YES" },
+    ]);
+  });
+
+  it("v1.3 P3 : la reprise ne marque que les acomptes PAID et les factures émises, rejouable", async () => {
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-p3dep', 'Org P3', 'org-p3dep')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Invoice" ("id", "orgId", "status", "updatedAt")
+      VALUES
+        ('inv-p3-issued', 'org-p3dep', 'ISSUED', now()),
+        ('inv-p3-draft', 'org-p3dep', 'DRAFT', now())`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Payment" ("id", "orgId", "stripePaymentIntentId", "kind", "status", "amountCents", "updatedAt")
+      VALUES
+        ('p3-dep-paid', 'org-p3dep', 'pi_p3_dep_paid', 'DEPOSIT', 'PAID', 100, now() - interval '2 days'),
+        ('p3-inv-paid', 'org-p3dep', 'pi_p3_inv_paid', 'INVOICE', 'PAID', 100, now() - interval '3 days'),
+        ('p3-dep-pending', 'org-p3dep', 'pi_p3_dep_pending', 'DEPOSIT', 'PENDING', 100, now())`;
+
+    const sql = readFileSync(resolve(migrationsDir, DEPOSIT_INVOICES_MIGRATION, "migration.sql"), "utf8");
+    const markerAt = sql.indexOf(DATA_BACKFILL_MARKER);
+    expect(markerAt).toBeGreaterThan(-1);
+    const backfill = sql.slice(markerAt);
+    await basePrisma.$executeRawUnsafe(backfill);
+    await basePrisma.$executeRawUnsafe(backfill);
+
+    type PaymentRow = { id: string; legacy: boolean; hasPaidAt: boolean; paidAtIsUpdatedAt: boolean };
+    const payments = await basePrisma.$queryRaw<PaymentRow[]>`
+      SELECT "id", "legacyUninvoiced" AS "legacy", ("paidAt" IS NOT NULL) AS "hasPaidAt",
+             ("paidAt" = "updatedAt") AS "paidAtIsUpdatedAt"
+      FROM "Payment" WHERE "orgId" = 'org-p3dep' ORDER BY "id"`;
+    expect(payments).toEqual([
+      { id: "p3-dep-paid", legacy: true, hasPaidAt: true, paidAtIsUpdatedAt: true },
+      { id: "p3-dep-pending", legacy: false, hasPaidAt: false, paidAtIsUpdatedAt: null },
+      { id: "p3-inv-paid", legacy: false, hasPaidAt: true, paidAtIsUpdatedAt: true },
+    ]);
+
+    const invoices = await basePrisma.$queryRaw<{ id: string; cutover: boolean }[]>`
+      SELECT "id", "issuedBeforeDepositCutover" AS "cutover" FROM "Invoice" WHERE "orgId" = 'org-p3dep' ORDER BY "id"`;
+    expect(invoices).toEqual([
+      { id: "inv-p3-draft", cutover: false },
+      { id: "inv-p3-issued", cutover: true },
     ]);
   });
 });

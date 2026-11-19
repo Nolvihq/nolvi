@@ -18,7 +18,7 @@ export const FACTURX_STATUS_META: Record<"PENDING" | "DONE" | "FAILED", { label:
   FAILED: { label: "Échec", badge: "bg-red-100 text-red-700" },
 };
 
-export const LINE_SOURCE_LABEL = { BUDGET: "Budget", TIME: "Temps", FREE: "Libre" } as const;
+export const LINE_SOURCE_LABEL = { BUDGET: "Budget", TIME: "Temps", FREE: "Libre", DEPOSIT: "Acompte" } as const;
 
 export const OWNER_ONLY_TOOLTIP = "Réservé au propriétaire de l'organisation.";
 export const LEGAL_INCOMPLETE_TOOLTIP = "Complétez l'identité légale avant d'émettre.";

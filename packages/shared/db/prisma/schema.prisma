@@ -399,11 +399,21 @@ enum InvoiceSeries {
   AV
 }
 
-// InvoiceSource : provenance d'une ligne de facture — budget projet, temps facturable (T&M), ou libre.
+// InvoiceSource : provenance d'une ligne de facture — budget projet, temps facturable (T&M), libre, ou acompte (v1.3 P3).
 enum InvoiceSource {
   BUDGET
   TIME
   FREE
+  DEPOSIT
+}
+
+// DepositEmailStatus : v1.3 P3 — état de l'envoi par email d'une facture d'acompte ; NULL = facture hors acompte.
+enum DepositEmailStatus {
+  PENDING
+  SENT
+  FAILED
+  NO_SMTP
+  NO_RECIPIENT
 }
 
 // InvoicePaymentMethod : D-13 : moyen d'un paiement manuel hors Stripe ; NULL = Stripe ou historique.
@@ -565,6 +575,15 @@ model Invoice {
   paymentMethod      InvoicePaymentMethod?
   lastReminderAt     DateTime?
   reminderCount      Int            @default(0)
+  // v1.3 P3 : facture d'acompte. depositPaymentId @unique = une facture d'acompte par Payment (C-02, idempotence en base).
+  depositPaymentId   String?        @unique
+  depositSnapshot    Json? // { collectedAt, collectedCents, gapCents } figé à l'émission (D-23)
+  priorInvoiceRefs   Json? // factures d'acompte déduites par une facture finale : [{ number, issuedAt }] (BT-25/26)
+  depositSelection   Json? // choix des acomptes repris sur un brouillon de facture finale
+  depositEmailStatus DepositEmailStatus?
+  depositEmailAt     DateTime?
+  // v1.3 P3 (D-15, C-03) : posé par la migration sur les factures déjà émises à la bascule, par instance.
+  issuedBeforeDepositCutover Boolean @default(false)
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
   org                Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -572,9 +591,11 @@ model Invoice {
   clientOrg          ClientOrg?     @relation(fields: [clientOrgId], references: [id], onDelete: SetNull)
   correctedInvoice   Invoice?       @relation("InvoiceCorrection", fields: [correctedInvoiceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   creditNotes        Invoice[]      @relation("InvoiceCorrection")
-  lines              InvoiceLine[]
+  lines              InvoiceLine[]  @relation("InvoiceLines")
   timeEntries        TimeEntry[]
-  payments           Payment[]
+  payments           Payment[]      @relation("InvoicePayments")
+  depositPayment     Payment?       @relation("DepositInvoice", fields: [depositPaymentId], references: [id], onDelete: Restrict)
+  depositReprises    InvoiceLine[]  @relation("LineDepositInvoice")
 
   @@unique([orgId, invoiceNumber])
   @@index([orgId])
@@ -595,9 +616,18 @@ model InvoiceLine {
   unitPrice   Decimal       @db.Decimal(12, 2)
   vatRate     Decimal       @default("0.20") @db.Decimal(5, 4)
   position    Int
-  invoice     Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  // v1.3 P3 : ligne de reprise d'un acompte sur une facture finale. Au plus un des deux liens (CHECK en base).
+  depositInvoiceId String?
+  depositPaymentId String?
+  invoice     Invoice       @relation("InvoiceLines", fields: [invoiceId], references: [id], onDelete: Cascade)
+  depositInvoice Invoice?   @relation("LineDepositInvoice", fields: [depositInvoiceId], references: [id], onDelete: Restrict)
+  depositPayment Payment?   @relation("LineDepositPayment", fields: [depositPaymentId], references: [id], onDelete: Restrict)
 
+  @@unique([invoiceId, depositInvoiceId, vatRate])
+  @@unique([invoiceId, depositPaymentId, vatRate])
   @@index([invoiceId])
+  @@index([depositInvoiceId])
+  @@index([depositPaymentId])
 }
 
 // InvoiceCounter : compteur séquentiel gapless par org/an/série (INV-04). SCOPED_MODEL pour les ops
@@ -651,11 +681,15 @@ model Payment {
   tokenExpiresAt        DateTime? // v1.3 PROD-01/D-01 — lien de facture valable 30 j ; NULL = pas d'expiration (acomptes/soldes)
   tokenRevokedAt        DateTime? // v1.3 D-02 — lien remplacé ; jamais FAILED comme marqueur
   tokenKid              String? // v1.3 PROD-02 — identifiant du secret de dérivation ; NULL = lien hérité (kid logique legacy, BETTER_AUTH_SECRET)
+  paidAt                DateTime? // v1.3 P3 C-05 — date d'encaissement (event.created), écrite dans la transaction du passage PAID
+  legacyUninvoiced      Boolean       @default(false) // v1.3 P3 C-03 — acompte/solde PAID avant la bascule : jamais de facture d'acompte rétroactive
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   org                   Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   project               Project?      @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  invoice               Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  invoice               Invoice?      @relation("InvoicePayments", fields: [invoiceId], references: [id], onDelete: SetNull)
+  depositInvoice        Invoice?      @relation("DepositInvoice")
+  depositReprises       InvoiceLine[] @relation("LineDepositPayment")
 
   @@index([orgId])
   @@index([projectId])

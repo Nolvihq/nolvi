@@ -405,7 +405,7 @@ export class PaymentService {
    * PAY-05 : si DEPOSIT → PAID, crée le BALANCE PaymentIntent APRÈS le commit de la $transaction.
    */
   async handleWebhookEvent(event: unknown): Promise<PaymentWebhookResult | void> {
-    const ev = event as { id: string; type: string; data: { object: unknown } };
+    const ev = event as { id: string; type: string; created?: unknown; data: { object: unknown } };
 
     // Idempotence : si cet eventId a déjà été traité → no-op (T-3-replay).
     const prisma = await getBasePrisma();
@@ -442,11 +442,20 @@ export class PaymentService {
 
     const newStatus = ev.type === "payment_intent.succeeded" ? "PAID" : "FAILED";
 
+    // C-05 : date d'encaissement = event.created (reste juste après une panne d'endpoint, contrairement à
+    // l'heure de réception), repli sur l'heure courante si absente. Écrite dans la transaction du passage PAID.
+    const paidAt =
+      newStatus === "PAID"
+        ? typeof ev.created === "number" && Number.isFinite(ev.created)
+          ? new Date(ev.created * 1000)
+          : new Date()
+        : undefined;
+
     // Write dans $transaction : payment.update + processedStripeEvent.create (atomique).
     await prisma.$transaction(async (tx) => {
       await tx.payment.update({
         where: { id: payment.id },
-        data: { status: newStatus },
+        data: paidAt ? { status: newStatus, paidAt } : { status: newStatus },
       });
       await tx.processedStripeEvent.create({
         data: { eventId: ev.id, type: ev.type },

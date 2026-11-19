@@ -6,10 +6,13 @@ import {
   computeVatTotals,
   parisYear,
   type DeliveryAddress,
+  type DepositEmailStatus,
+  type DepositSnapshot,
   type InvoiceDto,
   type InvoiceLineDto,
   type InvoiceSource,
   type OperationCategory,
+  type PriorInvoiceRef,
   type VatTotals,
 } from "@kessel/shared";
 import {
@@ -102,6 +105,11 @@ export type IssueInvoiceRow = {
   paidAt: Date | null;
   lastReminderAt: Date | null;
   reminderCount: number;
+  depositPaymentId: string | null;
+  depositSnapshot: unknown;
+  priorInvoiceRefs: unknown;
+  depositEmailStatus: string | null;
+  depositEmailAt: Date | null;
   operationCategory: string | null;
   deliveryAddress: unknown;
   createdAt: Date;
@@ -114,6 +122,7 @@ export type IssueInvoiceRow = {
 // frozenVat : totaux DÉJÀ figés, repris tels quels (avoir = négation exacte de l'original). Absent ->
 // TVA recalculée via computeVatTotals (émission d'un DRAFT).
 // frozenVatOnDebits : option débits figée de l'original (avoir, D-06) ; absente -> valeur effective de l'org.
+// settlement : encaissement déjà reçu (facture d'acompte) — la facture naît PAID avec paidAt = date d'encaissement.
 export function buildIssuanceData(params: {
   lines: IssueLineRow[];
   org: OrgIdentity;
@@ -123,8 +132,10 @@ export function buildIssuanceData(params: {
   next: number;
   frozenVat?: VatTotals;
   frozenVatOnDebits?: boolean;
+  settlement?: { paidAt: Date };
 }): {
   status: string;
+  paidAt?: Date;
   invoiceNumber: string;
   issuedAt: Date;
   vatSnapshot: VatTotals;
@@ -134,7 +145,7 @@ export function buildIssuanceData(params: {
   vatTotal: string;
   ttcTotal: string;
 } {
-  const { lines, org, client, series, year, next, frozenVat, frozenVatOnDebits } = params;
+  const { lines, org, client, series, year, next, frozenVat, frozenVatOnDebits, settlement } = params;
 
   // TVA calculée UNE SEULE FOIS (computeVatTotals verbatim), sauf snapshot figé fourni (avoir).
   // Number(vatRate) = un TAUX, pas un montant.
@@ -155,7 +166,8 @@ export function buildIssuanceData(params: {
     .toFixed(2);
 
   return {
-    status: InvoiceStatus.ISSUED,
+    status: settlement ? InvoiceStatus.PAID : InvoiceStatus.ISSUED,
+    ...(settlement ? { paidAt: settlement.paidAt } : {}),
     invoiceNumber: formatInvoiceNumber(series, year, next),
     issuedAt: new Date(),
     vatSnapshot,
@@ -234,6 +246,11 @@ export function toInvoiceDto(inv: IssueInvoiceRow): InvoiceDto {
     paidAt: inv.paidAt != null ? inv.paidAt.toISOString() : null,
     lastReminderAt: inv.lastReminderAt != null ? inv.lastReminderAt.toISOString() : null,
     reminderCount: inv.reminderCount,
+    depositPaymentId: inv.depositPaymentId ?? null,
+    depositSnapshot: (inv.depositSnapshot as DepositSnapshot | null) ?? null,
+    priorInvoiceRefs: (inv.priorInvoiceRefs as PriorInvoiceRef[] | null) ?? [],
+    depositEmailStatus: (inv.depositEmailStatus as DepositEmailStatus | null) ?? null,
+    depositEmailAt: inv.depositEmailAt != null ? inv.depositEmailAt.toISOString() : null,
     operationCategory: (inv.operationCategory as OperationCategory | null) ?? null,
     deliveryAddress: (inv.deliveryAddress as DeliveryAddress | null) ?? null,
     overdue,
@@ -290,10 +307,15 @@ export class InvoiceIssueService {
     const series = inv.series as InvoiceSeriesCode;
     const next = await allocateNextNumber(tx, orgId, year, series);
 
-    const data = buildIssuanceData({ lines: inv.lines, org, client, series, year, next });
+    // Facture d'acompte : déjà encaissée, elle naît PAID à la date d'encaissement figée et attend son email.
+    const deposit =
+      inv.depositPaymentId != null ? (inv.depositSnapshot as DepositSnapshot | null) : null;
+    const settlement = deposit ? { paidAt: new Date(deposit.collectedAt) } : undefined;
+
+    const data = buildIssuanceData({ lines: inv.lines, org, client, series, year, next, settlement });
     const updated = (await tx.invoice.update({
       where: { id },
-      data: data as never,
+      data: (settlement ? { ...data, depositEmailStatus: "PENDING" } : data) as never,
       include: { lines: true },
     })) as unknown as IssueInvoiceRow;
 

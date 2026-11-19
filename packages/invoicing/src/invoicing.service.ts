@@ -13,11 +13,14 @@ import {
   InvoiceStatus,
   type CreateInvoiceInput,
   type DeliveryAddress,
+  type DepositEmailStatus,
+  type DepositSnapshot,
   type InvoiceDto,
   type InvoiceLineDto,
   type InvoiceLineInput,
   type InvoiceLineVatRateInput,
   type OperationCategory,
+  type PriorInvoiceRef,
   type VatTotals,
   buildDepositDeductionLines,
   parisToday,
@@ -99,6 +102,11 @@ type InvoiceRow = {
   paidAt: Date | null;
   lastReminderAt: Date | null;
   reminderCount: number;
+  depositPaymentId: string | null;
+  depositSnapshot: unknown;
+  priorInvoiceRefs: unknown;
+  depositEmailStatus: string | null;
+  depositEmailAt: Date | null;
   operationCategory: string | null;
   deliveryAddress: unknown;
   createdAt: Date;
@@ -622,6 +630,11 @@ export class InvoicingService {
       paidAt: inv.paidAt != null ? inv.paidAt.toISOString() : null,
       lastReminderAt: inv.lastReminderAt != null ? inv.lastReminderAt.toISOString() : null,
       reminderCount: inv.reminderCount,
+      depositPaymentId: inv.depositPaymentId ?? null,
+      depositSnapshot: (inv.depositSnapshot as DepositSnapshot | null) ?? null,
+      priorInvoiceRefs: (inv.priorInvoiceRefs as PriorInvoiceRef[] | null) ?? [],
+      depositEmailStatus: (inv.depositEmailStatus as DepositEmailStatus | null) ?? null,
+      depositEmailAt: inv.depositEmailAt != null ? inv.depositEmailAt.toISOString() : null,
       operationCategory: (inv.operationCategory as OperationCategory | null) ?? null,
       deliveryAddress: (inv.deliveryAddress as DeliveryAddress | null) ?? null,
       overdue,
