@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,6 +64,27 @@ async function expirePayLink(app: TestApp, body: Record<string, unknown>): Promi
 }
 
 const DEPOSIT_KINDS = ["DEPOSIT", "BALANCE"] as const;
+const PAYMENT_STATUSES = ["PENDING", "PAID"] as const;
+
+// Acompte encaissé sans réseau Stripe (plan 03-14) : même chemin que le webhook payment_intent.succeeded, qui passe le
+// Payment PAID (paidAt) puis appelle ensureForPaymentIntent. Route du harnais seule, jamais importée par apps/api (T-3-40).
+async function payDeposit(app: TestApp, body: Record<string, unknown>): Promise<{ paymentId: string; invoiceId: string | null } | null> {
+  const projectId = typeof body.projectId === "string" ? body.projectId : null;
+  const amountCents = body.amountCents;
+  if (!projectId || typeof amountCents !== "number" || !Number.isInteger(amountCents) || amountCents <= 0) return null;
+  const project = await app.basePrisma.project.findFirst({ where: { id: projectId } });
+  if (!project) return null;
+  const stripePaymentIntentId = `pi_uat_dep_${randomUUID()}`;
+  const pending = await app.basePrisma.payment.create({
+    data: { orgId: project.orgId, projectId, stripePaymentIntentId, kind: "DEPOSIT", status: "PENDING", amountCents },
+  });
+  await app.basePrisma.payment.update({ where: { id: pending.id }, data: { status: "PAID", paidAt: new Date() } });
+  // Import dynamique : le service importe @kessel/db, qui lit DATABASE_URL à la construction (posée par bootTestApp).
+  const { DepositInvoiceService } = await import("../apps/api/src/invoices/deposit-invoice.service");
+  await app._nestApp.get(DepositInvoiceService, { strict: false }).ensureForPaymentIntent(stripePaymentIntentId);
+  const invoice = await app.basePrisma.invoice.findUnique({ where: { depositPaymentId: pending.id }, select: { id: true } });
+  return { paymentId: pending.id, invoiceId: invoice?.id ?? null };
+}
 
 // Données hors API pour les UAT de composition (plan 01-17) : rattache le projet issu d'une proposition signée à un
 // client (le lien deal -> client n'a pas de route) et pose des acomptes Stripe v1.1 encaissés (aucune route non plus).
@@ -75,17 +97,21 @@ async function linkProject(app: TestApp, body: Record<string, unknown>): Promise
   await app.basePrisma.deal.update({ where: { id: project.dealId }, data: { clientOrgId } });
   const deposits = Array.isArray(body.deposits) ? (body.deposits as unknown[]) : [];
   for (const [index, raw] of deposits.entries()) {
-    const deposit = raw as { kind?: string; amountCents?: number };
+    const deposit = raw as { kind?: string; amountCents?: number; status?: string };
     const kind = DEPOSIT_KINDS.find((k) => k === deposit.kind);
+    const status = PAYMENT_STATUSES.find((s) => s === deposit.status) ?? "PAID";
     if (!kind || !Number.isInteger(deposit.amountCents)) continue;
+    // Acomptes v1.1 encaissés avant la bascule : paidAt posé, jamais de facture d'acompte rétroactive (C-03).
+    const collected = status === "PAID" ? { paidAt: new Date(), legacyUninvoiced: true } : {};
     await app.basePrisma.payment.create({
       data: {
         orgId: project.orgId,
         projectId: project.id,
         stripePaymentIntentId: `pi_uat_${project.id}_${index}`,
         kind,
-        status: "PAID",
+        status,
         amountCents: deposit.amountCents as number,
+        ...collected,
       },
     });
   }
@@ -110,6 +136,10 @@ async function handle(app: TestApp, seed: UatSeed, req: IncomingMessage, res: Se
   if (route === "POST /time/expire-pay-link") {
     const count = await expirePayLink(app, await readJson(req));
     return reply(res, count > 0 ? HTTP_OK : HTTP_NOT_FOUND, { expired: count });
+  }
+  if (route === "POST /time/pay-deposit") {
+    const paid = await payDeposit(app, await readJson(req));
+    return paid ? reply(res, HTTP_OK, paid) : reply(res, HTTP_NOT_FOUND, { error: "projet introuvable ou montant invalide" });
   }
   if (route === "POST /data/link-project") {
     const projectId = await linkProject(app, await readJson(req));

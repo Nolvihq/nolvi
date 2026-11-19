@@ -1,4 +1,5 @@
 import { request, type APIRequestContext, type APIResponse } from "@playwright/test";
+import type { AvailableDepositDto, DepositRef } from "@kessel/shared";
 import { INSPECT_URL, seed, storageStatePath } from "./harness";
 
 // Données propres aux UAT du plan 01-17 (composition, paiement manuel, réglages, temps). Tout passe par l'API
@@ -96,8 +97,10 @@ interface ProjectOptions {
   budgetUnitPrice: number;
   /** Taux horaire fixé avant toute saisie ; absent = taux non défini (0 €). */
   hourlyRate?: string;
-  /** Acomptes / soldes Stripe v1.1 déjà encaissés (centimes, TTC). */
-  deposits?: { kind: "DEPOSIT" | "BALANCE"; amountCents: number }[];
+  /** Acomptes / soldes Stripe v1.1 déjà encaissés (centimes, TTC) ; `status` PENDING pour un paiement non encaissé. */
+  deposits?: { kind: "DEPOSIT" | "BALANCE"; amountCents: number; status?: "PENDING" | "PAID" }[];
+  /** Client du deal ; par défaut le client du seed (légalement complet). */
+  clientOrgId?: string;
 }
 
 /** Proposition signée -> projet rattaché au client du seed, avec budget d'une ligne. */
@@ -138,7 +141,7 @@ export async function createProject(owner: APIRequestContext, options: ProjectOp
   const link = await fetch(`${INSPECT_URL}/data/link-project`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ proposalId: proposal.id, clientOrgId: data.clientOrgId, deposits: options.deposits ?? [] }),
+    body: JSON.stringify({ proposalId: proposal.id, clientOrgId: options.clientOrgId ?? data.clientOrgId, deposits: options.deposits ?? [] }),
   });
   if (!link.ok) throw new Error(`UAT 01-17 : rattachement du projet a répondu ${link.status}`);
   const { projectId } = (await link.json()) as { projectId: string };
@@ -181,6 +184,8 @@ interface DraftOptions {
   projectId?: string;
   budgetLines?: boolean;
   timeEntryIds?: string[];
+  /** Acomptes repris sur le brouillon (D-09) : sélection explicite, jamais implicite. */
+  depositRefs?: DepositRef[];
   freeLines?: { description: string; quantity: string; unitPrice: string; vatRate: number }[];
 }
 
@@ -194,12 +199,23 @@ export async function createDraft(owner: APIRequestContext, options: DraftOption
         projectId: options.projectId,
         budgetLines: options.budgetLines,
         timeEntryIds: options.timeEntryIds,
+        depositRefs: options.depositRefs,
         freeLines,
       },
     }),
     "brouillon",
   );
   return { id: draft.id, number: null };
+}
+
+/** Acomptes proposables à la reprise sur une facture du projet (D-09), en lecture seule. */
+export async function availableDeposits(owner: APIRequestContext, projectId: string): Promise<AvailableDepositDto[]> {
+  return ok<AvailableDepositDto[]>(await owner.get(`/api/invoices/available-deposits?projectId=${projectId}`), "acomptes disponibles");
+}
+
+/** Références des acomptes disponibles du projet, prêtes pour `depositRefs`. */
+export async function availableDepositRefs(owner: APIRequestContext, projectId: string): Promise<DepositRef[]> {
+  return (await availableDeposits(owner, projectId)).map((deposit) => deposit.ref);
 }
 
 export async function issueInvoice(owner: APIRequestContext, invoiceId: string): Promise<InvoiceRef> {
