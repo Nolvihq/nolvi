@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
-import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
+import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e DEP-01 (D-02, D-04, D-05, D-19) — identité incomplète au moment du paiement : le Payment est PAID, la facture
 // d'acompte reste un brouillon sans numéro, l'owner est prévenu une seule fois, puis l'émet par un clic.
@@ -286,5 +286,124 @@ describe("e2e brouillon de facture d'acompte, alerte de l'owner et émission par
     const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id } });
     expect(row.depositEmailStatus).toBeNull();
     expect(row.depositEmailAt).toBeNull();
+  });
+
+  // --- Plan 03-07 Task 3 : émission par clic du brouillon d'acompte (D-05, D-19) ---
+
+  // Acompte encaissé il y a une heure avec identité vendeur incomplète : brouillon DRAFT prêt à émettre.
+  async function draftReadyToIssue(label: string, options: ScenarioOptions = {}) {
+    const sc = await scenario(label, { ...options, sellerComplete: false });
+    const { paymentId, piId } = await payDeposit(sc);
+    const created = Math.floor(Date.now() / 1000) - 3600;
+    expect((await webhook(piId, sc.orgId, created)).status).toBe(200);
+    const [draft] = await depositInvoices(paymentId);
+    expect(draft.status).toBe("DRAFT");
+    app.fakeMailer.reset();
+    return { sc, draft, collectedAtMs: created * 1000 };
+  }
+
+  const patch = (cookie: string, path: string, body: unknown): Promise<Response> =>
+    fetch(`${app.baseUrl}${path}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify(body),
+    });
+
+  it("PATCH clientOrgId d'un brouillon d'acompte : le brouillon reste DRAFT, rien n'est émis (D-05)", async () => {
+    const { sc, draft } = await draftReadyToIssue("ClickPatchClient", { withClient: false });
+    const clientOrgId = await createIssuableClient(app, sc.orgId);
+
+    const res = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, { clientOrgId });
+
+    expect(res.status).toBe(200);
+    const after = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: draft.id } });
+    expect(after.clientOrgId).toBe(clientOrgId);
+    expect(after.status).toBe("DRAFT");
+    expect(after.invoiceNumber).toBeNull();
+    expect(app.fakeMailer.sent).toHaveLength(0);
+  });
+
+  it("POST :id/issue par l'owner : 201, numéro FA, PAID à la date d'encaissement, un mail au contact (D-05, D-19)", async () => {
+    const { sc, draft, collectedAtMs } = await draftReadyToIssue("ClickIssue");
+    await seedIssuableIdentity(app, sc.orgId);
+
+    const res = await post(sc.ownerCookie, `/api/invoices/${draft.id}/issue`);
+
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { invoiceNumber: string; status: string; paidAt: string };
+    expect(body.invoiceNumber).toMatch(/^FA-\d{4}-\d{4}$/);
+    expect(body.status).toBe("PAID");
+    expect(new Date(body.paidAt).getTime()).toBe(collectedAtMs);
+    const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: draft.id } });
+    expect(row.depositEmailStatus).toBe("SENT");
+    const mails = mailsTo(sc.contactEmail);
+    expect(mails).toHaveLength(1);
+    expect(mails[0].attachments).toHaveLength(1);
+  });
+
+  it("POST :id/issue, contact sans email : émission conservée, statut NO_RECIPIENT", async () => {
+    const { sc, draft } = await draftReadyToIssue("ClickNoRecipient", { contactEmail: " " });
+    await seedIssuableIdentity(app, sc.orgId);
+
+    const res = await post(sc.ownerCookie, `/api/invoices/${draft.id}/issue`);
+
+    expect(res.status).toBe(201);
+    const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: draft.id } });
+    expect(row.status).toBe("PAID");
+    expect(row.depositEmailStatus).toBe("NO_RECIPIENT");
+    expect(app.fakeMailer.sent).toHaveLength(0);
+  });
+
+  it("POST :id/issue identité incomplète : 400 LEGAL_IDENTITY_INCOMPLETE, rien n'est envoyé", async () => {
+    const { sc, draft } = await draftReadyToIssue("ClickIncomplete");
+
+    const res = await post(sc.ownerCookie, `/api/invoices/${draft.id}/issue`);
+
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { code: string }).code).toBe("LEGAL_IDENTITY_INCOMPLETE");
+    expect(app.fakeMailer.sent).toHaveLength(0);
+  });
+
+  it("POST :id/issue par un membre non owner : 403", async () => {
+    const { sc, draft } = await draftReadyToIssue("ClickMember");
+    await seedIssuableIdentity(app, sc.orgId);
+    const member = await signup(app, "click-member");
+    await addMember(app, sc.ownerCookie, sc.orgId, member.userId, "member");
+    await setActive(app, member.cookie, sc.orgId);
+
+    const res = await post(member.cookie, `/api/invoices/${draft.id}/issue`);
+
+    expect(res.status).toBe(403);
+    expect((await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: draft.id } })).status).toBe("DRAFT");
+  });
+
+  it("PATCH des lignes et DELETE du brouillon d'acompte : 403 DEPOSIT_DRAFT_LOCKED", async () => {
+    const { sc, draft } = await draftReadyToIssue("ClickLocked");
+
+    const edit = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, {
+      freeLines: [{ sourceType: "FREE", description: "Forgée", quantity: "1", unitPrice: "1", vatRate: 0.2, position: 0 }],
+    });
+    const del = await fetch(`${app.baseUrl}/api/invoices/${draft.id}`, { method: "DELETE", headers: { cookie: sc.ownerCookie } });
+
+    for (const res of [edit, del]) {
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { code: string }).code).toBe("DEPOSIT_DRAFT_LOCKED");
+    }
+  });
+
+  it("émission d'une facture ordinaire : aucun envoi automatique", async () => {
+    const sc = await scenario("ClickOrdinary");
+    const created = await post(sc.ownerCookie, "/api/invoices", {
+      dueDate: "2035-01-01T00:00:00.000Z",
+      clientOrgId: sc.clientOrgId,
+      freeLines: [{ sourceType: "FREE", description: "Conseil", quantity: "1", unitPrice: "50", vatRate: 0.2, position: 0 }],
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    app.fakeMailer.reset();
+
+    expect((await post(sc.ownerCookie, `/api/invoices/${id}/issue`)).status).toBe(201);
+
+    expect(app.fakeMailer.sent).toHaveLength(0);
   });
 });
