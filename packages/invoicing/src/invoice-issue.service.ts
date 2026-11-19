@@ -9,6 +9,7 @@ import {
   parisToday,
   parisYear,
   type DeliveryAddress,
+  type DepositRef,
   type DepositEmailStatus,
   type DepositSnapshot,
   type InvoiceDto,
@@ -18,6 +19,7 @@ import {
   type PriorInvoiceRef,
   type VatTotals,
 } from "@kessel/shared";
+import { findUndeductedDeposits, normalizeDepositRefs, type OrgTransaction } from "./deposit-availability";
 import {
   allocateNextNumber,
   formatInvoiceNumber,
@@ -113,6 +115,8 @@ export type IssueInvoiceRow = {
   reminderCount: number;
   depositPaymentId: string | null;
   depositSnapshot: unknown;
+  // Sélection d'acomptes d'un brouillon de solde (v1.3 P3), lue par la garde CR-01.
+  depositSelection?: unknown;
   priorInvoiceRefs: unknown;
   depositEmailStatus: string | null;
   depositEmailAt: Date | null;
@@ -344,6 +348,31 @@ export class InvoiceIssueService {
       }
     }
 
+    // CR-01 : un solde ne s'émet pas en laissant de côté un acompte disponible du projet : le client paierait deux
+    // fois et la facture numérotée est immuable (D-07). Refus AVANT le numéro ; jamais de reprise ajoutée ici, l'owner
+    // doit voir le nouveau montant. Même condition que D-22 ; la garde ne vise que le solde (BUDGET positif, D-09).
+    if (inv.docType === InvoiceDocType.INVOICE && inv.depositPaymentId == null && inv.projectId != null) {
+      // tx non scopée par forOrg : orgId est explicite dans chaque where de findUndeductedDeposits (T-3-44).
+      const undeducted = await findUndeductedDeposits(tx as unknown as OrgTransaction, orgId, {
+        id: inv.id,
+        projectId: inv.projectId,
+        depositSelection: inv.depositSelection,
+        lines: inv.lines,
+      });
+      if (undeducted.length > 0) {
+        throw new ConflictException({
+          message: "Un acompte du projet n'est pas déduit de ce solde.",
+          code: INVOICE_ERROR_CODE.DEPOSIT_AVAILABLE_UNSELECTED,
+          undeducted: undeducted.map(({ dto }) => ({
+            ref: dto.ref,
+            invoiceNumber: dto.invoiceNumber,
+            collectedAt: dto.collectedAt,
+          })),
+          depositRefs: this.completeDepositRefs(inv, undeducted.map(({ dto }) => dto.ref)),
+        });
+      }
+    }
+
     // Numéro alloué UNIQUEMENT ici, DANS la tx (rollback -> relâché). Année = année Paris de `now`.
     const year = parisYear(now);
     const series = inv.series as InvoiceSeriesCode;
@@ -374,6 +403,20 @@ export class InvoiceIssueService {
     })) as unknown as IssueInvoiceRow;
 
     return toInvoiceDto(updated);
+  }
+
+  // Sélection complète à renvoyer pour corriger le brouillon : sélection actuelle, acomptes cités par une ligne,
+  // acomptes manquants, dédoublonnés par kind:id.
+  private completeDepositRefs(inv: IssueInvoiceRow, missing: DepositRef[]): DepositRef[] {
+    const cited: DepositRef[] = inv.lines.flatMap((l): DepositRef[] =>
+      l.depositInvoiceId
+        ? [{ kind: "INVOICE", id: l.depositInvoiceId }]
+        : l.depositPaymentId
+          ? [{ kind: "PAYMENT", id: l.depositPaymentId }]
+          : [],
+    );
+    const all = [...(normalizeDepositRefs(inv.depositSelection) ?? []), ...cited, ...missing];
+    return [...new Map(all.map((ref) => [`${ref.kind}:${ref.id}`, ref])).values()];
   }
 
   // D-07 : une entrée par facture d'acompte NUMÉROTÉE citée par les lignes (dédoublonnée entre taux), triée par

@@ -70,10 +70,12 @@ const centsToAmount = (cents: number): string => new Decimal(cents).div(CENTS_PE
 
 async function loadInvoiceDeposits(
   tx: OrgTransaction,
+  orgId: string,
   projectId: string,
 ): Promise<{ ref: DepositRef; invoiceNumber: string | null; collectedAt: string; collectedCents: number; issuedAt: Date | null; total: RateAmount[] }[]> {
   const invoices = (await tx.invoice.findMany({
     where: {
+      orgId,
       projectId,
       docType: InvoiceDocType.INVOICE,
       depositPaymentId: { not: null },
@@ -112,13 +114,14 @@ async function loadLegacyDeposits(
   projectId: string,
 ): Promise<{ ref: DepositRef; collectedAt: string; paidAt: Date; collectedCents: number; total: RateAmount[] }[]> {
   const payments = (await tx.payment.findMany({
-    where: { projectId, legacyUninvoiced: true, status: "PAID", kind: { in: [...LEGACY_PAYMENT_KINDS] } },
+    where: { orgId, projectId, legacyUninvoiced: true, status: "PAID", kind: { in: [...LEGACY_PAYMENT_KINDS] } },
     select: { id: true, amountCents: true, paidAt: true, updatedAt: true },
   })) as { id: string; amountCents: number; paidAt: Date | null; updatedAt: Date }[];
   if (payments.length === 0) return [];
 
   const consumedByLegacyInvoice = await tx.invoice.findFirst({
     where: {
+      orgId,
       projectId,
       docType: InvoiceDocType.INVOICE,
       status: { in: ACTIVE_STATUSES },
@@ -131,7 +134,7 @@ async function loadLegacyDeposits(
   });
   if (consumedByLegacyInvoice) return [];
 
-  const project = (await tx.project.findFirst({ where: { id: projectId }, select: { budgetSnapshot: true } })) as {
+  const project = (await tx.project.findFirst({ where: { id: projectId, orgId }, select: { budgetSnapshot: true } })) as {
     budgetSnapshot: unknown;
   } | null;
   // Organization est hors SCOPED_MODELS : filtre par id explicite.
@@ -213,7 +216,7 @@ export async function loadAvailableDeposits(
   projectId: string,
   opts?: { excludeInvoiceId?: string },
 ): Promise<LoadedDeposit[]> {
-  const invoiceDeposits = await loadInvoiceDeposits(tx, projectId);
+  const invoiceDeposits = await loadInvoiceDeposits(tx, orgId, projectId);
   const legacyDeposits = await loadLegacyDeposits(tx, orgId, projectId);
   const candidates = [
     ...invoiceDeposits.map((d) => ({ ...d, paidAt: null as Date | null })),
@@ -245,6 +248,57 @@ export async function loadAvailableDeposits(
   // Dates ISO de même forme et identifiants comparés par code : tri stable et reproductible.
   const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   return loaded.sort((a, b) => compare(a.dto.collectedAt, b.dto.collectedAt) || compare(a.dto.ref.id, b.dto.ref.id));
+}
+
+/** Facture candidate à la garde d'émission : ce que findUndeductedDeposits lit d'un solde. */
+export interface UndeductedCheckInvoice {
+  id: string;
+  projectId: string;
+  depositSelection: unknown;
+  lines: (LineAmountRow & {
+    sourceType: string;
+    depositInvoiceId?: string | null;
+    depositPaymentId?: string | null;
+  })[];
+}
+
+/**
+ * Factures d'acompte disponibles qu'un solde laisse de côté (CR-01). Un solde est une facture qui porte une ligne
+ * BUDGET de quantité positive (D-09 : acomptes cochés d'office avec le budget) ; toute autre facture renvoie `[]`
+ * sans lecture. Un acompte est écarté s'il figure dans la sélection ou est cité par une ligne, s'il est v1.1
+ * (référence PAYMENT, toujours proposé à la composition, hypothèse A-2) ou s'il n'a plus de reste à un taux où le
+ * solde garde une base nette positive. Aucun verrou (hypothèse A-3) : la lecture ne décide qu'un refus.
+ */
+export async function findUndeductedDeposits(
+  tx: OrgTransaction,
+  orgId: string,
+  invoice: UndeductedCheckInvoice,
+): Promise<LoadedDeposit[]> {
+  const isBalance = invoice.lines.some(
+    (l) => l.sourceType === InvoiceSource.BUDGET && new Decimal(l.quantity.toString()).gt(0),
+  );
+  if (!isBalance) return [];
+
+  const covered = new Set<string>(
+    (normalizeDepositRefs(invoice.depositSelection) ?? []).map(refKey),
+  );
+  for (const l of invoice.lines) {
+    if (l.depositInvoiceId) covered.add(refKey({ kind: "INVOICE", id: l.depositInvoiceId }));
+  }
+  const openRates = new Set(
+    amountsByRate(invoice.lines)
+      .filter((r) => new Decimal(r.ht).gt(0))
+      .map((r) => r.vatRate),
+  );
+  if (openRates.size === 0) return [];
+
+  const available = await loadAvailableDeposits(tx, orgId, invoice.projectId);
+  return available.filter(
+    (d) =>
+      d.dto.ref.kind === "INVOICE" &&
+      !covered.has(refKey(d.dto.ref)) &&
+      d.dto.byRate.some((r) => openRates.has(Number(r.vatRate)) && new Decimal(r.remainingHt).gt(0)),
+  );
 }
 
 export async function listAvailableDeposits(
