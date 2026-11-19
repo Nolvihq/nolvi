@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
-import { STRIPE_CLIENT } from "@kessel/payments";
+import { PaymentService, STRIPE_CLIENT } from "@kessel/payments";
 
 // e2e RED spec — PAY-03/04/05 / T-3-sig / T-3-replay / T-3-iso
 // Wave 0 : handleWebhookEvent est un stub "not implemented" → ces tests ÉCHOUENT.
@@ -12,7 +12,7 @@ import { STRIPE_CLIENT } from "@kessel/payments";
 //  PAY-03 : payment_intent.succeeded signé via generateTestHeaderString → Payment PENDING→PAID + ProcessedStripeEvent row
 //  T-3-replay : rejouer le même event.id → 200, statut inchangé, pas de doublon ProcessedStripeEvent (idempotent)
 //  T-3-iso : PI d'org A avec metadata.orgId = orgB → reste attribué à org A (résolution via Payment mapping, pas metadata)
-//  PAY-05 : payment_intent.succeeded sur DEPOSIT → BALANCE Payment(PENDING) créé pour (total − acompte)
+//  D-16 : payment_intent.succeeded sur DEPOSIT → aucun BALANCE créé, aucun appel Stripe ; le solde se paie par la facture de solde
 
 // Le secret webhook utilisé en test — injecté dans l'env AVANT bootTestApp.
 const WEBHOOK_SECRET = "whsec_test_secret_kessel_e2e";
@@ -66,7 +66,7 @@ function buildSignedWebhookRequest(
   return { payload, header };
 }
 
-describe("e2e POST /api/webhooks/stripe (PAY-03/04/05 / T-3-sig / T-3-replay / T-3-iso — RED Wave 0)", () => {
+describe("e2e POST /api/webhooks/stripe (PAY-03/04 / D-16 / T-3-sig / T-3-replay / T-3-iso — RED Wave 0)", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let cookie: string;
   let orgId: string;
@@ -308,48 +308,11 @@ describe("e2e POST /api/webhooks/stripe (PAY-03/04/05 / T-3-sig / T-3-replay / T
     expect(payment?.status).toBe("PAID");
   });
 
-  it("PAY-05: succeeded sur DEPOSIT → BALANCE Payment(PENDING) créé pour (total − acompte)", async () => {
+  it("D-16: DEPOSIT PAID -> aucun Payment BALANCE créé et aucun PaymentIntent de solde demandé à Stripe", async () => {
     const { projectId } = await createProjectForOrg(cookie, dealId, orgId);
-    const piId = `pi_balance_${Date.now()}`;
-    // Grand total = 1000.00 EUR → 100000 centimes. Acompte 30% = 30000 centimes. Solde = 70000.
-    const depositAmountCents = 30000;
-    await seedDepositPayment(cookie, dealId, piId, orgId, projectId, depositAmountCents);
-
-    // Stocker le grand total dans le budgetSnapshot du Project (Plan 02 le persiste).
-    // Contrat réel BudgetSnapshot : total est une string EUR (decimal toFixed(2)), PAS totalCents.
-    // Le service convertit via toCents() — ce seed exerce le vrai contrat (anti faux-positif).
-    await app.basePrisma.project.update({
-      where: { id: projectId },
-      data: {
-        budgetSnapshot: { total: "1000.00", currency: "EUR", signedAt: new Date().toISOString(), lines: [] },
-      },
-    });
-
-    const { payload, header } = buildSignedWebhookRequest(stripeInstance, piId, orgId);
-
-    const res = await fetch(`${app.baseUrl}/api/webhooks/stripe`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "stripe-signature": header },
-      body: payload,
-    });
-    expect(res.status).toBe(200);
-
-    // Un Payment BALANCE(PENDING) doit être créé pour le solde
-    const balancePayment = await app.basePrisma.payment.findFirst({
-      where: { projectId, kind: "BALANCE" },
-    });
-    expect(balancePayment).toBeTruthy();
-    expect(balancePayment?.status).toBe("PENDING");
-    expect(balancePayment?.amountCents).toBe(70000); // 100000 − 30000
-    expect(balancePayment?.orgId).toBe(orgId);
-  });
-
-  it("WR-01: solde = TTC figé − acompte TTC (budgetSnapshot.ttcTotal prioritaire sur total HT)", async () => {
-    const { projectId } = await createProjectForOrg(cookie, dealId, orgId);
-    const piId = `pi_balance_ttc_${Date.now()}`;
-    // HT 1000.00, TTC 1200.00 (TVA 20 %). Acompte 30 % du TTC = 360.00 → 36000. Solde = 120000 − 36000 = 84000.
-    await seedDepositPayment(cookie, dealId, piId, orgId, projectId, 36000);
-
+    const piId = `pi_no_balance_${Date.now()}`;
+    await seedDepositPayment(cookie, dealId, piId, orgId, projectId, 30000);
+    // Un snapshot calculable (ex-base du solde) : le solde automatique n'existe plus, même avec un reste à payer.
     await app.basePrisma.project.update({
       where: { id: projectId },
       data: {
@@ -363,18 +326,33 @@ describe("e2e POST /api/webhooks/stripe (PAY-03/04/05 / T-3-sig / T-3-replay / T
       },
     });
 
-    const { payload, header } = buildSignedWebhookRequest(stripeInstance, piId, orgId);
-    const res = await fetch(`${app.baseUrl}/api/webhooks/stripe`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "stripe-signature": header },
-      body: payload,
-    });
-    expect(res.status).toBe(200);
+    // Espion posé APRÈS la création du projet (la signature crée l'acompte via paymentIntents.create).
+    const stripe = app._nestApp.get(STRIPE_CLIENT) as {
+      paymentIntents: { create: (...args: unknown[]) => Promise<unknown> };
+    };
+    const createSpy = vi.spyOn(stripe.paymentIntents, "create");
 
-    const balancePayment = await app.basePrisma.payment.findFirst({
-      where: { projectId, kind: "BALANCE" },
-    });
-    expect(balancePayment?.status).toBe("PENDING");
-    expect(balancePayment?.amountCents).toBe(84000); // 120000 − 36000
+    try {
+      const { payload, header } = buildSignedWebhookRequest(stripeInstance, piId, orgId);
+      const res = await fetch(`${app.baseUrl}/api/webhooks/stripe`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "stripe-signature": header },
+        body: payload,
+      });
+      expect(res.status).toBe(200);
+
+      const deposit = await app.basePrisma.payment.findFirst({ where: { stripePaymentIntentId: piId } });
+      expect(deposit?.status).toBe("PAID");
+      expect(deposit?.paidAt).toBeTruthy(); // paidAt reste écrit
+      expect(await app.basePrisma.payment.count({ where: { projectId, kind: "BALANCE" } })).toBe(0);
+      expect(createSpy).not.toHaveBeenCalled();
+    } finally {
+      createSpy.mockRestore();
+    }
+  });
+
+  it("D-16: PaymentService n'expose plus de méthode de création de solde", () => {
+    expect(Object.getOwnPropertyNames(PaymentService.prototype)).not.toContain("createBalance");
+    expect((PaymentService.prototype as unknown as Record<string, unknown>).createBalance).toBeUndefined();
   });
 });
