@@ -55,3 +55,6 @@ export * from "./contracts/legal-identity";
 
 // Déduction d'acomptes/soldes v1.1 sur la facture de budget (Phase 7 v1.2, D-11) : fonction pure.
 export * from "./deposit-deduction";
+
+// Facture d'acompte (Phase 3 v1.3, D-23) : encaissé -> lignes par taux, TTC le plus proche, écart tracé.
+export * from "./deposit-invoice";

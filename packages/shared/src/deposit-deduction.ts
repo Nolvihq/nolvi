@@ -80,9 +80,9 @@ export function allocateCentsLargestRemainder(totalCents: number, weights: reado
   return parts;
 }
 
-type RateGroup = { rate: number; remainingHt: Decimal; weight: Decimal };
+export type RateGroup = { rate: number; remainingHt: Decimal; weight: Decimal };
 
-function groupBudgetByRate(budgetLines: readonly BudgetVatLineInput[], paymentsAreTtc: boolean): RateGroup[] {
+export function groupBudgetByRate(budgetLines: readonly BudgetVatLineInput[], paymentsAreTtc: boolean): RateGroup[] {
   const htByRate = new Map<number, Decimal>();
   for (const l of budgetLines) {
     const lineHt = new Decimal(l.quantity).mul(new Decimal(l.unitPrice));

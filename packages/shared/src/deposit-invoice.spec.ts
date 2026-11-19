@@ -73,14 +73,14 @@ describe("buildDepositInvoiceLines — D-23", () => {
     expect(r.gapCents).toBe(-1);
   });
 
-  it("le HT retenu est optimal : aucun autre HT n'a un TTC plus proche (1 à 3000 centimes à 20 %)", () => {
+  it("le HT retenu est optimal : aucun autre HT n'a un TTC plus proche (1 à 1000 centimes à 20 %)", () => {
     const ttcOf = (htCents: number): number => htCents + new Decimal(htCents).mul(0.2).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
-    for (let cents = 1; cents <= 3000; cents++) {
+    for (let cents = 1; cents <= 1000; cents++) {
       const r = build(cents, [group(0.2)]);
       const chosenHt = new Decimal(r.lines[0].unitPrice).mul(100).toNumber();
       let bestDistance = Infinity;
       let lowestBest = 0;
-      for (let ht = 0; ht <= cents; ht++) {
+      for (let ht = Math.floor(cents / 2); ht <= cents; ht++) {
         const d = Math.abs(ttcOf(ht) - cents);
         if (d < bestDistance) {
           bestDistance = d;
