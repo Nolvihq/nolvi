@@ -39,4 +39,11 @@ export { InvoicePdfService } from "./invoice-pdf.service";
 // Factur-X (Phase 3, FX-03) — client HTTP best-effort du microservice Python (jamais de throw, null si
 // KO) + mapper pur InvoiceDto -> payload (snapshots figés recopiés verbatim, lineTotal réparti).
 export { FacturxClientService } from "./facturx-client.service";
-export { toFacturxPayload, allocateLineTotals, type FacturxPayload, type FacturxLine } from "./facturx-payload";
+export {
+  toFacturxPayload,
+  allocateLineTotals,
+  invoiceBillingRole,
+  type FacturxPayload,
+  type FacturxLine,
+  type InvoiceBillingRole,
+} from "./facturx-payload";

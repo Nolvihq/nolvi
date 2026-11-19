@@ -4,6 +4,7 @@ import {
   type DeliveryAddress,
   type InvoiceDto,
   type OperationCategory,
+  type PriorInvoiceRef,
   type VatTotals,
 } from "@kessel/shared";
 import type { ClientIdentity, OrgIdentity } from "./invoice-issue.service";
@@ -23,6 +24,10 @@ import { readBuyerLegal, readSellerLegal } from "./legal-snapshot";
 const MONEY_SCALE = 2;
 const PERCENT = 100;
 const INVOICE_TIME_ZONE = "Europe/Paris";
+const CENTS_PER_EURO = 100;
+
+// Rôle documentaire d'une facture (phase 3) : il décide du type BT-3, du suffixe BT-23 et des blocs du PDF.
+export type InvoiceBillingRole = "STANDARD" | "DEPOSIT_PAID" | "FINAL_AFTER_DEPOSIT" | "DEPOSIT_CREDIT_NOTE";
 
 export interface FacturxLine {
   description: string;
@@ -63,6 +68,11 @@ export interface FacturxPayload {
   operationCategory: OperationCategory | null;
   deliveryAddress: DeliveryAddress | null;
   vatOnDebitsApplies: boolean;
+  billingRole: InvoiceBillingRole;
+  priorInvoices: PriorInvoiceRef[]; // BG-3, recopié des références figées à l'émission
+  paidAmount: string | null; // BT-113, acompte payé seulement (= ttcTotal)
+  duePayableAmount: string | null; // BT-115 : "0.00" sur un acompte payé, sinon null (Python reprend le TTC)
+  deposit: { collectedAt: string; collectedAmount: string; gapAmount: string } | null; // faits du PDF d'acompte
   lines: FacturxLine[];
   vatSnapshot: VatTotals;
   htTotal: string;
@@ -122,6 +132,23 @@ export function allocateLineTotals(
   });
 }
 
+// Rôle d'une facture, déduit des seuls champs figés à l'émission — point unique partagé par le payload Factur-X
+// et le PDF Puppeteer. Ordre : l'avoir d'un acompte (depositSnapshot) d'abord, puis l'acompte lui-même, puis toute
+// facture ou avoir de solde portant une ligne DEPOSIT. Des lignes BUDGET négatives seules ne changent rien (D-18).
+export function invoiceBillingRole(
+  dto: Pick<InvoiceDto, "docType" | "depositPaymentId" | "depositSnapshot" | "lines">,
+): InvoiceBillingRole {
+  if (dto.docType === "CREDIT_NOTE" && dto.depositSnapshot != null) return "DEPOSIT_CREDIT_NOTE";
+  if (dto.docType === "INVOICE" && dto.depositPaymentId != null) return "DEPOSIT_PAID";
+  if (dto.lines.some((l) => l.sourceType === "DEPOSIT")) return "FINAL_AFTER_DEPOSIT";
+  return "STANDARD";
+}
+
+// Centimes entiers -> euros à 2 décimales, sans passer par un flottant.
+function centsToEuros(cents: number): string {
+  return new Decimal(cents).div(CENTS_PER_EURO).toFixed(MONEY_SCALE);
+}
+
 export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
   if (
     dto.invoiceNumber == null ||
@@ -152,12 +179,23 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
     throw new Error(`BR-CO-10 : somme des lignes ${lineSum} != HT figé ${dto.vatSnapshot.ht}`);
   }
 
+  const billingRole = invoiceBillingRole(dto);
+  const depositSnapshot = dto.depositSnapshot;
+  if (billingRole === "DEPOSIT_PAID" && depositSnapshot == null) {
+    throw new Error("Facture d'acompte sans encaissement figé : date d'encaissement requise pour Factur-X");
+  }
+  const paidDeposit = billingRole === "DEPOSIT_PAID" && depositSnapshot != null ? depositSnapshot : null;
+
   return {
     invoiceNumber: dto.invoiceNumber,
     issuedAt: parisDate(dto.issuedAt),
     docType: dto.docType,
     currency: dto.currency,
-    dueDate: dto.dueDate != null ? parisDate(dto.dueDate) : null,
+    dueDate: paidDeposit
+      ? parisDate(paidDeposit.collectedAt)
+      : dto.dueDate != null
+        ? parisDate(dto.dueDate)
+        : null,
     seller: {
       name: seller.name,
       vatNumber: textOrNull(seller.vatNumber),
@@ -189,6 +227,17 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
       vatRegime: dto.vatSnapshot.regime,
       operationCategory: dto.operationCategory,
     }),
+    billingRole,
+    priorInvoices: dto.priorInvoiceRefs.map((ref) => ({ number: ref.number, issuedAt: ref.issuedAt })),
+    paidAmount: paidDeposit ? money(dto.ttcTotal) : null,
+    duePayableAmount: paidDeposit ? new Decimal(0).toFixed(MONEY_SCALE) : null,
+    deposit: paidDeposit
+      ? {
+          collectedAt: parisDate(paidDeposit.collectedAt),
+          collectedAmount: centsToEuros(paidDeposit.collectedCents),
+          gapAmount: centsToEuros(Math.abs(paidDeposit.gapCents)),
+        }
+      : null,
     lines: lines.map((l, i) => ({
       description: l.description,
       quantity: new Decimal(l.quantity).toFixed(),
