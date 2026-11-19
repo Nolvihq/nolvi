@@ -1429,6 +1429,186 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         expect(updated.lines.map((l) => l.id).sort()).toEqual(draft.lines.map((l) => l.id).sort());
       });
     });
+
+    describe("updateDraft depositRefs (CR-01, option 1)", () => {
+      const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
+      const selectionOf = async (invoiceId: string): Promise<unknown> =>
+        (await basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).depositSelection;
+      const linkedCount = (invoiceId: string): Promise<number> =>
+        basePrisma.invoiceLine.count({ where: { invoiceId, depositInvoiceId: { not: null } } });
+      const balanceDraft = (orgId: string, projectId: string) =>
+        service.createDraft(orgId, "user", { projectId, budgetLines: true });
+
+      it("brouillon sans reprise et acompte émis du projet : une ligne DEPOSIT liée, sélection enregistrée", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await balanceDraft(orgId, projectId);
+        expect(reprisesOf(draft)).toHaveLength(0);
+
+        const updated = await service.updateDraft(orgId, draft.id, { depositRefs: [deposit.ref] });
+
+        expect(pricesOf(updated)).toEqual(["800.00"]);
+        expect(await selectionOf(draft.id)).toEqual([deposit.ref]);
+        expect(await linkedCount(draft.id)).toBe(1);
+      });
+
+      it("même PATCH renvoyé deux fois : aucune erreur, mêmes lignes de reprise", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await balanceDraft(orgId, projectId);
+
+        const first = await service.updateDraft(orgId, draft.id, { depositRefs: [deposit.ref] });
+        const second = await service.updateDraft(orgId, draft.id, { depositRefs: [deposit.ref] });
+
+        expect(pricesOf(second)).toEqual(pricesOf(first));
+        expect(reprisesOf(second).map((l) => l.description)).toEqual(reprisesOf(first).map((l) => l.description));
+        expect(await selectionOf(draft.id)).toEqual([deposit.ref]);
+      });
+
+      it("acompte déjà repris en totalité par un autre brouillon : 409 DEPOSIT_UNAVAILABLE, lignes et sélection inchangées", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        await service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("5000.00")], depositRefs: [deposit.ref] });
+        const other = await service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("1000.00")] });
+        const linesOf = (): Promise<unknown[]> =>
+          basePrisma.invoiceLine.findMany({ where: { invoiceId: other.id }, orderBy: { position: "asc" } });
+        const before = await linesOf();
+
+        const body = await unavailableCode(service.updateDraft(orgId, other.id, { depositRefs: [deposit.ref] }));
+
+        expect(body).toMatchObject({ code: "DEPOSIT_UNAVAILABLE" });
+        expect(await linesOf()).toEqual(before);
+        expect(await selectionOf(other.id)).toBeNull();
+      });
+
+      it("références inconnue, d'un autre projet ou d'une autre org : 409 DEPOSIT_UNAVAILABLE, sans oracle d'existence", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const otherProjectId = await seedPhase7ProjectIn(orgId);
+        const otherProject = await seedIssuedDeposit(orgId, otherProjectId);
+        const foreign = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const otherOrg = await seedIssuedDeposit(foreign.orgId, foreign.projectId);
+        const draft = await balanceDraft(orgId, projectId);
+
+        for (const ref of [otherOrg.ref, otherProject.ref, { kind: "INVOICE" as const, id: UNKNOWN_ID }]) {
+          const body = await unavailableCode(service.updateDraft(orgId, draft.id, { depositRefs: [ref] }));
+          expect(body).toMatchObject({ code: "DEPOSIT_UNAVAILABLE" });
+        }
+
+        expect(await selectionOf(draft.id)).toBeNull();
+        expect(await linkedCount(draft.id)).toBe(0);
+      });
+
+      it("acompte avoiré : 409 DEPOSIT_UNAVAILABLE", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        await creditNoteService.createCreditNote(orgId, deposit.ref.id);
+        const draft = await balanceDraft(orgId, projectId);
+
+        const body = await unavailableCode(service.updateDraft(orgId, draft.id, { depositRefs: [deposit.ref] }));
+
+        expect(body).toMatchObject({ code: "DEPOSIT_UNAVAILABLE" });
+      });
+
+      it("une référence valide parmi des refusées : tout est refusé, rien n'est écrit", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const valid = await seedIssuedDeposit(orgId, projectId);
+        const draft = await balanceDraft(orgId, projectId);
+
+        const body = await unavailableCode(
+          service.updateDraft(orgId, draft.id, { depositRefs: [valid.ref, { kind: "INVOICE", id: UNKNOWN_ID }] }),
+        );
+
+        expect(body).toMatchObject({ code: "DEPOSIT_UNAVAILABLE" });
+        expect(await selectionOf(draft.id)).toBeNull();
+        expect(await linkedCount(draft.id)).toBe(0);
+      });
+
+      it("depositRefs [] sur un brouillon à reprises : plus aucune ligne liée, sélection vide", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("1000.00")], depositRefs: [deposit.ref] });
+        expect(reprisesOf(draft)).toHaveLength(1);
+
+        const updated = await service.updateDraft(orgId, draft.id, { depositRefs: [] });
+
+        expect(reprisesOf(updated)).toHaveLength(0);
+        expect(await selectionOf(draft.id)).toEqual([]);
+        expect(await linkedCount(draft.id)).toBe(0);
+        // L'acompte est de nouveau proposable à un autre brouillon.
+        const again = await service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("5000.00")], depositRefs: [deposit.ref] });
+        expect(pricesOf(again)).toEqual(["800.00"]);
+      });
+
+      it("forme invalide (kind inconnu, null) : 400, brouillon intact", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const draft = await balanceDraft(orgId, projectId);
+
+        await expect(
+          service.updateDraft(orgId, draft.id, { depositRefs: [{ kind: "OTHER", id: "x" } as never] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.updateDraft(orgId, draft.id, { depositRefs: "INVOICE" as never })).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        expect(await selectionOf(draft.id)).toBeNull();
+      });
+
+      it("brouillon sans projet avec une référence : 400 ; liste vide acceptée", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", { freeLines: [freeLine("10.00")] });
+
+        await expect(service.updateDraft(orgId, draft.id, { depositRefs: [deposit.ref] })).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        const emptied = await service.updateDraft(orgId, draft.id, { depositRefs: [] });
+        expect(reprisesOf(emptied)).toHaveLength(0);
+      });
+
+      it("facture émise : 403, sélection inchangée", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("10.00")] });
+        await forOrg(orgId).invoice.update({ where: { id: draft.id }, data: { status: "ISSUED" } as never });
+
+        await expect(service.updateDraft(orgId, draft.id, { depositRefs: [deposit.ref] })).rejects.toBeInstanceOf(
+          ForbiddenException,
+        );
+        expect(await selectionOf(draft.id)).toBeNull();
+      });
+
+      it("PATCH de lignes libres seules sur un brouillon à reprises : reprises régénérées comme avant", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", {
+          projectId,
+          freeLines: [freeLine("500.00")],
+          depositRefs: [deposit.ref],
+        });
+        expect(pricesOf(draft)).toEqual(["500.00"]);
+
+        const updated = await service.updateDraft(orgId, draft.id, { freeLines: [freeLine("900.00")] });
+
+        expect(pricesOf(updated)).toEqual(["800.00"]);
+        expect(await selectionOf(draft.id)).toEqual([deposit.ref]);
+      });
+
+      it("PATCH depositRefs en parallèle de deux brouillons sur un acompte de 1000, bases 800 et 800 : 800 puis 200", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId, [{ ht: "1000.00", rate: "0.2" }]);
+        const a = await service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("800.00")] });
+        const b = await service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("800.00")] });
+
+        const results = await Promise.all([
+          service.updateDraft(orgId, a.id, { depositRefs: [deposit.ref] }),
+          service.updateDraft(orgId, b.id, { depositRefs: [deposit.ref] }),
+        ]);
+
+        expect(results.flatMap(pricesOf).sort()).toEqual(["200.00", "800.00"]);
+        const stored = await basePrisma.invoiceLine.findMany({ where: { depositInvoiceId: deposit.ref.id } });
+        const total = stored.reduce((sum, l) => sum.plus(l.unitPrice.toString()), new Decimal(0));
+        expect(total.toFixed(2)).toBe("1000.00");
+      });
+    });
   });
 
   describe("concurrence POOL : 2 factures parallèles sur le même pool (real Postgres)", () => {
@@ -1553,6 +1733,22 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       expect(after.dueDate).toEqual(before.dueDate);
       expect(after.operationCategory).toEqual(before.operationCategory);
       expect(after.lines).toEqual(before.lines);
+    });
+
+    it("depositRefs : 403 DEPOSIT_DRAFT_LOCKED, ni sélection ni ligne écrites (T-3-52)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId);
+      const before = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+
+      for (const depositRefs of [[], [{ kind: "INVOICE" as const, id: depositId }]]) {
+        const body = await lockedCode(service.updateDraft(orgId, depositId, { depositRefs }));
+        expect(body).toMatchObject({ code: "DEPOSIT_DRAFT_LOCKED" });
+      }
+
+      const after = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+      expect(after.depositSelection).toEqual(before.depositSelection);
+      expect(after.lines).toEqual(before.lines);
+      expect(after.updatedAt).toEqual(before.updatedAt);
     });
 
     it("deleteDraft : 403 DEPOSIT_DRAFT_LOCKED, brouillon intact", async () => {
