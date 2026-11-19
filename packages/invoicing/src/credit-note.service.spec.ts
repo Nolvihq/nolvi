@@ -580,8 +580,8 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
       return issue.issueInvoice(orgId, draft.id);
     }
 
-    // Solde (brouillon) qui reprend l'acompte sur deux taux ; émis si `issued`.
-    async function seedBalance(orgId: string, depositId: string, issued: boolean) {
+    // Brouillon de solde qui reprend l'acompte sur deux taux.
+    async function seedBalanceDraft(orgId: string, depositId: string): Promise<string> {
       const draft = await basePrisma.invoice.create({
         data: {
           orgId,
@@ -598,7 +598,11 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
           },
         } as never,
       });
-      return issued ? issue.issueInvoice(orgId, draft.id) : { id: draft.id, invoiceNumber: null as string | null };
+      return draft.id;
+    }
+
+    async function seedBalance(orgId: string, depositId: string) {
+      return issue.issueInvoice(orgId, await seedBalanceDraft(orgId, depositId));
     }
 
     async function conflictBody(promise: Promise<unknown>): Promise<Record<string, unknown>> {
@@ -610,7 +614,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     it("D-20 : acompte cité par un solde émis -> 409 DEPOSIT_CITED + citedBy, aucun numéro AV", async () => {
       const orgId = await seedOrg("NORMAL");
       const deposit = await seedIssuedDeposit(orgId);
-      const balance = await seedBalance(orgId, deposit.id, true);
+      const balance = await seedBalance(orgId, deposit.id);
       const before = await avCounter(orgId);
 
       const body = await conflictBody(credit.createCreditNote(orgId, deposit.id));
@@ -626,17 +630,17 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     it("D-20 (durcissement) : acompte cité par un brouillon -> 409, entrée à invoiceNumber null", async () => {
       const orgId = await seedOrg("NORMAL");
       const deposit = await seedIssuedDeposit(orgId);
-      const balance = await seedBalance(orgId, deposit.id, false);
+      const balanceId = await seedBalanceDraft(orgId, deposit.id);
 
       const body = await conflictBody(credit.createCreditNote(orgId, deposit.id));
 
-      expect(body).toMatchObject({ code: "DEPOSIT_CITED", citedBy: [{ id: balance.id, invoiceNumber: null }] });
+      expect(body).toMatchObject({ code: "DEPOSIT_CITED", citedBy: [{ id: balanceId, invoiceNumber: null }] });
     });
 
     it("D-20 : acompte cité par un solde lui-même avoiré -> l'avoir de l'acompte passe", async () => {
       const orgId = await seedOrg("NORMAL");
       const deposit = await seedIssuedDeposit(orgId);
-      const balance = await seedBalance(orgId, deposit.id, true);
+      const balance = await seedBalance(orgId, deposit.id);
       await credit.createCreditNote(orgId, balance.id);
 
       const cn = await credit.createCreditNote(orgId, deposit.id);
@@ -662,7 +666,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     it("D-21 : avoir sur solde -> lignes miroir sans colonne de lien, référence au solde, TVA = négation du snapshot", async () => {
       const orgId = await seedOrg("NORMAL");
       const deposit = await seedIssuedDeposit(orgId);
-      const balance = await seedBalance(orgId, deposit.id, true);
+      const balance = await seedBalance(orgId, deposit.id);
 
       const cn = await credit.createCreditNote(orgId, balance.id);
 
@@ -712,7 +716,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
       const orgB = await seedOrg("NORMAL");
       const deposit = await seedIssuedDeposit(orgA);
       // Donnée incohérente forcée : le solde de l'org B pointe vers l'acompte de l'org A.
-      await seedBalance(orgB, deposit.id, false);
+      await seedBalanceDraft(orgB, deposit.id);
 
       const cn = await credit.createCreditNote(orgA, deposit.id);
 

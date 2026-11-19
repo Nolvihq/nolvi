@@ -6,14 +6,16 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { basePrisma } from "@kessel/db";
+import { basePrisma, type Prisma } from "@kessel/db";
 import {
+  INVOICE_ERROR_CODE,
   InvoiceDocType,
   InvoiceSeries,
   InvoiceStatus,
   computeLegalChecklist,
   legalIdentityIncompleteBody,
   negateVatTotals,
+  parisToday,
   parisYear,
   type BuyerLegalIdentity,
   type InvoiceDto,
@@ -77,7 +79,15 @@ export class CreditNoteService {
       }
       const existing = await tx.invoice.findFirst({ where: { correctedInvoiceId: id, orgId } });
       if (existing) {
-        throw new ConflictException("Un avoir existe déjà pour cette facture.");
+        throw new ConflictException({
+          message: "Un avoir existe déjà pour cette facture.",
+          code: INVOICE_ERROR_CODE.CREDIT_NOTE_EXISTS,
+        });
+      }
+      // D-20 : un acompte déduit sur une facture finale ne s'annule pas (sinon la finale reprendrait un acompte
+      // annulé). Refus sous le verrou de ligne de l'acompte, AVANT toute écriture et tout numéro AV (T-3-14).
+      if (original.depositPaymentId != null) {
+        await this.assertDepositNotCited(tx, orgId, original.id);
       }
       // L'avoir annule le snapshot FIGÉ de l'original (négation exacte), jamais une TVA recalculée avec
       // les règles actuelles : une facture émise avant le correctif CR-01 divergerait d'un centime.
@@ -123,6 +133,9 @@ export class CreditNoteService {
           // D-06 / A-04-2 : l'avoir reprend la nature de l'opération et la livraison de l'original.
           operationCategory: original.operationCategory,
           ...(original.deliveryAddress != null ? { deliveryAddress: original.deliveryAddress } : {}),
+          // Avoir d'un acompte libre : le snapshot de l'encaissement est recopié. depositPaymentId ne l'est JAMAIS
+          // (index unique : un seul document par paiement) et les lignes miroir ne portent aucun lien de reprise.
+          ...(original.depositSnapshot != null ? { depositSnapshot: original.depositSnapshot } : {}),
           lines: {
             create: original.lines.map((l) => ({
               sourceType: l.sourceType,
@@ -161,13 +174,48 @@ export class CreditNoteService {
         // pas le réglage courant de l'org (identité/adresses restent ceux du moment, décision CR-01).
         frozenVatOnDebits: (original.sellerSnapshot as { vatOnDebits?: unknown } | null)?.vatOnDebits === true,
       });
+      // BG-3 : tout avoir référence la facture qu'il corrige (numéro et jour Paris d'émission).
+      const priorInvoiceRefs = [
+        { number: original.invoiceNumber as string, issuedAt: parisToday(original.issuedAt as Date) },
+      ];
       const issued = (await tx.invoice.update({
         where: { id: cn.id },
-        data: data as never,
+        data: { ...data, priorInvoiceRefs } as never,
         include: { lines: true },
       })) as unknown as IssueInvoiceRow;
 
       return toInvoiceDto(issued);
+    });
+  }
+
+  // Reprise ACTIVE d'un acompte : ligne à depositInvoiceId de cet acompte, dont la facture est une INVOICE
+  // DRAFT/ISSUED/PAID sans avoir. Les brouillons comptent (durcissement de D-20, à confirmer) : un brouillon
+  // reprendrait sinon un acompte annulé. InvoiceLine n'a pas d'orgId : le filtre passe par la facture (T-3-15).
+  private async assertDepositNotCited(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    depositInvoiceId: string,
+  ): Promise<void> {
+    const reprises = await tx.invoiceLine.findMany({
+      where: {
+        depositInvoiceId,
+        invoice: {
+          orgId,
+          docType: InvoiceDocType.INVOICE,
+          status: { in: [InvoiceStatus.DRAFT, InvoiceStatus.ISSUED, InvoiceStatus.PAID] },
+          creditNotes: { none: {} },
+        },
+      },
+      select: { invoice: { select: { id: true, invoiceNumber: true, createdAt: true } } },
+    });
+    if (reprises.length === 0) return;
+    const citedBy = new Map(reprises.map((r) => [r.invoice.id, r.invoice]));
+    throw new ConflictException({
+      message: "Cet acompte est déduit sur une facture.",
+      code: INVOICE_ERROR_CODE.DEPOSIT_CITED,
+      citedBy: [...citedBy.values()]
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map((i) => ({ id: i.id, invoiceNumber: i.invoiceNumber ?? null })),
     });
   }
 }
