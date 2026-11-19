@@ -251,3 +251,11 @@ export async function listAvailableDeposits(
 ): Promise<AvailableDepositDto[]> {
   return (await loadAvailableDeposits(tx, orgId, projectId, opts)).map((d) => d.dto);
 }
+
+export async function lockDeposits(_tx: OrgTransaction, _orgId: string, _refs: readonly DepositRef[]): Promise<void> {
+  throw new Error("not implemented");
+}
+
+export async function syncDepositReprises(_tx: OrgTransaction, _orgId: string, _invoiceId: string): Promise<void> {
+  throw new Error("not implemented");
+}

@@ -12,6 +12,7 @@ import {
   InvoiceDocType,
   InvoiceSource,
   InvoiceStatus,
+  type AvailableDepositDto,
   type CreateInvoiceInput,
   type DeliveryAddress,
   type DepositEmailStatus,
@@ -579,6 +580,10 @@ export class InvoicingService {
         data: { vatRate: r.vatRate },
       });
     }
+  }
+
+  async listAvailableDeposits(_orgId: string, _projectId: string): Promise<AvailableDepositDto[]> {
+    throw new Error("not implemented");
   }
 
   // INV-05 / Pitfall 3 / CR-03 — suppression d'une facture DRAFT uniquement.

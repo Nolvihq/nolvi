@@ -832,7 +832,11 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       const first = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
 
       const err = await conflictOf(service.createDraft(orgId, "user", { projectId, budgetLines: true }));
-      expect(err.getResponse()).toMatchObject({ message: BUDGET_MESSAGE, invoiceId: first.id });
+      expect(err.getResponse()).toMatchObject({
+        message: BUDGET_MESSAGE,
+        invoiceId: first.id,
+        code: "BUDGET_ALREADY_BILLED",
+      });
     });
 
     it("D-09 : idem si la facture existante est ISSUED ou PAID", async () => {
@@ -928,14 +932,14 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
     });
   });
 
-  // === Phase 7 : déduction des acomptes/soldes Stripe déjà encaissés (D-11) ===
+  // === Phase 3 (v1.3) : reprise des acomptes sur la facture finale (D-07, D-09, D-18, C-06, Pitfall 13) ===
+  // Remplace la déduction implicite de la phase 7 : sans depositRefs, aucun acompte n'est déduit.
 
-  describe("Phase 7 — déduction des acomptes (D-11)", () => {
+  describe("Phase 3 — reprise explicite des acomptes (DEP-02)", () => {
     let paymentSeq = 0;
 
-    // Payment v1.1 seedé via basePrisma (orgId explicite). updatedAt forcé en SQL brut : @updatedAt
-    // réécrit la valeur à la création, or la date du libellé en dérive (parisToday(updatedAt)).
-    async function seedPayment(
+    // Acompte v1.1 sans facture (legacyUninvoiced), encaissé à paidAt.
+    async function seedLegacyPayment(
       orgId: string,
       projectId: string | null,
       opts: {
@@ -944,202 +948,474 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         amountCents: number;
         paidAt?: string;
       },
-    ): Promise<void> {
-      const n = ++paymentSeq;
+    ): Promise<{ kind: "PAYMENT"; id: string }> {
       const row = await basePrisma.payment.create({
         data: {
           orgId,
           projectId,
-          stripePaymentIntentId: `pi_d11_${n}`,
+          stripePaymentIntentId: `pi_p3_${++paymentSeq}`,
           kind: opts.kind ?? "DEPOSIT",
           status: opts.status ?? "PAID",
           amountCents: opts.amountCents,
+          legacyUninvoiced: true,
+          paidAt: new Date(opts.paidAt ?? "2026-03-15T10:00:00Z"),
         },
       });
-      const paidAt = new Date(opts.paidAt ?? "2026-03-15T10:00:00Z");
-      await basePrisma.$executeRaw`UPDATE "Payment" SET "updatedAt" = ${paidAt} WHERE "id" = ${row.id}`;
+      return { kind: "PAYMENT", id: row.id };
     }
 
-    const deductionsOf = <L extends { sourceType: string; quantity: string }>(inv: { lines: L[] }): L[] =>
-      inv.lines.filter((l) => l.sourceType === "BUDGET" && new Decimal(l.quantity).lt(0));
+    // Facture d'acompte ÉMISE (numéro, date) : HT donné par taux, client complet pour passer la garde légale.
+    async function seedIssuedDeposit(
+      orgId: string,
+      projectId: string,
+      amounts: { ht: string; rate: string }[] = [{ ht: "800.00", rate: "0.2" }],
+    ): Promise<{ ref: { kind: "INVOICE"; id: string }; invoiceNumber: string }> {
+      const payment = await basePrisma.payment.create({
+        data: {
+          orgId,
+          projectId,
+          stripePaymentIntentId: `pi_p3_${++paymentSeq}`,
+          kind: "DEPOSIT",
+          status: "PAID",
+          amountCents: 96000,
+          paidAt: new Date("2026-03-15T10:00:00Z"),
+        },
+      });
+      const draft = await basePrisma.invoice.create({
+        data: {
+          orgId,
+          projectId,
+          clientOrgId: await seedCompleteClient(orgId),
+          docType: "INVOICE",
+          series: "FA",
+          status: "DRAFT",
+          depositPaymentId: payment.id,
+          depositSnapshot: { collectedAt: "2026-03-15T10:00:00.000Z", collectedCents: 96000, gapCents: 0 },
+          lines: {
+            create: amounts.map((a, i) => ({
+              sourceType: "DEPOSIT",
+              description: "Acompte",
+              quantity: "1",
+              unitPrice: a.ht,
+              vatRate: a.rate,
+              position: i,
+            })),
+          },
+        } as never,
+      });
+      const issued = await issueService.issueInvoice(orgId, draft.id);
+      return { ref: { kind: "INVOICE", id: draft.id }, invoiceNumber: issued.invoiceNumber! };
+    }
 
-    // Budget 1 x 1800.00 HT à 20 % -> 2160.00 TTC.
+    const BUDGET_1000 = [{ label: "Forfait", qty: "1", unitPrice: "1000.00", lineTotal: "1000.00", vatRate: "0.2" }];
     const BUDGET_1800 = [{ label: "Forfait", qty: "1", unitPrice: "1800.00", lineTotal: "1800.00", vatRate: "0.2" }];
-    const seedSingleRate = () => seedPhase7Project({ snapshotTtcTotal: "2160.00", snapshotLines: BUDGET_1800 });
+    const freeLine = (unitPrice: string, vatRate = 0.2) => ({
+      sourceType: "FREE" as const,
+      description: "Prestation",
+      quantity: "1",
+      unitPrice,
+      vatRate,
+      position: 0,
+    });
+    const reprisesOf = <L extends { sourceType: string }>(inv: { lines: L[] }): L[] =>
+      inv.lines.filter((l) => l.sourceType === "DEPOSIT");
+    const pricesOf = (inv: { lines: { sourceType: string; unitPrice: string }[] }): string[] =>
+      reprisesOf(inv).map((l) => new Decimal(l.unitPrice).toFixed(2));
 
-    it("acompte TTC 432.00 sur budget à 20 % -> ligne BUDGET quantité -1, prix 360.00 HT, libellé date Paris", async () => {
-      const { orgId, projectId } = await seedSingleRate();
-      await seedPayment(orgId, projectId, { kind: "DEPOSIT", amountCents: 43200 });
+    async function unavailableCode(promise: Promise<unknown>): Promise<unknown> {
+      const err = await promise.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      return (err as ConflictException).getResponse();
+    }
 
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+    describe("facture de budget (D-07)", () => {
+      it("budget 1000 HT + acompte facturé 800 : ligne DEPOSIT quantité -1, prix 800.00, liée ; à l'émission HT 200.00, TVA 40.00, TTC 240.00", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const clientOrgId = await seedCompleteClient(orgId);
 
-      const deductions = deductionsOf(inv);
-      expect(deductions).toHaveLength(1);
-      expect(deductions[0]).toMatchObject({
-        description: "Acompte déjà versé (15/03/2026)",
-        quantity: "-1",
-        vatRate: "0.2",
+        const inv = await service.createDraft(orgId, "user", {
+          projectId,
+          budgetLines: true,
+          clientOrgId,
+          depositRefs: [deposit.ref],
+        });
+
+        const [reprise] = reprisesOf(inv);
+        expect(reprisesOf(inv)).toHaveLength(1);
+        expect(reprise).toMatchObject({ quantity: "-1", vatRate: "0.2", sourceType: "DEPOSIT" });
+        expect(new Decimal(reprise.unitPrice).toFixed(2)).toBe("800.00");
+        expect(reprise.description).toMatch(
+          new RegExp(`^Reprise acompte ${deposit.invoiceNumber} du \\d{2}/\\d{2}/\\d{4} \\(TVA 20 %\\)$`),
+        );
+        const stored = await basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: reprise.id } });
+        expect(stored.depositInvoiceId).toBe(deposit.ref.id);
+        expect(stored.depositPaymentId).toBeNull();
+
+        const issued = await issueService.issueInvoice(orgId, inv.id);
+        expect(new Decimal(issued.htTotal!).toFixed(2)).toBe("200.00");
+        expect(new Decimal(issued.vatTotal!).toFixed(2)).toBe("40.00");
+        expect(new Decimal(issued.ttcTotal!).toFixed(2)).toBe("240.00");
       });
-      expect(new Decimal(deductions[0].unitPrice).toFixed(2)).toBe("360.00");
-      const budget = inv.lines.filter((l) => l.sourceType === "BUDGET" && new Decimal(l.quantity).gt(0));
-      expect(budget).toHaveLength(1);
-      expect(new Decimal(budget[0].unitPrice).toFixed(2)).toBe("1800.00");
-    });
 
-    it("solde (BALANCE) -> libellé « Solde déjà versé (...) »", async () => {
-      const { orgId, projectId } = await seedSingleRate();
-      await seedPayment(orgId, projectId, { kind: "BALANCE", amountCents: 172800, paidAt: "2026-04-02T08:00:00Z" });
+      it("le budget reste facturable après un acompte facturé (une facture d'acompte ne déclenche pas D-09)", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        await seedIssuedDeposit(orgId, projectId);
 
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+        const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
 
-      const [line] = deductionsOf(inv);
-      expect(line.description).toBe("Solde déjà versé (02/04/2026)");
-      expect(new Decimal(line.unitPrice).toFixed(2)).toBe("1440.00");
-    });
-
-    it("acompte + solde = tout le TTC -> facture nette à zéro, émissible (HT 0, TVA 0, TTC 0)", async () => {
-      const { orgId, projectId } = await seedSingleRate();
-      await seedPayment(orgId, projectId, { kind: "DEPOSIT", amountCents: 43200 });
-      await seedPayment(orgId, projectId, { kind: "BALANCE", amountCents: 172800, paidAt: "2026-04-02T08:00:00Z" });
-
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
-      expect(deductionsOf(inv)).toHaveLength(2);
-
-      const issued = await issueService.issueInvoice(orgId, inv.id);
-      expect(new Decimal(issued.htTotal!).toFixed(2)).toBe("0.00");
-      expect(new Decimal(issued.vatTotal!).toFixed(2)).toBe("0.00");
-      expect(new Decimal(issued.ttcTotal!).toFixed(2)).toBe("0.00");
-    });
-
-    it("émission mono-taux avec acompte : TTC = 2160.00 - 432.00 = 1728.00", async () => {
-      const { orgId, projectId } = await seedSingleRate();
-      await seedPayment(orgId, projectId, { kind: "DEPOSIT", amountCents: 43200 });
-
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
-      const issued = await issueService.issueInvoice(orgId, inv.id);
-
-      expect(new Decimal(issued.htTotal!).toFixed(2)).toBe("1440.00");
-      expect(new Decimal(issued.vatTotal!).toFixed(2)).toBe("288.00");
-      expect(new Decimal(issued.ttcTotal!).toFixed(2)).toBe("1728.00");
-    });
-
-    it("budget multi-taux (600 @20 % + 400 @10 %) : une déduction par groupe, TTC = budget - paiement", async () => {
-      const { orgId, projectId } = await seedPhase7Project({
-        snapshotTtcTotal: "1160.00",
-        snapshotLines: [
-          { label: "A", qty: "1", unitPrice: "600.00", lineTotal: "600.00", vatRate: "0.2" },
-          { label: "B", qty: "1", unitPrice: "400.00", lineTotal: "400.00", vatRate: "0.1" },
-        ],
+        expect(inv.lines.filter((l) => l.sourceType === "BUDGET")).toHaveLength(1);
       });
-      await seedPayment(orgId, projectId, { kind: "DEPOSIT", amountCents: 23200 });
 
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+      it("acompte historique sélectionné : reprise 360.00 HT liée au paiement, libellé date, TTC, taux et part HT (D-18)", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotTtcTotal: "2160.00", snapshotLines: BUDGET_1800 });
+        const ref = await seedLegacyPayment(orgId, projectId, { amountCents: 43200 });
 
-      const byRate = Object.fromEntries(
-        deductionsOf(inv).map((l) => [l.vatRate, new Decimal(l.unitPrice).toFixed(2)]),
-      );
-      expect(byRate).toEqual({ "0.1": "80.00", "0.2": "120.00" });
-      const issued = await issueService.issueInvoice(orgId, inv.id);
-      const gap = new Decimal(issued.ttcTotal!).minus(new Decimal("1160.00").minus("232.00")).abs();
-      expect(gap.lte("0.01")).toBe(true);
-    });
+        const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true, depositRefs: [ref] });
 
-    it("snapshot legacy sans ttcTotal : le paiement est déduit tel quel (HT), sans division", async () => {
-      const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1800 });
-      await seedPayment(orgId, projectId, { kind: "DEPOSIT", amountCents: 36000 });
-
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
-
-      expect(deductionsOf(inv).map((l) => new Decimal(l.unitPrice).toFixed(2))).toEqual(["360.00"]);
-    });
-
-    it("org FRANCHISE : déduction à TVA 0, montant = paiement", async () => {
-      const { orgId, projectId } = await seedPhase7Project({
-        regime: "FRANCHISE",
-        snapshotTtcTotal: "1800.00",
-        snapshotLines: [{ label: "Forfait", qty: "1", unitPrice: "1800.00", lineTotal: "1800.00" }],
+        const [reprise] = reprisesOf(inv);
+        expect(pricesOf(inv)).toEqual(["360.00"]);
+        expect(reprise.description).toBe(
+          "Reprise acompte versé le 15/03/2026 (432,00 € TTC ; part HT reprise à 20 % : 360,00 €)",
+        );
+        const stored = await basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: reprise.id } });
+        expect(stored.depositPaymentId).toBe(ref.id);
+        expect(stored.depositInvoiceId).toBeNull();
       });
-      await seedPayment(orgId, projectId, { kind: "DEPOSIT", amountCents: 43200 });
 
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+      it("budget multi-taux (600 @20 % + 400 @10 %) : une reprise par taux, TTC = budget - paiement à 1 centime près", async () => {
+        const { orgId, projectId } = await seedPhase7Project({
+          snapshotTtcTotal: "1160.00",
+          snapshotLines: [
+            { label: "A", qty: "1", unitPrice: "600.00", lineTotal: "600.00", vatRate: "0.2" },
+            { label: "B", qty: "1", unitPrice: "400.00", lineTotal: "400.00", vatRate: "0.1" },
+          ],
+        });
+        const clientOrgId = await seedCompleteClient(orgId);
+        const ref = await seedLegacyPayment(orgId, projectId, { amountCents: 23200 });
 
-      const [line] = deductionsOf(inv);
-      expect(line.vatRate).toBe("0");
-      expect(new Decimal(line.unitPrice).toFixed(2)).toBe("432.00");
-    });
+        const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true, clientOrgId, depositRefs: [ref] });
 
-    it("paiements PENDING / FAILED / kind INVOICE / autre projet -> aucune déduction", async () => {
-      const { orgId, projectId } = await seedSingleRate();
-      const otherProjectId = await seedPhase7ProjectIn(orgId);
-      await seedPayment(orgId, projectId, { status: "PENDING", amountCents: 43200 });
-      await seedPayment(orgId, projectId, { status: "FAILED", amountCents: 43200 });
-      await seedPayment(orgId, projectId, { kind: "INVOICE", amountCents: 43200 });
-      await seedPayment(orgId, otherProjectId, { amountCents: 43200 });
-
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
-
-      expect(deductionsOf(inv)).toHaveLength(0);
-      expect(inv.lines).toHaveLength(1);
-    });
-
-    it("paiement PAID d'une autre org ignoré (scoping forOrg)", async () => {
-      const { orgId, projectId } = await seedSingleRate();
-      const foreign = await seedSingleRate();
-      await seedPayment(foreign.orgId, foreign.projectId, { amountCents: 43200 });
-
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
-
-      expect(deductionsOf(inv)).toHaveLength(0);
-    });
-
-    it("createDraft sans budgetLines (temps seul) -> aucune déduction malgré un acompte PAID", async () => {
-      const { orgId, projectId } = await seedSingleRate();
-      await seedPayment(orgId, projectId, { amountCents: 43200 });
-      const entryId = await seedEntry(orgId, projectId);
-
-      const inv = await service.createDraft(orgId, "user", { projectId, timeEntryIds: [entryId] });
-
-      expect(deductionsOf(inv)).toHaveLength(0);
-      expect(inv.lines.map((l) => l.sourceType)).toEqual(["TIME"]);
-    });
-
-    it("avoir sur facture avec déduction : toutes les lignes niées, budget refacturable avec déduction recalculée", async () => {
-      const { orgId, projectId } = await seedSingleRate();
-      await seedPayment(orgId, projectId, { amountCents: 43200 });
-      const clientOrgId = await seedCompleteClient(orgId);
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true, clientOrgId });
-      const issued = await issueService.issueInvoice(orgId, inv.id);
-
-      const cn = await creditNoteService.createCreditNote(orgId, issued.id);
-
-      expect(cn.lines.map((l) => new Decimal(l.quantity).toFixed(0)).sort()).toEqual(["-1", "1"]);
-      expect(new Decimal(cn.ttcTotal!).toFixed(2)).toBe("-1728.00");
-
-      const again = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
-      expect(deductionsOf(again).map((l) => new Decimal(l.unitPrice).toFixed(2))).toEqual(["360.00"]);
-    });
-
-    it("lineVatRates sur brouillon avec déduction : déduction et ligne BUDGET -> 400, ligne TIME -> accepté", async () => {
-      const { orgId, projectId } = await seedSingleRate();
-      await seedPayment(orgId, projectId, { amountCents: 43200 });
-      const entryId = await seedEntry(orgId, projectId);
-      const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true, timeEntryIds: [entryId] });
-      const deductionLine = inv.lines.find((l) => new Decimal(l.quantity).lt(0))!;
-      const budgetLine = inv.lines.find((l) => l.sourceType === "BUDGET" && new Decimal(l.quantity).gt(0))!;
-      const timeLine = inv.lines.find((l) => l.sourceType === "TIME")!;
-
-      await expect(
-        service.updateDraft(orgId, inv.id, { lineVatRates: [{ lineId: deductionLine.id, vatRate: 0.1 }] }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-      await expect(
-        service.updateDraft(orgId, inv.id, { lineVatRates: [{ lineId: budgetLine.id, vatRate: 0.1 }] }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-
-      const updated = await service.updateDraft(orgId, inv.id, {
-        lineVatRates: [{ lineId: timeLine.id, vatRate: 0.1 }],
+        const byRate = Object.fromEntries(reprisesOf(inv).map((l) => [l.vatRate, new Decimal(l.unitPrice).toFixed(2)]));
+        expect(byRate).toEqual({ "0.1": "80.00", "0.2": "120.00" });
+        const issued = await issueService.issueInvoice(orgId, inv.id);
+        const gap = new Decimal(issued.ttcTotal!).minus(new Decimal("1160.00").minus("232.00")).abs();
+        expect(gap.lte("0.01")).toBe(true);
       });
-      expect(updated.lines.find((l) => l.id === timeLine.id)?.vatRate).toBe("0.1");
-      expect(updated.lines.find((l) => l.id === deductionLine.id)?.vatRate).toBe("0.2");
+
+      it("acomptes repris pour tout le budget : facture nette à zéro, émissible", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotTtcTotal: "2160.00", snapshotLines: BUDGET_1800 });
+        const clientOrgId = await seedCompleteClient(orgId);
+        const first = await seedLegacyPayment(orgId, projectId, { amountCents: 43200 });
+        const second = await seedLegacyPayment(orgId, projectId, { amountCents: 172800, paidAt: "2026-04-02T08:00:00Z" });
+
+        const inv = await service.createDraft(orgId, "user", {
+          projectId,
+          budgetLines: true,
+          clientOrgId,
+          depositRefs: [first, second],
+        });
+        expect(pricesOf(inv)).toEqual(["360.00", "1440.00"]);
+
+        const issued = await issueService.issueInvoice(orgId, inv.id);
+        expect(new Decimal(issued.htTotal!).toFixed(2)).toBe("0.00");
+        expect(new Decimal(issued.ttcTotal!).toFixed(2)).toBe("0.00");
+      });
+
+      it("org FRANCHISE : reprise à TVA 0", async () => {
+        const { orgId, projectId } = await seedPhase7Project({
+          regime: "FRANCHISE",
+          snapshotTtcTotal: "1800.00",
+          snapshotLines: [{ label: "Forfait", qty: "1", unitPrice: "1800.00", lineTotal: "1800.00" }],
+        });
+        const ref = await seedLegacyPayment(orgId, projectId, { amountCents: 43200 });
+
+        const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true, depositRefs: [ref] });
+
+        const [line] = reprisesOf(inv);
+        expect(line.vatRate).toBe("0");
+        expect(new Decimal(line.unitPrice).toFixed(2)).toBe("432.00");
+      });
+    });
+
+    describe("sélection explicite (D-09)", () => {
+      it("sans depositRefs, le paiement encaissé du projet n'est plus déduit", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotTtcTotal: "2160.00", snapshotLines: BUDGET_1800 });
+        await seedLegacyPayment(orgId, projectId, { amountCents: 43200 });
+        await seedIssuedDeposit(orgId, projectId);
+
+        const inv = await service.createDraft(orgId, "user", { projectId, budgetLines: true });
+
+        expect(inv.lines).toHaveLength(1);
+        expect(inv.lines[0].sourceType).toBe("BUDGET");
+      });
+
+      it("facture de temps avec reprise plafonnée à la base : aucune ligne BUDGET, budget facturable ensuite, reste au suivant", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const entryId = await seedEntry(orgId, projectId);
+
+        const time = await service.createDraft(orgId, "user", {
+          projectId,
+          timeEntryIds: [entryId],
+          depositRefs: [deposit.ref],
+        });
+        expect(time.lines.filter((l) => l.sourceType === "BUDGET")).toHaveLength(0);
+        expect(pricesOf(time)).toEqual(["150.00"]);
+
+        const budget = await service.createDraft(orgId, "user", {
+          projectId,
+          budgetLines: true,
+          depositRefs: [deposit.ref],
+        });
+        expect(pricesOf(budget)).toEqual(["650.00"]);
+        expect(await service.listAvailableDeposits(orgId, projectId)).toEqual([]);
+      });
+
+      it("facture libre à 5,5 % et acompte à 20 % : aucune ligne, sélection conservée ; passer la ligne à 20 % crée la reprise", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+
+        const draft = await service.createDraft(orgId, "user", {
+          projectId,
+          freeLines: [freeLine("500.00", 0.055)],
+          depositRefs: [deposit.ref],
+        });
+        expect(reprisesOf(draft)).toHaveLength(0);
+        const stored = await basePrisma.invoice.findUniqueOrThrow({ where: { id: draft.id } });
+        expect(stored.depositSelection).toEqual([deposit.ref]);
+
+        const updated = await service.updateDraft(orgId, draft.id, { freeLines: [freeLine("500.00", 0.2)] });
+
+        expect(pricesOf(updated)).toEqual(["500.00"]);
+      });
+
+      it("baisse des lignes libres sous le montant repris : reprise réduite à la base, reste rendu disponible", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", {
+          projectId,
+          freeLines: [freeLine("1000.00")],
+          depositRefs: [deposit.ref],
+        });
+        expect(pricesOf(draft)).toEqual(["800.00"]);
+
+        const updated = await service.updateDraft(orgId, draft.id, { freeLines: [freeLine("300.00")] });
+
+        expect(pricesOf(updated)).toEqual(["300.00"]);
+        const [available] = await service.listAvailableDeposits(orgId, projectId);
+        expect(available.remainingHt).toBe("500.00");
+      });
+
+      it("hausse des lignes libres : la reprise remonte jusqu'au reste de l'acompte", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", {
+          projectId,
+          freeLines: [freeLine("300.00")],
+          depositRefs: [deposit.ref],
+        });
+
+        const updated = await service.updateDraft(orgId, draft.id, { freeLines: [freeLine("5000.00")] });
+
+        expect(pricesOf(updated)).toEqual(["800.00"]);
+      });
+
+      it("deleteDraft libère la réservation par cascade", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", {
+          projectId,
+          freeLines: [freeLine("300.00")],
+          depositRefs: [deposit.ref],
+        });
+        expect((await service.listAvailableDeposits(orgId, projectId))[0].remainingHt).toBe("500.00");
+
+        await service.deleteDraft(orgId, draft.id);
+
+        expect((await service.listAvailableDeposits(orgId, projectId))[0].remainingHt).toBe("800.00");
+      });
+
+      it("un avoir sur la facture finale rend l'acompte de nouveau proposé, sans écriture", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const clientOrgId = await seedCompleteClient(orgId);
+        const draft = await service.createDraft(orgId, "user", {
+          projectId,
+          budgetLines: true,
+          clientOrgId,
+          depositRefs: [deposit.ref],
+        });
+        const issued = await issueService.issueInvoice(orgId, draft.id);
+        expect(await service.listAvailableDeposits(orgId, projectId)).toEqual([]);
+
+        await creditNoteService.createCreditNote(orgId, issued.id);
+
+        const [available] = await service.listAvailableDeposits(orgId, projectId);
+        expect(available.remainingHt).toBe("800.00");
+        const again = await service.createDraft(orgId, "user", { projectId, budgetLines: true, depositRefs: [deposit.ref] });
+        expect(pricesOf(again)).toEqual(["800.00"]);
+      });
+    });
+
+    describe("références refusées (T-3-18)", () => {
+      it("référence inconnue, consommée, d'un autre projet ou d'une autre org : 409 DEPOSIT_UNAVAILABLE, aucune facture créée", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const consumed = await seedIssuedDeposit(orgId, projectId);
+        await service.createDraft(orgId, "user", {
+          projectId,
+          freeLines: [freeLine("5000.00")],
+          depositRefs: [consumed.ref],
+        });
+        const otherProjectId = await seedPhase7ProjectIn(orgId);
+        const otherProject = await seedIssuedDeposit(orgId, otherProjectId);
+        const foreign = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const otherOrg = await seedIssuedDeposit(foreign.orgId, foreign.projectId);
+        const before = await basePrisma.invoice.count({ where: { orgId } });
+
+        for (const ref of [
+          { kind: "INVOICE" as const, id: "00000000-0000-4000-8000-000000000000" },
+          consumed.ref,
+          otherProject.ref,
+          otherOrg.ref,
+          { kind: "PAYMENT" as const, id: "00000000-0000-4000-8000-000000000001" },
+        ]) {
+          const body = await unavailableCode(
+            service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("10.00")], depositRefs: [ref] }),
+          );
+          expect(body).toMatchObject({ code: "DEPOSIT_UNAVAILABLE" });
+        }
+
+        expect(await basePrisma.invoice.count({ where: { orgId } })).toBe(before);
+      });
+
+      it("une référence valide parmi d'autres refusées : tout est refusé", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const valid = await seedIssuedDeposit(orgId, projectId);
+
+        const body = await unavailableCode(
+          service.createDraft(orgId, "user", {
+            projectId,
+            freeLines: [freeLine("10.00")],
+            depositRefs: [valid.ref, { kind: "INVOICE", id: "00000000-0000-4000-8000-000000000000" }],
+          }),
+        );
+
+        expect(body).toMatchObject({ code: "DEPOSIT_UNAVAILABLE" });
+      });
+
+      it("depositRefs sans projectId : 400", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+
+        await expect(
+          service.createDraft(orgId, "user", { freeLines: [freeLine("10.00")], depositRefs: [deposit.ref] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      });
+
+      it("référence dupliquée : dédoublonnée, une seule ligne de reprise", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+
+        const inv = await service.createDraft(orgId, "user", {
+          projectId,
+          freeLines: [freeLine("5000.00")],
+          depositRefs: [deposit.ref, deposit.ref],
+        });
+
+        expect(pricesOf(inv)).toEqual(["800.00"]);
+      });
+
+      it("forme de référence invalide : 400", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+
+        await expect(
+          service.createDraft(orgId, "user", {
+            projectId,
+            freeLines: [freeLine("10.00")],
+            depositRefs: [{ kind: "OTHER", id: "x" } as never],
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      });
+    });
+
+    describe("concurrence (C-06, T-3-17)", () => {
+      it("deux créations parallèles sur le même acompte de 1000, bases 800 et 800 : 800 puis 200", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId, [{ ht: "1000.00", rate: "0.2" }]);
+
+        const results = await Promise.all([
+          service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("800.00")], depositRefs: [deposit.ref] }),
+          service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("800.00")], depositRefs: [deposit.ref] }),
+        ]);
+
+        expect(results.flatMap(pricesOf).sort()).toEqual(["200.00", "800.00"]);
+        const stored = await basePrisma.invoiceLine.findMany({ where: { depositInvoiceId: deposit.ref.id } });
+        const total = stored.reduce((sum, l) => sum.plus(l.unitPrice.toString()), new Decimal(0));
+        expect(total.toFixed(2)).toBe("1000.00");
+      });
+
+      it("avoir de l'acompte et création d'une reprise en parallèle : jamais les deux", async () => {
+        for (let i = 0; i < 4; i++) {
+          const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+          const deposit = await seedIssuedDeposit(orgId, projectId);
+
+          const [credit, draft] = await Promise.allSettled([
+            creditNoteService.createCreditNote(orgId, deposit.ref.id),
+            service.createDraft(orgId, "user", { projectId, freeLines: [freeLine("5000.00")], depositRefs: [deposit.ref] }),
+          ]);
+
+          expect([credit.status, draft.status].filter((s) => s === "fulfilled")).toHaveLength(1);
+          if (credit.status === "rejected") {
+            expect(((credit.reason as ConflictException).getResponse() as { code: string }).code).toBe("DEPOSIT_CITED");
+          } else {
+            expect(((draft as PromiseRejectedResult).reason as ConflictException).getResponse()).toMatchObject({
+              code: "DEPOSIT_UNAVAILABLE",
+            });
+          }
+        }
+      });
+    });
+
+    describe("recalcul à la modification du brouillon (Pitfall 13)", () => {
+      it("lineVatRates sur une ligne BUDGET d'un brouillon à reprise : accepté, reprises recalculées, puis restaurées", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", { projectId, budgetLines: true, depositRefs: [deposit.ref] });
+        const budgetLine = draft.lines.find((l) => l.sourceType === "BUDGET")!;
+        expect(pricesOf(draft)).toEqual(["800.00"]);
+
+        const lowered = await service.updateDraft(orgId, draft.id, { lineVatRates: [{ lineId: budgetLine.id, vatRate: 0.1 }] });
+        expect(lowered.lines.find((l) => l.id === budgetLine.id)?.vatRate).toBe("0.1");
+        expect(reprisesOf(lowered)).toHaveLength(0);
+
+        const restored = await service.updateDraft(orgId, draft.id, { lineVatRates: [{ lineId: budgetLine.id, vatRate: 0.2 }] });
+        expect(pricesOf(restored)).toEqual(["800.00"]);
+      });
+
+      it("lineVatRates sur une ligne de reprise : 400, rien de modifié", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", { projectId, budgetLines: true, depositRefs: [deposit.ref] });
+        const reprise = reprisesOf(draft)[0];
+
+        await expect(
+          service.updateDraft(orgId, draft.id, { lineVatRates: [{ lineId: reprise.id, vatRate: 0.1 }] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+
+        const stored = await basePrisma.invoiceLine.findUniqueOrThrow({ where: { id: reprise.id } });
+        expect(stored.vatRate.toString()).toBe("0.2");
+      });
+
+      it("updateDraft sans toucher aux lignes : les reprises restent telles quelles", async () => {
+        const { orgId, projectId } = await seedPhase7Project({ snapshotLines: BUDGET_1000 });
+        const deposit = await seedIssuedDeposit(orgId, projectId);
+        const draft = await service.createDraft(orgId, "user", { projectId, budgetLines: true, depositRefs: [deposit.ref] });
+
+        const updated = await service.updateDraft(orgId, draft.id, { dueDate: "2027-01-01T00:00:00.000Z" });
+
+        expect(updated.lines.map((l) => l.id).sort()).toEqual(draft.lines.map((l) => l.id).sort());
+      });
     });
   });
 

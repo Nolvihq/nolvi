@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 
@@ -481,6 +481,270 @@ describe("listAvailableDeposits : reste par acompte et par taux (real Postgres)"
       const [deposit] = await list(a.orgId, a.projectId);
 
       expect(deposit.remainingHt).toBe("1000.00");
+    });
+  });
+  // === Synchronisation des reprises d'un brouillon, sous verrou (D-09, C-06, Pitfall 13) ===
+
+  describe("syncDepositReprises", () => {
+    // Brouillon de facture finale : lignes libres (base par taux) et sélection d'acomptes.
+    async function seedFinalDraft(
+      orgId: string,
+      projectId: string,
+      opts: { selection: { kind: "INVOICE" | "PAYMENT"; id: string }[] | null; free: RateHt[] },
+    ): Promise<string> {
+      const inv = await basePrisma.invoice.create({
+        data: {
+          orgId,
+          projectId,
+          docType: "INVOICE",
+          series: "FA",
+          status: "DRAFT",
+          depositSelection: opts.selection,
+          lines: {
+            create: opts.free.map((l, i) => ({
+              sourceType: "FREE",
+              description: "Prestation",
+              quantity: "1",
+              unitPrice: l.ht,
+              vatRate: l.rate,
+              position: i,
+            })),
+          },
+        } as never,
+      });
+      return inv.id;
+    }
+
+    const sync = (orgId: string, invoiceId: string) =>
+      forOrg(orgId).$transaction((tx) => availability.syncDepositReprises(tx, orgId, invoiceId));
+
+    const reprisesOf = async (invoiceId: string) =>
+      (
+        await basePrisma.invoiceLine.findMany({
+          where: { invoiceId, OR: [{ depositInvoiceId: { not: null } }, { depositPaymentId: { not: null } }] },
+          orderBy: { position: "asc" },
+        })
+      ).map((l) => ({
+        depositInvoiceId: l.depositInvoiceId,
+        depositPaymentId: l.depositPaymentId,
+        quantity: l.quantity.toString(),
+        unitPrice: l.unitPrice.toFixed(2),
+        vatRate: l.vatRate.toString(),
+        sourceType: l.sourceType,
+      }));
+
+    it("deux acomptes sélectionnés : le premier de la sélection consomme la base d'abord", async () => {
+      const { orgId, projectId } = await seedProject();
+      const first = await seedDepositInvoice(orgId, projectId, { rates: [{ ht: "600.00", rate: "0.2" }] });
+      const second = await seedDepositInvoice(orgId, projectId, { rates: [{ ht: "600.00", rate: "0.2" }] });
+      const draft = await seedFinalDraft(orgId, projectId, {
+        selection: [
+          { kind: "INVOICE", id: second },
+          { kind: "INVOICE", id: first },
+        ],
+        free: [{ ht: "900.00", rate: "0.2" }],
+      });
+
+      await sync(orgId, draft);
+
+      expect(await reprisesOf(draft)).toEqual([
+        { depositInvoiceId: second, depositPaymentId: null, quantity: "-1", unitPrice: "600.00", vatRate: "0.2", sourceType: "DEPOSIT" },
+        { depositInvoiceId: first, depositPaymentId: null, quantity: "-1", unitPrice: "300.00", vatRate: "0.2", sourceType: "DEPOSIT" },
+      ]);
+    });
+
+    it("une ligne par acompte et par taux, plafonnée à la base de chaque taux", async () => {
+      const { orgId, projectId } = await seedProject();
+      const deposit = await seedDepositInvoice(orgId, projectId, {
+        rates: [
+          { ht: "500.00", rate: "0.2" },
+          { ht: "100.00", rate: "0.055" },
+        ],
+      });
+      const draft = await seedFinalDraft(orgId, projectId, {
+        selection: [{ kind: "INVOICE", id: deposit }],
+        free: [
+          { ht: "200.00", rate: "0.2" },
+          { ht: "400.00", rate: "0.055" },
+        ],
+      });
+
+      await sync(orgId, draft);
+
+      const lines = await reprisesOf(draft);
+      expect(lines.map((l) => [l.vatRate, l.unitPrice])).toEqual([
+        ["0.055", "100.00"],
+        ["0.2", "200.00"],
+      ]);
+    });
+
+    it("rejouée deux fois : même résultat", async () => {
+      const { orgId, projectId } = await seedProject();
+      const deposit = await seedDepositInvoice(orgId, projectId);
+      const draft = await seedFinalDraft(orgId, projectId, {
+        selection: [{ kind: "INVOICE", id: deposit }],
+        free: [{ ht: "400.00", rate: "0.2" }],
+      });
+
+      await sync(orgId, draft);
+      const once = await reprisesOf(draft);
+      await sync(orgId, draft);
+
+      expect(await reprisesOf(draft)).toEqual(once);
+      expect(once).toHaveLength(1);
+    });
+
+    it("acompte sélectionné devenu indisponible (avoir) : ignoré, reprise retirée", async () => {
+      const { orgId, projectId } = await seedProject();
+      const deposit = await seedDepositInvoice(orgId, projectId);
+      const draft = await seedFinalDraft(orgId, projectId, {
+        selection: [{ kind: "INVOICE", id: deposit }],
+        free: [{ ht: "400.00", rate: "0.2" }],
+      });
+      await sync(orgId, draft);
+      expect(await reprisesOf(draft)).toHaveLength(1);
+      await seedCreditNote(orgId, projectId, deposit);
+
+      await sync(orgId, draft);
+
+      expect(await reprisesOf(draft)).toEqual([]);
+    });
+
+    it("acompte historique sélectionné : ligne liée au paiement", async () => {
+      const { orgId, projectId } = await seedProject({ ttcTotal: "1200.00" });
+      const paymentId = await seedLegacyPayment(orgId, projectId, { amountCents: 12000 });
+      const draft = await seedFinalDraft(orgId, projectId, {
+        selection: [{ kind: "PAYMENT", id: paymentId }],
+        free: [{ ht: "1000.00", rate: "0.2" }],
+      });
+
+      await sync(orgId, draft);
+
+      expect(await reprisesOf(draft)).toEqual([
+        { depositInvoiceId: null, depositPaymentId: paymentId, quantity: "-1", unitPrice: "100.00", vatRate: "0.2", sourceType: "DEPOSIT" },
+      ]);
+    });
+
+    it("sélection nulle et aucune ligne liée : aucune écriture", async () => {
+      const { orgId, projectId } = await seedProject();
+      await seedDepositInvoice(orgId, projectId);
+      const draft = await seedFinalDraft(orgId, projectId, { selection: null, free: [{ ht: "400.00", rate: "0.2" }] });
+      const before = await basePrisma.invoiceLine.findMany({ where: { invoiceId: draft } });
+
+      await sync(orgId, draft);
+
+      expect(await basePrisma.invoiceLine.findMany({ where: { invoiceId: draft } })).toEqual(before);
+    });
+
+    it("sélection vide avec des lignes liées : les reprises sont retirées", async () => {
+      const { orgId, projectId } = await seedProject();
+      const deposit = await seedDepositInvoice(orgId, projectId);
+      const draft = await seedFinalDraft(orgId, projectId, { selection: [], free: [{ ht: "400.00", rate: "0.2" }] });
+      await basePrisma.invoiceLine.create({
+        data: {
+          invoiceId: draft,
+          sourceType: "DEPOSIT",
+          description: "Reprise",
+          quantity: "-1",
+          unitPrice: "100.00",
+          vatRate: "0.2",
+          position: 5,
+          depositInvoiceId: deposit,
+        },
+      });
+
+      await sync(orgId, draft);
+
+      expect(await reprisesOf(draft)).toEqual([]);
+      expect(await basePrisma.invoiceLine.count({ where: { invoiceId: draft } })).toBe(1);
+    });
+
+    it("la facture d'acompte elle-même : lignes DEPOSIT non liées intactes", async () => {
+      const { orgId, projectId } = await seedProject();
+      const deposit = await seedDepositInvoice(orgId, projectId, { status: "DRAFT" });
+      const before = await basePrisma.invoiceLine.findMany({ where: { invoiceId: deposit } });
+
+      await sync(orgId, deposit);
+
+      expect(await basePrisma.invoiceLine.findMany({ where: { invoiceId: deposit } })).toEqual(before);
+    });
+
+    it("les reprises se placent après la dernière ligne", async () => {
+      const { orgId, projectId } = await seedProject();
+      const deposit = await seedDepositInvoice(orgId, projectId);
+      const draft = await seedFinalDraft(orgId, projectId, {
+        selection: [{ kind: "INVOICE", id: deposit }],
+        free: [{ ht: "400.00", rate: "0.2" }],
+      });
+
+      await sync(orgId, draft);
+
+      const lines = await basePrisma.invoiceLine.findMany({ where: { invoiceId: draft }, orderBy: { position: "asc" } });
+      expect(lines.map((l) => l.sourceType)).toEqual(["FREE", "DEPOSIT"]);
+      expect(lines[1].position).toBeGreaterThan(lines[0].position);
+    });
+  });
+
+  describe("lockDeposits", () => {
+    it("sérialise deux transactions sur le même acompte jusqu'au commit de la première", async () => {
+      const { orgId, projectId } = await seedProject();
+      const id = await seedDepositInvoice(orgId, projectId);
+      const ref = { kind: "INVOICE" as const, id };
+      const events: string[] = [];
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+
+      const first = forOrg(orgId).$transaction(async (tx) => {
+        await availability.lockDeposits(tx, orgId, [ref]);
+        events.push("first-locked");
+        await gate;
+        events.push("first-done");
+      });
+      await vi.waitFor(() => expect(events).toContain("first-locked"));
+      const second = forOrg(orgId).$transaction(async (tx) => {
+        await availability.lockDeposits(tx, orgId, [ref]);
+        events.push("second-locked");
+      });
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(events).toEqual(["first-locked"]);
+
+      release();
+      await Promise.all([first, second]);
+      expect(events).toEqual(["first-locked", "first-done", "second-locked"]);
+    });
+
+    it("référence inconnue ou d'une autre org : aucune erreur, aucun oracle d'existence", async () => {
+      const a = await seedProject();
+      const b = await seedProject();
+      const foreign = await seedDepositInvoice(b.orgId, b.projectId);
+      const foreignPayment = await seedLegacyPayment(b.orgId, b.projectId);
+
+      await expect(
+        forOrg(a.orgId).$transaction((tx) =>
+          availability.lockDeposits(tx, a.orgId, [
+            { kind: "INVOICE", id: foreign },
+            { kind: "PAYMENT", id: foreignPayment },
+            { kind: "INVOICE", id: "00000000-0000-4000-8000-000000000000" },
+          ]),
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("verrouille aussi un acompte historique, dans l'ordre des identifiants", async () => {
+      const { orgId, projectId } = await seedProject();
+      const invoiceId = await seedDepositInvoice(orgId, projectId);
+      const paymentId = await seedLegacyPayment(orgId, projectId);
+
+      await expect(
+        forOrg(orgId).$transaction((tx) =>
+          availability.lockDeposits(tx, orgId, [
+            { kind: "PAYMENT", id: paymentId },
+            { kind: "INVOICE", id: invoiceId },
+          ]),
+        ),
+      ).resolves.toBeUndefined();
     });
   });
 });
