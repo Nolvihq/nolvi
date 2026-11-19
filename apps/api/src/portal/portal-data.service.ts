@@ -72,6 +72,7 @@ export class PortalDataService {
 
   // PORT-04 : paiements du contact via son projet (double-scope orgId + projectId — T-4-iso-dash).
   // Si le contact n'a pas de projet dans cet org → retourne [] (cross-contact/cross-org safe).
+  // D-17 : les BALANCE PENDING (soldes d'avant D-16) restent en base mais ne sont plus exposés.
   async getPayments(contactId: string, orgId: string): Promise<PortalPaymentDto[]> {
     const project = await this.resolveProject(contactId, orgId);
     if (!project) return [];
@@ -80,6 +81,7 @@ export class PortalDataService {
       .selectFrom("Payment")
       .where("Payment.projectId", "=", project.id)
       .where("Payment.orgId", "=", orgId)
+      .where((eb) => eb.not(eb.and([eb("Payment.kind", "=", "BALANCE"), eb("Payment.status", "=", "PENDING")])))
       .orderBy("Payment.createdAt", "asc")
       .select(["Payment.id", "Payment.kind", "Payment.status", "Payment.amountCents", "Payment.currency"])
       .execute();

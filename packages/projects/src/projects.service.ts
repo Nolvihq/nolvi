@@ -55,12 +55,14 @@ export class ProjectsService {
       .executeTakeFirst();
     if (!row) return null;
 
-    // PAY-05 : paiements org-scopés triés par date de création (DEPOSIT d'abord, BALANCE ensuite).
+    // PAY-05 : paiements org-scopés triés par date de création.
     // Double WHERE orgId + projectId = isolation multi-tenant prouvée (T-3-iso-dash).
     const paymentRows = await db
       .selectFrom("Payment")
       .where("projectId", "=", id)
       .where("orgId", "=", orgId)
+      // D-17 : les BALANCE PENDING (soldes automatiques d'avant D-16) restent en base mais ne sont plus exposés.
+      .where((eb) => eb.not(eb.and([eb("kind", "=", "BALANCE"), eb("status", "=", "PENDING")])))
       .orderBy("createdAt", "asc")
       .selectAll()
       .execute();
