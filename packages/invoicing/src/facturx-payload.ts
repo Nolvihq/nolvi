@@ -3,6 +3,7 @@ import {
   isVatOnDebitsApplicable,
   type DeliveryAddress,
   type InvoiceDto,
+  type DepositSnapshot,
   type OperationCategory,
   type PriorInvoiceRef,
   type VatTotals,
@@ -28,6 +29,13 @@ const CENTS_PER_EURO = 100;
 
 // Rôle documentaire d'une facture (phase 3) : il décide du type BT-3, du suffixe BT-23 et des blocs du PDF.
 export type InvoiceBillingRole = "STANDARD" | "DEPOSIT_PAID" | "FINAL_AFTER_DEPOSIT" | "DEPOSIT_CREDIT_NOTE";
+
+// Faits d'encaissement d'un acompte, partagés par le payload Factur-X et le PDF Puppeteer.
+export interface DepositFacts {
+  collectedAt: string; // YYYY-MM-DD, jour calendaire Europe/Paris
+  collectedAmount: string; // euros, 2 décimales
+  gapAmount: string; // valeur absolue de l'écart d'arrondi, 2 décimales
+}
 
 export interface FacturxLine {
   description: string;
@@ -72,7 +80,7 @@ export interface FacturxPayload {
   priorInvoices: PriorInvoiceRef[]; // BG-3, recopié des références figées à l'émission
   paidAmount: string | null; // BT-113, acompte payé seulement (= ttcTotal)
   duePayableAmount: string | null; // BT-115 : "0.00" sur un acompte payé, sinon null (Python reprend le TTC)
-  deposit: { collectedAt: string; collectedAmount: string; gapAmount: string } | null; // faits du PDF d'acompte
+  deposit: DepositFacts | null; // faits du PDF d'acompte
   lines: FacturxLine[];
   vatSnapshot: VatTotals;
   htTotal: string;
@@ -147,6 +155,14 @@ export function invoiceBillingRole(
 // Centimes entiers -> euros à 2 décimales, sans passer par un flottant.
 function centsToEuros(cents: number): string {
   return new Decimal(cents).div(CENTS_PER_EURO).toFixed(MONEY_SCALE);
+}
+
+export function depositFacts(snapshot: DepositSnapshot): DepositFacts {
+  return {
+    collectedAt: parisDate(snapshot.collectedAt),
+    collectedAmount: centsToEuros(snapshot.collectedCents),
+    gapAmount: centsToEuros(Math.abs(snapshot.gapCents)),
+  };
 }
 
 export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
@@ -231,13 +247,7 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
     priorInvoices: dto.priorInvoiceRefs.map((ref) => ({ number: ref.number, issuedAt: ref.issuedAt })),
     paidAmount: paidDeposit ? money(dto.ttcTotal) : null,
     duePayableAmount: paidDeposit ? new Decimal(0).toFixed(MONEY_SCALE) : null,
-    deposit: paidDeposit
-      ? {
-          collectedAt: parisDate(paidDeposit.collectedAt),
-          collectedAmount: centsToEuros(paidDeposit.collectedCents),
-          gapAmount: centsToEuros(Math.abs(paidDeposit.gapCents)),
-        }
-      : null,
+    deposit: paidDeposit ? depositFacts(paidDeposit) : null,
     lines: lines.map((l, i) => ({
       description: l.description,
       quantity: new Decimal(l.quantity).toFixed(),

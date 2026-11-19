@@ -43,6 +43,8 @@ export {
   toFacturxPayload,
   allocateLineTotals,
   invoiceBillingRole,
+  depositFacts,
+  type DepositFacts,
   type FacturxPayload,
   type FacturxLine,
   type InvoiceBillingRole,

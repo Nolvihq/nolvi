@@ -20,6 +20,9 @@ function dto(overrides: Partial<InvoiceDto> = {}): InvoiceDto {
     dueDate: "2026-08-04T00:00:00.000Z",
     operationCategory: "SERVICES",
     deliveryAddress: null,
+    depositPaymentId: null,
+    depositSnapshot: null,
+    priorInvoiceRefs: [],
     vatSnapshot: vat,
     sellerSnapshot: {
       name: "Kessel SAS",

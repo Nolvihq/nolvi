@@ -17,13 +17,20 @@
 import Decimal from "decimal.js";
 import { escapeHtml, renderVatBlock } from "@kessel/proposals";
 import {
+  DEPOSIT_GAP_NOTE_SUFFIX,
+  DEPOSIT_INVOICE_TITLE,
+  DEPOSIT_NET_DUE_LABEL,
+  DEPOSIT_PAID_ON_LABEL,
+  DEPOSIT_REFERENCES_LABEL,
   OPERATION_CATEGORY_PDF_LABEL,
   VAT_ON_DEBITS_MENTION,
   type DeliveryAddress,
   type InvoiceDto,
   type OperationCategory,
+  type PriorInvoiceRef,
   type VatTotals,
 } from "@kessel/shared";
+import type { DepositFacts, InvoiceBillingRole } from "./facturx-payload";
 
 // Formateurs fr-FR — locale serveur hardcodée (Pitfall 6 : pas de contexte locale utilisateur).
 const EUR_FR = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
@@ -33,6 +40,17 @@ function formatEurFr(amount: string): string {
   const n = Number(amount);
   return Number.isFinite(n) ? EUR_FR.format(n) : escapeHtml(amount);
 }
+
+// Jour calendaire déjà résolu (YYYY-MM-DD, Europe/Paris) : formaté en UTC pour ne dépendre d'aucun fuseau serveur.
+const DAY_FR = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+function formatDayFr(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? escapeHtml(day) : DAY_FR.format(d);
+}
+
+// Reste à payer d'une facture d'acompte déjà encaissée.
+const PAID_DEPOSIT_NET_DUE = "0.00";
 
 function formatDateFr(iso: string | null): string {
   if (!iso) return "—";
@@ -99,6 +117,10 @@ export interface InvoicePdfInput {
   deliveryAddress: DeliveryAddress | null;
   // Règle D-09 évaluée une seule fois (toInvoicePdfInput) : le template n'affiche qu'un booléen.
   vatOnDebitsApplies: boolean;
+  // Phase 3 : rôle déduit une seule fois (invoiceBillingRole), références et faits d'encaissement figés.
+  billingRole: InvoiceBillingRole;
+  priorInvoices: PriorInvoiceRef[];
+  deposit: DepositFacts | null;
 }
 
 function sellerIdLine(seller: InvoiceSellerView): string {
@@ -154,6 +176,31 @@ function renderLinesTable(lines: InvoiceTemplateLine[]): string {
     </table>`;
 }
 
+// Lignes de références d'un solde : acomptes numérotés seulement (le BG-3 d'un avoir désigne la facture annulée).
+function renderDepositReferences(input: InvoicePdfInput): string {
+  if (input.billingRole !== "FINAL_AFTER_DEPOSIT" || input.docType !== "INVOICE" || input.priorInvoices.length === 0) {
+    return "";
+  }
+  const refs = input.priorInvoices
+    .map((ref) => `${escapeHtml(ref.number)} du ${formatDayFr(ref.issuedAt)}`)
+    .join(", ");
+  return `<div class="deposit-refs">${escapeHtml(DEPOSIT_REFERENCES_LABEL)} : ${refs}</div>`;
+}
+
+// Net à payer et note d'écart d'arrondi (D-23), sous le bloc TVA, d'une facture d'acompte payée.
+function renderDepositSettlement(deposit: DepositFacts): string {
+  const gapNote =
+    deposit.gapAmount !== PAID_DEPOSIT_NET_DUE
+      ? `<p class="legal-mention">Écart de ${escapeHtml(formatEurFr(deposit.gapAmount))} entre le TTC de la facture et le montant encaissé (${escapeHtml(formatEurFr(deposit.collectedAmount))}) : ${escapeHtml(DEPOSIT_GAP_NOTE_SUFFIX)}</p>`
+      : "";
+  return `
+    <div class="net-due">
+      <span>${escapeHtml(DEPOSIT_NET_DUE_LABEL)}</span>
+      <span>${escapeHtml(formatEurFr(PAID_DEPOSIT_NET_DUE))}</span>
+    </div>
+    ${gapNote}`;
+}
+
 // Construit le document HTML complet imprimé par Puppeteer (A4, printBackground). CSS 100% inline,
 // aucune ressource externe. Réutilise renderVatBlock (@kessel/proposals) pour HT/TVA/TTC + mention légale.
 export function renderInvoiceHtml(input: InvoicePdfInput): string {
@@ -190,7 +237,11 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
     ? `<p class="legal-mention">${escapeHtml(VAT_ON_DEBITS_MENTION)}</p>`
     : "";
 
-  const docTitle = input.docType === "CREDIT_NOTE" ? "Avoir" : "Facture";
+  const paidDeposit = input.billingRole === "DEPOSIT_PAID" ? input.deposit : null;
+  const docTitle = input.docType === "CREDIT_NOTE" ? "Avoir" : paidDeposit ? DEPOSIT_INVOICE_TITLE : "Facture";
+  const dueRow = paidDeposit
+    ? `<div>${escapeHtml(DEPOSIT_PAID_ON_LABEL)} ${formatDayFr(paidDeposit.collectedAt)}</div>`
+    : `<div>Échéance : ${formatDateFr(dueDate)}</div>`;
   const numberLabel = invoiceNumber ? escapeHtml(invoiceNumber) : "Brouillon";
 
   return `<!DOCTYPE html>
@@ -227,20 +278,23 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
   .vat-block { margin-top: 16px; }
   .vat-block tfoot .total-ttc { color: #0f172a; font-size: 14px; border-top: 1px solid #e2e8f0; padding-top: 8px; }
   .party, .vat-block, .legal-mention { break-inside: avoid; }
+  .deposit-refs { margin-top: 8px; font-size: 11px; color: #475569; }
+  .net-due { display: flex; justify-content: flex-end; gap: 16px; margin-top: 8px; font-weight: 700; break-inside: avoid; }
   .legal-mention { margin-top: 10px; font-size: 10px; color: #64748b; font-style: italic; }
 </style>
 </head>
 <body>
   <div class="page">
     <div class="doc-head">
-      <h1 class="doc-title">${docTitle}</h1>
+      <h1 class="doc-title">${escapeHtml(docTitle)}</h1>
       <div class="doc-meta">
         <div class="num">${numberLabel}</div>
         <div>Émise le ${formatDateFr(issuedAt)}</div>
-        <div>Échéance : ${formatDateFr(dueDate)}</div>
+        ${dueRow}
         ${categoryRow}
       </div>
     </div>
+    ${renderDepositReferences(input)}
     <hr class="hairline" />
     <div class="parties">
       ${sellerBlock}
@@ -249,6 +303,7 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
     </div>
     ${renderLinesTable(lines)}
     ${renderVatBlock(vatTotals)}
+    ${paidDeposit ? renderDepositSettlement(paidDeposit) : ""}
     ${debitsMention}
   </div>
 </body>

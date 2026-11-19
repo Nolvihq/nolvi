@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { PdfService, StorageService } from "@kessel/proposals";
 import { isVatOnDebitsApplicable, type InvoiceDto } from "@kessel/shared";
 import { renderInvoiceHtml, type InvoicePdfInput } from "./invoice-template";
+import { depositFacts, invoiceBillingRole } from "./facturx-payload";
 import { readBuyerLegal, readSellerLegal } from "./legal-snapshot";
 
 // Construit les entrées de rendu depuis un InvoiceDto (snapshots figés). Les snapshots sont typés
@@ -18,6 +19,7 @@ export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
   const buyerRecord = (invoice.buyerSnapshot ?? {}) as Record<string, unknown>;
   const sellerLegal = readSellerLegal(invoice.sellerSnapshot);
   const buyerLegal = readBuyerLegal(invoice.buyerSnapshot);
+  const billingRole = invoiceBillingRole(invoice);
 
   return {
     docType: invoice.docType,
@@ -56,6 +58,9 @@ export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
     vatTotals: invoice.vatSnapshot ?? undefined,
     operationCategory: invoice.operationCategory ?? null,
     deliveryAddress: invoice.deliveryAddress ?? null,
+    billingRole,
+    priorInvoices: invoice.priorInvoiceRefs.map((ref) => ({ number: ref.number, issuedAt: ref.issuedAt })),
+    deposit: billingRole === "DEPOSIT_PAID" && invoice.depositSnapshot ? depositFacts(invoice.depositSnapshot) : null,
     vatOnDebitsApplies: isVatOnDebitsApplicable({
       vatOnDebits: sellerLegal.vatOnDebits,
       vatRegime: invoice.vatSnapshot?.regime,
