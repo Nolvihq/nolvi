@@ -15,6 +15,8 @@ const ORG_A = "org-profit-A";
 const ORG_B = "org-profit-B";
 const ORG_EMPTY = "org-profit-empty";
 const ORG_PERF = "org-profit-perf";
+const ORG_DEP = "org-profit-dep";
+const ORG_DEP_B = "org-profit-depb";
 
 const PERF_PROJECTS = 20;
 const PERF_ENTRIES_PER_PROJECT = 200;
@@ -123,6 +125,126 @@ describe("ProfitabilityReadService: rentabilité par projet en une requête (rea
     return inv.id;
   }
 
+  interface LineOpts {
+    sourceType: "BUDGET" | "DEPOSIT";
+    quantity: string;
+    unitPrice: string;
+    depositPaymentId?: string;
+    depositInvoiceId?: string;
+  }
+
+  async function addLine(invoiceId: string, o: LineOpts): Promise<void> {
+    await basePrisma.invoiceLine.create({
+      data: {
+        invoiceId,
+        sourceType: o.sourceType,
+        description: "ligne",
+        quantity: o.quantity,
+        unitPrice: o.unitPrice,
+        vatRate: "0.2000",
+        position: ++slug,
+        depositPaymentId: o.depositPaymentId ?? null,
+        depositInvoiceId: o.depositInvoiceId ?? null,
+      },
+    });
+  }
+
+  async function addLegacyPayment(orgId: string, projectId: string): Promise<string> {
+    const payment = await basePrisma.payment.create({
+      data: {
+        orgId,
+        projectId,
+        stripePaymentIntentId: `pi_profit_${++slug}`,
+        kind: "DEPOSIT",
+        status: "PAID",
+        amountCents: 30000,
+        paidAt: new Date("2025-11-01T10:00:00Z"),
+        legacyUninvoiced: true,
+      },
+    });
+    return payment.id;
+  }
+
+  // Solde net 700 dont 300 repris sans facture d'acompte : deux lignes positives et deux négatives (anti fan-out).
+  async function addCarrier(
+    orgId: string,
+    projectId: string,
+    number: string,
+    o: { before?: boolean; link?: "PAYMENT" } = {},
+  ): Promise<string> {
+    const id = await addInvoice(orgId, { projectId, status: "ISSUED", number, htTotal: "700.00" });
+    if (o.before === true) await basePrisma.invoice.update({ where: { id }, data: { issuedBeforeDepositCutover: true } });
+    await addLine(id, { sourceType: "BUDGET", quantity: "1", unitPrice: "600.00" });
+    await addLine(id, { sourceType: "BUDGET", quantity: "1", unitPrice: "400.00" });
+    if (o.link === "PAYMENT") {
+      const paymentId = await addLegacyPayment(orgId, projectId);
+      await addLine(id, { sourceType: "DEPOSIT", quantity: "-1", unitPrice: "300.00", depositPaymentId: paymentId });
+    } else {
+      await addLine(id, { sourceType: "BUDGET", quantity: "-1", unitPrice: "200.00" });
+      await addLine(id, { sourceType: "BUDGET", quantity: "-1", unitPrice: "100.00" });
+    }
+    return id;
+  }
+
+  const dep: Record<string, string> = {};
+
+  async function seedDeposits(): Promise<void> {
+    // Acompte facturé 1000 + solde net 2000 qui reprend l'acompte par une ligne liée : 3000, sans ajout.
+    dep.sum = await seedProject(ORG_DEP, { total: "3000.00" });
+    const deposit = await addInvoice(ORG_DEP, { projectId: dep.sum, status: "PAID", number: "FA-2026-0001", htTotal: "1000.00" });
+    const balance = await addInvoice(ORG_DEP, { projectId: dep.sum, status: "ISSUED", number: "FA-2026-0002", htTotal: "2000.00" });
+    await addLine(balance, { sourceType: "BUDGET", quantity: "1", unitPrice: "3000.00" });
+    await addLine(balance, { sourceType: "DEPOSIT", quantity: "-1", unitPrice: "1000.00", depositInvoiceId: deposit });
+
+    // Même projet avec l'avoir du solde : il reste le HT de l'acompte.
+    dep.credit = await seedProject(ORG_DEP, { total: "3000.00" });
+    await addInvoice(ORG_DEP, { projectId: dep.credit, status: "PAID", number: "FA-2026-0003", htTotal: "1000.00" });
+    const balance2 = await addInvoice(ORG_DEP, { projectId: dep.credit, status: "ISSUED", number: "FA-2026-0004", htTotal: "2000.00" });
+    await addInvoice(ORG_DEP, {
+      projectId: dep.credit,
+      docType: "CREDIT_NOTE",
+      series: "AV",
+      status: "ISSUED",
+      number: "AV-2026-0001",
+      htTotal: "-2000.00",
+      correctedInvoiceId: balance2,
+    });
+
+    // Acompte historique 300 repris sur un solde net 700, avant et après la bascule : 1000.
+    dep.after = await seedProject(ORG_DEP, { total: "1000.00" });
+    await addCarrier(ORG_DEP, dep.after, "FA-2026-0005");
+    dep.before = await seedProject(ORG_DEP, { total: "1000.00" });
+    await addCarrier(ORG_DEP, dep.before, "FA-2026-0006", { before: true });
+    dep.linked = await seedProject(ORG_DEP, { total: "1000.00" });
+    await addCarrier(ORG_DEP, dep.linked, "FA-2026-0007", { link: "PAYMENT" });
+
+    // Facture porteuse avoirée : 700 - 700, aucun ajout.
+    dep.carrierCredited = await seedProject(ORG_DEP, { total: "700.00" });
+    const carrier = await addCarrier(ORG_DEP, dep.carrierCredited, "FA-2026-0008");
+    const credit = await addInvoice(ORG_DEP, {
+      projectId: dep.carrierCredited,
+      docType: "CREDIT_NOTE",
+      series: "AV",
+      status: "ISSUED",
+      number: "AV-2026-0002",
+      htTotal: "-700.00",
+      correctedInvoiceId: carrier,
+    });
+    await addLine(credit, { sourceType: "BUDGET", quantity: "-1", unitPrice: "700.00" });
+
+    // Acompte historique encaissé sans reprise : le solde complet porte déjà tout.
+    dep.full = await seedProject(ORG_DEP, { total: "1000.00" });
+    await addLegacyPayment(ORG_DEP, dep.full);
+    const full = await addInvoice(ORG_DEP, { projectId: dep.full, status: "ISSUED", number: "FA-2026-0009", htTotal: "1000.00" });
+    await addLine(full, { sourceType: "BUDGET", quantity: "1", unitPrice: "1000.00" });
+
+    dep.none = await seedProject(ORG_DEP, { total: "500.00" });
+
+    // Autre organisation : une reprise de 300 qui ne doit jamais apparaître chez ORG_DEP.
+    dep.other = await seedProject(ORG_DEP_B, { total: "1000.00" });
+    await addCarrier(ORG_DEP_B, dep.other, "FA-2026-0001");
+  }
+
   beforeAll(async () => {
     pg = await startPostgres();
 
@@ -137,6 +259,8 @@ describe("ProfitabilityReadService: rentabilité par projet en une requête (rea
       [ORG_A, "a"],
       [ORG_B, "b"],
       [ORG_PERF, "perf"],
+      [ORG_DEP, "dep"],
+      [ORG_DEP_B, "depb"],
     ]) {
       await basePrisma.organization.create({ data: { id, name: id, slug: `org-profit-${s}` } });
     }
@@ -203,6 +327,7 @@ describe("ProfitabilityReadService: rentabilité par projet en une requête (rea
         htTotal: "1000.00",
       });
     }
+    await seedDeposits();
   }, 120_000);
 
   afterAll(async () => {
@@ -317,6 +442,48 @@ describe("ProfitabilityReadService: rentabilité par projet en une requête (rea
     } finally {
       spy.mockRestore();
     }
+  });
+
+  describe("acomptes (D-13, D-15, DEP-03, DEP-04)", () => {
+    const invoicedOf = async (projectId: string): Promise<string | undefined> =>
+      (await service.getProject(ORG_DEP, projectId))?.invoiced;
+
+    it("acompte 1000 HT + solde net 2000 : invoiced 3000.00", async () => {
+      expect(await invoicedOf(dep.sum)).toBe("3000.00");
+    });
+
+    it("avoir du solde : invoiced 1000.00", async () => {
+      expect(await invoicedOf(dep.credit)).toBe("1000.00");
+    });
+
+    it("acompte historique 300 repris sur un solde net 700 : invoiced 1000.00, avant comme après la bascule", async () => {
+      expect(await invoicedOf(dep.after)).toBe("1000.00");
+      expect(await invoicedOf(dep.before)).toBe("1000.00");
+    });
+
+    it("reprise portée par une ligne liée au paiement : même ajout", async () => {
+      expect(await invoicedOf(dep.linked)).toBe("1000.00");
+    });
+
+    it("facture porteuse avoirée : pas d'ajout", async () => {
+      expect(await invoicedOf(dep.carrierCredited)).toBe("0.00");
+    });
+
+    it("acompte historique sans ligne de reprise : invoiced = HT du solde", async () => {
+      expect(await invoicedOf(dep.full)).toBe("1000.00");
+    });
+
+    it("projet sans facture : 0.00", async () => {
+      expect(await invoicedOf(dep.none)).toBe("0.00");
+    });
+
+    it("autre organisation invisible, un projet n'apparaît qu'une fois dans la liste", async () => {
+      expect(await service.getProject(ORG_DEP, dep.other)).toBeNull();
+      expect((await service.getProject(ORG_DEP_B, dep.other))?.invoiced).toBe("1000.00");
+      const list = await service.listProjects(ORG_DEP);
+      expect(list).toHaveLength(7);
+      expect(new Set(list.map((p) => p.projectId)).size).toBe(7);
+    });
   });
 
   it("perf : 20 projets x 200 saisies, médiane de 3 appels < 200 ms", async () => {
