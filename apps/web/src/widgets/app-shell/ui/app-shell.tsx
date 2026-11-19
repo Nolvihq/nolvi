@@ -4,6 +4,7 @@ import { cn } from "@/shared/lib/utils";
 import { useLang } from "@/shared/lib/use-lang";
 import { useSession, useSignOut } from "@/shared/lib/use-session";
 import { TimerWidget } from "@/features/timer-widget/ui/timer-widget";
+import { DepositDraftBanner } from "./deposit-draft-banner";
 
 // App-shell — couche `widgets` de la FSD. Layout unique (02-UI-SPEC) réutilisé par toutes les
 // pages : sidebar fixe 240px (bg-white border-r) + zone content slate-50.
@@ -144,6 +145,7 @@ export function AppShell() {
           <AppTopBar />
           <div className="px-8 py-8">
             <div className="mx-auto max-w-6xl">
+              <DepositDraftBanner />
               <Outlet />
             </div>
           </div>

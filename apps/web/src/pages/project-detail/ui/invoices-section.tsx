@@ -78,13 +78,18 @@ export function InvoicesSection({ projectId, clientOrgId }: InvoicesSectionProps
                     onClick={() => navigate(`/invoices/${invoice.id}`)}
                   >
                     <TableCell className="font-medium">
-                      <Link
-                        to={`/invoices/${invoice.id}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="hover:underline"
-                      >
-                        {invoice.invoiceNumber ?? "Brouillon"}
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          to={`/invoices/${invoice.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="hover:underline"
+                        >
+                          {invoice.invoiceNumber ?? "Brouillon"}
+                        </Link>
+                        {invoice.isDeposit && invoice.docType !== "CREDIT_NOTE" && (
+                          <Badge className="bg-slate-100 text-slate-700">Acompte</Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <Badge className={meta.badge}>{meta.label}</Badge>

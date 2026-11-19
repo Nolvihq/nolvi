@@ -191,17 +191,22 @@ function InvoiceRow({ invoice }: { invoice: InvoiceListItemDto }) {
   return (
     <TableRow className="h-11 cursor-pointer hover:bg-slate-50" onClick={() => navigate(`/invoices/${invoice.id}`)}>
       <TableCell className="font-medium">
-        {invoice.invoiceNumber === null ? (
-          <span className="text-slate-400">{EM_DASH}</span>
-        ) : (
-          <Link
-            to={`/invoices/${invoice.id}`}
-            onClick={(e) => e.stopPropagation()}
-            className="hover:underline"
-          >
-            {invoice.invoiceNumber}
-          </Link>
-        )}
+        <div className="flex items-center gap-2">
+          {invoice.invoiceNumber === null ? (
+            <span className="text-slate-400">{EM_DASH}</span>
+          ) : (
+            <Link
+              to={`/invoices/${invoice.id}`}
+              onClick={(e) => e.stopPropagation()}
+              className="hover:underline"
+            >
+              {invoice.invoiceNumber}
+            </Link>
+          )}
+          {invoice.isDeposit && invoice.docType !== "CREDIT_NOTE" && (
+            <Badge className="bg-slate-100 text-slate-700">Acompte</Badge>
+          )}
+        </div>
       </TableCell>
       <TableCell>{invoice.clientName ?? EM_DASH}</TableCell>
       <TableCell>{invoice.projectTitle ?? EM_DASH}</TableCell>
