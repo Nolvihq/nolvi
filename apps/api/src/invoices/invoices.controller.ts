@@ -37,6 +37,7 @@ import { InvoicesReadService } from "./invoices-read.service";
 import { InvoiceFinalizationService } from "./invoice-finalization.service";
 import { InvoicePayService } from "./invoice-pay.service";
 import { InvoiceEmailService } from "./invoice-email.service";
+import { DepositInvoiceService } from "./deposit-invoice.service";
 import { InvoiceLegalGuard } from "./invoice-legal.guard";
 import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
@@ -69,6 +70,7 @@ export class InvoicesController {
     @Inject(InvoiceLegalGuard) private readonly legalGuard: InvoiceLegalGuard,
     @Inject(InvoiceFinalizationService) private readonly finalization: InvoiceFinalizationService,
     @Inject(InvoiceEmailService) private readonly invoiceEmail: InvoiceEmailService,
+    @Inject(DepositInvoiceService) private readonly deposits: DepositInvoiceService,
   ) {}
 
   // INV-07/10 : liste des factures de l'org, plus récentes d'abord, avec overdue dérivé.
@@ -138,13 +140,19 @@ export class InvoicesController {
   }
 
   // INV-05/06 : DRAFT -> ISSUED + PDF + Factur-X best-effort, portés par InvoiceFinalizationService.
+  // D-05, D-19 : le brouillon d'une facture d'acompte s'émet par ce clic (PAID à la date d'encaissement) et part
+  // par email au contact du deal, comme à l'émission automatique. L'envoi ne lève jamais : un échec reste visible
+  // sur la fiche. Le DTO retourné est celui de l'émission, l'interface relit le détail ensuite.
   @Post(":id/issue")
   @OrgRoles(["owner"])
   async issueInvoice(
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
   ): Promise<InvoiceDto> {
-    return this.finalization.finalize(requireOrg(session), id);
+    const orgId = requireOrg(session);
+    const dto = await this.finalization.finalize(orgId, id);
+    if (dto.depositPaymentId != null) await this.deposits.deliverIssued(orgId, dto, { documentsReady: true });
+    return dto;
   }
 
   // INV-09 : avoir (CREDIT_NOTE, série AV) contre une facture émise. DRAFT -> 403, cross-org -> 404.
