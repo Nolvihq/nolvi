@@ -17,6 +17,9 @@ import {
   isDeliverySectionVisible,
   legalMissingFromError,
   toDeliveryAddressPayload,
+  undeductedDepositCopy,
+  undeductedDepositLabel,
+  undeductedDepositsFromError,
   deriveInvoiceDisplayStatus,
   formatQuantity,
   invoiceActionFlags,
@@ -559,6 +562,87 @@ describe("codes d'erreur du corps (D-20, D-22)", () => {
     ).toEqual([]);
     expect(citedByFromError(err(409, { code: "DEPOSIT_CITED" }))).toEqual([]);
     expect(citedByFromError(new Error("x"))).toEqual([]);
+  });
+});
+
+describe("refus 409 DEPOSIT_AVAILABLE_UNSELECTED (CR-01)", () => {
+  const err = (status: number, body?: unknown) => new ApiError(status, body);
+  const refs = [
+    { kind: "INVOICE", id: "i1" },
+    { kind: "PAYMENT", id: "p1" },
+  ];
+
+  it("undeductedDepositsFromError : entrées et depositRefs complets du corps", () => {
+    const body = {
+      code: "DEPOSIT_AVAILABLE_UNSELECTED",
+      undeducted: [{ ref: refs[0], invoiceNumber: "FA-2026-0007", collectedAt: "2026-03-15T10:00:00.000Z" }],
+      depositRefs: refs,
+    };
+    expect(undeductedDepositsFromError(err(409, body))).toEqual({
+      entries: [{ ref: refs[0], invoiceNumber: "FA-2026-0007", collectedAt: "2026-03-15T10:00:00.000Z" }],
+      depositRefs: refs,
+    });
+  });
+  it("undeductedDepositsFromError : acompte v1.1 sans numéro conservé avec invoiceNumber null", () => {
+    const body = {
+      code: "DEPOSIT_AVAILABLE_UNSELECTED",
+      undeducted: [{ ref: refs[1], invoiceNumber: null, collectedAt: "2026-03-15T10:00:00.000Z" }],
+      depositRefs: [refs[1]],
+    };
+    expect(undeductedDepositsFromError(err(409, body))?.entries).toEqual([
+      { ref: refs[1], invoiceNumber: null, collectedAt: "2026-03-15T10:00:00.000Z" },
+    ]);
+  });
+  it("undeductedDepositsFromError : autre code ou erreur non ApiError donne null", () => {
+    const body = { code: "DEPOSIT_CITED", undeducted: [], depositRefs: refs };
+    expect(undeductedDepositsFromError(err(409, body))).toBeNull();
+    expect(undeductedDepositsFromError(new Error("x"))).toBeNull();
+    expect(undeductedDepositsFromError(err(409))).toBeNull();
+  });
+  it("undeductedDepositsFromError : entrées illisibles ignorées", () => {
+    const good = { ref: refs[0], invoiceNumber: "FA-1", collectedAt: "2026-03-15T10:00:00.000Z" };
+    const body = {
+      code: "DEPOSIT_AVAILABLE_UNSELECTED",
+      undeducted: [
+        good,
+        { ref: { kind: "AUTRE", id: "x" }, invoiceNumber: null, collectedAt: "2026-03-15T10:00:00.000Z" },
+        { ref: { kind: "INVOICE", id: 3 }, invoiceNumber: null, collectedAt: "2026-03-15T10:00:00.000Z" },
+        { ref: refs[1], invoiceNumber: null, collectedAt: 12 },
+        null,
+      ],
+      depositRefs: refs,
+    };
+    expect(undeductedDepositsFromError(err(409, body))?.entries).toEqual([good]);
+  });
+  it("undeductedDepositsFromError : aucune entrée lisible ou depositRefs vide ou illisible donne null", () => {
+    const entry = { ref: refs[0], invoiceNumber: "FA-1", collectedAt: "2026-03-15T10:00:00.000Z" };
+    const code = "DEPOSIT_AVAILABLE_UNSELECTED";
+    expect(undeductedDepositsFromError(err(409, { code, undeducted: [null], depositRefs: refs }))).toBeNull();
+    expect(undeductedDepositsFromError(err(409, { code, undeducted: [entry], depositRefs: [] }))).toBeNull();
+    expect(undeductedDepositsFromError(err(409, { code, undeducted: [entry] }))).toBeNull();
+    expect(undeductedDepositsFromError(err(409, { code, undeducted: [entry], depositRefs: [{ kind: "X", id: "a" }] }))).toBeNull();
+    expect(undeductedDepositsFromError(err(409, { code, depositRefs: refs }))).toBeNull();
+  });
+  it("undeductedDepositCopy : textes du solde au singulier", () => {
+    expect(undeductedDepositCopy(1)).toEqual({
+      title: "Un acompte du projet n'est pas déduit de ce solde.",
+      sentence: "Le client l'a déjà payé : déduisez-le de ce solde avant d'émettre.",
+      success: "Acompte déduit. Vérifiez le net à payer, puis émettez la facture.",
+    });
+  });
+  it("undeductedDepositCopy : textes du solde au pluriel", () => {
+    expect(undeductedDepositCopy(3)).toEqual({
+      title: "3 acomptes du projet ne sont pas déduits de ce solde.",
+      sentence: "Le client les a déjà payés : déduisez-les de ce solde avant d'émettre.",
+      success: "Acomptes déduits. Vérifiez le net à payer, puis émettez la facture.",
+    });
+  });
+  it("undeductedDepositLabel : numéro et date d'encaissement Paris, repli sans numéro", () => {
+    const collectedAt = "2026-03-15T10:00:00.000Z";
+    expect(undeductedDepositLabel({ invoiceNumber: "FA-2026-0007", collectedAt })).toBe("Acompte FA-2026-0007 · 15/03/2026");
+    expect(undeductedDepositLabel({ invoiceNumber: null, collectedAt })).toBe(
+      "Acompte encaissé le 15/03/2026 (sans facture)",
+    );
   });
 });
 
