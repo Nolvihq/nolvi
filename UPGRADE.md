@@ -44,6 +44,14 @@ Au déploiement, le chiffre d'affaires encaissé de mois passés augmente une fo
 - Les paiements de solde en attente créés automatiquement avant la v1.3 disparaissent des listes et ne sont comptés dans aucun agrégat. Aucun appel n'est fait à Stripe et aucun paiement n'est annulé.
 - Le HT d'un acompte historique est recalculé depuis le budget figé du projet ; un budget illisible retombe sur le taux de TVA par défaut de l'organisation. Faites relire ces montants par votre comptable.
 
+### Paiements encaissés pendant la mise à niveau
+
+L'API applique elle-même les migrations au démarrage de son conteneur. N'exécutez pas `prisma migrate deploy` à la main pendant que l'ancienne API tourne encore, et arrêtez toute seconde instance avant de démarrer la v1.3.
+
+Si un acompte est tout de même encaissé par une version antérieure sur une base déjà migrée (seconde instance, migration lancée à la main, retour temporaire à l'image v1.2), il est rattaché aux acomptes historiques au démarrage suivant de l'API. Il est compté à son mois d'encaissement (date de dernière mise à jour du paiement), sans facture d'acompte, et apparaît dans « Acomptes à déduire » comme un acompte sans facture. Le nombre de paiements rattachés figure dans `docker compose logs api`.
+
+La colonne concernée est `legacyUninvoiced` de la table `Payment`.
+
 ## Image Node 22
 
 L'image de l'API est désormais basée sur `node:22-slim` (au lieu de `node:20-slim`). Reconstruisez l'image : `docker compose build api`. Pour le développement local, utilisez Node 22.
