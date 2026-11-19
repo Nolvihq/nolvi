@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ForbiddenException, NotFoundException } from "@nestjs/common";
-import { parisYear } from "@kessel/shared";
+import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { parisToday, parisYear } from "@kessel/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 
@@ -403,6 +403,267 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       // (c) Émission committée suivante -> DOIT être FA-YYYY-0002 (= N+1), PAS 0003 (N+2). Preuve gapless.
       const third = await issue.issueInvoice(orgId, await seedDraft(orgId, [line("50.00")]));
       expect(third.invoiceNumber).toBe(`FA-${year}-0002`);
+    });
+  });
+
+  // === Phase 3 (v1.3) : acomptes, net à zéro, références figées (D-06, D-07, D-11, D-22) ===
+  describe("acomptes : refus D-22, net à zéro D-11, références D-07 (real Postgres)", () => {
+    let seq = 0;
+
+    // Projet minimal (contact, deal, proposition signée, projet) d'une org.
+    async function seedProject(orgId: string): Promise<string> {
+      const n = ++seq;
+      const contact = (await forOrg(orgId).contact.create({
+        data: { name: "Client", email: `c${n}@dep.test` } as never,
+      })) as { id: string };
+      const deal = (await forOrg(orgId).deal.create({
+        data: { title: "Deal", contactId: contact.id, status: "WON" } as never,
+      })) as { id: string };
+      const proposal = (await forOrg(orgId).proposal.create({
+        data: { dealId: deal.id, title: "Prop", bodyJson: { type: "doc", content: [] }, status: "SIGNED" } as never,
+      })) as { id: string };
+      const project = (await forOrg(orgId).project.create({
+        data: {
+          dealId: deal.id,
+          proposalId: proposal.id,
+          title: "Projet",
+          budgetSnapshot: { total: "1000.00", currency: "EUR", signedAt: "2026-01-01T00:00:00.000Z", lines: [] },
+          hourlyRate: "100.00",
+        } as never,
+      })) as { id: string };
+      return project.id;
+    }
+
+    // Brouillon de facture d'acompte lié à un Payment PAID (créé comme le fait DepositInvoiceService).
+    async function seedDepositDraft(orgId: string, projectId: string | null): Promise<string> {
+      const payment = await basePrisma.payment.create({
+        data: {
+          orgId,
+          projectId,
+          stripePaymentIntentId: `pi_p5_${++seq}`,
+          kind: "DEPOSIT",
+          status: "PAID",
+          amountCents: 12000,
+        },
+      });
+      const inv = await basePrisma.invoice.create({
+        data: {
+          orgId,
+          projectId,
+          docType: "INVOICE",
+          series: "FA",
+          status: "DRAFT",
+          depositPaymentId: payment.id,
+          depositSnapshot: { collectedAt: "2026-03-15T10:00:00.000Z", collectedCents: 12000, gapCents: 0 },
+          lines: {
+            create: [
+              { sourceType: "DEPOSIT", description: "Acompte", quantity: "1", unitPrice: "100.00", vatRate: "0.2", position: 0 },
+            ],
+          },
+        } as never,
+      });
+      return inv.id;
+    }
+
+    // Brouillon de solde : une ligne de budget + des reprises (depositInvoiceId / depositPaymentId).
+    async function seedBalanceDraft(
+      orgId: string,
+      projectId: string,
+      reprises: { depositInvoiceId?: string; depositPaymentId?: string; unitPrice: string; vatRate: string }[],
+    ): Promise<string> {
+      const inv = await basePrisma.invoice.create({
+        data: {
+          orgId,
+          projectId,
+          docType: "INVOICE",
+          series: "FA",
+          status: "DRAFT",
+          lines: {
+            create: [
+              { sourceType: "BUDGET", description: "Forfait", quantity: "1", unitPrice: "1000.00", vatRate: "0.2", position: 0 },
+              ...reprises.map((r, i) => ({
+                sourceType: "BUDGET",
+                description: "Acompte déjà versé",
+                quantity: "-1",
+                unitPrice: r.unitPrice,
+                vatRate: r.vatRate,
+                depositInvoiceId: r.depositInvoiceId ?? null,
+                depositPaymentId: r.depositPaymentId ?? null,
+                position: i + 1,
+              })),
+            ],
+          },
+        } as never,
+      });
+      return inv.id;
+    }
+
+    async function counterOf(orgId: string): Promise<number> {
+      const row = await basePrisma.invoiceCounter.findFirst({ where: { orgId, series: "FA" } });
+      return row?.last ?? 0;
+    }
+
+    it("10 émissions parallèles du MÊME brouillon : 1 succès, 9 refus 403, compteur +1 (Pitfall 1)", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draftId = await seedDraft(orgId, [line("50.00")]);
+      const before = await counterOf(orgId);
+
+      const results = await Promise.allSettled(
+        Array.from({ length: 10 }, () => issue.issueInvoice(orgId, draftId)),
+      );
+
+      const ok = results.filter((r) => r.status === "fulfilled");
+      const ko = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+      expect(ok).toHaveLength(1);
+      expect(ko).toHaveLength(9);
+      for (const r of ko) expect(r.reason).toBeInstanceOf(ForbiddenException);
+      expect(await counterOf(orgId)).toBe(before + 1);
+    });
+
+    it("D-22 : un acompte DRAFT du projet bloque l'émission d'une facture du projet (409), sans numéro", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const depositId = await seedDepositDraft(orgId, projectId);
+      const invoice = await invoicing.createDraft(orgId, "user", { projectId, freeLines: [line("50.00")] });
+      const before = await counterOf(orgId);
+
+      const err = await issue.issueInvoice(orgId, invoice.id).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(ConflictException);
+      expect((err as ConflictException).getResponse()).toMatchObject({
+        code: "DEPOSIT_DRAFT_PENDING",
+        depositInvoiceId: depositId,
+      });
+      expect(await counterOf(orgId)).toBe(before);
+      const still = await basePrisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } });
+      expect(still.status).toBe("DRAFT");
+
+      // Acompte émis : la même facture s'émet.
+      await issue.issueInvoice(orgId, depositId);
+      const issued = await issue.issueInvoice(orgId, invoice.id);
+      expect(issued.status).toBe("ISSUED");
+    });
+
+    it("D-22 : l'acompte lui-même, un autre projet et une facture sans projet ne sont pas bloqués", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const otherProjectId = await seedProject(orgId);
+      const depositId = await seedDepositDraft(orgId, projectId);
+      const other = await invoicing.createDraft(orgId, "user", { projectId: otherProjectId, freeLines: [line("10.00")] });
+      const free = await seedDraft(orgId, [line("10.00")]);
+
+      expect((await issue.issueInvoice(orgId, other.id)).status).toBe("ISSUED");
+      expect((await issue.issueInvoice(orgId, free)).status).toBe("ISSUED");
+      const deposit = await issue.issueInvoice(orgId, depositId);
+      expect(deposit.status).toBe("PAID");
+    });
+
+    it("D-22 : un acompte DRAFT d'une autre org ne bloque pas (isolation)", async () => {
+      const orgA = await seedOrg("NORMAL");
+      const orgB = await seedOrg("NORMAL");
+      const projectA = await seedProject(orgA);
+      await seedDepositDraft(orgB, null);
+      const invoice = await invoicing.createDraft(orgA, "user", { projectId: projectA, freeLines: [line("10.00")] });
+
+      expect((await issue.issueInvoice(orgA, invoice.id)).status).toBe("ISSUED");
+    });
+
+    it("D-11 : net 0 avec ligne négative -> PAID, paidAt posé, jamais en retard", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draftId = await seedDraft(orgId, [line("100.00")]);
+      await basePrisma.invoiceLine.create({
+        data: {
+          invoiceId: draftId,
+          sourceType: "BUDGET",
+          description: "Acompte déjà versé",
+          quantity: "-1",
+          unitPrice: "100.00",
+          vatRate: "0.2",
+          position: 1,
+        } as never,
+      });
+      await basePrisma.invoice.update({ where: { id: draftId }, data: { dueDate: new Date("2020-01-01") } });
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect(issued.ttcTotal).toBe("0");
+      expect(issued.status).toBe("PAID");
+      expect(issued.paidAt).not.toBeNull();
+      expect(issued.overdue).toBe(false);
+      const gap = new Date(issued.paidAt as string).getTime() - new Date(issued.issuedAt as string).getTime();
+      expect(Math.abs(gap)).toBeLessThan(5000);
+    });
+
+    it("D-11 : net 0 SANS ligne négative -> ISSUED (comportement inchangé)", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draftId = await seedDraft(orgId, [line("0.00")]);
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect(issued.status).toBe("ISSUED");
+      expect(issued.paidAt).toBeNull();
+    });
+
+    it("isFullyCoveredByDeductions : net 0 + quantité négative seulement", async () => {
+      const { isFullyCoveredByDeductions } = await import("./invoice-issue.service");
+      const neg = [{ quantity: "1" }, { quantity: "-1" }];
+      expect(isFullyCoveredByDeductions(neg, "0.00")).toBe(true);
+      expect(isFullyCoveredByDeductions(neg, "0")).toBe(true);
+      expect(isFullyCoveredByDeductions(neg, "12.00")).toBe(false);
+      expect(isFullyCoveredByDeductions([{ quantity: "1" }], "0.00")).toBe(false);
+      expect(isFullyCoveredByDeductions([], "0.00")).toBe(false);
+    });
+
+    it("D-07 : le solde fige priorInvoiceRefs, dédoublonné entre taux, trié par date puis numéro", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const depA = await seedDepositDraft(orgId, projectId);
+      const depB = await seedDepositDraft(orgId, projectId);
+      const issuedA = await issue.issueInvoice(orgId, depA);
+      const issuedB = await issue.issueInvoice(orgId, depB);
+      // B est antérieure à A : l'ordre suit la date, pas le numéro.
+      const dateA = new Date("2026-05-20T10:00:00Z");
+      const dateB = new Date("2026-05-10T10:00:00Z");
+      await basePrisma.invoice.update({ where: { id: depA }, data: { issuedAt: dateA } });
+      await basePrisma.invoice.update({ where: { id: depB }, data: { issuedAt: dateB } });
+      const balanceId = await seedBalanceDraft(orgId, projectId, [
+        { depositInvoiceId: depA, unitPrice: "100.00", vatRate: "0.2" },
+        { depositInvoiceId: depA, unitPrice: "50.00", vatRate: "0.1" },
+        { depositInvoiceId: depB, unitPrice: "200.00", vatRate: "0.2" },
+      ]);
+
+      const issued = await issue.issueInvoice(orgId, balanceId);
+
+      expect(issued.status).toBe("ISSUED");
+      expect(issued.priorInvoiceRefs).toEqual([
+        { number: issuedB.invoiceNumber, issuedAt: parisToday(dateB) },
+        { number: issuedA.invoiceNumber, issuedAt: parisToday(dateA) },
+      ]);
+      const row = await basePrisma.invoice.findUniqueOrThrow({ where: { id: balanceId } });
+      expect(row.priorInvoiceRefs).toEqual(issued.priorInvoiceRefs);
+    });
+
+    it("D-07 : la reprise d'un acompte historique (paiement sans facture) ne crée aucune entrée", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const payment = await basePrisma.payment.create({
+        data: {
+          orgId,
+          projectId,
+          stripePaymentIntentId: `pi_p5_${++seq}`,
+          kind: "DEPOSIT",
+          status: "PAID",
+          amountCents: 12000,
+          legacyUninvoiced: true,
+        },
+      });
+      const balanceId = await seedBalanceDraft(orgId, projectId, [
+        { depositPaymentId: payment.id, unitPrice: "100.00", vatRate: "0.2" },
+      ]);
+
+      const issued = await issue.issueInvoice(orgId, balanceId);
+
+      expect(issued.priorInvoiceRefs).toEqual([]);
     });
   });
 });
