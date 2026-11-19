@@ -419,7 +419,57 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
       expect(body.code).toBe("DEPOSIT_DRAFT_PENDING");
       expect(body.depositInvoiceId).toBe(pending.id);
       expect((await post(sc.ownerCookie, `/api/invoices/${pending.id}/issue`)).status).toBe(201);
-      expect((await post(sc.ownerCookie, `/api/invoices/${draft.id}/issue`)).status).toBe(201);
+
+      // CR-01 : l'acompte émis n'est pas dans la sélection du solde, qui ne s'émet plus sans le reprendre.
+      const second = await post(sc.ownerCookie, `/api/invoices/${draft.id}/issue`);
+
+      expect(second.status).toBe(409);
+      const unselected = (await second.json()) as {
+        code: string;
+        undeducted: { ref: { kind: string; id: string }; invoiceNumber: string | null }[];
+        depositRefs: { kind: string; id: string }[];
+      };
+      expect(unselected.code).toBe("DEPOSIT_AVAILABLE_UNSELECTED");
+      const missing = unselected.undeducted.find((u) => u.ref.id === pending.id);
+      expect(missing?.ref).toEqual({ kind: "INVOICE", id: pending.id });
+      expect(missing?.invoiceNumber).not.toBeNull();
+      expect(unselected.depositRefs).toEqual(
+        expect.arrayContaining([
+          { kind: "INVOICE", id: first.id },
+          { kind: "INVOICE", id: pending.id },
+        ]),
+      );
+      const reread = await app.basePrisma.invoice.findFirstOrThrow({ where: { id: draft.id } });
+      expect(reread.status).toBe("DRAFT");
+      expect(reread.invoiceNumber).toBeNull();
+    });
+
+    it("CR-01 : acompte en brouillon, solde créé sans reprise, acompte émis : émission du solde refusée sans numéro", async () => {
+      const sc = await scenario("FlowCr01");
+      await app.basePrisma.organization.update({ where: { id: sc.orgId }, data: { siret: null } });
+      const deposit = await collectDeposit(sc);
+      expect(deposit.status).toBe("DRAFT");
+      await seedIssuableIdentity(app, sc.orgId);
+      const created = await createBalance(sc, []);
+      expect(created.status).toBe(201);
+      const balance = (await created.json()) as InvoiceBody;
+      expect(balance.lines.some((l) => l.sourceType === "DEPOSIT")).toBe(false);
+
+      const blocked = await post(sc.ownerCookie, `/api/invoices/${balance.id}/issue`);
+      expect(blocked.status).toBe(409);
+      expect(((await blocked.json()) as { code: string }).code).toBe("DEPOSIT_DRAFT_PENDING");
+      expect((await post(sc.ownerCookie, `/api/invoices/${deposit.id}/issue`)).status).toBe(201);
+      const counterBefore = await app.basePrisma.invoiceCounter.findFirst({ where: { orgId: sc.orgId, series: "FA" } });
+
+      const refused = await post(sc.ownerCookie, `/api/invoices/${balance.id}/issue`);
+
+      expect(refused.status).toBe(409);
+      expect(((await refused.json()) as { code: string }).code).toBe("DEPOSIT_AVAILABLE_UNSELECTED");
+      const counterAfter = await app.basePrisma.invoiceCounter.findFirst({ where: { orgId: sc.orgId, series: "FA" } });
+      expect(counterAfter?.last).toBe(counterBefore?.last);
+      const reread = await app.basePrisma.invoice.findFirstOrThrow({ where: { id: balance.id } });
+      expect(reread.status).toBe("DRAFT");
+      expect(reread.invoiceNumber).toBeNull();
     });
   });
 
