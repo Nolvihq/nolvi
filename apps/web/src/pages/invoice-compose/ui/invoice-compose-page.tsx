@@ -207,6 +207,7 @@ export function InvoiceComposePage() {
               included={includeBudget}
               onIncludedChange={setIncludeBudget}
               existingBudgetInvoice={existingBudgetInvoice}
+              hasAvailableDeposits={false}
             />
             <TimeSection
               projectId={projectId}

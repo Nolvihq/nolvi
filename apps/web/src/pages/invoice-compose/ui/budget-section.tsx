@@ -11,8 +11,7 @@ import { formatEur } from "@/shared/lib/format-eur";
 const ALREADY_BILLED_MESSAGE = "Le budget de ce projet est déjà facturé.";
 const CREDIT_NOTE_HINT = "Seul un avoir sur cette facture libère le budget.";
 const DELETE_DRAFT_HINT = "Supprimez ce brouillon pour facturer le budget autrement.";
-const DEPOSIT_DEDUCTION_HELP =
-  "Les acomptes et soldes déjà réglés par le client seront déduits automatiquement à la création du brouillon.";
+const DEPOSITS_PROPOSED_HELP = "Les acomptes encaissés sont proposés dans « Acomptes à déduire ».";
 const LOCKED_HELP_ID = "compose-budget-locked-help";
 
 interface BudgetSectionProps {
@@ -20,6 +19,7 @@ interface BudgetSectionProps {
   included: boolean;
   onIncludedChange: (included: boolean) => void;
   existingBudgetInvoice: InvoiceListItemDto | null;
+  hasAvailableDeposits: boolean;
 }
 
 function pluralLignes(count: number): string {
@@ -32,7 +32,13 @@ function existingInvoiceLinkLabel(invoice: InvoiceListItemDto): string {
     : `Voir la facture ${invoice.invoiceNumber}`;
 }
 
-export function BudgetSection({ lines, included, onIncludedChange, existingBudgetInvoice }: BudgetSectionProps) {
+export function BudgetSection({
+  lines,
+  included,
+  onIncludedChange,
+  existingBudgetInvoice,
+  hasAvailableDeposits,
+}: BudgetSectionProps) {
   const hasLines = lines.length > 0;
 
   if (existingBudgetInvoice) {
@@ -84,7 +90,9 @@ export function BudgetSection({ lines, included, onIncludedChange, existingBudge
 
       <div className={included ? "mt-3" : "mt-3 opacity-60"}>
         <p className="text-xs text-slate-500">Toutes les lignes du budget du projet sont ajoutées à la facture.</p>
-        {included && hasLines && <p className="mt-1 text-xs text-slate-500">{DEPOSIT_DEDUCTION_HELP}</p>}
+        {included && hasLines && hasAvailableDeposits && (
+          <p className="mt-1 text-xs text-slate-500">{DEPOSITS_PROPOSED_HELP}</p>
+        )}
         {!hasLines ? (
           <p className="mt-3 text-sm text-slate-500">Ce projet n'a pas de lignes de budget.</p>
         ) : (
