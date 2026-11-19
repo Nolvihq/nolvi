@@ -161,6 +161,5 @@ def test_credit_note_passes_xsd_and_base_schematron(make_payload: Any) -> None:
     assert xml_check_schematron(xml, check_option="base") is True
 
 
-@pytest.mark.xfail(strict=True, reason="BG-3 / BT-25 : référence à la facture d'origine, phase 6")
 def test_credit_note_passes_fr_ctc_schematron(make_payload: Any) -> None:
     assert xml_check_schematron(_xml(make_payload("avoir_services")), check_option="fr-ctc") is True
