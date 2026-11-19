@@ -9,6 +9,7 @@ import {
   depositRateGroups,
   formatVatRatePercent,
   resolveLineVatRate,
+  type BudgetVatLineInput,
   type BuyerLegalIdentity,
   type DepositInvoiceBreakdown,
   type InvoiceDto,
@@ -84,12 +85,6 @@ interface CreatedDeposit {
   issued: InvoiceDto | null;
   missing: MissingLegalField[];
   fallback: boolean;
-}
-
-interface BudgetLine {
-  quantity: string;
-  unitPrice: string;
-  vatRate: string;
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -211,7 +206,12 @@ export class DepositInvoiceService {
 
   private async createDeposit(payment: EligiblePayment): Promise<CreatedDeposit | null> {
     const ctx = await this.loadContext(payment);
-    if (!ctx) return null;
+    if (!ctx) {
+      this.logger.error(
+        `Acompte ${payment.id} encaissé : projet ou organisation du paiement introuvable, aucune facture d'acompte créée`,
+      );
+      return null;
+    }
     const { org, clientOrgId, client } = ctx;
     // Fonction pure : ne lève pas, un manque mène à D-02 et non à une erreur (C-01).
     const missing = computeLegalChecklist(
@@ -220,7 +220,12 @@ export class DepositInvoiceService {
       { operationCategory: org.defaultOperationCategory },
     );
     const { breakdown, fallback } = this.breakdownOrFallback(ctx, payment);
-    if (breakdown.lines.length === 0) return null;
+    if (breakdown.lines.length === 0) {
+      this.logger.error(
+        `Acompte ${payment.id} encaissé : aucune ligne de facture d'acompte calculée (montant nul ou négatif), aucune facture créée`,
+      );
+      return null;
+    }
 
     return basePrisma.$transaction(async (tx) => {
       const draft = await tx.invoice.create({
@@ -276,7 +281,7 @@ export class DepositInvoiceService {
   }
 
   // Lignes du budgetSnapshot : quantité, prix et taux résolu par la règle du régime (0 hors NORMAL).
-  private mapBudgetLines({ org, project }: DepositContext): BudgetLine[] {
+  private mapBudgetLines({ org, project }: DepositContext): BudgetVatLineInput[] {
     const orgDefaultRate = org.defaultVatRate.toString();
     const snapshot = (project.budgetSnapshot ?? {}) as BudgetSnapshotShape;
     return (snapshot.lines ?? []).map((l) => ({
@@ -291,7 +296,7 @@ export class DepositInvoiceService {
   private computeBreakdown(
     ctx: DepositContext,
     payment: EligiblePayment,
-    budgetLines: BudgetLine[],
+    budgetLines: BudgetVatLineInput[],
   ): DepositInvoiceBreakdown {
     const { org, project } = ctx;
     const orgDefaultRate = org.defaultVatRate.toString();
