@@ -151,8 +151,8 @@ def test_one_bg3_per_prior_invoice_in_order(
     ids = _texts(root, BG3 + "/ram:IssuerAssignedID")
     dates = _texts(root, BG3 + "/ram:FormattedIssueDateTime/qdt:DateTimeString")
     assert list(zip(ids, dates, strict=True)) == references
-    formats = [n.get("format") for n in root.xpath(BG3 + "/ram:FormattedIssueDateTime/qdt:DateTimeString", namespaces=NS)]
-    assert set(formats) <= {"102"}
+    date_nodes = root.xpath(BG3 + "/ram:FormattedIssueDateTime/qdt:DateTimeString", namespaces=NS)
+    assert {node.get("format") for node in date_nodes} <= {"102"}
 
 
 def test_bg3_follows_the_header_summation_in_the_xsd_sequence(make_payload: Any) -> None:

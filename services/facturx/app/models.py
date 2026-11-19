@@ -5,6 +5,9 @@ Mirrors `InvoiceDto` + `OrgIdentity`/`ClientIdentity` snapshots + `VatTotals`
 Phase 2 adds the reform fields: SIRET and routing address per party (BT-29/34, BT-46/49),
 `operationCategory` (BT-23), `deliveryAddress` (BG-15) and `vatOnDebitsApplies` (BT-8, computed
 by the TS side via `isVatOnDebitsApplicable`; never recomputed here).
+Phase 3 adds the deposit-invoice fields: `billingRole` (decides BT-3 and the BT-23 suffix), `priorInvoices` (BG-3),
+`paidAmount` (BT-113), `duePayableAmount` (BT-115) and `deposit` (PDF facts). All are decided by the TS side;
+this module only checks their consistency by string comparison.
 Attribute names stay camelCase on purpose: they ARE the JSON contract.
 
 Money discipline (FX-02): every monetary value is a `str` validated by regex,
@@ -43,6 +46,15 @@ Siret = Annotated[str, StringConstraints(strict=True, pattern=r"^\d{14}$")]
 # BR-FR-23/25: routing address (BT-34 / BT-49), SIREN-prefixed, no ISO 6523 prefix.
 RoutingAddress = Annotated[str, StringConstraints(strict=True, pattern=r"^[A-Za-z0-9._-]{1,125}$")]
 Rate = Annotated[float, Field(ge=0, le=100)]  # percentage, never money
+# BR-FR-01/02: BT-1 / BT-25 are at most 35 characters from this alphabet (no space).
+InvoiceReference = Annotated[str, StringConstraints(strict=True, pattern=r"^[A-Za-z0-9+\-_/]{1,35}$")]
+BillingRole = Literal["STANDARD", "DEPOSIT_PAID", "FINAL_AFTER_DEPOSIT", "DEPOSIT_CREDIT_NOTE"]
+ZERO_MONEY = "0.00"
+# (docType, billingRole) pairs the CII builder knows how to express (BT-3 and BT-23 tables in `cii.py`).
+VALID_ROLES_BY_DOC_TYPE = {
+    "INVOICE": {"STANDARD", "DEPOSIT_PAID", "FINAL_AFTER_DEPOSIT"},
+    "CREDIT_NOTE": {"STANDARD", "FINAL_AFTER_DEPOSIT", "DEPOSIT_CREDIT_NOTE"},
+}
 
 
 def _check_xml_text(value: str) -> str:
@@ -201,6 +213,40 @@ class VatSnapshot(BaseModel):
         return self
 
 
+class PriorInvoiceRef(BaseModel):
+    """BG-3: a preceding invoice (a numbered deposit invoice, or the document a credit note cancels)."""
+
+    model_config = _FROZEN
+
+    number: InvoiceReference  # BT-25
+    issuedAt: str  # BT-26, normalised to YYYYMMDD
+
+    @field_validator("issuedAt", mode="before")
+    @classmethod
+    def _normalise_date(cls, value: object) -> object:
+        return _to_compact_date(value)
+
+    @field_validator("number")
+    @classmethod
+    def _xml_safe(cls, value: str) -> str:
+        return _check_xml_text(value)
+
+
+class DepositFacts(BaseModel):
+    """What the PDF of a paid deposit invoice shows; none of it reaches the XML except the collection date."""
+
+    model_config = _FROZEN
+
+    collectedAt: str  # BT-9 of the XML, normalised to YYYYMMDD
+    collectedAmount: Money
+    gapAmount: Money  # absolute value, "0.00" when the invoice total equals the collected amount
+
+    @field_validator("collectedAt", mode="before")
+    @classmethod
+    def _normalise_date(cls, value: object) -> object:
+        return _to_compact_date(value)
+
+
 class InvoicePayload(BaseModel):
     """Full payload of `POST /facturx/generate`."""
 
@@ -222,6 +268,11 @@ class InvoicePayload(BaseModel):
     deliveryAddress: DeliveryAddress | None = None  # BG-15
     # BT-8 = 5. Computed by the TS side (isVatOnDebitsApplicable, D-09); Python never recomputes it.
     vatOnDebitsApplies: bool = False
+    billingRole: BillingRole = "STANDARD"  # BT-3 (386 / 503) and BT-23 suffix (2 / 4), decided by the TS side
+    priorInvoices: list[PriorInvoiceRef] = []  # BG-3
+    paidAmount: Money | None = None  # BT-113, deposit invoice only (= ttcTotal)
+    duePayableAmount: Money | None = None  # BT-115, defaults to ttcTotal
+    deposit: DepositFacts | None = None
 
     @field_validator("issuedAt", "dueDate", mode="before")
     @classmethod
@@ -238,4 +289,21 @@ class InvoicePayload(BaseModel):
         # NestJS sets htTotal/ttcTotal from the snapshot; a mismatch means a caller bug.
         if self.htTotal != self.vatSnapshot.ht or self.ttcTotal != self.vatSnapshot.ttc:
             raise ValueError("htTotal/ttcTotal must equal vatSnapshot.ht/ttc")
+        return self
+
+    @model_validator(mode="after")
+    def _role_is_consistent(self) -> InvoicePayload:
+        if self.billingRole not in VALID_ROLES_BY_DOC_TYPE[self.docType]:
+            raise ValueError(f"billingRole {self.billingRole} is not valid for a {self.docType}")
+        if self.billingRole != "STANDARD" and self.operationCategory is None:
+            raise ValueError("a deposit-related document needs an operationCategory (BT-23)")
+        if self.billingRole == "DEPOSIT_PAID":
+            if self.paidAmount != self.ttcTotal:
+                raise ValueError("a paid deposit invoice needs paidAmount equal to ttcTotal (BR-FR-CO-09)")
+            if self.duePayableAmount != ZERO_MONEY:
+                raise ValueError("a paid deposit invoice must have a duePayableAmount of 0.00")
+            if self.deposit is None:
+                raise ValueError("a paid deposit invoice needs its deposit facts")
+        elif self.paidAmount is not None:
+            raise ValueError("paidAmount is only valid on a paid deposit invoice")
         return self

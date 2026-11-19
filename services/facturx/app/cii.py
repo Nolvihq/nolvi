@@ -12,6 +12,11 @@ Reform fields (phase 2): SIRET BT-29/BT-46 (GlobalID 0009), SIREN BT-30/BT-47 (0
 address BT-34/BT-49 (URIID 0225), framework BT-23 (B1/S1/M1), delivery address BG-15, VAT-on-debits
 BT-8 (DueDateTypeCode 5, only when the payload says so) and the three payment notes (AAB/PMD/PMT).
 
+Deposit documents (phase 3): `billingRole` picks BT-3 (386 paid deposit, 503 deposit credit note) and the
+BT-23 suffix (2 deposit, 4 balance after deposit); `paidAmount` is BT-113, `duePayableAmount` BT-115,
+`priorInvoices` one BG-3 each. A paid deposit invoice takes BT-9 from its collection date and, under the
+VAT-on-debits option, BT-8 = 72 (the VAT of a deposit is due on collection).
+
 VAT category (BT-118) is chosen from `vatSnapshot.regime`:
 NORMAL -> S, FRANCHISE -> E, INTRACOM -> AE. For the two zero-rate regimes the
 single tax group has rate 0, basis = `htTotal` (verbatim) and tax `"0.00"`, with
@@ -32,14 +37,24 @@ from app.models import BuyerParty, InvoicePayload, Line, SellerParty
 NS_RSM = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
 NS_RAM = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
 NS_UDT = "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100"
+NS_QDT = "urn:un:unece:uncefact:data:standard:QualifiedDataType:100"
 _NSMAP = {"rsm": NS_RSM, "ram": NS_RAM, "udt": NS_UDT}
+# `qdt` is declared on the BG-3 date element only: a document without BG-3 keeps its previous bytes.
+_QDT_NSMAP = {"qdt": NS_QDT}
 
 GUIDELINE_EN16931 = "urn:cen.eu:en16931:2017"
 SIREN_SCHEME = "0002"  # ISO 6523 ICD: SIRENE, SIREN (9 digits) only (BR-FR-10)
 SIRET_SCHEME = "0009"  # ISO 6523 ICD: SIRET (14 digits), BT-29 / BT-46
 ROUTING_SCHEME = "0225"  # electronic address scheme: routing address, BT-34 / BT-49
 DUE_DATE_TYPE_DEBITS = "5"  # BT-8: VAT due on payment received (debits)
-FRAMEWORK_BY_CATEGORY = {"GOODS": "B1", "SERVICES": "S1", "MIXED": "M1"}  # BT-23 code mapping
+DUE_DATE_TYPE_PAID = "72"  # BT-8: VAT of a paid deposit invoice, due on collection even under the debits option
+FRAMEWORK_PREFIX_BY_CATEGORY = {"GOODS": "B", "SERVICES": "S", "MIXED": "M"}  # BT-23, first character
+FRAMEWORK_SUFFIX_BY_ROLE = {  # BT-23, second character: 1 standard, 2 deposit, 4 final invoice after deposit
+    "STANDARD": "1",
+    "DEPOSIT_PAID": "2",
+    "DEPOSIT_CREDIT_NOTE": "1",
+    "FINAL_AFTER_DEPOSIT": "4",
+}
 PAYMENT_NOTES = (
     ("AAB", "Pas d'escompte pour paiement anticipé."),
     ("PMD", "En cas de retard de paiement, pénalités au taux de trois fois le taux d'intérêt légal."),
@@ -49,7 +64,14 @@ TAX_REGISTRATION_SCHEME = "FC"  # BT-32 seller tax registration identifier (fisc
 DATE_FORMAT_102 = "102"  # CCYYMMDD
 UNIT_CODE_DEFAULT = "C62"  # UN/ECE Rec 20: "one" (unit)
 
-TYPE_CODE_BY_DOC = {"INVOICE": "380", "CREDIT_NOTE": "381"}
+TYPE_CODE_BY_ROLE = {  # BT-3, keyed by (docType, billingRole)
+    ("INVOICE", "STANDARD"): "380",
+    ("INVOICE", "DEPOSIT_PAID"): "386",
+    ("INVOICE", "FINAL_AFTER_DEPOSIT"): "380",
+    ("CREDIT_NOTE", "STANDARD"): "381",
+    ("CREDIT_NOTE", "FINAL_AFTER_DEPOSIT"): "381",
+    ("CREDIT_NOTE", "DEPOSIT_CREDIT_NOTE"): "503",
+}
 CATEGORY_BY_REGIME = {"NORMAL": "S", "FRANCHISE": "E", "INTRACOM": "AE"}
 ZERO_RATE = "0"
 ZERO_AMOUNT = "0.00"
@@ -71,7 +93,7 @@ def parse_cii(xml: bytes) -> etree._Element:
 
 def _qn(prefixed: str) -> str:
     prefix, local = prefixed.split(":")
-    return f"{{{_NSMAP[prefix]}}}{local}"
+    return f"{{{(_NSMAP | _QDT_NSMAP)[prefix]}}}{local}"
 
 
 def _add(
@@ -214,6 +236,8 @@ def _tax_groups(settlement: etree._Element, payload: InvoicePayload) -> None:
     category = CATEGORY_BY_REGIME[snapshot.regime]
     # The applicability rule (D-09) lives in the TS `isVatOnDebitsApplicable`; copy its verdict.
     due_date_type = DUE_DATE_TYPE_DEBITS if payload.vatOnDebitsApplies else None
+    if payload.billingRole == "DEPOSIT_PAID" and due_date_type:
+        due_date_type = DUE_DATE_TYPE_PAID
     if snapshot.regime == "NORMAL":
         for group in snapshot.tva:
             _tax_group(
@@ -252,13 +276,14 @@ def build_cii_xml(payload: InvoicePayload) -> bytes:
     context = _add(root, "rsm:ExchangedDocumentContext")
     if payload.operationCategory:  # BT-23, must precede the guideline in the XSD sequence
         framework = _add(context, "ram:BusinessProcessSpecifiedDocumentContextParameter")
-        _add(framework, "ram:ID", FRAMEWORK_BY_CATEGORY[payload.operationCategory])
+        frame = FRAMEWORK_PREFIX_BY_CATEGORY[payload.operationCategory] + FRAMEWORK_SUFFIX_BY_ROLE[payload.billingRole]
+        _add(framework, "ram:ID", frame)
     guideline = _add(context, "ram:GuidelineSpecifiedDocumentContextParameter")
     _add(guideline, "ram:ID", GUIDELINE_EN16931)
 
     document = _add(root, "rsm:ExchangedDocument")
     _add(document, "ram:ID", payload.invoiceNumber)  # BT-1
-    _add(document, "ram:TypeCode", TYPE_CODE_BY_DOC[payload.docType])  # BT-3
+    _add(document, "ram:TypeCode", TYPE_CODE_BY_ROLE[(payload.docType, payload.billingRole)])  # BT-3
     _date(document, "ram:IssueDateTime", payload.issuedAt)  # BT-2
     for subject_code, content in PAYMENT_NOTES:
         note = _add(document, "ram:IncludedNote")
@@ -291,16 +316,28 @@ def build_cii_xml(payload: InvoicePayload) -> bytes:
     settlement = _add(transaction, "ram:ApplicableHeaderTradeSettlement")
     _add(settlement, "ram:InvoiceCurrencyCode", payload.currency)  # BT-5
     _tax_groups(settlement, payload)
-    if payload.dueDate:
+    # BT-9: a paid deposit invoice shows its collection date, which may precede BT-2.
+    paid_deposit = payload.deposit if payload.billingRole == "DEPOSIT_PAID" else None
+    due_date = paid_deposit.collectedAt if paid_deposit else payload.dueDate
+    if due_date:
         terms = _add(settlement, "ram:SpecifiedTradePaymentTerms")
-        _date(terms, "ram:DueDateDateTime", payload.dueDate)  # BT-9
+        _date(terms, "ram:DueDateDateTime", due_date)  # BT-9
 
     summation = _add(settlement, "ram:SpecifiedTradeSettlementHeaderMonetarySummation")
     _add(summation, "ram:LineTotalAmount", payload.htTotal)  # BT-106
     _add(summation, "ram:TaxBasisTotalAmount", payload.htTotal)  # BT-109
     _add(summation, "ram:TaxTotalAmount", payload.vatTotal, currencyID=payload.currency)  # BT-110
     _add(summation, "ram:GrandTotalAmount", payload.ttcTotal)  # BT-112
-    _add(summation, "ram:DuePayableAmount", payload.ttcTotal)  # BT-115
+    if payload.paidAmount:  # BT-113, paid deposit invoice only
+        _add(summation, "ram:TotalPrepaidAmount", payload.paidAmount)
+    _add(summation, "ram:DuePayableAmount", payload.duePayableAmount or payload.ttcTotal)  # BT-115
+    for prior in payload.priorInvoices:  # BG-3, right after the summation in the XSD sequence
+        reference = _add(settlement, "ram:InvoiceReferencedDocument")
+        _add(reference, "ram:IssuerAssignedID", prior.number)  # BT-25
+        issued = _add(reference, "ram:FormattedIssueDateTime")
+        element = etree.SubElement(issued, _qn("qdt:DateTimeString"), nsmap=_QDT_NSMAP)  # BT-26
+        element.text = prior.issuedAt
+        element.set("format", DATE_FORMAT_102)
 
     xml = etree.tostring(root, xml_declaration=True, encoding="UTF-8")
     parse_cii(xml)  # round-trip through the hardened parser: output must be well-formed
