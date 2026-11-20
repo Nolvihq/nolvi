@@ -23,4 +23,16 @@ describe("assertStartupConfig (D-03)", () => {
     expect(() => assertStartupConfig({ SIGNUP_MODE: "closed" })).not.toThrow();
     expect(() => assertStartupConfig({})).not.toThrow();
   });
+
+  it("refuse la production sans BETTER_AUTH_URL (injection d'hôte dans les liens)", () => {
+    const message = "BETTER_AUTH_URL est requis en production";
+    expect(() => assertStartupConfig({ NODE_ENV: "production" })).toThrow(message);
+    expect(() => assertStartupConfig({ NODE_ENV: "production", BETTER_AUTH_URL: "  " })).toThrow(message);
+  });
+
+  it("accepte la production avec BETTER_AUTH_URL, et l'absence de BETTER_AUTH_URL hors production", () => {
+    expect(() => assertStartupConfig({ NODE_ENV: "production", BETTER_AUTH_URL: "https://kessel.example.fr" })).not.toThrow();
+    expect(() => assertStartupConfig({ NODE_ENV: "test" })).not.toThrow();
+    expect(() => assertStartupConfig({})).not.toThrow();
+  });
 });

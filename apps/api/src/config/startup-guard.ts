@@ -15,9 +15,18 @@ export class StartupConfigError extends Error {
 const OPEN_WITHOUT_SMTP =
   "SIGNUP_MODE=open exige un serveur SMTP : renseignez SMTP_HOST ou passez SIGNUP_MODE=closed.";
 
+// Sans BETTER_AUTH_URL, Better Auth bâtit les liens des emails (vérification, réinitialisation) depuis
+// l'en-tête Host de la requête : un tiers pourrait y glisser son domaine (injection d'hôte). Exigé en
+// production seulement ; les specs (NODE_ENV=test) et le dev local gardent l'URL implicite.
+const PRODUCTION_WITHOUT_AUTH_URL =
+  "BETTER_AUTH_URL est requis en production : renseignez l'URL publique de l'instance (https://...).";
+
 export function assertStartupConfig(env: Record<string, string | undefined>): void {
   const { signupMode, smtpConfigured } = resolveInstanceConfig(env);
   if (signupMode === "open" && !smtpConfigured) {
     throw new StartupConfigError(OPEN_WITHOUT_SMTP);
+  }
+  if (env.NODE_ENV === "production" && (env.BETTER_AUTH_URL ?? "").trim() === "") {
+    throw new StartupConfigError(PRODUCTION_WITHOUT_AUTH_URL);
   }
 }
