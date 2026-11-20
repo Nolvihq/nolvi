@@ -51,7 +51,10 @@ export class AnthropicProposalGenerator implements ProposalGenerator {
     return this.client;
   }
 
-  async generate(input: GenerateProposalInput): Promise<GeneratedProposal> {
+  async generate(
+    input: GenerateProposalInput,
+    onProviderResponse?: () => void,
+  ): Promise<GeneratedProposal> {
     const client = this.getClient();
     const model = resolveAiModel(process.env);
     const { system, messages } = buildPrompt(input);
@@ -64,6 +67,9 @@ export class AnthropicProposalGenerator implements ProposalGenerator {
       tools: [GENERATE_TOOL],
       tool_choice: { type: "tool", name: GENERATE_TOOL_NAME }, // force l'outil -> pas de texte libre
     });
+    // Facturé dès ici : avant la vérification du bloc tool_use, sinon une réponse inexploitable
+    // ferait rendre l'unité de quota d'un appel payé.
+    onProviderResponse?.();
 
     // Le SDK a déjà parsé .input. Ne jamais loguer `message` (peut contenir un écho du brief).
     const block = message.content.find((b) => b.type === "tool_use");

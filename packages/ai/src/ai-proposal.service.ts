@@ -80,7 +80,9 @@ export class AiProposalService {
     const wonExamples = await this.readResolvedOutcomes(orgId);
 
     // Frontière LLM (fakée en test). AiUnavailableError remonte -> 503 côté controller.
-    const out = await this.generator.generate({ brief, pricing, wonExamples });
+    // Le generator signale lui-même la réponse (avant de la valider) ; l'appel ci-dessous couvre un
+    // generator qui ne le fait pas (idempotent côté appelant).
+    const out = await this.generator.generate({ brief, pricing, wonExamples }, onProviderResponse);
     onProviderResponse?.();
 
     const bodyJson = sectionsToProseMirror(out.bodySections);

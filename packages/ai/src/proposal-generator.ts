@@ -56,7 +56,9 @@ export interface GeneratedProposal {
 }
 
 export interface ProposalGenerator {
-  generate(input: GenerateProposalInput): Promise<GeneratedProposal>;
+  // `onProviderResponse` : appelé dès que le fournisseur a répondu, avant toute validation de la
+  // réponse (l'appel est alors facturé même si la réponse est inexploitable).
+  generate(input: GenerateProposalInput, onProviderResponse?: () => void): Promise<GeneratedProposal>;
 }
 
 // Token DI (Symbol) — voir le commentaire d'en-tête : obligatoire, pas optionnel.
