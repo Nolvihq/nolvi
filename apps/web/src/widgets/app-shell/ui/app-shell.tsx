@@ -4,6 +4,7 @@ import { cn } from "@/shared/lib/utils";
 import { useLang } from "@/shared/lib/use-lang";
 import { useSession, useSignOut } from "@/shared/lib/use-session";
 import { TimerWidget } from "@/features/timer-widget/ui/timer-widget";
+import { AccessGate } from "@/widgets/access-gate/ui/access-gate";
 import { DepositDraftBanner } from "./deposit-draft-banner";
 
 // App-shell — couche `widgets` de la FSD. Layout unique (02-UI-SPEC) réutilisé par toutes les
@@ -108,7 +109,9 @@ function Sidebar() {
 
 // Guard de session — bloque le rendu du dashboard tant que la session n'est pas vérifiée.
 // Pas de session → redirect /login. Better Auth pose le cookie httpOnly ; l'app ne stocke aucun token.
-function AuthGuard({ children }: { children: React.ReactNode }) {
+// Ordre des gardes (04-UI-SPEC U-01) : session, textes en attente, assistant (owner), application.
+// AccessGate porte les trois dernières ; AppShell, WideAppShell et /onboarding passent par ce guard.
+export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { data: session, isPending } = useSession();
 
   if (isPending) {
@@ -123,7 +126,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
-  return <>{children}</>;
+  return <AccessGate>{children}</AccessGate>;
 }
 
 // Barre haute globale (A-01) : h-12 sticky, ne contient que le widget chrono (D-04).
