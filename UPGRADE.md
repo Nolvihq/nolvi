@@ -140,6 +140,9 @@ L'ouverture est le dernier réglage à changer. Tant que ces points ne sont pas 
 ### Réseau et adresses
 
 - Derrière un autre reverse proxy que le Caddy fourni, configurez les proxies de confiance pour que `X-Forwarded-For` donne l'adresse réelle du client : la limite de débit des inscriptions et l'audit en dépendent.
+- Ne publiez jamais le port 3000 de l'API (pas de `ports:` sur le service `api`) : seul Caddy doit l'atteindre. Un accès direct permet de falsifier `X-Forwarded-For` et contourne la limite de débit des inscriptions.
+- Si un CDN ou un autre proxy se place devant Caddy, déclarez-le explicitement dans `trusted_proxies` de Caddy. Sans cela, Caddy ne fait pas confiance à l'en-tête transmis par le CDN et toutes les requêtes semblent venir du CDN.
+- Le code d'installation est écrit en clair dans les journaux du conteneur de l'API. Une fois le premier compte créé il ne sert plus, mais il reste dans l'agrégateur de journaux si vous en utilisez un : limitez l'accès à ces journaux, ou purgez la ligne après l'installation.
 - `BETTER_AUTH_URL` doit être l'URL publique en HTTPS : les liens des emails de vérification et de réinitialisation en sont construits.
 
 ### Textes légaux
