@@ -50,6 +50,7 @@ describe("e2e GET /api/proposals/:id/pdf (PROP-07 : 200 application/pdf %PDF, 40
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,

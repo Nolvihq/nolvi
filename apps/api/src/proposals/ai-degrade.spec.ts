@@ -41,6 +41,7 @@ describe("e2e dégradation IA sans clé (T-4-degrade — real PG, provider Anthr
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `degrade+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: "degrade",

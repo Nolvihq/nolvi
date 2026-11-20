@@ -80,6 +80,7 @@ describe("e2e POST /api/webhooks/stripe (PAY-03/04 / D-16 / T-3-sig / T-3-replay
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,

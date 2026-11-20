@@ -33,6 +33,7 @@ describe.skipIf(!LIVE)("smoke live IA (KESSEL_AI_LIVE_TEST) — appelle vraiment
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `live+${Date.now()}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: "live",

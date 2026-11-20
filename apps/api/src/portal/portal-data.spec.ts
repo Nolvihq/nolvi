@@ -77,6 +77,7 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
