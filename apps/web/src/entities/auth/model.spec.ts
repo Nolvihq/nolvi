@@ -8,6 +8,7 @@ import {
   installCodeInputValue,
   loginTabs,
   resendOutcome,
+  validateNewPassword,
 } from "./model";
 
 const GENERIC = "Une erreur est survenue. Réessayez.";
@@ -195,5 +196,28 @@ describe("authErrorField", () => {
     expect(authErrorField(new AuthRequestError(429, null))).toBeNull();
     expect(authErrorField(new TypeError("Failed to fetch"))).toBeNull();
     expect(authErrorField(null)).toBeNull();
+  });
+});
+
+describe("validateNewPassword", () => {
+  it("refuse un mot de passe de 7 caractères", () => {
+    expect(validateNewPassword("a".repeat(7), "a".repeat(7))).toBe("PASSWORD_TOO_SHORT");
+  });
+
+  it("refuse un mot de passe de 129 caractères", () => {
+    expect(validateNewPassword("a".repeat(129), "a".repeat(129))).toBe("PASSWORD_TOO_LONG");
+  });
+
+  it("refuse deux saisies différentes", () => {
+    expect(validateNewPassword("motdepasse1", "motdepasse2")).toBe("MISMATCH");
+  });
+
+  it("accepte 8 et 128 caractères identiques", () => {
+    expect(validateNewPassword("a".repeat(8), "a".repeat(8))).toBeNull();
+    expect(validateNewPassword("a".repeat(128), "a".repeat(128))).toBeNull();
+  });
+
+  it("signale la longueur avant l'écart entre les deux saisies", () => {
+    expect(validateNewPassword("court", "autre")).toBe("PASSWORD_TOO_SHORT");
   });
 });

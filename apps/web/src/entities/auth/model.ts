@@ -108,3 +108,9 @@ export function authErrorField(error: unknown): AuthField | null {
   if (!(error instanceof AuthRequestError) || error.code === null) return null;
   return ERROR_FIELD[error.code] ?? null;
 }
+
+export type NewPasswordError = "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "MISMATCH" | null;
+
+export function validateNewPassword(_password: string, _confirm: string): NewPasswordError {
+  return null;
+}
