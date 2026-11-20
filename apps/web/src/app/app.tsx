@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { AppShell, WideAppShell } from "@/widgets/app-shell/ui/app-shell";
+import { AppShell, AuthGuard, WideAppShell } from "@/widgets/app-shell/ui/app-shell";
 import { ContactsPage } from "@/pages/contacts/ui/contacts-page";
 import { ContactDetailPage } from "@/pages/contacts/ui/contact-detail-page";
 import { DealsPage } from "@/pages/deals/ui/deals-page";
@@ -30,6 +30,7 @@ import { LoginPage } from "@/pages/login/ui/login-page";
 import { ForgotPasswordPage } from "@/pages/forgot-password/ui/forgot-password-page";
 import { ResetPasswordPage } from "@/pages/reset-password/ui/reset-password-page";
 import { VerifyEmailPage } from "@/pages/verify-email/ui/verify-email-page";
+import { OnboardingPage } from "@/pages/onboarding/ui/onboarding-page";
 import { Toaster } from "@/shared/ui/sonner";
 
 // App shell (couche `app` de la FSD). Câble UNE SEULE FOIS la couche data : QueryClientProvider
@@ -52,6 +53,16 @@ export function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
+          {/* Assistant d'après inscription : shell de concentration (sans sidebar), sous la garde de session
+              et d'acceptation des textes, sans la redirection d'assistant (U-02). */}
+          <Route
+            path="/onboarding"
+            element={
+              <AuthGuard>
+                <OnboardingPage />
+              </AuthGuard>
+            }
+          />
           <Route element={<AppShell />}>
             <Route path="/" element={<ContactsPage />} />
             <Route path="/contacts/:id" element={<ContactDetailPage />} />

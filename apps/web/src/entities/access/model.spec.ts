@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { AccessStateDto } from "@kessel/shared";
-import { accessDecision, initialOrgName } from "./model";
+import {
+  accessDecision,
+  brandingStepColorError,
+  brandingStepInitial,
+  brandingStepPatch,
+  initialOrgName,
+  legalStepErrors,
+  legalStepInitial,
+  legalStepPatch,
+  type LegalStepSaved,
+} from "./model";
 
 function state(over: Partial<AccessStateDto> = {}): AccessStateDto {
   return {
@@ -78,5 +88,70 @@ describe("initialOrgName", () => {
   it("renvoie une chaîne vide pour un nom absent", () => {
     expect(initialOrgName("")).toBe("");
     expect(initialOrgName(undefined)).toBe("");
+  });
+});
+
+describe("étape légale de l'assistant", () => {
+  const saved: LegalStepSaved = {
+    siret: null,
+    legalStreet: null,
+    legalPostalCode: null,
+    legalCity: null,
+    legalCountry: null,
+    defaultOperationCategory: null,
+    vatRegime: null,
+  };
+  const initial = legalStepInitial(saved);
+
+  it("applique les défauts des réglages aux valeurs de départ", () => {
+    expect(initial).toMatchObject({ siret: "", legalCountry: "FR", defaultOperationCategory: "SERVICES", vatRegime: "FRANCHISE" });
+  });
+
+  it("n'envoie rien et ne signale rien quand rien n'est saisi", () => {
+    expect(legalStepErrors(initial, null)).toEqual({});
+    expect(legalStepPatch(initial, initial)).toEqual({});
+  });
+
+  it("n'envoie que les champs saisis", () => {
+    const values = { ...initial, legalCity: " Lyon ", vatRegime: "NORMAL" };
+    expect(legalStepPatch(values, initial)).toEqual({ legalCity: "Lyon", vatRegime: "NORMAL" });
+  });
+
+  it("signale un SIRET saisi invalide mais pas les champs vides", () => {
+    const errors = legalStepErrors({ ...initial, siret: "123" }, null);
+    expect(Object.keys(errors)).toEqual(["siret"]);
+  });
+
+  it("accepte un SIRET valide et le normalise", () => {
+    const values = { ...initial, siret: "732 829 320 00074" };
+    expect(legalStepErrors(values, null)).toEqual({});
+    expect(legalStepPatch(values, initial)).toEqual({ siret: "73282932000074" });
+  });
+
+  it("n'efface jamais un champ enregistré laissé vide", () => {
+    const withSaved = legalStepInitial({ ...saved, legalStreet: "12 rue de la Paix" });
+    expect(legalStepPatch({ ...withSaved, legalStreet: "" }, withSaved)).toEqual({});
+  });
+});
+
+describe("étape branding de l'assistant", () => {
+  const initial = brandingStepInitial({ logo: null, brandColor: null });
+
+  it("pré-remplit la couleur par défaut sans l'envoyer", () => {
+    expect(initial.brandColor).not.toBe("");
+    expect(brandingStepPatch(initial, initial)).toEqual({});
+  });
+
+  it("n'envoie que le logo et la couleur modifiés", () => {
+    expect(brandingStepPatch({ logo: " https://exemple.fr/logo.png ", brandColor: "#112233" }, initial)).toEqual({
+      logo: "https://exemple.fr/logo.png",
+      brandColor: "#112233",
+    });
+  });
+
+  it("signale une couleur invalide", () => {
+    expect(brandingStepColorError("rouge")).toMatch(/hexadécimal/);
+    expect(brandingStepColorError("#4F46E5")).toBeNull();
+    expect(brandingStepColorError("")).toBeNull();
   });
 });
