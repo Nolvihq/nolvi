@@ -1,7 +1,10 @@
 import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { Pool } from "pg";
-import { randomUUID } from "node:crypto";
+import { resolveInstanceConfig } from "@kessel/shared";
+import { consumeInstallCode } from "./install-code";
+import { ensureUserOrganization } from "./ensure-organization";
+import { createSignupGateHook } from "./signup-gate";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
 //
@@ -44,6 +47,17 @@ export const auth = betterAuth({
   trustedOrigins, // origines dev (Vite 5173/5174) en plus de l'origine baseURL toujours fiable
   emailAndPassword: { enabled: true }, // FOUND-02 : signup/login email+password, sessions DB
   plugins: [organization()], // FOUND-01/03 : source canonique org + rôles owner/admin/member
+  // Porte d'inscription : mode, code d'installation, captcha, acceptation. Config relue à chaque requête.
+  hooks: {
+    before: createSignupGateHook({
+      countUsers: async () => {
+        const res = await authPool.query<{ n: number }>(`SELECT count(*)::int AS n FROM "user"`);
+        return res.rows[0]?.n ?? 0;
+      },
+      // Échec fermé tant que la vérification ALTCHA n'est pas branchée (plan 21).
+      verifyCaptcha: async () => (resolveInstanceConfig(process.env).captchaEnabled ? "invalid" : "off"),
+    }),
+  },
   databaseHooks: {
     // Bootstrap org (FOUND-01/03) : chaque nouvel utilisateur reçoit SON organisation + membership
     // owner. Les 2 INSERT (organization + member) s'exécutent dans une transaction atomique : si le
@@ -60,34 +74,17 @@ export const auth = betterAuth({
     // ultérieurs et des créations hors transaction.
     user: {
       create: {
-        after: async (user) => {
-          const orgId = randomUUID();
-          const slug = `org-${String(user.id).slice(0, 12).toLowerCase()}`;
-          const name = user.name?.trim() || user.email;
-          const client = await authPool.connect();
-          try {
-            await client.query("BEGIN");
-            await client.query(
-              `INSERT INTO organization (id, name, slug) VALUES ($1, $2, $3)`,
-              [orgId, name, slug],
-            );
-            await client.query(
-              `INSERT INTO member (id, "organizationId", "userId", role, "createdAt")
-               VALUES ($1, $2, $3, $4, now())`,
-              [randomUUID(), orgId, user.id, "owner"],
-            );
-            await client.query(
-              `UPDATE session SET "activeOrganizationId" = $1
-               WHERE "userId" = $2 AND "activeOrganizationId" IS NULL`,
-              [orgId, user.id],
-            );
-            await client.query("COMMIT");
-          } catch (err) {
-            await client.query("ROLLBACK");
-            throw err;
-          } finally {
-            client.release();
-          }
+        after: async (user, context) => {
+          const body = context?.body as { acceptTerms?: unknown } | undefined;
+          // Versions relues dans l'env à chaque appel, pas figées à l'import.
+          const { legalVersions } = resolveInstanceConfig(process.env);
+          await ensureUserOrganization(authPool, {
+            userId: user.id,
+            name: user.name?.trim() || user.email,
+            acceptVersions: body?.acceptTerms === true ? legalVersions : null,
+          });
+          // Le compte existe : le code d'installation du premier compte ne sert plus (D-02).
+          consumeInstallCode();
         },
       },
     },

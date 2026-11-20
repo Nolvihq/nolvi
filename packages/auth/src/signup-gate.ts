@@ -1,0 +1,111 @@
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import {
+  SIGNUP_ERROR_CODE,
+  resolveInstanceConfig,
+  type SignupErrorCode,
+  type SignupMode,
+} from "@kessel/shared";
+import { releaseInstallCodeReservation, verifyAndReserveInstallCode, type InstallCodeCheck } from "./install-code";
+
+// Porte d'inscription (ONB-03, ONB-04, RGPD-03). La décision est une fonction pure ; le hook Better Auth
+// ne fait que rassembler les entrées (env relu à chaque requête, nombre de comptes, code, captcha).
+
+const SIGNUP_PATH = "/sign-up/email";
+const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 128;
+
+export type CaptchaCheck = "off" | "valid" | "invalid";
+
+export interface SignupGateInput {
+  mode: SignupMode;
+  userCount: number;
+  installCode: unknown;
+  installCodeCheck: InstallCodeCheck;
+  captcha: CaptchaCheck;
+  emailDisposable: boolean;
+  acceptTerms: unknown;
+  passwordLength: number;
+}
+
+export type SignupGateCode = SignupErrorCode | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG";
+
+export type SignupGateDecision =
+  | { allowed: true }
+  | { allowed: false; status: "FORBIDDEN" | "BAD_REQUEST"; code: SignupGateCode; message: string };
+
+function deny(status: "FORBIDDEN" | "BAD_REQUEST", code: SignupGateCode, message: string): SignupGateDecision {
+  return { allowed: false, status, code, message };
+}
+
+/** Ordre : mode et premier compte, code, captcha, domaine jetable, acceptation. Jamais de premier compte sans code valide. */
+export function decideSignupGate(input: SignupGateInput): SignupGateDecision {
+  if (input.mode === "closed") {
+    if (input.userCount > 0) {
+      return deny("FORBIDDEN", SIGNUP_ERROR_CODE.SIGNUP_CLOSED, "Les inscriptions sont fermées sur cette instance.");
+    }
+    // Longueur contrôlée avant le code : une faute de saisie ne doit pas réserver le code.
+    if (input.passwordLength < PASSWORD_MIN_LENGTH) {
+      return deny("BAD_REQUEST", "PASSWORD_TOO_SHORT", `Le mot de passe doit faire au moins ${PASSWORD_MIN_LENGTH} caractères.`);
+    }
+    if (input.passwordLength > PASSWORD_MAX_LENGTH) {
+      return deny("BAD_REQUEST", "PASSWORD_TOO_LONG", `Le mot de passe ne doit pas dépasser ${PASSWORD_MAX_LENGTH} caractères.`);
+    }
+    if (input.installCodeCheck !== "valid") {
+      return deny("FORBIDDEN", SIGNUP_ERROR_CODE.INSTALL_CODE_INVALID, "Code d'installation invalide.");
+    }
+  }
+  if (input.captcha === "invalid") {
+    return deny("FORBIDDEN", SIGNUP_ERROR_CODE.CAPTCHA_INVALID, "Vérification anti-robot invalide.");
+  }
+  if (input.emailDisposable) {
+    return deny("BAD_REQUEST", SIGNUP_ERROR_CODE.DISPOSABLE_EMAIL, "Les adresses email jetables ne sont pas acceptées.");
+  }
+  if (input.acceptTerms !== true) {
+    return deny("BAD_REQUEST", SIGNUP_ERROR_CODE.TERMS_REQUIRED, "Vous devez accepter les conditions d'utilisation et la politique de confidentialité.");
+  }
+  return { allowed: true };
+}
+
+export interface SignupGateDeps {
+  countUsers(): Promise<number>;
+  verifyCaptcha(body: Record<string, unknown>): Promise<CaptchaCheck>;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+/** Hook `before` de Better Auth : actif seulement sur `/sign-up/email`. */
+export function createSignupGateHook(deps: SignupGateDeps) {
+  return createAuthMiddleware(async (ctx) => {
+    if (ctx.path !== SIGNUP_PATH) return;
+
+    const body = asRecord(ctx.body);
+    const config = resolveInstanceConfig(process.env);
+    const userCount = await deps.countUsers();
+    const passwordLength = typeof body.password === "string" ? body.password.length : 0;
+    const lengthOk = passwordLength >= PASSWORD_MIN_LENGTH && passwordLength <= PASSWORD_MAX_LENGTH;
+    const isFirstClosedAccount = config.signupMode === "closed" && userCount === 0;
+
+    // La réservation n'a lieu qu'ici, après le contrôle de longueur, et seulement pour le premier compte fermé.
+    const installCodeCheck: InstallCodeCheck =
+      isFirstClosedAccount && lengthOk ? verifyAndReserveInstallCode(body.installCode) : "invalid";
+
+    const decision = decideSignupGate({
+      mode: config.signupMode,
+      userCount,
+      installCode: body.installCode,
+      installCodeCheck,
+      captcha: await deps.verifyCaptcha(body),
+      emailDisposable: false,
+      acceptTerms: body.acceptTerms,
+      passwordLength,
+    });
+
+    if (!decision.allowed) {
+      // Refus pour une autre raison après réservation (captcha, texte non accepté) : le code reste utilisable.
+      if (installCodeCheck === "valid") releaseInstallCodeReservation();
+      throw new APIError(decision.status, { message: decision.message, code: decision.code });
+    }
+  });
+}

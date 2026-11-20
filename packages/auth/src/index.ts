@@ -6,3 +6,5 @@
 export { auth, type Auth, closeAuthPool } from "./auth";
 export { runBetterAuthMigrations } from "./migrate";
 export { grandfatherExistingUsers, GRANDFATHER_MARKER } from "./grandfather";
+export { armInstallCode, consumeInstallCode, isInstallCodeArmed } from "./install-code";
+export { ensureUserOrganization } from "./ensure-organization";
