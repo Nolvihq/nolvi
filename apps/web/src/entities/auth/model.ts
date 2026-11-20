@@ -111,6 +111,21 @@ export function authErrorField(error: unknown): AuthField | null {
 
 export type NewPasswordError = "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "MISMATCH" | null;
 
-export function validateNewPassword(_password: string, _confirm: string): NewPasswordError {
+const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 128;
+
+// Règles du nouveau mot de passe (mêmes bornes que l'inscription) puis égalité avec la confirmation.
+// La longueur est testée avant l'écart : une saisie trop courte est signalée même si la confirmation diffère.
+export function validateNewPassword(password: string, confirm: string): NewPasswordError {
+  if (password.length < PASSWORD_MIN_LENGTH) return "PASSWORD_TOO_SHORT";
+  if (password.length > PASSWORD_MAX_LENGTH) return "PASSWORD_TOO_LONG";
+  if (password !== confirm) return "MISMATCH";
   return null;
+}
+
+export const PASSWORD_MISMATCH_MESSAGE = "Les deux mots de passe ne correspondent pas.";
+export const INVALID_TOKEN_CODE = "INVALID_TOKEN";
+
+export function newPasswordErrorMessage(error: Exclude<NewPasswordError, null>): string {
+  return error === "MISMATCH" ? PASSWORD_MISMATCH_MESSAGE : AUTH_ERROR_MESSAGES[error];
 }

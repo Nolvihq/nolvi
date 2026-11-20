@@ -27,6 +27,8 @@ import { SettingsVatPage } from "@/pages/settings-vat/ui/settings-vat-page";
 import { SettingsLegalPage } from "@/pages/settings-legal/ui/settings-legal-page";
 import { SettingsBrandingPage } from "@/pages/settings-branding/ui/settings-branding-page";
 import { LoginPage } from "@/pages/login/ui/login-page";
+import { ForgotPasswordPage } from "@/pages/forgot-password/ui/forgot-password-page";
+import { ResetPasswordPage } from "@/pages/reset-password/ui/reset-password-page";
 import { Toaster } from "@/shared/ui/sonner";
 
 // App shell (couche `app` de la FSD). Câble UNE SEULE FOIS la couche data : QueryClientProvider
@@ -44,8 +46,10 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Routes>
-          {/* Login/signup — hors AppShell, pas de session requise. */}
+          {/* Login/signup, mot de passe oublié et réinitialisation — hors AppShell, pas de session requise. */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route element={<AppShell />}>
             <Route path="/" element={<ContactsPage />} />
             <Route path="/contacts/:id" element={<ContactDetailPage />} />
