@@ -14,6 +14,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import { ContactDialog } from "@/features/create-contact/ui/contact-dialog";
 import { CsvImportDialog } from "@/features/csv-import/ui/csv-import-dialog";
+import { FirstRunChecklist } from "@/widgets/first-run-checklist/ui/first-run-checklist";
 import { useContacts } from "@/entities/contact/api";
 import type { Contact } from "@/entities/contact/model";
 
@@ -51,6 +52,8 @@ export function ContactsPage() {
           <Button onClick={openCreate}>Nouveau contact</Button>
         </div>
       </header>
+
+      <FirstRunChecklist />
 
       <TableContainer>
         {isPending ? (

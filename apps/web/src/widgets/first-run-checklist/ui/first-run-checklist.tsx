@@ -1,0 +1,150 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Circle, CheckCircle2 } from "lucide-react";
+import type { FirstRunChecklistDto } from "@kessel/shared";
+import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { useActiveRole } from "@/shared/lib/use-is-owner";
+import { useFirstRunChecklist } from "@/entities/checklist/api";
+import { checklistHiddenKey, checklistView, type ChecklistStepView } from "@/entities/checklist/model";
+import { legalItemLabel } from "@/entities/invoice/status";
+
+// Carte « Premiers pas » (UI-SPEC Surface 5, ONB-06, D-14, D-15). Rendue par ContactsPage, sous le h1.
+// L'état de chaque étape vient de l'API : aucune case, aucun bouton ne marque une étape comme faite.
+// Information d'aide : rien en cas d'erreur de chargement. Le masquage est local au navigateur (U-07).
+
+const CARD_CLASS = "mb-6 rounded-lg border border-slate-200 bg-white p-4";
+const LINK_CLASS = "text-xs text-slate-900 underline underline-offset-2 hover:no-underline";
+const OWNER_HINT = "À compléter par le propriétaire de l'organisation.";
+
+function readHidden(orgId: string): boolean {
+  try {
+    return window.localStorage.getItem(checklistHiddenKey(orgId)) === "1";
+  } catch {
+    return false; // stockage indisponible (navigation privée) : la carte reste visible
+  }
+}
+
+function writeHidden(orgId: string, hidden: boolean): void {
+  try {
+    if (hidden) window.localStorage.setItem(checklistHiddenKey(orgId), "1");
+    else window.localStorage.removeItem(checklistHiddenKey(orgId));
+  } catch {
+    // le choix reste valable pour la session en cours via l'état local
+  }
+}
+
+interface StepRowProps {
+  step: ChecklistStepView;
+  isOwner: boolean;
+  isViewer: boolean;
+}
+
+function StepStatusIcon({ done }: { done: boolean }) {
+  return (
+    <>
+      {done ? (
+        <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-green-600" aria-hidden="true" />
+      ) : (
+        <Circle className="mt-1 h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />
+      )}
+      <span className="sr-only">{done ? "Fait" : "À faire"}</span>
+    </>
+  );
+}
+
+function LegalIdentityDetails({ step, isOwner }: { step: ChecklistStepView; isOwner: boolean }) {
+  const labels = step.missing.map((item) => legalItemLabel(item)).join(", ");
+  return (
+    <>
+      {labels && <p className="text-xs text-slate-500">{`Il manque : ${labels}.`}</p>}
+      {isOwner ? (
+        <Link to="/settings/legal" className={LINK_CLASS}>
+          Compléter
+        </Link>
+      ) : (
+        <p className="text-xs text-slate-500">{OWNER_HINT}</p>
+      )}
+    </>
+  );
+}
+
+function StepRow({ step, isOwner, isViewer }: StepRowProps) {
+  return (
+    <li className="flex items-start gap-4 border-b border-slate-100 py-4 last:border-0">
+      <StepStatusIcon done={step.done} />
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className={cn("text-sm", step.done ? "text-slate-500" : "text-slate-900")}>{step.label}</p>
+        {!step.done && step.key === "legalIdentity" && <LegalIdentityDetails step={step} isOwner={isOwner} />}
+        {!step.done && step.description && <p className="text-xs text-slate-500">{step.description}</p>}
+        {!step.done && step.action && !isViewer && (
+          <Link to={step.action.href} className={LINK_CLASS}>
+            {step.action.label}
+          </Link>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function ChecklistCard({ dto }: { dto: FirstRunChecklistDto }) {
+  const { isOwner, isViewer } = useActiveRole();
+  const [hidden, setHidden] = useState(() => readHidden(dto.orgId));
+  const view = checklistView(dto, hidden);
+
+  const changeHidden = (next: boolean) => {
+    writeHidden(dto.orgId, next);
+    setHidden(next);
+  };
+
+  if (view.kind === "none") return null;
+
+  if (view.kind === "hidden-line") {
+    return (
+      <div className="mb-6 flex items-center gap-2 text-xs text-slate-500">
+        <span>Checklist de démarrage masquée.</span>
+        <button type="button" className={LINK_CLASS} onClick={() => changeHidden(false)}>
+          Afficher
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <section className={CARD_CLASS} aria-labelledby="first-run-checklist-title">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-baseline gap-2">
+            <h2 id="first-run-checklist-title" className="text-base font-semibold text-slate-900">
+              Premiers pas
+            </h2>
+            <span className="text-xs text-slate-500">{`${view.doneCount} sur ${dto.total}`}</span>
+          </div>
+          <p className="text-xs text-slate-500">Cette liste suit l'état réel de votre espace.</p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Masquer la checklist de démarrage"
+          onClick={() => changeHidden(true)}
+        >
+          Masquer
+        </Button>
+      </div>
+      <ol role="list" className="mt-4">
+        {view.steps.map((step) => (
+          <StepRow key={step.key} step={step} isOwner={isOwner} isViewer={isViewer} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+export function FirstRunChecklist() {
+  const { data, isPending, isError } = useFirstRunChecklist();
+  if (isError) return null;
+  if (isPending) return <Skeleton className="mb-6 h-32 w-full" />;
+  return <ChecklistCard dto={data} />;
+}
