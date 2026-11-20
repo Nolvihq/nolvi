@@ -222,8 +222,10 @@ export class DepositInvoiceService {
       { operationCategory: org.defaultOperationCategory },
     );
     const { breakdown, fallback } = this.breakdownOrFallback(ctx, payment);
-    // Repli : la ligne unique du breakdown porte le taux par défaut de l'org.
-    const rateFallback = fallback ? { vatRate: Number(breakdown.lines[0]?.vatRate) } : null;
+    // Repli : la ligne unique du breakdown porte le taux par défaut de l'org. Hors régime NORMAL, le taux vaut 0 dans
+    // les deux calculs : rien n'est deviné, ni marqué, ni signalé, et la facture s'émet d'office (WR-09).
+    const isRateGuessed = fallback && org.vatRegime === "NORMAL";
+    const rateFallback = isRateGuessed ? { vatRate: Number(breakdown.lines[0]?.vatRate) } : null;
     if (breakdown.lines.length === 0) {
       this.logger.error(
         `Acompte ${payment.id} encaissé : aucune ligne de facture d'acompte calculée (montant nul ou négatif), aucune facture créée`,
@@ -244,7 +246,7 @@ export class DepositInvoiceService {
             collectedAt: payment.paidAt.toISOString(),
             collectedCents: payment.amountCents,
             gapCents: breakdown.gapCents,
-            ...(fallback ? { rateFallback: true } : {}),
+            ...(isRateGuessed ? { rateFallback: true } : {}),
           },
           lines: {
             create: breakdown.lines.map((line, position) => ({
@@ -261,7 +263,7 @@ export class DepositInvoiceService {
       });
       // D-02 : identité incomplète, le brouillon reste sans numéro (le paiement est déjà PAID).
       // Repli : un taux deviné ne s'émet pas, l'owner le voit et émet par clic (D-05).
-      if (missing.length > 0 || fallback) return { invoiceId: draft.id, issued: null, missing, rateFallback };
+      if (missing.length > 0 || isRateGuessed) return { invoiceId: draft.id, issued: null, missing, rateFallback };
       // Brouillon et émission dans la même transaction : un échec annule le brouillon et le numéro.
       const issued = await this.issuer.issueWithinTx(tx, { orgId: payment.orgId, id: draft.id, now: new Date() });
       return { invoiceId: draft.id, issued, missing, rateFallback };

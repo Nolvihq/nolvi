@@ -611,6 +611,21 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     expect(await app.basePrisma.invoice.count({ where: { depositPaymentId: payment.id } })).toBe(1);
   });
 
+  it("(t4) WR-09 : budget illisible en FRANCHISE, taux de 0 % non deviné : facture émise d'office, ni repli ni alerte", async () => {
+    const badLines = [{ label: "Prestation", qty: "abc", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" }];
+    const fx = await newFixture("DepT4", { lines: badLines, vatRegime: "FRANCHISE" });
+    await seedOwner(fx.orgId, "DepT4-owner");
+    const { payment, replay } = await pay(fx);
+
+    expect((await replay()).status).toBe(200);
+
+    const invoice = await loadDeposit(payment.id);
+    expect(invoice.invoiceNumber).not.toBeNull();
+    expect(invoice.status).toBe("PAID");
+    expect(invoice.depositSnapshot).not.toHaveProperty("rateFallback");
+    expect(draftAlerts()).toHaveLength(0);
+  });
+
   it("(u) paiement de 0 centime : 200, aucune facture d'acompte, log d'erreur citant l'id du paiement", async () => {
     const errors = spyLoggerError();
     try {
