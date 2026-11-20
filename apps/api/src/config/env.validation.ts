@@ -1,17 +1,8 @@
 import Joi from "joi";
 
-// Sous-traitants déclarés pour la politique de confidentialité : 4 services x nom, pays, rôle (tous facultatifs).
-const PROCESSOR_KEYS = ["HOSTING", "SMTP", "STRIPE", "AI"] as const;
-const PROCESSOR_FIELDS = ["NAME", "COUNTRY", "ROLE"] as const;
+// Sous-traitants déclarés pour la politique de confidentialité : nom, pays, rôle, tous facultatifs.
 const PROCESSOR_MAX_LENGTH = 200;
-const processorSchema = Object.fromEntries(
-  PROCESSOR_KEYS.flatMap((key) =>
-    PROCESSOR_FIELDS.map((field) => [
-      `PROCESSOR_${key}_${field}`,
-      Joi.string().empty("").max(PROCESSOR_MAX_LENGTH).optional(),
-    ]),
-  ),
-);
+const processorField = Joi.string().empty("").max(PROCESSOR_MAX_LENGTH).optional();
 
 // Validation des variables d'environnement au boot (Pitfall 3/4). ConfigModule.forRoot l'exécute à
 // l'instanciation d'AppModule -> erreur AVANT app.listen() si STRIPE_SECRET_KEY absent (T-1-env).
@@ -91,7 +82,18 @@ export const envValidationSchema = Joi.object({
   LEGAL_TERMS_FILE: Joi.string().empty("").optional(),
   LEGAL_PRIVACY_FILE: Joi.string().empty("").optional(),
   EXPORT_TTL_DAYS: Joi.number().empty("").integer().min(1).max(30).default(7),
-  ...processorSchema,
+  PROCESSOR_HOSTING_NAME: processorField,
+  PROCESSOR_HOSTING_COUNTRY: processorField,
+  PROCESSOR_HOSTING_ROLE: processorField,
+  PROCESSOR_SMTP_NAME: processorField,
+  PROCESSOR_SMTP_COUNTRY: processorField,
+  PROCESSOR_SMTP_ROLE: processorField,
+  PROCESSOR_STRIPE_NAME: processorField,
+  PROCESSOR_STRIPE_COUNTRY: processorField,
+  PROCESSOR_STRIPE_ROLE: processorField,
+  PROCESSOR_AI_NAME: processorField,
+  PROCESSOR_AI_COUNTRY: processorField,
+  PROCESSOR_AI_ROLE: processorField,
   ANTHROPIC_API_KEY: Joi.string().empty("").optional(),
   KESSEL_AI_MODEL: Joi.string().empty("").optional(),
   APP_ORIGIN: Joi.string().empty("").uri().optional(),
