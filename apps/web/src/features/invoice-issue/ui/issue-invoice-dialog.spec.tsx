@@ -1,0 +1,90 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import type { UndeductedDeposits } from "@/entities/invoice/model";
+import { DepositPendingAlert, UndeductedDepositsAlert } from "./issue-invoice-dialog";
+
+// Rendu HTML statique : états des blocs du dialogue d'émission. Les interactions (clic, PATCH en échec) sont
+// jouées dans un vrai navigateur par l'UAT 03-4.
+
+const INVOICE_ENTRY = {
+  ref: { kind: "INVOICE", id: "inv-1" },
+  invoiceNumber: "FA-2026-0007",
+  collectedAt: "2026-03-15T12:00:00.000Z",
+} as const;
+const PAYMENT_ENTRY = {
+  ref: { kind: "PAYMENT", id: "pay-1" },
+  invoiceNumber: null,
+  collectedAt: "2026-03-16T12:00:00.000Z",
+} as const;
+
+function undeductedOf(...entries: UndeductedDeposits["entries"]): UndeductedDeposits {
+  return { entries, depositRefs: entries.map((entry) => entry.ref) };
+}
+
+function renderUndeducted(undeducted: UndeductedDeposits, state: { isDeducting: boolean; disabled: boolean }): string {
+  return renderToStaticMarkup(<UndeductedDepositsAlert undeducted={undeducted} onDeduct={() => undefined} {...state} />);
+}
+
+function renderPending(isBalance: boolean): string {
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <DepositPendingAlert depositInvoiceId="dep-42" isBalance={isBalance} onNavigate={() => undefined} />
+    </MemoryRouter>,
+  );
+}
+
+describe("UndeductedDepositsAlert", () => {
+  it("affiche le pluriel, les deux libellés et un bouton actif pour deux acomptes", () => {
+    const html = renderUndeducted(undeductedOf(INVOICE_ENTRY, PAYMENT_ENTRY), { isDeducting: false, disabled: false });
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("2 acomptes du projet ne sont pas déduits de ce solde.");
+    expect(html).toContain("Le client les a déjà payés : déduisez-les de ce solde avant d&#x27;émettre.");
+    expect(html).toContain("Acompte FA-2026-0007 · 15/03/2026");
+    expect(html).toContain("Acompte encaissé le 16/03/2026 (sans facture)");
+    expect(html).toContain("Déduire de cette facture");
+    expect(html).not.toMatch(/<button[^>]*disabled/);
+  });
+
+  it("affiche le singulier et désactive le bouton « Déduction… » pendant l'appel", () => {
+    const html = renderUndeducted(undeductedOf(INVOICE_ENTRY), { isDeducting: true, disabled: true });
+
+    expect(html).toContain("Un acompte du projet n&#x27;est pas déduit de ce solde.");
+    expect(html).toContain("Le client l&#x27;a déjà payé : déduisez-le de ce solde avant d&#x27;émettre.");
+    expect(html).toContain("Déduction…");
+    expect(html).not.toContain("Déduire de cette facture");
+    expect(html).toMatch(/<button[^>]*disabled/);
+    expect(html).toContain('aria-busy="true"');
+  });
+
+  it("échappe un numéro de facture piégé et laisse les libellés longs passer à la ligne", () => {
+    const trapped = { ...INVOICE_ENTRY, invoiceNumber: "<b>x</b>" };
+
+    const html = renderUndeducted(undeductedOf(trapped), { isDeducting: false, disabled: false });
+
+    expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(html).not.toContain("<b>x</b>");
+    expect(html).toMatch(/<li[^>]*class="[^"]*break-words/);
+  });
+});
+
+describe("DepositPendingAlert", () => {
+  it("facture de temps ou libre : demande d'émettre l'acompte puis celle-ci, sans la phrase du solde", () => {
+    const html = renderPending(false);
+
+    expect(html).toContain("Émettez d&#x27;abord la facture d&#x27;acompte, puis émettez celle-ci.");
+    expect(html).not.toContain("Vous la déduirez ensuite");
+    expect(html).toContain('href="/invoices/dep-42"');
+  });
+
+  it("solde : demande d'émettre l'acompte puis de le déduire de ce solde", () => {
+    const html = renderPending(true);
+
+    expect(html).toContain(
+      "Émettez d&#x27;abord la facture d&#x27;acompte. Vous la déduirez ensuite de ce solde avant de l&#x27;émettre.",
+    );
+    expect(html).not.toContain("puis émettez celle-ci");
+    expect(html).toContain('href="/invoices/dep-42"');
+  });
+});
