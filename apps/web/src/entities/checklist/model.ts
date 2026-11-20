@@ -70,3 +70,48 @@ export function checklistView(dto: FirstRunChecklistDto, hidden: boolean): Check
 
   return { kind: "card", doneCount: dto.doneCount, steps, instance: dto.instance };
 }
+
+export type InstanceLineKey = "smtp" | "stripe" | "ai" | "publicUrl";
+
+export interface InstanceLine {
+  key: InstanceLineKey;
+  /** true : service configuré (icône verte) ; false : point d'attention (icône ambre). */
+  ok: boolean;
+  text: string;
+}
+
+// Bloc « Instance » (U-04) : ordre SMTP, Stripe, IA, puis l'URL publique seulement si elle pointe vers localhost.
+// Ces lignes n'entrent pas dans le décompte « n sur 4 ».
+export function instanceLines(instance: InstanceStatusDto): InstanceLine[] {
+  const lines: InstanceLine[] = [
+    {
+      key: "smtp",
+      ok: instance.smtp,
+      text: instance.smtp
+        ? "Email (SMTP) : configuré."
+        : "Email (SMTP) non configuré : pas de vérification d'email, pas de réinitialisation par email, pas d'export mensuel des factures.",
+    },
+    {
+      key: "stripe",
+      ok: instance.stripe,
+      text: instance.stripe
+        ? "Paiement (Stripe) : configuré."
+        : "Paiement (Stripe) non configuré : les liens de paiement ne sont pas disponibles.",
+    },
+    {
+      key: "ai",
+      ok: instance.ai.configured,
+      text: instance.ai.configured
+        ? `IA : configurée (${instance.ai.provider}).`
+        : "IA non configurée : la génération de propositions par IA est indisponible.",
+    },
+  ];
+  if (instance.publicUrlIsLocal) {
+    lines.push({
+      key: "publicUrl",
+      ok: false,
+      text: "L'URL publique de l'instance pointe vers localhost : les liens des emails ne fonctionneront pas depuis une autre machine.",
+    });
+  }
+  return lines;
+}

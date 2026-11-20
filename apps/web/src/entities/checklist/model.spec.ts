@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FirstRunChecklistDto, InstanceStatusDto } from "@kessel/shared";
-import { checklistHiddenKey, checklistView } from "./model";
+import { checklistHiddenKey, checklistView, instanceLines } from "./model";
 
 const INSTANCE: InstanceStatusDto = {
   smtp: true,
@@ -75,5 +75,46 @@ describe("checklistHiddenKey", () => {
 
   it("distingue deux orgs", () => {
     expect(checklistHiddenKey("org-1")).not.toBe(checklistHiddenKey("org-2"));
+  });
+});
+
+describe("instanceLines", () => {
+  it("ordonne SMTP, Stripe, IA puis l'URL locale", () => {
+    const lines = instanceLines({ ...INSTANCE, stripe: true });
+    expect(lines.map((l) => l.key)).toEqual(["smtp", "stripe", "ai", "publicUrl"]);
+  });
+
+  it("omet la ligne URL quand l'URL publique n'est pas locale", () => {
+    const lines = instanceLines({ ...INSTANCE, publicUrlIsLocal: false });
+    expect(lines.map((l) => l.key)).toEqual(["smtp", "stripe", "ai"]);
+  });
+
+  it("marque ok les services configurés avec le texte de l'UI-SPEC", () => {
+    const lines = instanceLines({ smtp: true, stripe: true, ai: { configured: true, provider: "anthropic" }, publicUrlIsLocal: false });
+    expect(lines.every((l) => l.ok)).toBe(true);
+    expect(lines.map((l) => l.text)).toEqual([
+      "Email (SMTP) : configuré.",
+      "Paiement (Stripe) : configuré.",
+      "IA : configurée (anthropic).",
+    ]);
+  });
+
+  it("explique la conséquence de chaque service non configuré", () => {
+    const lines = instanceLines({ smtp: false, stripe: false, ai: { configured: false, provider: "anthropic" }, publicUrlIsLocal: false });
+    expect(lines.every((l) => !l.ok)).toBe(true);
+    expect(lines.map((l) => l.text)).toEqual([
+      "Email (SMTP) non configuré : pas de vérification d'email, pas de réinitialisation par email, pas d'export mensuel des factures.",
+      "Paiement (Stripe) non configuré : les liens de paiement ne sont pas disponibles.",
+      "IA non configurée : la génération de propositions par IA est indisponible.",
+    ]);
+  });
+
+  it("signale l'URL locale comme un point d'attention", () => {
+    const url = instanceLines(INSTANCE).find((l) => l.key === "publicUrl");
+    expect(url).toEqual({
+      key: "publicUrl",
+      ok: false,
+      text: "L'URL publique de l'instance pointe vers localhost : les liens des emails ne fonctionneront pas depuis une autre machine.",
+    });
   });
 });
