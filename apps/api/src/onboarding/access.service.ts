@@ -70,4 +70,14 @@ export class AccessService {
     });
     return this.getState(userId, orgId);
   }
+
+  // D-12 : fin de l'assistant. Rejouable : la date de la première fin n'est jamais écrasée.
+  // `organization` n'est pas scopée par forOrg : le filtre sur l'id de l'org de session est explicite.
+  async completeOnboarding(userId: string, orgId: string): Promise<AccessStateDto> {
+    await forOrg(orgId).organization.updateMany({
+      where: { id: orgId, onboardingCompletedAt: null },
+      data: { onboardingCompletedAt: new Date() },
+    });
+    return this.getState(userId, orgId);
+  }
 }

@@ -1,16 +1,49 @@
 import {
   IsBoolean, IsEmail, IsEnum, IsISO31661Alpha2, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min,
-  ValidateIf,
+  ValidateIf, registerDecorator, type ValidationOptions,
 } from "class-validator";
 import { Transform } from "class-transformer";
 import { i18nValidationMessage } from "nestjs-i18n";
 import { ROUTING_ADDRESS_MAX_LENGTH, ROUTING_ADDRESS_PATTERN } from "@kessel/shared";
 import { IsSirenSiret } from "../../shared/is-siren-siret";
 
+const ORG_NAME_MIN_LENGTH = 1;
+const ORG_NAME_MAX_LENGTH = 120;
+// Catégorie Unicode Cc : caractères de contrôle C0, DEL et C1 (T-04-43).
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+// Nom d'org (ONB-05) : 1 à 120 points de code (un emoji compte pour 1), sans caractère de contrôle.
+// Le rognage se fait en amont (@Transform) : un nom fait de blancs devient vide et est refusé.
+function IsOrgName(opts?: ValidationOptions) {
+  return (object: object, propertyName: string): void =>
+    registerDecorator({
+      name: "isOrgName",
+      target: object.constructor,
+      propertyName,
+      options: opts,
+      validator: {
+        validate: (value: unknown) => {
+          if (typeof value !== "string") return false;
+          const length = [...value].length;
+          return length >= ORG_NAME_MIN_LENGTH && length <= ORG_NAME_MAX_LENGTH && !CONTROL_CHARACTER.test(value);
+        },
+        defaultMessage: () =>
+          `Le nom de l'organisation compte ${ORG_NAME_MIN_LENGTH} à ${ORG_NAME_MAX_LENGTH} caractères, sans caractère de contrôle.`,
+      },
+    });
+}
+
 // DTO PATCH /api/orgs/me/settings — tous les champs sont optionnels (mise à jour partielle).
 // La validation de FORMAT du n° TVA (jsvat-next) est dans OrgSettingsService, pas ici.
 // Messages de validation localisés via i18nValidationMessage (I18N-03).
 export class UpdateOrgSettingsDto {
+  // ONB-05 : nom de l'org (remplace le nom provisoire). Colonne NOT NULL : null rejeté en 400.
+  @ValidateIf((_, value) => value !== undefined)
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString({ message: i18nValidationMessage("common.validation.IS_STRING") })
+  @IsOrgName()
+  name?: string;
+
   // Colonnes NOT NULL (vatRegime, country, defaultLocale, legalCountry, defaultVatRate) : null rejeté en 400,
   // ValidateIf ne saute que undefined (IsOptional laisserait null atteindre Prisma -> 500).
   @ValidateIf((_, value) => value !== undefined)

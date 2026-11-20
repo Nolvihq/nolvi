@@ -14,6 +14,9 @@ const DEFAULT_VAT_RATE_FALLBACK = "0.2";
 
 // Champs TVA + locale + branding exposés par GET /api/orgs/me/settings.
 export interface OrgSettingsDto {
+  // ONB-05 : nom de l'org et fin de l'assistant de premier lancement (null = assistant à faire).
+  name: string;
+  onboardingCompletedAt: string | null;
   vatRegime: string | null;
   vatNumber: string | null;
   country: string | null;
@@ -44,7 +47,10 @@ interface CurrentLegalState {
 }
 
 // Forme brute lue en base (defaultVatRate = Decimal Prisma / string selon le client).
-type OrgSettingsRow = Omit<OrgSettingsDto, "defaultVatRate"> & { defaultVatRate: { toString(): string } | null };
+type OrgSettingsRow = Omit<OrgSettingsDto, "defaultVatRate" | "onboardingCompletedAt"> & {
+  defaultVatRate: { toString(): string } | null;
+  onboardingCompletedAt: Date | null;
+};
 
 @Injectable()
 export class OrgSettingsService {
@@ -55,13 +61,15 @@ export class OrgSettingsService {
   async getOrgSettings(orgId: string): Promise<OrgSettingsDto> {
     const org = await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
-      select: { vatRegime: true, vatNumber: true, country: true, defaultLocale: true, logo: true, brandColor: true,
+      select: { name: true, onboardingCompletedAt: true, vatRegime: true, vatNumber: true, country: true, defaultLocale: true, logo: true, brandColor: true,
         siret: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true,
         defaultVatRate: true, contactEmail: true, vatOnDebits: true, defaultOperationCategory: true,
         routingAddress: true },
     });
     const o = org as OrgSettingsRow | null;
     return {
+      name: o?.name ?? "",
+      onboardingCompletedAt: o?.onboardingCompletedAt?.toISOString() ?? null,
       vatRegime: o?.vatRegime ?? null,
       vatNumber: o?.vatNumber ?? null,
       country: o?.country ?? null,
@@ -106,6 +114,7 @@ export class OrgSettingsService {
 
     // Ne mettre à jour que les champs explicitement fournis dans le DTO (mise à jour partielle).
     const data: Record<string, unknown> = {};
+    if (dto.name !== undefined) data["name"] = dto.name;
     if (dto.vatRegime !== undefined) data["vatRegime"] = dto.vatRegime;
     if (dto.vatNumber !== undefined) data["vatNumber"] = dto.vatNumber;
     if (dto.country !== undefined) data["country"] = dto.country;
