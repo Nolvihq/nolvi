@@ -19,7 +19,12 @@ import {
   type PriorInvoiceRef,
   type VatTotals,
 } from "@kessel/shared";
-import { findUndeductedDeposits, normalizeDepositRefs, type OrgTransaction } from "./deposit-availability";
+import {
+  findUndeductedDeposits,
+  listAvailableDeposits,
+  normalizeDepositRefs,
+  type OrgTransaction,
+} from "./deposit-availability";
 import {
   allocateNextNumber,
   formatInvoiceNumber,
@@ -360,6 +365,19 @@ export class InvoiceIssueService {
         lines: inv.lines,
       });
       if (undeducted.length > 0) {
+        // WR-05 : le corps ne renvoie que des références que le PATCH acceptera. Un acompte cité par ce brouillon
+        // reste proposable grâce à l'exclusion de ses propres reprises ; orgId explicite (T-3-44).
+        const proposable = new Set(
+          (
+            await listAvailableDeposits(tx as unknown as OrgTransaction, orgId, inv.projectId, {
+              excludeInvoiceId: inv.id,
+            })
+          ).map(({ ref }) => `${ref.kind}:${ref.id}`),
+        );
+        const depositRefs = this.completeDepositRefs(
+          inv,
+          undeducted.map(({ dto }) => dto.ref),
+        ).filter((ref) => proposable.has(`${ref.kind}:${ref.id}`));
         throw new ConflictException({
           message: "Un acompte du projet n'est pas déduit de ce solde.",
           code: INVOICE_ERROR_CODE.DEPOSIT_AVAILABLE_UNSELECTED,
@@ -368,7 +386,7 @@ export class InvoiceIssueService {
             invoiceNumber: dto.invoiceNumber,
             collectedAt: dto.collectedAt,
           })),
-          depositRefs: this.completeDepositRefs(inv, undeducted.map(({ dto }) => dto.ref)),
+          depositRefs,
         });
       }
     }
