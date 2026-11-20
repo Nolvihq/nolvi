@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import { PassThrough } from "node:stream";
 import { Zip, ZipDeflate, strToU8 } from "fflate";
 
@@ -13,7 +12,10 @@ export interface ZipStream {
 
 export function createZipStream(): ZipStream {
   const output = new PassThrough();
+  // Une erreur de flux ne doit jamais sortir en « error » non écouté : elle remonte par waitForDrain.
+  output.on("error", () => undefined);
   const zip = new Zip((error, chunk, isFinal) => {
+    if (output.destroyed || output.writableEnded) return;
     if (error) {
       output.destroy(error);
       return;
@@ -24,9 +26,32 @@ export function createZipStream(): ZipStream {
   return { zip, output };
 }
 
-async function waitForDrain(output: PassThrough): Promise<void> {
-  if (output.destroyed) throw new Error("export output closed");
-  if (output.writableNeedDrain) await once(output, "drain");
+/** Abandon de la génération : le flux se termine proprement pour que le consommateur (pipe ou itération) s'arrête. */
+export function abortZip(stream: ZipStream): void {
+  stream.zip.terminate();
+  if (!stream.output.destroyed && !stream.output.writableEnded) stream.output.end();
+}
+
+// Attend le vidage du flux ; rejette si le flux est fermé (envoi en échec) pour ne jamais bloquer la génération.
+function waitForDrain(output: PassThrough): Promise<void> {
+  if (output.destroyed) return Promise.reject(new Error("export output closed"));
+  if (!output.writableNeedDrain) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const cleanup = (): void => {
+      output.off("drain", onDrain);
+      output.off("close", onClose);
+    };
+    const onDrain = (): void => {
+      cleanup();
+      resolve();
+    };
+    const onClose = (): void => {
+      cleanup();
+      reject(new Error("export output closed"));
+    };
+    output.once("drain", onDrain);
+    output.once("close", onClose);
+  });
 }
 
 async function writeEntry(stream: ZipStream, name: string, chunks: AsyncIterable<string>): Promise<void> {

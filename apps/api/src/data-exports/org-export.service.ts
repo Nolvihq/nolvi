@@ -14,7 +14,7 @@ import {
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { EXPORT_MANIFEST, type IncludedExportModel } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
-import { addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, type ZipStream } from "./export-zip";
+import { abortZip, addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, type ZipStream } from "./export-zip";
 
 const BATCH_SIZE = 500;
 const HISTORY_LIMIT = 12;
@@ -209,6 +209,8 @@ export class OrgExportService {
         },
       });
     } catch (error: unknown) {
+      // Objet partiel retiré (au mieux : l'échec d'origine reste la cause remontée), puis l'export passe FAILED.
+      await this.storage.removeObjectKeys("signed", [key]).catch(() => undefined);
       await forOrg(orgId).orgExport.update({
         where: { id: exportId },
         data: { status: "FAILED", errorCode: GENERATION_FAILED, finishedAt: new Date() },
@@ -218,16 +220,22 @@ export class OrgExportService {
   }
 
   // Le flux part vers le stockage dès le premier octet : l'envoi est lancé avant la génération et attendu après.
+  // Deux sorties d'échec, aucune ne peut bloquer la file : un envoi qui échoue ferme le flux avec une erreur
+  // (la génération en attente de vidage s'arrête) ; une génération qui échoue termine le flux (le consommateur
+  // s'arrête, qu'il lise par pipe ou par itération) et l'objet partiel est retiré par l'appelant.
   private async writeArchive(orgId: string, key: string): Promise<void> {
     const zip = createZipStream();
-    const upload = this.storage.putExportObject(key, zip.output);
+    const upload = this.storage.putExportObject(key, zip.output).catch((error: unknown) => {
+      zip.output.destroy(error instanceof Error ? error : new Error(GENERATION_FAILED));
+      throw error;
+    });
     upload.catch(() => undefined);
     try {
       const files = await this.buildDataEntries(orgId, zip);
       await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, new Date()));
       endZip(zip);
     } catch (error: unknown) {
-      zip.output.destroy(error instanceof Error ? error : new Error(GENERATION_FAILED));
+      abortZip(zip);
       await upload.catch(() => undefined);
       throw error;
     }
