@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { DEFAULT_AI_MODEL, isConfiguredValue } from "@kessel/shared";
 import type {
   GenerateProposalInput,
   GeneratedProposal,
@@ -16,8 +17,15 @@ import { GENERATE_TOOL, GENERATE_TOOL_NAME } from "./proposal-tool-schema";
 // Non-fuite (Pitfall 3 / T-4-leak) : on ne logue JAMAIS le brief, la clé, ni le payload de réponse —
 // seules des métadonnées (model, status) sont émises.
 
-const DEFAULT_MODEL = "claude-sonnet-4-6"; // défaut courant (pas un ID Opus legacy -> 404) ; surchargeable env.
 const MAX_TOKENS = 4096;
+
+// Modèle de génération : KESSEL_AI_MODEL s'il est renseigné (non blanc), sinon le défaut partagé
+// (une seule définition, lue aussi par la config d'instance). Un `KESSEL_AI_MODEL=` vide du compose
+// ne doit pas produire un modèle vide.
+export function resolveAiModel(env: Record<string, string | undefined>): string {
+  const configured = (env.KESSEL_AI_MODEL ?? "").trim();
+  return configured === "" ? DEFAULT_AI_MODEL : configured;
+}
 
 // Erreur typée signalant que la génération IA est indisponible (clé manquante / appel impossible).
 export class AiUnavailableError extends Error {
@@ -31,9 +39,10 @@ export class AnthropicProposalGenerator implements ProposalGenerator {
   // Client créé paresseusement : null tant que la clé est absente (jamais d'instanciation au boot).
   private client: Anthropic | null = null;
 
-  // Indique si la génération IA est disponible (clé présente). Le controller peut l'exposer en feature-flag.
+  // Indique si la génération IA est disponible : clé réellement configurée (ni vide ni placeholder de
+  // .env.example), pour ne jamais envoyer un brief au fournisseur avec une fausse clé (T-04-11).
   isAvailable(): boolean {
-    return Boolean(process.env.ANTHROPIC_API_KEY);
+    return isConfiguredValue(process.env.ANTHROPIC_API_KEY);
   }
 
   private getClient(): Anthropic {
@@ -44,7 +53,7 @@ export class AnthropicProposalGenerator implements ProposalGenerator {
 
   async generate(input: GenerateProposalInput): Promise<GeneratedProposal> {
     const client = this.getClient();
-    const model = process.env.KESSEL_AI_MODEL ?? DEFAULT_MODEL;
+    const model = resolveAiModel(process.env);
     const { system, messages } = buildPrompt(input);
 
     const message = await client.messages.create({
