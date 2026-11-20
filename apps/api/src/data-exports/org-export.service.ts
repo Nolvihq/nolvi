@@ -1,7 +1,7 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, GoneException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { Readable } from "node:stream";
 import { sql, type RawBuilder, type Transaction } from "kysely";
-import { db, forOrg, type DB, type OrgScopedCreate, type Prisma } from "@kessel/db";
+import { basePrisma, db, forOrg, type DB } from "@kessel/db";
 import { StorageService } from "@kessel/proposals";
 import {
   ACCOUNT_ERROR_CODE,
@@ -67,15 +67,25 @@ export class OrgExportService {
   ) {}
 
   async requestRgpd(orgId: string, userId: string): Promise<OrgExportDto> {
-    const payload: OrgScopedCreate<Prisma.OrgExportUncheckedCreateInput> = {
-      kind: "RGPD",
-      requestedBy: userId,
-      status: "PENDING",
-    };
-    const created = await forOrg(orgId).orgExport.create({
-      // orgId injecté par forOrg (withOrgData)
-      data: payload as Prisma.OrgExportUncheckedCreateInput,
+    // Un seul export en cours par org, de façon atomique : le verrou consultatif transactionnel sérialise les
+    // demandes de la même org, et la vérification et l'insertion partagent la transaction (aucune course
+    // lecture-puis-insertion ; l'index unique d'OrgExport ne protège pas l'export RGPD car period y est NULL).
+    // Transaction interactive : basePrisma, avec orgId posé explicitement à chaque requête.
+    const created = await basePrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org-export:${orgId}`}))`;
+      const active = await tx.orgExport.findFirst({
+        where: { orgId, kind: "RGPD", status: { in: ["PENDING", "RUNNING"] } },
+        select: { id: true },
+      });
+      if (active) {
+        throw new ConflictException({
+          code: ACCOUNT_ERROR_CODE.EXPORT_IN_PROGRESS,
+          message: "Un export est déjà en cours.",
+        });
+      }
+      return tx.orgExport.create({ data: { orgId, kind: "RGPD", requestedBy: userId, status: "PENDING" } });
     });
+    // File d'attente seulement après la validation de la transaction.
     this.runner.enqueue({ id: created.id, run: () => this.generate(orgId, created.id) });
     return toDto(created as OrgExportRow, new Date());
   }
@@ -103,7 +113,7 @@ export class OrgExportService {
     };
   }
 
-  async openDownload(orgId: string, exportId: string): Promise<ExportDownload> {
+  async openDownload(orgId: string, exportId: string, now: Date = new Date()): Promise<ExportDownload> {
     const row = await forOrg(orgId).orgExport.findFirst({ where: { id: exportId } });
     if (!row) throw notFound();
     if (row.status !== "DONE" || !row.objectKey) {
@@ -112,13 +122,19 @@ export class OrgExportService {
         message: "L'export n'est pas encore prêt.",
       });
     }
+    if (row.expiresAt !== null && row.expiresAt.getTime() <= now.getTime()) {
+      throw new GoneException({
+        code: ACCOUNT_ERROR_CODE.EXPORT_EXPIRED,
+        message: "L'export a expiré : demandez-en un nouveau.",
+      });
+    }
     let stream: Readable;
     try {
       stream = await this.storage.getExportStream(row.objectKey);
     } catch {
       throw notFound();
     }
-    await forOrg(orgId).orgExport.update({ where: { id: row.id }, data: { downloadedAt: new Date() } });
+    await forOrg(orgId).orgExport.update({ where: { id: row.id }, data: { downloadedAt: now } });
     return { stream, filename: `kessel-export-${row.createdAt.toISOString().slice(0, 10)}.zip` };
   }
 
