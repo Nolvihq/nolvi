@@ -101,6 +101,16 @@ export function installCodeInputValue(raw: string): string {
 
 export type AuthField = "email" | "password" | "install-code";
 
-export function authErrorField(_error: unknown): AuthField | null {
-  return null;
+const ERROR_FIELD: Readonly<Record<string, AuthField>> = {
+  INVALID_EMAIL_OR_PASSWORD: "password",
+  [SIGNUP_ERROR_CODE.DISPOSABLE_EMAIL]: "email",
+  PASSWORD_TOO_SHORT: "password",
+  PASSWORD_TOO_LONG: "password",
+  [SIGNUP_ERROR_CODE.INSTALL_CODE_INVALID]: "install-code",
+};
+
+// Champ à focaliser (et à marquer en erreur) pour un échec d'auth ; null quand l'erreur concerne le formulaire.
+export function authErrorField(error: unknown): AuthField | null {
+  if (!(error instanceof AuthRequestError) || error.code === null) return null;
+  return ERROR_FIELD[error.code] ?? null;
 }
