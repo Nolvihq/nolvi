@@ -96,4 +96,11 @@ await build({
   outfile: resolve(outDir, "migrate.js"),
 });
 
-console.log("api build OK -> apps/api/dist/main.js + migrate.js");
+// cli.js : commandes d'exploitation (reset-password), sortie sur le terminal de l'opérateur.
+await build({
+  ...common,
+  entryPoints: [resolve(here, "src/cli.ts")],
+  outfile: resolve(outDir, "cli.js"),
+});
+
+console.log("api build OK -> apps/api/dist/main.js + migrate.js + cli.js");
