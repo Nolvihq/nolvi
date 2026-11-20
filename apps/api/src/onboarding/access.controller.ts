@@ -1,10 +1,14 @@
-import { Body, Controller, Get, HttpCode, Inject, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Post, UseGuards } from "@nestjs/common";
+import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@kessel/auth";
 import type { AccessStateDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { AccessService } from "./access.service";
 import { AcceptLegalDto } from "./dto/accept-legal.dto";
+
+const ACCEPT_LIMIT = 10;
+const ACCEPT_TTL_MS = 60_000;
 
 // GET /api/me/access et POST /api/me/legal-acceptances (RGPD-03, D-07, D-23).
 // Tout membre authentifié avec une org active ; user et org viennent uniquement de la session.
@@ -20,6 +24,9 @@ export class AccessController {
     return this.access.getState(session.user.id, requireOrg(session));
   }
 
+  // Garde ciblée (pas de ThrottlerGuard global) : seule l'écriture est limitée, pas la lecture de l'état.
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: ACCEPT_LIMIT, ttl: ACCEPT_TTL_MS } })
   @Post("legal-acceptances")
   @HttpCode(200)
   async acceptLegal(

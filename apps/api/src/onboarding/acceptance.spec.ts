@@ -38,7 +38,8 @@ describe("e2e /api/me/access et /api/me/legal-acceptances (RGPD-03 — real PG)"
   };
 
   beforeAll(async () => {
-    app = await bootTestApp();
+    // Throttle désactivé : la série de requêtes dépasserait 10/min ; la limite a sa spec (acceptance-throttle).
+    app = await bootTestApp({ disableThrottle: true });
     savedTermsVersion = process.env.LEGAL_TERMS_VERSION;
   }, BOOT_TIMEOUT_MS);
 
