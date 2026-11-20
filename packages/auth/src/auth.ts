@@ -142,6 +142,9 @@ export const auth = betterAuth({
     // ultérieurs et des créations hors transaction.
     user: {
       create: {
+        // D-03 : une instance fermée sans SMTP ne peut pas vérifier d'email, le compte est créé vérifié.
+        // La reprise D-06 (plan 01) couvre les comptes antérieurs à la phase.
+        before: async (user) => (smtpConfigured ? undefined : { data: { ...user, emailVerified: true } }),
         after: async (user, context) => {
           const body = context?.body as { acceptTerms?: unknown } | undefined;
           // Versions relues dans l'env à chaque appel, pas figées à l'import.
