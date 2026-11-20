@@ -62,6 +62,8 @@ describe("grandfatherExistingUsers (D-06)", () => {
 
   it("(a) installation neuve : pose le marqueur sans rien modifier", async () => {
     await withClient(async (client) => {
+      // bootTestApp a déjà joué la reprise : on repart d'une base où le marqueur n'est pas posé.
+      await client.query(`DELETE FROM "InstanceState" WHERE "key" = $1`, [GRANDFATHER_MARKER]);
       expect(await markerCount(client)).toBe(0);
       expect(await grandfatherExistingUsers(client)).toBe(0);
       expect(await markerCount(client)).toBe(1);
