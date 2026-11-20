@@ -50,7 +50,7 @@ L'API applique elle-même les migrations au démarrage de son conteneur. N'exéc
 
 Si un acompte est tout de même encaissé par une version antérieure sur une base déjà migrée (seconde instance, migration lancée à la main, retour temporaire à l'image v1.2), il est rattaché aux acomptes historiques au démarrage suivant de l'API. Il est compté à son mois d'encaissement (date de dernière mise à jour du paiement), sans facture d'acompte, et apparaît dans « Acomptes à déduire » comme un acompte sans facture. Le nombre de paiements rattachés figure dans `docker compose logs api`.
 
-Un tel acompte doit être déduit du solde du projet. L'émission d'un solde qui ne le déduit pas est refusée, et le dialogue d'émission propose « Déduire de cette facture ». Revoyez les soldes en brouillon après un démarrage dont les journaux annoncent des acomptes rattachés. Les acomptes encaissés avant la mise à niveau, marqués par la migration, ne déclenchent pas ce refus.
+Un tel acompte doit être déduit du solde du projet. L'émission d'un solde qui ne le déduit pas est refusée, et le dialogue d'émission propose « Déduire de cette facture ». Revoyez les soldes en brouillon après un démarrage dont les journaux annoncent des acomptes rattachés. Les acomptes encaissés avant la mise à niveau, marqués par la migration, ne déclenchent pas ce refus. Un solde déjà en brouillon au moment de la mise à niveau peut donc partir sans les déduire : vérifiez chacun de ces brouillons avant de l'émettre.
 
 Les colonnes concernées de la table `Payment` sont `legacyUninvoiced` (acompte historique sans facture) et `legacySweptAt` (date du rattachement au démarrage, vide pour un acompte marqué par la migration).
 
