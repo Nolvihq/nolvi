@@ -4,9 +4,8 @@ import { toast } from "@/shared/ui/sonner";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
-import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
-import { PageError } from "@/shared/ui/page-states";
+import { ForbiddenCard, PageError, SkeletonForm } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
 import { TestEmailCard } from "@/features/test-email/ui/test-email-card";
@@ -96,32 +95,6 @@ function normalizeValues(values: SellerLegalForm): SellerLegalForm {
 
 function isSameValues(a: SellerLegalForm, b: SellerLegalForm): boolean {
   return DIRTY_FIELDS.every((field) => a[field] === b[field]);
-}
-
-function SkeletonForm() {
-  return (
-    <div className="flex max-w-xl flex-col gap-6" aria-hidden="true">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="flex flex-col gap-2">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      ))}
-      <Skeleton className="h-10 w-48" />
-    </div>
-  );
-}
-
-function ForbiddenCard() {
-  return (
-    <div className="flex max-w-xl flex-col items-center gap-2 rounded-lg border border-slate-200 bg-white p-4 text-center">
-      <Scale className="h-10 w-10 text-slate-300" aria-hidden="true" />
-      <h2 className="text-sm font-semibold text-slate-900">Accès réservé</h2>
-      <p className="text-sm text-slate-500">
-        Cette page est réservée au propriétaire de l'organisation.
-      </p>
-    </div>
-  );
 }
 
 interface LegalFormProps {
@@ -300,7 +273,7 @@ export function SettingsLegalPage() {
   function renderBody() {
     // Fail-closed : tant que le rôle n'est pas confirmé, on n'affiche ni formulaire ni carte d'accès refusé.
     if (isRoleLoading) return <SkeletonForm />;
-    if (!isOwner) return <ForbiddenCard />;
+    if (!isOwner) return <ForbiddenCard icon={Scale} />;
     if (isPending) return <SkeletonForm />;
     if (isError) {
       return (
