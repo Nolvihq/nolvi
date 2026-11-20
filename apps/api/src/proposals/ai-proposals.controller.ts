@@ -10,6 +10,7 @@ import { auth } from "@kessel/auth";
 import { AiProposalService, AiUnavailableError } from "@kessel/ai";
 import type { ProposalDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
+import { OrgAiService } from "../org-ai/org-ai.service";
 import { GenerateProposalDto } from "./dto/generate-proposal.dto";
 
 // POST /api/proposals/generate (PROP-04/05/06, AI-02) — controller DÉDIÉ.
@@ -27,6 +28,7 @@ export class AiProposalsController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(
     @Inject(AiProposalService) private readonly ai: AiProposalService,
+    @Inject(OrgAiService) private readonly orgAi: OrgAiService,
   ) {}
 
   @Post("generate")
@@ -34,9 +36,12 @@ export class AiProposalsController {
     @Session() session: UserSession<typeof auth>,
     @Body() dto: GenerateProposalDto,
   ): Promise<ProposalDto> {
+    const orgId = requireOrg(session);
+    // D-26 : IA coupée pour l'org -> 403 avant tout appel au fournisseur (le brief ne sort pas).
+    await this.orgAi.assertEnabled(orgId);
     try {
       return await this.ai.generateForDeal(
-        requireOrg(session),
+        orgId,
         dto.dealId,
         dto.templateId,
         dto.brief,
