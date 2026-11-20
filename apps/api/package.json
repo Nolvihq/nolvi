@@ -41,6 +41,7 @@
     "class-validator": "0.15.1",
     "cookie-parser": "^1.4.7",
     "decimal.js": "10.6.0",
+    "fflate": "0.8.3",
     "joi": "^17.13.4",
     "jose": "^6.2.3",
     "jsvat-next": "^3.0.4",
