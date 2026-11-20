@@ -1,9 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomBytes } from "node:crypto";
+import { Writable, type Readable } from "node:stream";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 import { EXPORT_MANIFEST } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
+import { addJsonValueEntry, type ZipStream } from "./export-zip";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e export RGPD de l'organisation (RGPD-01) — Postgres réel, stockage objet en mémoire (StorageStub).
@@ -19,6 +22,8 @@ const SECRET_MARKER = "SECRET-MARKER";
 const OTHER_ORG_MARKER = "other-org-marker";
 const PAGINATION_ROWS = 1250;
 const MS_PER_HOUR = 3_600_000;
+const INCOMPRESSIBLE_ROWS = 3000;
+const UPLOAD_FAILURE_DELAY_MS = 300;
 
 describe("e2e export RGPD (RGPD-01 — real PG)", () => {
   let app: TestApp;
@@ -392,5 +397,90 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
 
     await app.basePrisma.orgExport.update({ where: { id }, data: { expiresAt: new Date() } });
     expect(await readyOf()).toBe(false);
+  });
+
+  describe("échecs de génération", () => {
+    type StorageDouble = {
+      store: Map<string, Buffer>;
+      putExportObject: (key: string, stream: Readable) => Promise<void>;
+    };
+    // Import dynamique : @kessel/proposals et le service lisent DATABASE_URL à l'import, fixée par bootTestApp.
+    const storageDouble = async (): Promise<StorageDouble> => {
+      const { StorageService } = await import("@kessel/proposals");
+      return app._nestApp.get(StorageService) as StorageDouble;
+    };
+
+    const expectFailedThenRecovered = async (cookie: string, targetOrgId: string, failedId: string): Promise<void> => {
+      const failed = await waitForDone(cookie, failedId);
+      expect(failed.status).toBe("FAILED");
+      expect(failed.errorCode).toBe("GENERATION_FAILED");
+      expect(failed.sizeBytes).toBeNull();
+      expect([...(await storageDouble()).store.keys()].filter((key) => key.includes(`exports/${targetOrgId}/${failedId}`))).toEqual([]);
+      expect((await download(cookie, failedId)).status).toBe(409);
+    };
+
+    it("un envoi qui échoue pendant que la génération attend le vidage du flux termine l'export en FAILED sans bloquer la file", async () => {
+      const emptyOrgId = await orgIdOf(emptyOwner.userId);
+      await app.basePrisma.contact.createMany({
+        data: Array.from({ length: INCOMPRESSIBLE_ROWS }, (_, index) => ({
+          orgId: emptyOrgId,
+          name: randomBytes(24).toString("hex"),
+          email: `${randomBytes(12).toString("hex")}-${index}@example.com`,
+        })),
+      });
+      const double = await storageDouble();
+      const original = double.putExportObject;
+      double.putExportObject = async () => {
+        await new Promise((resolve) => setTimeout(resolve, UPLOAD_FAILURE_DELAY_MS));
+        throw new Error("stockage indisponible");
+      };
+      let failedId: string;
+      try {
+        failedId = ((await (await post(emptyOwner.cookie)).json()) as OrgExportDto).id;
+        await expectFailedThenRecovered(emptyOwner.cookie, emptyOrgId, failedId);
+      } finally {
+        double.putExportObject = original;
+      }
+
+      expect((await listExports(emptyOwner.cookie)).rgpd.find((item) => item.id === failedId)?.status).toBe("FAILED");
+      await createDoneExport(emptyOwner.cookie);
+    });
+
+    it("une génération qui échoue après une entrée, avec un consommateur en pipe, termine l'export en FAILED et retire l'objet partiel", async () => {
+      const emptyOrgId = await orgIdOf(emptyOwner.userId);
+      const double = await storageDouble();
+      const original = double.putExportObject;
+      double.putExportObject = (key, stream) =>
+        new Promise<void>((resolve, reject) => {
+          const chunks: Buffer[] = [];
+          const sink = new Writable({
+            write(chunk: Buffer, _encoding, callback) {
+              chunks.push(chunk);
+              callback();
+            },
+          });
+          sink.on("finish", () => {
+            double.store.set(key, Buffer.concat(chunks));
+            resolve();
+          });
+          sink.on("error", reject);
+          stream.pipe(sink);
+        });
+      const { OrgExportService } = await import("./org-export.service");
+      const service = app._nestApp.get(OrgExportService) as InstanceType<typeof OrgExportService>;
+      const spy = vi.spyOn(service, "buildDataEntries").mockImplementation(async (_orgId: string, zip: ZipStream) => {
+        await addJsonValueEntry(zip, "partial.json", { partial: true });
+        throw new Error("génération interrompue");
+      });
+      try {
+        const failedId = ((await (await post(emptyOwner.cookie)).json()) as OrgExportDto).id;
+        await expectFailedThenRecovered(emptyOwner.cookie, emptyOrgId, failedId);
+      } finally {
+        spy.mockRestore();
+        double.putExportObject = original;
+      }
+
+      await createDoneExport(emptyOwner.cookie);
+    });
   });
 });
