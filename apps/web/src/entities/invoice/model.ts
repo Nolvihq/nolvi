@@ -2,6 +2,7 @@ import type {
   DeliveryAddress,
   DepositEmailStatus,
   DepositRef,
+  DepositSnapshot,
   InvoiceDetailDto,
   InvoiceDocType,
   InvoiceLineDto,
@@ -175,6 +176,31 @@ export function invoiceActionFlags(
     creditNoteDisabledReason: canCreditNote ? creditNoteDisabledReason : null,
     showRegenerate: isOwner && !isDraft,
   };
+}
+
+/**
+ * G-03-10 : le taux se corrige sur le seul brouillon d'acompte créé au taux par défaut (budget illisible), en régime
+ * de TVA normal, par un non-viewer. Aide UX : le serveur reste l'autorité (403 DEPOSIT_DRAFT_LOCKED, 400).
+ */
+export function canCorrectDepositRate(
+  inv: {
+    status: InvoiceStatus;
+    docType: InvoiceDocType;
+    isDeposit?: boolean;
+    depositSnapshot?: DepositSnapshot | null;
+  },
+  role: string | null,
+  vatRegime: string | null,
+): boolean {
+  const writer = role !== null && !roleFlags(role).isViewer;
+  return (
+    writer &&
+    vatRegime === "NORMAL" &&
+    inv.status === "DRAFT" &&
+    inv.docType === "INVOICE" &&
+    inv.isDeposit === true &&
+    inv.depositSnapshot?.rateFallback === true
+  );
 }
 
 export function invoiceTitle(inv: {

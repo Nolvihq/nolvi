@@ -9,6 +9,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useInvoice } from "@/entities/invoice/api";
 import { canEditFreeLineVatRate, canEditLineVatRate, orgDefaultVatRate, hasLegacyDeductionLines } from "@/entities/invoice/compose";
 import {
+  canCorrectDepositRate,
   computeLegalChecklist,
   deriveInvoiceDisplayStatus,
   invoiceActionFlags,
@@ -23,6 +24,7 @@ import { useClientOrgs } from "@/entities/client-org/api";
 import { AttachClientDialog } from "@/features/invoice-issue/ui/attach-client-dialog";
 import { DeliveryNotice } from "./delivery-notice";
 import { DepositLockNotice } from "./deposit-lock-notice";
+import { DepositRateEditor } from "./deposit-rate-editor";
 import { DraftEditor } from "./draft-editor";
 import { FacturxStatusCard } from "./facturx-status";
 import { InvoiceActions } from "./invoice-actions";
@@ -140,6 +142,7 @@ export function InvoiceDetailPage() {
       ? baseFlags
       : { ...baseFlags, issueEnabled: false, issueDisabledReason: "legal" };
   const statusMeta = INVOICE_STATUS_META[deriveInvoiceDisplayStatus(invoice)];
+  const rateEditable = canCorrectDepositRate(invoice, role, legal?.vatRegime ?? null);
 
   const onFocusCategory = () => {
     const el = document.getElementById("invoice-operation-category");
@@ -189,6 +192,7 @@ export function InvoiceDetailPage() {
       <InvoiceMeta invoice={invoice} onAttachClient={flags.canAttachClient ? () => setAttachOpen(true) : undefined} />
 
       {isDraft && isDeposit && <DepositLockNotice collectedAt={invoice.collectedAt} />}
+      {rateEditable && <DepositRateEditor invoiceId={invoice.id} lines={invoice.lines} />}
       {isDeposit && !isDraft && <DeliveryNotice autoEmail={invoice.autoEmail} />}
 
       {isDraft && legalReady && (
