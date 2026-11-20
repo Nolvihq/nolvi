@@ -21,7 +21,8 @@
       table { width: 100%; border-collapse: collapse; margin-top: 12pt; }
       th, td { border: 1px solid #999; padding: 4pt 6pt; text-align: left; }
       th { background: #eee; }
-      td.num, th.num { text-align: right; }
+      tr { break-inside: avoid; }
+      td.num, th.num { text-align: right; white-space: nowrap; overflow-wrap: normal; }
       table.vat { width: 60%; }
       .totals { margin-top: 12pt; width: 40%; margin-left: auto; }
       .totals td { border: none; padding: 2pt 6pt; }
