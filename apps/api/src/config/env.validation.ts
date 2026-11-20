@@ -1,5 +1,18 @@
 import Joi from "joi";
 
+// Sous-traitants déclarés pour la politique de confidentialité : 4 services x nom, pays, rôle (tous facultatifs).
+const PROCESSOR_KEYS = ["HOSTING", "SMTP", "STRIPE", "AI"] as const;
+const PROCESSOR_FIELDS = ["NAME", "COUNTRY", "ROLE"] as const;
+const PROCESSOR_MAX_LENGTH = 200;
+const processorSchema = Object.fromEntries(
+  PROCESSOR_KEYS.flatMap((key) =>
+    PROCESSOR_FIELDS.map((field) => [
+      `PROCESSOR_${key}_${field}`,
+      Joi.string().empty("").max(PROCESSOR_MAX_LENGTH).optional(),
+    ]),
+  ),
+);
+
 // Validation des variables d'environnement au boot (Pitfall 3/4). ConfigModule.forRoot l'exécute à
 // l'instanciation d'AppModule -> erreur AVANT app.listen() si STRIPE_SECRET_KEY absent (T-1-env).
 // allowUnknown laissé par défaut : on ne valide QUE ce qui nous concerne, sans bloquer les autres env.
@@ -46,7 +59,8 @@ export const envValidationSchema = Joi.object({
     "any.required": "STRIPE_SECRET_KEY is required — set it in your .env",
     "string.empty": "STRIPE_SECRET_KEY cannot be empty",
   }),
-  STRIPE_WEBHOOK_SECRET: Joi.string().optional(),
+  // `.empty("")` : le compose transmet `${STRIPE_WEBHOOK_SECRET:-}` ; stripe.controller traite "" comme absent (400).
+  STRIPE_WEBHOOK_SECRET: Joi.string().empty("").optional(),
   PORTAL_JWT_SECRET: Joi.string().min(32).required().messages({
     "any.required": "PORTAL_JWT_SECRET is required — set it in your .env (>= 32 chars)",
     "string.min": "PORTAL_JWT_SECRET must be at least 32 characters",
@@ -71,4 +85,14 @@ export const envValidationSchema = Joi.object({
     .pattern(/^\d{4}-\d{2}-\d{2}$/)
     .optional()
     .messages({ "string.pattern.base": "LEGAL_PRIVACY_VERSION doit suivre le format AAAA-MM-JJ" }),
+  CAPTCHA_ENABLED: Joi.boolean().empty("").truthy("true").falsy("false").default(false),
+  QUOTA_AI_PER_MONTH: Joi.number().empty("").integer().min(0).optional(),
+  QUOTA_PDF_PER_MONTH: Joi.number().empty("").integer().min(0).optional(),
+  LEGAL_TERMS_FILE: Joi.string().empty("").optional(),
+  LEGAL_PRIVACY_FILE: Joi.string().empty("").optional(),
+  EXPORT_TTL_DAYS: Joi.number().empty("").integer().min(1).max(30).default(7),
+  ...processorSchema,
+  ANTHROPIC_API_KEY: Joi.string().empty("").optional(),
+  KESSEL_AI_MODEL: Joi.string().empty("").optional(),
+  APP_ORIGIN: Joi.string().empty("").uri().optional(),
 }).unknown(true);

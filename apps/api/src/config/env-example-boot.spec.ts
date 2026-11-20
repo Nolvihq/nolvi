@@ -38,6 +38,63 @@ describe(".env.example", () => {
   });
 });
 
+// Variables de la phase 4 (inscription, onboarding, RGPD) : chacune doit figurer dans .env.example.
+const PHASE_4_KEYS = [
+  "SIGNUP_MODE",
+  "CAPTCHA_ENABLED",
+  "QUOTA_AI_PER_MONTH",
+  "QUOTA_PDF_PER_MONTH",
+  "LEGAL_TERMS_VERSION",
+  "LEGAL_PRIVACY_VERSION",
+  "LEGAL_TERMS_FILE",
+  "LEGAL_PRIVACY_FILE",
+  "EXPORT_TTL_DAYS",
+  ...["HOSTING", "SMTP", "STRIPE", "AI"].flatMap((key) =>
+    ["NAME", "COUNTRY", "ROLE"].map((field) => `PROCESSOR_${key}_${field}`),
+  ),
+  "ANTHROPIC_API_KEY",
+  "KESSEL_AI_MODEL",
+  "APP_ORIGIN",
+];
+
+const REQUIRED_SECRETS = {
+  BETTER_AUTH_SECRET: "a".repeat(32),
+  PORTAL_JWT_SECRET: "a".repeat(32),
+  WEBHOOK_ENCRYPTION_KEY: "a".repeat(64),
+};
+
+describe(".env.example, variables de la phase 4", () => {
+  it("déclare chaque variable de la phase, SIGNUP_MODE valant closed", () => {
+    const fromExample = parseEnvExample();
+    for (const key of PHASE_4_KEYS) expect(fromExample, key).toHaveProperty(key);
+    expect(fromExample.SIGNUP_MODE).toBe("closed");
+  });
+
+  it("garde vides les variables facultatives de la phase et passe la validation", () => {
+    const fromExample = parseEnvExample();
+    expect(fromExample.PROCESSOR_AI_COUNTRY).toBe("");
+    expect(fromExample.QUOTA_AI_PER_MONTH).toBe("");
+    const result = envValidationSchema.validate({ ...fromExample, ...REQUIRED_SECRETS });
+    expect(result.error).toBeUndefined();
+    expect(result.value.SIGNUP_MODE).toBe("closed");
+    expect(result.value.EXPORT_TTL_DAYS).toBe(7);
+  });
+
+  it("refuse un mode d'inscription inconnu", () => {
+    const result = envValidationSchema.validate({ ...parseEnvExample(), ...REQUIRED_SECRETS, SIGNUP_MODE: "invite" });
+    expect(result.error?.message).toContain("SIGNUP_MODE");
+  });
+
+  it("refuse une version de texte légal qui n'est pas au format AAAA-MM-JJ", () => {
+    const result = envValidationSchema.validate({
+      ...parseEnvExample(),
+      ...REQUIRED_SECRETS,
+      LEGAL_TERMS_VERSION: "20-11-2026",
+    });
+    expect(result.error?.message).toContain("LEGAL_TERMS_VERSION");
+  });
+});
+
 describe("boot réel avec les valeurs vides de .env.example", () => {
   const saved = new Map<string, string | undefined>();
   let app: Awaited<ReturnType<typeof bootTestApp>>;

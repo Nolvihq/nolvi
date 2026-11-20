@@ -70,6 +70,40 @@ services:
       # Factur-X (FX-03) — réseau interne compose. BEST-EFFORT : facturx n'est volontairement PAS dans
       # depends_on ci-dessous ; l'api démarre et émet des factures même si ce service est absent (FAILED).
       FACTURX_URL: http://facturx:8000
+      # Variables déjà exigées par Joi (env.validation.ts) mais jusqu'ici non transmises à l'api : sans elles
+      # un compose vierge ne démarrait pas l'API. Secrets sans défaut : un oubli échoue avec le message Joi.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      PORTAL_JWT_SECRET: ${PORTAL_JWT_SECRET}
+      WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY}
+      PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:5174}
+      API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-100}
+      APP_ORIGIN: ${APP_ORIGIN:-}
+      # IA (propositions) : clé et modèle facultatifs, vides = IA indisponible / modèle par défaut.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      KESSEL_AI_MODEL: ${KESSEL_AI_MODEL:-}
+      # Inscription, onboarding et RGPD (v1.3 phase 4).
+      SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-false}
+      QUOTA_AI_PER_MONTH: ${QUOTA_AI_PER_MONTH:-}
+      QUOTA_PDF_PER_MONTH: ${QUOTA_PDF_PER_MONTH:-}
+      LEGAL_TERMS_VERSION: ${LEGAL_TERMS_VERSION:-}
+      LEGAL_PRIVACY_VERSION: ${LEGAL_PRIVACY_VERSION:-}
+      LEGAL_TERMS_FILE: ${LEGAL_TERMS_FILE:-}
+      LEGAL_PRIVACY_FILE: ${LEGAL_PRIVACY_FILE:-}
+      EXPORT_TTL_DAYS: ${EXPORT_TTL_DAYS:-}
+      PROCESSOR_HOSTING_NAME: ${PROCESSOR_HOSTING_NAME:-}
+      PROCESSOR_HOSTING_COUNTRY: ${PROCESSOR_HOSTING_COUNTRY:-}
+      PROCESSOR_HOSTING_ROLE: ${PROCESSOR_HOSTING_ROLE:-}
+      PROCESSOR_SMTP_NAME: ${PROCESSOR_SMTP_NAME:-}
+      PROCESSOR_SMTP_COUNTRY: ${PROCESSOR_SMTP_COUNTRY:-}
+      PROCESSOR_SMTP_ROLE: ${PROCESSOR_SMTP_ROLE:-}
+      PROCESSOR_STRIPE_NAME: ${PROCESSOR_STRIPE_NAME:-}
+      PROCESSOR_STRIPE_COUNTRY: ${PROCESSOR_STRIPE_COUNTRY:-}
+      PROCESSOR_STRIPE_ROLE: ${PROCESSOR_STRIPE_ROLE:-}
+      PROCESSOR_AI_NAME: ${PROCESSOR_AI_NAME:-}
+      PROCESSOR_AI_COUNTRY: ${PROCESSOR_AI_COUNTRY:-}
+      PROCESSOR_AI_ROLE: ${PROCESSOR_AI_ROLE:-}
     depends_on:
       postgres:
         condition: service_healthy
