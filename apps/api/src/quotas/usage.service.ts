@@ -59,8 +59,9 @@ export class UsageService {
 
   // Réserve une unité. Upsert conditionnel unique : INSERT ... ON CONFLICT verrouille la ligne, donc N appels
   // concurrents se sérialisent et le N+1-ème échoue au WHERE (T-04-30). orgId, nature et période sont
-  // explicites : forOrg ne scope pas le SQL brut (T-04-32).
-  async reserve(orgId: string, kind: UsageKind, now: Date = new Date()): Promise<void> {
+  // explicites : forOrg ne scope pas le SQL brut (T-04-32). Renvoie la période réservée : release doit la
+  // recevoir, sinon un changement de mois entre les deux rendrait l'unité sur le mauvais compteur.
+  async reserve(orgId: string, kind: UsageKind, now: Date = new Date()): Promise<string> {
     const period = quotaPeriod(now);
     this.assertInputs(kind, period);
     const limit = this.limitFor(kind);
@@ -73,7 +74,7 @@ export class UsageService {
         VALUES (${id}, ${orgId}, ${kind}::"UsageKind", ${period}, 1)
         ON CONFLICT ("orgId", kind, period) DO UPDATE SET count = "UsageCounter".count + 1
         RETURNING count`;
-      return;
+      return period;
     }
     const rows = await basePrisma.$queryRaw<{ count: number }[]>`
       INSERT INTO "UsageCounter" (id, "orgId", kind, period, count)
@@ -82,11 +83,11 @@ export class UsageService {
       WHERE "UsageCounter".count < ${limit}
       RETURNING count`;
     if (rows.length === 0) throw this.exceeded(kind, limit, period);
+    return period;
   }
 
-  // Rend une unité (appel ou rendu en échec), jamais sous zéro.
-  async release(orgId: string, kind: UsageKind, now: Date = new Date()): Promise<void> {
-    const period = quotaPeriod(now);
+  // Rend une unité (appel ou rendu en échec) de la période réservée, jamais sous zéro.
+  async release(orgId: string, kind: UsageKind, period: string): Promise<void> {
     this.assertInputs(kind, period);
     await basePrisma.$executeRaw`
       UPDATE "UsageCounter" SET count = GREATEST(count - 1, 0)

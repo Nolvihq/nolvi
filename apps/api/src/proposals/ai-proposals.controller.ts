@@ -42,7 +42,7 @@ export class AiProposalsController {
     // D-26 : IA coupée pour l'org -> 403 avant tout appel au fournisseur (le brief ne sort pas).
     await this.orgAi.assertEnabled(orgId);
     // D-08 : une unité de quota par génération, réservée atomiquement avant l'appel (429 au-delà).
-    await this.usage.reserve(orgId, "AI");
+    const period = await this.usage.reserve(orgId, "AI");
     let providerResponded = false;
     try {
       return await this.ai.generateForDeal(
@@ -57,7 +57,7 @@ export class AiProposalsController {
     } catch (error: unknown) {
       // Un appel qui échoue avant la réponse du fournisseur ne consomme pas de quota ; une fois le
       // fournisseur payé, une erreur de validation ou de persistance garde l'unité consommée.
-      if (!providerResponded) await this.usage.release(orgId, "AI");
+      if (!providerResponded) await this.usage.release(orgId, "AI", period);
       // Clé absente (ou autre indisponibilité IA) -> 503 propre, pas de 500/crash, pas de fuite.
       if (error instanceof AiUnavailableError) {
         throw new ServiceUnavailableException(

@@ -60,13 +60,13 @@ export class ProposalsController {
   ): Promise<StreamableFile> {
     const orgId = requireOrg(session);
     // D-08/D-09 : quota PDF sur cette seule route authentifiée (jamais le lien public ni la facturation).
-    await this.usage.reserve(orgId, "PDF");
+    const period = await this.usage.reserve(orgId, "PDF");
     let buf: Buffer;
     try {
       buf = await this.proposals.renderPdf(orgId, id);
     } catch (error: unknown) {
       // Rendu en échec (404 compris) : l'unité est rendue.
-      await this.usage.release(orgId, "PDF");
+      await this.usage.release(orgId, "PDF", period);
       throw error;
     }
     return new StreamableFile(buf, {

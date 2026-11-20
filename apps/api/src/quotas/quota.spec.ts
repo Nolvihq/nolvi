@@ -192,6 +192,25 @@ describe("e2e quotas IA et PDF (ONB-03 : bornes, atomicité, release, isolation 
     expect((await usageOf(t)).ai.used).toBe(5);
   });
 
+  it("release rend l'unité de la période réservée, pas celle du mois courant (changement de mois en cours d'appel)", async () => {
+    const t = await freshTenant("quota-release-period");
+    setQuotas({ ai: "5" });
+    const { UsageService } = await import("./usage.service");
+    const usage = app._nestApp.get(UsageService, { strict: false }) as InstanceType<typeof UsageService>;
+    const previousMonth = new Date("2026-10-15T10:00:00Z");
+    const reservedPeriod = await usage.reserve(t.orgId, "AI", previousMonth);
+    await usage.reserve(t.orgId, "AI");
+
+    await usage.release(t.orgId, "AI", reservedPeriod);
+
+    const rows = await app.basePrisma.$queryRaw<{ period: string; count: number }[]>`SELECT period, count FROM "UsageCounter" WHERE "orgId" = ${t.orgId} AND kind = 'AI'::"UsageKind" ORDER BY period`;
+    expect(reservedPeriod).toBe("2026-10");
+    expect(rows).toEqual([
+      { period: "2026-10", count: 0 },
+      { period: quotaPeriod(new Date()), count: 1 },
+    ]);
+  });
+
   it("PDF d'une proposition d'une autre org : 404 et compteur inchangé", async () => {
     const owner = await freshTenant("quota-iso-a");
     const intruder = await freshTenant("quota-iso-b");
