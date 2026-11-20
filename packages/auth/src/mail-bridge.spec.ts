@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authMailer, setAuthMailer } from "./mail-bridge";
+import { authMailer, isAuthMailerRegistered, setAuthMailer } from "./mail-bridge";
 
 const URL_WITH_TOKEN = "https://kessel.example/api/auth/verify-email?token=secret";
 const RECIPIENT = "someone@kessel.example";
@@ -38,5 +38,24 @@ describe("pont mailer d'authentification", () => {
     await expect(authMailer.sendVerification({ to: RECIPIENT, url: URL_WITH_TOKEN })).resolves.toBeUndefined();
 
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/secret|someone/);
+  });
+
+  it("journalise le nom et le code de l'erreur du handler, jamais son message", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const failure = Object.assign(new Error(`refusé pour ${RECIPIENT}`), { code: "EENVELOPE" });
+    setAuthMailer({ sendVerification: vi.fn(), sendReset: () => Promise.reject(failure) });
+
+    await authMailer.sendReset({ to: RECIPIENT, url: URL_WITH_TOKEN });
+
+    expect(warn).toHaveBeenCalledWith("Échec de l'envoi d'un email d'authentification.", {
+      name: "Error",
+      code: "EENVELOPE",
+    });
+  });
+
+  it("isAuthMailerRegistered devient vrai une fois les handlers enregistrés", () => {
+    setAuthMailer({ sendVerification: vi.fn(), sendReset: vi.fn() });
+
+    expect(isAuthMailerRegistered()).toBe(true);
   });
 });

@@ -30,3 +30,14 @@ export function assertStartupConfig(env: Record<string, string | undefined>): vo
     throw new StartupConfigError(PRODUCTION_WITHOUT_AUTH_URL);
   }
 }
+
+const SMTP_WITHOUT_AUTH_MAILER =
+  "SMTP est configuré mais les emails d'authentification ne sont pas branchés : MailModule n'a pas enregistré son pont.";
+
+// Appelée par main.ts après l'initialisation des modules (onModuleInit enregistre le pont). Sans pont, les
+// liens de vérification et de réinitialisation ne partiraient jamais, sans erreur visible.
+export function assertAuthMailerRegistered(env: Record<string, string | undefined>, registered: boolean): void {
+  if (resolveInstanceConfig(env).smtpConfigured && !registered) {
+    throw new StartupConfigError(SMTP_WITHOUT_AUTH_MAILER);
+  }
+}

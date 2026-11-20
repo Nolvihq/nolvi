@@ -8,6 +8,7 @@ import { blockInvitations } from "./block-invitations";
 import { verifyLinkGuard } from "./verify-link-guard";
 import { createSignupGateHook } from "./signup-gate";
 import { authMailer } from "./mail-bridge";
+import { describeError } from "./describe-error";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
 //
@@ -63,13 +64,6 @@ async function repairMissingOrganization(userId: string): Promise<string | null>
 // `requireEmailVerification` est statique dans Better Auth : dérivé une fois de SMTP_HOST à l'import (D-03).
 // Sans SMTP, une instance ne peut pas vérifier d'email : le compte est créé vérifié (user.create.before).
 const smtpConfigured = resolveInstanceConfig(process.env).smtpConfigured;
-
-// Journal d'erreur sans fuite : le message d'une erreur pg peut citer des valeurs (e-mail, identifiants).
-function describeError(err: unknown): { name: string; code?: string } {
-  if (!(err instanceof Error)) return { name: "UnknownError" };
-  const code = (err as { code?: unknown }).code;
-  return typeof code === "string" ? { name: err.name, code } : { name: err.name };
-}
 
 const ABUSE_WINDOW_SECONDS = 3600;
 const ABUSE_MAX_PER_WINDOW = 5;

@@ -4,7 +4,8 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { I18nValidationPipe, I18nValidationExceptionFilter } from "nestjs-i18n";
 import bodyParser from "body-parser";
 import { AppModule } from "./app.module";
-import { assertStartupConfig, StartupConfigError } from "./config/startup-guard";
+import { isAuthMailerRegistered } from "@kessel/auth";
+import { assertAuthMailerRegistered, assertStartupConfig, StartupConfigError } from "./config/startup-guard";
 
 // rawBodyBuffer — capture le raw Buffer UNIQUEMENT sur les requêtes Stripe (stripe-signature header).
 // Stocké dans req.rawBody (Buffer) pour stripe.webhooks.constructEvent dans StripeWebhookController.
@@ -50,6 +51,11 @@ export async function bootstrap() {
   //                         (ex: query string -> enum), nécessaire pour que @IsEnum/@IsNumber s'appliquent.
   app.useGlobalPipes(new I18nValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new I18nValidationExceptionFilter({ detailedErrors: false }));
+
+  // Après tous les app.use (init() enregistre les routes, un middleware ajouté ensuite serait contourné) et
+  // avant listen : le pont mailer s'enregistre dans onModuleInit, donc init() d'abord.
+  await app.init();
+  assertAuthMailerRegistered(process.env, isAuthMailerRegistered());
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);

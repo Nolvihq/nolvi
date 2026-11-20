@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertStartupConfig, StartupConfigError } from "./startup-guard";
+import { assertAuthMailerRegistered, assertStartupConfig, StartupConfigError } from "./startup-guard";
 
 const OPEN_WITHOUT_SMTP =
   "SIGNUP_MODE=open exige un serveur SMTP : renseignez SMTP_HOST ou passez SIGNUP_MODE=closed.";
@@ -34,5 +34,16 @@ describe("assertStartupConfig (D-03)", () => {
     expect(() => assertStartupConfig({ NODE_ENV: "production", BETTER_AUTH_URL: "https://kessel.example.fr" })).not.toThrow();
     expect(() => assertStartupConfig({ NODE_ENV: "test" })).not.toThrow();
     expect(() => assertStartupConfig({})).not.toThrow();
+  });
+});
+
+describe("assertAuthMailerRegistered", () => {
+  it("refuse SMTP configuré sans pont mailer enregistré", () => {
+    expect(() => assertAuthMailerRegistered({ SMTP_HOST: "smtp.ex.fr" }, false)).toThrow(StartupConfigError);
+  });
+
+  it("accepte SMTP configuré avec le pont enregistré, et l'absence de pont sans SMTP", () => {
+    expect(() => assertAuthMailerRegistered({ SMTP_HOST: "smtp.ex.fr" }, true)).not.toThrow();
+    expect(() => assertAuthMailerRegistered({}, false)).not.toThrow();
   });
 });
