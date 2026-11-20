@@ -43,7 +43,7 @@ describe("auth e2e (FOUND-02, real Postgres)", () => {
     const signup = await fetch(`${app.baseUrl}${SIGNUP}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password, name: "Owner Test" }),
+      body: JSON.stringify({ acceptTerms: true, email, password, name: "Owner Test" }),
     });
     expect([200, 201]).toContain(signup.status);
 
@@ -74,7 +74,7 @@ describe("auth e2e (FOUND-02, real Postgres)", () => {
     const signup = await fetch(`${app.baseUrl}${SIGNUP}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password, name: "Bad Pw" }),
+      body: JSON.stringify({ acceptTerms: true, email, password, name: "Bad Pw" }),
     });
     expect([200, 201]).toContain(signup.status);
 

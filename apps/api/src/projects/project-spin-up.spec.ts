@@ -39,6 +39,7 @@ describe("e2e spin-up projet (real Postgres)", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,

@@ -35,6 +35,7 @@ describe("e2e /api/deals (CRM-02/03 : filtre statut, IDOR, DTO, amount string â€
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,

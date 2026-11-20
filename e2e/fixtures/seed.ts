@@ -83,7 +83,7 @@ async function signup(app: TestApp, label: string): Promise<UatUser & { cookie: 
   const res = await fetch(`${app.baseUrl}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: ORIGIN },
-    body: JSON.stringify({ email, password: UAT_PASSWORD, name: label }),
+    body: JSON.stringify({ acceptTerms: true, email, password: UAT_PASSWORD, name: label }),
   });
   await ensureStatus(res, [200, 201], `inscription ${label}`);
   const body = (await res.json()) as { user: { id: string } };
