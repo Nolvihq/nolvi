@@ -9,13 +9,22 @@ export interface InvoiceBodyArgs {
   dueDate: string | null;
 }
 
+export interface DepositInvoiceBodyArgs {
+  agency: string;
+  number: string;
+  amount: string;
+  collectedAt: string;
+}
+
 export interface MailMessages {
   greeting: string;
   testSubject: string;
   invoiceSubject: (number: string, agency: string) => string;
+  depositInvoiceSubject: (number: string, agency: string) => string;
   reminderSubject: (number: string) => string;
   portalSubject: (agency: string) => string;
   invoiceBody: (args: InvoiceBodyArgs) => string;
+  depositInvoiceBody: (args: DepositInvoiceBodyArgs) => string;
   reminderBody: (args: InvoiceBodyArgs) => string;
   portalBody: string;
   testBody: string;
@@ -76,11 +85,14 @@ const FR: MailMessages = {
   greeting: "Bonjour,",
   testSubject: "Email de test Kessel",
   invoiceSubject: (number, agency) => `Facture ${number} de ${agency}`,
+  depositInvoiceSubject: (number, agency) => `Facture d'acompte ${number} de ${agency}`,
   reminderSubject: (number) => `Rappel : facture ${number} en attente de paiement`,
   portalSubject: (agency) => `Votre accès au portail de ${agency}`,
   invoiceBody: ({ agency, number, amount, dueDate }) =>
     `${agency} vous a envoyé la facture ${number} d'un montant de ${amount}` +
     (dueDate ? `, à régler avant le ${dueDate}.` : "."),
+  depositInvoiceBody: ({ agency, number, amount, collectedAt }) =>
+    `${agency} vous a envoyé la facture d'acompte ${number} de ${amount}, réglée le ${collectedAt}. Aucun paiement n'est attendu.`,
   reminderBody: ({ number, amount, dueDate }) =>
     dueDate
       ? `La facture ${number} d'un montant de ${amount} était à régler avant le ${dueDate}. Elle reste en attente de paiement.`
@@ -106,10 +118,13 @@ const EN: MailMessages = {
   greeting: "Hello,",
   testSubject: "Kessel test email",
   invoiceSubject: (number, agency) => `Invoice ${number} from ${agency}`,
+  depositInvoiceSubject: (number, agency) => `Deposit invoice ${number} from ${agency}`,
   reminderSubject: (number) => `Reminder: invoice ${number} awaiting payment`,
   portalSubject: (agency) => `Your access to ${agency}'s portal`,
   invoiceBody: ({ agency, number, amount, dueDate }) =>
     `${agency} sent you invoice ${number} for ${amount}` + (dueDate ? `, due by ${dueDate}.` : "."),
+  depositInvoiceBody: ({ agency, number, amount, collectedAt }) =>
+    `${agency} sent you deposit invoice ${number} for ${amount}, paid on ${collectedAt}. No payment is due.`,
   reminderBody: ({ number, amount, dueDate }) =>
     dueDate
       ? `Invoice ${number} for ${amount} was due on ${dueDate} and is still awaiting payment.`

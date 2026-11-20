@@ -57,6 +57,12 @@ interface OrgMailContext {
   branding: MailBranding;
 }
 
+// G-03-6 : date d'encaissement figée sur une facture d'acompte, null pour toute autre facture.
+function depositCollectedAt(invoice: InvoiceDto): Date | null {
+  if (invoice.depositPaymentId == null || !invoice.depositSnapshot) return null;
+  return new Date(invoice.depositSnapshot.collectedAt);
+}
+
 @Injectable()
 export class InvoiceEmailService {
   private readonly logger = new Logger(InvoiceEmailService.name);
@@ -88,6 +94,7 @@ export class InvoiceEmailService {
         dueDate: invoice.dueDate && invoice.depositPaymentId == null ? new Date(invoice.dueDate) : null,
         payUrl: payLink?.url ?? null,
         payLinkExpiresAt: payLink ? new Date(payLink.expiresAt) : null,
+        depositCollectedAt: depositCollectedAt(invoice),
       },
       resolveMailLocale(opts.locale ?? org.defaultLocale),
     );

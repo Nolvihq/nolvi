@@ -17,6 +17,8 @@ export interface InvoiceMailData {
   dueDate: Date | null;
   payUrl: string | null;
   payLinkExpiresAt: Date | null;
+  /** Date d'encaissement d'une facture d'acompte (G-03-6) ; absent ou null : gabarit générique. */
+  depositCollectedAt?: Date | null;
 }
 
 export interface PortalMailData {
@@ -62,14 +64,26 @@ function renderInvoiceLike(
     amount: formatMailMoney(data.amountTtcCents, locale),
     dueDate: data.dueDate ? formatMailDate(data.dueDate, locale) : null,
   };
-  const paragraphs = [m.greeting, kind === "invoice" ? m.invoiceBody(bodyArgs) : m.reminderBody(bodyArgs)];
+  const isDeposit = kind === "invoice" && data.depositCollectedAt != null;
+  const body = isDeposit
+    ? m.depositInvoiceBody({
+        agency,
+        number: bodyArgs.number,
+        amount: bodyArgs.amount,
+        collectedAt: formatMailDate(data.depositCollectedAt as Date, locale),
+      })
+    : kind === "invoice"
+      ? m.invoiceBody(bodyArgs)
+      : m.reminderBody(bodyArgs);
+  const paragraphs = [m.greeting, body];
   if (data.payUrl && data.payLinkExpiresAt) {
     paragraphs.push(m.linkValidUntil(formatMailDate(data.payLinkExpiresAt, locale)));
   }
   if (kind === "invoice") paragraphs.push(m.attachment);
 
+  const invoiceSubject = isDeposit ? m.depositInvoiceSubject : m.invoiceSubject;
   const subject =
-    kind === "invoice" ? m.invoiceSubject(data.invoiceNumber, agency) : m.reminderSubject(data.invoiceNumber);
+    kind === "invoice" ? invoiceSubject(data.invoiceNumber, agency) : m.reminderSubject(data.invoiceNumber);
   return assemble(subject, {
     locale,
     branding: data.branding,
