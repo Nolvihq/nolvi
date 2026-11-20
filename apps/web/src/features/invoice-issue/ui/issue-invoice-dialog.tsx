@@ -67,7 +67,7 @@ interface IssueInvoiceDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-interface DepositPendingAlertProps {
+export interface DepositPendingAlertProps {
   depositInvoiceId: string;
   isBalance: boolean;
   onNavigate: () => void;
@@ -79,7 +79,7 @@ const DEPOSIT_PENDING_BALANCE_SENTENCE =
 const DEPOSIT_PENDING_SENTENCE = "Émettez d'abord la facture d'acompte, puis émettez celle-ci.";
 
 // D-22 : refus d'émission du solde tant qu'un acompte du projet attend sa facture ; même construction que le refus légal d'avoir.
-function DepositPendingAlert({ depositInvoiceId, isBalance, onNavigate }: DepositPendingAlertProps) {
+export function DepositPendingAlert({ depositInvoiceId, isBalance, onNavigate }: DepositPendingAlertProps) {
   return (
     <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
       <div className="flex items-start gap-2">
@@ -100,7 +100,7 @@ function DepositPendingAlert({ depositInvoiceId, isBalance, onNavigate }: Deposi
   );
 }
 
-interface UndeductedDepositsAlertProps {
+export interface UndeductedDepositsAlertProps {
   undeducted: UndeductedDeposits;
   isDeducting: boolean;
   disabled: boolean;
@@ -108,7 +108,7 @@ interface UndeductedDepositsAlertProps {
 }
 
 // CR-01 : refus d'émission d'un solde qui laisse de côté un acompte disponible ; même construction que D-22.
-function UndeductedDepositsAlert({ undeducted, isDeducting, disabled, onDeduct }: UndeductedDepositsAlertProps) {
+export function UndeductedDepositsAlert({ undeducted, isDeducting, disabled, onDeduct }: UndeductedDepositsAlertProps) {
   const copy = undeductedDepositCopy(undeducted.entries.length);
   return (
     <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">

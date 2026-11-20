@@ -44,7 +44,7 @@ describe("UndeductedDepositsAlert", () => {
     expect(html).toContain("Acompte FA-2026-0007 · 15/03/2026");
     expect(html).toContain("Acompte encaissé le 16/03/2026 (sans facture)");
     expect(html).toContain("Déduire de cette facture");
-    expect(html).not.toMatch(/<button[^>]*disabled/);
+    expect(html).not.toMatch(/<button[^>]*\sdisabled=""/);
   });
 
   it("affiche le singulier et désactive le bouton « Déduction… » pendant l'appel", () => {
@@ -54,7 +54,7 @@ describe("UndeductedDepositsAlert", () => {
     expect(html).toContain("Le client l&#x27;a déjà payé : déduisez-le de ce solde avant d&#x27;émettre.");
     expect(html).toContain("Déduction…");
     expect(html).not.toContain("Déduire de cette facture");
-    expect(html).toMatch(/<button[^>]*disabled/);
+    expect(html).toMatch(/<button[^>]*\sdisabled=""/);
     expect(html).toContain('aria-busy="true"');
   });
 
