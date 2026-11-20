@@ -32,6 +32,20 @@ describe.each(LOCALES)("snapshots (%s)", (locale) => {
     expect(m.html).toMatchSnapshot();
     expect(m.text).toMatchSnapshot();
   });
+  it("facture d'acompte", () => {
+    const m = renderInvoiceEmail(
+      {
+        ...invoiceData,
+        depositCollectedAt: new Date("2026-03-15T10:00:00Z"),
+        dueDate: null,
+        payUrl: null,
+        payLinkExpiresAt: null,
+      },
+      locale,
+    );
+    expect(m.html).toMatchSnapshot();
+    expect(m.text).toMatchSnapshot();
+  });
   it("relance", () => {
     const m = renderReminderEmail(invoiceData, locale);
     expect(m.html).toMatchSnapshot();
@@ -66,6 +80,48 @@ describe("renderInvoiceEmail", () => {
     const m = renderInvoiceEmail({ ...invoiceData, dueDate: null }, "fr");
     expect(m.text).not.toContain("à régler avant");
     expect(m.text).toContain("FA-2026-0001");
+  });
+});
+
+describe("renderInvoiceEmail : facture d'acompte (G-03-6, D-19)", () => {
+  const depositData = {
+    ...invoiceData,
+    depositCollectedAt: new Date("2026-03-15T10:00:00Z"),
+    dueDate: null,
+    payUrl: null,
+    payLinkExpiresAt: null,
+  };
+
+  it("FR : objet, réglée le, aucun paiement attendu, PDF joint, ni échéance ni bouton de paiement", () => {
+    const m = renderInvoiceEmail(depositData, "fr");
+    expect(m.subject).toBe("Facture d'acompte FA-2026-0001 de Acme");
+    expect(m.text).toContain("Acme vous a envoyé la facture d'acompte FA-2026-0001 de");
+    expect(m.text).toContain(", réglée le 15/03/2026. Aucun paiement n'est attendu.");
+    expect(m.text).toContain("La facture est jointe à cet email (PDF).");
+    expect(m.text).not.toContain("à régler avant");
+    expect(m.html).not.toContain("Payer la facture");
+  });
+
+  it("EN : objet, paid on, no payment due, aucun mot français du corps", () => {
+    const m = renderInvoiceEmail(depositData, "en");
+    expect(m.subject).toBe("Deposit invoice FA-2026-0001 from Acme");
+    expect(m.text).toContain("sent you deposit invoice FA-2026-0001 for");
+    expect(m.text).toContain("paid on 15/03/2026. No payment is due.");
+    expect(m.text).not.toContain("vous a envoyé");
+    expect(m.text).not.toContain("Aucun paiement");
+  });
+
+  it("depositCollectedAt absent ou null : gabarit générique", () => {
+    const generic = renderInvoiceEmail(invoiceData, "fr");
+    expect(renderInvoiceEmail({ ...invoiceData, depositCollectedAt: null }, "fr")).toEqual(generic);
+    expect(renderInvoiceEmail({ ...invoiceData, depositCollectedAt: undefined }, "fr")).toEqual(generic);
+    expect(generic.subject).toBe("Facture FA-2026-0001 de Acme");
+  });
+
+  it("la relance n'utilise jamais la branche acompte", () => {
+    const m = renderReminderEmail(depositData, "fr");
+    expect(m.subject).toBe("Rappel : facture FA-2026-0001 en attente de paiement");
+    expect(m.text).not.toContain("Aucun paiement n'est attendu.");
   });
 });
 

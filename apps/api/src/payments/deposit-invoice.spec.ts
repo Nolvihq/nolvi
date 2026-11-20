@@ -428,6 +428,9 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     expect(mails[0].attachments?.[0].content.subarray(0, 4).toString()).toBe("%PDF");
     // Facture déjà payée : le mail ne réclame aucune échéance.
     expect(mails[0].text).not.toContain("à régler avant");
+    // G-03-6 : le texte dit que l'acompte est déjà réglé.
+    expect(mails[0].subject).toBe(`Facture d'acompte ${invoice.invoiceNumber} de DepN`);
+    expect(mails[0].text).toContain("Aucun paiement n'est attendu.");
   });
 
   it("(o) mailer en échec : 200, facture PAID, statut FAILED sans message brut", async () => {
