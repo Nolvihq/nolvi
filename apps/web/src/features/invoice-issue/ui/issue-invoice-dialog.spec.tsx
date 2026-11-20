@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
+import type { InvoiceLineDto } from "@kessel/shared";
 import type { UndeductedDeposits } from "@/entities/invoice/model";
-import { DepositPendingAlert, UndeductedDepositsAlert } from "./issue-invoice-dialog";
+import { DepositPendingAlert, DepositRateFallbackNote, UndeductedDepositsAlert } from "./issue-invoice-dialog";
 
 // Rendu HTML statique : états des blocs du dialogue d'émission. Les interactions (clic, PATCH en échec) sont
 // jouées dans un vrai navigateur par l'UAT 03-4.
@@ -86,5 +87,34 @@ describe("DepositPendingAlert", () => {
     );
     expect(html).not.toContain("puis émettez celle-ci");
     expect(html).toContain('href="/invoices/dep-42"');
+  });
+});
+
+describe("DepositRateFallbackNote", () => {
+  const line = (sourceType: InvoiceLineDto["sourceType"], vatRate: string) => ({ sourceType, vatRate });
+
+  it("signale le taux de 20 % appliqué en bloc de statut ambre", () => {
+    const html = renderToStaticMarkup(<DepositRateFallbackNote lines={[line("DEPOSIT", "0.2000")]} />);
+
+    expect(html).toContain('role="status"');
+    expect(html).toContain("border-amber-300");
+    expect(html).toContain("Taux de TVA à vérifier.");
+    expect(html).toContain("au taux de 20 %");
+    expect(html).toContain("Le budget du projet est illisible");
+  });
+
+  it("formate un taux décimal avec une virgule", () => {
+    const html = renderToStaticMarkup(<DepositRateFallbackNote lines={[line("DEPOSIT", "0.0550")]} />);
+
+    expect(html).toContain("au taux de 5,5 %");
+  });
+
+  it("joint les taux distincts des lignes d'acompte et ignore les autres lignes", () => {
+    const lines = [line("DEPOSIT", "0.2"), line("DEPOSIT", "0.2"), line("DEPOSIT", "0.1"), line("TIME", "0.055")];
+
+    const html = renderToStaticMarkup(<DepositRateFallbackNote lines={lines} />);
+
+    expect(html).toContain("au taux de 20 % et 10 %");
+    expect(html).not.toContain("5,5");
   });
 });
