@@ -49,6 +49,8 @@ export interface BootTestAppOptions {
   allowOrgCreateRoute?: boolean;
   disableThrottle?: boolean;
   stripeClient?: object;
+  // Générateur IA substitué à AnthropicProposalGenerator (PROPOSAL_GENERATOR) : seule I/O IA fakée.
+  proposalGenerator?: object;
   // Port d'écoute fixe (UAT Playwright : le proxy Vite vise localhost:3000). Défaut : port éphémère.
   port?: number;
   // Origine publique du web (UAT Playwright) : liens de paiement et baseURL Better Auth. Défaut : http://localhost.
@@ -253,6 +255,11 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     // PROD-06 : aucun SMTP en e2e ; les envois sont capturés par FakeMailer.
     .overrideProvider(MAILER)
     .useValue(fakeMailer);
+
+  if (opts.proposalGenerator) {
+    const { PROPOSAL_GENERATOR } = await import("@kessel/ai");
+    builder.overrideProvider(PROPOSAL_GENERATOR).useValue(opts.proposalGenerator);
+  }
 
   if (opts.disableThrottle) {
     const { ThrottlerGuard } = await import("@nestjs/throttler");
