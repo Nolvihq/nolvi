@@ -142,12 +142,14 @@ async function replayPaymentKindBackfill(client: Client): Promise<void> {
  * PAID ensuite garde `paidAt` NULL et `legacyUninvoiced` faux : ni facturé, ni compté. Le v1.3 écrit
  * toujours `paidAt` avec PAID (handleWebhookEvent), donc `paidAt IS NULL` ne vise que du code antérieur.
  * Idempotent. Renvoie le nombre de paiements rattachés aux acomptes historiques (DEP-04, C-03).
+ * `legacySweptAt` distingue un paiement rattaché ici d'un paiement marqué par la migration : la garde
+ * CR-01 s'en sert pour refuser un solde qui ne le déduit pas (G-03-1).
  */
 export async function sweepUntrackedPaidPayments(client: Client): Promise<number> {
   // `invoiceId IS NULL` et `NOT EXISTS` écartent un paiement qui règle une facture ou que cite déjà
   // une facture d'acompte : le marquer legacy le compterait deux fois (DEP-03).
   const attached = await client.query(
-    `UPDATE "Payment" p SET "paidAt" = p."updatedAt", "legacyUninvoiced" = true
+    `UPDATE "Payment" p SET "paidAt" = p."updatedAt", "legacyUninvoiced" = true, "legacySweptAt" = now()
      WHERE p."status" = 'PAID' AND p."kind" IN ('DEPOSIT', 'BALANCE') AND p."paidAt" IS NULL
        AND p."legacyUninvoiced" = false AND p."invoiceId" IS NULL
        AND NOT EXISTS (SELECT 1 FROM "Invoice" i WHERE i."depositPaymentId" = p."id")`,
