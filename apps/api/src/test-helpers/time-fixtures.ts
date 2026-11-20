@@ -38,7 +38,7 @@ export async function signup(app: TestApp, label: string): Promise<SignedUp> {
   const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password: TEST_PASSWORD, name: label }),
+    body: JSON.stringify({ acceptTerms: true, email, password: TEST_PASSWORD, name: label }),
   });
   expect([200, 201]).toContain(res.status);
   const body = (await res.json()) as { user: { id: string } };

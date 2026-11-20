@@ -30,7 +30,23 @@ type BootedApp = {
   stop: () => Promise<void>;
 };
 
+// RÈGLE : un seul bootTestApp par fichier de spec. @kessel/auth et @kessel/db sont mis en cache par
+// fichier et stop() ferme leurs pools. Les options figées à l'import de @kessel/auth
+// (requireEmailVerification, limite de débit Better Auth, options du plugin organization) le sont au
+// premier import du fichier : `smtp`, `productionAuth` et `allowOrgCreateRoute` imposent donc leur
+// propre fichier. Le reste (mode, quotas, captcha, versions) varie par process.env entre deux requêtes
+// d'un même boot, avec restauration en afterAll.
 export interface BootTestAppOptions {
+  // Mode d'inscription (SIGNUP_MODE). Défaut : "open".
+  signupMode?: "open" | "closed";
+  // Vrai : SMTP_HOST et MAIL_FROM posés (le MAILER reste le FakeMailer). Faux : les deux supprimés.
+  smtp?: boolean;
+  // Vrai : NODE_ENV = "production" avant l'import de @kessel/auth (limite de débit Better Auth active).
+  productionAuth?: boolean;
+  // Clés posées avant les imports dynamiques ; `undefined` supprime la clé. Restaurées par stop().
+  env?: Record<string, string | undefined>;
+  // Faux : la route de harnais POST /api/auth/organization/create n'est pas installée (spec de production).
+  allowOrgCreateRoute?: boolean;
   disableThrottle?: boolean;
   stripeClient?: object;
   // Port d'écoute fixe (UAT Playwright : le proxy Vite vise localhost:3000). Défaut : port éphémère.
@@ -39,8 +55,38 @@ export interface BootTestAppOptions {
   publicOrigin?: string;
 }
 
+const TEST_SMTP_HOST = "smtp.kessel.test";
+// Joi .email() refuse le TLD .test (liste IANA) : example.com est accepté.
+const TEST_MAIL_FROM = "kessel@example.com";
+
+// Écrit chaque clé (affectation, ou suppression si la valeur est undefined) et renvoie la fonction qui
+// restaure les valeurs d'avant. Écriture inconditionnelle : singleFork fait tourner toutes les specs dans
+// un seul processus, un `??=` hériterait du mode de la spec précédente (T-04-06).
+function overrideEnv(values: Record<string, string | undefined>): () => void {
+  const saved = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(values)) {
+    saved.set(key, process.env[key]);
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  return () => {
+    for (const [key, previous] of saved) {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+  };
+}
+
 export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<BootedApp> {
   const pg = await startPostgres();
+
+  const restoreEnv = overrideEnv({
+    SIGNUP_MODE: opts.signupMode ?? "open",
+    SMTP_HOST: opts.smtp ? TEST_SMTP_HOST : undefined,
+    MAIL_FROM: opts.smtp ? TEST_MAIL_FROM : undefined,
+    NODE_ENV: opts.productionAuth ? "production" : "test",
+    ...opts.env,
+  });
 
   // Fixer DATABASE_URL AVANT tout import des modules db/auth (URL lue à la construction du module).
   process.env.DATABASE_URL = pg.uri;
@@ -224,6 +270,55 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   app.use(bodyParser.urlencoded({ verify: rawBodyBuffer as any, extended: true }));
 
+  // ROUTE DE HARNAIS UNIQUEMENT : la création publique d'org est fermée en production (D-10). Ici, les
+  // specs gardent leur seconde org par l'appel système de Better Auth (userId de la session, sans
+  // en-têtes), qui contourne allowUserToCreateOrganization mais n'active pas l'org créée : on l'active
+  // explicitement sur la session, sauf keepCurrentActiveOrganization. Définie dans ce fichier seul,
+  // jamais importé par main.ts : aucune surface en production (T-04-05).
+  if (opts.allowOrgCreateRoute !== false) {
+    const { APIError } = await import("better-auth/api");
+    type OrgCreateBody = {
+      name?: string;
+      slug?: string;
+      logo?: string;
+      metadata?: Record<string, unknown>;
+      keepCurrentActiveOrganization?: boolean;
+    };
+    app.use(
+      "/api/auth/organization/create",
+      async (
+        req: { method: string; headers: Record<string, string | string[] | undefined>; body?: OrgCreateBody },
+        res: { status: (code: number) => { json: (payload: unknown) => void } },
+        next: () => void,
+      ) => {
+        if (req.method !== "POST") return next();
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(req.headers)) {
+          if (typeof value === "string") headers.set(name, value);
+          else if (value) headers.set(name, value.join(", "));
+        }
+        try {
+          const session = await auth.api.getSession({ headers });
+          if (!session) return res.status(401).json({ message: "Unauthorized" });
+          const body = req.body ?? {};
+          const organization = await auth.api.createOrganization({
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            body: { name: body.name, slug: body.slug, logo: body.logo, metadata: body.metadata, userId: session.user.id } as any,
+          });
+          if (body.keepCurrentActiveOrganization !== true) {
+            await auth.api.setActiveOrganization({ body: { organizationId: organization.id }, headers });
+          }
+          return res.status(200).json(organization);
+        } catch (error) {
+          if (error instanceof APIError) {
+            return res.status(Number(error.statusCode)).json(error.body ?? { message: error.message });
+          }
+          throw error;
+        }
+      },
+    );
+  }
+
   await app.listen(opts.port ?? 0); // port éphémère par défaut
   const server = app.getHttpServer();
   const address = server.address();
@@ -238,10 +333,14 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     fakeMailer,
     _nestApp: app,
     stop: async () => {
-      await app.close();
-      await closeDb();
-      await closeAuthPool();
-      await pg.stop();
+      try {
+        await app.close();
+        await closeDb();
+        await closeAuthPool();
+        await pg.stop();
+      } finally {
+        restoreEnv();
+      }
     },
   };
 }
