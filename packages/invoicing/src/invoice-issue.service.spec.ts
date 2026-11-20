@@ -753,6 +753,67 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       ]);
     });
 
+    it("WR-05 : sélection stockée périmée (acompte avoiré) : le 409 ne renvoie que l'acompte proposable, le PATCH aboutit, le solde s'émet avec la reprise", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const stale = await seedIssuedDeposit(orgId, projectId);
+      const open = await seedIssuedDeposit(orgId, projectId);
+      await basePrisma.invoice.create({
+        data: { orgId, projectId, docType: "CREDIT_NOTE", series: "AV", status: "ISSUED", correctedInvoiceId: stale } as never,
+      });
+      const balanceId = await seedBalanceDraft(orgId, projectId, []);
+      await basePrisma.invoice.update({
+        where: { id: balanceId },
+        data: { depositSelection: [{ kind: "INVOICE", id: stale }] },
+      });
+
+      const body = await conflictBody(issue.issueInvoice(orgId, balanceId));
+
+      expect(body.depositRefs).toEqual([{ kind: "INVOICE", id: open }]);
+      await invoicing.updateDraft(orgId, balanceId, { depositRefs: body.depositRefs as { kind: "INVOICE"; id: string }[] });
+      const issued = await issue.issueInvoice(orgId, balanceId);
+      expect(["ISSUED", "PAID"]).toContain(issued.status);
+      const stored = await basePrisma.invoiceLine.findMany({ where: { invoiceId: balanceId, sourceType: "DEPOSIT" } });
+      expect(stored.map((l) => l.depositInvoiceId)).toEqual([open]);
+    });
+
+    it("WR-05 : sélection stockée périmée (acompte repris en entier par un autre brouillon) : retirée du corps du 409", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const taken = await seedIssuedDeposit(orgId, projectId);
+      const open = await seedIssuedDeposit(orgId, projectId);
+      await seedBalanceDraft(orgId, projectId, [{ depositInvoiceId: taken, unitPrice: "100.00", vatRate: "0.2" }]);
+      const balanceId = await seedBalanceDraft(orgId, projectId, []);
+      await basePrisma.invoice.update({
+        where: { id: balanceId },
+        data: { depositSelection: [{ kind: "INVOICE", id: taken }] },
+      });
+
+      const body = await conflictBody(issue.issueInvoice(orgId, balanceId));
+
+      expect(body.depositRefs).toEqual([{ kind: "INVOICE", id: open }]);
+    });
+
+    it("WR-05 : acompte cité par une reprise de ce brouillon : reste dans le corps du 409 avec l'acompte manquant", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const cited = await seedIssuedDeposit(orgId, projectId);
+      const missing = await seedIssuedDeposit(orgId, projectId);
+      const balanceId = await seedBalanceDraft(
+        orgId,
+        projectId,
+        [{ depositInvoiceId: cited, unitPrice: "100.00", vatRate: "0.2" }],
+        { unitPrice: "200.00" },
+      );
+
+      const body = await conflictBody(issue.issueInvoice(orgId, balanceId));
+
+      expect(body.depositRefs).toEqual([
+        { kind: "INVOICE", id: cited },
+        { kind: "INVOICE", id: missing },
+      ]);
+    });
+
     it("CR-01 : solde créé par createDraft avec les depositRefs de l'acompte : émis, une ligne DEPOSIT liée", async () => {
       const orgId = await seedOrg("NORMAL");
       const projectId = await seedProject(orgId);
