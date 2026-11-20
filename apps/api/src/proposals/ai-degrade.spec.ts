@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_AI_MODEL } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 
 // e2e DÉGRADATION GRACIEUSE (T-4-degrade) — Postgres RÉEL, provider Anthropic RÉEL (PAS le fake),
@@ -92,5 +93,34 @@ describe("e2e dégradation IA sans clé (T-4-degrade — real PG, provider Anthr
   it("GET /api/proposals répond TOUJOURS 200 (le reste de l'API fonctionne sans clé)", async () => {
     const res = await fetch(`${app.baseUrl}/api/proposals`, { headers: { cookie } });
     expect(res.status).toBe(200);
+  });
+
+  it("POST /api/proposals/generate avec la clé placeholder de .env.example -> 503, sans appel fournisseur", async () => {
+    // isAvailable() relit l'env à chaque appel : la valeur est posée puis retirée autour de la requête.
+    process.env.ANTHROPIC_API_KEY = "changeme-anthropic-api-key";
+    try {
+      const res = await fetch(`${app.baseUrl}/api/proposals/generate`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ dealId, brief: "Brief avec une clé placeholder." }),
+      });
+      expect(res.status).toBe(503);
+    } finally {
+      delete process.env.ANTHROPIC_API_KEY;
+    }
+  });
+
+  describe("resolveAiModel", () => {
+    it("retombe sur le modèle par défaut quand KESSEL_AI_MODEL est absent, vide ou blanc", async () => {
+      const { resolveAiModel } = await import("@kessel/ai");
+      expect(resolveAiModel({})).toBe(DEFAULT_AI_MODEL);
+      expect(resolveAiModel({ KESSEL_AI_MODEL: "" })).toBe(DEFAULT_AI_MODEL);
+      expect(resolveAiModel({ KESSEL_AI_MODEL: "   " })).toBe(DEFAULT_AI_MODEL);
+    });
+
+    it("utilise KESSEL_AI_MODEL quand il est renseigné", async () => {
+      const { resolveAiModel } = await import("@kessel/ai");
+      expect(resolveAiModel({ KESSEL_AI_MODEL: " claude-haiku-4-5 " })).toBe("claude-haiku-4-5");
+    });
   });
 });
