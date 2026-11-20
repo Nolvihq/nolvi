@@ -1,3 +1,6 @@
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_LEGAL_VERSION, type LegalDocumentDto, type ProcessorDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
@@ -15,11 +18,15 @@ const TOUCHED_ENV = [
   "STRIPE_WEBHOOK_SECRET",
   "PROCESSOR_SMTP_NAME",
   "PROCESSOR_SMTP_COUNTRY",
+  "LEGAL_TERMS_FILE",
+  "LEGAL_PRIVACY_FILE",
 ];
+const MAX_FILE_BYTES = 200 * 1024;
 
 describe("GET /api/public/legal/:slug", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   const saved = new Map<string, string | undefined>();
+  let legalDir = "";
 
   const read = async (slug: string): Promise<{ status: number; body: Record<string, unknown> }> => {
     const res = await fetch(`${app.baseUrl}/api/public/legal/${slug}`);
@@ -28,6 +35,7 @@ describe("GET /api/public/legal/:slug", () => {
 
   beforeAll(async () => {
     for (const key of TOUCHED_ENV) saved.set(key, process.env[key]);
+    legalDir = await mkdtemp(join(tmpdir(), "kessel-legal-"));
     app = await bootTestApp({
       env: { SMTP_HOST: undefined, ANTHROPIC_API_KEY: undefined, STRIPE_SECRET_KEY: undefined, STRIPE_WEBHOOK_SECRET: undefined },
     });
@@ -35,6 +43,7 @@ describe("GET /api/public/legal/:slug", () => {
 
   afterAll(async () => {
     await app?.stop();
+    if (legalDir) await rm(legalDir, { recursive: true, force: true });
     for (const [key, value] of saved) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -96,5 +105,115 @@ describe("GET /api/public/legal/:slug", () => {
     const { body } = await read("cgu");
 
     expect(body.processors).toBeNull();
+  });
+
+  describe("texte de l'opérateur monté par fichier", () => {
+    afterAll(() => {
+      delete process.env.LEGAL_TERMS_FILE;
+      delete process.env.LEGAL_PRIVACY_FILE;
+    });
+
+    const expectUnavailable = async (slug: string, forbidden: string[]): Promise<void> => {
+      const res = await fetch(`${app.baseUrl}/api/public/legal/${slug}`);
+      const raw = await res.text();
+
+      expect(res.status).toBe(503);
+      expect(JSON.parse(raw)).toMatchObject({ code: "LEGAL_DOCUMENT_UNAVAILABLE" });
+      for (const fragment of forbidden) expect(raw).not.toContain(fragment);
+      expect(raw).not.toContain("# Modèle");
+      expect(raw).not.toMatch(/ENOENT|EACCES|stat|open /);
+    };
+
+    it("sert le Markdown de l'opérateur, isTemplate faux", async () => {
+      const file = join(legalDir, "terms.md");
+      await writeFile(file, "# Mes CGU", "utf8");
+      process.env.LEGAL_TERMS_FILE = file;
+
+      const { status, body } = await read("cgu");
+
+      expect(status).toBe(200);
+      expect(body.markdown).toBe("# Mes CGU");
+      expect(body.isTemplate).toBe(false);
+    });
+
+    it("relit le fichier à chaque requête", async () => {
+      const file = join(legalDir, "terms.md");
+      await writeFile(file, "# CGU v2", "utf8");
+
+      const { body } = await read("cgu");
+
+      expect(body.markdown).toBe("# CGU v2");
+    });
+
+    it("fichier absent : 503 sans le chemin ni le modèle", async () => {
+      const file = join(legalDir, "absent.md");
+      process.env.LEGAL_TERMS_FILE = file;
+
+      await expectUnavailable("cgu", [file, legalDir]);
+    });
+
+    it("fichier de plus de 200 Ko : 503", async () => {
+      const file = join(legalDir, "big.md");
+      await writeFile(file, "x".repeat(MAX_FILE_BYTES + 1), "utf8");
+      process.env.LEGAL_TERMS_FILE = file;
+
+      await expectUnavailable("cgu", [file, legalDir]);
+    });
+
+    it("fichier de 200 Ko pile : servi", async () => {
+      const file = join(legalDir, "edge.md");
+      await writeFile(file, "x".repeat(MAX_FILE_BYTES), "utf8");
+      process.env.LEGAL_TERMS_FILE = file;
+
+      const { status } = await read("cgu");
+
+      expect(status).toBe(200);
+    });
+
+    it("chemin avec un segment .. : 503, même s'il pointe vers un fichier lisible", async () => {
+      const file = join(legalDir, "terms.md");
+      await writeFile(file, "# Mes CGU", "utf8");
+      process.env.LEGAL_TERMS_FILE = join(legalDir, "sub", "..", "terms.md");
+
+      await expectUnavailable("cgu", [legalDir]);
+    });
+
+    it("répertoire à la place d'un fichier : 503", async () => {
+      process.env.LEGAL_TERMS_FILE = legalDir;
+
+      await expectUnavailable("cgu", [legalDir]);
+    });
+
+    it("lien symbolique qui sort du répertoire monté : 503", async (ctx) => {
+      const outside = join(legalDir, "..", `kessel-outside-${Date.now()}.md`);
+      const mounted = join(legalDir, "mounted");
+      await writeFile(outside, "# secret", "utf8");
+      const link = join(legalDir, "escape.md");
+      try {
+        await symlink(outside, link);
+      } catch {
+        await rm(outside, { force: true });
+        ctx.skip();
+        return;
+      }
+      process.env.LEGAL_TERMS_FILE = link;
+      try {
+        await expectUnavailable("cgu", [legalDir, mounted, "# secret"]);
+      } finally {
+        await rm(outside, { force: true });
+      }
+    });
+
+    it("LEGAL_PRIVACY_FILE : le bloc sous-traitants reste généré, jamais lu du fichier", async () => {
+      const file = join(legalDir, "privacy.md");
+      await writeFile(file, ["# Ma confidentialité", "", "Sous-traitants : aucun."].join("\n"), "utf8");
+      process.env.LEGAL_PRIVACY_FILE = file;
+
+      const { body } = await read("confidentialite");
+
+      expect(body.markdown).toContain("Ma confidentialité");
+      expect(body.isTemplate).toBe(false);
+      expect((body.processors as ProcessorDto[]).map((p) => p.key)).toEqual(["hosting", "smtp", "ai"]);
+    });
   });
 });
