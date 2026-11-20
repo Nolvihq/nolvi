@@ -80,6 +80,11 @@ export const auth = betterAuth({
     requireEmailVerification: smtpConfigured,
     minPasswordLength: 8,
     maxPasswordLength: 128,
+    sendResetPassword: async ({ user, url }) => {
+      void authMailer.sendReset({ to: user.email, url });
+    },
+    resetPasswordTokenExpiresIn: RESET_LINK_TTL_SECONDS,
+    revokeSessionsOnPasswordReset: true,
   },
   emailVerification: {
     sendOnSignUp: smtpConfigured,
