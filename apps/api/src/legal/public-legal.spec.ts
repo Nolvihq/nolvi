@@ -1,12 +1,21 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DEFAULT_LEGAL_VERSION, type LegalDocumentDto } from "@kessel/shared";
+import { DEFAULT_LEGAL_VERSION, type LegalDocumentDto, type ProcessorDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 
 // GET /api/public/legal/:slug (plan 04-12) : textes légaux publics, sans session. Postgres réel.
 // Un seul boot ; les cas changent process.env entre deux requêtes, restauré en afterAll.
 
 const BOOT_TIMEOUT_MS = 180_000;
-const TOUCHED_ENV = ["LEGAL_TERMS_VERSION", "LEGAL_PRIVACY_VERSION"];
+const TOUCHED_ENV = [
+  "LEGAL_TERMS_VERSION",
+  "LEGAL_PRIVACY_VERSION",
+  "SMTP_HOST",
+  "ANTHROPIC_API_KEY",
+  "STRIPE_SECRET_KEY",
+  "STRIPE_WEBHOOK_SECRET",
+  "PROCESSOR_SMTP_NAME",
+  "PROCESSOR_SMTP_COUNTRY",
+];
 
 describe("GET /api/public/legal/:slug", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
@@ -18,8 +27,10 @@ describe("GET /api/public/legal/:slug", () => {
   };
 
   beforeAll(async () => {
-    app = await bootTestApp();
     for (const key of TOUCHED_ENV) saved.set(key, process.env[key]);
+    app = await bootTestApp({
+      env: { SMTP_HOST: undefined, ANTHROPIC_API_KEY: undefined, STRIPE_SECRET_KEY: undefined, STRIPE_WEBHOOK_SECRET: undefined },
+    });
   }, BOOT_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -55,5 +66,35 @@ describe("GET /api/public/legal/:slug", () => {
     const { body } = await read("cgu");
 
     expect(body.version).toBe("2026-12-01");
+  });
+
+  it("la confidentialité porte le seul hébergeur quand aucun service optionnel n'est configuré", async () => {
+    const { status, body } = await read("confidentialite");
+    const dto = body as unknown as LegalDocumentDto;
+
+    expect(status).toBe(200);
+    expect(dto.document).toBe("privacy");
+    expect(dto.title).toBe("Politique de confidentialité");
+    expect(dto.isTemplate).toBe(true);
+    expect(dto.processors?.map((p) => p.key)).toEqual(["hosting"]);
+  });
+
+  it("la confidentialité liste les sous-traitants selon la config réelle, dans l'ordre fixe", async () => {
+    process.env.ANTHROPIC_API_KEY = "sk-ant-api03-real";
+    process.env.SMTP_HOST = "smtp.example.com";
+    process.env.PROCESSOR_SMTP_NAME = "Brevo";
+    process.env.PROCESSOR_SMTP_COUNTRY = "France";
+
+    const { body } = await read("confidentialite");
+    const processors = body.processors as ProcessorDto[];
+
+    expect(processors.map((p) => p.key)).toEqual(["hosting", "smtp", "ai"]);
+    expect(processors[1]).toMatchObject({ name: "Brevo", country: "France" });
+  });
+
+  it("la CGU ne porte pas de bloc sous-traitants même quand des services sont configurés", async () => {
+    const { body } = await read("cgu");
+
+    expect(body.processors).toBeNull();
   });
 });
