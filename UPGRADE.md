@@ -125,7 +125,7 @@ Sans SMTP, le lien « Mot de passe oublié » n'envoie rien. Un administrateur a
 docker compose exec api node apps/api/dist/cli.js reset-password <email>
 ```
 
-La commande remplace le mot de passe, ferme toutes les sessions du compte et affiche une seule ligne sur le terminal : `Nouveau mot de passe pour <email> : <mot de passe>`. Ce mot de passe n'est écrit dans aucun journal de l'application : notez-le, transmettez-le à la personne et demandez-lui de le changer. Quand `SMTP_HOST` est renseigné, la commande refuse : l'utilisateur passe par « Mot de passe oublié » sur la page de connexion.
+La commande remplace le mot de passe, ferme toutes les sessions du compte et affiche une seule ligne sur le terminal : `Nouveau mot de passe pour <email> : <mot de passe>`. Ce mot de passe n'est écrit dans aucun journal de l'application : notez-le, transmettez-le à la personne et demandez-lui de le changer. Ne redirigez pas la sortie de la commande vers un fichier ni vers un journal. La commande supprime aussi les liens de réinitialisation encore en attente pour ce compte. Quand `SMTP_HOST` est renseigné, la commande refuse : l'utilisateur passe par « Mot de passe oublié » sur la page de connexion.
 
 ### Avant d'ouvrir l'inscription (`SIGNUP_MODE=open`)
 

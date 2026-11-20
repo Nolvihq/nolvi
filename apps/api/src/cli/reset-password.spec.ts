@@ -92,6 +92,25 @@ describe("CLI reset-password (sans SMTP)", () => {
     expect(await signIn(app, account.email, newPassword)).toContain("=");
   });
 
+  it("purge les entrées verification de l'utilisateur (jetons de réinitialisation) et laisse celles des autres", async () => {
+    const account = await signup(app, "reset-verification");
+    const other = await signup(app, "reset-verification-other");
+    const insert = (id: string, identifier: string, value: string) =>
+      pool.query(
+        `INSERT INTO verification (id, identifier, value, "expiresAt") VALUES ($1, $2, $3, now() + interval '1 hour')`,
+        [id, identifier, value],
+      );
+    await insert("verif-reset-token", "reset-password:tok-reset", account.userId);
+    await insert("verif-by-email", account.email, "valeur");
+    await insert("verif-other-token", "reset-password:tok-other", other.userId);
+
+    const code = await run(["reset-password", account.email]);
+
+    expect(code).toBe(0);
+    const left = await pool.query<{ id: string }>(`SELECT id FROM verification WHERE id LIKE 'verif-%' ORDER BY id`);
+    expect(left.rows.map((r) => r.id)).toEqual(["verif-other-token"]);
+  });
+
   it("refuse un email inconnu sans rien modifier et sans mot de passe dans le message", async () => {
     const account = await signup(app, "reset-known");
     const before = await pool.query(`SELECT password FROM account WHERE "userId" = $1`, [account.userId]);

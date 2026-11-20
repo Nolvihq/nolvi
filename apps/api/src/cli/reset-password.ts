@@ -8,7 +8,8 @@ import { INSTALL_CODE_ALPHABET, isConfiguredValue } from "@kessel/shared";
 // Le mot de passe régénéré n'est écrit que par `deps.out` (stdout du terminal de l'opérateur) : jamais par
 // le Logger de l'application ni par console (T-04-24). Le hash vient de Better Auth lui-même, donc la
 // connexion le reconnaît (même algorithme). Les sessions du compte sont supprimées dans la même transaction
-// que le remplacement du hash (T-04-26).
+// que le remplacement du hash (T-04-26). Les jetons de réinitialisation en attente (table `verification`,
+// valeur = id du compte) sont purgés aussi : un lien envoyé avant la commande ne doit pas rouvrir le compte.
 
 export const EXIT_OK = 0;
 export const EXIT_REFUSED = 1;
@@ -74,6 +75,7 @@ export async function resetPasswordCommand(args: string[], deps: ResetPasswordDe
         return EXIT_REFUSED;
       }
       await client.query(`DELETE FROM session WHERE "userId" = $1`, [userId]);
+      await client.query(`DELETE FROM verification WHERE value = $1 OR identifier = $2`, [userId, email]);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
