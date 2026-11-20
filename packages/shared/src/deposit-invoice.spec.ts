@@ -4,6 +4,7 @@ import { computeVatTotals } from "./vat";
 import type { BudgetVatLineInput } from "./deposit-deduction";
 import {
   buildDepositInvoiceLines,
+  depositLineLabel,
   depositRateGroups,
   type DepositInvoiceBreakdown,
   type DepositRateGroup,
@@ -145,5 +146,17 @@ describe("depositRateGroups", () => {
   it("budget nul : retombe sur le taux de repli", () => {
     const groups = depositRateGroups([{ quantity: "1", unitPrice: "0.00", vatRate: 0.1 }], 0.055);
     expect(groups.map((g) => g.vatRate)).toEqual([0.055]);
+  });
+});
+
+describe("depositLineLabel", () => {
+  it("régime NORMAL : titre du projet suivi du taux en pourcentage", () => {
+    expect(depositLineLabel("Refonte du site", "NORMAL", 0.2)).toBe("Acompte sur Refonte du site (TVA 20 %)");
+    expect(depositLineLabel("Refonte du site", "NORMAL", 0.055)).toBe("Acompte sur Refonte du site (TVA 5,5 %)");
+  });
+
+  it("FRANCHISE et INTRACOM : titre seul, sans mention de TVA", () => {
+    expect(depositLineLabel("Refonte du site", "FRANCHISE", 0)).toBe("Acompte sur Refonte du site");
+    expect(depositLineLabel("Refonte du site", "INTRACOM", 0)).toBe("Acompte sur Refonte du site");
   });
 });

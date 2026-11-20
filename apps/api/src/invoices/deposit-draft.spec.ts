@@ -28,6 +28,8 @@ interface ScenarioOptions {
   sellerComplete?: boolean;
   withClient?: boolean;
   contactEmail?: string;
+  // Budget du projet illisible : le brouillon d'acompte naît au taux par défaut, marqué rateFallback (G-03-10).
+  badBudget?: boolean;
 }
 
 describe("e2e brouillon de facture d'acompte, alerte de l'owner et émission par clic (real Postgres)", () => {
@@ -75,7 +77,9 @@ describe("e2e brouillon de facture d'acompte, alerte de l'owner et émission par
           ttcTotal: "120.00",
           currency: "EUR",
           signedAt: new Date().toISOString(),
-          lines: [{ label: "Prestation", qty: "1", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" }],
+          lines: [
+            { label: "Prestation", qty: options.badBudget ? "abc" : "1", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" },
+          ],
         },
       },
     });
@@ -405,5 +409,78 @@ describe("e2e brouillon de facture d'acompte, alerte de l'owner et émission par
     expect((await post(sc.ownerCookie, `/api/invoices/${id}/issue`)).status).toBe(201);
 
     expect(app.fakeMailer.sent).toHaveLength(0);
+  });
+
+  // --- Plan 03-26 (G-03-10) : correction du taux du seul brouillon d'acompte de repli ---
+
+  async function fallbackDraft(label: string) {
+    const sc = await scenario(label, { badBudget: true });
+    const { paymentId, piId } = await payDeposit(sc);
+    expect((await webhook(piId, sc.orgId)).status).toBe(200);
+    const draft = await app.basePrisma.invoice.findFirstOrThrow({
+      where: { depositPaymentId: paymentId },
+      include: { lines: true },
+    });
+    expect(draft.depositSnapshot).toMatchObject({ rateFallback: true });
+    return { sc, draft, lineId: draft.lines[0].id };
+  }
+
+  it("PATCH lineVatRates sur un brouillon de repli : 200, ligne recalculée à 10 % depuis l'encaissé, toujours DRAFT sans numéro", async () => {
+    const { sc, draft, lineId } = await fallbackDraft("RateFix");
+
+    const res = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, { lineVatRates: [{ lineId, vatRate: 0.1 }] });
+
+    expect(res.status).toBe(200);
+    const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: draft.id }, include: { lines: true } });
+    expect(row.status).toBe("DRAFT");
+    expect(row.invoiceNumber).toBeNull();
+    expect(row.lines).toHaveLength(1);
+    expect(row.lines[0].description).toBe("Acompte sur Refonte du site (TVA 10 %)");
+    expect(Number(row.lines[0].vatRate)).toBe(0.1);
+    expect(row.lines[0].unitPrice.toString()).toBe("109.09");
+    expect(row.depositSnapshot).toMatchObject({ collectedCents: DEPOSIT_CENTS, gapCents: 0, rateFallback: true });
+    // Lecture de la fiche : la ligne recalculée est celle que le détail renvoie.
+    const read = await fetch(`${app.baseUrl}/api/invoices/${draft.id}`, { headers: { cookie: sc.ownerCookie } });
+    expect(read.status).toBe(200);
+    const body = (await read.json()) as { lines: { unitPrice: string; vatRate: number }[] };
+    expect(body.lines[0]).toMatchObject({ unitPrice: "109.09", vatRate: 0.1 });
+  });
+
+  it("PATCH lineVatRates sur un brouillon d'acompte ordinaire : 403 DEPOSIT_DRAFT_LOCKED, ligne intacte", async () => {
+    const { sc, draft } = await draftReadyToIssue("RateOrdinary");
+    const lines = await app.basePrisma.invoiceLine.findMany({ where: { invoiceId: draft.id } });
+
+    const res = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, {
+      lineVatRates: [{ lineId: lines[0].id, vatRate: 0.1 }],
+    });
+
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { code: string }).code).toBe("DEPOSIT_DRAFT_LOCKED");
+    const after = await app.basePrisma.invoiceLine.findMany({ where: { invoiceId: draft.id } });
+    expect(Number(after[0].vatRate)).toBe(0.2);
+  });
+
+  it("brouillon de repli : freeLines et dueDate restent verrouillés (403), une entrée étrangère donne 400", async () => {
+    const { sc, draft, lineId } = await fallbackDraft("RateOther");
+
+    const free = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, {
+      freeLines: [{ sourceType: "FREE", description: "Forgée", quantity: "1", unitPrice: "1", vatRate: 0.2, position: 0 }],
+    });
+    const due = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, { dueDate: "2035-01-01T00:00:00.000Z" });
+    const foreign = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, {
+      lineVatRates: [{ lineId: "00000000-0000-4000-8000-000000000000", vatRate: 0.1 }],
+    });
+    const twice = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, {
+      lineVatRates: [
+        { lineId, vatRate: 0.1 },
+        { lineId, vatRate: 0.055 },
+      ],
+    });
+
+    expect(free.status).toBe(403);
+    expect(due.status).toBe(403);
+    expect(foreign.status).toBe(400);
+    expect(((await foreign.json()) as { message: string }).message).toBe("Taux de l'acompte invalide.");
+    expect(twice.status).toBe(400);
   });
 });

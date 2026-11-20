@@ -1658,7 +1658,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
   describe("brouillon de facture d'acompte : verrou serveur (D-06)", () => {
     let depSeq = 0;
 
-    async function seedDepositDraft(orgId: string, projectId: string): Promise<string> {
+    async function seedDepositDraft(orgId: string, projectId: string, snapshotExtra: object = {}): Promise<string> {
       const payment = await basePrisma.payment.create({
         data: {
           orgId,
@@ -1678,7 +1678,12 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
           status: "DRAFT",
           dueDate: new Date("2026-06-30T00:00:00Z"),
           depositPaymentId: payment.id,
-          depositSnapshot: { collectedAt: "2026-03-15T10:00:00.000Z", collectedCents: 12000, gapCents: 0 },
+          depositSnapshot: {
+            collectedAt: "2026-03-15T10:00:00.000Z",
+            collectedCents: 12000,
+            gapCents: 0,
+            ...snapshotExtra,
+          },
           lines: {
             create: [
               { sourceType: "DEPOSIT", description: "Acompte", quantity: "1", unitPrice: "100.00", vatRate: "0.2", position: 0 },
@@ -1749,6 +1754,148 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       expect(after.depositSelection).toEqual(before.depositSelection);
       expect(after.lines).toEqual(before.lines);
       expect(after.updatedAt).toEqual(before.updatedAt);
+    });
+
+    // --- G-03-10 : seule exception au verrou D-06, le taux d'un brouillon d'acompte de repli ---
+
+    async function depositLineOf(depositId: string): Promise<string> {
+      const row = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+      return row.lines[0].id;
+    }
+
+    it("repli : lineVatRates 0.1 remplace la ligne par le HT de l'encaissé à 10 %, libellé, écart et rateFallback conservés", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId, { rateFallback: true });
+      const lineId = await depositLineOf(depositId);
+
+      const dto = await service.updateDraft(orgId, depositId, { lineVatRates: [{ lineId, vatRate: 0.1 }] });
+
+      expect(dto.lines).toHaveLength(1);
+      expect(dto.lines[0]).toMatchObject({
+        sourceType: "DEPOSIT",
+        description: "Acompte sur Projet P7 (TVA 10 %)",
+        unitPrice: "109.09",
+        vatRate: 0.1,
+      });
+      expect(dto.depositSnapshot).toMatchObject({ collectedCents: 12000, gapCents: 0, rateFallback: true });
+      const row = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+      expect(row.status).toBe("DRAFT");
+      expect(row.lines).toHaveLength(1);
+      expect(row.depositSnapshot).toMatchObject({ collectedCents: 12000, gapCents: 0, rateFallback: true });
+    });
+
+    it("repli : lineVatRates 0.055 donne le HT dont le TTC est le plus proche de l'encaissé (|écart| <= 1)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId, { rateFallback: true });
+      const lineId = await depositLineOf(depositId);
+
+      const dto = await service.updateDraft(orgId, depositId, { lineVatRates: [{ lineId, vatRate: 0.055 }] });
+
+      expect(dto.lines).toHaveLength(1);
+      expect(dto.lines[0].description).toBe("Acompte sur Projet P7 (TVA 5,5 %)");
+      expect(dto.lines[0].vatRate).toBe(0.055);
+      const gap = (dto.depositSnapshot as { gapCents: number }).gapCents;
+      expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+      const ht = new Decimal(dto.lines[0].unitPrice);
+      const ttcCents = ht.mul(1.055).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).mul(100);
+      expect(Math.abs(ttcCents.toNumber() - 12000)).toBeLessThanOrEqual(1);
+    });
+
+    it("repli : le montant vient du snapshot en base, jamais de la requête (collectedCents inchangé)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId, { rateFallback: true });
+      const lineId = await depositLineOf(depositId);
+
+      // Champ inconnu glissé dans l'entrée : ignoré, le TTC reste celui de l'encaissé.
+      await service.updateDraft(orgId, depositId, {
+        lineVatRates: [{ lineId, vatRate: 0.1, amountCents: 999999 } as never],
+      });
+
+      const row = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+      expect(row.depositSnapshot).toMatchObject({ collectedCents: 12000 });
+      expect(row.lines[0].unitPrice.toString()).toBe("109.09");
+    });
+
+    it("brouillon d'acompte sans rateFallback : lineVatRates reste verrouillé (403 DEPOSIT_DRAFT_LOCKED)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId);
+      const lineId = await depositLineOf(depositId);
+
+      const body = await lockedCode(service.updateDraft(orgId, depositId, { lineVatRates: [{ lineId, vatRate: 0.1 }] }));
+
+      expect(body).toMatchObject({ code: "DEPOSIT_DRAFT_LOCKED" });
+    });
+
+    it("repli : freeLines, dueDate, operationCategory, depositRefs restent verrouillés, même combinés à lineVatRates", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId, { rateFallback: true });
+      const lineId = await depositLineOf(depositId);
+      const before = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+
+      const patches = [
+        { freeLines: [{ sourceType: "FREE" as const, description: "Autre", quantity: "1", unitPrice: "9.00", vatRate: 0.2, position: 0 }] },
+        { dueDate: "2027-01-01T00:00:00.000Z" },
+        { operationCategory: "GOODS" as const },
+        { depositRefs: [] },
+        { lineVatRates: [{ lineId, vatRate: 0.1 }], dueDate: "2027-01-01T00:00:00.000Z" },
+      ];
+      for (const patch of patches) {
+        const body = await lockedCode(service.updateDraft(orgId, depositId, patch));
+        expect(body).toMatchObject({ code: "DEPOSIT_DRAFT_LOCKED" });
+      }
+
+      const after = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+      expect(after.lines).toEqual(before.lines);
+      expect(after.depositSnapshot).toEqual(before.depositSnapshot);
+      expect(after.updatedAt).toEqual(before.updatedAt);
+    });
+
+    it("repli : deux entrées, ou une ligne étrangère au brouillon : 400 « Taux de l'acompte invalide. », rien d'écrit", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId, { rateFallback: true });
+      const otherId = await seedDepositDraft(orgId, projectId, { rateFallback: true });
+      const lineId = await depositLineOf(depositId);
+      const foreignLineId = await depositLineOf(otherId);
+      const before = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+
+      const bad = [
+        [
+          { lineId, vatRate: 0.1 },
+          { lineId, vatRate: 0.055 },
+        ],
+        [{ lineId: foreignLineId, vatRate: 0.1 }],
+        [{ lineId: "00000000-0000-4000-8000-000000000000", vatRate: 0.1 }],
+      ];
+      for (const lineVatRates of bad) {
+        const err = await service.updateDraft(orgId, depositId, { lineVatRates }).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(BadRequestException);
+        expect((err as BadRequestException).message).toBe("Taux de l'acompte invalide.");
+      }
+
+      const after = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
+      expect(after.lines).toEqual(before.lines);
+      expect(after.depositSnapshot).toEqual(before.depositSnapshot);
+    });
+
+    it("repli : un taux hors des taux de TVA autorisés est refusé (400), rien d'écrit", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId, { rateFallback: true });
+      const lineId = await depositLineOf(depositId);
+
+      const err = await service.updateDraft(orgId, depositId, { lineVatRates: [{ lineId, vatRate: 0.33 }] }).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect((err as BadRequestException).message).toBe("Taux de l'acompte invalide.");
+    });
+
+    it("repli en régime FRANCHISE : lineVatRates refusé (400), comme pour toute facture hors régime normal", async () => {
+      const { orgId, projectId } = await seedPhase7Project({ regime: "FRANCHISE" });
+      const depositId = await seedDepositDraft(orgId, projectId, { rateFallback: true });
+      const lineId = await depositLineOf(depositId);
+
+      const err = await service.updateDraft(orgId, depositId, { lineVatRates: [{ lineId, vatRate: 0.1 }] }).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(BadRequestException);
     });
 
     it("deleteDraft : 403 DEPOSIT_DRAFT_LOCKED, brouillon intact", async () => {
