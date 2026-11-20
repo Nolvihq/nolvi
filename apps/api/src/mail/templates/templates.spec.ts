@@ -194,6 +194,7 @@ describe("renderDepositDraftAlertEmail (D-02, D-04)", () => {
       { scope: "buyer", field: "siret" },
       { scope: "invoice", field: "client" },
     ] as const,
+    rateFallback: null,
   };
 
   it("FR : objet, paiement enregistré, libellés des champs, bouton vers le brouillon", () => {
@@ -222,5 +223,66 @@ describe("renderDepositDraftAlertEmail (D-02, D-04)", () => {
     );
     expect(m.html).not.toContain("<script>");
     expect(m.html).not.toContain("<b>x</b>");
+  });
+
+  it("identité seule, rateFallback null : aucune mention du taux", () => {
+    for (const locale of LOCALES) {
+      const m = renderDepositDraftAlertEmail(alertData, locale);
+      expect(m.text).not.toMatch(/taux par défaut|default rate/);
+    }
+  });
+
+  describe("repli au taux par défaut (G-03-10, WR-07)", () => {
+    const fallbackData = { ...alertData, missing: [] as const, rateFallback: { vatRate: 0.2 } };
+
+    it("FR, identité complète : objet, taux, consigne, aucun libellé de champ, bouton", () => {
+      const m = renderDepositDraftAlertEmail(fallbackData, "fr");
+      expect(m.subject).toBe("Acompte encaissé : vérifiez le taux de TVA de sa facture");
+      expect(m.text).toContain("taux par défaut de votre organisation (20 %)");
+      expect(m.text).toContain("Vérifiez ce taux avant d'émettre la facture.");
+      expect(m.text).not.toContain("SIRET");
+      expect(m.text).not.toContain("Complétez ces informations");
+      expect(m.html).toContain('href="https://app.test/invoices/6f1c0d52-0000-4000-8000-000000000001"');
+    });
+
+    it("EN, identité complète : objet, taux, consigne", () => {
+      const m = renderDepositDraftAlertEmail(fallbackData, "en");
+      expect(m.subject).toBe("Deposit received: check the VAT rate of its invoice");
+      expect(m.text).toContain("(20%)");
+      expect(m.text).toContain("Check this rate before issuing the invoice.");
+      expect(m.text).not.toContain("Vérifiez");
+    });
+
+    it("taux décimal : 5,5 % en FR, 5.5% en EN", () => {
+      const data = { ...fallbackData, rateFallback: { vatRate: 0.055 } };
+      expect(renderDepositDraftAlertEmail(data, "fr").text).toContain("(5,5 %)");
+      expect(renderDepositDraftAlertEmail(data, "en").text).toContain("(5.5%)");
+    });
+
+    it("identité incomplète ET repli : objet d'identité, libellés, puis paragraphe du taux", () => {
+      const both = { ...alertData, rateFallback: { vatRate: 0.2 } };
+      const fr = renderDepositDraftAlertEmail(both, "fr");
+      const identityOnly = renderDepositDraftAlertEmail(alertData, "fr");
+      expect(fr.subject).toBe(identityOnly.subject);
+      expect(fr.text).toContain("SIRET de votre organisation (14 chiffres)");
+      expect(fr.text).toContain(
+        "La TVA a aussi été calculée au taux par défaut de votre organisation (20 %), car le budget du projet n'a pas pu être lu. Vérifiez ce taux avant d'émettre la facture.",
+      );
+      expect(fr.text.indexOf("Aucun client rattaché")).toBeLessThan(fr.text.indexOf("La TVA a aussi"));
+      const en = renderDepositDraftAlertEmail(both, "en");
+      expect(en.text).toContain(
+        "VAT was also calculated at your organisation's default rate (20%), because the project budget could not be read. Check this rate before issuing the invoice.",
+      );
+    });
+
+    it("échappe le nom d'agence et l'URL du bouton dans la variante de repli", () => {
+      const m = renderDepositDraftAlertEmail(
+        { ...fallbackData, branding: { ...branding, orgName: "<b>x</b>" }, draftUrl: 'https://a.test/"><script>x</script>' },
+        "fr",
+      );
+      expect(m.html).not.toContain("<script>");
+      expect(m.html).not.toContain("<b>x</b>");
+      expect(m.subject).not.toMatch(/[\r\n]/);
+    });
   });
 });
