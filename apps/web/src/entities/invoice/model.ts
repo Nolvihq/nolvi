@@ -455,14 +455,14 @@ export function depositDraftBanner(items: readonly InvoiceListItemDto[]): Deposi
   if (drafts.length === 1) {
     return {
       title: "Une facture d'acompte attend d'être émise.",
-      body: "Le paiement du client est enregistré. Complétez l'identité légale, puis émettez le brouillon en un clic.",
+      body: "Le paiement du client est enregistré. Vérifiez le brouillon, complétez ce qui manque, puis émettez-le en un clic.",
       linkLabel: "Voir le brouillon",
       href: `/invoices/${drafts[0].id}`,
     };
   }
   return {
     title: `${drafts.length} factures d'acompte attendent d'être émises.`,
-    body: "Les paiements des clients sont enregistrés. Complétez l'identité légale, puis émettez chaque brouillon en un clic.",
+    body: "Les paiements des clients sont enregistrés. Vérifiez chaque brouillon, complétez ce qui manque, puis émettez-le en un clic.",
     linkLabel: "Voir les brouillons",
     href: "/invoices?status=DRAFT",
   };

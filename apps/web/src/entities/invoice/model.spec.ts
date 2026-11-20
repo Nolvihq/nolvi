@@ -762,7 +762,7 @@ describe("depositDraftBanner (D-04)", () => {
   it("un brouillon : titre singulier, lien vers la facture, acompte émis ignoré", () => {
     expect(depositDraftBanner([item({ id: "d1" }), item({ id: "x", status: "ISSUED" })])).toEqual({
       title: "Une facture d'acompte attend d'être émise.",
-      body: "Le paiement du client est enregistré. Complétez l'identité légale, puis émettez le brouillon en un clic.",
+      body: "Le paiement du client est enregistré. Vérifiez le brouillon, complétez ce qui manque, puis émettez-le en un clic.",
       linkLabel: "Voir le brouillon",
       href: "/invoices/d1",
     });
@@ -770,7 +770,7 @@ describe("depositDraftBanner (D-04)", () => {
   it("plusieurs brouillons : titre pluriel, lien vers la liste filtrée", () => {
     expect(depositDraftBanner([item({ id: "d1" }), item({ id: "d2" })])).toEqual({
       title: "2 factures d'acompte attendent d'être émises.",
-      body: "Les paiements des clients sont enregistrés. Complétez l'identité légale, puis émettez chaque brouillon en un clic.",
+      body: "Les paiements des clients sont enregistrés. Vérifiez chaque brouillon, complétez ce qui manque, puis émettez-le en un clic.",
       linkLabel: "Voir les brouillons",
       href: "/invoices?status=DRAFT",
     });
