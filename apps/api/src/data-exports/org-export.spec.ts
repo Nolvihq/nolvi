@@ -3,7 +3,8 @@ import { strFromU8, unzipSync } from "fflate";
 import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 import { EXPORT_MANIFEST } from "./export-manifest";
-import { signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { ExportRunner } from "./export-runner";
+import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e export RGPD de l'organisation (RGPD-01) — Postgres réel, stockage objet en mémoire (StorageStub).
 
@@ -17,6 +18,7 @@ const SECRET_KEY_PATTERN = /hash|secret|token|password/i;
 const SECRET_MARKER = "SECRET-MARKER";
 const OTHER_ORG_MARKER = "other-org-marker";
 const PAGINATION_ROWS = 1250;
+const MS_PER_HOUR = 3_600_000;
 
 describe("e2e export RGPD (RGPD-01 — real PG)", () => {
   let app: TestApp;
@@ -25,6 +27,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
   let contactEmail: string;
   let otherOwner: SignedUp;
   let emptyOwner: SignedUp;
+  let member: SignedUp;
 
   const listExports = async (cookie: string): Promise<OrgExportListDto> => {
     const res = await fetch(`${app.baseUrl}${EXPORTS}`, { headers: { cookie } });
@@ -105,6 +108,36 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
     });
   };
 
+  const post = (cookie: string) => fetch(`${app.baseUrl}${EXPORTS}`, { method: "POST", headers: { cookie } });
+  const download = (cookie: string, id: string) =>
+    fetch(`${app.baseUrl}${EXPORTS}/${id}/download`, { headers: { cookie } });
+  const errorCode = async (res: Response): Promise<string> => ((await res.json()) as { code: string }).code;
+  const countActive = (targetOrgId: string): Promise<number> =>
+    app.basePrisma.orgExport.count({ where: { orgId: targetOrgId, status: { in: ["PENDING", "RUNNING"] } } });
+  const waitForIdle = async (targetOrgId: string): Promise<void> => {
+    const deadline = Date.now() + POLL_TIMEOUT_MS;
+    while ((await countActive(targetOrgId)) > 0) {
+      if (Date.now() > deadline) throw new Error("exports toujours en cours");
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
+  };
+  // Bloque la file de génération : les exports demandés restent PENDING jusqu'à la libération.
+  const holdRunner = (): (() => void) => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    app._nestApp.get(ExportRunner).enqueue({ id: "test-gate", run: () => gate });
+    return release;
+  };
+  const createDoneExport = async (cookie: string): Promise<string> => {
+    const res = await post(cookie);
+    expect(res.status).toBe(202);
+    const created = (await res.json()) as OrgExportDto;
+    expect((await waitForDone(cookie, created.id)).status).toBe("DONE");
+    return created.id;
+  };
+
   let exportId = "";
 
   beforeAll(async () => {
@@ -113,6 +146,9 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
     otherOwner = await signup(app, "exp-other");
     emptyOwner = await signup(app, "exp-empty");
     orgId = await orgIdOf(owner.userId);
+    member = await signup(app, "exp-member");
+    await addMember(app, owner.cookie, orgId, member.userId, "member");
+    await setActive(app, member.cookie, orgId);
     contactEmail = `client+${Date.now()}@example.com`;
     const contact = await app.basePrisma.contact.create({
       data: { orgId, name: "Client Export", email: contactEmail },
@@ -164,7 +200,13 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
     const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
     expect(Object.keys(files)).toEqual(expect.arrayContaining(["manifest.json", "members.json", "contacts.json"]));
     const members = JSON.parse(strFromU8(files["members.json"])) as { email: string; role: string }[];
-    expect(members).toEqual([expect.objectContaining({ email: owner.email, role: "owner" })]);
+    expect(members).toHaveLength(2);
+    expect(members).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ email: owner.email, role: "owner" }),
+        expect.objectContaining({ email: member.email, role: "member" }),
+      ]),
+    );
     const contacts = JSON.parse(strFromU8(files["contacts.json"])) as { email: string }[];
     expect(contacts.map((contact) => contact.email)).toEqual([contactEmail]);
 
@@ -251,5 +293,104 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       if (name === "manifest.json") continue;
       expect(strFromU8(second[name]), name).toBe(strFromU8(first[name]));
     }
+  });
+
+  it("deux POST simultanés donnent un 202 et un 409 EXPORT_IN_PROGRESS, avec une seule ligne en cours", async () => {
+    await waitForIdle(orgId);
+    const release = holdRunner();
+    try {
+      const responses = await Promise.all([post(owner.cookie), post(owner.cookie)]);
+
+      expect(responses.map((res) => res.status).sort()).toEqual([202, 409]);
+      const conflict = responses.find((res) => res.status === 409) as Response;
+      expect(await errorCode(conflict)).toBe("EXPORT_IN_PROGRESS");
+      expect(await countActive(orgId)).toBe(1);
+      expect((await post(owner.cookie)).status).toBe(409);
+    } finally {
+      release();
+    }
+    await waitForIdle(orgId);
+  });
+
+  it("un export PENDING répond 409 EXPORT_NOT_READY au téléchargement", async () => {
+    await waitForIdle(orgId);
+    const release = holdRunner();
+    try {
+      const created = (await (await post(owner.cookie)).json()) as OrgExportDto;
+
+      const res = await download(owner.cookie, created.id);
+
+      expect(res.status).toBe(409);
+      expect(await errorCode(res)).toBe("EXPORT_NOT_READY");
+    } finally {
+      release();
+    }
+    await waitForIdle(orgId);
+  });
+
+  it("un export dont expiresAt est atteint est expiré et répond 410 EXPORT_EXPIRED ; à une minute de l'échéance il se télécharge", async () => {
+    const id = await createDoneExport(owner.cookie);
+    await app.basePrisma.orgExport.update({ where: { id }, data: { expiresAt: new Date(Date.now() + 60_000) } });
+    expect((await download(owner.cookie, id)).status).toBe(200);
+
+    await app.basePrisma.orgExport.update({ where: { id }, data: { expiresAt: new Date() } });
+
+    const list = await listExports(owner.cookie);
+    expect(list.rgpd.find((item) => item.id === id)?.expired).toBe(true);
+    const res = await download(owner.cookie, id);
+    expect(res.status).toBe(410);
+    expect(await errorCode(res)).toBe("EXPORT_EXPIRED");
+  });
+
+  it("l'export d'une autre org ou un id inconnu répondent 404 EXPORT_NOT_FOUND", async () => {
+    const otherId = await createDoneExport(otherOwner.cookie);
+
+    const crossOrg = await download(owner.cookie, otherId);
+    const unknown = await download(owner.cookie, "00000000-0000-4000-8000-000000000000");
+
+    expect(crossOrg.status).toBe(404);
+    expect(await errorCode(crossOrg)).toBe("EXPORT_NOT_FOUND");
+    expect(unknown.status).toBe(404);
+    expect(await errorCode(unknown)).toBe("EXPORT_NOT_FOUND");
+    expect((await listExports(owner.cookie)).rgpd.map((item) => item.id)).not.toContain(otherId);
+  });
+
+  it("un membre non owner reçoit 403 sur la liste, la demande et le téléchargement", async () => {
+    const ownerExport = (await listExports(owner.cookie)).rgpd[0].id;
+
+    const list = await fetch(`${app.baseUrl}${EXPORTS}`, { headers: { cookie: member.cookie } });
+    const request = await post(member.cookie);
+    const file = await download(member.cookie, ownerExport);
+
+    expect([list.status, request.status, file.status]).toEqual([403, 403, 403]);
+    expect(await countActive(orgId)).toBe(0);
+  });
+
+  it("sans session, la liste, la demande et le téléchargement répondent 401", async () => {
+    const list = await fetch(`${app.baseUrl}${EXPORTS}`);
+    const request = await fetch(`${app.baseUrl}${EXPORTS}`, { method: "POST" });
+    const file = await fetch(`${app.baseUrl}${EXPORTS}/${exportId}/download`);
+
+    expect([list.status, request.status, file.status]).toEqual([401, 401, 401]);
+  });
+
+  it("deletionExportReady exige un export DONE, téléchargé, non expiré et créé depuis moins de 24 h", async () => {
+    const readyOf = async (): Promise<boolean> => (await listExports(otherOwner.cookie)).deletionExportReady;
+    const otherOrgId = await orgIdOf(otherOwner.userId);
+    await app.basePrisma.orgExport.deleteMany({ where: { orgId: otherOrgId } });
+    const id = await createDoneExport(otherOwner.cookie);
+    expect(await readyOf()).toBe(false);
+
+    expect((await download(otherOwner.cookie, id)).status).toBe(200);
+    expect(await readyOf()).toBe(true);
+
+    await app.basePrisma.orgExport.update({ where: { id }, data: { createdAt: new Date(Date.now() - 25 * MS_PER_HOUR) } });
+    expect(await readyOf()).toBe(false);
+
+    await app.basePrisma.orgExport.update({ where: { id }, data: { createdAt: new Date(Date.now() - 23 * MS_PER_HOUR) } });
+    expect(await readyOf()).toBe(true);
+
+    await app.basePrisma.orgExport.update({ where: { id }, data: { expiresAt: new Date() } });
+    expect(await readyOf()).toBe(false);
   });
 });
