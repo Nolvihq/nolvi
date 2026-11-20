@@ -79,12 +79,13 @@ interface ExistingDeposit {
 }
 
 // Résultat de la transaction : id du brouillon, facture émise (identité complète) et champs manquants sinon.
-// `fallback` : budget illisible, brouillon au taux par défaut de l'org, jamais émis automatiquement.
+// `rateFallback` : budget illisible, brouillon au taux par défaut de l'org (celui de la ligne unique), jamais émis
+// automatiquement ; l'owner en est prévenu par l'alerte du brouillon (G-03-10). Null sinon.
 interface CreatedDeposit {
   invoiceId: string;
   issued: InvoiceDto | null;
   missing: MissingLegalField[];
-  fallback: boolean;
+  rateFallback: { vatRate: number } | null;
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -120,15 +121,16 @@ export class DepositInvoiceService {
     }
     if (!created) return;
     if (created.issued) return this.deliverIssued(payment.orgId, created.issued, { documentsReady: false });
-    if (created.missing.length === 0) {
-      // Repli sur budget illisible, identité complète : pas d'alerte (son texte liste des champs d'identité manquants).
+    if (created.rateFallback) {
       this.logger.warn(`Acompte ${payment.id} encaissé : facture d'acompte laissée en brouillon, taux à vérifier avant émission`);
-      return;
     }
-    this.logger.warn(
-      `Acompte ${payment.id} encaissé : facture d'acompte laissée en brouillon, identité légale incomplète (${created.missing.length} champ(s))`,
-    );
-    await this.alerts.notifyOwner(payment.orgId, created.invoiceId, created.missing);
+    if (created.missing.length > 0) {
+      this.logger.warn(
+        `Acompte ${payment.id} encaissé : facture d'acompte laissée en brouillon, identité légale incomplète (${created.missing.length} champ(s))`,
+      );
+    }
+    // D-04, G-03-10 : une seule alerte, à la création du brouillon, pour l'identité et/ou le taux deviné.
+    await this.alerts.notifyOwner(payment.orgId, created.invoiceId, created.missing, created.rateFallback);
   }
 
   // Livraison d'une facture d'acompte émise. `documentsReady` : le PDF et le Factur-X viennent d'être produits
@@ -220,6 +222,8 @@ export class DepositInvoiceService {
       { operationCategory: org.defaultOperationCategory },
     );
     const { breakdown, fallback } = this.breakdownOrFallback(ctx, payment);
+    // Repli : la ligne unique du breakdown porte le taux par défaut de l'org.
+    const rateFallback = fallback ? { vatRate: Number(breakdown.lines[0]?.vatRate) } : null;
     if (breakdown.lines.length === 0) {
       this.logger.error(
         `Acompte ${payment.id} encaissé : aucune ligne de facture d'acompte calculée (montant nul ou négatif), aucune facture créée`,
@@ -240,6 +244,7 @@ export class DepositInvoiceService {
             collectedAt: payment.paidAt.toISOString(),
             collectedCents: payment.amountCents,
             gapCents: breakdown.gapCents,
+            ...(fallback ? { rateFallback: true } : {}),
           },
           lines: {
             create: breakdown.lines.map((line, position) => ({
@@ -256,10 +261,10 @@ export class DepositInvoiceService {
       });
       // D-02 : identité incomplète, le brouillon reste sans numéro (le paiement est déjà PAID).
       // Repli : un taux deviné ne s'émet pas, l'owner le voit et émet par clic (D-05).
-      if (missing.length > 0 || fallback) return { invoiceId: draft.id, issued: null, missing, fallback };
+      if (missing.length > 0 || fallback) return { invoiceId: draft.id, issued: null, missing, rateFallback };
       // Brouillon et émission dans la même transaction : un échec annule le brouillon et le numéro.
       const issued = await this.issuer.issueWithinTx(tx, { orgId: payment.orgId, id: draft.id, now: new Date() });
-      return { invoiceId: draft.id, issued, missing, fallback };
+      return { invoiceId: draft.id, issued, missing, rateFallback };
     });
   }
 

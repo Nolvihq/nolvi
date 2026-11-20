@@ -108,6 +108,8 @@ export interface DepositSnapshot {
   collectedAt: string; // ISO, Payment.paidAt
   collectedCents: number; // Payment.amountCents
   gapCents: number;
+  /** G-03-10 : budget illisible, TVA au taux par défaut de l'org, à vérifier avant émission ; clé absente sinon. */
+  rateFallback?: true;
 }
 
 /** Facture d'acompte citée par une facture finale (BT-25/BT-26) ; `issuedAt` = YYYY-MM-DD Europe/Paris. */

@@ -118,6 +118,10 @@ test.describe("phase 03 : factures d'acompte", () => {
     const sent = (await mails()).filter((mail) => mail.resourceId === invoiceId && mail.kind === "invoice");
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toMatch(/@client-uat\.test$/);
+    // G-03-6 : l'email dit que l'acompte est déjà réglé.
+    expect(sent[0].subject).toMatch(/^Facture d'acompte /);
+    expect(sent[0].subject).toContain(number);
+    expect(sent[0].text).toContain("Aucun paiement n'est attendu.");
 
     await page.goto("/invoices");
     const row = page.getByRole("row", { name: new RegExp(number) });

@@ -6,7 +6,7 @@ import { resolveMailLocale } from "../mail/templates/mail-helpers";
 import { renderDepositDraftAlertEmail } from "../mail/templates/templates";
 
 // Alerte de l'owner (D-02, D-04) : un acompte est encaissé mais sa facture reste en brouillon faute d'identité
-// légale. Envoyée UNIQUEMENT à la création du brouillon (l'appelant ne la déclenche pas sur un rejeu).
+// légale, et/ou parce que sa TVA a été calculée au taux par défaut de l'org (budget illisible, G-03-10). Envoyée UNIQUEMENT à la création du brouillon (l'appelant ne la déclenche pas sur un rejeu).
 //
 // Ne lève jamais : le paiement est déjà PAID, un email perdu ne doit pas faire rejouer le webhook (C-01, T-3-23).
 // T-3-22 : journaux limités au type d'erreur et à l'id de la facture, jamais le destinataire ni le message brut.
@@ -18,7 +18,12 @@ export class DepositDraftAlertService {
 
   constructor(@Inject(MAILER) private readonly mailer: MailerPort) {}
 
-  async notifyOwner(orgId: string, invoiceId: string, missing: readonly MissingLegalField[]): Promise<void> {
+  async notifyOwner(
+    orgId: string,
+    invoiceId: string,
+    missing: readonly MissingLegalField[],
+    rateFallback: { vatRate: number } | null,
+  ): Promise<void> {
     try {
       if (!this.mailer.configured) return;
       const to = await this.ownerEmail(orgId);
@@ -32,7 +37,7 @@ export class DepositDraftAlertService {
         {
           branding: { orgName: org.name, logo: org.logo, brandColor: org.brandColor },
           missing,
-          rateFallback: null,
+          rateFallback,
           draftUrl: `${this.appOrigin()}/invoices/${invoiceId}`,
         },
         resolveMailLocale(org.defaultLocale),
