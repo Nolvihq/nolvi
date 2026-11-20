@@ -71,6 +71,14 @@ L'image de l'API est désormais basée sur `node:22-slim` (au lieu de `node:20-s
 | `SMTP_USER` | aucun | |
 | `SMTP_PASSWORD` | aucun | |
 | `MAIL_FROM` | aucun | Obligatoire dès que `SMTP_HOST` est défini |
+| `SIGNUP_MODE` | `closed` | Inscription fermée : le premier compte s'ouvre avec le code d'installation. `open` exige `SMTP_HOST` (l'API refuse de démarrer sinon) |
+| `CAPTCHA_ENABLED` | `false` | Pas de captcha sur l'inscription |
+| `QUOTA_AI_PER_MONTH`, `QUOTA_PDF_PER_MONTH` | vide | Illimité en mode fermé ; 20 générations IA et 50 PDF par mois et par organisation en mode ouvert |
+| `LEGAL_TERMS_VERSION`, `LEGAL_PRIVACY_VERSION` | version fournie | Format `AAAA-MM-JJ` ; la changer demande une nouvelle acceptation à chaque compte |
+| `LEGAL_TERMS_FILE`, `LEGAL_PRIVACY_FILE` | vide | Modèle fourni, à compléter ; sinon chemin d'un fichier Markdown monté dans le conteneur |
+| `EXPORT_TTL_DAYS` | `7` | Validité des liens de téléchargement des exports, de 1 à 30 jours |
+| `PROCESSOR_{HOSTING,SMTP,STRIPE,AI}_{NAME,COUNTRY,ROLE}` | vide | Sous-traitants affichés dans la politique de confidentialité |
+| `APP_ORIGIN` | `http://localhost` | Origine publique de l'application |
 
 ## Rotation du secret des liens de paiement
 
@@ -92,5 +100,56 @@ Les liens de paiement de facture déjà émis (non payés) expirent 30 jours apr
 2. **Obligatoire** : générez `PAYMENT_LINK_SECRET` avec `openssl rand -base64 48` et renseignez-le dans `.env` avant le premier démarrage.
 3. Optionnel : configurez `SMTP_*` et `MAIL_FROM` pour activer l'envoi d'e-mails.
 4. `docker compose up`.
+5. Créez le premier compte avec le code d'installation (voir la section suivante).
 
 Une instance mise à jour sans `PAYMENT_LINK_SECRET` démarre quand même, afin de ne pas couper un self-host existant. Tant que le repli sur `BETTER_AUTH_SECRET` est actif, l'API journalise au démarrage un avertissement explicite : « PAYMENT_LINK_SECRET absent ». Ajoutez la variable à la prochaine maintenance.
+
+## Inscription, onboarding et RGPD (v1.3 phase 4)
+
+Cette section décrit ce que la phase change pour l'opérateur. Les textes légaux fournis sont des modèles : faites-les relire par un juriste avant d'ouvrir l'instance au public.
+
+### Mode d'inscription : `SIGNUP_MODE`
+
+- **`closed` (défaut)** : une instance sans compte affiche un code d'installation dans `docker compose logs api`. Saisissez-le sur la page de connexion pour créer le premier compte. Le code change à chaque redémarrage de l'API tant qu'aucun compte n'existe, et ne sert plus une fois le premier compte créé. Ensuite, l'inscription est fermée.
+- **`open`** : instance d'essai, ouverte à toute personne. Le mode exige un serveur SMTP : sans `SMTP_HOST`, l'API refuse de démarrer avec « SIGNUP_MODE=open exige un serveur SMTP : renseignez SMTP_HOST ou passez SIGNUP_MODE=closed. » et sort avec un code non nul. Les quotas par défaut sont de 20 générations IA et 50 PDF par mois et par organisation ; surchargez-les avec `QUOTA_AI_PER_MONTH` et `QUOTA_PDF_PER_MONTH`.
+
+### Comptes existants
+
+Au premier démarrage, les comptes déjà présents sont marqués « email vérifié » une seule fois. À leur prochaine connexion, un écran d'acceptation leur présente les conditions d'utilisation et la politique de confidentialité en vigueur.
+
+### Réinitialiser un mot de passe sans SMTP
+
+Sans SMTP, le lien « Mot de passe oublié » n'envoie rien. Un administrateur ayant accès au conteneur réinitialise le mot de passe en une commande :
+
+```bash
+docker compose exec api node apps/api/dist/cli.js reset-password <email>
+```
+
+La commande remplace le mot de passe, ferme toutes les sessions du compte et affiche une seule ligne sur le terminal : `Nouveau mot de passe pour <email> : <mot de passe>`. Ce mot de passe n'est écrit dans aucun journal de l'application : notez-le, transmettez-le à la personne et demandez-lui de le changer. Quand `SMTP_HOST` est renseigné, la commande refuse : l'utilisateur passe par « Mot de passe oublié » sur la page de connexion.
+
+### Avant d'ouvrir l'inscription (`SIGNUP_MODE=open`)
+
+L'ouverture est le dernier réglage à changer. Tant que ces points ne sont pas réunis, les emails de vérification risquent d'atterrir en spam et les inscriptions de rester bloquées.
+
+1. **SPF** : le domaine d'envoi autorise le fournisseur SMTP.
+2. **DKIM** : les clés du fournisseur sont publiées dans la zone DNS.
+3. **DMARC** : commencez par une politique `p=none`, avec une adresse de rapport, avant de durcir.
+4. **Alignement** : le domaine de `MAIL_FROM` est celui qui est signé par DKIM et couvert par SPF.
+5. **Envoi réel** : envoyez un email de vérification vers une boîte externe (pas un alias de votre domaine) et lisez l'en-tête `Authentication-Results` : SPF, DKIM et DMARC doivent y valoir `pass`.
+
+### Réseau et adresses
+
+- Derrière un autre reverse proxy que le Caddy fourni, configurez les proxies de confiance pour que `X-Forwarded-For` donne l'adresse réelle du client : la limite de débit des inscriptions et l'audit en dépendent.
+- `BETTER_AUTH_URL` doit être l'URL publique en HTTPS : les liens des emails de vérification et de réinitialisation en sont construits.
+
+### Textes légaux
+
+Les conditions d'utilisation et la politique de confidentialité sont des modèles. Pour les remplacer, montez un fichier Markdown en lecture seule dans le conteneur de l'API et indiquez son chemin dans `LEGAL_TERMS_FILE` et `LEGAL_PRIVACY_FILE`. Changez ensuite `LEGAL_TERMS_VERSION` et `LEGAL_PRIVACY_VERSION` (format `AAAA-MM-JJ`) : chaque compte devra accepter la nouvelle version. Déclarez vos sous-traitants avec les variables `PROCESSOR_*` pour qu'ils figurent dans la politique de confidentialité. Kessel ne fixe pas de durée de conservation et ne vaut pas avis juridique : ces choix relèvent de votre responsabilité.
+
+### Exports
+
+Chaque utilisateur peut demander l'export de ses données personnelles (RGPD). L'organisation dispose en plus d'un export mensuel, qui exige un SMTP configuré pour envoyer le lien de téléchargement. La validité des liens se règle avec `EXPORT_TTL_DAYS`.
+
+### Variables transmises par le compose
+
+Le `docker-compose.yml` transmet désormais à l'API `STRIPE_SECRET_KEY`, `PORTAL_JWT_SECRET` et `WEBHOOK_ENCRYPTION_KEY` depuis votre `.env`, en plus des variables de cette phase. Vérifiez qu'elles y sont renseignées avant la mise à jour.
