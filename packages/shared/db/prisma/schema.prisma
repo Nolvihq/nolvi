@@ -83,6 +83,13 @@ model Organization {
   memberProfiles    MemberProfile[]
   // v1.2 Phase 5 — chrono persisté (SCOPED_MODEL orgId direct)
   timerSessions     TimerSession[]
+  // v1.3 Phase 4 — colonnes Prisma-only (assistant de premier lancement, IA, export mensuel)
+  onboardingCompletedAt DateTime? // D-06b : posée sur les orgs antérieures par la migration ; null = assistant à faire
+  aiEnabled             Boolean   @default(true)
+  invoiceExportEnabled  Boolean   @default(false)
+  // v1.3 Phase 4 — relations inverses (SCOPED_MODELS orgId direct)
+  usageCounters     UsageCounter[]
+  orgExports        OrgExport[]
 
   @@map("organization")
 }
@@ -867,4 +874,95 @@ model PortalFile {
   @@index([orgId])
   @@index([contactId])
   @@index([orgId, contactId])
+}
+
+// === v1.3 Phase 4 — inscription, onboarding, RGPD ===
+
+// LegalDocumentKind : documents légaux soumis à acceptation (CGU, politique de confidentialité).
+enum LegalDocumentKind {
+  TERMS
+  PRIVACY
+}
+
+// LegalAcceptance : preuve d'acceptation d'une version d'un document par un utilisateur.
+// userId SANS clé étrangère : la table `user` (Better Auth) n'existe pas encore au `migrate deploy`
+// d'une installation neuve. PAS d'orgId (hors SCOPED_MODELS). Aucune IP ni agent utilisateur
+// (minimisation, U-21).
+model LegalAcceptance {
+  id         String            @id @default(uuid())
+  userId     String
+  document   LegalDocumentKind
+  version    String
+  acceptedAt DateTime          @default(now())
+
+  @@unique([userId, document, version])
+  @@index([userId])
+}
+
+// UsageKind : nature d'un quota mensuel (génération IA, export PDF).
+enum UsageKind {
+  AI
+  PDF
+}
+
+// UsageCounter : consommation mensuelle (période AAAA-MM, heure de Paris) par org et par nature.
+// orgId direct -> DANS SCOPED_MODELS.
+model UsageCounter {
+  id           String       @id @default(uuid())
+  orgId        String
+  kind         UsageKind
+  period       String
+  count        Int          @default(0)
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, kind, period])
+}
+
+enum OrgExportKind {
+  RGPD
+  INVOICES
+}
+
+enum OrgExportStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum OrgExportDelivery {
+  ATTACHMENT
+  LINK
+}
+
+// OrgExport : export RGPD ou export mensuel des factures. orgId direct -> DANS SCOPED_MODELS.
+// Postgres traite les NULL comme distincts : l'index unique ne contraint que les exports mensuels
+// (period non nul).
+model OrgExport {
+  id           String            @id @default(uuid())
+  orgId        String
+  kind         OrgExportKind
+  period       String?
+  status       OrgExportStatus   @default(PENDING)
+  delivery     OrgExportDelivery?
+  objectKey    String?
+  sizeBytes    BigInt?
+  requestedBy  String?
+  errorCode    String?
+  createdAt    DateTime          @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  expiresAt    DateTime?
+  downloadedAt DateTime?
+  organization Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, kind, period])
+  @@index([orgId, kind, createdAt])
+}
+
+// InstanceState : marqueurs d'état d'instance (reprise D-06 une seule fois). PAS d'orgId.
+model InstanceState {
+  key       String   @id
+  value     String?
+  createdAt DateTime @default(now())
 }

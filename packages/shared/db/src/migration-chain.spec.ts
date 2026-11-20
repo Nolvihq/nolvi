@@ -18,6 +18,7 @@ const PAYMENT_KIND_BACKFILL_MIGRATION = "20261018210100_v1_2_payment_kind_invoic
 const PAYMENT_LINK_EXPIRY_BACKFILL_MIGRATION = "20261019120100_v1_3_payment_link_expiry_backfill";
 const LEGAL_IDENTITY_DRAFT_BACKFILL_MIGRATION = "20261020120100_v1_3_legal_identity_draft_backfill";
 const DEPOSIT_INVOICES_MIGRATION = "20261119120100_v1_3_deposit_invoices";
+const SIGNUP_ONBOARDING_MIGRATION = "20261121120000_v1_3_signup_onboarding_rgpd";
 const DATA_BACKFILL_MARKER = "-- reprise de données";
 
 type BasePrisma = typeof import("./client").basePrisma;
@@ -301,5 +302,71 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
       { id: "inv-p3-draft", cutover: false },
       { id: "inv-p3-issued", cutover: true },
     ]);
+  });
+
+  it("v1.3 P4 : colonnes organization, enums et tables d'inscription, d'usage et d'export", async () => {
+    const columns = await basePrisma.$queryRaw<{ column_name: string; is_nullable: string; column_default: string | null }[]>`
+      SELECT column_name, is_nullable, column_default FROM information_schema.columns
+      WHERE table_name = 'organization' AND column_name IN ('onboardingCompletedAt', 'aiEnabled', 'invoiceExportEnabled')
+      ORDER BY column_name`;
+    expect(columns).toEqual([
+      { column_name: "aiEnabled", is_nullable: "NO", column_default: "true" },
+      { column_name: "invoiceExportEnabled", is_nullable: "NO", column_default: "false" },
+      { column_name: "onboardingCompletedAt", is_nullable: "YES", column_default: null },
+    ]);
+
+    const enums = await basePrisma.$queryRaw<{ typname: string; enumlabel: string }[]>`
+      SELECT t.typname, e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname IN ('LegalDocumentKind', 'UsageKind', 'OrgExportKind', 'OrgExportStatus', 'OrgExportDelivery')
+      ORDER BY t.typname, e.enumsortorder`;
+    const byType = new Map<string, string[]>();
+    for (const row of enums) byType.set(row.typname, [...(byType.get(row.typname) ?? []), row.enumlabel]);
+    expect(Object.fromEntries(byType)).toEqual({
+      LegalDocumentKind: ["TERMS", "PRIVACY"],
+      OrgExportDelivery: ["ATTACHMENT", "LINK"],
+      OrgExportKind: ["RGPD", "INVOICES"],
+      OrgExportStatus: ["PENDING", "RUNNING", "DONE", "FAILED"],
+      UsageKind: ["AI", "PDF"],
+    });
+
+    const tables = await basePrisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name IN ('LegalAcceptance', 'UsageCounter', 'OrgExport', 'InstanceState')
+      ORDER BY table_name`;
+    expect(tables.map((t) => t.table_name)).toEqual(["InstanceState", "LegalAcceptance", "OrgExport", "UsageCounter"]);
+  });
+
+  it("v1.3 P4 D-06b : la reprise pose onboardingCompletedAt sur les orgs existantes, rejouable, sans autre écriture", async () => {
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug")
+      VALUES ('org-p4-a', 'Org P4 A', 'org-p4-a'), ('org-p4-b', 'Org P4 B', 'org-p4-b')`;
+    await basePrisma.$executeRaw`
+      UPDATE "organization" SET "onboardingCompletedAt" = NULL WHERE "id" IN ('org-p4-a', 'org-p4-b')`;
+
+    type Row = { id: string; done: boolean; name: string; aiEnabled: boolean; exportEnabled: boolean };
+    const read = () =>
+      basePrisma.$queryRaw<Row[]>`
+        SELECT "id", ("onboardingCompletedAt" IS NOT NULL) AS "done", "name", "aiEnabled" AS "aiEnabled",
+               "invoiceExportEnabled" AS "exportEnabled"
+        FROM "organization" WHERE "id" IN ('org-p4-a', 'org-p4-b') ORDER BY "id"`;
+    expect((await read()).map((r) => r.done)).toEqual([false, false]);
+
+    const sql = readFileSync(resolve(migrationsDir, SIGNUP_ONBOARDING_MIGRATION, "migration.sql"), "utf8");
+    const markerAt = sql.indexOf(DATA_BACKFILL_MARKER);
+    expect(markerAt).toBeGreaterThan(-1);
+    const backfill = sql.slice(markerAt);
+    await basePrisma.$executeRawUnsafe(backfill);
+    const first = await basePrisma.$queryRaw<{ id: string; at: Date }[]>`
+      SELECT "id", "onboardingCompletedAt" AS "at" FROM "organization" WHERE "id" IN ('org-p4-a', 'org-p4-b') ORDER BY "id"`;
+    await basePrisma.$executeRawUnsafe(backfill);
+    const second = await basePrisma.$queryRaw<{ id: string; at: Date }[]>`
+      SELECT "id", "onboardingCompletedAt" AS "at" FROM "organization" WHERE "id" IN ('org-p4-a', 'org-p4-b') ORDER BY "id"`;
+
+    expect(await read()).toEqual([
+      { id: "org-p4-a", done: true, name: "Org P4 A", aiEnabled: true, exportEnabled: false },
+      { id: "org-p4-b", done: true, name: "Org P4 B", aiEnabled: true, exportEnabled: false },
+    ]);
+    expect(first.every((r) => r.at instanceof Date)).toBe(true);
+    expect(second).toEqual(first);
   });
 });

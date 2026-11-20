@@ -1,12 +1,14 @@
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
-import { runBetterAuthMigrations, closeAuthPool } from "@kessel/auth";
+import { Client } from "pg";
+import { runBetterAuthMigrations, closeAuthPool, grandfatherExistingUsers } from "@kessel/auth";
 import { BaselineDivergenceError, bootstrapDatabase } from "./db-bootstrap";
 
 // Entrypoint de migration du conteneur api.
 //
 // 1. Bootstrap Prisma : `migrate deploy`, avec baseline sécurisée des instances héritées (D-10).
 // 2. Migrations Better Auth (ADDITIVES : user/session/account/member/invitation/verification).
+// 3. Reprise unique D-06 : les comptes antérieurs sont marqués email vérifié (marqueur InstanceState).
 // L'ordre n'est plus contraint : `migrate deploy` ne supprime jamais une table inconnue.
 //
 // Idempotent : relançable à chaque boot. Codes de sortie : 0 ok, 2 divergence de schéma (le shell
@@ -35,6 +37,15 @@ async function main(): Promise<void> {
   await runBetterAuthMigrations();
   await closeAuthPool();
   console.log("Better Auth migrations applied (auth tables additives).");
+
+  const client = new Client({ connectionString: databaseUrl });
+  await client.connect();
+  try {
+    const grandfathered = await grandfatherExistingUsers(client);
+    console.log(`Reprise des comptes existants : ${grandfathered} compte(s) marqué(s) vérifié(s).`);
+  } finally {
+    await client.end();
+  }
 }
 
 main()

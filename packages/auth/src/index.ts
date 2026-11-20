@@ -5,3 +5,4 @@
 // Organization mappe cette table (Plan 02) ; forOrg filtre sur le MÊME id (Plan 03).
 export { auth, type Auth, closeAuthPool } from "./auth";
 export { runBetterAuthMigrations } from "./migrate";
+export { grandfatherExistingUsers, GRANDFATHER_MARKER } from "./grandfather";

@@ -126,6 +126,33 @@ export const DeliveryStatus = {
     FAILED: "FAILED"
 } as const;
 export type DeliveryStatus = (typeof DeliveryStatus)[keyof typeof DeliveryStatus];
+export const LegalDocumentKind = {
+    TERMS: "TERMS",
+    PRIVACY: "PRIVACY"
+} as const;
+export type LegalDocumentKind = (typeof LegalDocumentKind)[keyof typeof LegalDocumentKind];
+export const UsageKind = {
+    AI: "AI",
+    PDF: "PDF"
+} as const;
+export type UsageKind = (typeof UsageKind)[keyof typeof UsageKind];
+export const OrgExportKind = {
+    RGPD: "RGPD",
+    INVOICES: "INVOICES"
+} as const;
+export type OrgExportKind = (typeof OrgExportKind)[keyof typeof OrgExportKind];
+export const OrgExportStatus = {
+    PENDING: "PENDING",
+    RUNNING: "RUNNING",
+    DONE: "DONE",
+    FAILED: "FAILED"
+} as const;
+export type OrgExportStatus = (typeof OrgExportStatus)[keyof typeof OrgExportStatus];
+export const OrgExportDelivery = {
+    ATTACHMENT: "ATTACHMENT",
+    LINK: "LINK"
+} as const;
+export type OrgExportDelivery = (typeof OrgExportDelivery)[keyof typeof OrgExportDelivery];
 export type ApiKey = {
     id: string;
     orgId: string;
@@ -175,6 +202,11 @@ export type DealActivity = {
     dealId: string;
     type: ActivityType;
     content: string;
+    createdAt: Generated<Timestamp>;
+};
+export type InstanceState = {
+    key: string;
+    value: string | null;
     createdAt: Generated<Timestamp>;
 };
 export type Invoice = {
@@ -234,6 +266,13 @@ export type InvoiceLine = {
     depositInvoiceId: string | null;
     depositPaymentId: string | null;
 };
+export type LegalAcceptance = {
+    id: string;
+    userId: string;
+    document: LegalDocumentKind;
+    version: string;
+    acceptedAt: Generated<Timestamp>;
+};
 export type MemberProfile = {
     id: string;
     orgId: string;
@@ -266,6 +305,26 @@ export type Organization = {
     legalCountry: Generated<string>;
     brandColor: string | null;
     contactEmail: string | null;
+    onboardingCompletedAt: Timestamp | null;
+    aiEnabled: Generated<boolean>;
+    invoiceExportEnabled: Generated<boolean>;
+};
+export type OrgExport = {
+    id: string;
+    orgId: string;
+    kind: OrgExportKind;
+    period: string | null;
+    status: Generated<OrgExportStatus>;
+    delivery: OrgExportDelivery | null;
+    objectKey: string | null;
+    sizeBytes: string | null;
+    requestedBy: string | null;
+    errorCode: string | null;
+    createdAt: Generated<Timestamp>;
+    startedAt: Timestamp | null;
+    finishedAt: Timestamp | null;
+    expiresAt: Timestamp | null;
+    downloadedAt: Timestamp | null;
 };
 export type OrgNote = {
     id: string;
@@ -439,6 +498,13 @@ export type TimerSession = {
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
+export type UsageCounter = {
+    id: string;
+    orgId: string;
+    kind: UsageKind;
+    period: string;
+    count: Generated<number>;
+};
 export type WebhookDelivery = {
     id: string;
     webhookEndpointId: string;
@@ -466,11 +532,14 @@ export type DB = {
     Contact: Contact;
     Deal: Deal;
     DealActivity: DealActivity;
+    InstanceState: InstanceState;
     Invoice: Invoice;
     InvoiceCounter: InvoiceCounter;
     InvoiceLine: InvoiceLine;
+    LegalAcceptance: LegalAcceptance;
     MemberProfile: MemberProfile;
     organization: Organization;
+    OrgExport: OrgExport;
     OrgNote: OrgNote;
     Payment: Payment;
     PortalFile: PortalFile;
@@ -487,6 +556,7 @@ export type DB = {
     Task: Task;
     TimeEntry: TimeEntry;
     TimerSession: TimerSession;
+    UsageCounter: UsageCounter;
     WebhookDelivery: WebhookDelivery;
     WebhookEndpoint: WebhookEndpoint;
 };
