@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { resolveInstanceConfig } from "@kessel/shared";
 import { consumeInstallCode } from "./install-code";
 import { ensureUserOrganization, recordLegalAcceptance } from "./ensure-organization";
+import { blockInvitations } from "./block-invitations";
 import { createSignupGateHook } from "./signup-gate";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
@@ -80,7 +81,8 @@ export const auth = betterAuth({
   // FOUND-01/03 : source canonique org + rôles owner/admin/member. Une seule org par compte, créée par
   // Kessel (D-10, T-04-20) : la création publique et la suppression natives sont fermées (la suppression
   // passe par la route dédiée du plan 19). deleteUser n'est pas activé : la route native est désactivée.
-  plugins: [organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true })],
+  // Les invitations sont fermées aussi (blockInvitations) : une 2e adhésion contredirait D-10.
+  plugins: [organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true }), blockInvitations],
   // Porte d'inscription : mode, code d'installation, captcha, acceptation. Config relue à chaque requête.
   hooks: {
     before: createSignupGateHook({

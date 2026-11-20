@@ -141,4 +141,27 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
     expect(login.status).toBe(200);
     expect(await accepted()).toEqual(["PRIVACY", "TERMS"]);
   });
+
+  it("les invitations du plugin organization sont fermées : invite-member et accept-invitation répondent 403, aucune 2e adhésion", async () => {
+    const owner = await signup("inviter@kessel.example");
+    const guest = await signup("guest@kessel.example");
+
+    const invite = await post(
+      "/api/auth/organization/invite-member",
+      { email: "guest@kessel.example", role: "member", organizationId: owner.orgId },
+      owner.cookie,
+    );
+    // Une invitation posée en base ne doit pas pouvoir être acceptée non plus.
+    const invitationId = "11111111-2222-3333-4444-555555555555";
+    await app.basePrisma.$executeRaw`INSERT INTO invitation (id, "organizationId", email, role, status, "expiresAt", "inviterId")
+      VALUES (${invitationId}, ${owner.orgId}, 'guest@kessel.example', 'member', 'pending', now() + interval '1 day', ${owner.userId})`;
+    const accept = await post("/api/auth/organization/accept-invitation", { invitationId }, guest.cookie);
+
+    expect(invite.status).toBe(403);
+    expect(accept.status).toBe(403);
+    const members = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM member WHERE "userId" = ${guest.userId}`;
+    expect(members[0].n).toBe(1);
+    const invitations = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM invitation WHERE "organizationId" = ${owner.orgId}`;
+    expect(invitations[0].n).toBe(1);
+  });
 });
