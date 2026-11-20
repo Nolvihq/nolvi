@@ -21,10 +21,16 @@ const QUOTA_KEYS = ["QUOTA_AI_PER_MONTH", "QUOTA_PDF_PER_MONTH", "SIGNUP_MODE"] 
 
 class QuotaSpyGenerator implements ProposalGenerator {
   failNext = false;
+  unpersistableNext = false;
   async generate(_input: GenerateProposalInput): Promise<GeneratedProposal> {
     if (this.failNext) {
       this.failNext = false;
       throw new Error("panne fournisseur simulée");
+    }
+    if (this.unpersistableNext) {
+      this.unpersistableNext = false;
+      // Le fournisseur répond, mais la proposition ne se persiste pas (montant hors capacité de la colonne).
+      return { ...OUTPUT, quoteLines: [{ description: "Hors capacité", quantity: 1, unitPrice: 1e15 }] };
     }
     return OUTPUT;
   }
@@ -158,6 +164,17 @@ describe("e2e quotas IA et PDF (ONB-03 : bornes, atomicité, release, isolation 
     expect(failed.status).toBeGreaterThanOrEqual(500);
     expect((await usageOf(t)).ai.used).toBe(0);
     expect((await generate(t)).status).toBe(201);
+    expect((await usageOf(t)).ai.used).toBe(1);
+  });
+
+  it("erreur de persistance après la réponse du fournisseur : l'unité reste consommée (appel facturé)", async () => {
+    const t = await freshTenant("quota-billed");
+    setQuotas({ ai: "5" });
+    generator.unpersistableNext = true;
+
+    const failed = await generate(t);
+
+    expect(failed.status).toBeGreaterThanOrEqual(400);
     expect((await usageOf(t)).ai.used).toBe(1);
   });
 

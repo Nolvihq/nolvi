@@ -67,17 +67,21 @@ export class AiProposalService {
 
   // Génère une Proposal DRAFT pour un deal à partir d'un brief : lit la grille + l'historique gagné
   // de l'org (forOrg), appelle le generator, assemble le bodyJson, persiste via ProposalsService.
+  // `onProviderResponse` est appelé dès que le fournisseur a répondu : à partir de là l'appel est facturé,
+  // l'appelant ne doit plus rendre son unité de quota si la suite échoue.
   async generateForDeal(
     orgId: string,
     dealId: string,
     _templateId: string | null | undefined,
     brief: string,
+    onProviderResponse?: () => void,
   ): Promise<ProposalDto> {
     const pricing = await this.readPricing(orgId);
     const wonExamples = await this.readResolvedOutcomes(orgId);
 
     // Frontière LLM (fakée en test). AiUnavailableError remonte -> 503 côté controller.
     const out = await this.generator.generate({ brief, pricing, wonExamples });
+    onProviderResponse?.();
 
     const bodyJson = sectionsToProseMirror(out.bodySections);
 
