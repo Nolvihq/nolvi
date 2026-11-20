@@ -1,0 +1,116 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import { bootTestApp } from "../test-app";
+
+// Une seule org par compte et réparation d'un compte sans org (plan 04-06, D-10, Pitfall 3 et 16, T-04-20, T-04-23).
+// Un seul boot SANS route de harnais de création d'org : on teste les routes réelles de Better Auth.
+
+const BOOT_TIMEOUT_MS = 180_000;
+const PASSWORD = "Sup3r-Secret-Pw!";
+const JSON_HEADERS = { "content-type": "application/json", origin: "http://localhost" };
+
+function setCookieToHeader(res: Response): string {
+  const raw = res.headers.get("set-cookie") ?? "";
+  return raw
+    .split(/,(?=[^;]+=[^;]+)/)
+    .map((c) => c.split(";")[0].trim())
+    .filter(Boolean)
+    .join("; ");
+}
+
+describe("une seule org par compte, réparation d'un compte sans org", () => {
+  let app: Awaited<ReturnType<typeof bootTestApp>>;
+  let pool: Pool;
+  let ensureUserOrganization: typeof import("@kessel/auth").ensureUserOrganization;
+
+  const post = (path: string, body: Record<string, unknown>, cookie = "") =>
+    fetch(`${app.baseUrl}${path}`, {
+      method: "POST",
+      headers: { ...JSON_HEADERS, ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+
+  const signup = async (email: string): Promise<{ cookie: string; userId: string; orgId: string }> => {
+    const res = await post("/api/auth/sign-up/email", { name: "Repair", email, password: PASSWORD, acceptTerms: true });
+    expect(res.status).toBe(200);
+    const cookie = setCookieToHeader(res);
+    const json = (await res.json()) as { user: { id: string } };
+    const rows = await app.basePrisma.$queryRaw<{ organizationId: string }[]>`SELECT "organizationId" FROM member WHERE "userId" = ${json.user.id}`;
+    return { cookie, userId: json.user.id, orgId: rows[0].organizationId };
+  };
+
+  const countOrgs = async (): Promise<number> => {
+    const rows = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM organization`;
+    return rows[0].n;
+  };
+
+  beforeAll(async () => {
+    app = await bootTestApp({ allowOrgCreateRoute: false });
+    // Import dynamique : @kessel/auth lit DATABASE_URL à l'import, fixée par bootTestApp.
+    ({ ensureUserOrganization } = await import("@kessel/auth"));
+    pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  }, BOOT_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await pool?.end();
+    await app?.stop();
+  });
+
+  it("POST /api/auth/organization/create avec session répond 403 et ne crée aucune org", async () => {
+    const owner = await signup("create-route@kessel.example");
+    const before = await countOrgs();
+
+    const res = await post("/api/auth/organization/create", { name: "Seconde org", slug: "seconde-org" }, owner.cookie);
+
+    expect(res.status).toBe(403);
+    expect(await countOrgs()).toBe(before);
+  });
+
+  it("la suppression d'org et la suppression de compte natives de Better Auth ne suppriment rien", async () => {
+    const owner = await signup("native-delete@kessel.example");
+
+    const orgDelete = await post("/api/auth/organization/delete", { organizationId: owner.orgId }, owner.cookie);
+    const userDelete = await post("/api/auth/delete-user", { password: PASSWORD }, owner.cookie);
+
+    expect(orgDelete.ok).toBe(false);
+    expect(userDelete.ok).toBe(false);
+    const orgs = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM organization WHERE id = ${owner.orgId}`;
+    const users = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "user" WHERE id = ${owner.userId}`;
+    expect(orgs[0].n).toBe(1);
+    expect(users[0].n).toBe(1);
+  });
+
+  it("un compte sans adhésion reçoit son org, son adhésion owner et son org active à la connexion", async () => {
+    const email = "repair@kessel.example";
+    const owner = await signup(email);
+    await app.basePrisma.$executeRaw`DELETE FROM member WHERE "userId" = ${owner.userId}`;
+    await app.basePrisma.$executeRaw`DELETE FROM organization WHERE id = ${owner.orgId}`;
+
+    const login = await post("/api/auth/sign-in/email", { email, password: PASSWORD });
+    expect(login.status).toBe(200);
+    const cookie = setCookieToHeader(login);
+
+    const members = await app.basePrisma.$queryRaw<{ organizationId: string; role: string }[]>`SELECT "organizationId", role FROM member WHERE "userId" = ${owner.userId}`;
+    expect(members).toHaveLength(1);
+    expect(members[0].role).toBe("owner");
+    const sessions = await app.basePrisma.$queryRaw<{ activeOrganizationId: string | null }[]>`SELECT "activeOrganizationId" FROM session WHERE "userId" = ${owner.userId} ORDER BY "createdAt" DESC LIMIT 1`;
+    expect(sessions[0].activeOrganizationId).toBe(members[0].organizationId);
+    const settings = await fetch(`${app.baseUrl}/api/orgs/me/settings`, { headers: { cookie } });
+    expect(settings.status).toBe(200);
+  });
+
+  it("ensureUserOrganization appelé deux fois pour le même user ne crée qu'une org et qu'une adhésion", async () => {
+    const owner = await signup("twice@kessel.example");
+    await app.basePrisma.$executeRaw`DELETE FROM member WHERE "userId" = ${owner.userId}`;
+    await app.basePrisma.$executeRaw`DELETE FROM organization WHERE id = ${owner.orgId}`;
+    const input = { userId: owner.userId, name: "Twice", acceptVersions: null };
+
+    const [first, second] = await Promise.all([ensureUserOrganization(pool, input), ensureUserOrganization(pool, input)]);
+    const third = await ensureUserOrganization(pool, input);
+
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+    const members = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM member WHERE "userId" = ${owner.userId}`;
+    expect(members[0].n).toBe(1);
+  });
+});
