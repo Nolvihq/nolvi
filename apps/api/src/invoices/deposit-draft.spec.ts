@@ -442,8 +442,8 @@ describe("e2e brouillon de facture d'acompte, alerte de l'owner et émission par
     // Lecture de la fiche : la ligne recalculée est celle que le détail renvoie.
     const read = await fetch(`${app.baseUrl}/api/invoices/${draft.id}`, { headers: { cookie: sc.ownerCookie } });
     expect(read.status).toBe(200);
-    const body = (await read.json()) as { lines: { unitPrice: string; vatRate: number }[] };
-    expect(body.lines[0]).toMatchObject({ unitPrice: "109.09", vatRate: 0.1 });
+    const body = (await read.json()) as { lines: { unitPrice: string; vatRate: string }[] };
+    expect(body.lines[0]).toMatchObject({ unitPrice: "109.09", vatRate: "0.1" });
   });
 
   it("PATCH lineVatRates sur un brouillon d'acompte ordinaire : 403 DEPOSIT_DRAFT_LOCKED, ligne intacte", async () => {

@@ -25,6 +25,9 @@ import {
   type OperationCategory,
   type PriorInvoiceRef,
   type VatTotals,
+  buildDepositInvoiceLines,
+  depositLineLabel,
+  depositRateGroups,
   resolveLineVatRate,
   timeEntryInvoiceLabel,
 } from "@kessel/shared";
@@ -40,6 +43,11 @@ import { assertDraft } from "./invoice-guards";
 // WR-06 : quantité TIME = minutes / 60 en heures, 4 décimales (EN 16931 BT-129 l'autorise).
 // À 2 décimales, 1 min devenait 0.02 h (+20 %) ; à 4 : 0.0167 h.
 const TIME_QUANTITY_DECIMALS = 4;
+
+// G-03-10 : taux proposés à la correction d'un brouillon d'acompte de repli (mêmes choix que le sélecteur de la fiche).
+// Liste fermée côté serveur : le client ne choisit jamais un taux hors de ces valeurs.
+const DEPOSIT_RATE_CHOICES: readonly number[] = [0.2, 0.1, 0.055, 0.021, 0];
+const DEPOSIT_RATE_INVALID = "Taux de l'acompte invalide.";
 
 // Champs éditables d'une facture DRAFT. status/invoiceNumber/snapshots/totaux sont VOLONTAIREMENT
 // exclus : ils ne sont posés qu'à l'émission (Plan 04) et figés (INV-05/06). freeLines remplace
@@ -345,7 +353,10 @@ export class InvoicingService {
       throw new NotFoundException("Facture introuvable dans l'organisation.");
     }
     assertDraft(existing as { status: string });
-    this.assertDepositDraftEditable(existing as { depositPaymentId: string | null }, patch);
+    this.assertDepositDraftEditable(
+      existing as { depositPaymentId: string | null; depositSnapshot: DepositSnapshot | null },
+      patch,
+    );
     const depositRefs = this.normalizePatchDepositRefs(patch.depositRefs, (existing as { projectId: string | null }).projectId);
 
     return forOrg(orgId).$transaction(async (tx) => {
@@ -399,8 +410,14 @@ export class InvoicingService {
 
       let linesChanged = false;
       if (patch.lineVatRates?.length) {
-        await this.applyLineVatRates(tx, id, patch.lineVatRates);
-        linesChanged = true;
+        if ((existing as { depositPaymentId: string | null }).depositPaymentId != null) {
+          // Brouillon d'acompte de repli : la ligne est recalculée depuis l'encaissé, pas ajustée ligne à ligne,
+          // et les reprises n'ont rien à suivre (une facture d'acompte n'en porte pas).
+          await this.correctDepositDraftRate(tx, id, patch.lineVatRates);
+        } else {
+          await this.applyLineVatRates(tx, id, patch.lineVatRates);
+          linesChanged = true;
+        }
       }
 
       if (patch.freeLines !== undefined) {
@@ -478,15 +495,78 @@ export class InvoicingService {
 
   // D-06 / T-3-13 : le brouillon d'une facture d'acompte porte un montant issu d'un paiement encaissé. Seul le client
   // rattaché se complète ; toute autre clé du patch est refusée, côté service et indépendamment du front.
+  // D-06 révisée le 2026-11-20 (G-03-10) : seule exception, `lineVatRates` sur un brouillon au taux par défaut
+  // (`depositSnapshot.rateFallback`, budget illisible). Le montant ne vient jamais de la requête.
   private assertDepositDraftEditable(
-    existing: { depositPaymentId: string | null },
+    existing: { depositPaymentId: string | null; depositSnapshot: DepositSnapshot | null },
     patch: UpdateInvoicePatch,
   ): void {
     if (existing.depositPaymentId == null) return;
+    const rateEditable = existing.depositSnapshot?.rateFallback === true;
     const touchesLockedField = Object.entries(patch).some(
-      ([key, value]) => key !== "clientOrgId" && value !== undefined,
+      ([key, value]) =>
+        value !== undefined && key !== "clientOrgId" && !(rateEditable && key === "lineVatRates"),
     );
     if (touchesLockedField) throw this.depositDraftLocked();
+  }
+
+  // G-03-10 : change le taux d'un brouillon d'acompte de repli. Appelée sous le verrou DRAFT de updateDraft, en
+  // régime NORMAL. Une seule entrée, visant l'unique ligne DEPOSIT du brouillon, avec un taux de la liste fermée.
+  // La ligne est recalculée par la règle D-23 de la création, depuis `collectedCents` du snapshot relu en base :
+  // aucun montant ne vient de la requête (T-3-64).
+  private async correctDepositDraftRate(
+    tx: OrgTransaction,
+    id: string,
+    rates: InvoiceLineVatRateInput[],
+  ): Promise<void> {
+    const invalid = (): BadRequestException => new BadRequestException(DEPOSIT_RATE_INVALID);
+    const [entry] = rates;
+    if (rates.length !== 1 || !DEPOSIT_RATE_CHOICES.includes(entry.vatRate)) throw invalid();
+
+    const draft = (await tx.invoice.findFirst({
+      where: { id },
+      select: { projectId: true, depositSnapshot: true, lines: { select: { id: true, sourceType: true } } },
+    })) as {
+      projectId: string | null;
+      depositSnapshot: DepositSnapshot | null;
+      lines: { id: string; sourceType: string }[];
+    } | null;
+    const snapshot = draft?.depositSnapshot ?? null;
+    const depositLines = draft?.lines.filter((l) => l.sourceType === InvoiceSource.DEPOSIT) ?? [];
+    if (!draft || snapshot?.rateFallback !== true || depositLines.length !== 1 || depositLines[0].id !== entry.lineId) {
+      throw invalid();
+    }
+    const project = draft.projectId
+      ? ((await tx.project.findFirst({ where: { id: draft.projectId }, select: { title: true } })) as {
+          title: string;
+        } | null)
+      : null;
+    if (!project) throw invalid();
+
+    const breakdown = buildDepositInvoiceLines({
+      amountCents: snapshot.collectedCents,
+      groups: depositRateGroups([], entry.vatRate),
+      regime: "NORMAL",
+      label: (vatRate) => depositLineLabel(project.title, "NORMAL", vatRate),
+    });
+    if (breakdown.lines.length === 0) throw invalid();
+
+    await tx.invoiceLine.deleteMany({ where: { invoiceId: id, sourceType: InvoiceSource.DEPOSIT } });
+    await tx.invoiceLine.createMany({
+      data: breakdown.lines.map((line, position) => ({
+        invoiceId: id,
+        sourceType: InvoiceSource.DEPOSIT,
+        description: line.description,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        vatRate: line.vatRate,
+        position,
+      })) as never,
+    });
+    await tx.invoice.update({
+      where: { id },
+      data: { depositSnapshot: { ...snapshot, gapCents: breakdown.gapCents } } as never,
+    });
   }
 
   private depositDraftLocked(): ForbiddenException {

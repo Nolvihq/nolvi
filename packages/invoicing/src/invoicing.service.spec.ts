@@ -1775,7 +1775,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
         sourceType: "DEPOSIT",
         description: "Acompte sur Projet P7 (TVA 10 %)",
         unitPrice: "109.09",
-        vatRate: 0.1,
+        vatRate: "0.1",
       });
       expect(dto.depositSnapshot).toMatchObject({ collectedCents: 12000, gapCents: 0, rateFallback: true });
       const row = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId }, include: { lines: true } });
@@ -1793,7 +1793,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
 
       expect(dto.lines).toHaveLength(1);
       expect(dto.lines[0].description).toBe("Acompte sur Projet P7 (TVA 5,5 %)");
-      expect(dto.lines[0].vatRate).toBe(0.055);
+      expect(dto.lines[0].vatRate).toBe("0.055");
       const gap = (dto.depositSnapshot as { gapCents: number }).gapCents;
       expect(Math.abs(gap)).toBeLessThanOrEqual(1);
       const ht = new Decimal(dto.lines[0].unitPrice);

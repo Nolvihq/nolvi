@@ -6,8 +6,8 @@ import {
   InvoiceStatus,
   buildDepositInvoiceLines,
   computeLegalChecklist,
+  depositLineLabel,
   depositRateGroups,
-  formatVatRatePercent,
   resolveLineVatRate,
   type BudgetVatLineInput,
   type BuyerLegalIdentity,
@@ -306,12 +306,11 @@ export class DepositInvoiceService {
     const { org, project } = ctx;
     const orgDefaultRate = org.defaultVatRate.toString();
     const groups = depositRateGroups(budgetLines, resolveLineVatRate(org.vatRegime, null, orgDefaultRate));
-    const base = `Acompte sur ${project.title}`;
     return buildDepositInvoiceLines({
       amountCents: payment.amountCents,
       groups,
       regime: org.vatRegime,
-      label: (vatRate) => (org.vatRegime === "NORMAL" ? `${base} (TVA ${formatVatRatePercent(vatRate)} %)` : base),
+      label: (vatRate) => depositLineLabel(project.title, org.vatRegime, vatRate),
     });
   }
 
