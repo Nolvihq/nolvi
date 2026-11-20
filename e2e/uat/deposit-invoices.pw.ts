@@ -28,6 +28,9 @@ const NORMAL_20 = { vatRegime: "NORMAL", defaultVatRate: 0.2 };
 const INVOICE_NUMBER = /FA-\d{4}-\d{4}/;
 const CITED_DEPOSIT_REASON = "Cet acompte est déduit sur une facture : créez d'abord un avoir sur celle-ci.";
 const BANNER_TITLE = /factures? d'acompte attend(ent)? d'être émises?\./;
+const DEDUCT_ERROR_TOAST = /^Impossible de déduire l'acompte\. Réessayez\.$/;
+const SIMULATED_SERVER_ERROR = "ERREUR-SIMULEE-DU-SERVEUR-NE-DOIT-PAS-APPARAITRE";
+const HTTP_INTERNAL_ERROR = 500;
 const MIN_PDF_BYTES = 1_000;
 const PDF_MAGIC = "%PDF";
 // PDF déposés pour le contrôle visuel humain (UAT 03, test 4), dossier gitignoré.
@@ -295,6 +298,40 @@ test.describe("phase 03 : factures d'acompte", () => {
     await expect(undeducted.getByText(new RegExp(`^Acompte ${depositNumber} · `))).toBeVisible();
     expect((await invoiceView(owner, balance.id)).invoiceNumber).toBeNull();
     await shotRef(page, "03-4", "refus-acompte-non-deduit");
+
+    // WR-05 : le premier PATCH de déduction est retenu, puis relâché en 500. Attente : bouton « Déduction… » et
+    // « Émettre la facture » désactivés. Échec non 409 : toast générique, bloc ouvert, bouton actif, aucun texte du serveur.
+    const balanceUrl = new RegExp(`/api/invoices/${balance.id}$`);
+    let releasePatch: () => void = () => undefined;
+    const patchHeld = new Promise<void>((resolveHeld) => {
+      releasePatch = resolveHeld;
+    });
+    let isFirstPatch = true;
+    await page.route(balanceUrl, async (route) => {
+      if (route.request().method() !== "PATCH" || !isFirstPatch) {
+        await route.continue();
+        return;
+      }
+      isFirstPatch = false;
+      await patchHeld;
+      await route.fulfill({
+        status: HTTP_INTERNAL_ERROR,
+        contentType: "application/json",
+        body: JSON.stringify({ message: SIMULATED_SERVER_ERROR }),
+      });
+    });
+    await undeducted.getByRole("button", { name: "Déduire de cette facture" }).click();
+    await expect(undeducted.getByRole("button", { name: "Déduction…" })).toBeDisabled({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(issueDialog.getByRole("button", { name: "Émettre la facture" })).toBeDisabled();
+    releasePatch();
+    await toastText(page, DEDUCT_ERROR_TOAST);
+    await expect(undeducted.getByRole("button", { name: "Déduire de cette facture" })).toBeEnabled({
+      timeout: SLOW_UI_TIMEOUT_MS,
+    });
+    await expect(issueDialog.getByRole("button", { name: "Émettre la facture" })).toBeEnabled();
+    await expect(page.getByText(SIMULATED_SERVER_ERROR)).toHaveCount(0);
+    await shotRef(page, "03-4", "deduction-en-echec");
+    await page.unroute(balanceUrl);
 
     // La déduction ajoute la reprise, ferme le dialogue et n'émet rien : l'owner voit le net avant de numéroter.
     await undeducted.getByRole("button", { name: "Déduire de cette facture" }).click();

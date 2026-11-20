@@ -16,7 +16,7 @@ import {
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
-import { useIssueInvoice, useUpdateInvoice } from "@/entities/invoice/api";
+import { INVOICES_KEY, useIssueInvoice, useUpdateInvoice } from "@/entities/invoice/api";
 import {
   apiErrorCode,
   depositDraftIdFromError,
@@ -51,7 +51,8 @@ const GENERIC_ERROR_TOAST = "Impossible d'émettre la facture. Réessayez.";
 const DEPOSIT_PENDING_FALLBACK_TOAST = "Un acompte du projet est encore en brouillon. Émettez-le d'abord.";
 const UNDEDUCTED_FALLBACK_TOAST =
   "Un acompte du projet n'est pas déduit de ce solde. Rechargez la page et réessayez.";
-const DEDUCT_UNAVAILABLE_TOAST = "Un acompte sélectionné n'est plus disponible. La liste a été actualisée.";
+const DEDUCT_UNAVAILABLE_TOAST =
+  "Un acompte sélectionné n'est plus disponible. Relancez l'émission pour obtenir la liste à jour.";
 const DEDUCT_ERROR_TOAST = "Impossible de déduire l'acompte. Réessayez.";
 const DEPOSIT_TITLE ="Émettre cette facture d'acompte ?";
 const DEFAULT_TITLE = "Émettre cette facture ?";
@@ -172,6 +173,7 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
         onError: (error) => {
           if (apiErrorCode(error) === DEPOSIT_UNAVAILABLE_CODE) {
             toast.error(DEDUCT_UNAVAILABLE_TOAST);
+            queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
             setUndeducted(null);
             onOpenChange(false);
             return;
