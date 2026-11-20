@@ -3,6 +3,7 @@ import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
+import { signup } from "../test-helpers/time-fixtures";
 import {
   ISSUABLE_SIRET,
   createIssuableClient,
@@ -161,6 +162,8 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     expect(invoice.htTotal?.toFixed(2)).toBe("100.00");
     expect(invoice.ttcTotal?.toFixed(2)).toBe("120.00");
     expect(invoice.depositSnapshot).toMatchObject({ collectedCents: DEPOSIT_CENTS, gapCents: 0 });
+    // G-03-10 : un acompte calculé sur le budget ne porte pas la clé de repli.
+    expect(invoice.depositSnapshot).not.toHaveProperty("rateFallback");
     expect(invoice.depositEmailStatus).toBe("SENT");
 
     expect(invoice.lines).toHaveLength(1);
@@ -396,6 +399,18 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
 
   const mailsTo = (to: string) => app.fakeMailer.sent.filter((m) => m.to === to);
 
+  // Owner Better Auth de l'org du fixture : destinataire de l'alerte d'acompte (D-04). Email en minuscules.
+  async function seedOwner(orgId: string, label: string): Promise<string> {
+    const owner = await signup(app, label);
+    await app.basePrisma.$executeRaw`
+      INSERT INTO "member" ("id", "organizationId", "userId", "role", "createdAt")
+      VALUES (${`member-owner-${randomUUID()}`}, ${orgId}, ${owner.userId}, 'owner', NOW())
+    `;
+    return owner.email.toLowerCase();
+  }
+
+  const draftAlerts = () => app.fakeMailer.sent.filter((m) => m.meta?.kind === "deposit-draft-alert");
+
   async function pay(fx: Fixture) {
     const payment = await seedPayment(fx);
     const replay = () => {
@@ -520,11 +535,12 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     return () => spy.mock.calls.map((call) => call.map(String).join(" "));
   }
 
-  it("(t) budget illisible : 200, brouillon de facture d'acompte au taux de l'org, jamais émis, log sans le contenu du budget", async () => {
+  it("(t) budget illisible : 200, brouillon de facture d'acompte au taux de l'org marqué rateFallback, jamais émis, une alerte à l'owner, log sans le contenu du budget", async () => {
     const errors = spyLoggerError();
     try {
       const badLines = [{ label: "Prestation", qty: "abc", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" }];
       const fx = await newFixture("DepT", { lines: badLines });
+      const ownerEmail = await seedOwner(fx.orgId, "DepT-owner");
       const { payment, replay } = await pay(fx);
 
       expect((await replay()).status).toBe(200);
@@ -540,12 +556,59 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
       expect(invoices[0].lines[0].sourceType).toBe("DEPOSIT");
       expect(invoices[0].lines[0].description).toBe("Acompte sur Refonte du site (TVA 20 %)");
       expect(Number(invoices[0].lines[0].vatRate)).toBe(0.2);
-      expect(app.fakeMailer.sent.filter((m) => m.meta?.kind === "deposit-draft-alert" || m.meta?.kind === "invoice")).toHaveLength(0);
+      // G-03-10 : le taux deviné est marqué en base et lisible par la lecture de la facture.
+      expect(invoices[0].depositSnapshot).toMatchObject({ rateFallback: true });
+      // Import différé : le module lit DATABASE_URL, posée par bootTestApp.
+      const { InvoicesReadService } = await import("../invoices/invoices-read.service");
+      const read = await app._nestApp.get(InvoicesReadService).getForOrg(fx.orgId, invoices[0].id);
+      expect(read?.depositSnapshot).toMatchObject({ rateFallback: true });
+      // Aucun mail de facture ; une seule alerte à l'owner, avec l'objet du taux.
+      expect(app.fakeMailer.sent.filter((m) => m.meta?.kind === "invoice")).toHaveLength(0);
+      const alerts = draftAlerts();
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0].to).toBe(ownerEmail);
+      expect(alerts[0].subject).toBe("Acompte encaissé : vérifiez le taux de TVA de sa facture");
+      expect(alerts[0].text).toContain("taux par défaut de votre organisation (20 %)");
       expect(errors().some((line) => line.includes(payment.id))).toBe(true);
       expect(errors().some((line) => line.includes("abc"))).toBe(false);
     } finally {
       vi.restoreAllMocks();
     }
+  });
+
+  it("(t2) budget illisible ET identité incomplète : une seule alerte, celle de l'identité, avec le paragraphe du taux", async () => {
+    const badLines = [{ label: "Prestation", qty: "abc", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" }];
+    const fx = await newFixture("DepT2", { lines: badLines });
+    await app.basePrisma.organization.update({ where: { id: fx.orgId }, data: { siret: null } });
+    const ownerEmail = await seedOwner(fx.orgId, "DepT2-owner");
+    const { payment, replay } = await pay(fx);
+
+    expect((await replay()).status).toBe(200);
+
+    const invoice = await loadDeposit(payment.id);
+    expect(invoice.status).toBe("DRAFT");
+    expect(invoice.depositSnapshot).toMatchObject({ rateFallback: true });
+    const alerts = draftAlerts();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].to).toBe(ownerEmail);
+    expect(alerts[0].subject).toBe("Acompte encaissé : une facture attend vos informations");
+    expect(alerts[0].text).toContain("SIRET de votre organisation");
+    expect(alerts[0].text).toContain("La TVA a aussi été calculée");
+  });
+
+  it("(t3) rejeu du webhook sur un brouillon de repli : aucune nouvelle alerte (D-04)", async () => {
+    const badLines = [{ label: "Prestation", qty: "abc", unitPrice: "100.00", lineTotal: "100.00", vatRate: "0.2" }];
+    const fx = await newFixture("DepT3", { lines: badLines });
+    await seedOwner(fx.orgId, "DepT3-owner");
+    const { payment, replay } = await pay(fx);
+    expect((await replay()).status).toBe(200);
+    expect(draftAlerts()).toHaveLength(1);
+
+    expect((await replay()).status).toBe(200);
+    expect((await replay()).status).toBe(200);
+
+    expect(draftAlerts()).toHaveLength(1);
+    expect(await app.basePrisma.invoice.count({ where: { depositPaymentId: payment.id } })).toBe(1);
   });
 
   it("(u) paiement de 0 centime : 200, aucune facture d'acompte, log d'erreur citant l'id du paiement", async () => {
