@@ -20,6 +20,7 @@ import {
 } from "@kessel/proposals";
 import type { ProposalDepositReadinessDto, ProposalDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
+import { UsageService } from "../quotas/usage.service";
 import { ProposalDepositReadinessService } from "./proposal-deposit-readiness.service";
 import { CreateProposalDto } from "./dto/create-proposal.dto";
 import { CreateFromTemplateDto } from "./dto/create-from-template.dto";
@@ -40,6 +41,7 @@ export class ProposalsController {
     @Inject(ProposalsService) private readonly proposals: ProposalsService,
     @Inject(DeliveryService) private readonly delivery: DeliveryService,
     @Inject(ProposalDepositReadinessService) private readonly depositReadiness: ProposalDepositReadinessService,
+    @Inject(UsageService) private readonly usage: UsageService,
   ) {}
 
   @Get()
@@ -56,7 +58,17 @@ export class ProposalsController {
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
   ): Promise<StreamableFile> {
-    const buf = await this.proposals.renderPdf(requireOrg(session), id);
+    const orgId = requireOrg(session);
+    // D-08/D-09 : quota PDF sur cette seule route authentifiée (jamais le lien public ni la facturation).
+    await this.usage.reserve(orgId, "PDF");
+    let buf: Buffer;
+    try {
+      buf = await this.proposals.renderPdf(orgId, id);
+    } catch (error: unknown) {
+      // Rendu en échec (404 compris) : l'unité est rendue.
+      await this.usage.release(orgId, "PDF");
+      throw error;
+    }
     return new StreamableFile(buf, {
       type: "application/pdf",
       disposition: `attachment; filename="proposition-${id}.pdf"`,

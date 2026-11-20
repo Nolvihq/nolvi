@@ -2,13 +2,17 @@ import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
 import { ACCOUNT_ERROR_CODE, type OrgAiSettingsDto } from "@kessel/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
+import { UsageService } from "../quotas/usage.service";
 
 // Réglage IA par org (ONB-07, D-25 à D-27). Relu en base à chaque appel, sans cache : une désactivation
 // vaut dès la requête suivante.
 @Injectable()
 export class OrgAiService {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
-  constructor(@Inject(InstanceConfigService) private readonly instance: InstanceConfigService) {}
+  constructor(
+    @Inject(InstanceConfigService) private readonly instance: InstanceConfigService,
+    @Inject(UsageService) private readonly usage: UsageService,
+  ) {}
 
   private async readAiEnabled(orgId: string): Promise<boolean> {
     const org = await forOrg(orgId).organization.findUnique({
@@ -18,7 +22,7 @@ export class OrgAiService {
     return (org as { aiEnabled: boolean } | null)?.aiEnabled ?? false;
   }
 
-  async getSettings(orgId: string): Promise<Omit<OrgAiSettingsDto, "usage">> {
+  async getSettings(orgId: string): Promise<OrgAiSettingsDto> {
     const aiEnabled = await this.readAiEnabled(orgId);
     const { aiConfigured, ai } = this.instance.get();
     return {
@@ -27,10 +31,11 @@ export class OrgAiService {
       provider: ai.provider,
       model: ai.model,
       region: ai.region,
+      usage: await this.usage.summary(orgId),
     };
   }
 
-  async setEnabled(orgId: string, enabled: boolean): Promise<Omit<OrgAiSettingsDto, "usage">> {
+  async setEnabled(orgId: string, enabled: boolean): Promise<OrgAiSettingsDto> {
     await forOrg(orgId).organization.update({ where: { id: orgId }, data: { aiEnabled: enabled } });
     return this.getSettings(orgId);
   }

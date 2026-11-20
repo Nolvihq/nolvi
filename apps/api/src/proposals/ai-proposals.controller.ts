@@ -11,6 +11,7 @@ import { AiProposalService, AiUnavailableError } from "@kessel/ai";
 import type { ProposalDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { OrgAiService } from "../org-ai/org-ai.service";
+import { UsageService } from "../quotas/usage.service";
 import { GenerateProposalDto } from "./dto/generate-proposal.dto";
 
 // POST /api/proposals/generate (PROP-04/05/06, AI-02) — controller DÉDIÉ.
@@ -29,6 +30,7 @@ export class AiProposalsController {
   constructor(
     @Inject(AiProposalService) private readonly ai: AiProposalService,
     @Inject(OrgAiService) private readonly orgAi: OrgAiService,
+    @Inject(UsageService) private readonly usage: UsageService,
   ) {}
 
   @Post("generate")
@@ -39,6 +41,8 @@ export class AiProposalsController {
     const orgId = requireOrg(session);
     // D-26 : IA coupée pour l'org -> 403 avant tout appel au fournisseur (le brief ne sort pas).
     await this.orgAi.assertEnabled(orgId);
+    // D-08 : une unité de quota par génération, réservée atomiquement avant l'appel (429 au-delà).
+    await this.usage.reserve(orgId, "AI");
     try {
       return await this.ai.generateForDeal(
         orgId,
@@ -47,6 +51,8 @@ export class AiProposalsController {
         dto.brief,
       );
     } catch (error: unknown) {
+      // Un appel qui échoue ne consomme pas de quota.
+      await this.usage.release(orgId, "AI");
       // Clé absente (ou autre indisponibilité IA) -> 503 propre, pas de 500/crash, pas de fuite.
       if (error instanceof AiUnavailableError) {
         throw new ServiceUnavailableException(

@@ -15,7 +15,7 @@ export class OrgAiController {
   constructor(@Inject(OrgAiService) private readonly svc: OrgAiService) {}
 
   @Get()
-  async get(@Session() session: UserSession<typeof auth>): Promise<Omit<OrgAiSettingsDto, "usage">> {
+  async get(@Session() session: UserSession<typeof auth>): Promise<OrgAiSettingsDto> {
     return this.svc.getSettings(requireOrg(session));
   }
 
@@ -24,7 +24,7 @@ export class OrgAiController {
   async update(
     @Session() session: UserSession<typeof auth>,
     @Body() dto: UpdateOrgAiDto,
-  ): Promise<Omit<OrgAiSettingsDto, "usage">> {
+  ): Promise<OrgAiSettingsDto> {
     return this.svc.setEnabled(requireOrg(session), dto.enabled);
   }
 }

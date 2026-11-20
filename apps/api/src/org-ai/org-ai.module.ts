@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { InstanceModule } from "../instance/instance.module";
+import { UsageService } from "../quotas/usage.service";
 import { OrgAiController } from "./org-ai.controller";
 import { OrgAiService } from "./org-ai.service";
 
@@ -7,7 +8,7 @@ import { OrgAiService } from "./org-ai.service";
 @Module({
   imports: [InstanceModule],
   controllers: [OrgAiController],
-  providers: [OrgAiService],
-  exports: [OrgAiService],
+  providers: [OrgAiService, UsageService],
+  exports: [OrgAiService, UsageService],
 })
 export class OrgAiModule {}
