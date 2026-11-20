@@ -108,6 +108,16 @@ describe("e2e nom de l'org et fin de l'assistant (ONB-05 — real PG)", () => {
     expect((await getSettings(owner.cookie)).name).toBe(before);
   });
 
+  it("refuse les caractères de format Unicode (bidi, zéro-largeur) et ne modifie rien", async () => {
+    const before = (await getSettings(owner.cookie)).name;
+
+    for (const name of ["Agence\u202Eexe.fdp", "\u2066Agence", "Age\u200Bnce", "Age\u200Dnce", "Age\uFEFFnce"]) {
+      expect((await patchSettings(owner.cookie, { name })).status).toBe(400);
+    }
+
+    expect((await getSettings(owner.cookie)).name).toBe(before);
+  });
+
   it("un membre ne peut pas renommer l'org : 403, nom inchangé", async () => {
     const before = (await getSettings(owner.cookie)).name;
 

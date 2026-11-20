@@ -9,10 +9,11 @@ import { IsSirenSiret } from "../../shared/is-siren-siret";
 
 const ORG_NAME_MIN_LENGTH = 1;
 const ORG_NAME_MAX_LENGTH = 120;
-// Catégorie Unicode Cc : caractères de contrôle C0, DEL et C1 (T-04-43).
-const CONTROL_CHARACTER = /\p{Cc}/u;
+// Catégories Unicode Cc (contrôle C0, DEL, C1, T-04-43) et Cf (format : surcharge bidi, zéro-largeur, BOM) :
+// invisibles, ils servent à usurper un nom affiché. Conséquence : ZWJ/ZWNJ sont refusés aussi.
+const INVISIBLE_CHARACTER = /[\p{Cc}\p{Cf}]/u;
 
-// Nom d'org (ONB-05) : 1 à 120 points de code (un emoji compte pour 1), sans caractère de contrôle.
+// Nom d'org (ONB-05) : 1 à 120 points de code (un emoji compte pour 1), sans caractère de contrôle ni caractère invisible.
 // Le rognage se fait en amont (@Transform) : un nom fait de blancs devient vide et est refusé.
 function IsOrgName(opts?: ValidationOptions) {
   return (object: object, propertyName: string): void =>
@@ -25,10 +26,10 @@ function IsOrgName(opts?: ValidationOptions) {
         validate: (value: unknown) => {
           if (typeof value !== "string") return false;
           const length = [...value].length;
-          return length >= ORG_NAME_MIN_LENGTH && length <= ORG_NAME_MAX_LENGTH && !CONTROL_CHARACTER.test(value);
+          return length >= ORG_NAME_MIN_LENGTH && length <= ORG_NAME_MAX_LENGTH && !INVISIBLE_CHARACTER.test(value);
         },
         defaultMessage: () =>
-          `Le nom de l'organisation compte ${ORG_NAME_MIN_LENGTH} à ${ORG_NAME_MAX_LENGTH} caractères, sans caractère de contrôle.`,
+          `Le nom de l'organisation compte ${ORG_NAME_MIN_LENGTH} à ${ORG_NAME_MAX_LENGTH} caractères, sans caractère de contrôle ni caractère invisible.`,
       },
     });
 }
