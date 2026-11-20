@@ -1,5 +1,5 @@
 // Gabarits d'email purs (data, locale) => { subject, html, text } — aucune I/O, aucun log (D-07, D-09).
-import type { MissingLegalField } from "@kessel/shared";
+import { formatVatRatePercent, type MissingLegalField } from "@kessel/shared";
 import { renderLayout, renderTextLayout, type LayoutOptions, type MailBranding } from "./layout";
 import { formatMailDate, formatMailMoney, type MailLocale } from "./mail-helpers";
 import { MESSAGES } from "./messages";
@@ -30,6 +30,8 @@ export interface DepositDraftAlertMailData {
   branding: MailBranding;
   missing: readonly MissingLegalField[];
   draftUrl: string;
+  /** G-03-10 : budget illisible, TVA calculée au taux par défaut de l'org ; null sinon. */
+  rateFallback: { vatRate: number } | null;
 }
 
 /** Objet : une seule ligne (défense en profondeur contre l'injection d'en-tête). */
@@ -114,15 +116,35 @@ export function renderPortalEmail(data: PortalMailData, locale: MailLocale): Ren
   });
 }
 
-// D-02, D-04 : prévient l'owner qu'un acompte encaissé attend son identité légale. Les champs manquants sont
-// des paragraphes (LayoutOptions n'a pas de liste) : chacun passe par l'échappement de renderLayout.
+/** Taux en pourcentage : virgule décimale en français, point en anglais. */
+function formatAlertRate(vatRate: number, locale: MailLocale): string {
+  const fr = formatVatRatePercent(vatRate);
+  return locale === "fr" ? fr : fr.replace(",", ".");
+}
+
+// D-02, D-04 : prévient l'owner qu'un acompte encaissé attend son identité légale et/ou la vérification du taux de
+// TVA deviné (G-03-10). Les champs manquants sont des paragraphes (LayoutOptions n'a pas de liste) : chacun passe
+// par l'échappement de renderLayout.
 export function renderDepositDraftAlertEmail(data: DepositDraftAlertMailData, locale: MailLocale): RenderedMail {
   const m = MESSAGES[locale];
+  const rate = data.rateFallback ? formatAlertRate(data.rateFallback.vatRate, locale) : null;
+  const identityMissing = data.missing.length > 0;
   const fields = data.missing.map((item) => `- ${m.legalFieldLabel(item)}`);
-  return assemble(m.depositAlertSubject, {
+  const rateOnly = rate !== null && !identityMissing;
+  const subject = rateOnly ? m.depositRateFallbackSubject : m.depositAlertSubject;
+  const paragraphs = rateOnly
+    ? [m.greeting, m.depositRateFallbackBody(rate), m.depositRateFallbackCheck]
+    : [
+        m.greeting,
+        m.depositAlertBody,
+        m.depositAlertFieldsIntro,
+        ...fields,
+        ...(rate !== null ? [m.depositRateFallbackAlso(rate)] : []),
+      ];
+  return assemble(subject, {
     locale,
     branding: data.branding,
-    paragraphs: [m.greeting, m.depositAlertBody, m.depositAlertFieldsIntro, ...fields],
+    paragraphs,
     cta: { label: m.depositAlertCta, url: data.draftUrl },
     linkFallback: m.linkFallback(data.draftUrl),
     footer: m.footer(data.branding.orgName),

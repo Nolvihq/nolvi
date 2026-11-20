@@ -38,6 +38,10 @@ export interface MailMessages {
   depositAlertBody: string;
   depositAlertFieldsIntro: string;
   depositAlertCta: string;
+  depositRateFallbackSubject: string;
+  depositRateFallbackBody: (rate: string) => string;
+  depositRateFallbackCheck: string;
+  depositRateFallbackAlso: (rate: string) => string;
   legalFieldLabel: (item: MissingLegalField) => string;
 }
 
@@ -111,6 +115,12 @@ const FR: MailMessages = {
     "Le paiement d'un acompte est bien enregistré. Sa facture reste en brouillon, sans numéro, car des informations légales manquent.",
   depositAlertFieldsIntro: "Complétez ces informations, puis émettez la facture :",
   depositAlertCta: "Ouvrir le brouillon",
+  depositRateFallbackSubject: "Acompte encaissé : vérifiez le taux de TVA de sa facture",
+  depositRateFallbackBody: (rate) =>
+    `Le paiement d'un acompte est bien enregistré. Sa facture reste en brouillon, sans numéro, car le budget du projet n'a pas pu être lu : la TVA a été calculée au taux par défaut de votre organisation (${rate} %).`,
+  depositRateFallbackCheck: "Vérifiez ce taux avant d'émettre la facture.",
+  depositRateFallbackAlso: (rate) =>
+    `La TVA a aussi été calculée au taux par défaut de votre organisation (${rate} %), car le budget du projet n'a pas pu être lu. Vérifiez ce taux avant d'émettre la facture.`,
   legalFieldLabel: (item) => labelOf(FR_FIELDS, item),
 };
 
@@ -143,6 +153,12 @@ const EN: MailMessages = {
     "A deposit payment has been recorded. Its invoice stays a draft, without a number, because legal details are missing.",
   depositAlertFieldsIntro: "Complete these details, then issue the invoice:",
   depositAlertCta: "Open the draft",
+  depositRateFallbackSubject: "Deposit received: check the VAT rate of its invoice",
+  depositRateFallbackBody: (rate) =>
+    `A deposit payment has been recorded. Its invoice stays a draft, without a number, because the project budget could not be read: VAT was calculated at your organisation's default rate (${rate}%).`,
+  depositRateFallbackCheck: "Check this rate before issuing the invoice.",
+  depositRateFallbackAlso: (rate) =>
+    `VAT was also calculated at your organisation's default rate (${rate}%), because the project budget could not be read. Check this rate before issuing the invoice.`,
   legalFieldLabel: (item) => labelOf(EN_FIELDS, item),
 };
 

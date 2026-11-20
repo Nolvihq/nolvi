@@ -32,6 +32,7 @@ export class DepositDraftAlertService {
         {
           branding: { orgName: org.name, logo: org.logo, brandColor: org.brandColor },
           missing,
+          rateFallback: null,
           draftUrl: `${this.appOrigin()}/invoices/${invoiceId}`,
         },
         resolveMailLocale(org.defaultLocale),
