@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import {
   apiAs,
@@ -26,6 +28,10 @@ const NORMAL_20 = { vatRegime: "NORMAL", defaultVatRate: 0.2 };
 const INVOICE_NUMBER = /FA-\d{4}-\d{4}/;
 const CITED_DEPOSIT_REASON = "Cet acompte est déduit sur une facture : créez d'abord un avoir sur celle-ci.";
 const BANNER_TITLE = /factures? d'acompte attend(ent)? d'être émises?\./;
+const MIN_PDF_BYTES = 1_000;
+const PDF_MAGIC = "%PDF";
+// PDF déposés pour le contrôle visuel humain (UAT 03, test 4), dossier gitignoré.
+const ARTIFACT_DIR = resolve(__dirname, "../artifacts/uat");
 
 interface InvoiceView {
   invoiceNumber: string | null;
@@ -54,6 +60,17 @@ async function toastText(page: Page, pattern: RegExp): Promise<string> {
 async function confirmIssue(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: "Émettre la facture" }).click();
   await page.getByRole("alertdialog", { name: title }).getByRole("button", { name: "Émettre la facture" }).click();
+}
+
+async function savePdf(api: APIRequestContext, invoiceId: string, name: string): Promise<void> {
+  const res = await api.get(`/api/invoices/${invoiceId}/pdf`);
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toContain("application/pdf");
+  const body = await res.body();
+  expect(body.length).toBeGreaterThan(MIN_PDF_BYTES);
+  expect(body.subarray(0, PDF_MAGIC.length).toString("latin1")).toBe(PDF_MAGIC);
+  mkdirSync(ARTIFACT_DIR, { recursive: true });
+  writeFileSync(resolve(ARTIFACT_DIR, `deposit-${name}.pdf`), body);
 }
 
 function requireInvoiceId(deposit: SeededDeposit): string {
@@ -114,6 +131,7 @@ test.describe("phase 03 : factures d'acompte", () => {
     await expect(page.getByText("Pas encore déduit sur une facture.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Créer le lien de paiement" })).toHaveCount(0);
     await shotRef(page, "03-1", "detail-acompte-paye");
+    await savePdf(owner, invoiceId, "03-1-acompte-paye");
     await owner.dispose();
   });
 
@@ -165,6 +183,7 @@ test.describe("phase 03 : factures d'acompte", () => {
     await expect(page.locator("dd", { hasText: /50,00\s€/ }).first()).toBeVisible();
     await expect(page.locator("dd", { hasText: /60,00\s€/ })).toBeVisible();
     await shotRef(page, "03-2", "solde-emis-totaux-nets");
+    await savePdf(owner, balanceId, "03-2-solde-avec-reprise");
 
     // Côté acompte : « Déduit sur » le solde émis.
     await page.goto(`/invoices/${requireInvoiceId(deposit)}`);
@@ -292,6 +311,7 @@ test.describe("phase 03 : factures d'acompte", () => {
       timeout: SLOW_UI_TIMEOUT_MS,
     });
     await shotRef(page, "03-4", "solde-emis-avec-reprise");
+    await savePdf(owner, balance.id, "03-4-solde-apres-deduction");
     await owner.dispose();
   });
 
@@ -316,6 +336,7 @@ test.describe("phase 03 : factures d'acompte", () => {
     const view = await invoiceView(owner, balance.id);
     expect(view.status).toBe("PAID");
     expect(amounts(view).ttc).toBe(0);
+    await savePdf(owner, balance.id, "03-5-solde-entierement-couvert");
     await owner.dispose();
   });
 
