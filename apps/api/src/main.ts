@@ -4,6 +4,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { I18nValidationPipe, I18nValidationExceptionFilter } from "nestjs-i18n";
 import bodyParser from "body-parser";
 import { AppModule } from "./app.module";
+import { assertStartupConfig, StartupConfigError } from "./config/startup-guard";
 
 // rawBodyBuffer — capture le raw Buffer UNIQUEMENT sur les requêtes Stripe (stripe-signature header).
 // Stocké dans req.rawBody (Buffer) pour stripe.webhooks.constructEvent dans StripeWebhookController.
@@ -24,6 +25,8 @@ function rawBodyBuffer(
 // Better Auth consomme le raw body des routes auth ; un body-parser global le casserait.
 // Le module @thallesp/nestjs-better-auth réinstalle ses propres parsers sur les routes non-auth.
 export async function bootstrap() {
+  // D-03 : le mode ouvert sans SMTP ne démarre pas. Avant NestFactory.create, donc avant toute connexion.
+  assertStartupConfig(process.env);
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
 
   // trust proxy — l'API tourne derrière Caddy (reverse-proxy). Sans ceci, req.ip = IP de Caddy
@@ -55,8 +58,14 @@ export async function bootstrap() {
 
 // Démarrage seulement si exécuté directement (pas à l'import en test).
 if (process.argv[1] && process.argv[1].includes("main")) {
-  bootstrap().then((app) => {
-    const url = app.getHttpServer().address();
-    console.log(`Kessel API listening on`, url);
-  });
+  bootstrap()
+    .then((app) => {
+      const url = app.getHttpServer().address();
+      console.log(`Kessel API listening on`, url);
+    })
+    .catch((err: unknown) => {
+      // Refus de configuration : message seul, sans trace. Autre erreur : trace complète. Code non nul dans les deux cas.
+      console.error(err instanceof StartupConfigError ? err.message : err);
+      process.exit(1);
+    });
 }

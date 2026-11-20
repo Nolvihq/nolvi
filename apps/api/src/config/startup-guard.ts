@@ -1,5 +1,23 @@
-export class StartupConfigError extends Error {}
+import { resolveInstanceConfig } from "@kessel/shared";
 
-export function assertStartupConfig(_env: Record<string, string | undefined>): void {
-  // squelette RED
+// Garde de démarrage D-03 : le mode ouvert envoie des emails de vérification, il exige donc un SMTP.
+// Appelée par main.ts avant NestFactory.create. Elle n'est pas une règle Joi : bootTestApp compile l'AppModule
+// en mode ouvert sans SMTP (plan 02), une règle Joi ferait échouer toutes les specs. Fonction pure, relue
+// sur l'env passé en paramètre avec la même définition de « configuré » que le reste de l'instance.
+
+export class StartupConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StartupConfigError";
+  }
+}
+
+const OPEN_WITHOUT_SMTP =
+  "SIGNUP_MODE=open exige un serveur SMTP : renseignez SMTP_HOST ou passez SIGNUP_MODE=closed.";
+
+export function assertStartupConfig(env: Record<string, string | undefined>): void {
+  const { signupMode, smtpConfigured } = resolveInstanceConfig(env);
+  if (signupMode === "open" && !smtpConfigured) {
+    throw new StartupConfigError(OPEN_WITHOUT_SMTP);
+  }
 }
