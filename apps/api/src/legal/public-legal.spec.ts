@@ -173,7 +173,14 @@ describe("GET /api/public/legal/:slug", () => {
     it("chemin avec un segment .. : 503, même s'il pointe vers un fichier lisible", async () => {
       const file = join(legalDir, "terms.md");
       await writeFile(file, "# Mes CGU", "utf8");
-      process.env.LEGAL_TERMS_FILE = join(legalDir, "sub", "..", "terms.md");
+      // join() normaliserait le `..` : la chaîne est assemblée à la main.
+      process.env.LEGAL_TERMS_FILE = `${legalDir}/sub/../terms.md`;
+
+      await expectUnavailable("cgu", [legalDir]);
+    });
+
+    it("segment .. avec antislash : 503", async () => {
+      process.env.LEGAL_TERMS_FILE = `${legalDir}\\sub\\..\\terms.md`;
 
       await expectUnavailable("cgu", [legalDir]);
     });
