@@ -75,6 +75,7 @@ import { WebhooksOutboundModule } from "./webhooks/webhooks-outbound.module";
 import { RbacModule } from "./rbac/rbac.module";
 import { JobsModule } from "./jobs/jobs.module";
 import { MailModule } from "./mail/mail.module";
+import { InstanceModule } from "./instance/instance.module";
 import { CrmOverviewService } from "./crm/crm-overview.service";
 
 // App shell NestJS (FOUND-02/03). AuthModule.forRoot monte l'instance Better Auth (source
@@ -106,6 +107,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     JobsModule,
     MailModule,
     RbacModule,
+    InstanceModule,
   ],
   controllers: [
     HealthController,

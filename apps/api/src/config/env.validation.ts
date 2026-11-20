@@ -57,4 +57,18 @@ export const envValidationSchema = Joi.object({
     "string.length": "WEBHOOK_ENCRYPTION_KEY must be exactly 64 hex characters",
   }),
   API_RATE_LIMIT_PER_MIN: Joi.number().integer().min(1).default(100),
+  // v1.3 phase 4 : mode d'inscription (D-01) et versions des textes légaux. Vide = valeur par défaut.
+  SIGNUP_MODE: Joi.string().empty("").valid("closed", "open").default("closed").messages({
+    "any.only": "SIGNUP_MODE doit valoir closed ou open",
+  }),
+  LEGAL_TERMS_VERSION: Joi.string()
+    .empty("")
+    .pattern(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .messages({ "string.pattern.base": "LEGAL_TERMS_VERSION doit suivre le format AAAA-MM-JJ" }),
+  LEGAL_PRIVACY_VERSION: Joi.string()
+    .empty("")
+    .pattern(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .messages({ "string.pattern.base": "LEGAL_PRIVACY_VERSION doit suivre le format AAAA-MM-JJ" }),
 }).unknown(true);

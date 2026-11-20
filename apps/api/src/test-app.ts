@@ -127,6 +127,17 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   const { auth, runBetterAuthMigrations, closeAuthPool } = await import("@kessel/auth");
   await runBetterAuthMigrations();
 
+  // 2bis. Reprise D-06, dans l'ordre de migrate-entrypoint.ts (Better Auth puis reprise).
+  const { Client } = await import("pg");
+  const { grandfatherExistingUsers } = await import("@kessel/auth");
+  const grandfatherClient = new Client({ connectionString: pg.uri });
+  await grandfatherClient.connect();
+  try {
+    await grandfatherExistingUsers(grandfatherClient);
+  } finally {
+    await grandfatherClient.end();
+  }
+
   const { forOrg, basePrisma, closeDb } = await import("@kessel/db");
 
   // 3. Boot NestJS via Test.createTestingModule (comme sign-proposal.spec.ts) pour pouvoir
