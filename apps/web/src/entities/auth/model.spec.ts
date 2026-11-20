@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { SIGNUP_ERROR_CODE } from "@kessel/shared";
+import { AuthRequestError } from "@/shared/lib/auth";
+import { authErrorMessage, canSubmitSignup } from "./model";
+
+const GENERIC = "Une erreur est survenue. Réessayez.";
+
+describe("authErrorMessage", () => {
+  it.each([
+    ["INVALID_EMAIL_OR_PASSWORD", 401, "Email ou mot de passe incorrect."],
+    [
+      "EMAIL_NOT_VERIFIED",
+      403,
+      "Votre adresse email n'est pas encore confirmée. Ouvrez le lien reçu par email.",
+    ],
+    [SIGNUP_ERROR_CODE.SIGNUP_CLOSED, 403, "Les inscriptions sont fermées sur cette instance."],
+    [
+      SIGNUP_ERROR_CODE.INSTALL_CODE_INVALID,
+      403,
+      "Code d'installation incorrect. Relisez-le dans les journaux du conteneur : il change à chaque redémarrage tant qu'aucun compte n'existe.",
+    ],
+    [
+      SIGNUP_ERROR_CODE.CAPTCHA_INVALID,
+      400,
+      "La vérification anti-robot a échoué. Réessayez.",
+    ],
+    [
+      SIGNUP_ERROR_CODE.DISPOSABLE_EMAIL,
+      400,
+      "Les adresses email jetables ne sont pas acceptées. Utilisez une autre adresse. Si la vôtre est légitime, contactez l'administrateur de l'instance.",
+    ],
+    [
+      SIGNUP_ERROR_CODE.TERMS_REQUIRED,
+      400,
+      "Acceptez les conditions d'utilisation et la politique de confidentialité pour créer un compte.",
+    ],
+    ["PASSWORD_TOO_SHORT", 400, "Le mot de passe doit contenir au moins 8 caractères."],
+    ["PASSWORD_TOO_LONG", 400, "Le mot de passe ne peut pas dépasser 128 caractères."],
+  ])("code %s donne le texte de la table", (code, status, expected) => {
+    expect(authErrorMessage(new AuthRequestError(status, code))).toBe(expected);
+  });
+
+  it("statut 429 donne le message de trop de tentatives, avec ou sans code", () => {
+    const expected = "Trop de tentatives. Réessayez dans quelques minutes.";
+    expect(authErrorMessage(new AuthRequestError(429, null))).toBe(expected);
+    expect(authErrorMessage(new AuthRequestError(429, "RATE_LIMITED"))).toBe(expected);
+  });
+
+  it("un code inconnu donne le message générique, jamais le texte du serveur", () => {
+    expect(authErrorMessage(new AuthRequestError(500, "SOMETHING_NEW"))).toBe(GENERIC);
+    expect(authErrorMessage(new AuthRequestError(400, null))).toBe(GENERIC);
+  });
+
+  it("une erreur réseau ou inconnue donne le message générique", () => {
+    expect(authErrorMessage(new TypeError("Failed to fetch"))).toBe(GENERIC);
+    expect(authErrorMessage("boom")).toBe(GENERIC);
+    expect(authErrorMessage(undefined)).toBe(GENERIC);
+  });
+});
+
+describe("canSubmitSignup", () => {
+  it("refuse tant que la case d'acceptation n'est pas cochée", () => {
+    expect(canSubmitSignup({ acceptTerms: false, firstAccount: false, installCode: "" })).toBe(false);
+  });
+
+  it("accepte quand la case est cochée hors premier compte", () => {
+    expect(canSubmitSignup({ acceptTerms: true, firstAccount: false, installCode: "" })).toBe(true);
+  });
+
+  it("premier compte : refuse un code de moins de 8 caractères normalisés", () => {
+    expect(canSubmitSignup({ acceptTerms: true, firstAccount: true, installCode: "abcd-ef" })).toBe(false);
+    expect(canSubmitSignup({ acceptTerms: true, firstAccount: true, installCode: "" })).toBe(false);
+  });
+
+  it("premier compte : accepte un code de 8 caractères normalisés, séparateurs ignorés", () => {
+    expect(canSubmitSignup({ acceptTerms: true, firstAccount: true, installCode: "abcd efgh" })).toBe(true);
+    expect(canSubmitSignup({ acceptTerms: true, firstAccount: true, installCode: "ABCD-EFGH" })).toBe(true);
+  });
+
+  it("premier compte : la case reste obligatoire même avec un code valide", () => {
+    expect(canSubmitSignup({ acceptTerms: false, firstAccount: true, installCode: "ABCDEFGH" })).toBe(false);
+  });
+});
