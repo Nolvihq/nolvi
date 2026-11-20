@@ -28,8 +28,6 @@ import { applyMigrations } from "../../../../tests/setup/migrations";
 // On ne réutilise PAS bootTestApp (qui n'override pas le provider) : on inline le même boot + override.
 
 const SIGNUP = "/api/auth/sign-up/email";
-const CREATE_ORG = "/api/auth/organization/create";
-const SET_ACTIVE = "/api/auth/organization/set-active";
 
 
 // Wrapper qui MÉMORISE le dernier input reçu (pour asserter wonExamples transmis) en déléguant à un
@@ -114,22 +112,6 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
     return cookieFrom(res);
   }
 
-  async function setupOrg(cookie: string, name: string): Promise<string> {
-    const createRes = await fetch(`${baseUrl}${CREATE_ORG}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ name, slug: `${name.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
-    });
-    expect([200, 201]).toContain(createRes.status);
-    const org = (await createRes.json()) as { id: string };
-    await fetch(`${baseUrl}${SET_ACTIVE}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ organizationId: org.id }),
-    });
-    return org.id;
-  }
-
   async function createDeal(cookie: string, status = "LEAD"): Promise<string> {
     const cRes = await fetch(`${baseUrl}/api/contacts`, {
       method: "POST",
@@ -185,6 +167,8 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
     process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
     process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
     process.env.BETTER_AUTH_URL = "http://localhost";
+    // Boot inline sans bootTestApp : le mode d'inscription par défaut est fermé, ces specs inscrivent des comptes.
+    process.env.SIGNUP_MODE = "open";
 
     applyMigrations(pg.uri);
 
@@ -216,17 +200,16 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
       await app.close();
       await db.closeDb();
       await closeAuthPool();
+      delete process.env.SIGNUP_MODE;
       await pg.stop();
     };
 
     // Seed : org A AVEC historique WON (bodyJson non trivial), org B SANS.
     cookieA = await signup("ai-A");
-    await setupOrg(cookieA, "OrgAiA");
     dealAId = await createDeal(cookieA);
     await createWonProposal(cookieA, WON_DOC);
 
     cookieB = await signup("ai-B");
-    await setupOrg(cookieB, "OrgAiB");
     dealBId = await createDeal(cookieB);
   });
 
