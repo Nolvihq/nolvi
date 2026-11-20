@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/select";
+import { VatRegimeField } from "@/features/legal-identity-form/ui/vat-regime-field";
 import { useSessionRole } from "@/shared/lib/use-session-role";
 import { EU_COUNTRIES } from "@/shared/lib/countries";
 import { VAT_RATE_OPTIONS } from "@/entities/invoice/compose";
@@ -101,23 +102,7 @@ function VatForm({ initial, isViewer }: VatFormProps) {
   return (
     <form onSubmit={handleSubmit} className="flex max-w-lg flex-col gap-6">
       {/* Régime de TVA */}
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="vat-regime">{t("settings_vat.regime.label")}</Label>
-        <Select
-          value={vatRegime}
-          onValueChange={setVatRegime}
-          disabled={isViewer || isPending}
-        >
-          <SelectTrigger id="vat-regime">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="FRANCHISE">{t("settings_vat.regime.franchise")}</SelectItem>
-            <SelectItem value="NORMAL">{t("settings_vat.regime.normal")}</SelectItem>
-            <SelectItem value="INTRACOM">{t("settings_vat.regime.intracom")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      <VatRegimeField value={vatRegime} onChange={setVatRegime} disabled={isViewer || isPending} />
 
       {/* Taux de TVA par défaut (D-07, D-08) */}
       <div className="flex flex-col gap-2">
