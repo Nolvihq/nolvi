@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SIGNUP_ERROR_CODE } from "@kessel/shared";
 import { AuthRequestError } from "@/shared/lib/auth";
-import { authErrorMessage, canSubmitSignup } from "./model";
+import { authErrorMessage, canSubmitSignup, resendOutcome } from "./model";
 
 const GENERIC = "Une erreur est survenue. Réessayez.";
 
@@ -79,5 +79,32 @@ describe("canSubmitSignup", () => {
 
   it("premier compte : la case reste obligatoire même avec un code valide", () => {
     expect(canSubmitSignup({ acceptTerms: false, firstAccount: true, installCode: "ABCDEFGH" })).toBe(false);
+  });
+});
+
+describe("resendOutcome", () => {
+  const SENT = "Si ce compte attend sa confirmation, un nouvel email vient d'être envoyé.";
+
+  it("succès : texte identique, que le compte existe ou non", () => {
+    expect(resendOutcome(null)).toEqual({ kind: "sent", message: SENT });
+  });
+
+  it("refus du serveur autre que 429 : même texte, rien ne révèle l'existence du compte", () => {
+    expect(resendOutcome(new AuthRequestError(400, "USER_NOT_FOUND"))).toEqual({ kind: "sent", message: SENT });
+    expect(resendOutcome(new AuthRequestError(404, null))).toEqual({ kind: "sent", message: SENT });
+  });
+
+  it("429 : message de trop de tentatives, en erreur", () => {
+    expect(resendOutcome(new AuthRequestError(429, null))).toEqual({
+      kind: "error",
+      message: "Trop de tentatives. Réessayez dans quelques minutes.",
+    });
+  });
+
+  it("erreur réseau : message générique, en erreur", () => {
+    expect(resendOutcome(new TypeError("Failed to fetch"))).toEqual({
+      kind: "error",
+      message: "Une erreur est survenue. Réessayez.",
+    });
   });
 });
