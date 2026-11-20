@@ -36,8 +36,12 @@ export const setMailerConfigured = (configured: boolean): Promise<unknown> =>
 export const expirePayLink = (invoiceId: string): Promise<unknown> => call("POST", "/time/expire-pay-link", { invoiceId });
 
 /** Encaisse un acompte par le chemin du webhook (Payment PAID puis facture d'acompte). `invoiceId` null sans facture créée. */
-export const payDeposit = (projectId: string, amountCents: number): Promise<{ paymentId: string; invoiceId: string | null }> =>
-  call("POST", "/time/pay-deposit", { projectId, amountCents });
+export const payDeposit = (
+  projectId: string,
+  amountCents: number,
+  unreadableBudget = false,
+): Promise<{ paymentId: string; invoiceId: string | null }> =>
+  call("POST", "/time/pay-deposit", { projectId, amountCents, unreadableBudget });
 
 export function seed(): UatSeed {
   return JSON.parse(readFileSync(SEED_FILE, "utf8")) as UatSeed;

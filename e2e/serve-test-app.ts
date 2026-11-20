@@ -74,6 +74,12 @@ async function payDeposit(app: TestApp, body: Record<string, unknown>): Promise<
   if (!projectId || typeof amountCents !== "number" || !Number.isInteger(amountCents) || amountCents <= 0) return null;
   const project = await app.basePrisma.project.findFirst({ where: { id: projectId } });
   if (!project) return null;
+  // Budget illisible (G-03-10) : une quantité non numérique fait échouer le calcul, l'acompte part en brouillon de repli.
+  if (body.unreadableBudget === true) {
+    const snapshot = (project.budgetSnapshot ?? {}) as { lines?: Record<string, unknown>[] };
+    const lines = (snapshot.lines ?? []).map((line) => ({ ...line, qty: "illisible" }));
+    await app.basePrisma.project.update({ where: { id: projectId }, data: { budgetSnapshot: { ...snapshot, lines } } });
+  }
   const stripePaymentIntentId = `pi_uat_dep_${randomUUID()}`;
   const pending = await app.basePrisma.payment.create({
     data: { orgId: project.orgId, projectId, stripePaymentIntentId, kind: "DEPOSIT", status: "PENDING", amountCents },

@@ -17,6 +17,8 @@ export interface SeedPaidDepositOptions {
   amountCents?: number;
   /** Client sans SIREN ni adresse : la facture d'acompte reste en brouillon sans numéro. */
   incompleteIdentity?: boolean;
+  /** Budget du projet rendu illisible avant l'encaissement : brouillon d'acompte de repli (G-03-10). */
+  unreadableBudget?: boolean;
 }
 
 export interface SeededDeposit {
@@ -36,6 +38,10 @@ export async function seedPaidDeposit(owner: APIRequestContext, options: SeedPai
     hourlyRate: "80.00",
     clientOrgId: incompleteClient?.id,
   });
-  const { paymentId, invoiceId } = await payDeposit(project.id, options.amountCents ?? DEFAULT_AMOUNT_CENTS);
+  const { paymentId, invoiceId } = await payDeposit(
+    project.id,
+    options.amountCents ?? DEFAULT_AMOUNT_CENTS,
+    options.unreadableBudget ?? false,
+  );
   return { project, paymentId, invoiceId, incompleteClient };
 }
