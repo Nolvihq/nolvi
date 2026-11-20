@@ -1,7 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { LegalDocument, LegalDocumentDto } from "@kessel/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
+import { buildProcessors } from "./processors";
+import { PRIVACY_TEMPLATE } from "./templates/privacy.template";
 import { TERMS_TEMPLATE } from "./templates/terms.template";
+
+const TEMPLATES: Record<LegalDocument, string> = { terms: TERMS_TEMPLATE, privacy: PRIVACY_TEMPLATE };
 
 const TITLES: Record<LegalDocument, string> = {
   terms: "Conditions d'utilisation",
@@ -19,9 +23,9 @@ export class LegalDocumentsService {
       document,
       title: TITLES[document],
       version: config.legalVersions[document],
-      markdown: TERMS_TEMPLATE,
+      markdown: TEMPLATES[document],
       isTemplate: true,
-      processors: null,
+      processors: document === "privacy" ? buildProcessors(config) : null,
     };
   }
 }
