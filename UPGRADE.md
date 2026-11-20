@@ -143,6 +143,7 @@ L'ouverture est le dernier réglage à changer. Tant que ces points ne sont pas 
 - Ne publiez jamais le port 3000 de l'API (pas de `ports:` sur le service `api`) : seul Caddy doit l'atteindre. Un accès direct permet de falsifier `X-Forwarded-For` et contourne la limite de débit des inscriptions.
 - Si un CDN ou un autre proxy se place devant Caddy, déclarez-le explicitement dans `trusted_proxies` de Caddy. Sans cela, Caddy ne fait pas confiance à l'en-tête transmis par le CDN et toutes les requêtes semblent venir du CDN.
 - Le code d'installation est écrit en clair dans les journaux du conteneur de l'API. Une fois le premier compte créé il ne sert plus, mais il reste dans l'agrégateur de journaux si vous en utilisez un : limitez l'accès à ces journaux, ou purgez la ligne après l'installation.
+- Après 20 saisies erronées du code d'installation (toutes adresses confondues), Kessel tire un nouveau code et l'écrit de nouveau dans les journaux : le code précédent ne vaut plus rien. Un tiers peut donc, sans rien deviner, rendre un code périmé : si votre saisie est refusée alors que le code est correct, relisez la dernière ligne « Code d'installation » des journaux du conteneur de l'API et utilisez celle-là. Tant que le premier compte n'existe pas, l'API ne doit pas être exposée à Internet sans contrôle d'accès.
 - `BETTER_AUTH_URL` doit être l'URL publique en HTTPS : les liens des emails de vérification et de réinitialisation en sont construits.
 
 ### Textes légaux
