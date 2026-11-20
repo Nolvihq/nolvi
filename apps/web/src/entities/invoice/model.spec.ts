@@ -178,6 +178,18 @@ describe("invoiceActionFlags", () => {
     expect(f.showPayLink).toBe(false);
     expect(f.paidNotice).toBe(true);
   });
+  it("PAID au TTC nul (solde couvert, D-11) : pas de « Facture déjà payée. »", () => {
+    const f = invoiceActionFlags(inv({ status: "PAID", ttcTotal: "0.00" }), "owner", [], NOW);
+    expect(f.paidNotice).toBe(false);
+  });
+  it("PAID au TTC positif : « Facture déjà payée. » conservée", () => {
+    const f = invoiceActionFlags(inv({ status: "PAID", ttcTotal: "120.00" }), "owner", [], NOW);
+    expect(f.paidNotice).toBe(true);
+  });
+  it("ISSUED : pas de « Facture déjà payée. »", () => {
+    const f = invoiceActionFlags(inv({ ttcTotal: "120.00" }), "owner", [], NOW);
+    expect(f.paidNotice).toBe(false);
+  });
   it("avoir : ni avoir, ni lien de paiement", () => {
     const f = invoiceActionFlags(inv({ docType: "CREDIT_NOTE" }), "owner", [], NOW);
     expect(f.showCreditNote).toBe(false);
