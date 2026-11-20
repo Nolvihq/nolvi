@@ -129,3 +129,11 @@ export const INVALID_TOKEN_CODE = "INVALID_TOKEN";
 export function newPasswordErrorMessage(error: Exclude<NewPasswordError, null>): string {
   return error === "MISMATCH" ? PASSWORD_MISMATCH_MESSAGE : AUTH_ERROR_MESSAGES[error];
 }
+
+// Même URL sans le paramètre `token` : le jeton de réinitialisation ne doit pas rester dans la barre
+// d'adresse ni dans l'historique du navigateur une fois lu.
+export function urlWithoutToken(href: string): string {
+  const url = new URL(href);
+  url.searchParams.delete("token");
+  return url.toString();
+}

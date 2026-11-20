@@ -8,6 +8,7 @@ import {
   installCodeInputValue,
   loginTabs,
   resendOutcome,
+  urlWithoutToken,
   validateNewPassword,
 } from "./model";
 
@@ -219,5 +220,25 @@ describe("validateNewPassword", () => {
 
   it("signale la longueur avant l'écart entre les deux saisies", () => {
     expect(validateNewPassword("court", "autre")).toBe("PASSWORD_TOO_SHORT");
+  });
+});
+
+describe("urlWithoutToken", () => {
+  it("retire le jeton de la requête et garde le chemin", () => {
+    expect(urlWithoutToken("https://kessel.example/reset-password?token=abc123")).toBe(
+      "https://kessel.example/reset-password",
+    );
+  });
+
+  it("garde les autres paramètres et le fragment", () => {
+    expect(urlWithoutToken("https://kessel.example/reset-password?lang=fr&token=abc#haut")).toBe(
+      "https://kessel.example/reset-password?lang=fr#haut",
+    );
+  });
+
+  it("laisse intacte une URL sans jeton", () => {
+    expect(urlWithoutToken("https://kessel.example/reset-password?error=INVALID_TOKEN")).toBe(
+      "https://kessel.example/reset-password?error=INVALID_TOKEN",
+    );
   });
 });

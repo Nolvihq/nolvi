@@ -3,6 +3,10 @@
 # En prod : remplacer `:80` par le domaine (ex. kessel.example.com) -> Caddy gère le TLS auto.
 
 :80 {
+	# Aucun Referer sortant : le lien de réinitialisation de mot de passe porte son jeton en query et la
+	# page web charge des ressources ; sans cet en-tête l'URL complète pourrait partir vers un tiers.
+	header Referrer-Policy "no-referrer"
+
 	# /api/health -> l'api NestJS sert /health (route liveness anonyme). On réécrit le préfixe
 	# car Caddy expose /api/health mais l'app sert /health (le healthcheck Docker du compose, lui,
 	# tape directement /health en interne).

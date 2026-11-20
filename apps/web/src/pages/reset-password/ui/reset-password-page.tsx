@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import {
   authErrorMessage,
   INVALID_TOKEN_CODE,
   newPasswordErrorMessage,
+  urlWithoutToken,
   validateNewPassword,
 } from "@/entities/auth/model";
 import { AuthRequestError, resetPassword } from "@/shared/lib/auth";
@@ -15,7 +16,8 @@ import { Label } from "@/shared/ui/label";
 
 // Choix d'un nouveau mot de passe (ONB-02) — route publique, hors AppShell. Le jeton vient de l'URL
 // (`?token=`, posé par la redirection de l'API) ; sans jeton ou avec `?error`, même écran qu'un jeton
-// invalide. Le jeton reste en mémoire de la page : il n'est ni persisté ni envoyé ailleurs qu'à l'API.
+// invalide. Le jeton reste en mémoire de la page : il n'est ni persisté ni envoyé ailleurs qu'à l'API ;
+// l'URL en est nettoyée dès la lecture (history.replaceState), le routeur gardant sa propre copie.
 
 const H1_CLASS = "text-xl font-semibold tracking-tight text-slate-900";
 const ERROR_ID = "reset-error";
@@ -111,6 +113,10 @@ export function ResetPasswordPage() {
   const [params] = useSearchParams();
   const [tokenRejected, setTokenRejected] = useState(false);
   const token = params.get("token");
+
+  useEffect(() => {
+    if (token !== null) window.history.replaceState(window.history.state, "", urlWithoutToken(window.location.href));
+  }, [token]);
 
   if (tokenRejected || params.has("error") || token === null || token === "") {
     return <InvalidLinkCard />;
