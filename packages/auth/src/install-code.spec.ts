@@ -15,7 +15,9 @@ function arm(): string {
   armInstallCode((l) => {
     line = l;
   });
-  return CODE_IN_LINE.exec(line)![1];
+  const code = CODE_IN_LINE.exec(line)?.[1];
+  if (!code) throw new Error(`Aucun code dans la ligne : ${line}`);
+  return code;
 }
 
 describe("code d'installation", () => {

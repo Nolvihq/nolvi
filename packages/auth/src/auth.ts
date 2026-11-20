@@ -58,11 +58,26 @@ async function repairMissingOrganization(userId: string): Promise<string | null>
   });
 }
 
+const ABUSE_WINDOW_SECONDS = 3600;
+const ABUSE_MAX_PER_WINDOW = 5;
+
 export const auth = betterAuth({
   database: authPool, // MÊME Postgres que Prisma (un seul datastore, un seul espace d'id org)
   secret: process.env.BETTER_AUTH_SECRET, // via env uniquement, jamais en clair
   trustedOrigins, // origines dev (Vite 5173/5174) en plus de l'origine baseURL toujours fiable
   emailAndPassword: { enabled: true }, // FOUND-02 : signup/login email+password, sessions DB
+  // Limite de débit (T-04-19) : active en production seulement, stockage mémoire (instance unique, remise
+  // à zéro au redémarrage acceptée). Les connexions gardent la règle par défaut de Better Auth.
+  rateLimit: {
+    enabled: process.env.NODE_ENV === "production",
+    customRules: {
+      "/sign-up/email": { window: ABUSE_WINDOW_SECONDS, max: ABUSE_MAX_PER_WINDOW },
+      "/request-password-reset": { window: ABUSE_WINDOW_SECONDS, max: ABUSE_MAX_PER_WINDOW },
+      "/send-verification-email": { window: ABUSE_WINDOW_SECONDS, max: ABUSE_MAX_PER_WINDOW },
+    },
+  },
+  // Caddy pose X-Forwarded-For (T-04-22) : sans lui toutes les requêtes partageraient l'IP du proxy.
+  advanced: { ipAddress: { ipAddressHeaders: ["x-forwarded-for"] } },
   // FOUND-01/03 : source canonique org + rôles owner/admin/member. Une seule org par compte, créée par
   // Kessel (D-10, T-04-20) : la création publique et la suppression natives sont fermées (la suppression
   // passe par la route dédiée du plan 19). deleteUser n'est pas activé : la route native est désactivée.

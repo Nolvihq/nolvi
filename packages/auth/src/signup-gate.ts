@@ -1,4 +1,5 @@
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import MailChecker from "mailchecker";
 import {
   SIGNUP_ERROR_CODE,
   resolveInstanceConfig,
@@ -13,6 +14,8 @@ import { releaseInstallCodeReservation, verifyAndReserveInstallCode, type Instal
 const SIGNUP_PATH = "/sign-up/email";
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
+// Forme `x@domaine.tld` : en dessous, l'adresse est invalide et c'est Better Auth qui la refuse.
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type CaptchaCheck = "off" | "valid" | "invalid";
 
@@ -66,6 +69,13 @@ export function decideSignupGate(input: SignupGateInput): SignupGateDecision {
   return { allowed: true };
 }
 
+/** Domaine jetable d'après la liste mailchecker ; une forme invalide n'est pas jugée ici. */
+export function isDisposableEmail(email: unknown): boolean {
+  if (typeof email !== "string") return false;
+  const trimmed = email.trim();
+  return EMAIL_SHAPE.test(trimmed) && !MailChecker.isValid(trimmed);
+}
+
 export interface SignupGateDeps {
   countUsers(): Promise<number>;
   verifyCaptcha(body: Record<string, unknown>): Promise<CaptchaCheck>;
@@ -97,7 +107,7 @@ export function createSignupGateHook(deps: SignupGateDeps) {
       installCode: body.installCode,
       installCodeCheck,
       captcha: await deps.verifyCaptcha(body),
-      emailDisposable: false,
+      emailDisposable: isDisposableEmail(body.email),
       acceptTerms: body.acceptTerms,
       passwordLength,
     });
