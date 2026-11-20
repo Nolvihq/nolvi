@@ -16,24 +16,31 @@ const TITLES: Record<LegalDocument, string> = {
   privacy: "Politique de confidentialité",
 };
 
+// Refus de lecture propre à Kessel : le code seul est journalisé (ENOENT/EACCES pour les erreurs système).
+class LegalFileError extends Error {
+  constructor(readonly code: "PATH_TRAVERSAL" | "OUTSIDE_MOUNT" | "NOT_A_FILE" | "TOO_LARGE") {
+    super(code);
+  }
+}
+
 // Lit le Markdown monté par l'opérateur. Répertoire monté = celui qui contient le fichier désigné : un
 // segment `..` est refusé, et le chemin réel (liens suivis) doit rester dans ce répertoire, donc un lien
 // symbolique vers l'extérieur est refusé (T-04-45). Taille bornée à l'ouverture (T-04-48). Toute erreur
-// remonte telle quelle : l'appelant ne l'expose jamais (T-04-47).
+// remonte telle quelle : l'appelant n'en journalise que le code, sans chemin ni message (T-04-47).
 async function readMountedFile(configuredPath: string): Promise<string> {
-  if (configuredPath.split(/[\\/]+/).includes("..")) throw new Error("path traversal");
+  if (configuredPath.split(/[\\/]+/).includes("..")) throw new LegalFileError("PATH_TRAVERSAL");
   const requested = resolve(configuredPath);
   const mountedDir = await realpath(dirname(requested));
   const realPath = await realpath(requested);
-  if (!realPath.startsWith(mountedDir + sep)) throw new Error("path outside mounted directory");
+  if (!realPath.startsWith(mountedDir + sep)) throw new LegalFileError("OUTSIDE_MOUNT");
 
   const handle = await open(realPath, "r");
   try {
-    if (!(await handle.stat()).isFile()) throw new Error("not a regular file");
+    if (!(await handle.stat()).isFile()) throw new LegalFileError("NOT_A_FILE");
     // Un octet de plus que le plafond : détecte un fichier qui grossit après le stat.
     const buffer = Buffer.alloc(MAX_LEGAL_FILE_BYTES + 1);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    if (bytesRead > MAX_LEGAL_FILE_BYTES) throw new Error("file too large");
+    if (bytesRead > MAX_LEGAL_FILE_BYTES) throw new LegalFileError("TOO_LARGE");
     return buffer.toString("utf8", 0, bytesRead);
   } finally {
     await handle.close();
@@ -63,12 +70,14 @@ export class LegalDocumentsService {
   }
 
   // Un fichier illisible n'est jamais remplacé par le modèle : l'erreur de montage doit se voir. Ni le
-  // chemin ni l'erreur système ne sortent, ni dans la réponse ni dans le journal.
+  // chemin ni le message système ne sortent, ni dans la réponse ni dans le journal : seul le code d'erreur
+  // (ENOENT, EACCES...) est journalisé, pour que l'opérateur distingue un fichier absent d'un droit manquant.
   private async readOperatorText(document: LegalDocument, filePath: string): Promise<string> {
     try {
       return await readMountedFile(filePath);
-    } catch {
-      this.logger.warn(`Texte légal indisponible : ${document}`);
+    } catch (err) {
+      const code = (err as { code?: unknown }).code;
+      this.logger.warn(`Texte légal indisponible : ${document} (${typeof code === "string" ? code : "UNKNOWN"})`);
       throw new ServiceUnavailableException({
         code: ACCOUNT_ERROR_CODE.LEGAL_DOCUMENT_UNAVAILABLE,
         message: "Texte indisponible.",

@@ -1,7 +1,8 @@
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Logger } from "@nestjs/common";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LEGAL_VERSION, type LegalDocumentDto, type ProcessorDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 
@@ -150,6 +151,18 @@ describe("GET /api/public/legal/:slug", () => {
       process.env.LEGAL_TERMS_FILE = file;
 
       await expectUnavailable("cgu", [file, legalDir]);
+    });
+
+    it("journalise le code d'erreur système (ENOENT), sans le chemin ni le message", async () => {
+      const file = join(legalDir, "absent-log.md");
+      process.env.LEGAL_TERMS_FILE = file;
+      const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+
+      await expectUnavailable("cgu", [file, legalDir]);
+
+      const lines = warn.mock.calls.map(([line]) => String(line));
+      warn.mockRestore();
+      expect(lines).toEqual(["Texte légal indisponible : terms (ENOENT)"]);
     });
 
     it("fichier de plus de 200 Ko : 503", async () => {

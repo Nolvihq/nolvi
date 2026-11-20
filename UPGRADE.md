@@ -150,6 +150,8 @@ L'ouverture est le dernier réglage à changer. Tant que ces points ne sont pas 
 
 Les conditions d'utilisation et la politique de confidentialité sont des modèles. Pour les remplacer, montez un fichier Markdown en lecture seule dans le conteneur de l'API et indiquez son chemin dans `LEGAL_TERMS_FILE` et `LEGAL_PRIVACY_FILE`. Changez ensuite `LEGAL_TERMS_VERSION` et `LEGAL_PRIVACY_VERSION` (format `AAAA-MM-JJ`) : chaque compte devra accepter la nouvelle version. Déclarez vos sous-traitants avec les variables `PROCESSOR_*` pour qu'ils figurent dans la politique de confidentialité. Kessel ne fixe pas de durée de conservation et ne vaut pas avis juridique : ces choix relèvent de votre responsabilité.
 
+Montez chaque fichier directement : bind mount d'un fichier (`./cgu.md:/legal/cgu.md:ro`), pas un répertoire de secret Docker ni un ConfigMap Kubernetes. Ces montages exposent le fichier par un lien symbolique (`..data/`) qui sort du répertoire du fichier désigné ; Kessel refuse ce cas (protection contre les liens symboliques vers l'extérieur) et l'API répond 503 sur le texte concerné, de façon permanente. Quand un texte répond 503, les journaux de l'API portent une ligne `Texte légal indisponible : terms (ENOENT)` : le code est `ENOENT` (fichier absent), `EACCES` (droit de lecture manquant), `OUTSIDE_MOUNT` (lien symbolique sortant), `PATH_TRAVERSAL`, `NOT_A_FILE` ou `TOO_LARGE` (plus de 200 Ko). Le chemin n'y figure jamais.
+
 ### Exports
 
 Chaque utilisateur peut demander l'export de ses données personnelles (RGPD). L'organisation dispose en plus d'un export mensuel, qui exige un SMTP configuré pour envoyer le lien de téléchargement. La validité des liens se règle avec `EXPORT_TTL_DAYS`.
