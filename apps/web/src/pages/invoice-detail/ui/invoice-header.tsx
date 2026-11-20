@@ -54,7 +54,8 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
   const overdueDays = display === "OVERDUE" && invoice.dueDate ? daysOverdue(invoice.dueDate, now) : 0;
   // D-01, D-20 : un acompte émis dit où il est déduit ; un brouillon qui le reprend figure sous « Brouillon ».
   const showDeductedOn = invoice.isDeposit && invoice.docType === "INVOICE" && display !== "DRAFT";
-  const showReminders = display !== "DRAFT" && display !== "CREDIT_NOTE";
+  // D-11 : un solde couvert par les acomptes n'a ni lien de paiement ni relance.
+  const showReminders = display !== "DRAFT" && display !== "CREDIT_NOTE" && !isFullyCoveredByDeposits(invoice);
 
   return (
     <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4">
@@ -137,7 +138,7 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
       )}
 
       {showDeductedOn && (
-        <p className="mt-3 text-sm text-slate-700">
+        <p className="mt-4 text-sm text-slate-700">
           {invoice.citedBy.length === 0 ? (
             NOT_DEDUCTED_TEXT
           ) : (
@@ -156,7 +157,7 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
         </p>
       )}
       {invoice.correctedInvoiceId && (
-        <p className="mt-3 text-sm text-slate-700">
+        <p className="mt-4 text-sm text-slate-700">
           Facture d'origine :{" "}
           <Link to={`/invoices/${invoice.correctedInvoiceId}`} className={LINK_CLASS}>
             {invoice.correctedInvoiceNumber ?? EMPTY}
@@ -164,7 +165,7 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
         </p>
       )}
       {invoice.creditNoteId && (
-        <p className="mt-3 text-sm text-slate-700">
+        <p className="mt-4 text-sm text-slate-700">
           Avoir :{" "}
           <Link to={`/invoices/${invoice.creditNoteId}`} className={LINK_CLASS}>
             {invoice.creditNoteNumber ?? EMPTY}

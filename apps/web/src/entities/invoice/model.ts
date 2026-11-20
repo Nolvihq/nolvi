@@ -162,7 +162,8 @@ export function invoiceActionFlags(
     showMarkPaid,
     markPaidEnabled: showMarkPaid && markPaidDisabledReason === null,
     markPaidDisabledReason: showMarkPaid ? markPaidDisabledReason : null,
-    paidNotice: display === "PAID",
+    // D-11 : une facture couverte par les acomptes (TTC nul) n'avait rien à payer, pas de « déjà payée ».
+    paidNotice: display === "PAID" && !nothingDue,
     // Une facture avoirée est annulée : aucune relance de paiement (WR-02, serveur refuse aussi).
     showReminder: writer && display === "OVERDUE" && !inv.hasCreditNote,
     // D-06.3 : facture émise/échue/payée (jamais brouillon ni avoir), non-viewer.
