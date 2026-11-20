@@ -45,6 +45,7 @@
     "jose": "^6.2.3",
     "jsvat-next": "^3.0.4",
     "kysely": "0.29.2",
+    "mailchecker": "6.0.21",
     "minio": "8.0.7",
     "nestjs-i18n": "10.8.4",
     "nodemailer": "10.1.7",
