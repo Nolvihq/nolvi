@@ -79,6 +79,7 @@ import { InstanceModule } from "./instance/instance.module";
 import { OrgAiModule } from "./org-ai/org-ai.module";
 import { OnboardingModule } from "./onboarding/onboarding.module";
 import { CrmOverviewService } from "./crm/crm-overview.service";
+import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports/data-exports.providers";
 
 // App shell NestJS (FOUND-02/03). AuthModule.forRoot monte l'instance Better Auth (source
 // canonique org) + installe un AuthGuard GLOBAL : toutes les routes sont protégées par défaut.
@@ -139,6 +140,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     TimerController,
     InvoicesController,
     ProfitabilityController,
+    ...DATA_EXPORTS_CONTROLLERS,
   ],
   // PROPOSAL_GENERATOR (token DI Symbol) bindé à l'impl Anthropic en prod. En test e2e, on l'override
   // par FakeProposalGenerator (.overrideProvider) — la SEULE I/O fakée (la DB reste réelle).
@@ -183,6 +185,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     PortalDataService,
     ClientPortalGuard,
     OrgSettingsService,
+    ...DATA_EXPORTS_PROVIDERS,
   ],
 })
 export class AppModule {}

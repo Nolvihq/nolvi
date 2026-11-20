@@ -1,0 +1,331 @@
+import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import type { Readable } from "node:stream";
+import { sql, type RawBuilder, type Transaction } from "kysely";
+import { db, forOrg, type DB, type OrgScopedCreate, type Prisma } from "@kessel/db";
+import { StorageService } from "@kessel/proposals";
+import {
+  ACCOUNT_ERROR_CODE,
+  DELETION_EXPORT_MAX_AGE_HOURS,
+  previousParisMonth,
+  type MonthlyExportSettingsDto,
+  type OrgExportDto,
+  type OrgExportListDto,
+} from "@kessel/shared";
+import { InstanceConfigService } from "../instance/instance-config.service";
+import { EXPORT_MANIFEST, type IncludedExportModel } from "./export-manifest";
+import { ExportRunner } from "./export-runner";
+import { addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, type ZipStream } from "./export-zip";
+
+const BATCH_SIZE = 500;
+const HISTORY_LIMIT = 12;
+const MONTHLY_PERIOD_COUNT = 12;
+const MS_PER_HOUR = 3_600_000;
+const MS_PER_DAY = 86_400_000;
+const GENERATION_FAILED = "GENERATION_FAILED";
+// Défense en profondeur : une colonne sensible ajoutée plus tard sans passer par le manifeste ne sort pas non plus.
+const SENSITIVE_COLUMN_PATTERN = /hash|secret|token|password/i;
+const NAIVE_TIMESTAMP = "timestamp without time zone";
+
+interface TableColumn {
+  column_name: string;
+  data_type: string;
+}
+
+interface BatchRow {
+  row: Record<string, unknown>;
+  id: string;
+  createdAt: string | null;
+}
+
+interface OrgExportRow {
+  id: string;
+  kind: OrgExportDto["kind"];
+  period: string | null;
+  status: OrgExportDto["status"];
+  delivery: OrgExportDto["delivery"];
+  objectKey: string | null;
+  sizeBytes: bigint | null;
+  errorCode: string | null;
+  createdAt: Date;
+  finishedAt: Date | null;
+  expiresAt: Date | null;
+  downloadedAt: Date | null;
+}
+
+export interface ExportDownload {
+  stream: Readable;
+  filename: string;
+}
+
+@Injectable()
+export class OrgExportService {
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(
+    @Inject(StorageService) private readonly storage: StorageService,
+    @Inject(ExportRunner) private readonly runner: ExportRunner,
+    @Inject(InstanceConfigService) private readonly instance: InstanceConfigService,
+  ) {}
+
+  async requestRgpd(orgId: string, userId: string): Promise<OrgExportDto> {
+    const payload: OrgScopedCreate<Prisma.OrgExportUncheckedCreateInput> = {
+      kind: "RGPD",
+      requestedBy: userId,
+      status: "PENDING",
+    };
+    const created = await forOrg(orgId).orgExport.create({
+      // orgId injecté par forOrg (withOrgData)
+      data: payload as Prisma.OrgExportUncheckedCreateInput,
+    });
+    this.runner.enqueue({ id: created.id, run: () => this.generate(orgId, created.id) });
+    return toDto(created as OrgExportRow, new Date());
+  }
+
+  async list(orgId: string, now: Date = new Date()): Promise<OrgExportListDto> {
+    const [rgpd, invoices, monthly] = await Promise.all([
+      this.history(orgId, "RGPD"),
+      this.history(orgId, "INVOICES"),
+      this.monthlySettings(orgId, now),
+    ]);
+    const cutoff = now.getTime() - DELETION_EXPORT_MAX_AGE_HOURS * MS_PER_HOUR;
+    const deletionExportReady = rgpd.some(
+      (row) =>
+        row.status === "DONE" &&
+        row.expiresAt !== null &&
+        row.expiresAt.getTime() > now.getTime() &&
+        row.downloadedAt !== null &&
+        row.createdAt.getTime() >= cutoff,
+    );
+    return {
+      rgpd: rgpd.map((row) => toDto(row, now)),
+      invoices: invoices.map((row) => toDto(row, now)),
+      deletionExportReady,
+      monthly,
+    };
+  }
+
+  async openDownload(orgId: string, exportId: string): Promise<ExportDownload> {
+    const row = await forOrg(orgId).orgExport.findFirst({ where: { id: exportId } });
+    if (!row) throw notFound();
+    if (row.status !== "DONE" || !row.objectKey) {
+      throw new ConflictException({
+        code: ACCOUNT_ERROR_CODE.EXPORT_NOT_READY,
+        message: "L'export n'est pas encore prêt.",
+      });
+    }
+    let stream: Readable;
+    try {
+      stream = await this.storage.getExportStream(row.objectKey);
+    } catch {
+      throw notFound();
+    }
+    await forOrg(orgId).orgExport.update({ where: { id: row.id }, data: { downloadedAt: new Date() } });
+    return { stream, filename: `kessel-export-${row.createdAt.toISOString().slice(0, 10)}.zip` };
+  }
+
+  /**
+   * Écrit dans `zip` les fichiers de données de l'org : members.json, un JSON par modèle inclus du manifeste.
+   * Lecture dans une transaction en lecture répétable : tous les fichiers viennent du même instantané.
+   * Réutilisé par les exports des plans 16 et 18.
+   */
+  async buildDataEntries(orgId: string, zip: ZipStream): Promise<string[]> {
+    const files: string[] = [];
+    await db
+      .transaction()
+      .setIsolationLevel("repeatable read")
+      .execute(async (trx) => {
+        await addJsonArrayEntry(zip, "members.json", singleBatch(await readMembers(trx, orgId)));
+        files.push("members.json");
+        for (const [model, entry] of Object.entries(EXPORT_MANIFEST)) {
+          if (!entry.include) continue;
+          const table = entry.scope.kind === "self" ? "organization" : model;
+          await addJsonArrayEntry(zip, `${entry.file}.json`, readModelBatches(trx, orgId, entry, table));
+          files.push(`${entry.file}.json`);
+        }
+      });
+    return files;
+  }
+
+  private history(orgId: string, kind: OrgExportRow["kind"]): Promise<OrgExportRow[]> {
+    return forOrg(orgId).orgExport.findMany({
+      where: { kind },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: HISTORY_LIMIT,
+    }) as Promise<OrgExportRow[]>;
+  }
+
+  private async monthlySettings(orgId: string, now: Date): Promise<MonthlyExportSettingsDto> {
+    const org = await forOrg(orgId).organization.findUnique({
+      where: { id: orgId },
+      select: { invoiceExportEnabled: true },
+    });
+    const { rows } = await sql<{ email: string }>`
+      SELECT u."email" AS "email"
+      FROM "member" m JOIN "user" u ON u."id" = m."userId"
+      WHERE m."organizationId" = ${orgId} AND m."role" = 'owner'
+      ORDER BY m."createdAt", m."id"
+      LIMIT 1`.execute(db);
+    return {
+      enabled: org?.invoiceExportEnabled ?? false,
+      available: this.instance.get().smtpConfigured,
+      recipient: rows[0]?.email ?? null,
+      periods: precedingMonths(previousParisMonth(now), MONTHLY_PERIOD_COUNT),
+    };
+  }
+
+  private async generate(orgId: string, exportId: string): Promise<void> {
+    const key = this.storage.exportObjectKey(orgId, exportId);
+    try {
+      await forOrg(orgId).orgExport.update({
+        where: { id: exportId },
+        data: { status: "RUNNING", startedAt: new Date() },
+      });
+      await this.writeArchive(orgId, key);
+      const sizeBytes = await this.storage.statObjectSize(key);
+      const finishedAt = new Date();
+      await forOrg(orgId).orgExport.update({
+        where: { id: exportId },
+        data: {
+          status: "DONE",
+          objectKey: key,
+          sizeBytes: BigInt(sizeBytes),
+          finishedAt,
+          expiresAt: new Date(finishedAt.getTime() + this.instance.get().exportTtlDays * MS_PER_DAY),
+        },
+      });
+    } catch (error: unknown) {
+      await forOrg(orgId).orgExport.update({
+        where: { id: exportId },
+        data: { status: "FAILED", errorCode: GENERATION_FAILED, finishedAt: new Date() },
+      });
+      throw error;
+    }
+  }
+
+  // Le flux part vers le stockage dès le premier octet : l'envoi est lancé avant la génération et attendu après.
+  private async writeArchive(orgId: string, key: string): Promise<void> {
+    const zip = createZipStream();
+    const upload = this.storage.putExportObject(key, zip.output);
+    upload.catch(() => undefined);
+    try {
+      const files = await this.buildDataEntries(orgId, zip);
+      await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, new Date()));
+      endZip(zip);
+    } catch (error: unknown) {
+      zip.output.destroy(error instanceof Error ? error : new Error(GENERATION_FAILED));
+      await upload.catch(() => undefined);
+      throw error;
+    }
+    await upload;
+  }
+}
+
+function notFound(): NotFoundException {
+  return new NotFoundException({
+    code: ACCOUNT_ERROR_CODE.EXPORT_NOT_FOUND,
+    message: "Export introuvable dans l'organisation.",
+  });
+}
+
+function toDto(row: OrgExportRow, now: Date): OrgExportDto {
+  const iso = (date: Date | null): string | null => (date ? date.toISOString() : null);
+  return {
+    id: row.id,
+    kind: row.kind,
+    period: row.period,
+    status: row.status,
+    delivery: row.delivery,
+    sizeBytes: row.sizeBytes === null ? null : Number(row.sizeBytes),
+    createdAt: row.createdAt.toISOString(),
+    finishedAt: iso(row.finishedAt),
+    expiresAt: iso(row.expiresAt),
+    expired: row.status === "DONE" && row.expiresAt !== null && row.expiresAt.getTime() <= now.getTime(),
+    downloadedAt: iso(row.downloadedAt),
+    errorCode: row.errorCode,
+  };
+}
+
+/** Les `count` mois finissant à `latest` (AAAA-MM) inclus, du plus récent au plus ancien. */
+function precedingMonths(latest: string, count: number): string[] {
+  const [year, month] = latest.split("-").map(Number);
+  return Array.from({ length: count }, (_, offset) => {
+    const index = year * 12 + (month - 1) - offset;
+    return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+  });
+}
+
+function buildManifest(orgId: string, files: string[], generatedAt: Date) {
+  const excludedModels = Object.entries(EXPORT_MANIFEST).flatMap(([model, entry]) =>
+    entry.include ? [] : [{ model, reason: entry.reason }],
+  );
+  return { generatedAt: generatedAt.toISOString(), orgId, files: [...files, "manifest.json"], excludedModels };
+}
+
+async function* singleBatch<T>(rows: T[]): AsyncGenerator<T[]> {
+  yield rows;
+}
+
+// Colonnes explicites sur les tables Better Auth, jamais de SELECT * (hash de mot de passe, jetons voisins).
+async function readMembers(trx: Transaction<DB>, orgId: string): Promise<unknown[]> {
+  const { rows } = await sql<{ row: unknown }>`
+    SELECT to_jsonb(r) AS "row" FROM (
+      SELECT u."name" AS "name", u."email" AS "email", m."role" AS "role", m."createdAt" AS "joinedAt"
+      FROM "member" m JOIN "user" u ON u."id" = m."userId"
+      WHERE m."organizationId" = ${orgId}
+      ORDER BY m."createdAt", m."id"
+    ) r`.execute(trx);
+  return rows.map((item) => item.row);
+}
+
+// Lecture par lots de 500 en pagination par clé (createdAt puis id, ou id seul) : ordre stable d'un export
+// à l'autre. Les identifiants SQL viennent uniquement du manifeste statique, jamais d'une entrée client.
+async function* readModelBatches(
+  trx: Transaction<DB>,
+  orgId: string,
+  entry: IncludedExportModel,
+  table: string,
+): AsyncGenerator<unknown[]> {
+  const { rows: columns } = await sql<TableColumn>`
+    SELECT column_name, data_type FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = ${table}`.execute(trx);
+  const names = columns.map((column) => column.column_name);
+  const omitted = [...new Set([...entry.omit, ...names.filter((name) => SENSITIVE_COLUMN_PATTERN.test(name))])];
+  const naiveTimestamps = columns.filter((column) => column.data_type === NAIVE_TIMESTAMP).map((c) => c.column_name);
+  const hasCreatedAt = names.includes("createdAt");
+
+  const scope =
+    entry.scope.kind === "parent"
+      ? sql`JOIN ${sql.id(entry.scope.parentTable)} p ON p."id" = t.${sql.id(entry.scope.fk)} WHERE p."orgId" = ${orgId}`
+      : entry.scope.kind === "self"
+        ? sql`WHERE t."id" = ${orgId}`
+        : sql`WHERE t."orgId" = ${orgId}`;
+  const order = hasCreatedAt ? sql`t."createdAt", t."id"` : sql`t."id"`;
+  const createdAtText = hasCreatedAt ? sql`t."createdAt"::text` : sql`NULL`;
+
+  let after: { id: string; createdAt: string | null } | null = null;
+  for (;;) {
+    const cursor: RawBuilder<unknown> = after
+      ? hasCreatedAt
+        ? sql`AND (t."createdAt", t."id") > (${after.createdAt}::timestamp, ${after.id})`
+        : sql`AND t."id" > ${after.id}`
+      : sql``;
+    const { rows }: { rows: BatchRow[] } = await sql<BatchRow>`
+      SELECT to_jsonb(t) - ${omitted}::text[] AS "row", t."id" AS "id", ${createdAtText} AS "createdAt"
+      FROM ${sql.id(table)} t ${scope} ${cursor}
+      ORDER BY ${order} LIMIT ${BATCH_SIZE}`.execute(trx);
+    if (rows.length === 0) return;
+    yield rows.map((item) => withUtcTimestamps(item.row, naiveTimestamps));
+    if (rows.length < BATCH_SIZE) return;
+    const last = rows[rows.length - 1];
+    after = { id: last.id, createdAt: last.createdAt };
+  }
+}
+
+// Prisma écrit les dates en UTC dans des colonnes `timestamp` sans fuseau : to_jsonb les rend sans « Z ».
+function withUtcTimestamps(row: Record<string, unknown>, columns: string[]): Record<string, unknown> {
+  const copy = { ...row };
+  for (const column of columns) {
+    const value = copy[column];
+    if (typeof value === "string") copy[column] = `${value}Z`;
+  }
+  return copy;
+}
