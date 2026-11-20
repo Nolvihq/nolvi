@@ -5,7 +5,17 @@
 /** Jeton DI du mailer (@Inject(MAILER)) — les adaptateurs SMTP/console se branchent derrière. */
 export const MAILER = Symbol("MAILER");
 
-export type MailKind = "test" | "invoice" | "reminder" | "portal-access" | "deposit-draft-alert";
+export type MailKind =
+  | "test"
+  | "invoice"
+  | "reminder"
+  | "portal-access"
+  | "deposit-draft-alert"
+  | "verify-email"
+  | "reset-password"
+  | "org-export-ready"
+  | "invoices-monthly"
+  | "membership-removed";
 
 export interface MailAttachment {
   filename: string;

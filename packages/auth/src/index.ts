@@ -8,3 +8,4 @@ export { runBetterAuthMigrations } from "./migrate";
 export { grandfatherExistingUsers, GRANDFATHER_MARKER } from "./grandfather";
 export { armInstallCode, consumeInstallCode, isInstallCodeArmed } from "./install-code";
 export { ensureUserOrganization } from "./ensure-organization";
+export { setAuthMailer, type AuthMailHandlers } from "./mail-bridge";

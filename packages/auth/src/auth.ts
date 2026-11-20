@@ -1,11 +1,13 @@
 import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { Pool } from "pg";
-import { resolveInstanceConfig } from "@kessel/shared";
+import { RESET_LINK_TTL_SECONDS, VERIFICATION_LINK_TTL_SECONDS, resolveInstanceConfig } from "@kessel/shared";
 import { consumeInstallCode } from "./install-code";
 import { ensureUserOrganization, recordLegalAcceptance } from "./ensure-organization";
 import { blockInvitations } from "./block-invitations";
+import { verifyLinkGuard } from "./verify-link-guard";
 import { createSignupGateHook } from "./signup-gate";
+import { authMailer } from "./mail-bridge";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
 //
@@ -58,6 +60,10 @@ async function repairMissingOrganization(userId: string): Promise<string | null>
   });
 }
 
+// `requireEmailVerification` est statique dans Better Auth : dérivé une fois de SMTP_HOST à l'import (D-03).
+// Sans SMTP, une instance ne peut pas vérifier d'email : le compte est créé vérifié (user.create.before).
+const smtpConfigured = resolveInstanceConfig(process.env).smtpConfigured;
+
 const ABUSE_WINDOW_SECONDS = 3600;
 const ABUSE_MAX_PER_WINDOW = 5;
 
@@ -65,7 +71,24 @@ export const auth = betterAuth({
   database: authPool, // MÊME Postgres que Prisma (un seul datastore, un seul espace d'id org)
   secret: process.env.BETTER_AUTH_SECRET, // via env uniquement, jamais en clair
   trustedOrigins, // origines dev (Vite 5173/5174) en plus de l'origine baseURL toujours fiable
-  emailAndPassword: { enabled: true }, // FOUND-02 : signup/login email+password, sessions DB
+  // FOUND-02 : signup/login email+password, sessions DB. ONB-01 : compte actif après vérification de l'email
+  // (avec SMTP). ONB-02 : réinitialisation par email, jeton à usage unique, sessions existantes révoquées.
+  // Les envois ne sont pas attendus (authMailer ne rejette jamais) : un `await` ferait dépendre le temps de
+  // réponse de l'existence du compte (T-04-36). Les liens ne passent que par le MAILER, jamais par un journal.
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: smtpConfigured,
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
+  },
+  emailVerification: {
+    sendOnSignUp: smtpConfigured,
+    expiresIn: VERIFICATION_LINK_TTL_SECONDS,
+    autoSignInAfterVerification: false,
+    sendVerificationEmail: async ({ user, url }) => {
+      void authMailer.sendVerification({ to: user.email, url });
+    },
+  },
   // Limite de débit (T-04-19) : active en production seulement, stockage mémoire (instance unique, remise
   // à zéro au redémarrage acceptée). Les connexions gardent la règle par défaut de Better Auth.
   rateLimit: {
@@ -82,7 +105,11 @@ export const auth = betterAuth({
   // Kessel (D-10, T-04-20) : la création publique et la suppression natives sont fermées (la suppression
   // passe par la route dédiée du plan 19). deleteUser n'est pas activé : la route native est désactivée.
   // Les invitations sont fermées aussi (blockInvitations) : une 2e adhésion contredirait D-10.
-  plugins: [organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true }), blockInvitations],
+  plugins: [
+    organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true }),
+    blockInvitations,
+    verifyLinkGuard,
+  ],
   // Porte d'inscription : mode, code d'installation, captcha, acceptation. Config relue à chaque requête.
   hooks: {
     before: createSignupGateHook({

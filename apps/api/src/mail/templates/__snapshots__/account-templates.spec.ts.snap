@@ -1,0 +1,37 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`renderResetPasswordEmail > correspond au snapshot 1`] = `"Réinitialisez votre mot de passe"`;
+
+exports[`renderResetPasswordEmail > correspond au snapshot 2`] = `
+"<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"></head><body style="margin: 0; padding: 24px 0; background: #f8fafc; font-family: Arial, Helvetica, sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;"><tr><td style="padding: 16px 24px; border-bottom: 1px solid #e2e8f0;"><span style="font-size: 20px; line-height: 28px; font-weight: 600; color: #0f172a;">Kessel</span></td></tr><tr><td style="padding: 24px;"><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">Bonjour,</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">Vous avez demandé à choisir un nouveau mot de passe.</p><p style="margin: 24px 0 16px 0;"><a href="https://kessel.example/api/auth/reset-password/tok?callbackURL=%2Freset-password" style="display: inline-block; padding: 16px 24px; border-radius: 6px; background: #0f172a; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none;">Choisir un nouveau mot de passe</a></p><p style="margin: 0; font-size: 12px; line-height: 18px; color: #64748b; word-break: break-all;">Si le bouton ne fonctionne pas, copiez ce lien : https://kessel.example/api/auth/reset-password/tok?callbackURL=%2Freset-password</p></td></tr><tr><td style="padding: 16px 24px; font-size: 12px; line-height: 18px; color: #64748b; border-top: 1px solid #e2e8f0;">Si vous n&#39;êtes pas à l&#39;origine de cette demande, ignorez cet email : votre mot de passe ne change pas.</td></tr></table></td></tr></table></body></html>"
+`;
+
+exports[`renderResetPasswordEmail > correspond au snapshot 3`] = `
+"Bonjour,
+
+Vous avez demandé à choisir un nouveau mot de passe.
+
+Si le bouton ne fonctionne pas, copiez ce lien : https://kessel.example/api/auth/reset-password/tok?callbackURL=%2Freset-password
+
+Si vous n'êtes pas à l'origine de cette demande, ignorez cet email : votre mot de passe ne change pas.
+"
+`;
+
+exports[`renderVerifyEmail > correspond au snapshot 1`] = `"Confirmez votre adresse email"`;
+
+exports[`renderVerifyEmail > correspond au snapshot 2`] = `
+"<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"></head><body style="margin: 0; padding: 24px 0; background: #f8fafc; font-family: Arial, Helvetica, sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;"><tr><td style="padding: 16px 24px; border-bottom: 1px solid #e2e8f0;"><span style="font-size: 20px; line-height: 28px; font-weight: 600; color: #0f172a;">Kessel</span></td></tr><tr><td style="padding: 24px;"><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">Bonjour,</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">Bienvenue sur Kessel. Confirmez votre adresse pour activer votre compte.</p><p style="margin: 24px 0 16px 0;"><a href="https://kessel.example/api/auth/verify-email?token=tok&amp;callbackURL=%2Fverify-email" style="display: inline-block; padding: 16px 24px; border-radius: 6px; background: #0f172a; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none;">Confirmer mon adresse</a></p><p style="margin: 0; font-size: 12px; line-height: 18px; color: #64748b; word-break: break-all;">Si le bouton ne fonctionne pas, copiez ce lien : https://kessel.example/api/auth/verify-email?token=tok&amp;callbackURL=%2Fverify-email</p></td></tr><tr><td style="padding: 16px 24px; font-size: 12px; line-height: 18px; color: #64748b; border-top: 1px solid #e2e8f0;">Si vous n&#39;êtes pas à l&#39;origine de cette inscription, ignorez cet email.</td></tr></table></td></tr></table></body></html>"
+`;
+
+exports[`renderVerifyEmail > correspond au snapshot 3`] = `
+"Bonjour,
+
+Bienvenue sur Kessel. Confirmez votre adresse pour activer votre compte.
+
+Si le bouton ne fonctionne pas, copiez ce lien : https://kessel.example/api/auth/verify-email?token=tok&callbackURL=%2Fverify-email
+
+Si vous n'êtes pas à l'origine de cette inscription, ignorez cet email.
+"
+`;
