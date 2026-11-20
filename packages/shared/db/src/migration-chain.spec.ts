@@ -242,7 +242,7 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
 
     const rows = await basePrisma.$queryRaw<{ table_name: string; column_name: string; is_nullable: string }[]>`
       SELECT table_name, column_name, is_nullable FROM information_schema.columns
-      WHERE (table_name = 'Payment' AND column_name IN ('paidAt', 'legacyUninvoiced'))
+      WHERE (table_name = 'Payment' AND column_name IN ('paidAt', 'legacyUninvoiced', 'legacySweptAt'))
          OR (table_name = 'Invoice' AND column_name IN ('depositPaymentId', 'depositSnapshot', 'priorInvoiceRefs', 'depositSelection', 'depositEmailStatus', 'depositEmailAt', 'issuedBeforeDepositCutover'))
          OR (table_name = 'InvoiceLine' AND column_name IN ('depositInvoiceId', 'depositPaymentId'))
       ORDER BY table_name, column_name`;
@@ -256,6 +256,7 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
       { table_name: "Invoice", column_name: "priorInvoiceRefs", is_nullable: "YES" },
       { table_name: "InvoiceLine", column_name: "depositInvoiceId", is_nullable: "YES" },
       { table_name: "InvoiceLine", column_name: "depositPaymentId", is_nullable: "YES" },
+      { table_name: "Payment", column_name: "legacySweptAt", is_nullable: "YES" },
       { table_name: "Payment", column_name: "legacyUninvoiced", is_nullable: "NO" },
       { table_name: "Payment", column_name: "paidAt", is_nullable: "YES" },
     ]);
@@ -283,15 +284,15 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
     await basePrisma.$executeRawUnsafe(backfill);
     await basePrisma.$executeRawUnsafe(backfill);
 
-    type PaymentRow = { id: string; legacy: boolean; hasPaidAt: boolean; paidAtIsUpdatedAt: boolean };
+    type PaymentRow = { id: string; legacy: boolean; hasPaidAt: boolean; paidAtIsUpdatedAt: boolean; hasSweptAt: boolean };
     const payments = await basePrisma.$queryRaw<PaymentRow[]>`
       SELECT "id", "legacyUninvoiced" AS "legacy", ("paidAt" IS NOT NULL) AS "hasPaidAt",
-             ("paidAt" = "updatedAt") AS "paidAtIsUpdatedAt"
+             ("paidAt" = "updatedAt") AS "paidAtIsUpdatedAt", ("legacySweptAt" IS NOT NULL) AS "hasSweptAt"
       FROM "Payment" WHERE "orgId" = 'org-p3dep' ORDER BY "id"`;
     expect(payments).toEqual([
-      { id: "p3-dep-paid", legacy: true, hasPaidAt: true, paidAtIsUpdatedAt: true },
-      { id: "p3-dep-pending", legacy: false, hasPaidAt: false, paidAtIsUpdatedAt: null },
-      { id: "p3-inv-paid", legacy: false, hasPaidAt: true, paidAtIsUpdatedAt: true },
+      { id: "p3-dep-paid", legacy: true, hasPaidAt: true, paidAtIsUpdatedAt: true, hasSweptAt: false },
+      { id: "p3-dep-pending", legacy: false, hasPaidAt: false, paidAtIsUpdatedAt: null, hasSweptAt: false },
+      { id: "p3-inv-paid", legacy: false, hasPaidAt: true, paidAtIsUpdatedAt: true, hasSweptAt: false },
     ]);
 
     const invoices = await basePrisma.$queryRaw<{ id: string; cutover: boolean }[]>`

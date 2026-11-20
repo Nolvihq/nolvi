@@ -243,11 +243,11 @@ describe("bootstrapDatabase (Postgres réel)", () => {
       );
     });
 
-    type PaymentRow = { id: string; paidAt: Date | null; updatedAt: Date; legacyUninvoiced: boolean };
+    type PaymentRow = { id: string; paidAt: Date | null; updatedAt: Date; legacyUninvoiced: boolean; legacySweptAt: Date | null };
     const read = () =>
       withClient(uri, async (c) => {
         const res = await c.query<PaymentRow>(
-          `SELECT "id", "paidAt", "updatedAt", "legacyUninvoiced" FROM "Payment" ORDER BY "id"`,
+          `SELECT "id", "paidAt", "updatedAt", "legacyUninvoiced", "legacySweptAt" FROM "Payment" ORDER BY "id"`,
         );
         return new Map(res.rows.map((r) => [r.id, r]));
       });
@@ -260,6 +260,10 @@ describe("bootstrapDatabase (Postgres réel)", () => {
     for (const id of ["pay-g1", "pay-g2"]) {
       expect(after.get(id)?.legacyUninvoiced).toBe(true);
       expect(after.get(id)?.paidAt).toEqual(after.get(id)?.updatedAt);
+      expect(after.get(id)?.legacySweptAt).not.toBeNull();
+    }
+    for (const id of ["pay-g3", "pay-g4", "pay-g5", "pay-g6", "pay-g7"]) {
+      expect(after.get(id)?.legacySweptAt).toBeNull();
     }
     for (const id of ["pay-g3", "pay-g6", "pay-g7"]) {
       expect(after.get(id)?.legacyUninvoiced).toBe(false);
