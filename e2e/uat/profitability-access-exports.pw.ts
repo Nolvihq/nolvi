@@ -196,6 +196,8 @@ test.describe("04 #6 : carte rentabilité de la fiche projet (owner)", () => {
     const figures = await getProjectProfitability(owner, project.id);
     // Le budget de 100 € HT est facturé sans reprise (D-09 : l'acompte n'est plus déduit d'office) : facturé 100 € HT,
     // marge réalisée 40 €. L'acompte historique de 30 € TTC n'est jamais compté en plus (D-15).
+    // Le harnais marque cet acompte comme la migration (legacyUninvoiced, sans legacySweptAt) : la garde CR-01 ne le vise
+    // pas (A-2 révisée le 2026-11-20, G-03-1), le budget s'émet donc sans reprise.
     expect(figures).toMatchObject({ cost: "60.00", invoiced: "100.00", marginRealized: "40.00", marginPlanned: "40.00" });
 
     await page.goto(`/projects/${project.id}`);
