@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import {
   apiAs,
   availableDepositRefs,
@@ -19,7 +19,7 @@ import { shotRef } from "../fixtures/shots";
 // UAT phase 03 v1.3 (DEP-01 à DEP-04, D-02 à D-06, D-19, D-20, D-22) : facture d'acompte automatique à l'encaissement,
 // reprise sur le solde, refus d'avoir sur un acompte cité, identité incomplète (brouillon verrouillé, bandeau, refus
 // D-22, émission en un clic, refus CR-01 du solde puis émission avec la reprise), solde entièrement couvert, solde en
-// attente masqué. Les acomptes sont encaissés par la route pay-deposit du harnais (même chemin que le webhook). Org en
+// attente masqué, rendu étroit à 375 et 768 px (G-03-7). Les acomptes sont encaissés par la route pay-deposit du harnais (même chemin que le webhook). Org en
 // régime normal à 20 % pour montrer les taux, réglages restaurés en afterAll (org partagée avec les autres specs).
 
 const SLOW_UI_TIMEOUT_MS = 15_000;
@@ -32,6 +32,12 @@ const DEDUCT_ERROR_TOAST = /^Impossible de déduire l'acompte\. Réessayez\.$/;
 const SIMULATED_SERVER_ERROR = "ERREUR-SIMULEE-DU-SERVEUR-NE-DOIT-PAS-APPARAITRE";
 const HTTP_INTERNAL_ERROR = 500;
 const MIN_PDF_BYTES = 1_000;
+const NARROW_VIEWPORTS = [
+  { width: 375, height: 812 },
+  { width: 768, height: 1_024 },
+] as const;
+// Une ligne de texte, avec la marge d'arrondi du moteur de rendu ; deux lignes dépasseraient 2 x la hauteur de ligne.
+const SINGLE_LINE_MAX_RATIO = 1.5;
 const PDF_MAGIC = "%PDF";
 // PDF déposés pour le contrôle visuel humain (UAT 03, test 4), dossier gitignoré.
 const ARTIFACT_DIR = resolve(__dirname, "../artifacts/uat");
@@ -79,6 +85,31 @@ async function savePdf(api: APIRequestContext, invoiceId: string, name: string):
 function requireInvoiceId(deposit: SeededDeposit): string {
   if (!deposit.invoiceId) throw new Error("UAT 03-14 : aucune facture d'acompte créée par le harnais");
   return deposit.invoiceId;
+}
+
+// Hauteur de la boîte du lien contre la hauteur de ligne calculée : une seule ligne de texte (G-03-7, numéro insécable).
+async function expectSingleLine(link: Locator): Promise<void> {
+  const { height, lineHeight } = await link.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const parsed = Number.parseFloat(style.lineHeight);
+    return {
+      height: el.getBoundingClientRect().height,
+      lineHeight: Number.isNaN(parsed) ? Number.parseFloat(style.fontSize) * 1.2 : parsed,
+    };
+  });
+  expect(height, `numéro sur ${Math.round(height / lineHeight)} lignes`).toBeLessThanOrEqual(lineHeight * SINGLE_LINE_MAX_RATIO);
+}
+
+async function expectNoHorizontalOverflow(block: Locator, name: string): Promise<void> {
+  const { scrollWidth, clientWidth } = await block.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+  expect(scrollWidth, `${name} déborde horizontalement`).toBeLessThanOrEqual(clientWidth);
+}
+
+async function expectNumberBesideBadge(row: Locator, number: string): Promise<void> {
+  await expect(row).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+  const cell = row.getByRole("cell").first();
+  await expectSingleLine(cell.getByRole("link", { name: number }));
+  await expect(cell.getByText("Acompte", { exact: true })).toBeVisible();
 }
 
 test.describe.configure({ mode: "serial" });
@@ -399,6 +430,39 @@ test.describe("phase 03 : factures d'acompte", () => {
     // Le Payment DEPOSIT en attente créé à la signature reste affiché ; seul le BALANCE en attente est masqué.
     await expect(payments.getByText(/Solde/)).toHaveCount(0);
     await shotRef(page, "03-6", "paiements-solde-masque");
+    await owner.dispose();
+  });
+
+  test("03-7 : rendu étroit (375 et 768 px), numéro d'acompte sur une ligne, blocs sans débordement", async ({ page }) => {
+    const owner = await apiAs("owner");
+    const deposit = await seedPaidDeposit(owner);
+    const invoiceId = requireInvoiceId(deposit);
+    const number = (await invoiceView(owner, invoiceId)).invoiceNumber as string;
+
+    for (const viewport of NARROW_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      const width = String(viewport.width);
+
+      await page.goto("/invoices");
+      await expectNumberBesideBadge(page.getByRole("row", { name: new RegExp(number) }), number);
+      await shotRef(page, "03-7", `liste-${width}`);
+
+      await page.goto(`/projects/${deposit.project.id}`);
+      await expectNumberBesideBadge(page.getByRole("row", { name: new RegExp(number) }), number);
+      await shotRef(page, "03-7", `fiche-projet-${width}`);
+
+      await page.goto(`/invoices/new?projectId=${deposit.project.id}`);
+      const depositsHeading = page.getByRole("heading", { name: "Acomptes à déduire" });
+      await expect(depositsHeading).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+      await expectNoHorizontalOverflow(page.locator("section").filter({ has: depositsHeading }), "section Acomptes à déduire");
+      await shotRef(page, "03-7", `composition-${width}`);
+
+      await page.goto(`/invoices/${invoiceId}`);
+      await expect(page.getByRole("heading", { name: `Facture d'acompte ${number}` })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+      const headerCard = page.locator("section").filter({ has: page.getByText("Date d'émission", { exact: true }) });
+      await expectNoHorizontalOverflow(headerCard, "carte d'en-tête de l'acompte");
+      await shotRef(page, "03-7", `detail-acompte-${width}`);
+    }
     await owner.dispose();
   });
 });

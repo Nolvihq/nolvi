@@ -82,12 +82,12 @@ export function InvoicesSection({ projectId, clientOrgId }: InvoicesSectionProps
                         <Link
                           to={`/invoices/${invoice.id}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="hover:underline"
+                          className="whitespace-nowrap hover:underline"
                         >
                           {invoice.invoiceNumber ?? "Brouillon"}
                         </Link>
                         {invoice.isDeposit && invoice.docType !== "CREDIT_NOTE" && (
-                          <Badge className="bg-slate-100 text-slate-700">Acompte</Badge>
+                          <Badge className="shrink-0 bg-slate-100 text-slate-700">Acompte</Badge>
                         )}
                       </div>
                     </TableCell>
