@@ -1,5 +1,6 @@
 import {
   INSTALL_CODE_LENGTH,
+  formatInstallCode,
   normalizeInstallCode,
   SIGNUP_ERROR_CODE,
   type PublicSignupConfigDto,
@@ -65,16 +66,35 @@ export function resendOutcome(error: unknown): ResendOutcome {
 
 export type LoginTab = "login" | "signup" | "first-account";
 
+export const LOGIN_TAB_LABEL: Readonly<Record<LoginTab, string>> = {
+  login: "Connexion",
+  signup: "Créer un compte",
+  "first-account": "Créer le premier compte",
+};
+
 export interface LoginTabsResult {
   tabs: LoginTab[];
   defaultTab: LoginTab;
   configUnavailable: boolean;
 }
 
-export function loginTabs(_config: PublicSignupConfigDto | null | "error"): LoginTabsResult {
-  return { tabs: [], defaultTab: "login", configUnavailable: false };
+// null = config en cours de chargement : pas d'onglets, le formulaire de connexion reste utilisable.
+// "error" = config indisponible : connexion seule et drapeau pour la ligne d'aide.
+export function loginTabs(config: PublicSignupConfigDto | null | "error"): LoginTabsResult {
+  if (config === null) return { tabs: [], defaultTab: "login", configUnavailable: false };
+  if (config === "error") return { tabs: ["login"], defaultTab: "login", configUnavailable: true };
+  if (config.firstAccount) {
+    return { tabs: ["first-account"], defaultTab: "first-account", configUnavailable: false };
+  }
+  const tabs: LoginTab[] = config.signupOpen ? ["login", "signup"] : ["login"];
+  return { tabs, defaultTab: "login", configUnavailable: false };
 }
 
-export function installCodeInputValue(_raw: string): string {
-  return "";
+const INSTALL_CODE_GROUP_LENGTH = 4;
+
+// Valeur affichée dans le champ : majuscules, séparateurs ignorés, tiret seulement une fois le premier
+// groupe dépassé (sinon l'effacement du tiret serait aussitôt annulé).
+export function installCodeInputValue(raw: string): string {
+  const code = normalizeInstallCode(raw).slice(0, INSTALL_CODE_LENGTH);
+  return code.length > INSTALL_CODE_GROUP_LENGTH ? formatInstallCode(code) : code;
 }
