@@ -27,7 +27,8 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { CheckEmailCard, ResendFeedback } from "./check-email-card";
+import { ResendFeedback } from "@/features/resend-verification-email/ui/resend-verification";
+import { CheckEmailCard } from "./check-email-card";
 
 // Page login/signup — hors AppShell (pas de sidebar, pas de session requise).
 // Les onglets suivent la config publique (instance ouverte, fermée vide, fermée avec comptes).

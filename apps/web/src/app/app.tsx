@@ -29,6 +29,7 @@ import { SettingsBrandingPage } from "@/pages/settings-branding/ui/settings-bran
 import { LoginPage } from "@/pages/login/ui/login-page";
 import { ForgotPasswordPage } from "@/pages/forgot-password/ui/forgot-password-page";
 import { ResetPasswordPage } from "@/pages/reset-password/ui/reset-password-page";
+import { VerifyEmailPage } from "@/pages/verify-email/ui/verify-email-page";
 import { Toaster } from "@/shared/ui/sonner";
 
 // App shell (couche `app` de la FSD). Câble UNE SEULE FOIS la couche data : QueryClientProvider
@@ -50,6 +51,7 @@ export function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route element={<AppShell />}>
             <Route path="/" element={<ContactsPage />} />
             <Route path="/contacts/:id" element={<ContactDetailPage />} />
