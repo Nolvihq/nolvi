@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { SIGNUP_ERROR_CODE } from "@kessel/shared";
+import { SIGNUP_ERROR_CODE, type PublicSignupConfigDto } from "@kessel/shared";
 import { AuthRequestError } from "@/shared/lib/auth";
-import { authErrorMessage, canSubmitSignup, resendOutcome } from "./model";
+import {
+  authErrorMessage,
+  canSubmitSignup,
+  installCodeInputValue,
+  loginTabs,
+  resendOutcome,
+} from "./model";
 
 const GENERIC = "Une erreur est survenue. Réessayez.";
 
@@ -106,5 +112,68 @@ describe("resendOutcome", () => {
       kind: "error",
       message: "Une erreur est survenue. Réessayez.",
     });
+  });
+});
+
+function config(overrides: Partial<PublicSignupConfigDto>): PublicSignupConfigDto {
+  return {
+    mode: "open",
+    signupOpen: true,
+    firstAccount: false,
+    captchaEnabled: false,
+    smtpConfigured: true,
+    termsVersion: "2026-11-20",
+    privacyVersion: "2026-11-20",
+    ai: null,
+    ...overrides,
+  };
+}
+
+describe("loginTabs", () => {
+  it("chargement : aucun onglet, la connexion reste utilisable", () => {
+    expect(loginTabs(null)).toEqual({ tabs: [], defaultTab: "login", configUnavailable: false });
+  });
+
+  it("mode fermé, instance vide : seul l'onglet du premier compte, présélectionné", () => {
+    const result = loginTabs(config({ mode: "closed", signupOpen: true, firstAccount: true }));
+    expect(result).toEqual({ tabs: ["first-account"], defaultTab: "first-account", configUnavailable: false });
+  });
+
+  it("mode fermé avec des comptes : connexion seule", () => {
+    const result = loginTabs(config({ mode: "closed", signupOpen: false, firstAccount: false }));
+    expect(result).toEqual({ tabs: ["login"], defaultTab: "login", configUnavailable: false });
+  });
+
+  it("mode ouvert : connexion et inscription, connexion par défaut", () => {
+    expect(loginTabs(config({}))).toEqual({
+      tabs: ["login", "signup"],
+      defaultTab: "login",
+      configUnavailable: false,
+    });
+  });
+
+  it("erreur de config : connexion seule et drapeau d'aide", () => {
+    expect(loginTabs("error")).toEqual({ tabs: ["login"], defaultTab: "login", configUnavailable: true });
+  });
+});
+
+describe("installCodeInputValue", () => {
+  it("normalise la saisie et l'affiche en XXXX-XXXX", () => {
+    expect(installCodeInputValue("abcd efgh")).toBe("ABCD-EFGH");
+    expect(installCodeInputValue("abcd-efgh")).toBe("ABCD-EFGH");
+  });
+
+  it("n'ajoute pas de tiret tant que le premier groupe n'est pas complet", () => {
+    expect(installCodeInputValue("")).toBe("");
+    expect(installCodeInputValue("abcd")).toBe("ABCD");
+    expect(installCodeInputValue("abcde")).toBe("ABCD-E");
+  });
+
+  it("revient à ABCD quand on efface le caractère après le tiret", () => {
+    expect(installCodeInputValue("ABCD-")).toBe("ABCD");
+  });
+
+  it("tronque au-delà de 8 caractères", () => {
+    expect(installCodeInputValue("abcdefghij")).toBe("ABCD-EFGH");
   });
 });

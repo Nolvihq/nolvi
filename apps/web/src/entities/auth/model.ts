@@ -1,4 +1,9 @@
-import { INSTALL_CODE_LENGTH, normalizeInstallCode, SIGNUP_ERROR_CODE } from "@kessel/shared";
+import {
+  INSTALL_CODE_LENGTH,
+  normalizeInstallCode,
+  SIGNUP_ERROR_CODE,
+  type PublicSignupConfigDto,
+} from "@kessel/shared";
 import { AuthRequestError } from "@/shared/lib/auth";
 
 // Aucun message du serveur n'est affiché : le texte vient de `code` (puis du statut), table de l'UI-SPEC.
@@ -56,4 +61,20 @@ export function resendOutcome(error: unknown): ResendOutcome {
   const isAccountBlind = error === null || (error instanceof AuthRequestError && error.status !== HTTP_TOO_MANY_REQUESTS);
   if (isAccountBlind) return { kind: "sent", message: RESEND_SENT_MESSAGE };
   return { kind: "error", message: authErrorMessage(error) };
+}
+
+export type LoginTab = "login" | "signup" | "first-account";
+
+export interface LoginTabsResult {
+  tabs: LoginTab[];
+  defaultTab: LoginTab;
+  configUnavailable: boolean;
+}
+
+export function loginTabs(_config: PublicSignupConfigDto | null | "error"): LoginTabsResult {
+  return { tabs: [], defaultTab: "login", configUnavailable: false };
+}
+
+export function installCodeInputValue(_raw: string): string {
+  return "";
 }
