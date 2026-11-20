@@ -64,6 +64,13 @@ async function repairMissingOrganization(userId: string): Promise<string | null>
 // Sans SMTP, une instance ne peut pas vérifier d'email : le compte est créé vérifié (user.create.before).
 const smtpConfigured = resolveInstanceConfig(process.env).smtpConfigured;
 
+// Journal d'erreur sans fuite : le message d'une erreur pg peut citer des valeurs (e-mail, identifiants).
+function describeError(err: unknown): { name: string; code?: string } {
+  if (!(err instanceof Error)) return { name: "UnknownError" };
+  const code = (err as { code?: unknown }).code;
+  return typeof code === "string" ? { name: err.name, code } : { name: err.name };
+}
+
 const ABUSE_WINDOW_SECONDS = 3600;
 const ABUSE_MAX_PER_WINDOW = 5;
 
@@ -150,13 +157,25 @@ export const auth = betterAuth({
           // Versions relues dans l'env à chaque appel, pas figées à l'import.
           const { legalVersions } = resolveInstanceConfig(process.env);
           // L'acceptation d'abord et à part : si l'org échoue, la preuve existe quand même (RGPD-03).
-          if (body?.acceptTerms === true) await recordLegalAcceptance(authPool, user.id, legalVersions);
+          // Inversement, son échec ne doit pas bloquer l'org ni la consommation du code : on la journalise
+          // (nom et code seulement, jamais le message), on termine le reste, puis on la relance. Un compte
+          // sans acceptation à la version courante est repris par l'écran bloquant (plan 12).
+          let acceptanceError: unknown;
+          if (body?.acceptTerms === true) {
+            try {
+              await recordLegalAcceptance(authPool, user.id, legalVersions);
+            } catch (err) {
+              acceptanceError = err;
+              console.error("Kessel : écriture de l'acceptation légale échouée", describeError(err));
+            }
+          }
           await ensureUserOrganization(authPool, {
             userId: user.id,
             name: user.name?.trim() || user.email,
           });
           // Le compte existe : le code d'installation du premier compte ne sert plus (D-02).
           consumeInstallCode();
+          if (acceptanceError !== undefined) throw acceptanceError;
         },
       },
     },

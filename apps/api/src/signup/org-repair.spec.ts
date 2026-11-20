@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Pool } from "pg";
 import { bootTestApp } from "../test-app";
 
@@ -140,6 +140,39 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
     const login = await post("/api/auth/sign-in/email", { email, password: PASSWORD });
     expect(login.status).toBe(200);
     expect(await accepted()).toEqual(["PRIVACY", "TERMS"]);
+  });
+
+  it("un signup dont l'écriture de l'acceptation échoue consomme quand même le code d'installation, puis l'erreur remonte", async () => {
+    const email = "acceptance-fails@kessel.example";
+    const { armInstallCode, isInstallCodeArmed } = await import("@kessel/auth");
+    armInstallCode(() => undefined);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await app.basePrisma.$executeRawUnsafe(
+      `CREATE FUNCTION fail_acceptance_insert() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'acceptance insert refused'; END; $$ LANGUAGE plpgsql`,
+    );
+    await app.basePrisma.$executeRawUnsafe(
+      `CREATE TRIGGER fail_acceptance_insert BEFORE INSERT ON "LegalAcceptance" FOR EACH ROW EXECUTE FUNCTION fail_acceptance_insert()`,
+    );
+    let status: number;
+    try {
+      status = (await post("/api/auth/sign-up/email", { name: "Fails", email, password: PASSWORD, acceptTerms: true })).status;
+    } finally {
+      await app.basePrisma.$executeRawUnsafe(`DROP TRIGGER fail_acceptance_insert ON "LegalAcceptance"`);
+      await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION fail_acceptance_insert()`);
+    }
+
+    const ours = errors.mock.calls.filter(([line]) => String(line).startsWith("Kessel"));
+    errors.mockRestore();
+    expect(status).toBe(500);
+    expect(isInstallCodeArmed()).toBe(false);
+    expect(ours).toHaveLength(1);
+    expect(JSON.stringify(ours)).not.toContain("acceptance insert refused");
+    const users = await app.basePrisma.$queryRaw<{ id: string }[]>`SELECT id FROM "user" WHERE email = ${email}`;
+    expect(users).toHaveLength(1);
+    const members = await app.basePrisma.$queryRaw<{ role: string }[]>`SELECT role FROM member WHERE "userId" = ${users[0].id}`;
+    expect(members).toEqual([{ role: "owner" }]);
+    const accepted = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "LegalAcceptance" WHERE "userId" = ${users[0].id}`;
+    expect(accepted[0].n).toBe(0);
   });
 
   it("les invitations du plugin organization sont fermées : invite-member et accept-invitation répondent 403, aucune 2e adhésion", async () => {
