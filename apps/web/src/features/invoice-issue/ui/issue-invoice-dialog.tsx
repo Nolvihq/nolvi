@@ -2,7 +2,7 @@ import { useState, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { AlertTriangle } from "lucide-react";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import { formatVatRatePercent, InvoiceSource, type InvoiceDetailDto } from "@kessel/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,7 +62,7 @@ const DEDUCTIONS_ISSUE_NOTE =
   "Les acomptes déduits sont soustraits de la facture. Si le net à payer est de 0 €, elle est marquée Payée dès l'émission, sans lien de paiement ni relance.";
 
 interface IssueInvoiceDialogProps {
-  invoice: Pick<InvoiceDetailDto, "id" | "clientName" | "isDeposit" | "docType" | "lines">;
+  invoice: Pick<InvoiceDetailDto, "id" | "clientName" | "isDeposit" | "docType" | "lines" | "depositSnapshot">;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -94,6 +94,36 @@ export function DepositPendingAlert({ depositInvoiceId, isBalance, onNavigate }:
           >
             Voir le brouillon d'acompte
           </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export interface DepositRateFallbackNoteProps {
+  lines: readonly Pick<InvoiceDetailDto["lines"][number], "sourceType" | "vatRate">[];
+}
+
+const RATE_FALLBACK_TITLE = "Taux de TVA à vérifier.";
+
+// G-03-10 : le budget du projet était illisible, la TVA de l'acompte a été calculée au taux par défaut de l'organisation.
+// L'owner le vérifie avant de numéroter (D-05, D-07) : une facture émise ne se corrige que par un avoir.
+export function DepositRateFallbackNote({ lines }: DepositRateFallbackNoteProps) {
+  const rates = [
+    ...new Set(lines.filter((line) => line.sourceType === InvoiceSource.DEPOSIT).map((line) => Number(line.vatRate))),
+  ]
+    .map((rate) => `${formatVatRatePercent(rate)} %`)
+    .join(" et ");
+  return (
+    <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{RATE_FALLBACK_TITLE}</p>
+          <p className="mt-1 text-xs">
+            Le budget du projet est illisible : la TVA de cet acompte a été calculée au taux de {rates}. Vérifiez-le
+            avant d'émettre, une facture émise ne se corrige que par un avoir.
+          </p>
         </div>
       </div>
     </div>
@@ -242,6 +272,9 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
           {isDeposit && <p className="text-xs text-slate-500">{DEPOSIT_ISSUE_NOTE}</p>}
           {hasDeductions && <p className="text-xs text-slate-500">{DEDUCTIONS_ISSUE_NOTE}</p>}
         </AlertDialogHeader>
+        {isDeposit && invoice.depositSnapshot?.rateFallback === true && (
+          <DepositRateFallbackNote lines={invoice.lines} />
+        )}
         {depositPendingId !== null && (
           <DepositPendingAlert
             depositInvoiceId={depositPendingId}
