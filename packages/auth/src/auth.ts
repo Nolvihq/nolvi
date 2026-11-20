@@ -41,12 +41,32 @@ const trustedOrigins = (
   .map((o) => o.trim())
   .filter(Boolean);
 
+// Réparation d'un compte sans adhésion. Pendant un signup, ce hook tourne dans la transaction : sur une
+// autre connexion, la ligne user n'est pas encore visible et l'INSERT de member violerait la clé étrangère.
+// Invisible : on renvoie null, le hook `user.create.after` crée l'org une fois le signup committé.
+async function repairMissingOrganization(userId: string): Promise<string | null> {
+  const visible = await authPool.query<{ name: string | null; email: string }>(
+    `SELECT name, email FROM "user" WHERE id = $1`,
+    [userId],
+  );
+  const user = visible.rows[0];
+  if (!user) return null;
+  return ensureUserOrganization(authPool, {
+    userId,
+    name: user.name?.trim() || user.email,
+    acceptVersions: null,
+  });
+}
+
 export const auth = betterAuth({
   database: authPool, // MÊME Postgres que Prisma (un seul datastore, un seul espace d'id org)
   secret: process.env.BETTER_AUTH_SECRET, // via env uniquement, jamais en clair
   trustedOrigins, // origines dev (Vite 5173/5174) en plus de l'origine baseURL toujours fiable
   emailAndPassword: { enabled: true }, // FOUND-02 : signup/login email+password, sessions DB
-  plugins: [organization()], // FOUND-01/03 : source canonique org + rôles owner/admin/member
+  // FOUND-01/03 : source canonique org + rôles owner/admin/member. Une seule org par compte, créée par
+  // Kessel (D-10, T-04-20) : la création publique et la suppression natives sont fermées (la suppression
+  // passe par la route dédiée du plan 19). deleteUser n'est pas activé : la route native est désactivée.
+  plugins: [organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true })],
   // Porte d'inscription : mode, code d'installation, captcha, acceptation. Config relue à chaque requête.
   hooks: {
     before: createSignupGateHook({
@@ -90,6 +110,7 @@ export const auth = betterAuth({
     },
     // Injecte activeOrganizationId dans la session à sa création : 1ère org du membre (ordre createdAt).
     // C'est cet id que forOrg(session.activeOrganizationId) (Plan 03) filtre côté requêtes métier.
+    // Compte sans adhésion (hook après signup en échec, T-04-23) : réparé ici, à la connexion suivante.
     session: {
       create: {
         before: async (session) => {
@@ -97,7 +118,8 @@ export const auth = betterAuth({
             `SELECT "organizationId" FROM member WHERE "userId" = $1 ORDER BY "createdAt" ASC LIMIT 1`,
             [session.userId],
           );
-          return { data: { ...session, activeOrganizationId: res.rows[0]?.organizationId ?? null } };
+          const organizationId = res.rows[0]?.organizationId ?? (await repairMissingOrganization(session.userId));
+          return { data: { ...session, activeOrganizationId: organizationId } };
         },
       },
     },
