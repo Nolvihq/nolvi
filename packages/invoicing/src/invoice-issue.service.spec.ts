@@ -889,6 +889,96 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       expect((await issue.issueInvoice(orgId, balanceId)).status).toBe("ISSUED");
     });
 
+    // G-03-1 : paiement v1.1 rattaché par le balayage du démarrage (legacySweptAt posé), sans facture d'acompte.
+    async function seedSweptPayment(orgId: string, projectId: string, kind: "DEPOSIT" | "BALANCE" = "DEPOSIT"): Promise<string> {
+      const payment = await basePrisma.payment.create({
+        data: {
+          orgId,
+          projectId,
+          stripePaymentIntentId: `pi_p5_${++seq}`,
+          kind,
+          status: "PAID",
+          amountCents: 12000,
+          legacyUninvoiced: true,
+          paidAt: new Date("2026-03-15T10:00:00.000Z"),
+          legacySweptAt: new Date("2026-11-20T08:00:00.000Z"),
+        },
+      });
+      return payment.id;
+    }
+
+    it("G-03-1 : acompte DEPOSIT balayé non sélectionné : 409 DEPOSIT_AVAILABLE_UNSELECTED avec la référence PAYMENT, compteur inchangé", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const paymentId = await seedSweptPayment(orgId, projectId);
+      const balanceId = await seedBalanceDraft(orgId, projectId, []);
+      const before = await counterOf(orgId);
+
+      const body = await conflictBody(issue.issueInvoice(orgId, balanceId));
+
+      expect(body).toMatchObject({
+        code: "DEPOSIT_AVAILABLE_UNSELECTED",
+        undeducted: [{ ref: { kind: "PAYMENT", id: paymentId }, invoiceNumber: null }],
+        depositRefs: [{ kind: "PAYMENT", id: paymentId }],
+      });
+      expect(await counterOf(orgId)).toBe(before);
+      await expectStillDraftWithoutNumber(balanceId);
+    });
+
+    it("G-03-1 : acompte BALANCE balayé non sélectionné : même refus 409", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const paymentId = await seedSweptPayment(orgId, projectId, "BALANCE");
+      const balanceId = await seedBalanceDraft(orgId, projectId, []);
+      const before = await counterOf(orgId);
+
+      const body = await conflictBody(issue.issueInvoice(orgId, balanceId));
+
+      expect(body).toMatchObject({
+        code: "DEPOSIT_AVAILABLE_UNSELECTED",
+        undeducted: [{ ref: { kind: "PAYMENT", id: paymentId } }],
+        depositRefs: [{ kind: "PAYMENT", id: paymentId }],
+      });
+      expect(await counterOf(orgId)).toBe(before);
+      await expectStillDraftWithoutNumber(balanceId);
+    });
+
+    it("G-03-1 : acompte balayé déjà cité par une ligne de reprise du solde : le solde s'émet", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const paymentId = await seedSweptPayment(orgId, projectId);
+      const balanceId = await seedBalanceDraft(orgId, projectId, [
+        { depositPaymentId: paymentId, unitPrice: "100.00", vatRate: "0.2" },
+      ]);
+
+      expect((await issue.issueInvoice(orgId, balanceId)).status).toBe("ISSUED");
+    });
+
+    it("G-03-1 : après PATCH depositRefs avec la référence PAYMENT du 409, le solde s'émet avec une ligne DEPOSIT liée au paiement", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const paymentId = await seedSweptPayment(orgId, projectId);
+      const balanceId = await seedBalanceDraft(orgId, projectId, []);
+      const body = await conflictBody(issue.issueInvoice(orgId, balanceId));
+
+      await invoicing.updateDraft(orgId, balanceId, { depositRefs: body.depositRefs as { kind: "PAYMENT"; id: string }[] });
+      const issued = await issue.issueInvoice(orgId, balanceId);
+
+      expect(["ISSUED", "PAID"]).toContain(issued.status);
+      const stored = await basePrisma.invoiceLine.findMany({ where: { invoiceId: balanceId, sourceType: "DEPOSIT" } });
+      expect(stored.map((l) => l.depositPaymentId)).toEqual([paymentId]);
+    });
+
+    it("G-03-1 : paiement balayé d'une autre organisation rattaché au projet : sans effet sur la garde", async () => {
+      const orgA = await seedOrg("NORMAL");
+      const orgB = await seedOrg("NORMAL");
+      const projectA = await seedProject(orgA);
+      await seedSweptPayment(orgB, projectA);
+      const balanceId = await seedBalanceDraft(orgA, projectA, []);
+
+      expect((await issue.issueInvoice(orgA, balanceId)).status).toBe("ISSUED");
+    });
+
     it("T-3-44 : facture d'acompte émise d'une autre organisation rattachée au projet : sans effet sur la garde", async () => {
       const orgA = await seedOrg("NORMAL");
       const orgB = await seedOrg("NORMAL");

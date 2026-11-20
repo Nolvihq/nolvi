@@ -290,6 +290,7 @@ export type Payment = {
     tokenKid: string | null;
     paidAt: Timestamp | null;
     legacyUninvoiced: Generated<boolean>;
+    legacySweptAt: Timestamp | null;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };

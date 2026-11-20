@@ -47,6 +47,8 @@ export interface LoadedDeposit {
   issuedAt: Date | null;
   /** Date d'encaissement : acompte v1.1 seulement. */
   paidAt: Date | null;
+  /** Date de rattachement par le balayage du démarrage (G-03-1) : acompte v1.1 balayé seulement. */
+  legacySweptAt: Date | null;
   collectedCents: number;
 }
 
@@ -112,11 +114,13 @@ async function loadLegacyDeposits(
   tx: OrgTransaction,
   orgId: string,
   projectId: string,
-): Promise<{ ref: DepositRef; collectedAt: string; paidAt: Date; collectedCents: number; total: RateAmount[] }[]> {
+): Promise<
+  { ref: DepositRef; collectedAt: string; paidAt: Date; legacySweptAt: Date | null; collectedCents: number; total: RateAmount[] }[]
+> {
   const payments = (await tx.payment.findMany({
     where: { orgId, projectId, legacyUninvoiced: true, status: "PAID", kind: { in: [...LEGACY_PAYMENT_KINDS] } },
-    select: { id: true, amountCents: true, paidAt: true, updatedAt: true },
-  })) as { id: string; amountCents: number; paidAt: Date | null; updatedAt: Date }[];
+    select: { id: true, amountCents: true, paidAt: true, updatedAt: true, legacySweptAt: true },
+  })) as { id: string; amountCents: number; paidAt: Date | null; updatedAt: Date; legacySweptAt: Date | null }[];
   if (payments.length === 0) return [];
 
   const consumedByLegacyInvoice = await tx.invoice.findFirst({
@@ -161,6 +165,7 @@ async function loadLegacyDeposits(
       ref: { kind: "PAYMENT", id: p.id },
       collectedAt: paidAt.toISOString(),
       paidAt,
+      legacySweptAt: p.legacySweptAt,
       collectedCents: p.amountCents,
       total: legacyDepositHtByRate({ amountCents: p.amountCents, budgetLines, paymentsAreTtc, fallbackRate }),
     };
@@ -219,7 +224,7 @@ export async function loadAvailableDeposits(
   const invoiceDeposits = await loadInvoiceDeposits(tx, orgId, projectId);
   const legacyDeposits = await loadLegacyDeposits(tx, orgId, projectId);
   const candidates = [
-    ...invoiceDeposits.map((d) => ({ ...d, paidAt: null as Date | null })),
+    ...invoiceDeposits.map((d) => ({ ...d, paidAt: null as Date | null, legacySweptAt: null as Date | null })),
     ...legacyDeposits.map((d) => ({ ...d, invoiceNumber: null as string | null, issuedAt: null as Date | null })),
   ];
   const consumed = await loadActiveReprises(tx, orgId, candidates.map((c) => c.ref), opts?.excludeInvoiceId);
@@ -242,6 +247,7 @@ export async function loadAvailableDeposits(
       },
       issuedAt: c.issuedAt,
       paidAt: c.paidAt,
+      legacySweptAt: c.legacySweptAt,
       collectedCents: c.collectedCents,
     });
   }
@@ -265,9 +271,12 @@ export interface UndeductedCheckInvoice {
 /**
  * Factures d'acompte disponibles qu'un solde laisse de côté (CR-01). Un solde est une facture qui porte une ligne
  * BUDGET de quantité positive (D-09 : acomptes cochés d'office avec le budget) ; toute autre facture renvoie `[]`
- * sans lecture. Un acompte est écarté s'il figure dans la sélection ou est cité par une ligne, s'il est v1.1
- * (référence PAYMENT, toujours proposé à la composition, hypothèse A-2) ou s'il n'a plus de reste à un taux où le
- * solde garde une base nette positive. Aucun verrou (hypothèse A-3) : la lecture ne décide qu'un refus.
+ * sans lecture. Un acompte est écarté s'il figure dans la sélection ou est cité par une ligne (INVOICE ou PAYMENT),
+ * s'il est un paiement v1.1 marqué par la migration (legacySweptAt nul : toujours proposé à la composition,
+ * hypothèse A-2, valable pour ce seul cas) ou s'il n'a plus de reste à un taux où le solde garde une base nette
+ * positive. Un paiement rattaché par le balayage du démarrage (legacySweptAt non nul) a pu apparaître après la
+ * composition du solde : il est gardé comme une facture d'acompte numérotée (décision du 2026-11-20, G-03-1).
+ * Aucun verrou (hypothèse A-3) : la lecture ne décide qu'un refus.
  */
 export async function findUndeductedDeposits(
   tx: OrgTransaction,
@@ -284,6 +293,7 @@ export async function findUndeductedDeposits(
   );
   for (const l of invoice.lines) {
     if (l.depositInvoiceId) covered.add(refKey({ kind: "INVOICE", id: l.depositInvoiceId }));
+    if (l.depositPaymentId) covered.add(refKey({ kind: "PAYMENT", id: l.depositPaymentId }));
   }
   const openRates = new Set(
     amountsByRate(invoice.lines)
@@ -295,7 +305,7 @@ export async function findUndeductedDeposits(
   const available = await loadAvailableDeposits(tx, orgId, invoice.projectId);
   return available.filter(
     (d) =>
-      d.dto.ref.kind === "INVOICE" &&
+      (d.dto.ref.kind === "INVOICE" || d.legacySweptAt !== null) &&
       !covered.has(refKey(d.dto.ref)) &&
       d.dto.byRate.some((r) => openRates.has(Number(r.vatRate)) && new Decimal(r.remainingHt).gt(0)),
   );

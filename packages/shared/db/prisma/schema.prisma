@@ -683,6 +683,7 @@ model Payment {
   tokenKid              String? // v1.3 PROD-02 — identifiant du secret de dérivation ; NULL = lien hérité (kid logique legacy, BETTER_AUTH_SECRET)
   paidAt                DateTime? // v1.3 P3 C-05 — date d'encaissement (event.created), écrite dans la transaction du passage PAID
   legacyUninvoiced      Boolean       @default(false) // v1.3 P3 C-03 — acompte/solde PAID avant la bascule : jamais de facture d'acompte rétroactive
+  legacySweptAt         DateTime? // v1.3 P3 G-03-1 — date du rattachement par le balayage du démarrage ; NULL pour un paiement marqué par la migration (A-2) ou non historique
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   org                   Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
