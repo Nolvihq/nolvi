@@ -1,6 +1,7 @@
 import MailChecker from "mailchecker";
-import { describe, expect, it } from "vitest";
-import { decideSignupGate, isDisposableEmail, type SignupGateInput } from "./signup-gate";
+import { afterEach, describe, expect, it } from "vitest";
+import { armInstallCode, consumeInstallCode, verifyAndReserveInstallCode } from "./install-code";
+import { createSignupGateHook, decideSignupGate, isDisposableEmail, type SignupGateInput } from "./signup-gate";
 
 const ALLOWED_OPEN: SignupGateInput = {
   mode: "open",
@@ -98,5 +99,38 @@ describe("domaines jetables (mailchecker)", () => {
     expect(isDisposableEmail("pas-un-email")).toBe(false);
     expect(isDisposableEmail("")).toBe(false);
     expect(isDisposableEmail(undefined)).toBe(false);
+  });
+});
+
+describe("createSignupGateHook : libération de la réservation", () => {
+  const ENV_KEYS = ["SIGNUP_MODE"] as const;
+  const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+
+  afterEach(() => {
+    for (const k of ENV_KEYS) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    consumeInstallCode();
+  });
+
+  it("libère la réservation du code quand la vérification captcha lève", async () => {
+    process.env.SIGNUP_MODE = "closed";
+    let line = "";
+    armInstallCode((l) => {
+      line = l;
+    });
+    const code = /Code d'installation : ([A-Z0-9]{4}-[A-Z0-9]{4})\./.exec(line)?.[1] ?? "";
+    const hook = createSignupGateHook({
+      countUsers: async () => 0,
+      verifyCaptcha: async () => {
+        throw new Error("captcha indisponible");
+      },
+    });
+    const body = { email: "a@example.com", password: "motdepasse-ok", acceptTerms: true, installCode: code };
+
+    await expect(hook({ path: "/sign-up/email", body, context: {} } as never)).rejects.toThrow("captcha indisponible");
+
+    expect(verifyAndReserveInstallCode(code)).toBe("valid");
   });
 });

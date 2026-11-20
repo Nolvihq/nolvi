@@ -98,24 +98,29 @@ export function createSignupGateHook(deps: SignupGateDeps) {
     const isFirstClosedAccount = config.signupMode === "closed" && userCount === 0;
 
     // La réservation n'a lieu qu'ici, après le contrôle de longueur, et seulement pour le premier compte fermé.
+    const reservation = Symbol("signup-install-code");
     const installCodeCheck: InstallCodeCheck =
-      isFirstClosedAccount && lengthOk ? verifyAndReserveInstallCode(body.installCode) : "invalid";
+      isFirstClosedAccount && lengthOk ? verifyAndReserveInstallCode(body.installCode, new Date(), reservation) : "invalid";
 
-    const decision = decideSignupGate({
-      mode: config.signupMode,
-      userCount,
-      installCode: body.installCode,
-      installCodeCheck,
-      captcha: await deps.verifyCaptcha(body),
-      emailDisposable: isDisposableEmail(body.email),
-      acceptTerms: body.acceptTerms,
-      passwordLength,
-    });
-
-    if (!decision.allowed) {
-      // Refus pour une autre raison après réservation (captcha, texte non accepté) : le code reste utilisable.
-      if (installCodeCheck === "valid") releaseInstallCodeReservation();
-      throw new APIError(decision.status, { message: decision.message, code: decision.code });
+    // Tout échec après réservation (refus de la porte, captcha ou base qui lèvent) libère SA réservation :
+    // le code reste utilisable. Si la porte laisse passer, la réservation tient jusqu'à la création du compte.
+    try {
+      const decision = decideSignupGate({
+        mode: config.signupMode,
+        userCount,
+        installCode: body.installCode,
+        installCodeCheck,
+        captcha: await deps.verifyCaptcha(body),
+        emailDisposable: isDisposableEmail(body.email),
+        acceptTerms: body.acceptTerms,
+        passwordLength,
+      });
+      if (!decision.allowed) {
+        throw new APIError(decision.status, { message: decision.message, code: decision.code });
+      }
+    } catch (err) {
+      if (installCodeCheck === "valid") releaseInstallCodeReservation(reservation);
+      throw err;
     }
   });
 }
