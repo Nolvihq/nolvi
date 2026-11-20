@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SIGNUP_ERROR_CODE, type PublicSignupConfigDto } from "@kessel/shared";
 import { AuthRequestError } from "@/shared/lib/auth";
 import {
+  authErrorField,
   authErrorMessage,
   canSubmitSignup,
   installCodeInputValue,
@@ -175,5 +176,24 @@ describe("installCodeInputValue", () => {
 
   it("tronque au-delà de 8 caractères", () => {
     expect(installCodeInputValue("abcdefghij")).toBe("ABCD-EFGH");
+  });
+});
+
+describe("authErrorField", () => {
+  it.each([
+    ["INVALID_EMAIL_OR_PASSWORD", "password"],
+    [SIGNUP_ERROR_CODE.DISPOSABLE_EMAIL, "email"],
+    ["PASSWORD_TOO_SHORT", "password"],
+    ["PASSWORD_TOO_LONG", "password"],
+    [SIGNUP_ERROR_CODE.INSTALL_CODE_INVALID, "install-code"],
+  ])("code %s pointe le champ %s", (code, field) => {
+    expect(authErrorField(new AuthRequestError(400, code))).toBe(field);
+  });
+
+  it("n'en désigne aucun pour les erreurs de formulaire, inconnues ou réseau", () => {
+    expect(authErrorField(new AuthRequestError(403, "EMAIL_NOT_VERIFIED"))).toBeNull();
+    expect(authErrorField(new AuthRequestError(429, null))).toBeNull();
+    expect(authErrorField(new TypeError("Failed to fetch"))).toBeNull();
+    expect(authErrorField(null)).toBeNull();
   });
 });

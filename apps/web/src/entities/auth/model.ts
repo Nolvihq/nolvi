@@ -98,3 +98,9 @@ export function installCodeInputValue(raw: string): string {
   const code = normalizeInstallCode(raw).slice(0, INSTALL_CODE_LENGTH);
   return code.length > INSTALL_CODE_GROUP_LENGTH ? formatInstallCode(code) : code;
 }
+
+export type AuthField = "email" | "password" | "install-code";
+
+export function authErrorField(_error: unknown): AuthField | null {
+  return null;
+}
