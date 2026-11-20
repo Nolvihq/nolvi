@@ -4,6 +4,7 @@ import type { InvoiceDetailDto, InvoiceListItemDto } from "@kessel/shared";
 import {
   apiErrorCode,
   autoEmailNotice,
+  canCorrectDepositRate,
   canIssue,
   citedByFromError,
   conflictInvoiceId,
@@ -776,5 +777,45 @@ describe("depositDraftBanner (D-04)", () => {
   });
   it("un avoir d'acompte en brouillon n'est pas compté", () => {
     expect(depositDraftBanner([item({ docType: "CREDIT_NOTE" })])).toBeNull();
+  });
+});
+
+describe("canCorrectDepositRate (G-03-10)", () => {
+  const fallbackDraft = {
+    status: "DRAFT",
+    docType: "INVOICE",
+    isDeposit: true,
+    depositSnapshot: { collectedAt: "2026-03-15T10:00:00.000Z", collectedCents: 12000, gapCents: 0, rateFallback: true },
+  } as const;
+
+  it("brouillon d'acompte de repli en régime normal : vrai pour l'owner et le membre", () => {
+    expect(canCorrectDepositRate(fallbackDraft, "owner", "NORMAL")).toBe(true);
+    expect(canCorrectDepositRate(fallbackDraft, "member", "NORMAL")).toBe(true);
+  });
+
+  it("faux pour un viewer ou un rôle inconnu", () => {
+    expect(canCorrectDepositRate(fallbackDraft, "viewer", "NORMAL")).toBe(false);
+    expect(canCorrectDepositRate(fallbackDraft, null, "NORMAL")).toBe(false);
+  });
+
+  it("faux pour une facture émise", () => {
+    expect(canCorrectDepositRate({ ...fallbackDraft, status: "ISSUED" }, "owner", "NORMAL")).toBe(false);
+  });
+
+  it("faux sans rateFallback dans le snapshot, ou sans snapshot", () => {
+    const snapshot = { collectedAt: "2026-03-15T10:00:00.000Z", collectedCents: 12000, gapCents: 0 };
+    expect(canCorrectDepositRate({ ...fallbackDraft, depositSnapshot: snapshot }, "owner", "NORMAL")).toBe(false);
+    expect(canCorrectDepositRate({ ...fallbackDraft, depositSnapshot: null }, "owner", "NORMAL")).toBe(false);
+  });
+
+  it("faux hors régime de TVA normal, ou régime inconnu", () => {
+    expect(canCorrectDepositRate(fallbackDraft, "owner", "FRANCHISE")).toBe(false);
+    expect(canCorrectDepositRate(fallbackDraft, "owner", "INTRACOM")).toBe(false);
+    expect(canCorrectDepositRate(fallbackDraft, "owner", null)).toBe(false);
+  });
+
+  it("faux pour une facture qui n'est pas un acompte, ou un avoir", () => {
+    expect(canCorrectDepositRate({ ...fallbackDraft, isDeposit: false }, "owner", "NORMAL")).toBe(false);
+    expect(canCorrectDepositRate({ ...fallbackDraft, docType: "CREDIT_NOTE" }, "owner", "NORMAL")).toBe(false);
   });
 });
