@@ -66,12 +66,6 @@ export function resendOutcome(error: unknown): ResendOutcome {
 
 export type LoginTab = "login" | "signup" | "first-account";
 
-export const LOGIN_TAB_LABEL: Readonly<Record<LoginTab, string>> = {
-  login: "Connexion",
-  signup: "Créer un compte",
-  "first-account": "Créer le premier compte",
-};
-
 export interface LoginTabsResult {
   tabs: LoginTab[];
   defaultTab: LoginTab;
