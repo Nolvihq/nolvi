@@ -129,7 +129,7 @@ describe("signup avec SMTP : vérification de l'email", () => {
   it("(e) un lien sans jeton ne redirige jamais hors du site", async () => {
     const base = `${app.baseUrl}/api/auth${VERIFY_PATH}`;
 
-    for (const callback of ["//evil.test", "https://evil.test/x", "/\\evil.test"]) {
+    for (const callback of ["//evil.test", "https://evil.test/x", "/\\evil.test", "/\t/evil.test", "/\n/evil.test", "/%09/evil.test"]) {
       const res = await follow(`${base}?callbackURL=${encodeURIComponent(callback)}`);
       expect(res.headers.get("location") ?? "").not.toContain("evil.test");
     }
