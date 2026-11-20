@@ -3,7 +3,7 @@ import { organization } from "better-auth/plugins";
 import { Pool } from "pg";
 import { resolveInstanceConfig } from "@kessel/shared";
 import { consumeInstallCode } from "./install-code";
-import { ensureUserOrganization } from "./ensure-organization";
+import { ensureUserOrganization, recordLegalAcceptance } from "./ensure-organization";
 import { createSignupGateHook } from "./signup-gate";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
@@ -54,7 +54,6 @@ async function repairMissingOrganization(userId: string): Promise<string | null>
   return ensureUserOrganization(authPool, {
     userId,
     name: user.name?.trim() || user.email,
-    acceptVersions: null,
   });
 }
 
@@ -113,10 +112,11 @@ export const auth = betterAuth({
           const body = context?.body as { acceptTerms?: unknown } | undefined;
           // Versions relues dans l'env à chaque appel, pas figées à l'import.
           const { legalVersions } = resolveInstanceConfig(process.env);
+          // L'acceptation d'abord et à part : si l'org échoue, la preuve existe quand même (RGPD-03).
+          if (body?.acceptTerms === true) await recordLegalAcceptance(authPool, user.id, legalVersions);
           await ensureUserOrganization(authPool, {
             userId: user.id,
             name: user.name?.trim() || user.email,
-            acceptVersions: body?.acceptTerms === true ? legalVersions : null,
           });
           // Le compte existe : le code d'installation du premier compte ne sert plus (D-02).
           consumeInstallCode();

@@ -103,7 +103,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
     const owner = await signup("twice@kessel.example");
     await app.basePrisma.$executeRaw`DELETE FROM member WHERE "userId" = ${owner.userId}`;
     await app.basePrisma.$executeRaw`DELETE FROM organization WHERE id = ${owner.orgId}`;
-    const input = { userId: owner.userId, name: "Twice", acceptVersions: null };
+    const input = { userId: owner.userId, name: "Twice" };
 
     const [first, second] = await Promise.all([ensureUserOrganization(pool, input), ensureUserOrganization(pool, input)]);
     const third = await ensureUserOrganization(pool, input);
@@ -112,5 +112,33 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
     expect(third).toBe(first);
     const members = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM member WHERE "userId" = ${owner.userId}`;
     expect(members[0].n).toBe(1);
+  });
+
+  it("un signup dont la création d'org échoue garde les 2 lignes LegalAcceptance, la réparation ne les duplique pas", async () => {
+    const email = "org-fails@kessel.example";
+    await app.basePrisma.$executeRawUnsafe(
+      `CREATE FUNCTION fail_org_insert() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'org insert refused'; END; $$ LANGUAGE plpgsql`,
+    );
+    await app.basePrisma.$executeRawUnsafe(
+      `CREATE TRIGGER fail_org_insert BEFORE INSERT ON organization FOR EACH ROW EXECUTE FUNCTION fail_org_insert()`,
+    );
+    try {
+      await post("/api/auth/sign-up/email", { name: "Fails", email, password: PASSWORD, acceptTerms: true });
+    } finally {
+      await app.basePrisma.$executeRawUnsafe(`DROP TRIGGER fail_org_insert ON organization`);
+      await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION fail_org_insert()`);
+    }
+
+    const users = await app.basePrisma.$queryRaw<{ id: string }[]>`SELECT id FROM "user" WHERE email = ${email}`;
+    expect(users).toHaveLength(1);
+    const accepted = async (): Promise<string[]> => {
+      const rows = await app.basePrisma.$queryRaw<{ document: string }[]>`SELECT document::text AS document FROM "LegalAcceptance" WHERE "userId" = ${users[0].id}`;
+      return rows.map((r) => r.document).sort();
+    };
+    expect(await accepted()).toEqual(["PRIVACY", "TERMS"]);
+
+    const login = await post("/api/auth/sign-in/email", { email, password: PASSWORD });
+    expect(login.status).toBe(200);
+    expect(await accepted()).toEqual(["PRIVACY", "TERMS"]);
   });
 });

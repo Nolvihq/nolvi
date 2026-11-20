@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 
-// Création idempotente de l'organisation d'un compte : org, adhésion owner, org active de ses sessions et,
-// à l'inscription, acceptation datée des textes (RGPD-03, T-04-21). Appelée par le hook après création du
-// user et, en réparation, à la connexion d'un compte resté sans adhésion (T-04-23).
+// Création idempotente de l'organisation d'un compte : org, adhésion owner, org active de ses sessions.
+// Appelée par le hook après création du user et, en réparation, à la connexion d'un compte resté sans
+// adhésion (T-04-23).
+//
+// L'acceptation datée des textes (RGPD-03, T-04-21) s'écrit à part (recordLegalAcceptance) : une création
+// d'org qui échoue ne doit pas perdre la preuve d'acceptation, que la réparation ne pourrait pas reconstituer.
 //
 // Les colonnes onboardingCompletedAt et aiEnabled ne sont pas insérées : les défauts de colonne font foi (D-25).
 
@@ -15,7 +18,6 @@ export interface AcceptVersions {
 export interface EnsureOrganizationInput {
   userId: string;
   name: string;
-  acceptVersions: AcceptVersions | null;
 }
 
 const SLUG_ID_PREFIX_LENGTH = 12;
@@ -52,15 +54,6 @@ export async function ensureUserOrganization(pool: Pool, input: EnsureOrganizati
       [organizationId, input.userId],
     );
 
-    if (input.acceptVersions) {
-      await client.query(
-        `INSERT INTO "LegalAcceptance" (id, "userId", document, version)
-         VALUES ($1, $2, 'TERMS', $3), ($4, $2, 'PRIVACY', $5)
-         ON CONFLICT DO NOTHING`,
-        [randomUUID(), input.userId, input.acceptVersions.terms, randomUUID(), input.acceptVersions.privacy],
-      );
-    }
-
     await client.query("COMMIT");
     return organizationId;
   } catch (err) {
@@ -69,4 +62,14 @@ export async function ensureUserOrganization(pool: Pool, input: EnsureOrganizati
   } finally {
     client.release();
   }
+}
+
+/** Écrit l'acceptation datée des deux textes, idempotente. Indépendante de la création de l'org. */
+export async function recordLegalAcceptance(pool: Pool, userId: string, versions: AcceptVersions): Promise<void> {
+  await pool.query(
+    `INSERT INTO "LegalAcceptance" (id, "userId", document, version)
+     VALUES ($1, $2, 'TERMS', $3), ($4, $2, 'PRIVACY', $5)
+     ON CONFLICT DO NOTHING`,
+    [randomUUID(), userId, versions.terms, randomUUID(), versions.privacy],
+  );
 }
