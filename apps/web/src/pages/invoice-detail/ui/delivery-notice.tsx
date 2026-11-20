@@ -18,7 +18,7 @@ export function DeliveryNotice({ autoEmail }: { autoEmail: InvoiceDetailDto["aut
       role={isFailure ? undefined : "status"}
       className={`mb-6 flex items-start gap-2 rounded-md border p-3 ${isFailure ? RED_CLASS : AMBER_CLASS}`}
     >
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
       <p className="flex-1 text-sm">{notice.text}</p>
     </div>
   );

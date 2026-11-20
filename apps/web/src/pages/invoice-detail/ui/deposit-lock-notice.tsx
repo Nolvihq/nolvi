@@ -12,7 +12,7 @@ export function DepositLockNotice({ collectedAt }: DepositLockNoticeProps) {
   const collected = collectedAt ? `paiement encaissé le ${formatDateParis(collectedAt)}` : "paiement encaissé";
   return (
     <div className="mb-6 flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-      <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <Lock className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
       <p className="flex-1">
         Brouillon verrouillé : le montant et les lignes viennent du {collected}. Seuls le client rattaché et
         l'identité légale se complètent.

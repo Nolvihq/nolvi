@@ -83,7 +83,7 @@ export function DepositPendingAlert({ depositInvoiceId, isBalance, onNavigate }:
   return (
     <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
       <div className="flex items-start gap-2">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="flex-1">
           <p className="text-sm font-semibold">Un acompte du projet attend sa facture.</p>
           <p className="mt-1 text-xs">{isBalance ? DEPOSIT_PENDING_BALANCE_SENTENCE : DEPOSIT_PENDING_SENTENCE}</p>
@@ -143,7 +143,7 @@ export function UndeductedDepositsAlert({ undeducted, isDeducting, disabled, onD
   return (
     <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
       <div className="flex items-start gap-2">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">{copy.title}</p>
           <p className="mt-1 text-xs">{copy.sentence}</p>

@@ -134,7 +134,7 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
             role="status"
             className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
             <p className="flex-1">{refundWarning}</p>
           </div>
         )}
@@ -144,7 +144,7 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
             className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700"
           >
             <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="flex-1">
                 <p className="text-sm font-semibold">
                   Identité légale incomplète : l'avoir ne peut pas être créé.
@@ -160,7 +160,7 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
         {citedBy && (
           <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
             <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="flex-1">
                 <p className="text-sm font-semibold">
                   Cet acompte est déduit sur une facture : l'avoir ne peut pas être créé.

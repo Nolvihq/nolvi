@@ -64,9 +64,9 @@ export function DepositsSection({
   if (isError) {
     return (
       <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4">
-        <h2 className="mb-3 text-base font-semibold text-slate-900">Acomptes à déduire</h2>
+        <h2 className="mb-4 text-base font-semibold text-slate-900">Acomptes à déduire</h2>
         <p className="text-sm text-slate-700">{DEPOSITS_LOAD_ERROR_MESSAGE}</p>
-        <Button variant="outline" onClick={onRetry} className="mt-3">
+        <Button variant="outline" onClick={onRetry} className="mt-4">
           Réessayer
         </Button>
       </section>
