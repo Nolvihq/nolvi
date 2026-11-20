@@ -403,6 +403,10 @@ test.describe("phase 03 : factures d'acompte", () => {
     await expect(page.getByText("Entièrement couvert par les acomptes déduits.")).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
     await expect(page.getByText("Payée", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("En retard", { exact: true })).toHaveCount(0);
+    // G-03-7 (D-11) : rien n'était dû, donc ni relance ni « déjà payée » ; la mention dit pourquoi.
+    await expect(page.getByText(/Payée le \d{2}\/\d{2}\/\d{4} · Couverte par les acomptes/)).toBeVisible();
+    await expect(page.getByText("Aucune relance enregistrée.")).toHaveCount(0);
+    await expect(page.getByText("Facture déjà payée.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Créer le lien de paiement" })).toHaveCount(0);
     await shotRef(page, "03-5", "solde-entierement-couvert");
     const view = await invoiceView(owner, balance.id);
