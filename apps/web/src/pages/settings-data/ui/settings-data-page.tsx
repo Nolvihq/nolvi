@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { ForbiddenCard, PageError, SkeletonForm } from "@/shared/ui/page-states";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
 import { useOrgExports } from "@/entities/org-exports/api";
+import { scrollAnchorOf } from "../scroll-anchor";
 import { DeleteOrgCard } from "./delete-org-card";
 import { MonthlyExportCard } from "./monthly-export-card";
 import { RgpdExportCard } from "./rgpd-export-card";
@@ -17,9 +18,10 @@ function DataBody() {
   const isReady = data !== undefined;
 
   // Le lien du bandeau d'échec vise #export-mensuel : la carte n'existe qu'après le chargement, et le routeur
-  // ne fait pas défiler seul vers une ancre.
+  // ne fait pas défiler seul vers une ancre. Seules les ancres de la liste blanche font défiler.
   useEffect(() => {
-    if (isReady && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+    const anchor = scrollAnchorOf(hash);
+    if (isReady && anchor) document.getElementById(anchor)?.scrollIntoView();
   }, [isReady, hash]);
 
   if (isPending) return <SkeletonForm fields={3} />;
