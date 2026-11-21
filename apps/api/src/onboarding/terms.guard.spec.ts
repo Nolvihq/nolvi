@@ -89,4 +89,21 @@ describe("TermsGuard", () => {
     await expect(guard.canActivate(context(Exempt, SESSION))).resolves.toBe(true);
     expect(getPendingTerms).not.toHaveBeenCalled();
   });
+
+  it("n'exempte par chemin que /api/auth : les autres familles ne comptent que par la métadonnée PUBLIC", async () => {
+    const { guard, getPendingTerms, context } = setup([{ document: "terms", version: "2027-01-01" }]);
+
+    for (const path of ["/api/v1/deals", "/api/public/signup-config", "/portal/me", "/api/webhooks/stripe", "/health"]) {
+      await expect(guard.canActivate(context(PlainController, { ...SESSION, path })), path).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    }
+    for (const path of ["/api/auth", "/api/auth/sign-out", "/api/auth/organization/set-active"]) {
+      await expect(guard.canActivate(context(PlainController, { ...SESSION, path })), path).resolves.toBe(true);
+    }
+    await expect(guard.canActivate(context(PlainController, { ...SESSION, path: "/api/authors" }))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(getPendingTerms).toHaveBeenCalledTimes(6);
+  });
 });

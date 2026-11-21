@@ -22,10 +22,11 @@ const PUBLIC_ROUTE_KEY = "PUBLIC";
 /** Exempte une route (ou un contrôleur) du blocage : la route reste accessible avec des CGU en attente. */
 export const AllowPendingTerms = (): MethodDecorator & ClassDecorator => SetMetadata(ALLOW_PENDING_TERMS_KEY, true);
 
-// Familles de routes sans session utilisateur ou gérées hors du guard : Better Auth (dont la déconnexion),
-// textes légaux et config publics, portail client, webhooks entrants, clés d'API, santé. Un cookie de session
-// présent sur ces routes (navigateur du même utilisateur) ne les rend pas bloquantes.
-const EXEMPT_PATH_PREFIXES = ["/api/auth", "/api/public", "/api/v1", "/api/webhooks", "/portal", "/health"];
+// Better Auth (dont la déconnexion) est monté en middleware sous /api/auth : ces requêtes ne traversent pas les
+// guards Nest, ce préfixe est une ceinture si le montage change. Toutes les autres routes sans blocage (publiques,
+// portail, webhooks entrants, clés d'API /api/v1, santé) portent @AllowAnonymous et sont exemptées par la
+// métadonnée PUBLIC, pas par leur chemin : un chemin ne peut pas exempter une route à session par accident.
+const AUTH_PATH_PREFIX = "/api/auth";
 
 interface TermsRequest {
   session?: { user?: { id?: string } } | null;
@@ -33,8 +34,8 @@ interface TermsRequest {
   url?: string;
 }
 
-function isExemptPath(path: string): boolean {
-  return EXEMPT_PATH_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+function isAuthPath(path: string): boolean {
+  return path === AUTH_PATH_PREFIX || path.startsWith(`${AUTH_PATH_PREFIX}/`);
 }
 
 @Injectable()
@@ -58,7 +59,7 @@ export class TermsGuard implements CanActivate {
     // public) portent @AllowAnonymous et sont sorties plus haut ; si l'ordre des guards change et que ce guard
     // passe avant l'AuthGuard, la requête est refusée au lieu de passer.
     if (!userId) throw new UnauthorizedException();
-    if (isExemptPath(req.path ?? req.url ?? "")) return true;
+    if (isAuthPath(req.path ?? req.url ?? "")) return true;
 
     const pending = await this.access.getPendingTerms(userId);
     if (pending.length > 0) {
