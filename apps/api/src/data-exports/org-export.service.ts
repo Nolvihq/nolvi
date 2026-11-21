@@ -1,5 +1,5 @@
 import { ConflictException, GoneException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { pipeline, Transform, type Readable } from "node:stream";
+import type { Readable } from "node:stream";
 import { sql, type RawBuilder, type Transaction } from "kysely";
 import { basePrisma, db, forOrg, type DB } from "@kessel/db";
 import { describeError } from "@kessel/auth";
@@ -172,29 +172,18 @@ export class OrgExportService {
     } catch {
       throw notFound();
     }
-    return {
-      stream: this.markDownloadedAtEnd(stream, orgId, row.id),
-      filename: `kessel-export-${row.createdAt.toISOString().slice(0, 10)}.zip`,
-    };
+    return { stream, filename: `kessel-export-${row.createdAt.toISOString().slice(0, 10)}.zip` };
   }
 
-  // D-16 : « export téléchargé » = transfert complet. `downloadedAt` s'écrit quand la source est lue jusqu'au bout
-  // (flush, avant la fin de la réponse) ; un client qui coupe détruit le flux sans l'atteindre, rien n'est écrit.
-  // L'échec de l'écriture ne casse pas un transfert réussi : journalisé (nom et code), l'owner peut retélécharger.
-  private markDownloadedAtEnd(source: Readable, orgId: string, exportId: string): Readable {
-    const completion = new Transform({
-      transform: (chunk, _encoding, callback) => callback(null, chunk),
-      flush: (callback) => {
-        forOrg(orgId)
-          .orgExport.update({ where: { id: exportId }, data: { downloadedAt: new Date() } })
-          .catch((error: unknown) => {
-            this.logger.error(`Export ${exportId} : écriture de downloadedAt en échec (${formatError(error)})`);
-          })
-          .finally(() => callback());
-      },
-    });
-    pipeline(source, completion, () => undefined);
-    return completion;
+  // D-16 : « export téléchargé » = transfert terminé. Appelé par le contrôleur à l'événement `finish` de la
+  // réponse HTTP, jamais à l'ouverture ni à la fin de lecture de la source. L'échec de l'écriture ne casse pas un
+  // transfert réussi : journalisé (nom et code), l'owner peut retélécharger.
+  async markDownloaded(orgId: string, exportId: string): Promise<void> {
+    try {
+      await forOrg(orgId).orgExport.update({ where: { id: exportId }, data: { downloadedAt: new Date() } });
+    } catch (error: unknown) {
+      this.logger.error(`Export ${exportId} : écriture de downloadedAt en échec (${formatError(error)})`);
+    }
   }
 
   /**

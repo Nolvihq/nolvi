@@ -31,6 +31,7 @@ const SHORT_TIMEOUT_MS = 300;
 const SHORT_GRACE_MS = 50;
 const JSON_ROWS = 230;
 const ABORT_SETTLE_MS = 600;
+const SOURCE_END_DELAY_MS = 400;
 
 describe("e2e export RGPD (RGPD-01 — real PG)", () => {
   let app: TestApp;
@@ -124,6 +125,14 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
   const download = (cookie: string, id: string) =>
     fetch(`${app.baseUrl}${EXPORTS}/${id}/download`, { headers: { cookie } });
   const errorCode = async (res: Response): Promise<string> => ((await res.json()) as { code: string }).code;
+  // downloadedAt s'écrit à `finish` de la réponse, juste après l'envoi : on l'attend au lieu de supposer l'ordre.
+  const waitForDownloaded = async (id: string): Promise<void> => {
+    const deadline = Date.now() + POLL_TIMEOUT_MS;
+    while ((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } })).downloadedAt === null) {
+      if (Date.now() > deadline) throw new Error(`downloadedAt jamais écrit pour ${id}`);
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS / 4));
+    }
+  };
   const countActive = (targetOrgId: string): Promise<number> =>
     app.basePrisma.orgExport.count({ where: { orgId: targetOrgId, status: { in: ["PENDING", "RUNNING"] } } });
   const waitForIdle = async (targetOrgId: string): Promise<void> => {
@@ -222,6 +231,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
     const contacts = JSON.parse(strFromU8(files["contacts.json"])) as { email: string }[];
     expect(contacts.map((contact) => contact.email)).toEqual([contactEmail]);
 
+    await waitForDownloaded(exportId);
     const after = await listExports(owner.cookie);
     expect(after.rgpd[0].downloadedAt).not.toBeNull();
     expect(after.deletionExportReady).toBe(true);
@@ -394,6 +404,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
     expect(await readyOf()).toBe(false);
 
     expect((await download(otherOwner.cookie, id)).status).toBe(200);
+    await waitForDownloaded(id);
     expect(await readyOf()).toBe(true);
 
     await app.basePrisma.orgExport.update({ where: { id }, data: { createdAt: new Date(Date.now() - 25 * MS_PER_HOUR) } });
@@ -683,7 +694,37 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
 
       const complete = await download(dl.cookie, id);
       await complete.arrayBuffer();
-      expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } })).downloadedAt).not.toBeNull();
+      await waitForDownloaded(id);
+    });
+
+    it("M1 : une petite archive dont la fin de lecture arrive après la coupure du client n'écrit pas downloadedAt", async () => {
+      const dl = await signup(app, "exp-m1");
+      const id = await createDoneExport(dl.cookie);
+      const double = await getDouble();
+      const original = double.getExportStream;
+      // 1 Kio (bien sous un tampon de flux) : la source se termine après que le client a coupé.
+      double.getExportStream = async () => {
+        const slowEnd = new Readable({ read: () => undefined });
+        slowEnd.push(Buffer.alloc(1024, 1));
+        setTimeout(() => slowEnd.push(null), SOURCE_END_DELAY_MS);
+        return slowEnd;
+      };
+      const controller = new AbortController();
+      try {
+        const res = await fetch(`${app.baseUrl}${EXPORTS}/${id}/download`, {
+          headers: { cookie: dl.cookie },
+          signal: controller.signal,
+        });
+        expect(res.status).toBe(200);
+        await (res.body as ReadableStream<Uint8Array>).getReader().read();
+        controller.abort();
+        await new Promise((resolve) => setTimeout(resolve, SOURCE_END_DELAY_MS + ABORT_SETTLE_MS));
+      } finally {
+        double.getExportStream = original;
+      }
+
+      expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } })).downloadedAt).toBeNull();
+      expect((await listExports(dl.cookie)).deletionExportReady).toBe(false);
     });
 
     it("A5 : la transaction d'export borne statement_timeout et idle_in_transaction_session_timeout", async () => {
