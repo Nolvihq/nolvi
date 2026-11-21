@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { describeError } from "@kessel/auth";
 import pg from "pg";
 
 // advisory-lock.service.ts — exclusion mutuelle entre instances via un verrou advisory Postgres.
@@ -17,8 +18,13 @@ export class AdvisoryLockService {
   /** Exécute `fn` seulement si le verrou `key` est obtenu ; sinon retourne `{ ran: false }` sans attendre. */
   async runExclusive<T>(key: string, fn: () => Promise<T>): Promise<ExclusiveResult<T>> {
     const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await client.connect();
+    // Sans écouteur, une coupure de la connexion dédiée (redémarrage de Postgres) planterait le processus.
+    client.on("error", (error: unknown) => {
+      const { name, code } = describeError(error);
+      this.logger.error(`Connexion dédiée du verrou advisory en erreur (${code ? `${name} ${code}` : name})`);
+    });
     try {
+      await client.connect();
       const { rows } = await client.query<{ locked: boolean }>(
         "SELECT pg_try_advisory_lock(hashtext($1)) AS locked",
         [key],

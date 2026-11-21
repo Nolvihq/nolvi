@@ -114,8 +114,12 @@ export class OrgDeletionService {
   // une instruction qui traîne répond 503 sans toucher aux données (ROLLBACK), journalisé par code Postgres.
   private async deleteInTransaction(identity: OrgIdentity): Promise<Collected> {
     const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await client.connect();
+    // Sans écouteur, une coupure de la connexion dédiée (redémarrage de Postgres) planterait le processus.
+    client.on("error", (error: unknown) => {
+      this.logger.error(`Connexion dédiée de la suppression d'organisation en erreur (${formatError(error)})`);
+    });
     try {
+      await client.connect();
       return await runDeletion(client, identity, this.exports.timing, this.timeouts);
     } catch (error: unknown) {
       const code = (error as { code?: unknown } | null)?.code;

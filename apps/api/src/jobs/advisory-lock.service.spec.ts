@@ -1,5 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Logger } from "@nestjs/common";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
+import { CONNECT_ERROR_CODE, FAULT_SECRET, injectClientFault } from "../test-helpers/pg-client-faults";
 import { AdvisoryLockService } from "./advisory-lock.service";
 
 describe("AdvisoryLockService (Postgres réel)", () => {
@@ -63,5 +65,34 @@ describe("AdvisoryLockService (Postgres réel)", () => {
     expect(b).toEqual({ ran: true, result: "b" });
     release();
     expect(await a).toEqual({ ran: true, result: "a" });
+  });
+
+  it("W10-40 : le client dédié écoute « error » avant connect() ; une erreur émise est journalisée par code", async () => {
+    const fault = injectClientFault("error-after-connect");
+    const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    try {
+      expect(await service.runExclusive("job-err", async () => "ok")).toEqual({ ran: true, result: "ok" });
+      await new Promise((r) => setTimeout(r, 50));
+
+      expect(fault.listenersAtConnect).toBeGreaterThanOrEqual(1);
+      const logged = errors.mock.calls.map((call) => String(call[0])).join(" ");
+      expect(logged).toContain("57P01");
+      expect(logged).not.toContain(FAULT_SECRET);
+    } finally {
+      fault.restore();
+      errors.mockRestore();
+    }
+  });
+
+  it("W10-40 : une connexion qui échoue ferme le client et propage l'erreur", async () => {
+    const fault = injectClientFault("connect-fails");
+    try {
+      await expect(service.runExclusive("job-conn-fail", async () => "jamais")).rejects.toMatchObject({
+        code: CONNECT_ERROR_CODE,
+      });
+      expect(fault.ended).toBe(1);
+    } finally {
+      fault.restore();
+    }
   });
 });

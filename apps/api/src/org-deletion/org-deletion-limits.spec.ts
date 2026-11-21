@@ -3,6 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
+import { FAULT_SECRET, injectClientFault } from "../test-helpers/pg-client-faults";
 import { signup, TEST_PASSWORD, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { codeOf, downloadFreshExport, orgIdOf, postDeletion, rowCounts } from "./deletion-fixtures";
 
@@ -86,6 +87,40 @@ describe("e2e suppression d'organisation : délais et état relu sous verrou (RG
     } finally {
       connect.mockRestore();
     }
+  });
+
+  it("W10-40 : le client dédié écoute « error » avant connect() ; une erreur émise est journalisée par code, sans plantage", async () => {
+    const { owner } = await readyOwner("del-lim-err");
+    const fault = injectClientFault("error-after-connect");
+    const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    try {
+      const res = await postDeletion(app, owner.cookie, body());
+
+      expect(res.status).toBe(204);
+      expect(fault.listenersAtConnect).toBeGreaterThanOrEqual(1);
+      const logged = loggedErrors(errors);
+      expect(logged).toContain("57P01");
+      expect(logged).not.toContain(FAULT_SECRET);
+    } finally {
+      fault.restore();
+      errors.mockRestore();
+    }
+  });
+
+  it("W10-40 : une connexion dédiée qui échoue ferme le client et ne supprime rien", async () => {
+    const { owner, orgId } = await readyOwner("del-lim-conn-fail");
+    const fault = injectClientFault("connect-fails");
+    const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    try {
+      const res = await postDeletion(app, owner.cookie, body());
+
+      expect(res.status).toBe(500);
+      expect(fault.ended).toBe(1);
+    } finally {
+      fault.restore();
+      errors.mockRestore();
+    }
+    expect((await rowCounts(app, orgId, owner.userId)).organization).toBe(1);
   });
 
   it("W9-37 : un verrou de l'org qui dépasse lock_timeout répond 503 sans rien supprimer, journalisé par code", async () => {
