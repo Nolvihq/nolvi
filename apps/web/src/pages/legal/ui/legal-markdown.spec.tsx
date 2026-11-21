@@ -48,6 +48,23 @@ describe("LegalMarkdown : contenu hostile rendu inerte", () => {
     expect(html.toLowerCase()).not.toContain("vbscript:");
     expect(html).toContain(">x</a>");
   });
+
+  // Variantes d'obfuscation du schéma : aucune ne doit produire un href (la tabulation dans la destination
+  // empêche même la syntaxe de lien : le texte reste inerte).
+  it.each([
+    ["entité HTML dans le schéma", "[x](&#106;avascript:alert(1))"],
+    ["entité hexadécimale", "[x](&#x6A;avascript:alert(1))"],
+    ["tabulation dans le schéma", "[x](java\tscript:alert(1))"],
+    ["espace initial", "[x]( javascript:alert(1))"],
+    ["casse mixte", "[x](jAvAsCrIpT:alert(1))"],
+    ["lien par référence", "[x][r]\n\n[r]: javascript:alert(1)"],
+    ["lien par référence en casse mixte", "[x][r]\n\n[r]: JaVaScRiPt:alert(1)"],
+  ])("ne produit aucun href pour %s", (_label, markdown) => {
+    const html = render(markdown);
+
+    expect(html).not.toContain("href=");
+    expect(html.toLowerCase()).not.toContain("javascript");
+  });
 });
 
 describe("LegalMarkdown : mapping de l'UI-SPEC", () => {

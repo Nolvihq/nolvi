@@ -1,5 +1,5 @@
 import type { ComponentPropsWithoutRef } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import { cn } from "@/shared/lib/utils";
 
 // Rendu du Markdown des textes légaux (04-UI-SPEC, Typography : rendu Markdown).
@@ -8,7 +8,8 @@ import { cn } from "@/shared/lib/utils";
 // maîtrisé par Kessel (T-04-64). Garde-fous, tous vérifiés par legal-markdown.spec.tsx :
 // - aucun `rehype-raw` : le HTML brut du fichier est rendu comme du texte, jamais interprété ;
 // - `disallowedElements` exclut `img` (aucune image, donc aucun pixel de suivi) ;
-// - `urlTransform` par défaut de react-markdown : seuls http, https, irc, ircs, mailto et xmpp passent,
+// - `urlTransform={defaultUrlTransform}` posé explicitement (le garde-fou ne tient pas à un défaut implicite) :
+//   seuls http, https, irc, ircs, mailto et xmpp passent,
 //   `javascript:`, `data:` et `vbscript:` sont vidés ; le lien sans href est rendu sans destination ;
 // - liens externes en nouvel onglet avec `rel="noopener noreferrer"` (T-04-66).
 // Tableaux : la syntaxe de tableau est une extension GFM (`remark-gfm`), paquet non vetté et hors du
@@ -86,7 +87,11 @@ const components: Components = {
 export function LegalMarkdown({ markdown }: { markdown: string }) {
   return (
     <div className="break-words">
-      <ReactMarkdown disallowedElements={DISALLOWED_ELEMENTS} components={components}>
+      <ReactMarkdown
+        disallowedElements={DISALLOWED_ELEMENTS}
+        urlTransform={defaultUrlTransform}
+        components={components}
+      >
         {markdown}
       </ReactMarkdown>
     </div>
