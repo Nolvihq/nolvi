@@ -25,6 +25,30 @@ export function canConfirmDeletion(input: DeletionConfirmInput): boolean {
   return input.orgName.length > 0 && input.typedName === input.orgName;
 }
 
+export interface SubmitGuard {
+  /** Vrai pour la première demande, faux tant que la soumission en cours n'est pas libérée. */
+  tryAcquire: () => boolean;
+  release: () => void;
+}
+
+/**
+ * Garde synchrone contre la double soumission (Entrée répétée) : `isPending` ne change qu'au rendu suivant, deux
+ * événements `submit` du même rendu partiraient tous deux. Libérée seulement en cas d'échec.
+ */
+export function createSubmitGuard(): SubmitGuard {
+  let inFlight = false;
+  return {
+    tryAcquire: () => {
+      if (inFlight) return false;
+      inFlight = true;
+      return true;
+    },
+    release: () => {
+      inFlight = false;
+    },
+  };
+}
+
 export interface DeletionErrorView {
   field: "password" | null;
   message: string;

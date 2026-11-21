@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
-import { canConfirmDeletion, deletionErrorView, exportPrerequisiteView } from "./model";
+import { canConfirmDeletion, createSubmitGuard, deletionErrorView, exportPrerequisiteView } from "./model";
 
 const READY = {
   exportReady: true,
@@ -202,5 +202,25 @@ describe("exportPrerequisiteView (prérequis 1)", () => {
     const older = exportDto({ id: "old", createdAt: "2026-11-18T10:00:00.000Z" });
     const newer = exportDto({ id: "new", createdAt: "2026-11-20T10:00:00.000Z" });
     expect(exportPrerequisiteView(list([older, newer])).downloadId).toBe("new");
+  });
+});
+
+// Entrée répétée : `isPending` ne change qu'au rendu suivant, deux soumissions du même rendu partiraient (W10-47).
+describe("createSubmitGuard", () => {
+  it("laisse passer une seule soumission tant qu'elle n'est pas libérée", () => {
+    const guard = createSubmitGuard();
+
+    expect(guard.tryAcquire()).toBe(true);
+    expect(guard.tryAcquire()).toBe(false);
+    expect(guard.tryAcquire()).toBe(false);
+  });
+
+  it("accepte une nouvelle soumission après un échec (libération)", () => {
+    const guard = createSubmitGuard();
+    guard.tryAcquire();
+
+    guard.release();
+
+    expect(guard.tryAcquire()).toBe(true);
   });
 });

@@ -15,6 +15,7 @@ import { REQUEST_EXPORT_ERROR, isExportInProgressError } from "@/entities/org-ex
 import { refreshOrgExports, useDeleteOrg } from "../api";
 import {
   canConfirmDeletion,
+  createSubmitGuard,
   deletionErrorView,
   exportPrerequisiteView,
   type DeletionErrorView,
@@ -212,6 +213,7 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrg
   const introId = useId();
   const alertId = useId();
   const passwordRef = useRef<HTMLInputElement>(null);
+  const submitGuard = useRef(createSubmitGuard());
   const [redirecting, setRedirecting] = useState(false);
   const [keepInvoices, setKeepInvoices] = useState(false);
   const [password, setPassword] = useState("");
@@ -265,7 +267,7 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrg
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canDelete) return;
+    if (!canDelete || !submitGuard.current.tryAcquire()) return;
     setError(null);
     deleteOrg(
       { password, orgName: typedName, keepInvoices },
@@ -274,7 +276,10 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrg
           setRedirecting(true);
           void leave();
         },
-        onError: (failure) => setError(deletionErrorView(failure)),
+        onError: (failure) => {
+          submitGuard.current.release();
+          setError(deletionErrorView(failure));
+        },
       },
     );
   }
