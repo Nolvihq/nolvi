@@ -15,7 +15,7 @@ import {
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { EXPORT_MANIFEST, type IncludedExportModel } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
-import { abortZip, addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, failZip, type ZipStream } from "./export-zip";
+import { addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, failZip, type ZipStream } from "./export-zip";
 
 const BATCH_SIZE = 500;
 // Lots plus petits pour les tables à colonnes JSON : une ligne peut peser plusieurs Mo.
@@ -271,12 +271,21 @@ export class OrgExportService {
           expiresAt: new Date(finishedAt.getTime() + this.instance.get().exportTtlDays * MS_PER_DAY),
         },
       });
-      if (done.count === 0) await this.storage.removeObjectKeys("signed", [key]).catch(() => undefined);
+      if (done.count === 0) await this.removePartialObject(exportId, key);
     } catch (error: unknown) {
-      // Objet partiel retiré (au mieux : l'échec d'origine reste la cause remontée), puis l'export passe FAILED.
-      await this.storage.removeObjectKeys("signed", [key]).catch(() => undefined);
+      // Objet partiel retiré (échec journalisé), puis l'export passe FAILED.
+      await this.removePartialObject(exportId, key);
       await this.markFailed(orgId, exportId, error instanceof ExportTimeoutError ? TIMED_OUT : GENERATION_FAILED);
       throw error;
+    }
+  }
+
+  // Ne lève jamais (l'échec d'origine reste la cause remontée). Journal : nom et code, jamais la clé d'objet.
+  private async removePartialObject(exportId: string, key: string): Promise<void> {
+    try {
+      await this.storage.removeObjectKeys("signed", [key]);
+    } catch (error: unknown) {
+      this.logger.error(`Export ${exportId} : retrait de l'objet partiel en échec (${formatError(error)})`);
     }
   }
 
@@ -295,10 +304,10 @@ export class OrgExportService {
   }
 
   // Le flux part vers le stockage dès le premier octet : l'envoi est lancé avant la génération et attendu après.
-  // Trois sorties d'échec, aucune ne peut bloquer la file : un envoi qui échoue ferme le flux avec une erreur
-  // (la génération en attente de vidage s'arrête) ; une génération qui échoue termine le flux (le consommateur
-  // s'arrête, qu'il lise par pipe ou par itération) et l'objet partiel est retiré par l'appelant ; au-delà du
-  // délai global, le flux est détruit avec une erreur, ce qui libère aussi toute attente de vidage.
+  // Toute sortie d'échec (génération, envoi, délai global) détruit le flux ZIP avec une erreur : le consommateur
+  // ne voit jamais de fin propre, donc aucun ZIP tronqué n'est enregistré comme une archive complète, et la
+  // génération en attente de vidage s'arrête. L'attente du règlement de l'envoi est bornée (un envoi bloqué ne
+  // gèle pas la file) ; l'objet partiel est ensuite retiré par l'appelant.
   private async writeArchive(orgId: string, key: string): Promise<void> {
     const zip = createZipStream();
     const upload = this.storage.putExportObject(key, zip.output).catch((error: unknown) => {
@@ -312,11 +321,8 @@ export class OrgExportService {
     try {
       await Promise.race([work, deadline.promise]);
     } catch (error: unknown) {
-      if (error instanceof ExportTimeoutError) {
-        failZip(zip, error);
-        // Un envoi bloqué peut ne jamais se régler : attente bornée, puis l'appelant retire l'objet partiel.
-        await waitAtMost(upload, this.timing.uploadSettleGraceMs);
-      }
+      failZip(zip, error instanceof Error ? error : new Error(GENERATION_FAILED));
+      await waitAtMost(upload, this.timing.uploadSettleGraceMs);
       throw error;
     } finally {
       deadline.clear();
@@ -324,15 +330,9 @@ export class OrgExportService {
   }
 
   private async fillArchive(orgId: string, zip: ZipStream, upload: Promise<void>): Promise<void> {
-    try {
-      const files = await this.buildDataEntries(orgId, zip);
-      await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, new Date()));
-      endZip(zip);
-    } catch (error: unknown) {
-      abortZip(zip);
-      await upload.catch(() => undefined);
-      throw error;
-    }
+    const files = await this.buildDataEntries(orgId, zip);
+    await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, new Date()));
+    endZip(zip);
     await upload;
   }
 }

@@ -26,14 +26,8 @@ export function createZipStream(): ZipStream {
   return { zip, output };
 }
 
-/** Abandon de la génération : le flux se termine proprement pour que le consommateur (pipe ou itération) s'arrête. */
-export function abortZip(stream: ZipStream): void {
-  stream.zip.terminate();
-  if (!stream.output.destroyed && !stream.output.writableEnded) stream.output.end();
-}
-
 /**
- * Échec ou délai dépassé : le flux est détruit avec l'erreur. Le consommateur voit une erreur, jamais une fin
+ * Échec de la génération ou délai dépassé : le flux est détruit avec l'erreur. Le consommateur voit une erreur, jamais une fin
  * propre, donc aucun ZIP tronqué ne peut être enregistré comme une archive complète.
  */
 export function failZip(stream: ZipStream, error: Error): void {

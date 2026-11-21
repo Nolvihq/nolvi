@@ -734,5 +734,54 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       expect(ids).toHaveLength(JSON_ROWS);
       expect(ids).toEqual([...ids].sort());
     });
+
+    it("A6 : une génération en échec détruit le flux avec une erreur (aucune fin propre, donc aucun ZIP tronqué envoyé) et journalise l'échec de retrait", async () => {
+      const broken = await signup(app, "exp-a6");
+      const brokenOrgId = await orgIdOf(broken.userId);
+      const double = await getDouble();
+      const service = await getService();
+      const originalPut = double.putExportObject;
+      const originalRemove = double.removeObjectKeys;
+      let endedCleanly = false;
+      let sawError = false;
+      double.putExportObject = (_key, stream) =>
+        new Promise<void>((resolve, reject) => {
+          stream.on("data", () => undefined);
+          stream.on("end", () => {
+            endedCleanly = true;
+            resolve();
+          });
+          stream.on("error", (error) => {
+            sawError = true;
+            reject(error);
+          });
+        });
+      double.removeObjectKeys = async () => {
+        throw Object.assign(new Error(`SECRET exports/${brokenOrgId}`), { code: "EREMOVE" });
+      };
+      const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      const build = vi.spyOn(service, "buildDataEntries").mockImplementationOnce(async (_orgId: string, zip: ZipStream) => {
+        await addJsonValueEntry(zip, "partial.json", { partial: true });
+        throw new Error("génération interrompue");
+      });
+      try {
+        const failedId = ((await (await post(broken.cookie)).json()) as OrgExportDto).id;
+        const failed = await waitForDone(broken.cookie, failedId);
+        await new Promise((resolve) => setTimeout(resolve, SHORT_GRACE_MS));
+
+        expect(failed.status).toBe("FAILED");
+        expect(endedCleanly).toBe(false);
+        expect(sawError).toBe(true);
+        const logged = loggedErrors(errors);
+        expect(logged).toContain(`Export ${failedId} : retrait de l'objet partiel en échec (Error EREMOVE)`);
+        expect(logged).not.toContain("SECRET");
+        expect(logged).not.toContain("exports/");
+      } finally {
+        errors.mockRestore();
+        build.mockRestore();
+        double.putExportObject = originalPut;
+        double.removeObjectKeys = originalRemove;
+      }
+    });
   });
 });
