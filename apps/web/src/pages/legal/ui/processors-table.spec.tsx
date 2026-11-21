@@ -7,9 +7,9 @@ import { ProcessorsTable } from "./processors-table";
 
 describe("ProcessorsTable : contenu hostile rendu inerte", () => {
   it("rend un nom, un rôle et un pays contenant du HTML comme du texte échappé", () => {
-    const processors = [
-      { key: "hostile", name: "<script>alert(1)</script>", role: '<img src=x onerror="alert(1)">', country: "<b>FR</b>" },
-    ] as ProcessorDto[];
+    const processors: ProcessorDto[] = [
+      { key: "hosting", name: "<script>alert(1)</script>", role: '<img src=x onerror="alert(1)">', country: "<b>FR</b>" },
+    ];
 
     const html = renderToStaticMarkup(<ProcessorsTable processors={processors} />);
 
