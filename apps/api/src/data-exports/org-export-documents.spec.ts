@@ -418,6 +418,34 @@ describe("e2e documents de l'export RGPD (RGPD-01 — real PG + Chromium)", () =
       expect(renders).toBe(1);
     });
 
+    it("W9-27 : un nom réservé Windows (con, prn, aux, nul, com0-9, lpt0-9, avec ou sans extension) est préfixé par _", async () => {
+      const { sanitizeSegment, EntryNames } = await import("./export-documents");
+
+      for (const reserved of ["con", "CON", "Prn", "aux", "NUL", "com1", "COM9", "com0", "lpt1", "LPT9"]) {
+        expect(sanitizeSegment(reserved, "fallback"), reserved).toBe(`_${reserved}`);
+      }
+      expect(sanitizeSegment("Aux.tar", "fallback")).toBe("_Aux.tar");
+      expect(sanitizeSegment("con.", "fallback")).toBe("_con");
+      for (const harmless of ["console", "com10", "lpt", "conf", "acon", "auxiliaire"]) {
+        expect(sanitizeSegment(harmless, "fallback"), harmless).toBe(harmless);
+      }
+      const names = new EntryNames();
+      expect(names.claim("portail/dossier", "CON.txt", "id-1")).toBe("portail/dossier/_CON.txt");
+      expect(names.claim("propositions", "nul.pdf", "id-2")).toBe("propositions/_nul.pdf");
+    });
+
+    it("W9-27 : points et espaces finaux retirés (jamais en fin de nom, y compris après la troncature)", async () => {
+      const { sanitizeSegment } = await import("./export-documents");
+
+      expect(sanitizeSegment("rapport. ", "fallback")).toBe("rapport");
+      expect(sanitizeSegment("nom...", "fallback")).toBe("nom");
+      expect(sanitizeSegment("a b. . ", "fallback")).toBe("a b");
+      expect(sanitizeSegment(". .", "fallback")).toBe("fallback");
+      const longName = `${"x".repeat(79)}.suite`;
+      expect(sanitizeSegment(longName, "fallback")).toBe("x".repeat(79));
+      expect(sanitizeSegment(`${"y".repeat(78)} . tail`, "fallback")).toBe("y".repeat(78));
+    });
+
     it("W9-25 : au-delà du plafond cumulé, les documents restants sont listés archive_size_limit sans être lus ni rendus", async () => {
       const { addOrgDocuments } = await import("./export-documents");
       const counts = { reads: 0 };

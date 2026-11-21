@@ -79,13 +79,18 @@ const MAX_PORTAL_FILE_BYTES = 25 * 1024 * 1024;
 
 const MAX_SEGMENT_LENGTH = 80;
 const UNSAFE_CHARACTERS = /[\\/:*?"<>|\u0000-\u001f\u007f]/g;
+// Windows réserve ces noms de base, avec ou sans extension (CON.txt), sans tenir compte de la casse.
+const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+// Windows retire les points et espaces finaux d'un nom : ils ne doivent pas figurer dans l'archive.
+const TRAILING_DOTS_AND_SPACES = /[. ]+$/;
 const SHORT_ID_LENGTH = 8;
 
 const logger = new Logger("ExportDocuments");
 
 /**
  * Un segment de chemin sûr pour l'archive (T-04-61, zip slip) : séparateurs, caractères réservés et de contrôle
- * remplacés, points de tête retirés (`.` et `..` deviennent vides), longueur bornée ; `fallback` si rien ne reste.
+ * remplacés, points de tête et points ou espaces finaux retirés (`.` et `..` deviennent vides), longueur bornée,
+ * noms réservés Windows préfixés par `_` ; `fallback` si rien ne reste.
  */
 export function sanitizeSegment(raw: string, fallback: string): string {
   const cleaned = raw
@@ -94,8 +99,9 @@ export function sanitizeSegment(raw: string, fallback: string): string {
     .trim()
     .replace(/^\.+/, "")
     .slice(0, MAX_SEGMENT_LENGTH)
-    .trim();
-  return /[^_\s.]/.test(cleaned) ? cleaned : fallback;
+    .replace(TRAILING_DOTS_AND_SPACES, "");
+  if (!/[^_\s.]/.test(cleaned)) return fallback;
+  return WINDOWS_RESERVED_NAME.test(cleaned) ? `_${cleaned}` : cleaned;
 }
 
 /** Noms d'entrées uniques sans tenir compte de la casse (extraction sur un système de fichiers insensible). */
