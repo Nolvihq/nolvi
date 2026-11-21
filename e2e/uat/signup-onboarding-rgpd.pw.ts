@@ -118,6 +118,14 @@ test.describe.serial("UAT inscription, onboarding et RGPD", () => {
     // path() attend la fin du transfert : le serveur n'inscrit « téléchargé » qu'à ce moment.
     expect(await download.path()).toBeTruthy();
 
+    // Le serveur inscrit « téléchargé » à la fin du transfert : on attend la preuve côté API avant d'ouvrir le dialogue,
+    // qui ne relit la liste qu'à son ouverture.
+    await expect
+      .poll(async () => ((await (await page.request.get("/api/orgs/me/exports")).json()) as { deletionExportReady: boolean }).deletionExportReady, {
+        timeout: SLOW_UI_TIMEOUT_MS,
+      })
+      .toBe(true);
+
     await page.getByRole("button", { name: "Supprimer l'organisation…" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: `Supprimer ${ORG_NAME} ?` })).toBeVisible();
