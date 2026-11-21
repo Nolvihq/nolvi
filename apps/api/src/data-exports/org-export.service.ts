@@ -1,7 +1,8 @@
-import { ConflictException, GoneException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, GoneException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import type { Readable } from "node:stream";
 import { sql, type RawBuilder, type Transaction } from "kysely";
 import { basePrisma, db, forOrg, type DB } from "@kessel/db";
+import { describeError } from "@kessel/auth";
 import { StorageService } from "@kessel/proposals";
 import {
   ACCOUNT_ERROR_CODE,
@@ -59,6 +60,8 @@ export interface ExportDownload {
 
 @Injectable()
 export class OrgExportService {
+  private readonly logger = new Logger(OrgExportService.name);
+
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(
     @Inject(StorageService) private readonly storage: StorageService,
@@ -211,11 +214,22 @@ export class OrgExportService {
     } catch (error: unknown) {
       // Objet partiel retiré (au mieux : l'échec d'origine reste la cause remontée), puis l'export passe FAILED.
       await this.storage.removeObjectKeys("signed", [key]).catch(() => undefined);
+      await this.markFailed(orgId, exportId);
+      throw error;
+    }
+  }
+
+  // Ne lève jamais : l'erreur d'origine de la génération reste celle que remonte l'appelant. Si la base est
+  // indisponible, l'export reste RUNNING et la péremption (requestRgpd) le libère. Journal : nom et code seulement,
+  // jamais le message (valeur de colonne, clé d'objet).
+  private async markFailed(orgId: string, exportId: string): Promise<void> {
+    try {
       await forOrg(orgId).orgExport.update({
         where: { id: exportId },
         data: { status: "FAILED", errorCode: GENERATION_FAILED, finishedAt: new Date() },
       });
-      throw error;
+    } catch (error: unknown) {
+      this.logger.error(`Export ${exportId} : passage FAILED en échec (${formatError(error)})`);
     }
   }
 
@@ -241,6 +255,11 @@ export class OrgExportService {
     }
     await upload;
   }
+}
+
+function formatError(error: unknown): string {
+  const { name, code } = describeError(error);
+  return code ? `${name} ${code}` : name;
 }
 
 function notFound(): NotFoundException {

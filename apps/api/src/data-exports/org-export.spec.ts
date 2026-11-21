@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { Writable, type Readable } from "node:stream";
+import { Readable, Writable } from "node:stream";
+import { Logger } from "@nestjs/common";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
@@ -24,6 +26,11 @@ const PAGINATION_ROWS = 1250;
 const MS_PER_HOUR = 3_600_000;
 const INCOMPRESSIBLE_ROWS = 3000;
 const UPLOAD_FAILURE_DELAY_MS = 300;
+const STALE_AGE_MS = 20 * 60_000;
+const SHORT_TIMEOUT_MS = 300;
+const SHORT_GRACE_MS = 50;
+const JSON_ROWS = 230;
+const ABORT_SETTLE_MS = 600;
 
 describe("e2e export RGPD (RGPD-01 — real PG)", () => {
   let app: TestApp;
@@ -481,6 +488,76 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       }
 
       await createDoneExport(emptyOwner.cookie);
+    });
+  });
+  describe("robustesse (HIGH et MEDIUM de la revue de 04-13)", () => {
+    type Double = {
+      store: Map<string, Buffer>;
+      putExportObject: (key: string, stream: Readable) => Promise<void>;
+      getExportStream: (key: string) => Promise<Readable>;
+      removeObjectKeys: (bucket: "signed" | "portal", keys: string[]) => Promise<void>;
+    };
+    type Timing = { generationTimeoutMs: number; uploadSettleGraceMs: number };
+    const getDouble = async (): Promise<Double> => {
+      const { StorageService } = await import("@kessel/proposals");
+      return app._nestApp.get(StorageService) as Double;
+    };
+    const getService = async () => {
+      const { OrgExportService } = await import("./org-export.service");
+      return app._nestApp.get(OrgExportService) as InstanceType<typeof OrgExportService> & { timing: Timing };
+    };
+    const loggedErrors = (spy: { mock: { calls: unknown[][] } }): string =>
+      spy.mock.calls.map((call) => String(call[0])).join("\n");
+    const seedIncompressible = async (targetOrgId: string): Promise<void> => {
+      await app.basePrisma.contact.createMany({
+        data: Array.from({ length: INCOMPRESSIBLE_ROWS }, (_, index) => ({
+          orgId: targetOrgId,
+          name: randomBytes(24).toString("hex"),
+          email: `${randomBytes(12).toString("hex")}-${index}@example.com`,
+        })),
+      });
+    };
+
+    it("A1 : un update FAILED qui lève est journalisé (nom et code, ni message ni clé) et la file traite l'export suivant", async () => {
+      const failing = await signup(app, "exp-a1-failing");
+      const next = await signup(app, "exp-a1-next");
+      const failingOrgId = await orgIdOf(failing.userId);
+      const service = await getService();
+      const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      const build = vi.spyOn(service, "buildDataEntries").mockImplementationOnce(async () => {
+        throw new Error("génération interrompue");
+      });
+      await app.basePrisma.$executeRawUnsafe(`
+        CREATE FUNCTION kessel_test_block_failed() RETURNS trigger AS $$
+        BEGIN
+          IF NEW."status" = 'FAILED' AND NEW."orgId" = '${failingOrgId}' THEN
+            RAISE EXCEPTION 'SECRET-TRIGGER-MESSAGE exports/${failingOrgId}';
+          END IF;
+          RETURN NEW;
+        END $$ LANGUAGE plpgsql`);
+      await app.basePrisma.$executeRawUnsafe(
+        `CREATE TRIGGER kessel_test_block_failed BEFORE UPDATE ON "OrgExport" FOR EACH ROW EXECUTE FUNCTION kessel_test_block_failed()`,
+      );
+      try {
+        const failedId = ((await (await post(failing.cookie)).json()) as OrgExportDto).id;
+        const nextId = ((await (await post(next.cookie)).json()) as OrgExportDto).id;
+
+        expect((await waitForDone(next.cookie, nextId)).status).toBe("DONE");
+
+        const logged = loggedErrors(errors);
+        expect(logged).toContain(`Export ${failedId} : passage FAILED en échec`);
+        expect(logged).not.toContain("SECRET-TRIGGER-MESSAGE");
+        expect(logged).not.toContain("exports/");
+      } finally {
+        errors.mockRestore();
+        build.mockRestore();
+        await app.basePrisma.$executeRawUnsafe(`DROP TRIGGER kessel_test_block_failed ON "OrgExport"`);
+        await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION kessel_test_block_failed()`);
+        await app.basePrisma.orgExport.updateMany({
+          where: { orgId: failingOrgId, status: "RUNNING" },
+          data: { status: "FAILED", errorCode: "GENERATION_FAILED" },
+        });
+      }
     });
   });
 });
