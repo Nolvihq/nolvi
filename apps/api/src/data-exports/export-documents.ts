@@ -80,8 +80,8 @@ const MAX_PORTAL_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_SEGMENT_LENGTH = 80;
 const UNSAFE_CHARACTERS = /[\\/:*?"<>|\u0000-\u001f\u007f]/g;
 // Windows réserve ces noms de base, avec ou sans extension (CON.txt, « CON .txt »), sans tenir compte de la casse ;
-// COM et LPT acceptent aussi les exposants ¹ ² ³.
-const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[¹²³\d]|lpt[¹²³\d])\s*(\.|$)/i;
+// COM et LPT acceptent aussi les exposants ¹ ² ³ ; CONIN$ et CONOUT$ sont les périphériques console.
+const WINDOWS_RESERVED_NAME = /^(con|conin\$|conout\$|prn|aux|nul|com[¹²³\d]|lpt[¹²³\d])\s*(\.|$)/i;
 // Windows retire les points et espaces finaux d'un nom : ils ne doivent pas figurer dans l'archive.
 const TRAILING_DOTS_AND_SPACES = /[. ]+$/;
 const SHORT_ID_LENGTH = 8;

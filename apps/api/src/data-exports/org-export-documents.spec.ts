@@ -447,6 +447,18 @@ describe("e2e documents de l'export RGPD (RGPD-01 — real PG + Chromium)", () =
       }
     });
 
+    it("W11-51 : CONIN$ et CONOUT$ (périphériques console) restent réservés, avec ou sans extension", async () => {
+      const { sanitizeSegment } = await import("./export-documents");
+
+      for (const reserved of ["CONIN$", "conout$", "CONIN$.txt", "ConOut$ .log"]) {
+        expect(sanitizeSegment(reserved, "fallback"), reserved).toMatch(/^_/);
+      }
+      expect(sanitizeSegment("CONIN$", "fallback")).toBe("_CONIN$");
+      for (const harmless of ["conin", "conin$x", "conout$$", "xconin$"]) {
+        expect(sanitizeSegment(harmless, "fallback"), harmless).toBe(harmless);
+      }
+    });
+
     it("W9-27 : points et espaces finaux retirés (jamais en fin de nom, y compris après la troncature)", async () => {
       const { sanitizeSegment } = await import("./export-documents");
 
