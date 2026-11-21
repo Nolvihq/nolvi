@@ -6,6 +6,8 @@ import { cn } from "@/shared/lib/utils";
 // Dialog — port shadcn manuel (wrap @radix-ui/react-dialog). Modale 02-UI-SPEC :
 // overlay bg-slate-900/40, content max-w-md p-6, close sur Esc / overlay / bouton X.
 // Radix gère focus-trap + a11y ; on ne re-câble que le style.
+// Hauteur plafonnée au viewport (dvh : suit la barre d'adresse mobile) avec défilement interne : en paysage
+// mobile (375 px de haut) le titre, la croix et les boutons restent atteignables au lieu de sortir de l'écran.
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -23,7 +25,7 @@ export const DialogContent = React.forwardRef<
         ref={ref}
         className={cn(
           "fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2",
-          "rounded-lg border border-slate-200 bg-white p-6 shadow-lg focus:outline-none",
+          "max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 shadow-lg focus:outline-none",
           className,
         )}
         {...props}
