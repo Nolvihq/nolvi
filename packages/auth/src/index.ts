@@ -10,3 +10,4 @@ export { armInstallCode, consumeInstallCode, isInstallCodeArmed } from "./instal
 export { ensureUserOrganization } from "./ensure-organization";
 export { setAuthMailer, isAuthMailerRegistered, type AuthMailHandlers } from "./mail-bridge";
 export { describeError } from "./describe-error";
+export { createAltchaChallenge, altchaSecretFromEnv } from "./captcha";

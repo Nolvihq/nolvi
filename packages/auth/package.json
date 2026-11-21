@@ -8,6 +8,7 @@
     "auth:migrate": "tsx src/migrate.ts"
   },
   "dependencies": {
+    "altcha-lib": "2.9.0",
     "better-auth": "1.6.18",
     "mailchecker": "6.0.21",
     "pg": "8.21.0"

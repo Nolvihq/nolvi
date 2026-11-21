@@ -6,7 +6,8 @@ import { consumeInstallCode } from "./install-code";
 import { ensureUserOrganization, recordLegalAcceptance } from "./ensure-organization";
 import { blockInvitations } from "./block-invitations";
 import { verifyLinkGuard } from "./verify-link-guard";
-import { createSignupGateHook } from "./signup-gate";
+import { createSignupGateHook, type CaptchaCheck } from "./signup-gate";
+import { altchaSecretFromEnv, verifyAltchaPayload } from "./captcha";
 import { authMailer } from "./mail-bridge";
 import { describeError } from "./describe-error";
 
@@ -68,6 +69,15 @@ const smtpConfigured = resolveInstanceConfig(process.env).smtpConfigured;
 const ABUSE_WINDOW_SECONDS = 3600;
 const ABUSE_MAX_PER_WINDOW = 5;
 
+// Captcha ALTCHA (ONB-03) : désactivé → "off". Activé → la charge `captchaPayload` doit être une solution fraîche
+// et jamais vue ; tout le reste (charge absente, altérée, expirée, rejouée, secret manquant) échoue fermé.
+async function verifyCaptchaFromEnv(body: Record<string, unknown>): Promise<CaptchaCheck> {
+  if (!resolveInstanceConfig(process.env).captchaEnabled) return "off";
+  const secret = altchaSecretFromEnv(process.env);
+  if (secret === null) return "invalid";
+  return (await verifyAltchaPayload(body.captchaPayload, secret)) ? "valid" : "invalid";
+}
+
 export const auth = betterAuth({
   database: authPool, // MÊME Postgres que Prisma (un seul datastore, un seul espace d'id org)
   secret: process.env.BETTER_AUTH_SECRET, // via env uniquement, jamais en clair
@@ -123,8 +133,7 @@ export const auth = betterAuth({
         const res = await authPool.query<{ n: number }>(`SELECT count(*)::int AS n FROM "user"`);
         return res.rows[0]?.n ?? 0;
       },
-      // Échec fermé tant que la vérification ALTCHA n'est pas branchée (plan 21).
-      verifyCaptcha: async () => (resolveInstanceConfig(process.env).captchaEnabled ? "invalid" : "off"),
+      verifyCaptcha: verifyCaptchaFromEnv,
     }),
   },
   databaseHooks: {

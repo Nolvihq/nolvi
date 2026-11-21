@@ -35,6 +35,7 @@
     "@tiptap/pm": "3.26.1",
     "@tiptap/starter-kit": "3.26.1",
     "@types/body-parser": "^1.19.6",
+    "altcha-lib": "2.9.0",
     "better-auth": "1.6.18",
     "body-parser": "^2.2.2",
     "class-transformer": "0.5.1",
