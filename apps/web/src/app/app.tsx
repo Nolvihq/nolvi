@@ -31,6 +31,7 @@ import { ForgotPasswordPage } from "@/pages/forgot-password/ui/forgot-password-p
 import { ResetPasswordPage } from "@/pages/reset-password/ui/reset-password-page";
 import { VerifyEmailPage } from "@/pages/verify-email/ui/verify-email-page";
 import { OnboardingPage } from "@/pages/onboarding/ui/onboarding-page";
+import { LegalPage } from "@/pages/legal/ui/legal-page";
 import { Toaster } from "@/shared/ui/sonner";
 
 // App shell (couche `app` de la FSD). Câble UNE SEULE FOIS la couche data : QueryClientProvider
@@ -53,6 +54,9 @@ export function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
+          {/* Textes légaux publics (RGPD-03) : hors shells, sans session, client public sans cookie. */}
+          <Route path="/legal/cgu" element={<LegalPage slug="cgu" />} />
+          <Route path="/legal/confidentialite" element={<LegalPage slug="confidentialite" />} />
           {/* Assistant d'après inscription : shell de concentration (sans sidebar), sous la garde de session
               et d'acceptation des textes, sans la redirection d'assistant (U-02). */}
           <Route
