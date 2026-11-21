@@ -8,6 +8,7 @@ import { UAT_PASSWORD } from "../fixtures/seed";
 
 const SLOW_UI_TIMEOUT_MS = 15_000;
 const SCENARIO_TIMEOUT_MS = 120_000;
+const EXPORT_READY_TIMEOUT_MS = 45_000;
 const ACCOUNT_NAME = "Camille Rivière";
 const ORG_NAME = "Atelier Rivière UAT";
 const SIGNUP_TAB = "Créer un compte";
@@ -78,5 +79,69 @@ test.describe.serial("UAT inscription, onboarding et RGPD", () => {
     await expect(card).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
     await expect(card.getByText(CHECKLIST_COUNT)).toBeVisible();
     await expect(card.getByRole("checkbox")).toHaveCount(0);
+  });
+
+  test("IA & quotas : désactivation, notice et bouton de génération inactif sur /deals", async () => {
+    // Un deal est nécessaire : le bouton de génération est une action par ligne.
+    const contact = await page.request.post("/api/contacts", { data: { name: "Contact UAT", email: "contact@client-uat.test" } });
+    expect(contact.ok(), `contact ${contact.status()}`).toBe(true);
+    const { id: contactId } = (await contact.json()) as { id: string };
+    const deal = await page.request.post("/api/deals", { data: { title: "Deal onboarding", contactId, status: "LEAD" } });
+    expect(deal.ok(), `deal ${deal.status()}`).toBe(true);
+
+    await page.goto("/settings/ai");
+    await expect(page.getByRole("heading", { name: "IA & quotas" })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    const aiSwitch = page.getByRole("switch", { name: "Activer l'IA pour mon organisation" });
+    await expect(aiSwitch).toBeEnabled();
+    await expect(aiSwitch).toBeChecked();
+    await aiSwitch.click();
+    await toast("IA désactivée pour votre organisation.");
+    await expect(aiSwitch).not.toBeChecked();
+
+    await page.goto("/deals");
+    await expect(page.getByText("IA désactivée pour votre org.").first()).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByRole("button", { name: "Nouvelle proposition depuis un brief" })).toBeDisabled();
+  });
+
+  test("export RGPD prêt sans rechargement, téléchargement du ZIP, suppression de l'organisation", async () => {
+    await page.goto("/settings/data");
+    await page.getByRole("button", { name: "Demander un export" }).click();
+
+    // Le badge passe à Prêt sans rechargement de la page (la liste est relue par l'application).
+    const exportCard = page.locator("section").filter({ has: page.getByRole("heading", { name: "Export de vos données" }) });
+    await expect(exportCard.getByText("Prêt", { exact: true })).toBeVisible({ timeout: EXPORT_READY_TIMEOUT_MS });
+
+    const downloadPromise = page.waitForEvent("download");
+    await exportCard.getByRole("link", { name: /^Télécharger l'export demandé le/ }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.zip$/);
+    // path() attend la fin du transfert : le serveur n'inscrit « téléchargé » qu'à ce moment.
+    expect(await download.path()).toBeTruthy();
+
+    await page.getByRole("button", { name: "Supprimer l'organisation…" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: `Supprimer ${ORG_NAME} ?` })).toBeVisible();
+    // Le dialogue relit les exports à l'ouverture ; « Actualiser l'état » reste le recours si le transfert finit après.
+    await expect(dialog.getByText(/^Export téléchargé/)).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+
+    const confirm = dialog.getByRole("button", { name: "Supprimer définitivement" });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole("checkbox", { name: "Je conserve mes factures moi-même." }).check();
+    await expect(confirm).toBeDisabled();
+    await dialog.getByLabel("Votre mot de passe").fill(UAT_PASSWORD);
+    await dialog.getByLabel(/^Tapez le nom de l'organisation/).fill(ORG_NAME);
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
+
+    await expect(page).toHaveURL(/\/login\?deleted=1$/, { timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByText("Votre organisation et votre compte ont été supprimés.")).toBeVisible();
+
+    // L'ancien compte ne se connecte plus.
+    await page.getByLabel("Email").fill(accountEmail);
+    await page.getByLabel("Mot de passe").fill(UAT_PASSWORD);
+    await page.getByRole("button", { name: "Se connecter" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Email ou mot de passe incorrect." })).toBeVisible({
+      timeout: SLOW_UI_TIMEOUT_MS,
+    });
   });
 });
