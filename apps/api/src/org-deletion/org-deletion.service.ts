@@ -4,19 +4,28 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
 import type { UserSession } from "@thallesp/nestjs-better-auth";
 import { APIError } from "better-auth/api";
 import pg from "pg";
-import { auth } from "@kessel/auth";
+import { armInstallCode, auth } from "@kessel/auth";
+import { StorageService } from "@kessel/proposals";
 import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@kessel/shared";
-import { OrgExportService } from "../data-exports/org-export.service";
+import { formatError, OrgExportService } from "../data-exports/org-export.service";
+import { InstanceConfigService } from "../instance/instance-config.service";
+import { MAILER, type MailerPort } from "../mail/mailer.port";
+import { renderMembershipRemovedEmail } from "../mail/templates/membership-templates";
 import { requireOrg } from "../shared/require-org";
 
 const INVALID_PASSWORD_BETTER_AUTH_CODE = "INVALID_PASSWORD";
 const HTTP_UNAUTHORIZED = 401;
+// Limite d'une requête de suppression groupée du stockage objet (S3 DeleteObjects).
+const REMOVE_BATCH_SIZE = 1000;
+
+type StorageBucket = "signed" | "portal";
 
 interface OrgIdentity {
   orgId: string;
@@ -24,40 +33,126 @@ interface OrgIdentity {
   orgName: string;
 }
 
+// Collecté avant la suppression (les lignes qui portent ces valeurs disparaissent avec l'org).
+interface Collected {
+  memberEmails: string[];
+  signedKeys: string[];
+  portalKeys: string[];
+}
+
 // Suppression immédiate de l'organisation et du compte de son owner (RGPD-02, D-16, D-17).
 // Tout se joue dans UNE transaction sur une connexion `pg` dédiée (jamais le pool partagé) : une erreur annule
 // tout. L'ordre compte : les lignes d'InvoiceLine de l'org partent AVANT l'org (reprises d'acompte, FK Restrict
-// vers Invoice et Payment, quel que soit l'ordre des lignes).
+// vers Invoice et Payment, quel que soit l'ordre des lignes). Après le COMMIT : purge du stockage, emails aux
+// membres, réarmement du code d'installation ; aucune de ces étapes n'annule la suppression.
 @Injectable()
 export class OrgDeletionService {
+  private readonly logger = new Logger(OrgDeletionService.name);
+
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
-  constructor(@Inject(OrgExportService) private readonly exports: OrgExportService) {}
+  constructor(
+    @Inject(OrgExportService) private readonly exports: OrgExportService,
+    @Inject(StorageService) private readonly storage: StorageService,
+    @Inject(InstanceConfigService) private readonly instance: InstanceConfigService,
+    @Inject(MAILER) private readonly mailer: MailerPort,
+  ) {}
 
   async deleteOrg(session: UserSession<typeof auth>, input: DeleteOrgInput, headers: Headers): Promise<void> {
     const orgId = requireOrg(session);
     const userId = session.user.id;
     const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
     await client.connect();
+    let identity: OrgIdentity;
+    let collected: Collected;
     try {
       const org = await client.query<{ name: string }>(`SELECT "name" FROM "organization" WHERE "id" = $1`, [orgId]);
       if (org.rows.length === 0) throw orgNotFound();
-      const identity: OrgIdentity = { orgId, userId, orgName: org.rows[0].name };
+      identity = { orgId, userId, orgName: org.rows[0].name };
       if (input.keepInvoices !== true) throw keepInvoicesRequired();
       if (input.orgName !== identity.orgName) throw orgNameMismatch();
       await assertPassword(input.password, headers);
       if (!(await this.exports.isDeletionExportReady(orgId))) throw exportNotDownloaded();
-      await deleteInTransaction(client, identity);
+      collected = await deleteInTransaction(client, identity);
     } finally {
       await client.end();
+    }
+    await this.purgeStorage(identity.orgId, collected);
+    this.notifyMembers(identity.orgName, collected.memberEmails);
+    await this.rearmInstallCodeIfEmpty();
+  }
+
+  // Trois préfixes de l'org plus les clés signées collectées. Un échec par lot est compté, jamais une clé journalisée.
+  private async purgeStorage(orgId: string, collected: Collected): Promise<void> {
+    const targets: { bucket: StorageBucket; prefixes: string[]; keys: string[] }[] = [
+      { bucket: "signed", prefixes: [`invoices/${orgId}/`, `exports/${orgId}/`], keys: collected.signedKeys },
+      { bucket: "portal", prefixes: [`portal/${orgId}/`], keys: collected.portalKeys },
+    ];
+    let removed = 0;
+    let failed = 0;
+    let unlisted = 0;
+    for (const target of targets) {
+      const keys = new Set(target.keys);
+      for (const prefix of target.prefixes) {
+        try {
+          for (const key of await this.storage.listObjectKeys(target.bucket, prefix)) keys.add(key);
+        } catch {
+          unlisted += 1;
+        }
+      }
+      const all = [...keys];
+      for (let start = 0; start < all.length; start += REMOVE_BATCH_SIZE) {
+        const batch = all.slice(start, start + REMOVE_BATCH_SIZE);
+        try {
+          await this.storage.removeObjectKeys(target.bucket, batch);
+          removed += batch.length;
+        } catch {
+          failed += batch.length;
+        }
+      }
+    }
+    if (failed > 0 || unlisted > 0) {
+      this.logger.error(
+        `Suppression d'organisation : ${failed} objet(s) non purgé(s), ${unlisted} préfixe(s) non listé(s), ${removed} objet(s) purgé(s)`,
+      );
+    } else {
+      this.logger.log(`Suppression d'organisation : ${removed} objet(s) purgé(s)`);
+    }
+  }
+
+  // Les membres perdent l'accès (D-18) : un email, avec SMTP seulement. Non bloquant et ne lève jamais : un SMTP
+  // lent ne retarde pas la réponse, un échec est journalisé par code (jamais l'adresse).
+  private notifyMembers(orgName: string, recipients: string[]): void {
+    if (recipients.length === 0 || !this.instance.get().smtpConfigured) return;
+    const mail = renderMembershipRemovedEmail({ orgName });
+    for (const to of recipients) {
+      this.mailer
+        .send({ to, subject: mail.subject, text: mail.text, html: mail.html, meta: { kind: "membership-removed" } })
+        .catch((error: unknown) => {
+          this.logger.error(`Email d'accès supprimé non envoyé (${formatError(error)})`);
+        });
+    }
+  }
+
+  // Instance fermée sans plus aucun compte : le code d'installation est réarmé tout de suite (D-02, T-04-76), sans
+  // attendre le prochain démarrage. Ne lève jamais : la suppression est déjà validée.
+  private async rearmInstallCodeIfEmpty(): Promise<void> {
+    try {
+      if (this.instance.get().signupMode !== "closed") return;
+      if ((await this.instance.countUsers()) > 0) return;
+      // Même sortie que InstallCodeBootstrap : la ligne est destinée à l'opérateur, hors journal applicatif.
+      armInstallCode((line) => console.log(line));
+    } catch (error: unknown) {
+      this.logger.error(`Réarmement du code d'installation en échec (${formatError(error)})`);
     }
   }
 }
 
-async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIdentity): Promise<void> {
+async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIdentity): Promise<Collected> {
   try {
     await client.query("BEGIN");
     const locked = await client.query(`SELECT "id" FROM "organization" WHERE "id" = $1 FOR UPDATE`, [orgId]);
     if (locked.rows.length === 0) throw orgNotFound();
+    const collected = await collectBeforeDeletion(client, orgId, userId);
     await client.query(
       `DELETE FROM "InvoiceLine" WHERE "invoiceId" IN (SELECT "id" FROM "Invoice" WHERE "orgId" = $1)`,
       [orgId],
@@ -75,10 +170,34 @@ async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIden
     await client.query(`DELETE FROM "verification" WHERE "value" = $1`, [userId]);
     await client.query(`DELETE FROM "user" WHERE "id" = $1`, [userId]);
     await client.query("COMMIT");
+    return collected;
   } catch (error: unknown) {
     await rollback(client);
     throw error;
   }
+}
+
+// Emails des autres membres et clés d'objet que seules les lignes de l'org portent (PDF signés des propositions,
+// fichiers de portail). Lu sous le verrou de l'org, avant que les lignes disparaissent.
+async function collectBeforeDeletion(client: pg.Client, orgId: string, userId: string): Promise<Collected> {
+  const members = await client.query<{ email: string }>(
+    `SELECT u."email" AS "email" FROM "member" m JOIN "user" u ON u."id" = m."userId"
+     WHERE m."organizationId" = $1 AND m."userId" <> $2`,
+    [orgId, userId],
+  );
+  const signed = await client.query<{ key: string }>(
+    `SELECT s."signedPdfKey" AS "key" FROM "Signature" s JOIN "Proposal" p ON p."id" = s."proposalId" WHERE p."orgId" = $1`,
+    [orgId],
+  );
+  const portal = await client.query<{ key: string }>(
+    `SELECT "objectKey" AS "key" FROM "PortalFile" WHERE "orgId" = $1`,
+    [orgId],
+  );
+  return {
+    memberEmails: members.rows.map((row) => row.email),
+    signedKeys: signed.rows.map((row) => row.key),
+    portalKeys: portal.rows.map((row) => row.key),
+  };
 }
 
 // Ne masque pas l'erreur d'origine : un ROLLBACK qui échoue (connexion morte) ferme de toute façon la transaction.

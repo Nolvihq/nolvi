@@ -163,13 +163,22 @@ export class InvoiceExportService {
 
   // ON CONFLICT DO NOTHING : l'unicité (orgId, kind, period) fait de la ligne insérée le seul ticket d'envoi de
   // la période, même avec deux passages simultanés. `id` est généré ici (le défaut uuid() de Prisma est côté client).
+  // Org supprimée entre la lecture de la liste des orgs et l'insertion (suppression de compte en cours : la clé
+  // étrangère échoue après son COMMIT) : rien à envoyer, ni échec du passage des autres orgs. Toute autre erreur
+  // remonte ; l'org est relue pour les distinguer, sans lire le code d'erreur du pilote.
   private async insertPending(orgId: string, period: string): Promise<string | null> {
-    const rows = await basePrisma.$queryRaw<{ id: string }[]>`
-      INSERT INTO "OrgExport" ("id", "orgId", "kind", "period", "status")
-      VALUES (${randomUUID()}, ${orgId}, 'INVOICES'::"OrgExportKind", ${period}, 'PENDING'::"OrgExportStatus")
-      ON CONFLICT ("orgId", "kind", "period") DO NOTHING
-      RETURNING "id"`;
-    return rows[0]?.id ?? null;
+    try {
+      const rows = await basePrisma.$queryRaw<{ id: string }[]>`
+        INSERT INTO "OrgExport" ("id", "orgId", "kind", "period", "status")
+        VALUES (${randomUUID()}, ${orgId}, 'INVOICES'::"OrgExportKind", ${period}, 'PENDING'::"OrgExportStatus")
+        ON CONFLICT ("orgId", "kind", "period") DO NOTHING
+        RETURNING "id"`;
+      return rows[0]?.id ?? null;
+    } catch (error: unknown) {
+      const stillExists = await basePrisma.organization.findUnique({ where: { id: orgId }, select: { id: true } });
+      if (stillExists) throw error;
+      return null;
+    }
   }
 
   // Atomique sans verrou : la mise à jour conditionnelle ne prend que les lignes terminées ou mortes ; sinon
