@@ -104,11 +104,15 @@ export class OrgExportService {
         select: { id: true, createdAt: true, startedAt: true },
       });
       // Péremption : un export actif depuis plus que le timeout de génération (processus mort, base indisponible
-      // au moment de l'échec) ne bloque plus. Référence : startedAt, à défaut createdAt (PENDING). Un PENDING encore
-      // en file derrière d'autres orgs passe aussi périmé après le délai ; sa tâche s'abstient (generate).
+      // au moment de l'échec) ne bloque plus. Seuil = timeout + délai de grâce de l'envoi : une génération qui
+      // expire à l'échéance a encore jusqu'à la fin de ce délai pour se défaire (flux détruit, objet retiré), et
+      // une nouvelle demande ne doit pas démarrer pendant ce temps. Référence : startedAt, à défaut createdAt
+      // (PENDING). Un PENDING encore en file derrière d'autres orgs passe aussi périmé après le seuil ; sa tâche
+      // s'abstient (generate).
       const now = Date.now();
+      const staleAfterMs = this.timing.generationTimeoutMs + this.timing.uploadSettleGraceMs;
       const isStale = (row: { createdAt: Date; startedAt: Date | null }): boolean =>
-        now - (row.startedAt ?? row.createdAt).getTime() >= this.timing.generationTimeoutMs;
+        now - (row.startedAt ?? row.createdAt).getTime() >= staleAfterMs;
       if (active.some((row) => !isStale(row))) {
         throw new ConflictException({
           code: ACCOUNT_ERROR_CODE.EXPORT_IN_PROGRESS,

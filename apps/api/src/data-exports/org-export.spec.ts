@@ -610,6 +610,21 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       expect(await errorCode(res)).toBe("EXPORT_IN_PROGRESS");
     });
 
+    it("L4 : un export actif depuis le timeout mais avant la fin du délai de grâce de l'envoi bloque encore (pas de deux générations qui se chevauchent)", async () => {
+      const overlap = await signup(app, "exp-l4");
+      const overlapOrgId = await orgIdOf(overlap.userId);
+      const service = await getService();
+      const startedAt = new Date(Date.now() - service.timing.generationTimeoutMs - 1000);
+      await app.basePrisma.orgExport.create({
+        data: { orgId: overlapOrgId, kind: "RGPD", requestedBy: overlap.userId, status: "RUNNING", createdAt: startedAt, startedAt },
+      });
+
+      const res = await post(overlap.cookie);
+
+      expect(res.status).toBe(409);
+      expect(await errorCode(res)).toBe("EXPORT_IN_PROGRESS");
+    });
+
     it("A2 : un export périmé encore en file ne repasse pas RUNNING ni DONE quand la file l'atteint", async () => {
       const queued = await signup(app, "exp-a2-queued");
       const queuedOrgId = await orgIdOf(queued.userId);
