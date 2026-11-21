@@ -15,6 +15,8 @@ import {
 } from "@kessel/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
+import { MAILER, type MailerPort } from "../mail/mailer.port";
+import { renderOrgExportReadyEmail } from "../mail/templates/export-templates";
 import { addOrgDocuments, type MissingDocument } from "./export-documents";
 import { EXPORT_MANIFEST, type IncludedExportModel } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
@@ -34,6 +36,9 @@ const TIMED_OUT = "TIMED_OUT";
 export const GENERATION_TIMEOUT_MS = 15 * 60_000;
 // Attente maximale du règlement d'un envoi après sa destruction, avant de retirer l'objet partiel.
 const UPLOAD_SETTLE_GRACE_MS = 5_000;
+// Durée maximale d'attente de l'email de fin : un SMTP muet ne doit pas geler la file (une génération à la fois).
+const MAIL_TIMEOUT_MS = 30_000;
+const READY_PAGE = "/settings/data";
 // Bornes de la transaction de lecture. statement_timeout vise une requête (un lot), donc bien en deçà du délai
 // global ; idle_in_transaction_session_timeout couvre l'attente du vidage du flux entre deux lots et dépasse le
 // délai global, pour que ce soit lui qui ferme l'export (TIMED_OUT) et non la base, qui ne reste qu'un filet.
@@ -86,7 +91,11 @@ export interface ExportDownload {
 export class OrgExportService {
   private readonly logger = new Logger(OrgExportService.name);
   // Modifiable pour les tests seulement : jamais écrit hors des specs.
-  readonly timing = { generationTimeoutMs: GENERATION_TIMEOUT_MS, uploadSettleGraceMs: UPLOAD_SETTLE_GRACE_MS };
+  readonly timing = {
+    generationTimeoutMs: GENERATION_TIMEOUT_MS,
+    uploadSettleGraceMs: UPLOAD_SETTLE_GRACE_MS,
+    mailTimeoutMs: MAIL_TIMEOUT_MS,
+  };
 
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(
@@ -96,6 +105,7 @@ export class OrgExportService {
     @Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService,
     @Inject(InvoicePdfService) private readonly invoicePdf: InvoicePdfService,
     @Inject(ProposalsService) private readonly proposals: ProposalsService,
+    @Inject(MAILER) private readonly mailer: MailerPort,
   ) {}
 
   async requestRgpd(orgId: string, userId: string): Promise<OrgExportDto> {
@@ -164,16 +174,18 @@ export class OrgExportService {
   async openDownload(orgId: string, exportId: string, now: Date = new Date()): Promise<ExportDownload> {
     const row = await forOrg(orgId).orgExport.findFirst({ where: { id: exportId } });
     if (!row) throw notFound();
+    // L'expiration d'abord : une archive expirée déjà nettoyée n'a plus de clé d'objet, elle doit répondre 410
+    // (expirée), pas 409 (pas encore prête).
+    if (row.status === "DONE" && row.expiresAt !== null && row.expiresAt.getTime() <= now.getTime()) {
+      throw new GoneException({
+        code: ACCOUNT_ERROR_CODE.EXPORT_EXPIRED,
+        message: "L'export a expiré : demandez-en un nouveau.",
+      });
+    }
     if (row.status !== "DONE" || !row.objectKey) {
       throw new ConflictException({
         code: ACCOUNT_ERROR_CODE.EXPORT_NOT_READY,
         message: "L'export n'est pas encore prêt.",
-      });
-    }
-    if (row.expiresAt !== null && row.expiresAt.getTime() <= now.getTime()) {
-      throw new GoneException({
-        code: ACCOUNT_ERROR_CODE.EXPORT_EXPIRED,
-        message: "L'export a expiré : demandez-en un nouveau.",
       });
     }
     let stream: Readable;
@@ -249,6 +261,7 @@ export class OrgExportService {
 
   private async generate(orgId: string, exportId: string): Promise<void> {
     const key = this.storage.exportObjectKey(orgId, exportId);
+    let completion: { expiresAt: Date } | null = null;
     try {
       // Transitions conditionnelles : un export déjà clos par la péremption (FAILED TIMED_OUT) n'est ni relancé
       // ni repassé DONE par une tâche restée en file.
@@ -260,23 +273,62 @@ export class OrgExportService {
       await this.writeArchive(orgId, key);
       const sizeBytes = await this.storage.statObjectSize(key);
       const finishedAt = new Date();
+      const expiresAt = new Date(finishedAt.getTime() + this.instance.get().exportTtlDays * MS_PER_DAY);
       const done = await forOrg(orgId).orgExport.updateMany({
         where: { id: exportId, status: "RUNNING" },
-        data: {
-          status: "DONE",
-          objectKey: key,
-          sizeBytes: BigInt(sizeBytes),
-          finishedAt,
-          expiresAt: new Date(finishedAt.getTime() + this.instance.get().exportTtlDays * MS_PER_DAY),
-        },
+        data: { status: "DONE", objectKey: key, sizeBytes: BigInt(sizeBytes), finishedAt, expiresAt },
       });
       if (done.count === 0) await this.removePartialObject(exportId, key);
+      else completion = { expiresAt };
     } catch (error: unknown) {
       // Objet partiel retiré (échec journalisé), puis l'export passe FAILED.
       await this.removePartialObject(exportId, key);
       await this.markFailed(orgId, exportId, error instanceof ExportTimeoutError ? TIMED_OUT : GENERATION_FAILED);
       throw error;
     }
+    // Hors du try : l'export est DONE, rien de ce qui suit ne doit retirer l'archive ni changer le statut.
+    if (completion) await this.notifyReady(exportId, completion.expiresAt);
+  }
+
+  // Email « export prêt » au demandeur, avec SMTP seulement (lu par la configuration d'instance : le MAILER du
+  // harnais se dit toujours configuré). Ne lève jamais et reste borné : un échec ou un SMTP muet n'affecte ni le
+  // statut DONE ni la file. Le lien mène à la page authentifiée, jamais à l'archive. Journal : nom et code.
+  private async notifyReady(exportId: string, expiresAt: Date): Promise<void> {
+    if (!this.instance.get().smtpConfigured) return;
+    const deadline = rejectAfter(this.timing.mailTimeoutMs);
+    try {
+      const origin = (process.env.APP_ORIGIN || process.env.BETTER_AUTH_URL || "").replace(/\/+$/, "");
+      if (!origin) {
+        this.logger.warn(`Export ${exportId} : origine publique absente, email de fin non envoyé`);
+        return;
+      }
+      const recipient = await this.requesterEmail(exportId);
+      if (!recipient) return;
+      const mail = renderOrgExportReadyEmail({ expiresAt, url: `${origin}${READY_PAGE}` });
+      const sending = this.mailer.send({
+        to: recipient,
+        subject: mail.subject,
+        text: mail.text,
+        html: mail.html,
+        meta: { kind: "org-export-ready", resourceId: exportId },
+      });
+      sending.catch(() => undefined);
+      await Promise.race([sending, deadline.promise]);
+    } catch (error: unknown) {
+      this.logger.error(`Export ${exportId} : email de fin non envoyé (${formatError(error)})`);
+    } finally {
+      deadline.clear();
+    }
+  }
+
+  // Adresse du demandeur (table `user` de Better Auth, hors schéma Prisma : SQL paramétré). Null si l'export n'a
+  // pas de demandeur ou que le compte n'existe plus.
+  private async requesterEmail(exportId: string): Promise<string | null> {
+    const { rows } = await sql<{ email: string }>`
+      SELECT u."email" AS "email"
+      FROM "OrgExport" e JOIN "user" u ON u."id" = e."requestedBy"
+      WHERE e."id" = ${exportId}`.execute(db);
+    return rows[0]?.email ?? null;
   }
 
   // Ne lève jamais (l'échec d'origine reste la cause remontée). Journal : nom et code, jamais la clé d'objet.

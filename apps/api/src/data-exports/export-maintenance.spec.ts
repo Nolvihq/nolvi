@@ -39,7 +39,7 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
   let runner: ExportRunner;
   let timingHolder: TimingHolder;
   let schedulerRegistry: {
-    getCronJob(name: string): { cronTime: { source: string | Date; zone?: string } };
+    getCronJob(name: string): { cronTime: { source: string | Date; timeZone?: string } };
   };
 
   const orgIdOf = async (userId: string): Promise<string> => {
@@ -267,7 +267,7 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
       const cron = schedulerRegistry.getCronJob(CLEANUP_LOCK_KEY);
 
       expect(cron.cronTime.source).toBe("0 4 * * *");
-      expect(cron.cronTime.zone).toBe("Europe/Paris");
+      expect(cron.cronTime.timeZone).toBe("Europe/Paris");
     });
 
     it("n'exécute le nettoyage que sous le verrou consultatif org-exports-cleanup", async () => {
