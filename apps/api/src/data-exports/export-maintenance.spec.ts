@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Logger } from "@nestjs/common";
 import pg from "pg";
 import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
@@ -354,6 +355,31 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
 
       expect(storage.store.has(foreign)).toBe(true);
       expect((await row(tampered.id)).objectKey).toBe(foreign);
+    });
+  });
+
+  describe("garde de préfixe (W9-28)", () => {
+    it("refuse une clé qui porte le préfixe de l'org mais contient « .. », sans journaliser la clé", async () => {
+      const traversal = `exports/${orgId}/../../proposals/some-proposal/signed.pdf`;
+      storage.store.set(traversal, Buffer.from("pdf"));
+      const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      const tampered = await insertExport("DONE", {
+        objectKey: traversal,
+        expiresAt: new Date(Date.now() - MS_PER_DAY),
+        period: "2024-08",
+        kind: "INVOICES",
+      });
+      try {
+        await job.cleanupExpired(new Date());
+
+        expect(storage.store.has(traversal)).toBe(true);
+        expect((await row(tampered.id)).objectKey).toBe(traversal);
+        const logged = errors.mock.calls.map((call) => String(call[0])).join("\n");
+        expect(logged).toContain(`Export ${tampered.id} : clé d'objet hors du préfixe d'export, retrait refusé`);
+        expect(logged).not.toContain("signed.pdf");
+      } finally {
+        errors.mockRestore();
+      }
     });
   });
 

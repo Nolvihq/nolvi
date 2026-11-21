@@ -77,8 +77,9 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
       const key = candidate.objectKey;
       if (key === null) continue;
       // Défense en profondeur : une archive d'export vit sous exports/{orgId}/. Toute autre clé est une ligne
-      // altérée : on ne supprime pas un objet qui n'est pas une archive de cette org.
-      if (!key.startsWith(`exports/${candidate.orgId}/`)) {
+      // altérée : on ne supprime pas un objet qui n'est pas une archive de cette org. Une clé qui contient « .. »
+      // porte le préfixe mais sort du dossier de l'org une fois normalisée : refusée aussi.
+      if (!key.startsWith(`exports/${candidate.orgId}/`) || key.includes("..")) {
         this.logger.error(`Export ${candidate.id} : clé d'objet hors du préfixe d'export, retrait refusé`);
         continue;
       }
