@@ -237,6 +237,21 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
     expect(after.deletionExportReady).toBe(true);
   });
 
+  it("W10-44 : le téléchargement force l'enregistrement (attachment, nosniff, no-store) et ne change que downloadedAt", async () => {
+    const before = await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: exportId } });
+
+    const res = await fetch(`${app.baseUrl}${EXPORTS}/${exportId}/download`, { headers: { cookie: owner.cookie } });
+    await res.arrayBuffer();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment;/);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    await waitForDownloaded(exportId);
+    const after = await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: exportId } });
+    expect({ ...after, downloadedAt: null }).toEqual({ ...before, downloadedAt: null });
+  });
+
   it("contient un fichier JSON par modèle inclus du manifeste, avec les lignes de l'org", async () => {
     const files = await requestArchive(owner.cookie);
 

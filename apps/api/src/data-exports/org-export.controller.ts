@@ -39,6 +39,7 @@ export class OrgExportController {
   @OrgRoles(["owner"])
   @Get(":id/download")
   @Header("Cache-Control", "no-store")
+  @Header("X-Content-Type-Options", "nosniff")
   async download(
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
