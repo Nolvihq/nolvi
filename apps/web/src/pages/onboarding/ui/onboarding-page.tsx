@@ -307,12 +307,10 @@ function Wizard({ orgName, headingRef }: WizardProps) {
   const signOut = useSignOut();
   const settings = useOnboardingSettings();
   const [step, setStep] = useState<Step>(1);
-  const shownStep = useRef<Step>(step);
 
-  // Le focus va au H1 à chaque changement d'écran (pas au premier rendu : le point focal est le champ nom).
+  // Le focus va au H1 au montage (écran 1) puis à chaque changement d'écran (UI-SPEC) : un lecteur d'écran
+  // annonce le titre de l'étape, et la tabulation repart du haut de la carte.
   useEffect(() => {
-    if (shownStep.current === step) return;
-    shownStep.current = step;
     headingRef.current?.focus();
   }, [step, headingRef]);
 
