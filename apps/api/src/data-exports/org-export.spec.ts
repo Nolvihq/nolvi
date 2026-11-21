@@ -559,5 +559,68 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
         });
       }
     });
+
+    it("A2 : un export RUNNING plus vieux que le timeout ne bloque plus ; il passe FAILED TIMED_OUT et la nouvelle demande est acceptée", async () => {
+      const stale = await signup(app, "exp-a2-stale");
+      const staleOrgId = await orgIdOf(stale.userId);
+      const old = await app.basePrisma.orgExport.create({
+        data: {
+          orgId: staleOrgId,
+          kind: "RGPD",
+          requestedBy: stale.userId,
+          status: "RUNNING",
+          createdAt: new Date(Date.now() - STALE_AGE_MS),
+          startedAt: new Date(Date.now() - STALE_AGE_MS),
+        },
+      });
+
+      const res = await post(stale.cookie);
+
+      expect(res.status).toBe(202);
+      const created = (await res.json()) as OrgExportDto;
+      expect(created.id).not.toBe(old.id);
+      const closed = await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: old.id } });
+      expect(closed.status).toBe("FAILED");
+      expect(closed.errorCode).toBe("TIMED_OUT");
+      expect(closed.finishedAt).not.toBeNull();
+      expect((await waitForDone(stale.cookie, created.id)).status).toBe("DONE");
+    });
+
+    it("A2 : un export RUNNING récent bloque toujours la demande (409)", async () => {
+      const recent = await signup(app, "exp-a2-recent");
+      const recentOrgId = await orgIdOf(recent.userId);
+      await app.basePrisma.orgExport.create({
+        data: { orgId: recentOrgId, kind: "RGPD", requestedBy: recent.userId, status: "RUNNING", startedAt: new Date() },
+      });
+
+      const res = await post(recent.cookie);
+
+      expect(res.status).toBe(409);
+      expect(await errorCode(res)).toBe("EXPORT_IN_PROGRESS");
+    });
+
+    it("A2 : un export périmé encore en file ne repasse pas RUNNING ni DONE quand la file l'atteint", async () => {
+      const queued = await signup(app, "exp-a2-queued");
+      const queuedOrgId = await orgIdOf(queued.userId);
+      const release = holdRunner();
+      let firstId: string;
+      try {
+        firstId = ((await (await post(queued.cookie)).json()) as OrgExportDto).id;
+        await app.basePrisma.orgExport.update({
+          where: { id: firstId },
+          data: { createdAt: new Date(Date.now() - STALE_AGE_MS) },
+        });
+        const second = (await (await post(queued.cookie)).json()) as OrgExportDto;
+        expect(second.id).not.toBe(firstId);
+      } finally {
+        release();
+      }
+      await waitForIdle(queuedOrgId);
+
+      const first = await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: firstId } });
+      expect(first.status).toBe("FAILED");
+      expect(first.errorCode).toBe("TIMED_OUT");
+      expect(first.objectKey).toBeNull();
+    });
   });
 });

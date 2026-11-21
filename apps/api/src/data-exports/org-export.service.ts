@@ -23,6 +23,9 @@ const MONTHLY_PERIOD_COUNT = 12;
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
 const GENERATION_FAILED = "GENERATION_FAILED";
+const TIMED_OUT = "TIMED_OUT";
+// Durée maximale d'une génération ; au-delà, un export PENDING ou RUNNING est considéré comme mort.
+export const GENERATION_TIMEOUT_MS = 15 * 60_000;
 // Défense en profondeur : une colonne sensible ajoutée plus tard sans passer par le manifeste ne sort pas non plus.
 const SENSITIVE_COLUMN_PATTERN = /hash|secret|token|password/i;
 const NAIVE_TIMESTAMP = "timestamp without time zone";
@@ -61,6 +64,8 @@ export interface ExportDownload {
 @Injectable()
 export class OrgExportService {
   private readonly logger = new Logger(OrgExportService.name);
+  // Modifiable pour les tests seulement : jamais écrit hors des specs.
+  readonly timing = { generationTimeoutMs: GENERATION_TIMEOUT_MS };
 
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(
@@ -76,14 +81,26 @@ export class OrgExportService {
     // Transaction interactive : basePrisma, avec orgId posé explicitement à chaque requête.
     const created = await basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org-export:${orgId}`}))`;
-      const active = await tx.orgExport.findFirst({
+      const active = await tx.orgExport.findMany({
         where: { orgId, kind: "RGPD", status: { in: ["PENDING", "RUNNING"] } },
-        select: { id: true },
+        select: { id: true, createdAt: true, startedAt: true },
       });
-      if (active) {
+      // Péremption : un export actif depuis plus que le timeout de génération (processus mort, base indisponible
+      // au moment de l'échec) ne bloque plus. Référence : startedAt, à défaut createdAt (PENDING). Un PENDING encore
+      // en file derrière d'autres orgs passe aussi périmé après le délai ; sa tâche s'abstient (generate).
+      const now = Date.now();
+      const isStale = (row: { createdAt: Date; startedAt: Date | null }): boolean =>
+        now - (row.startedAt ?? row.createdAt).getTime() >= this.timing.generationTimeoutMs;
+      if (active.some((row) => !isStale(row))) {
         throw new ConflictException({
           code: ACCOUNT_ERROR_CODE.EXPORT_IN_PROGRESS,
           message: "Un export est déjà en cours.",
+        });
+      }
+      if (active.length > 0) {
+        await tx.orgExport.updateMany({
+          where: { orgId, id: { in: active.map((row) => row.id) }, status: { in: ["PENDING", "RUNNING"] } },
+          data: { status: "FAILED", errorCode: TIMED_OUT, finishedAt: new Date(now) },
         });
       }
       return tx.orgExport.create({ data: { orgId, kind: "RGPD", requestedBy: userId, status: "PENDING" } });
@@ -194,15 +211,18 @@ export class OrgExportService {
   private async generate(orgId: string, exportId: string): Promise<void> {
     const key = this.storage.exportObjectKey(orgId, exportId);
     try {
-      await forOrg(orgId).orgExport.update({
-        where: { id: exportId },
+      // Transitions conditionnelles : un export déjà clos par la péremption (FAILED TIMED_OUT) n'est ni relancé
+      // ni repassé DONE par une tâche restée en file.
+      const started = await forOrg(orgId).orgExport.updateMany({
+        where: { id: exportId, status: "PENDING" },
         data: { status: "RUNNING", startedAt: new Date() },
       });
+      if (started.count === 0) return;
       await this.writeArchive(orgId, key);
       const sizeBytes = await this.storage.statObjectSize(key);
       const finishedAt = new Date();
-      await forOrg(orgId).orgExport.update({
-        where: { id: exportId },
+      const done = await forOrg(orgId).orgExport.updateMany({
+        where: { id: exportId, status: "RUNNING" },
         data: {
           status: "DONE",
           objectKey: key,
@@ -211,6 +231,7 @@ export class OrgExportService {
           expiresAt: new Date(finishedAt.getTime() + this.instance.get().exportTtlDays * MS_PER_DAY),
         },
       });
+      if (done.count === 0) await this.storage.removeObjectKeys("signed", [key]).catch(() => undefined);
     } catch (error: unknown) {
       // Objet partiel retiré (au mieux : l'échec d'origine reste la cause remontée), puis l'export passe FAILED.
       await this.storage.removeObjectKeys("signed", [key]).catch(() => undefined);
@@ -224,8 +245,8 @@ export class OrgExportService {
   // jamais le message (valeur de colonne, clé d'objet).
   private async markFailed(orgId: string, exportId: string): Promise<void> {
     try {
-      await forOrg(orgId).orgExport.update({
-        where: { id: exportId },
+      await forOrg(orgId).orgExport.updateMany({
+        where: { id: exportId, status: { in: ["PENDING", "RUNNING"] } },
         data: { status: "FAILED", errorCode: GENERATION_FAILED, finishedAt: new Date() },
       });
     } catch (error: unknown) {
