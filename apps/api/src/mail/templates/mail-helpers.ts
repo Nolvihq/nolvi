@@ -1,5 +1,5 @@
 // Helpers purs des gabarits d'email : échappement, assainissement, locale, couleur, formats (PROD-06).
-import { isValidBrandColor } from "@kessel/shared";
+import { isValidBrandColor, safeLogoUrl } from "@kessel/shared";
 
 export type MailLocale = "fr" | "en";
 
@@ -53,16 +53,7 @@ export function ctaBackground(brandColor: string | null | undefined): string {
   return contrast >= MIN_CTA_CONTRAST ? brandColor : CTA_FALLBACK_COLOR;
 }
 
-/** Logo d'agence : https uniquement (T-01-12). */
-export function safeLogoUrl(logo: string | null | undefined): string | null {
-  if (!logo) return null;
-  try {
-    const url = new URL(logo);
-    return url.protocol === "https:" ? logo : null;
-  } catch {
-    return null;
-  }
-}
+export { safeLogoUrl };
 
 const INTL_LOCALE: Record<MailLocale, string> = { fr: "fr-FR", en: "en-GB" };
 

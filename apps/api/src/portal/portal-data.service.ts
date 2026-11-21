@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { db } from "@kessel/db";
 import { StorageService } from "@kessel/proposals";
+import { safeLogoUrl } from "@kessel/shared";
 import type { PortalProposalDto } from "./dto/portal-proposals.dto";
 import type { PortalProjectDto, PortalTaskDto } from "./dto/portal-project.dto";
 import type { PortalPaymentDto } from "./dto/portal-payments.dto";
@@ -131,7 +132,7 @@ export class PortalDataService {
       .executeTakeFirst();
     return {
       orgName: org?.name ?? "",
-      logo: (org?.logo as string | null) ?? null,
+      logo: safeLogoUrl(org?.logo as string | null | undefined),
       brandColor: (org?.brandColor as string | null) ?? null,
     };
   }

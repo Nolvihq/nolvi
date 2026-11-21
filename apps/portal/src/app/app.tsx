@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { isValidBrandColor, DEFAULT_BRAND_COLOR } from "@kessel/shared";
+import { isValidBrandColor, safeLogoUrl, DEFAULT_BRAND_COLOR } from "@kessel/shared";
 import { MagicLinkPage } from "@/pages/magic-link/ui/magic-link-page";
 import { DashboardPage } from "@/pages/dashboard/ui/dashboard-page";
 import { Error401Page } from "@/pages/error-401/ui/error-401-page";
@@ -26,7 +26,7 @@ function useBranding() {
   return query.data ?? null;
 }
 
-function BrandedShell({ children }: { children: React.ReactNode }) {
+export function BrandedShell({ children }: { children: React.ReactNode }) {
   const branding = useBranding();
 
   // Re-validation côté portail avant injection <style> (Pitfall 5 T-8-css).
@@ -35,6 +35,9 @@ function BrandedShell({ children }: { children: React.ReactNode }) {
       ? branding.brandColor
       : null;
 
+  // Un logo http déjà stocké n'est jamais rendu (contenu mixte, T-01-12).
+  const safeLogo = safeLogoUrl(branding?.logo);
+
   return (
     <>
       {/* Injection CSS var --brand-color uniquement si hex validé (anti CSS injection). */}
@@ -42,13 +45,13 @@ function BrandedShell({ children }: { children: React.ReactNode }) {
         <style>{`:root { --brand-color: ${safeColor}; }`}</style>
       )}
       {/* Header logo : affiché uniquement si logo URL défini (pas de header si pas de logo). */}
-      {branding?.logo && (
+      {branding && safeLogo && (
         <header
           className="h-14 flex items-center px-4"
           style={{ backgroundColor: `var(--brand-color, ${DEFAULT_BRAND_COLOR})` }}
         >
           <img
-            src={branding.logo}
+            src={safeLogo}
             alt={branding.orgName}
             className="h-8 object-contain max-w-[160px]"
           />

@@ -275,6 +275,22 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
     await app?.stop();
   });
 
+  // ---- PORT-07 : branding, logo servi seulement en https ----
+
+  it("GET /portal/branding ne sert le logo que s'il est en https (logo http déjà en base masqué)", async () => {
+    const jwtX = await forgeJwt(contactXId, orgAId);
+    const branding = async (): Promise<{ logo: string | null }> => {
+      const res = await fetch(`${app.baseUrl}/portal/branding`, { headers: { Authorization: `Bearer ${jwtX}` } });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { logo: string | null };
+    };
+
+    await app.basePrisma.$executeRaw`UPDATE organization SET logo = 'http://logos.example/l.png' WHERE id = ${orgAId}`;
+    expect((await branding()).logo).toBeNull();
+    await app.basePrisma.$executeRaw`UPDATE organization SET logo = 'https://logos.example/l.png' WHERE id = ${orgAId}`;
+    expect((await branding()).logo).toBe("https://logos.example/l.png");
+  });
+
   // ---- PORT-02 : Proposals ----
 
   it("GET /portal/proposals avec JWT de X -> liste les propositions de X (statuts DRAFT/SENT/SIGNED)", async () => {
