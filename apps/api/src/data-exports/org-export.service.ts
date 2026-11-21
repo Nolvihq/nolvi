@@ -45,6 +45,37 @@ const READY_PAGE = "/settings/data";
 export const EXPORT_STATEMENT_TIMEOUT_MS = 2 * 60_000;
 export const EXPORT_IDLE_TRANSACTION_TIMEOUT_MS = GENERATION_TIMEOUT_MS + 60_000;
 
+/**
+ * Export RGPD « prêt pour la suppression » (D-16) : DONE, non expiré, téléchargé en entier, créé depuis moins de
+ * DELETION_EXPORT_MAX_AGE_HOURS. Seule définition : la liste (`deletionExportReady`) et la suppression l'appellent.
+ */
+export function deletionExportReady(
+  rgpd: readonly Pick<OrgExportRow, "status" | "expiresAt" | "downloadedAt" | "createdAt">[],
+  now: Date,
+): boolean {
+  const cutoff = now.getTime() - DELETION_EXPORT_MAX_AGE_HOURS * MS_PER_HOUR;
+  return rgpd.some(
+    (row) =>
+      row.status === "DONE" &&
+      row.expiresAt !== null &&
+      row.expiresAt.getTime() > now.getTime() &&
+      row.downloadedAt !== null &&
+      row.createdAt.getTime() >= cutoff,
+  );
+}
+
+/**
+ * Un export PENDING/RUNNING est périmé (processus mort) après le timeout de génération plus le délai de grâce de
+ * l'envoi. `referenceMs` = startedAt, à défaut createdAt. Partagé par la demande d'export et la suppression d'org.
+ */
+export function isStaleExport(
+  referenceMs: number,
+  nowMs: number,
+  timing: { generationTimeoutMs: number; uploadSettleGraceMs: number },
+): boolean {
+  return nowMs - referenceMs >= timing.generationTimeoutMs + timing.uploadSettleGraceMs;
+}
+
 export class ExportTimeoutError extends Error {
   readonly code = TIMED_OUT;
   constructor() {
@@ -130,9 +161,8 @@ export class OrgExportService {
       // (PENDING). Un PENDING encore en file derrière d'autres orgs passe aussi périmé après le seuil ; sa tâche
       // s'abstient (generate).
       const now = Date.now();
-      const staleAfterMs = this.timing.generationTimeoutMs + this.timing.uploadSettleGraceMs;
       const isStale = (row: { createdAt: Date; startedAt: Date | null }): boolean =>
-        now - (row.startedAt ?? row.createdAt).getTime() >= staleAfterMs;
+        isStaleExport((row.startedAt ?? row.createdAt).getTime(), now, this.timing);
       if (active.some((row) => !isStale(row))) {
         throw new ConflictException({
           code: ACCOUNT_ERROR_CODE.EXPORT_IN_PROGRESS,
@@ -158,21 +188,17 @@ export class OrgExportService {
       this.history(orgId, "INVOICES"),
       this.monthlySettings(orgId, now),
     ]);
-    const cutoff = now.getTime() - DELETION_EXPORT_MAX_AGE_HOURS * MS_PER_HOUR;
-    const deletionExportReady = rgpd.some(
-      (row) =>
-        row.status === "DONE" &&
-        row.expiresAt !== null &&
-        row.expiresAt.getTime() > now.getTime() &&
-        row.downloadedAt !== null &&
-        row.createdAt.getTime() >= cutoff,
-    );
     return {
       rgpd: rgpd.map((row) => toDto(row, now)),
       invoices: invoices.map((row) => toDto(row, now)),
-      deletionExportReady,
+      deletionExportReady: deletionExportReady(rgpd, now),
       monthly,
     };
+  }
+
+  /** Règle D-16 de la suppression d'org : la même que `deletionExportReady` de la liste (une seule définition). */
+  async isDeletionExportReady(orgId: string, now: Date = new Date()): Promise<boolean> {
+    return deletionExportReady(await this.history(orgId, "RGPD"), now);
   }
 
   async openDownload(orgId: string, exportId: string, now: Date = new Date()): Promise<ExportDownload> {

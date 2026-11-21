@@ -79,6 +79,8 @@ import { InstanceModule } from "./instance/instance.module";
 import { OrgAiModule } from "./org-ai/org-ai.module";
 import { OnboardingModule } from "./onboarding/onboarding.module";
 import { CrmOverviewService } from "./crm/crm-overview.service";
+import { OrgDeletionController } from "./org-deletion/org-deletion.controller";
+import { OrgDeletionService } from "./org-deletion/org-deletion.service";
 import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports/data-exports.providers";
 
 // App shell NestJS (FOUND-02/03). AuthModule.forRoot monte l'instance Better Auth (source
@@ -141,6 +143,7 @@ import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports
     InvoicesController,
     ProfitabilityController,
     ...DATA_EXPORTS_CONTROLLERS,
+    OrgDeletionController,
   ],
   // PROPOSAL_GENERATOR (token DI Symbol) bindé à l'impl Anthropic en prod. En test e2e, on l'override
   // par FakeProposalGenerator (.overrideProvider) — la SEULE I/O fakée (la DB reste réelle).
@@ -186,6 +189,7 @@ import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports
     ClientPortalGuard,
     OrgSettingsService,
     ...DATA_EXPORTS_PROVIDERS,
+    OrgDeletionService,
   ],
 })
 export class AppModule {}
