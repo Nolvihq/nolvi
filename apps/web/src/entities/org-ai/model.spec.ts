@@ -6,6 +6,7 @@ import {
   aiQuotaMessage,
   formatResetDate,
   isAiDisabledForOrg,
+  pdfExportErrorMessage,
   quotaExceededBody,
   quotaLineView,
   type QuotaLine,
@@ -113,5 +114,26 @@ describe("aiQuotaMessage", () => {
     expect(aiQuotaMessage({ used: 20, limit: 20, resetAt: RESET_AT })).toBe(
       "Quota IA du mois atteint (20/20), remis à zéro le 1er décembre 2026. Vous pouvez toujours rédiger la proposition à la main.",
     );
+  });
+});
+
+describe("pdfExportErrorMessage", () => {
+  it("annonce le quota de PDF atteint avec la date de remise à zéro", () => {
+    const error = new ApiError(429, { ...QUOTA_BODY, kind: "PDF", used: 50, limit: 50 });
+
+    expect(pdfExportErrorMessage(error)).toBe(
+      "Quota de PDF du mois atteint (50/50), remis à zéro le 1er décembre 2026.",
+    );
+  });
+
+  it("garde le message générique pour toute autre erreur", () => {
+    const generic = "Impossible de générer le PDF. Réessayez.";
+
+    expect(pdfExportErrorMessage(new ApiError(500))).toBe(generic);
+    expect(pdfExportErrorMessage(new Error("réseau"))).toBe(generic);
+  });
+
+  it("n'affiche pas le quota de PDF pour un quota IA", () => {
+    expect(pdfExportErrorMessage(new ApiError(429, QUOTA_BODY))).toBe("Impossible de générer le PDF. Réessayez.");
   });
 });
