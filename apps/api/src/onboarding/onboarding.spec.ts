@@ -111,11 +111,24 @@ describe("e2e nom de l'org et fin de l'assistant (ONB-05 — real PG)", () => {
   it("refuse les caractères de format Unicode (bidi, zéro-largeur) et ne modifie rien", async () => {
     const before = (await getSettings(owner.cookie)).name;
 
-    for (const name of ["Agence\u202Eexe.fdp", "\u2066Agence", "Age\u200Bnce", "Age\u200Dnce", "Age\uFEFFnce"]) {
+    const forbidden = [
+      "Agence\u202Eexe.fdp", "\u2066Agence", "Age\u200Bnce", "Age\uFEFFnce", "Age\u2028nce", "Age\u2029nce",
+    ];
+    for (const name of forbidden) {
       expect((await patchSettings(owner.cookie, { name })).status).toBe(400);
     }
 
     expect((await getSettings(owner.cookie)).name).toBe(before);
+  });
+
+  it("accepte ZWNJ (nom persan) et ZWJ (emoji compos\u00E9) dans le nom d'org", async () => {
+    const persian = "\u0634\u0631\u06A9\u062A\u200C\u0645\u0646";
+    expect((await patchSettings(owner.cookie, { name: persian })).status).toBe(200);
+    expect((await getSettings(owner.cookie)).name).toBe(persian);
+
+    const family = "Studio \u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect((await patchSettings(owner.cookie, { name: family })).status).toBe(200);
+    expect((await getSettings(owner.cookie)).name).toBe(family);
   });
 
   it("un membre ne peut pas renommer l'org : 403, nom inchangé", async () => {

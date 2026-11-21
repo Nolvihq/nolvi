@@ -9,9 +9,10 @@ import { IsSirenSiret } from "../../shared/is-siren-siret";
 
 const ORG_NAME_MIN_LENGTH = 1;
 const ORG_NAME_MAX_LENGTH = 120;
-// Catégories Unicode Cc (contrôle C0, DEL, C1, T-04-43) et Cf (format : surcharge bidi, zéro-largeur, BOM) :
-// invisibles, ils servent à usurper un nom affiché. Conséquence : ZWJ/ZWNJ sont refusés aussi.
-const INVISIBLE_CHARACTER = /[\p{Cc}\p{Cf}]/u;
+// Refusés (T-04-43) : catégorie Cc (contrôles C0, DEL, C1), contrôles bidi U+202A-202E et U+2066-2069 (usurpation
+// d'affichage), zéro-largeur U+200B, BOM U+FEFF, séparateurs de ligne et de paragraphe U+2028/2029. ZWJ (U+200D)
+// et ZWNJ (U+200C) restent permis : noms persans, emoji composés.
+const INVISIBLE_CHARACTER = /[\p{Cc}\u200B\u2028\u2029\u202A-\u202E\u2066-\u2069\uFEFF]/u;
 
 // Nom d'org (ONB-05) : 1 à 120 points de code (un emoji compte pour 1), sans caractère de contrôle ni caractère invisible.
 // Le rognage se fait en amont (@Transform) : un nom fait de blancs devient vide et est refusé.
