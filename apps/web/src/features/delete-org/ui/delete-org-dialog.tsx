@@ -1,0 +1,271 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Loader2 } from "lucide-react";
+import type { OrgExportListDto } from "@kessel/shared";
+import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { toast } from "@/shared/ui/sonner";
+import { cn } from "@/shared/lib/utils";
+import { useSignOut } from "@/shared/lib/use-session";
+import { exportDownloadHref, useRequestExport } from "@/entities/org-exports/api";
+import { REQUEST_EXPORT_ERROR, isExportInProgressError } from "@/entities/org-exports/model";
+import { refreshOrgExports, useDeleteOrg } from "../api";
+import {
+  canConfirmDeletion,
+  deletionErrorView,
+  exportPrerequisiteView,
+  type DeletionErrorView,
+  type ExportPrerequisiteView,
+} from "../model";
+
+// Dialogue de suppression de l'organisation et du compte (RGPD-02, D-16 à D-18, U-19, 04-UI-SPEC Surface 8).
+// Quatre prérequis visibles en même temps : export téléchargé (preuve : `deletionExportReady` de l'API, jamais
+// une case), conservation des factures, mot de passe, nom de l'organisation. Le serveur revalide tout.
+// Dialogue modal à champs de saisie (pas de confirmation à deux boutons).
+
+const LOGIN_AFTER_DELETION = "/login?deleted=1";
+
+const INTRO =
+  "Cette action est définitive : votre compte, votre organisation, vos données et vos fichiers sont supprimés immédiatement.";
+const EXPORT_TODO = "Téléchargez d'abord l'export complet de votre organisation.";
+const EXPORT_PENDING = "Export en préparation…";
+const PREPARE_LABEL = "Préparer l'export";
+const DOWNLOAD_LABEL = "Télécharger l'export";
+const REFRESH_HINT = "Une fois le téléchargement terminé, actualisez l'état.";
+const REFRESH_LABEL = "Actualiser l'état";
+const REFRESHING_LABEL = "Actualisation…";
+const KEEP_INVOICES_LABEL = "Je conserve mes factures moi-même.";
+const PASSWORD_LABEL = "Votre mot de passe";
+const KEEP_LABEL = "Conserver l'organisation";
+const DELETE_LABEL = "Supprimer définitivement";
+const DELETING_LABEL = "Suppression…";
+
+// Lien authentifié par cookie, stylé comme `Button` `outline` `sm` (`buttonVariants` n'est pas exporté).
+const DOWNLOAD_LINK_CLASS = cn(
+  "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900",
+  "transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+);
+
+interface ExportLineProps {
+  view: ExportPrerequisiteView;
+  busy: boolean;
+}
+
+function ExportLine({ view, busy }: ExportLineProps) {
+  const queryClient = useQueryClient();
+  const { mutate: requestExport, isPending: isRequesting } = useRequestExport();
+  const [downloadStarted, setDownloadStarted] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  function handleRequest() {
+    requestExport(undefined, {
+      onError: (error) => {
+        // 409 EXPORT_IN_PROGRESS : même état que « en préparation », la liste est relue par le hook.
+        if (!isExportInProgressError(error)) toast.error(REQUEST_EXPORT_ERROR);
+      },
+    });
+  }
+
+  function handleRefresh() {
+    setIsRefreshing(true);
+    void refreshOrgExports(queryClient).finally(() => setIsRefreshing(false));
+  }
+
+  if (view.state === "downloaded") {
+    return (
+      <p className="flex items-start gap-2 text-sm text-slate-900">
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" aria-hidden="true" />
+        <span>{view.downloadedOn ? `Export téléchargé le ${view.downloadedOn}.` : "Export téléchargé."}</span>
+      </p>
+    );
+  }
+
+  if (view.state === "preparing" || isRequesting) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-slate-700">
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        <span>{EXPORT_PENDING}</span>
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-slate-900">{EXPORT_TODO}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {view.state === "ready" && view.downloadId ? (
+          <a
+            href={exportDownloadHref(view.downloadId)}
+            download
+            className={DOWNLOAD_LINK_CLASS}
+            onClick={() => setDownloadStarted(true)}
+          >
+            {DOWNLOAD_LABEL}
+          </a>
+        ) : (
+          <Button type="button" variant="outline" size="sm" onClick={handleRequest} disabled={busy}>
+            {PREPARE_LABEL}
+          </Button>
+        )}
+        {downloadStarted && (
+          <Button type="button" variant="outline" size="sm" onClick={handleRefresh} disabled={busy || isRefreshing}>
+            {isRefreshing ? REFRESHING_LABEL : REFRESH_LABEL}
+          </Button>
+        )}
+      </div>
+      {downloadStarted && <p className="text-xs text-slate-500">{REFRESH_HINT}</p>}
+    </div>
+  );
+}
+
+interface DeleteOrgDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  orgName: string;
+  list: OrgExportListDto;
+}
+
+export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrgDialogProps) {
+  const queryClient = useQueryClient();
+  const signOut = useSignOut();
+  const { mutate: deleteOrg, isPending } = useDeleteOrg();
+  const [redirecting, setRedirecting] = useState(false);
+  const [keepInvoices, setKeepInvoices] = useState(false);
+  const [password, setPassword] = useState("");
+  const [typedName, setTypedName] = useState("");
+  const [error, setError] = useState<DeletionErrorView | null>(null);
+
+  const busy = isPending || redirecting;
+  const exportView = exportPrerequisiteView(list);
+  const canDelete = canConfirmDeletion({
+    exportReady: exportView.satisfied,
+    keepInvoices,
+    password,
+    typedName,
+    orgName,
+    pending: busy,
+  });
+
+  // `refetchOnWindowFocus` est désactivé : l'état de l'export est relu à l'ouverture (téléchargement fait avant).
+  useEffect(() => {
+    if (open) void refreshOrgExports(queryClient);
+  }, [open, queryClient]);
+
+  function handleOpenChange(next: boolean) {
+    if (busy) return;
+    if (!next) {
+      setKeepInvoices(false);
+      setPassword("");
+      setTypedName("");
+      setError(null);
+    }
+    onOpenChange(next);
+  }
+
+  async function leave() {
+    try {
+      await signOut();
+    } catch {
+      // La session est déjà détruite avec le compte : la redirection reste la seule suite possible.
+    }
+    window.location.replace(LOGIN_AFTER_DELETION);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canDelete) return;
+    setError(null);
+    deleteOrg(
+      { password, orgName: typedName, keepInvoices },
+      {
+        onSuccess: () => {
+          setRedirecting(true);
+          void leave();
+        },
+        onError: (failure) => setError(deletionErrorView(failure)),
+      },
+    );
+  }
+
+  const preventWhileBusy = (event: Event) => {
+    if (busy) event.preventDefault();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent onEscapeKeyDown={preventWhileBusy} onInteractOutside={preventWhileBusy}>
+        <DialogHeader>
+          <DialogTitle className="break-words">Supprimer {orgName} ?</DialogTitle>
+          <p className="text-sm text-slate-600">{INTRO}</p>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <ExportLine view={exportView} busy={busy} />
+
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="delete-org-keep-invoices"
+              checked={keepInvoices}
+              onCheckedChange={setKeepInvoices}
+              disabled={busy}
+            />
+            <Label htmlFor="delete-org-keep-invoices" className="font-normal">
+              {KEEP_INVOICES_LABEL}
+            </Label>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="delete-org-password">{PASSWORD_LABEL}</Label>
+            <Input
+              id="delete-org-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              disabled={busy}
+              aria-invalid={error?.field === "password"}
+              className={cn(error?.field === "password" && "border-red-400")}
+            />
+            {error?.field === "password" && (
+              <p role="alert" className="text-sm text-red-600">
+                {error.message}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="delete-org-name" className="break-words">
+              Tapez le nom de l'organisation pour confirmer : {orgName}
+            </Label>
+            <Input
+              id="delete-org-name"
+              type="text"
+              autoComplete="off"
+              value={typedName}
+              onChange={(event) => setTypedName(event.target.value)}
+              disabled={busy}
+            />
+          </div>
+
+          {error && error.field === null && (
+            <p role="alert" className="text-sm text-red-600">
+              {error.message}
+            </p>
+          )}
+
+          <DialogFooter className="mt-2">
+            <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={busy}>
+              {KEEP_LABEL}
+            </Button>
+            <Button type="submit" className="bg-red-600 text-white hover:bg-red-700" disabled={!canDelete}>
+              {busy ? DELETING_LABEL : DELETE_LABEL}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

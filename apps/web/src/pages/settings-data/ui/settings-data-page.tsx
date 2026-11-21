@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { ForbiddenCard, PageError, SkeletonForm } from "@/shared/ui/page-states";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
 import { useOrgExports } from "@/entities/org-exports/api";
+import { DeleteOrgCard } from "./delete-org-card";
 import { MonthlyExportCard } from "./monthly-export-card";
 import { RgpdExportCard } from "./rgpd-export-card";
 
@@ -28,6 +29,7 @@ function DataBody() {
     <div className="flex flex-col gap-6">
       <RgpdExportCard list={data} />
       <MonthlyExportCard list={data} />
+      <DeleteOrgCard list={data} />
     </div>
   );
 }
