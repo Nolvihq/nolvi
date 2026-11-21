@@ -37,7 +37,7 @@ export function CheckEmailCard({ email, onUseAnotherAddress }: CheckEmailCardPro
       <button
         type="button"
         onClick={onUseAnotherAddress}
-        className="mt-6 text-xs text-slate-900 underline underline-offset-2"
+        className="mt-6 inline-flex min-h-6 items-center text-xs text-slate-900 underline underline-offset-2"
       >
         Utiliser une autre adresse
       </button>

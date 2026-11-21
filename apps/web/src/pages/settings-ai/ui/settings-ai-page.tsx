@@ -85,7 +85,7 @@ function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsDto; isO
         href="/legal/confidentialite#sous-traitants"
         target="_blank"
         rel="noopener noreferrer"
-        className="text-sm text-slate-900 underline underline-offset-2"
+        className="inline-flex min-h-6 items-center self-start text-sm text-slate-900 underline underline-offset-2"
       >
         Voir la liste des sous-traitants
       </a>

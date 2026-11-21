@@ -20,7 +20,7 @@ const RESET_COMMAND = "docker compose exec api node apps/api/dist/cli.js reset-p
 
 function BackToLogin() {
   return (
-    <Link to="/login" className={`${LINK_CLASS} mt-6 inline-block text-xs`}>
+    <Link to="/login" className={`${LINK_CLASS} mt-6 inline-flex min-h-6 items-center text-xs`}>
       Retour à la connexion
     </Link>
   );

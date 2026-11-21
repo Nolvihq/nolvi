@@ -171,7 +171,7 @@ function UnverifiedResend({ email }: { email: string }) {
         type="button"
         disabled={resend.isPending}
         onClick={handleClick}
-        className={`${LINK_CLASS} self-start text-xs disabled:opacity-50`}
+        className={`${LINK_CLASS} inline-flex min-h-6 items-center self-start text-xs disabled:opacity-50`}
       >
         Renvoyer l'email de confirmation
       </button>
@@ -307,7 +307,7 @@ function AuthForm({ tab, config, onVerificationPending }: AuthFormProps) {
         hasError={hasError}
         footer={
           !isSignup && (
-            <Link to="/forgot-password" className={`${LINK_CLASS} self-start text-xs`}>
+            <Link to="/forgot-password" className={`${LINK_CLASS} inline-flex min-h-6 items-center self-start text-xs`}>
               Mot de passe oublié ?
             </Link>
           )

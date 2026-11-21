@@ -129,7 +129,7 @@ function ChecklistCard({ dto }: { dto: FirstRunChecklistDto }) {
     return (
       <div className="mb-6 flex items-center gap-2 text-xs text-slate-500">
         <span>Checklist de démarrage masquée.</span>
-        <button type="button" className={LINK_CLASS} onClick={() => changeHidden(false)}>
+        <button type="button" className={cn(LINK_CLASS, "inline-flex min-h-6 items-center")} onClick={() => changeHidden(false)}>
           Afficher
         </button>
       </div>

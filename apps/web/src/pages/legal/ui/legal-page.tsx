@@ -20,7 +20,7 @@ const TITLES: Record<LegalSlug, string> = {
 const TEMPLATE_NOTICE =
   "Texte modèle fourni par Kessel. Il doit être relu par un juriste avant tout usage : il ne constitue pas un avis juridique et ne garantit aucune conformité.";
 
-const FOOTER_LINK = "text-xs text-slate-900 underline underline-offset-2";
+const FOOTER_LINK = "inline-flex min-h-6 items-center text-xs text-slate-900 underline underline-offset-2";
 
 // Navigation entre les deux textes et retour : vers l'application avec une session, vers la connexion sinon.
 function LegalFooter() {

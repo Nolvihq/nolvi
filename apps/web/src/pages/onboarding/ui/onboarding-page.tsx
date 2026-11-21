@@ -345,7 +345,7 @@ function Wizard({ orgName, headingRef }: WizardProps) {
       <button
         type="button"
         onClick={() => void signOut().then(() => window.location.replace("/login"))}
-        className="mt-6 text-xs text-slate-500 underline underline-offset-2"
+        className="mt-6 inline-flex min-h-6 items-center text-xs text-slate-500 underline underline-offset-2"
       >
         Se déconnecter
       </button>
