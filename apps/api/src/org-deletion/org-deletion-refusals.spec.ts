@@ -58,7 +58,7 @@ describe("e2e refus de suppression d'organisation (RGPD-02 — real PG)", () => 
     exportRow({ createdAt, expiresAt: new Date(Date.now() + EXPORT_TTL_MS), downloadedAt: new Date() });
 
   beforeAll(async () => {
-    app = await bootTestApp();
+    app = await bootTestApp({ disableThrottle: true });
     owner = await signup(app, "refusal-owner");
     orgId = await orgIdOf(app, owner.userId);
     await app.basePrisma.organization.update({ where: { id: orgId }, data: { name: AGENCY } });

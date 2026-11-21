@@ -27,7 +27,7 @@ describe("suppression du dernier compte d'une instance fermée : réarmement du 
 
   beforeAll(async () => {
     logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    app = await bootTestApp({ signupMode: "closed" });
+    app = await bootTestApp({ signupMode: "closed", disableThrottle: true });
   }, BOOT_TIMEOUT_MS);
 
   afterAll(async () => {
