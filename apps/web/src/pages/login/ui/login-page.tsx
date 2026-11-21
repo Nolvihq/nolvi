@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -27,6 +27,7 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { ALTCHA_CHALLENGE_URL, AltchaWidget, type AltchaState } from "@/features/altcha-widget/ui/altcha-widget";
 import { ResendFeedback } from "@/features/resend-verification-email/ui/resend-verification";
 import { CheckEmailCard } from "./check-email-card";
 
@@ -179,6 +180,8 @@ function UnverifiedResend({ email }: { email: string }) {
   );
 }
 
+const CAPTCHA_PENDING_TEXT = "Vérification anti-robot en cours…";
+
 function submitLabel(isSignup: boolean, loading: boolean): string {
   if (isSignup) return loading ? "Création…" : "Créer le compte";
   return loading ? "Connexion…" : "Se connecter";
@@ -200,12 +203,18 @@ function AuthForm({ tab, config, onVerificationPending }: AuthFormProps) {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Captcha ALTCHA : la charge n'est valable que pour UN envoi (usage unique côté API). Après chaque tentative,
+  // le widget est remonté (clé) pour obtenir un nouveau défi à la soumission suivante.
+  const captchaPayload = useRef<string | null>(null);
+  const [captchaState, setCaptchaState] = useState<AltchaState>("unverified");
+  const [captchaKey, setCaptchaKey] = useState(0);
 
   const isSignup = tab !== "login";
   const isFirstAccount = tab === "first-account";
   const hasError = error !== null;
   const errorField: AuthField | null = authErrorField(error);
   const canSubmit = !isSignup || canSubmitSignup({ acceptTerms, firstAccount: isFirstAccount, installCode });
+  const captchaActive = isSignup && config?.captchaEnabled === true;
   const needsVerification =
     error instanceof AuthRequestError && error.code === EMAIL_NOT_VERIFIED_CODE;
 
@@ -222,6 +231,8 @@ function AuthForm({ tab, config, onVerificationPending }: AuthFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
+    // Résolution en cours : le widget relance l'envoi lui-même une fois la preuve de travail terminée.
+    if (captchaActive && captchaState === "verifying") return;
     setError(null);
     setLoading(true);
     try {
@@ -236,6 +247,7 @@ function AuthForm({ tab, config, onVerificationPending }: AuthFormProps) {
         name: name.trim() || email.split("@")[0],
         acceptTerms,
         ...(isFirstAccount ? { installCode: normalizeInstallCode(installCode) } : {}),
+        ...(captchaActive && captchaPayload.current !== null ? { captchaPayload: captchaPayload.current } : {}),
       });
       if (sessionCreated) await enterApp();
       else onVerificationPending(email);
@@ -243,6 +255,11 @@ function AuthForm({ tab, config, onVerificationPending }: AuthFormProps) {
       setError(err);
     } finally {
       setLoading(false);
+      if (captchaActive) {
+        captchaPayload.current = null;
+        setCaptchaState("unverified");
+        setCaptchaKey((key) => key + 1);
+      }
     }
   };
 
@@ -340,6 +357,22 @@ function AuthForm({ tab, config, onVerificationPending }: AuthFormProps) {
 
       {isSignup && <TermsCheckbox checked={acceptTerms} config={config} onChange={setAcceptTerms} />}
       {isSignup && config?.ai && <AiMention ai={config.ai} />}
+
+      {captchaActive && (
+        <>
+          <AltchaWidget
+            key={captchaKey}
+            challengeUrl={ALTCHA_CHALLENGE_URL}
+            onPayload={(payload) => {
+              captchaPayload.current = payload;
+            }}
+            onStateChange={setCaptchaState}
+          />
+          <p role="status" className="text-xs text-slate-500">
+            {captchaState === "verifying" ? CAPTCHA_PENDING_TEXT : null}
+          </p>
+        </>
+      )}
 
       {hasError && (
         <p id={ERROR_ID} role="alert" className={FIELD_ERROR_CLASS}>
