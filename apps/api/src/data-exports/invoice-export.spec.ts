@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import pg from "pg";
 import { strFromU8, unzipSync } from "fflate";
 import {
@@ -42,6 +42,13 @@ interface MonthlyJob {
 }
 interface MonthlyService {
   processDue(now: Date): Promise<number>;
+  limits: { maxAttachmentBytes: number };
+}
+// Doublon mémoire du stockage (test-app.ts) : `store` expose les objets, les méthodes sont espionnées.
+interface StorageDouble {
+  store: Map<string, Buffer>;
+  statObjectSize(key: string): Promise<number>;
+  putExportObject(key: string, stream: NodeJS.ReadableStream): Promise<void>;
 }
 
 interface Scenario {
@@ -374,6 +381,182 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
         expect(again.status).toBe(202);
         expect(((await again.json()) as OrgExportDto).id).toBe(running.id);
         await waitForInvoiceExport(scenario.owner.cookie, running.id);
+      },
+      TEST_TIMEOUT_MS,
+    );
+  });
+
+  describe("seuil de pièce jointe, mois vide et échecs", () => {
+    const FIXED_SIZE_BYTES = 1000;
+    const SHORT_TIMEOUT_MS = 200;
+    let storage: StorageDouble;
+    let timing: { generationTimeoutMs: number; uploadSettleGraceMs: number; mailTimeoutMs: number };
+    let defaultMaxAttachmentBytes = 0;
+
+    beforeAll(async () => {
+      // Import dynamique : @kessel/db lit DATABASE_URL à l'import, posée par bootTestApp.
+      defaultMaxAttachmentBytes = (await import("../invoices/invoice-email.service")).MAX_ATTACHMENT_BYTES;
+      const { StorageService } = await import("@kessel/proposals");
+      const { OrgExportService } = await import("./org-export.service");
+      storage = app._nestApp.get(StorageService);
+      timing = (app._nestApp.get(OrgExportService) as { timing: typeof timing }).timing;
+    });
+
+    const runMonth = async (scenario: Scenario, period = previousMonth): Promise<OrgExportDto> => {
+      const res = await postRerun(scenario.owner.cookie, { period });
+      expect(res.status).toBe(202);
+      return waitForInvoiceExport(scenario.owner.cookie, ((await res.json()) as OrgExportDto).id);
+    };
+    const objectKeyOf = (scenario: Scenario, exportId: string): string => `exports/${scenario.orgId}/${exportId}.zip`;
+
+    it(
+      "joint l'archive à la taille exacte du seuil, et bascule sur un lien avec l'archive téléchargeable un octet au-dessus",
+      async () => {
+        const scenario = await newScenario("inv-threshold");
+        const invoice = await issueInvoice(scenario, midPreviousMonth);
+        const sizeSpy = vi.spyOn(storage, "statObjectSize").mockResolvedValue(FIXED_SIZE_BYTES);
+        try {
+          service.limits.maxAttachmentBytes = FIXED_SIZE_BYTES;
+          const attached = await runMonth(scenario);
+          expect(attached).toMatchObject({ status: "DONE", delivery: "ATTACHMENT", sizeBytes: FIXED_SIZE_BYTES });
+          expect(monthlyMails(scenario)).toHaveLength(1);
+          expect(monthlyMails(scenario)[0].attachments).toHaveLength(1);
+
+          service.limits.maxAttachmentBytes = FIXED_SIZE_BYTES - 1;
+          const linked = await runMonth(scenario);
+          expect(linked).toMatchObject({ status: "DONE", delivery: "LINK" });
+          const [, linkMail] = monthlyMails(scenario);
+          expect(monthlyMails(scenario)).toHaveLength(2);
+          expect(linkMail.attachments ?? []).toHaveLength(0);
+          expect(linkMail.text).toContain("/settings/data");
+          const expiry = new Intl.DateTimeFormat("fr-FR", {
+            timeZone: "Europe/Paris",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+          }).format(new Date(linked.expiresAt as string));
+          expect(linkMail.text).toContain(expiry);
+          expect(linkMail.text).toContain("Kessel n'est pas votre archive légale.");
+
+          // Le lien mène à une archive téléchargeable par la route authentifiée existante.
+          sizeSpy.mockRestore();
+          const download = await fetch(`${app.baseUrl}${EXPORTS}/${linked.id}/download`, {
+            headers: { cookie: scenario.owner.cookie },
+          });
+          expect(download.status).toBe(200);
+          const files = unzipSync(new Uint8Array(await download.arrayBuffer()));
+          expect(Object.keys(files)).toContain(`factures/${invoice.number}.pdf`);
+        } finally {
+          service.limits.maxAttachmentBytes = defaultMaxAttachmentBytes;
+          sizeSpy.mockRestore();
+        }
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "envoie quand même l'email d'un mois sans facture, avec une archive qui ne contient que manifest.json",
+      async () => {
+        const scenario = await newScenario("inv-empty");
+        await issueInvoice(scenario);
+
+        const done = await runMonth(scenario);
+
+        expect(done.status).toBe("DONE");
+        expect(monthlyMails(scenario)).toHaveLength(1);
+        const files = archiveOf(monthlyMails(scenario)[0]);
+        expect(Object.keys(files)).toEqual(["manifest.json"]);
+        expect(JSON.parse(strFromU8(files["manifest.json"]))).toMatchObject({
+          period: previousMonth,
+          documentCount: 0,
+          files: ["manifest.json"],
+        });
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "passe FAILED MAIL_FAILED sans email ni archive conservée quand l'envoi échoue, puis la relance du même mois réussit",
+      async () => {
+        const scenario = await newScenario("inv-mailfail");
+        await issueInvoice(scenario, midPreviousMonth);
+        app.fakeMailer.failNext = true;
+
+        const failed = await runMonth(scenario);
+
+        expect(failed).toMatchObject({ status: "FAILED", errorCode: "MAIL_FAILED", delivery: null });
+        expect(monthlyMails(scenario)).toHaveLength(0);
+        expect(storage.store.has(objectKeyOf(scenario, failed.id))).toBe(false);
+        expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: failed.id } })).objectKey).toBeNull();
+
+        const retried = await runMonth(scenario);
+
+        expect(retried).toMatchObject({ id: failed.id, status: "DONE", errorCode: null });
+        expect(monthlyMails(scenario)).toHaveLength(1);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "passe FAILED MAIL_FAILED quand le serveur d'email ne rend jamais la main, sans geler la file",
+      async () => {
+        const scenario = await newScenario("inv-mailhang");
+        await issueInvoice(scenario, midPreviousMonth);
+        const previous = timing.mailTimeoutMs;
+        timing.mailTimeoutMs = SHORT_TIMEOUT_MS;
+        const sendSpy = vi.spyOn(app.fakeMailer, "send").mockImplementation(() => new Promise<void>(() => undefined));
+        try {
+          const failed = await runMonth(scenario);
+
+          expect(failed).toMatchObject({ status: "FAILED", errorCode: "MAIL_FAILED" });
+          expect(storage.store.has(objectKeyOf(scenario, failed.id))).toBe(false);
+        } finally {
+          sendSpy.mockRestore();
+          timing.mailTimeoutMs = previous;
+        }
+        expect((await runMonth(scenario)).status).toBe("DONE");
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "n'envoie ni pièce jointe ni lien quand la génération échoue",
+      async () => {
+        const scenario = await newScenario("inv-genfail");
+        await issueInvoice(scenario, midPreviousMonth);
+        const putSpy = vi.spyOn(storage, "putExportObject").mockRejectedValue(new Error("secret object key exports/x"));
+        try {
+          const failed = await runMonth(scenario);
+
+          expect(failed).toMatchObject({ status: "FAILED", errorCode: "GENERATION_FAILED" });
+          expect(monthlyMails(scenario)).toHaveLength(0);
+          expect(storage.store.has(objectKeyOf(scenario, failed.id))).toBe(false);
+        } finally {
+          putSpy.mockRestore();
+        }
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "n'envoie ni pièce jointe ni lien quand la génération dépasse le délai global : FAILED TIMED_OUT",
+      async () => {
+        const scenario = await newScenario("inv-timeout");
+        await issueInvoice(scenario, midPreviousMonth);
+        const previous = { ...timing };
+        timing.generationTimeoutMs = SHORT_TIMEOUT_MS;
+        timing.uploadSettleGraceMs = SHORT_TIMEOUT_MS;
+        const putSpy = vi.spyOn(storage, "putExportObject").mockImplementation(() => new Promise<void>(() => undefined));
+        try {
+          const failed = await runMonth(scenario);
+
+          expect(failed).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+          expect(monthlyMails(scenario)).toHaveLength(0);
+          expect(storage.store.has(objectKeyOf(scenario, failed.id))).toBe(false);
+        } finally {
+          putSpy.mockRestore();
+          Object.assign(timing, previous);
+        }
       },
       TEST_TIMEOUT_MS,
     );
