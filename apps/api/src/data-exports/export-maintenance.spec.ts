@@ -1,0 +1,298 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import pg from "pg";
+import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
+import { bootTestApp } from "../test-app";
+import { ExportRunner } from "./export-runner";
+import { signUpVerified, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+
+// e2e maintenance et fin d'export RGPD (RGPD-01, D-19) : email de mise à disposition, récupération au démarrage,
+// nettoyage quotidien. Postgres réel, stockage en mémoire. `smtp: true` est figé par fichier : un seul boot ici.
+
+const BOOT_TIMEOUT_MS = 180_000;
+const EXPORTS = "/api/orgs/me/exports";
+const POLL_INTERVAL_MS = 100;
+const POLL_TIMEOUT_MS = 30_000;
+const MS_PER_DAY = 86_400_000;
+const CLEANUP_LOCK_KEY = "org-exports-cleanup";
+const SHORT_MAIL_TIMEOUT_MS = 200;
+
+interface MaintenanceJob {
+  recoverInterrupted(): Promise<number>;
+  cleanupExpired(now: Date): Promise<number>;
+  cleanupDaily(): Promise<void>;
+  onApplicationBootstrap(): Promise<void>;
+}
+interface StorageDouble {
+  store: Map<string, Buffer>;
+  removeObjectKeys(bucket: "signed" | "portal", keys: string[]): Promise<void>;
+}
+interface TimingHolder {
+  timing: { mailTimeoutMs: number };
+}
+
+describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré)", () => {
+  let app: TestApp;
+  let owner: SignedUp;
+  let orgId: string;
+  let storage: StorageDouble;
+  let job: MaintenanceJob;
+  let runner: ExportRunner;
+  let timingHolder: TimingHolder;
+  let schedulerRegistry: {
+    getCronJob(name: string): { cronTime: { source: string | Date; zone?: string } };
+  };
+
+  const orgIdOf = async (userId: string): Promise<string> => {
+    const rows = await app.basePrisma.$queryRaw<{ organizationId: string }[]>`
+      SELECT "organizationId" FROM "member" WHERE "userId" = ${userId} LIMIT 1`;
+    return rows[0].organizationId;
+  };
+  const readyMails = () => app.fakeMailer.sent.filter((mail) => mail.meta.kind === "org-export-ready");
+  // La file d'export est en série : quand cette tâche s'exécute, la précédente (envoi de l'email compris) est finie.
+  const queueIdle = (): Promise<void> =>
+    new Promise((resolve) => runner.enqueue({ id: "test-barrier", run: async () => resolve() }));
+  const waitForExport = async (exportId: string): Promise<OrgExportDto> => {
+    const deadline = Date.now() + POLL_TIMEOUT_MS;
+    for (;;) {
+      const res = await fetch(`${app.baseUrl}${EXPORTS}`, { headers: { cookie: owner.cookie } });
+      const found = ((await res.json()) as OrgExportListDto).rgpd.find((item) => item.id === exportId);
+      if (found && (found.status === "DONE" || found.status === "FAILED")) return found;
+      if (Date.now() > deadline) throw new Error(`export ${exportId} non terminé`);
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
+  };
+  const requestExport = async (): Promise<OrgExportDto> => {
+    const res = await fetch(`${app.baseUrl}${EXPORTS}`, { method: "POST", headers: { cookie: owner.cookie } });
+    expect(res.status).toBe(202);
+    const created = (await res.json()) as OrgExportDto;
+    return waitForExport(created.id);
+  };
+  const insertExport = (
+    status: "PENDING" | "RUNNING" | "DONE",
+    extra: { objectKey?: string; expiresAt?: Date; kind?: "RGPD" | "INVOICES"; period?: string } = {},
+  ): Promise<{ id: string }> =>
+    app.basePrisma.orgExport.create({
+      data: { orgId, kind: extra.kind ?? "RGPD", status, period: extra.period, objectKey: extra.objectKey, expiresAt: extra.expiresAt },
+    });
+  const row = (id: string) => app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } });
+
+  beforeAll(async () => {
+    app = await bootTestApp({ smtp: true });
+    const { StorageService } = await import("@kessel/proposals");
+    const { ExportMaintenanceJob } = await import("./export-maintenance.job");
+    const { OrgExportService } = await import("./org-export.service");
+    const { SchedulerRegistry } = await import("@nestjs/schedule");
+    storage = app._nestApp.get(StorageService);
+    job = app._nestApp.get(ExportMaintenanceJob);
+    runner = app._nestApp.get(ExportRunner);
+    timingHolder = app._nestApp.get(OrgExportService);
+    schedulerRegistry = app._nestApp.get(SchedulerRegistry);
+    owner = await signUpVerified(app, "maint-owner");
+    orgId = await orgIdOf(owner.userId);
+  }, BOOT_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await app?.stop();
+  });
+
+  describe("email de fin d'export", () => {
+    it("envoie au demandeur « Votre export de données est prêt » avec l'expiration et un lien vers /settings/data", async () => {
+      const done = await requestExport();
+      expect(done.status).toBe("DONE");
+      await queueIdle();
+
+      const mails = readyMails();
+      expect(mails).toHaveLength(1);
+      const [mail] = mails;
+      expect(mail.to).toBe(owner.email);
+      expect(mail.subject).toBe("Votre export de données est prêt");
+      expect(mail.meta.resourceId).toBe(done.id);
+      expect(mail.text).toContain("/settings/data");
+      const expiry = new Intl.DateTimeFormat("fr-FR", {
+        timeZone: "Europe/Paris",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      }).format(new Date(done.expiresAt as string));
+      expect(mail.text).toContain(expiry);
+    });
+
+    it("n'envoie jamais de lien porteur : ni l'identifiant d'export, ni URL de stockage, ni jeton", () => {
+      const [mail] = readyMails();
+      for (const body of [mail.text, mail.html]) {
+        expect(body).not.toMatch(/token|X-Amz|minio|presign|\.zip|\/download/i);
+        expect(body).not.toContain(mail.meta.resourceId as string);
+      }
+    });
+
+    it("n'envoie rien quand le SMTP n'est pas configuré (lu par la configuration d'instance)", async () => {
+      const before = readyMails().length;
+      const host = process.env.SMTP_HOST;
+      delete process.env.SMTP_HOST;
+      try {
+        expect((await requestExport()).status).toBe("DONE");
+        await queueIdle();
+      } finally {
+        if (host !== undefined) process.env.SMTP_HOST = host;
+      }
+      expect(readyMails()).toHaveLength(before);
+    });
+
+    it("garde l'export DONE et téléchargeable quand l'envoi de l'email échoue", async () => {
+      app.fakeMailer.failNext = true;
+      const done = await requestExport();
+      await queueIdle();
+
+      expect(done.status).toBe("DONE");
+      const res = await fetch(`${app.baseUrl}${EXPORTS}/${done.id}/download`, { headers: { cookie: owner.cookie } });
+      expect(res.status).toBe(200);
+      await res.arrayBuffer();
+    });
+
+    it("ne gèle pas la file quand l'envoi de l'email ne rend jamais la main", async () => {
+      const spy = vi.spyOn(app.fakeMailer, "send").mockImplementation(() => new Promise<void>(() => undefined));
+      const previous = timingHolder.timing.mailTimeoutMs;
+      timingHolder.timing.mailTimeoutMs = SHORT_MAIL_TIMEOUT_MS;
+      try {
+        const done = await requestExport();
+        await queueIdle();
+        expect(done.status).toBe("DONE");
+        expect(spy).toHaveBeenCalled();
+      } finally {
+        timingHolder.timing.mailTimeoutMs = previous;
+        spy.mockRestore();
+      }
+    });
+  });
+
+  describe("récupération au démarrage", () => {
+    it("passe FAILED INTERRUPTED les exports PENDING et RUNNING, sans toucher aux DONE", async () => {
+      await queueIdle();
+      const pending = await insertExport("PENDING");
+      const running = await insertExport("RUNNING", { period: "2026-01" });
+      const done = await insertExport("DONE", { period: "2026-02", kind: "INVOICES" });
+
+      const recovered = await job.recoverInterrupted();
+
+      expect(recovered).toBe(2);
+      for (const id of [pending.id, running.id]) {
+        const after = await row(id);
+        expect(after.status).toBe("FAILED");
+        expect(after.errorCode).toBe("INTERRUPTED");
+        expect(after.finishedAt).not.toBeNull();
+      }
+      expect((await row(done.id)).status).toBe("DONE");
+    });
+
+    it("s'exécute à l'amorçage de l'application", async () => {
+      const pending = await insertExport("PENDING", { period: "2026-03" });
+
+      await job.onApplicationBootstrap();
+
+      expect((await row(pending.id)).status).toBe("FAILED");
+    });
+  });
+
+  describe("nettoyage quotidien", () => {
+    const key = (name: string): string => `exports/${orgId}/${name}.zip`;
+    const put = (objectKey: string): void => {
+      storage.store.set(objectKey, Buffer.from("zip"));
+    };
+    const now = new Date();
+
+    it("retire l'archive expirée du stockage et garde la ligne : DONE, expirée, sans clé d'objet", async () => {
+      put(key("expired"));
+      put(key("fresh"));
+      const expired = await insertExport("DONE", { objectKey: key("expired"), expiresAt: new Date(now.getTime() - MS_PER_DAY), period: "2026-04", kind: "INVOICES" });
+      const fresh = await insertExport("DONE", { objectKey: key("fresh"), expiresAt: new Date(now.getTime() + MS_PER_DAY), period: "2026-05", kind: "INVOICES" });
+
+      const cleaned = await job.cleanupExpired(now);
+
+      expect(cleaned).toBe(1);
+      expect(storage.store.has(key("expired"))).toBe(false);
+      const after = await row(expired.id);
+      expect(after.status).toBe("DONE");
+      expect(after.objectKey).toBeNull();
+      expect(storage.store.has(key("fresh"))).toBe(true);
+      expect((await row(fresh.id)).objectKey).toBe(key("fresh"));
+      const list = await (await fetch(`${app.baseUrl}${EXPORTS}`, { headers: { cookie: owner.cookie } })).json();
+      expect((list as OrgExportListDto).invoices.find((item) => item.id === expired.id)?.expired).toBe(true);
+    });
+
+    it("répond 410 EXPORT_EXPIRED au téléchargement d'une archive expirée déjà nettoyée", async () => {
+      const expired = await insertExport("DONE", { expiresAt: new Date(now.getTime() - MS_PER_DAY), period: "2026-06", kind: "INVOICES" });
+
+      const res = await fetch(`${app.baseUrl}${EXPORTS}/${expired.id}/download`, { headers: { cookie: owner.cookie } });
+
+      expect(res.status).toBe(410);
+      expect(((await res.json()) as { code: string }).code).toBe("EXPORT_EXPIRED");
+    });
+
+    it("garde la clé quand le retrait échoue (nouvel essai au prochain passage) et ne s'interrompt pas", async () => {
+      put(key("stuck"));
+      put(key("fine"));
+      const stuck = await insertExport("DONE", { objectKey: key("stuck"), expiresAt: new Date(now.getTime() - MS_PER_DAY), period: "2026-07", kind: "INVOICES" });
+      const fine = await insertExport("DONE", { objectKey: key("fine"), expiresAt: new Date(now.getTime() - MS_PER_DAY), period: "2026-08", kind: "INVOICES" });
+      const original = storage.removeObjectKeys.bind(storage);
+      const spy = vi.spyOn(storage, "removeObjectKeys").mockImplementation(async (bucket, keys) => {
+        if (keys.includes(key("stuck"))) throw new Error("stockage indisponible");
+        return original(bucket, keys);
+      });
+      try {
+        expect(await job.cleanupExpired(now)).toBe(1);
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect((await row(stuck.id)).objectKey).toBe(key("stuck"));
+      expect((await row(fine.id)).objectKey).toBeNull();
+      expect(await job.cleanupExpired(now)).toBe(1);
+      expect((await row(stuck.id)).objectKey).toBeNull();
+    });
+
+    it("ne retire jamais un objet hors du préfixe d'export de l'org, même sur une ligne expirée", async () => {
+      const foreign = "proposals/some-proposal/signed.pdf";
+      put(foreign);
+      const tampered = await insertExport("DONE", { objectKey: foreign, expiresAt: new Date(now.getTime() - MS_PER_DAY), period: "2026-09", kind: "INVOICES" });
+
+      await job.cleanupExpired(now);
+
+      expect(storage.store.has(foreign)).toBe(true);
+      expect((await row(tampered.id)).objectKey).toBe(foreign);
+    });
+  });
+
+  describe("planification", () => {
+    it("enregistre la tâche org-exports-cleanup à 04:00, heure de Paris", () => {
+      const cron = schedulerRegistry.getCronJob(CLEANUP_LOCK_KEY);
+
+      expect(cron.cronTime.source).toBe("0 4 * * *");
+      expect(cron.cronTime.zone).toBe("Europe/Paris");
+    });
+
+    it("n'exécute le nettoyage que sous le verrou consultatif org-exports-cleanup", async () => {
+      const objectKey = `exports/${orgId}/locked.zip`;
+      storage.store.set(objectKey, Buffer.from("zip"));
+      const locked = await insertExport("DONE", {
+        objectKey,
+        expiresAt: new Date(Date.now() - MS_PER_DAY),
+        period: "2026-10",
+        kind: "INVOICES",
+      });
+      const holder = new pg.Client({ connectionString: process.env.DATABASE_URL });
+      await holder.connect();
+      try {
+        await holder.query("SELECT pg_advisory_lock(hashtext($1))", [CLEANUP_LOCK_KEY]);
+        await job.cleanupDaily();
+        expect((await row(locked.id)).objectKey).toBe(objectKey);
+        await holder.query("SELECT pg_advisory_unlock(hashtext($1))", [CLEANUP_LOCK_KEY]);
+      } finally {
+        await holder.end();
+      }
+
+      await job.cleanupDaily();
+
+      expect((await row(locked.id)).objectKey).toBeNull();
+    });
+  });
+});
