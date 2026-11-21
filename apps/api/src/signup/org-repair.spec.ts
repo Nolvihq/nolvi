@@ -142,7 +142,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
     expect(await accepted()).toEqual(["PRIVACY", "TERMS"]);
   });
 
-  it("un signup dont l'écriture de l'acceptation échoue consomme quand même le code d'installation, puis l'erreur remonte", async () => {
+  it("un signup dont l'écriture de l'acceptation échoue aboutit sans relancer l'erreur : code consommé, org créée, état d'accès en attente des conditions", async () => {
     const email = "acceptance-fails@kessel.example";
     const { armInstallCode, isInstallCodeArmed } = await import("@kessel/auth");
     armInstallCode(() => undefined);
@@ -153,9 +153,9 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
     await app.basePrisma.$executeRawUnsafe(
       `CREATE TRIGGER fail_acceptance_insert BEFORE INSERT ON "LegalAcceptance" FOR EACH ROW EXECUTE FUNCTION fail_acceptance_insert()`,
     );
-    let status: number;
+    let res: Response;
     try {
-      status = (await post("/api/auth/sign-up/email", { name: "Fails", email, password: PASSWORD, acceptTerms: true })).status;
+      res = await post("/api/auth/sign-up/email", { name: "Fails", email, password: PASSWORD, acceptTerms: true });
     } finally {
       await app.basePrisma.$executeRawUnsafe(`DROP TRIGGER fail_acceptance_insert ON "LegalAcceptance"`);
       await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION fail_acceptance_insert()`);
@@ -163,7 +163,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
 
     const ours = errors.mock.calls.filter(([line]) => String(line).startsWith("Kessel"));
     errors.mockRestore();
-    expect(status).toBe(500);
+    expect(res.status).toBe(200);
     expect(isInstallCodeArmed()).toBe(false);
     expect(ours).toHaveLength(1);
     expect(JSON.stringify(ours)).not.toContain("acceptance insert refused");
@@ -173,6 +173,12 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
     expect(members).toEqual([{ role: "owner" }]);
     const accepted = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "LegalAcceptance" WHERE "userId" = ${users[0].id}`;
     expect(accepted[0].n).toBe(0);
+    // RGPD-03 : sans acceptation, l'écran bloquant du plan 12 prend le relais.
+    const access = await fetch(`${app.baseUrl}/api/me/access`, { headers: { cookie: setCookieToHeader(res) } });
+    expect(access.status).toBe(200);
+    const state = (await access.json()) as { isFirstAcceptance: boolean; pendingTerms: { document: string }[] };
+    expect(state.isFirstAcceptance).toBe(true);
+    expect(state.pendingTerms).toHaveLength(2);
   });
 
   it("les invitations du plugin organization sont fermées : invite-member et accept-invitation répondent 403, aucune 2e adhésion", async () => {

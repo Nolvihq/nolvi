@@ -161,14 +161,14 @@ export const auth = betterAuth({
           const { legalVersions } = resolveInstanceConfig(process.env);
           // L'acceptation d'abord et à part : si l'org échoue, la preuve existe quand même (RGPD-03).
           // Inversement, son échec ne doit pas bloquer l'org ni la consommation du code : on la journalise
-          // (nom et code seulement, jamais le message), on termine le reste, puis on la relance. Un compte
-          // sans acceptation à la version courante est repris par l'écran bloquant (plan 12).
-          let acceptanceError: unknown;
+          // (nom et code seulement, jamais le message) et on ne la relance PAS (Better Auth journaliserait
+          // le message pg brut). Le signup aboutit ; le mail de vérification est déjà parti (envoyé dans
+          // la transaction, avant ce hook) et un compte sans acceptation à la version courante est repris
+          // par l'écran bloquant (plan 12, accès en attente des conditions).
           if (body?.acceptTerms === true) {
             try {
               await recordLegalAcceptance(authPool, user.id, legalVersions);
             } catch (err) {
-              acceptanceError = err;
               console.error("Kessel : écriture de l'acceptation légale échouée", describeError(err));
             }
           }
@@ -178,7 +178,6 @@ export const auth = betterAuth({
           });
           // Le compte existe : le code d'installation du premier compte ne sert plus (D-02).
           consumeInstallCode();
-          if (acceptanceError !== undefined) throw acceptanceError;
         },
       },
     },
