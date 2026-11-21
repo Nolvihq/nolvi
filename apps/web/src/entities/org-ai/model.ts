@@ -96,6 +96,14 @@ export function quotaExceededBody(error: unknown): QuotaExceededBody | null {
   return { code, message: String(parsed.body.message ?? ""), kind, used, limit, resetAt };
 }
 
+const PDF_EXPORT_FAILED_MESSAGE = "Impossible de générer le PDF. Réessayez.";
+
+/** Message du toast d'échec d'export PDF de proposition : quota de PDF atteint (D-11) ou message générique. */
+export function pdfExportErrorMessage(error: unknown): string {
+  const quota = quotaExceededBody(error);
+  return quota?.kind === "PDF" ? pdfQuotaMessage(quota) : PDF_EXPORT_FAILED_MESSAGE;
+}
+
 /** `AI_DISABLED_FOR_ORG` (HTTP 403) : l'IA a été coupée pour l'org alors que l'état local l'ignorait. */
 export function isAiDisabledForOrg(error: unknown): boolean {
   const parsed = errorBodyCode(error);

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { api } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
+import { pdfExportErrorMessage } from "@/entities/org-ai/model";
 
 // useExportPdf — déclenche l'export PDF (PROP-07). Contrat 03-UI-SPEC :
 // 1. flush l'autosave AVANT la requête (le PDF rend l'état PERSISTÉ, jamais des edits en mémoire — Pitfall 4).
 // 2. GET /api/proposals/:id/pdf en blob (credentials:include) -> download via <a download>.
-// 3. busy "Génération…" pendant la requête ; erreur -> toast "Impossible de générer le PDF. Réessayez."
+// 3. busy "Génération…" pendant la requête ; erreur -> toast (quota de PDF atteint, sinon "Impossible de générer le PDF. Réessayez.").
 
 // Slugifie le titre pour le filename (proposition-<slug>.pdf).
 function slugify(title: string): string {
@@ -34,8 +35,8 @@ export function useExportPdf(proposalId: string, title: string, flush: () => Pro
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-    } catch {
-      toast.error("Impossible de générer le PDF. Réessayez.");
+    } catch (err) {
+      toast.error(pdfExportErrorMessage(err));
     } finally {
       setIsExporting(false);
     }

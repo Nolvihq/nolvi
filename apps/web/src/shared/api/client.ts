@@ -22,6 +22,16 @@ export class ApiError extends Error {
   }
 }
 
+// Corps JSON d'une réponse en erreur (ex. `QUOTA_EXCEEDED`), undefined s'il est absent ou non JSON.
+async function readErrorBody(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    // Corps absent ou non JSON : l'erreur reste portée par le seul statut.
+    return undefined;
+  }
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -39,13 +49,7 @@ async function request<T>(
   });
 
   if (!res.ok) {
-    let errorBody: unknown;
-    try {
-      errorBody = await res.json();
-    } catch {
-      // Corps absent ou non JSON : l'erreur reste portée par le seul statut.
-    }
-    throw new ApiError(res.status, errorBody);
+    throw new ApiError(res.status, await readErrorBody(res));
   }
 
   // 204 No Content : pas de corps à parser.
@@ -57,7 +61,7 @@ async function request<T>(
 async function getBlob(path: string): Promise<Blob> {
   const res = await fetch(`/api${path}`, { method: "GET", credentials: "include" });
   if (!res.ok) {
-    throw new ApiError(res.status);
+    throw new ApiError(res.status, await readErrorBody(res));
   }
   return res.blob();
 }
