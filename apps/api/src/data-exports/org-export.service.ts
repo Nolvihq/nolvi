@@ -1,5 +1,5 @@
 import { ConflictException, GoneException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import type { Readable } from "node:stream";
+import { pipeline, Transform, type Readable } from "node:stream";
 import { sql, type RawBuilder, type Transaction } from "kysely";
 import { basePrisma, db, forOrg, type DB } from "@kessel/db";
 import { describeError } from "@kessel/auth";
@@ -164,8 +164,29 @@ export class OrgExportService {
     } catch {
       throw notFound();
     }
-    await forOrg(orgId).orgExport.update({ where: { id: row.id }, data: { downloadedAt: now } });
-    return { stream, filename: `kessel-export-${row.createdAt.toISOString().slice(0, 10)}.zip` };
+    return {
+      stream: this.markDownloadedAtEnd(stream, orgId, row.id),
+      filename: `kessel-export-${row.createdAt.toISOString().slice(0, 10)}.zip`,
+    };
+  }
+
+  // D-16 : « export téléchargé » = transfert complet. `downloadedAt` s'écrit quand la source est lue jusqu'au bout
+  // (flush, avant la fin de la réponse) ; un client qui coupe détruit le flux sans l'atteindre, rien n'est écrit.
+  // L'échec de l'écriture ne casse pas un transfert réussi : journalisé (nom et code), l'owner peut retélécharger.
+  private markDownloadedAtEnd(source: Readable, orgId: string, exportId: string): Readable {
+    const completion = new Transform({
+      transform: (chunk, _encoding, callback) => callback(null, chunk),
+      flush: (callback) => {
+        forOrg(orgId)
+          .orgExport.update({ where: { id: exportId }, data: { downloadedAt: new Date() } })
+          .catch((error: unknown) => {
+            this.logger.error(`Export ${exportId} : écriture de downloadedAt en échec (${formatError(error)})`);
+          })
+          .finally(() => callback());
+      },
+    });
+    pipeline(source, completion, () => undefined);
+    return completion;
   }
 
   /**

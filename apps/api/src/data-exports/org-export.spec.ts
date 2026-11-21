@@ -651,5 +651,39 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       await createDoneExport(slow.cookie);
       expect(slowOrgId).toBeTruthy();
     });
+
+    it("A4 : un téléchargement interrompu n'écrit pas downloadedAt ; un téléchargement complet l'écrit", async () => {
+      const dl = await signup(app, "exp-a4");
+      const id = await createDoneExport(dl.cookie);
+      const double = await getDouble();
+      const original = double.getExportStream;
+      double.getExportStream = async () => {
+        const stalled = new Readable({ read: () => undefined });
+        stalled.push(Buffer.alloc(1024, 1));
+        return stalled;
+      };
+      const controller = new AbortController();
+      try {
+        const res = await fetch(`${app.baseUrl}${EXPORTS}/${id}/download`, {
+          headers: { cookie: dl.cookie },
+          signal: controller.signal,
+        });
+        expect(res.status).toBe(200);
+        const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+        await reader.read();
+        controller.abort();
+        await new Promise((resolve) => setTimeout(resolve, ABORT_SETTLE_MS));
+      } finally {
+        double.getExportStream = original;
+      }
+
+      const interrupted = await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } });
+      expect(interrupted.downloadedAt).toBeNull();
+      expect((await listExports(dl.cookie)).deletionExportReady).toBe(false);
+
+      const complete = await download(dl.cookie, id);
+      await complete.arrayBuffer();
+      expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } })).downloadedAt).not.toBeNull();
+    });
   });
 });
