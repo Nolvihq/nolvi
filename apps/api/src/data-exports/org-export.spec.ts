@@ -685,5 +685,54 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       await complete.arrayBuffer();
       expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } })).downloadedAt).not.toBeNull();
     });
+
+    it("A5 : la transaction d'export borne statement_timeout et idle_in_transaction_session_timeout", async () => {
+      const { db } = await import("@kessel/db");
+      const {
+        limitExportTransaction,
+        EXPORT_STATEMENT_TIMEOUT_MS,
+        EXPORT_IDLE_TRANSACTION_TIMEOUT_MS,
+        GENERATION_TIMEOUT_MS,
+      } = await import("./org-export.service");
+
+      const settings = await db.transaction().execute(async (trx) => {
+        await limitExportTransaction(trx);
+        const { rows } = await sql<{ name: string; setting: string }>`
+          SELECT name, setting FROM pg_settings
+          WHERE name IN ('statement_timeout', 'idle_in_transaction_session_timeout')`.execute(trx);
+        return Object.fromEntries(rows.map((row) => [row.name, Number(row.setting)]));
+      });
+
+      expect(settings).toEqual({
+        statement_timeout: EXPORT_STATEMENT_TIMEOUT_MS,
+        idle_in_transaction_session_timeout: EXPORT_IDLE_TRANSACTION_TIMEOUT_MS,
+      });
+      expect(EXPORT_STATEMENT_TIMEOUT_MS).toBeLessThan(GENERATION_TIMEOUT_MS);
+      expect(EXPORT_IDLE_TRANSACTION_TIMEOUT_MS).toBeGreaterThan(GENERATION_TIMEOUT_MS);
+    });
+
+    it("A5 : une table à colonnes JSON se pagine sans doublon ni perte avec des lots plus petits", async () => {
+      const jsonOwner = await signup(app, "exp-a5-json");
+      const jsonOrgId = await orgIdOf(jsonOwner.userId);
+      const contact = await app.basePrisma.contact.create({ data: { orgId: jsonOrgId, name: "J", email: "j@example.com" } });
+      const deal = await app.basePrisma.deal.create({ data: { orgId: jsonOrgId, contactId: contact.id, title: "D" } });
+      const createdAt = new Date("2020-01-01T00:00:00.000Z");
+      await app.basePrisma.proposal.createMany({
+        data: Array.from({ length: JSON_ROWS }, (_, index) => ({
+          id: `prop-${String(index).padStart(4, "0")}`,
+          orgId: jsonOrgId,
+          dealId: deal.id,
+          title: `Proposition ${index}`,
+          bodyJson: { index },
+          createdAt,
+        })),
+      });
+
+      const files = await requestArchive(jsonOwner.cookie);
+
+      const ids = readJson<{ id: string }[]>(files, "proposals.json").map((row) => row.id);
+      expect(ids).toHaveLength(JSON_ROWS);
+      expect(ids).toEqual([...ids].sort());
+    });
   });
 });

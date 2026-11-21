@@ -18,6 +18,9 @@ import { ExportRunner } from "./export-runner";
 import { abortZip, addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, failZip, type ZipStream } from "./export-zip";
 
 const BATCH_SIZE = 500;
+// Lots plus petits pour les tables à colonnes JSON : une ligne peut peser plusieurs Mo.
+const JSON_BATCH_SIZE = 100;
+const JSON_DATA_TYPES = new Set(["json", "jsonb"]);
 const HISTORY_LIMIT = 12;
 const MONTHLY_PERIOD_COUNT = 12;
 const MS_PER_HOUR = 3_600_000;
@@ -28,6 +31,11 @@ const TIMED_OUT = "TIMED_OUT";
 export const GENERATION_TIMEOUT_MS = 15 * 60_000;
 // Attente maximale du règlement d'un envoi après sa destruction, avant de retirer l'objet partiel.
 const UPLOAD_SETTLE_GRACE_MS = 5_000;
+// Bornes de la transaction de lecture. statement_timeout vise une requête (un lot), donc bien en deçà du délai
+// global ; idle_in_transaction_session_timeout couvre l'attente du vidage du flux entre deux lots et dépasse le
+// délai global, pour que ce soit lui qui ferme l'export (TIMED_OUT) et non la base, qui ne reste qu'un filet.
+export const EXPORT_STATEMENT_TIMEOUT_MS = 2 * 60_000;
+export const EXPORT_IDLE_TRANSACTION_TIMEOUT_MS = GENERATION_TIMEOUT_MS + 60_000;
 
 class ExportTimeoutError extends Error {
   readonly code = TIMED_OUT;
@@ -200,6 +208,7 @@ export class OrgExportService {
       .transaction()
       .setIsolationLevel("repeatable read")
       .execute(async (trx) => {
+        await limitExportTransaction(trx);
         await addJsonArrayEntry(zip, "members.json", singleBatch(await readMembers(trx, orgId)));
         files.push("members.json");
         for (const [model, entry] of Object.entries(EXPORT_MANIFEST)) {
@@ -352,6 +361,12 @@ async function waitAtMost(promise: Promise<unknown>, ms: number): Promise<void> 
   }
 }
 
+/** `SET LOCAL` : valable pour la transaction seulement. Les valeurs sont des constantes numériques nommées. */
+export async function limitExportTransaction(trx: Transaction<DB>): Promise<void> {
+  await sql`SET LOCAL statement_timeout = ${sql.lit(EXPORT_STATEMENT_TIMEOUT_MS)}`.execute(trx);
+  await sql`SET LOCAL idle_in_transaction_session_timeout = ${sql.lit(EXPORT_IDLE_TRANSACTION_TIMEOUT_MS)}`.execute(trx);
+}
+
 function formatError(error: unknown): string {
   const { name, code } = describeError(error);
   return code ? `${name} ${code}` : name;
@@ -429,6 +444,7 @@ async function* readModelBatches(
   const omitted = [...new Set([...entry.omit, ...names.filter((name) => SENSITIVE_COLUMN_PATTERN.test(name))])];
   const naiveTimestamps = columns.filter((column) => column.data_type === NAIVE_TIMESTAMP).map((c) => c.column_name);
   const hasCreatedAt = names.includes("createdAt");
+  const batchSize = columns.some((column) => JSON_DATA_TYPES.has(column.data_type)) ? JSON_BATCH_SIZE : BATCH_SIZE;
 
   const scope =
     entry.scope.kind === "parent"
@@ -449,10 +465,10 @@ async function* readModelBatches(
     const { rows }: { rows: BatchRow[] } = await sql<BatchRow>`
       SELECT to_jsonb(t) - ${omitted}::text[] AS "row", t."id" AS "id", ${createdAtText} AS "createdAt"
       FROM ${sql.id(table)} t ${scope} ${cursor}
-      ORDER BY ${order} LIMIT ${BATCH_SIZE}`.execute(trx);
+      ORDER BY ${order} LIMIT ${batchSize}`.execute(trx);
     if (rows.length === 0) return;
     yield rows.map((item) => withUtcTimestamps(item.row, naiveTimestamps));
-    if (rows.length < BATCH_SIZE) return;
+    if (rows.length < batchSize) return;
     const last = rows[rows.length - 1];
     after = { id: last.id, createdAt: last.createdAt };
   }
