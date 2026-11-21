@@ -69,8 +69,9 @@ export class UpdateOrgSettingsDto {
   })
   defaultLocale?: string;
 
+  // https absolu uniquement : même règle que les emails (safeLogoUrl). Refuse javascript:, data:, http:, ftp:.
   @IsOptional()
-  @IsUrl({}, { message: i18nValidationMessage("common.validation.IS_URL") })
+  @IsUrl({ protocols: ["https"], require_protocol: true }, { message: i18nValidationMessage("common.validation.IS_URL") })
   logo?: string;
 
   @IsOptional()

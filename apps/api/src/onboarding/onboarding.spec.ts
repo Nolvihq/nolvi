@@ -20,6 +20,7 @@ const BACKFILL_MARKER = "-- reprise de données";
 
 interface SettingsBody {
   name: string;
+  logo: string | null;
   onboardingCompletedAt: string | null;
 }
 
@@ -146,6 +147,21 @@ describe("e2e nom de l'org et fin de l'assistant (ONB-05 — real PG)", () => {
     expect((await patchSettings(owner.cookie, { defaultLocale: "en" })).status).toBe(200);
 
     expect((await getSettings(owner.cookie)).name).toBe(before);
+  });
+
+  it("le logo n'accepte qu'une URL https absolue : javascript:, data:, http:, ftp: et sans schéma répondent 400", async () => {
+    const before = (await getSettings(owner.cookie)).logo;
+
+    for (const logo of [
+      "javascript:alert(1)", "data:image/png;base64,AAAA", "http://exemple.fr/logo.png", "ftp://exemple.fr/logo.png",
+      "exemple.fr/logo.png", "//exemple.fr/logo.png",
+    ]) {
+      expect((await patchSettings(owner.cookie, { logo })).status).toBe(400);
+    }
+    expect((await getSettings(owner.cookie)).logo).toBe(before);
+
+    expect((await patchSettings(owner.cookie, { logo: "https://exemple.fr/logo.png" })).status).toBe(200);
+    expect((await getSettings(owner.cookie)).logo).toBe("https://exemple.fr/logo.png");
   });
 
   it("un membre ne peut pas terminer l'assistant : 403, état inchangé", async () => {

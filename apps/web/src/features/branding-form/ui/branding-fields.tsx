@@ -16,6 +16,9 @@ interface BrandingFieldsProps {
   disabled?: boolean;
 }
 
+// Aperçu limité aux URL https : l'API refuse le reste, et javascript:/data: ne doivent jamais atteindre <img src>.
+const HTTPS_URL = /^https:\/\/\S+$/i;
+
 export function BrandingFields({ logo, brandColor, onChange, errors, disabled }: BrandingFieldsProps) {
   const colorError = errors.brandColor;
   return (
@@ -36,7 +39,7 @@ export function BrandingFields({ logo, brandColor, onChange, errors, disabled }:
           URL de l&apos;image affichée dans l&apos;en-tête du portail client.
         </p>
         {/* Preview logo si URL non vide */}
-        {logo && (
+        {HTTPS_URL.test(logo) && (
           <img
             src={logo}
             alt="Aperçu du logo"
