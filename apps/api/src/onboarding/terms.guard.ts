@@ -1,11 +1,19 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, SetMetadata } from "@nestjs/common";
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  SetMetadata,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
 import { AccessService } from "./access.service";
 
 // TermsGuard (RGPD-03, option b) : une route à session utilisateur répond 403 TERMS_PENDING tant que
 // l'utilisateur n'a pas accepté la version courante de chaque texte. Échec fermé : si l'état ne peut pas être
-// calculé, la requête échoue (500), elle n'est jamais laissée passer.
+// calculé, la requête échoue (500), elle n'est jamais laissée passer ; sans session sur une route non exemptée : 401.
 
 const ALLOW_PENDING_TERMS_KEY = "kessel:allow-pending-terms";
 // Clé posée par @AllowAnonymous() de @thallesp/nestjs-better-auth : routes publiques, portail, clés d'API.
@@ -46,8 +54,10 @@ export class TermsGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest<TermsRequest>();
     const userId = req.session?.user?.id;
-    // Sans session, l'AuthGuard a déjà tranché (401, ou route à clé d'API / portail).
-    if (!userId) return true;
+    // Échec fermé : toute route non exemptée exige une session. Les routes sans session (clé d'API, portail,
+    // public) portent @AllowAnonymous et sont sorties plus haut ; si l'ordre des guards change et que ce guard
+    // passe avant l'AuthGuard, la requête est refusée au lieu de passer.
+    if (!userId) throw new UnauthorizedException();
     if (isExemptPath(req.path ?? req.url ?? "")) return true;
 
     const pending = await this.access.getPendingTerms(userId);
