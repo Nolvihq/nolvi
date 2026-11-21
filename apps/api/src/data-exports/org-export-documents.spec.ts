@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
@@ -14,6 +15,11 @@ const POLL_INTERVAL_MS = 200;
 const POLL_TIMEOUT_MS = 60_000;
 const PDF_MAGIC = "%PDF";
 const FACTURX_MARKER = "%PDF-facturx-marker";
+const SIGNED_MARKER = "%PDF-signed-marker";
+const OTHER_SIGNED_MARKER = "%PDF-other-org-signed-marker";
+const PORTAL_MARKER = "contenu-portail-marker";
+const OTHER_PORTAL_MARKER = "contenu-portail-autre-org";
+const DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Offre." }] }] };
 
 interface ManifestMissing {
   kind: string;
@@ -33,7 +39,19 @@ describe("e2e documents de l'export RGPD (RGPD-01 — real PG + Chromium)", () =
   let orgId: string;
   let otherOrgId: string;
   // Doublure mémoire du stockage (test-app.ts) : `store` expose les objets.
-  let storage: { store: Map<string, Buffer>; putFacturxPdf: (o: string, i: string, b: Buffer) => Promise<string> };
+  let storage: {
+    store: Map<string, Buffer>;
+    putFacturxPdf: (orgId: string, invoiceId: string, pdf: Buffer) => Promise<string>;
+    putSignedPdf: (proposalId: string, pdf: Buffer) => Promise<string>;
+    putPortalFile: (
+      orgId: string,
+      contactId: string,
+      fileId: string,
+      filename: string,
+      data: Buffer,
+      contentType: string,
+    ) => Promise<string>;
+  };
 
   let invoiceA: { id: string; number: string };
   let invoiceB: { id: string; number: string };
@@ -187,6 +205,174 @@ describe("e2e documents de l'export RGPD (RGPD-01 — real PG + Chromium)", () =
         expect(name).not.toContain("..");
         expect(name).not.toMatch(/^\//);
       }
+    });
+  });
+
+  describe("propositions et fichiers du portail", () => {
+    let files: Archive;
+    let usageBefore: number;
+    let previousQuota: string | undefined;
+    let signedTitle: string;
+    let signedMissingId: string;
+    let tamperedId: string;
+    let portalContactName: string;
+
+    const createProposal = async (
+      targetOrgId: string,
+      dealId: string,
+      title: string,
+      status: "SENT" | "SIGNED",
+    ): Promise<string> => {
+      const proposal = await app.basePrisma.proposal.create({
+        data: { orgId: targetOrgId, dealId, title, bodyJson: DOC, status },
+      });
+      return proposal.id;
+    };
+    const sign = (proposalId: string, signedPdfKey: string): Promise<unknown> =>
+      app.basePrisma.signature.create({
+        data: {
+          proposalId,
+          signerName: "Signataire",
+          signerEmail: "signataire@example.com",
+          documentHash: "0".repeat(64),
+          signedPdfKey,
+        },
+      });
+    const seedContactAndDeal = async (
+      targetOrgId: string,
+      name: string,
+    ): Promise<{ contactId: string; dealId: string }> => {
+      const contact = await app.basePrisma.contact.create({
+        data: { orgId: targetOrgId, name, email: `${Date.now()}-${Math.random().toString(36).slice(2)}@example.com` },
+      });
+      const deal = await app.basePrisma.deal.create({
+        data: { orgId: targetOrgId, contactId: contact.id, title: "Deal" },
+      });
+      return { contactId: contact.id, dealId: deal.id };
+    };
+    const addPortalFile = async (
+      targetOrgId: string,
+      contactId: string,
+      filename: string,
+      content: string,
+    ): Promise<void> => {
+      const fileId = randomUUID();
+      const objectKey = await storage.putPortalFile(
+        targetOrgId,
+        contactId,
+        fileId,
+        filename,
+        Buffer.from(content),
+        "application/pdf",
+      );
+      await app.basePrisma.portalFile.create({
+        data: {
+          id: fileId,
+          orgId: targetOrgId,
+          contactId,
+          filename,
+          objectKey,
+          contentType: "application/pdf",
+          sizeBytes: content.length,
+        },
+      });
+    };
+    const usageCount = async (): Promise<number> =>
+      (await app.basePrisma.usageCounter.findMany({ where: { orgId, kind: "PDF" } })).reduce(
+        (sum, row) => sum + row.count,
+        0,
+      );
+
+    beforeAll(async () => {
+      previousQuota = process.env.QUOTA_PDF_PER_MONTH;
+      process.env.QUOTA_PDF_PER_MONTH = "0";
+      const { contactId, dealId } = await seedContactAndDeal(orgId, "Client Documents");
+      const other = await seedContactAndDeal(otherOrgId, "Client Autre Org");
+
+      // Signée : PDF signé déposé, clé non préfixée par l'org.
+      signedTitle = "Proposition signée";
+      const signedId = await createProposal(orgId, dealId, signedTitle, "SIGNED");
+      await sign(signedId, await storage.putSignedPdf(signedId, Buffer.from(SIGNED_MARKER)));
+      // Signée mais objet absent du stockage.
+      signedMissingId = await createProposal(orgId, dealId, "Signée sans objet", "SIGNED");
+      await sign(signedMissingId, `proposals/${signedMissingId}/signed.pdf`);
+      // Envoyées, non signées : rendu par le service. Titres hostiles et doublons : tout reste sous propositions/.
+      await createProposal(orgId, dealId, "Proposition envoyée", "SENT");
+      await createProposal(orgId, dealId, "../../etc/passwd", "SENT");
+      await createProposal(orgId, dealId, 'a/b:c*?"<>|', "SENT");
+      await createProposal(orgId, dealId, "Doublon", "SENT");
+      await createProposal(orgId, dealId, "doublon", "SENT");
+
+      // Autre org : une signée (son PDF ne doit jamais sortir) et un fichier du portail.
+      const otherSignedId = await createProposal(otherOrgId, other.dealId, "Signée autre org", "SIGNED");
+      const otherKey = await storage.putSignedPdf(otherSignedId, Buffer.from(OTHER_SIGNED_MARKER));
+      await sign(otherSignedId, otherKey);
+      await addPortalFile(otherOrgId, other.contactId, "secret-autre-org.pdf", OTHER_PORTAL_MARKER);
+      // Signature de l'org dont la clé vise le PDF signé d'une autre org (ligne altérée) : refusée.
+      tamperedId = await createProposal(orgId, dealId, "Clé altérée", "SIGNED");
+      await sign(tamperedId, otherKey);
+
+      portalContactName = "Contact Portail";
+      const portal = await seedContactAndDeal(orgId, portalContactName);
+      await addPortalFile(orgId, portal.contactId, "contrat.pdf", PORTAL_MARKER);
+      const hostile = await seedContactAndDeal(orgId, "../..");
+      await addPortalFile(orgId, hostile.contactId, "../../evil.pdf", "x");
+
+      usageBefore = await usageCount();
+      files = await requestArchive(owner.cookie);
+    }, BOOT_TIMEOUT_MS);
+
+    afterAll(() => {
+      if (previousQuota === undefined) delete process.env.QUOTA_PDF_PER_MONTH;
+      else process.env.QUOTA_PDF_PER_MONTH = previousQuota;
+    });
+
+    it("contient le PDF signé d'une proposition signée, octet pour octet", () => {
+      expect(strFromU8(files[`propositions/${signedTitle}-signee.pdf`])).toBe(SIGNED_MARKER);
+    });
+
+    it("rend le PDF des autres propositions, sans consommer le quota PDF (D-09)", async () => {
+      const rendered = namesIn(files, "propositions").filter((name) => !name.endsWith("-signee.pdf"));
+      expect(rendered.length).toBeGreaterThan(0);
+      for (const name of rendered) expect(startsWithPdf(files[name]), name).toBe(true);
+      expect(files["propositions/Proposition envoyée.pdf"]).toBeDefined();
+      expect(await usageCount()).toBe(usageBefore);
+    });
+
+    it("contient le fichier du portail sous portail/{contact}/{nom}", () => {
+      expect(strFromU8(files[`portail/${portalContactName}/contrat.pdf`])).toBe(PORTAL_MARKER);
+    });
+
+    it("liste dans missing un PDF signé absent du stockage et termine l'export", () => {
+      expect(manifestOf(files).missing).toEqual(
+        expect.arrayContaining([expect.objectContaining({ kind: "proposal-signed-pdf", id: signedMissingId })]),
+      );
+    });
+
+    it("ne lit jamais le PDF signé d'une autre org, même via une ligne de signature altérée", () => {
+      expect(manifestOf(files).missing).toEqual(
+        expect.arrayContaining([expect.objectContaining({ kind: "proposal-signed-pdf", id: tamperedId })]),
+      );
+      for (const [name, content] of Object.entries(files)) {
+        expect(strFromU8(content), name).not.toContain(OTHER_SIGNED_MARKER);
+        expect(strFromU8(content), name).not.toContain(OTHER_PORTAL_MARKER);
+      }
+      expect(Object.keys(files).join("\n")).not.toContain("autre org");
+    });
+
+    it("assainit les noms (zip slip) et dédoublonne sans tenir compte de la casse", () => {
+      const names = Object.keys(files);
+      for (const name of names) {
+        expect(name.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..")).toBe(true);
+        expect(name).not.toMatch(/[\\:*?"<>|]/);
+      }
+      const lower = names.map((name) => name.toLowerCase());
+      expect(new Set(lower).size).toBe(lower.length);
+      const doublons = namesIn(files, "propositions").filter((name) => name.toLowerCase().startsWith("propositions/doublon"));
+      expect(doublons).toHaveLength(2);
+      expect(namesIn(files, "portail").some((name) => name.endsWith("evil.pdf"))).toBe(true);
+      const folders = ["factures", "avoirs", "factur-x", "propositions", "portail"];
+      expect(names.every((name) => !name.includes("/") || folders.some((folder) => name.startsWith(`${folder}/`)))).toBe(true);
     });
   });
 });
