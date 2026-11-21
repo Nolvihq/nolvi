@@ -1,5 +1,6 @@
 import { Logger } from "@nestjs/common";
 import { describeError } from "@kessel/auth";
+import { sql } from "kysely";
 import { db } from "@kessel/db";
 import { facturxPdfKey, type ProposalsService, type StorageService } from "@kessel/proposals";
 import type { InvoicePdfService } from "@kessel/invoicing";
@@ -114,12 +115,25 @@ interface InvoiceRow {
   facturxStatus: "PENDING" | "FAILED" | "DONE" | null;
 }
 
+// Filtre de l'export mensuel des factures (plan 04-18) : documents émis dans [issuedFrom, issuedTo) seulement,
+// sans propositions ni fichiers du portail.
+export interface DocumentFilter {
+  issuedFrom: Date;
+  issuedTo: Date;
+  invoicesOnly: true;
+}
+
 // Lecture Kysely hors de la transaction de lecture répétable : l'org est filtrée explicitement (WHERE "orgId").
-async function listIssuedInvoices(orgId: string): Promise<InvoiceRow[]> {
-  return db
-    .selectFrom("Invoice")
-    .where("orgId", "=", orgId)
-    .where("status", "!=", "DRAFT")
+// `issuedAt` est un `timestamp` sans fuseau qui porte de l'UTC : les bornes sont liées en ISO et castées en
+// `timestamp` (Postgres ignore le « Z »), jamais en objet Date que le pilote sérialiserait à l'heure locale.
+async function listIssuedInvoices(orgId: string, filter?: DocumentFilter): Promise<InvoiceRow[]> {
+  const base = db.selectFrom("Invoice").where("orgId", "=", orgId).where("status", "!=", "DRAFT");
+  const scoped = filter
+    ? base
+        .where(sql<boolean>`"issuedAt" >= ${filter.issuedFrom.toISOString()}::timestamp`)
+        .where(sql<boolean>`"issuedAt" < ${filter.issuedTo.toISOString()}::timestamp`)
+    : base;
+  return scoped
     .select(["id", "invoiceNumber", "docType", "facturxStatus"])
     .orderBy("invoiceNumber")
     .orderBy("id")
@@ -132,8 +146,9 @@ async function addInvoices(
   deps: ExportDocumentDeps,
   names: EntryNames,
   out: AddedDocuments,
+  filter?: DocumentFilter,
 ): Promise<void> {
-  for (const row of await listIssuedInvoices(orgId)) {
+  for (const row of await listIssuedInvoices(orgId, filter)) {
     assertOpen(zip);
     const label = row.invoiceNumber ?? row.id;
     const folder = row.docType === "CREDIT_NOTE" ? "avoirs" : "factures";
@@ -306,15 +321,18 @@ async function addPortalFiles(
 /**
  * Ajoute à `zip` les documents de l'org : `factures/`, `avoirs/`, `factur-x/`, `propositions/`, `portail/`. Séquentiel (un rendu à la fois,
  * T-04-62). Retourne les entrées écrites et les documents manquants, à reporter dans manifest.json.
+ * Avec `filter` : factures et avoirs émis dans la fenêtre seulement (export mensuel).
  */
 export async function addOrgDocuments(
   zip: ZipStream,
   orgId: string,
   deps: ExportDocumentDeps,
+  filter?: DocumentFilter,
 ): Promise<AddedDocuments> {
   const out: AddedDocuments = { files: [], missing: [] };
   const names = new EntryNames();
-  await addInvoices(zip, orgId, deps, names, out);
+  await addInvoices(zip, orgId, deps, names, out, filter);
+  if (filter?.invoicesOnly) return out;
   await addProposals(zip, orgId, deps, names, out);
   await addPortalFiles(zip, orgId, deps, names, out);
   return out;

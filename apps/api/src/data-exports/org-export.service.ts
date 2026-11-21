@@ -45,12 +45,16 @@ const READY_PAGE = "/settings/data";
 export const EXPORT_STATEMENT_TIMEOUT_MS = 2 * 60_000;
 export const EXPORT_IDLE_TRANSACTION_TIMEOUT_MS = GENERATION_TIMEOUT_MS + 60_000;
 
-class ExportTimeoutError extends Error {
+export class ExportTimeoutError extends Error {
   readonly code = TIMED_OUT;
   constructor() {
     super("export generation timed out");
     this.name = "ExportTimeoutError";
   }
+}
+/** Code d'échec d'une génération d'archive : TIMED_OUT pour le délai global, GENERATION_FAILED sinon. */
+export function generationErrorCode(error: unknown): string {
+  return error instanceof ExportTimeoutError ? TIMED_OUT : GENERATION_FAILED;
 }
 // Défense en profondeur : une colonne sensible ajoutée plus tard sans passer par le manifeste ne sort pas non plus.
 const SENSITIVE_COLUMN_PATTERN = /hash|secret|token|password/i;
@@ -67,7 +71,7 @@ interface BatchRow {
   createdAt: string | null;
 }
 
-interface OrgExportRow {
+export interface OrgExportRow {
   id: string;
   kind: OrgExportDto["kind"];
   period: string | null;
@@ -240,23 +244,28 @@ export class OrgExportService {
     }) as Promise<OrgExportRow[]>;
   }
 
-  private async monthlySettings(orgId: string, now: Date): Promise<MonthlyExportSettingsDto> {
+  async monthlySettings(orgId: string, now: Date): Promise<MonthlyExportSettingsDto> {
     const org = await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
       select: { invoiceExportEnabled: true },
     });
+    return {
+      enabled: org?.invoiceExportEnabled ?? false,
+      available: this.instance.get().smtpConfigured,
+      recipient: await this.firstOwnerEmail(orgId),
+      periods: precedingMonths(previousParisMonth(now), MONTHLY_PERIOD_COUNT),
+    };
+  }
+
+  /** Email du premier owner de l'org par date d'adhésion : destinataire de l'export mensuel (D-20). Null si aucun. */
+  async firstOwnerEmail(orgId: string): Promise<string | null> {
     const { rows } = await sql<{ email: string }>`
       SELECT u."email" AS "email"
       FROM "member" m JOIN "user" u ON u."id" = m."userId"
       WHERE m."organizationId" = ${orgId} AND m."role" = 'owner'
       ORDER BY m."createdAt", m."id"
       LIMIT 1`.execute(db);
-    return {
-      enabled: org?.invoiceExportEnabled ?? false,
-      available: this.instance.get().smtpConfigured,
-      recipient: rows[0]?.email ?? null,
-      periods: precedingMonths(previousParisMonth(now), MONTHLY_PERIOD_COUNT),
-    };
+    return rows[0]?.email ?? null;
   }
 
   private async generate(orgId: string, exportId: string): Promise<void> {
@@ -270,7 +279,7 @@ export class OrgExportService {
         data: { status: "RUNNING", startedAt: new Date() },
       });
       if (started.count === 0) return;
-      await this.writeArchive(orgId, key);
+      await this.writeArchive(key, (zip, upload) => this.fillArchive(orgId, zip, upload));
       const sizeBytes = await this.storage.statObjectSize(key);
       const finishedAt = new Date();
       const expiresAt = new Date(finishedAt.getTime() + this.instance.get().exportTtlDays * MS_PER_DAY);
@@ -283,7 +292,7 @@ export class OrgExportService {
     } catch (error: unknown) {
       // Objet partiel retiré (échec journalisé), puis l'export passe FAILED.
       await this.removePartialObject(exportId, key);
-      await this.markFailed(orgId, exportId, error instanceof ExportTimeoutError ? TIMED_OUT : GENERATION_FAILED);
+      await this.markFailed(orgId, exportId, generationErrorCode(error));
       throw error;
     }
     // Hors du try : l'export est DONE, rien de ce qui suit ne doit retirer l'archive ni changer le statut.
@@ -332,7 +341,7 @@ export class OrgExportService {
   }
 
   // Ne lève jamais (l'échec d'origine reste la cause remontée). Journal : nom et code, jamais la clé d'objet.
-  private async removePartialObject(exportId: string, key: string): Promise<void> {
+  async removePartialObject(exportId: string, key: string): Promise<void> {
     try {
       await this.storage.removeObjectKeys("signed", [key]);
     } catch (error: unknown) {
@@ -343,7 +352,7 @@ export class OrgExportService {
   // Ne lève jamais : l'erreur d'origine de la génération reste celle que remonte l'appelant. Si la base est
   // indisponible, l'export reste RUNNING et la péremption (requestRgpd) le libère. Journal : nom et code seulement,
   // jamais le message (valeur de colonne, clé d'objet).
-  private async markFailed(orgId: string, exportId: string, errorCode: string): Promise<void> {
+  async markFailed(orgId: string, exportId: string, errorCode: string): Promise<void> {
     try {
       await forOrg(orgId).orgExport.updateMany({
         where: { id: exportId, status: { in: ["PENDING", "RUNNING"] } },
@@ -354,19 +363,23 @@ export class OrgExportService {
     }
   }
 
-  // Le flux part vers le stockage dès le premier octet : l'envoi est lancé avant la génération et attendu après.
+  // Partagé avec l'export mensuel des factures (plan 04-18) : `fill` écrit les entrées, ferme le ZIP (endZip) puis
+  // attend `upload`. Le flux part vers le stockage dès le premier octet : l'envoi est lancé avant la génération et attendu après.
   // Toute sortie d'échec (génération, envoi, délai global) détruit le flux ZIP avec une erreur : le consommateur
   // ne voit jamais de fin propre, donc aucun ZIP tronqué n'est enregistré comme une archive complète, et la
   // génération en attente de vidage s'arrête. L'attente du règlement de l'envoi est bornée (un envoi bloqué ne
   // gèle pas la file) ; l'objet partiel est ensuite retiré par l'appelant.
-  private async writeArchive(orgId: string, key: string): Promise<void> {
+  async writeArchive(
+    key: string,
+    fill: (zip: ZipStream, upload: Promise<void>) => Promise<void>,
+  ): Promise<void> {
     const zip = createZipStream();
     const upload = this.storage.putExportObject(key, zip.output).catch((error: unknown) => {
       zip.output.destroy(error instanceof Error ? error : new Error(GENERATION_FAILED));
       throw error;
     });
     upload.catch(() => undefined);
-    const work = this.fillArchive(orgId, zip, upload);
+    const work = fill(zip, upload);
     work.catch(() => undefined);
     const deadline = rejectAfter(this.timing.generationTimeoutMs);
     try {
@@ -397,7 +410,7 @@ export class OrgExportService {
 }
 
 // Rejette avec ExportTimeoutError après `ms` ; le minuteur n'empêche pas l'arrêt du processus et s'annule.
-function rejectAfter(ms: number): { promise: Promise<never>; clear: () => void } {
+export function rejectAfter(ms: number): { promise: Promise<never>; clear: () => void } {
   let timer: NodeJS.Timeout | undefined;
   const promise = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => reject(new ExportTimeoutError()), ms);
@@ -426,7 +439,7 @@ export async function limitExportTransaction(trx: Transaction<DB>): Promise<void
   await sql`SET LOCAL idle_in_transaction_session_timeout = ${sql.lit(EXPORT_IDLE_TRANSACTION_TIMEOUT_MS)}`.execute(trx);
 }
 
-function formatError(error: unknown): string {
+export function formatError(error: unknown): string {
   const { name, code } = describeError(error);
   return code ? `${name} ${code}` : name;
 }
@@ -438,7 +451,7 @@ function notFound(): NotFoundException {
   });
 }
 
-function toDto(row: OrgExportRow, now: Date): OrgExportDto {
+export function toDto(row: OrgExportRow, now: Date): OrgExportDto {
   const iso = (date: Date | null): string | null => (date ? date.toISOString() : null);
   return {
     id: row.id,
@@ -457,7 +470,7 @@ function toDto(row: OrgExportRow, now: Date): OrgExportDto {
 }
 
 /** Les `count` mois finissant à `latest` (AAAA-MM) inclus, du plus récent au plus ancien. */
-function precedingMonths(latest: string, count: number): string[] {
+export function precedingMonths(latest: string, count: number): string[] {
   const [year, month] = latest.split("-").map(Number);
   return Array.from({ length: count }, (_, offset) => {
     const index = year * 12 + (month - 1) - offset;
