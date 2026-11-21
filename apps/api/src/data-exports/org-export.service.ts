@@ -20,27 +20,27 @@ import { renderOrgExportReadyEmail } from "../mail/templates/export-templates";
 import { addOrgDocuments, type MissingDocument } from "./export-documents";
 import { EXPORT_MANIFEST, type IncludedExportModel } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
+import {
+  EXPORT_STALE_AFTER_MS,
+  GENERATION_TIMEOUT_MS,
+  MAIL_TIMEOUT_MS,
+  UPLOAD_SETTLE_GRACE_MS,
+  staleAfterMs,
+  type ExportTiming,
+} from "./export-timing";
 import { addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, failZip, type ZipStream } from "./export-zip";
 
 const BATCH_SIZE = 500;
 // Lots plus petits pour les tables à colonnes JSON : une ligne peut peser plusieurs Mo.
 const JSON_BATCH_SIZE = 100;
 const JSON_DATA_TYPES = new Set(["json", "jsonb"]);
+export { EXPORT_STALE_AFTER_MS, GENERATION_TIMEOUT_MS, staleAfterMs, type ExportTiming };
 export const HISTORY_LIMIT = 12;
 const MONTHLY_PERIOD_COUNT = 12;
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
 const GENERATION_FAILED = "GENERATION_FAILED";
 const TIMED_OUT = "TIMED_OUT";
-// Durée maximale d'une génération ; au-delà, un export PENDING ou RUNNING est considéré comme mort.
-export const GENERATION_TIMEOUT_MS = 15 * 60_000;
-// Attente maximale du règlement d'un envoi après sa destruction, avant de retirer l'objet partiel.
-const UPLOAD_SETTLE_GRACE_MS = 5_000;
-// Durée maximale d'attente de l'email de fin : un SMTP muet ne doit pas geler la file (une génération à la fois).
-const MAIL_TIMEOUT_MS = 30_000;
-// Marge de péremption : stat de l'archive, lecture pour la pièce jointe et transitions de statut, entre la fin de
-// la génération et la fin de l'envoi.
-const STALE_MARGIN_MS = 60_000;
 const READY_PAGE = "/settings/data";
 // Bornes de la transaction de lecture. statement_timeout vise une requête (un lot), donc bien en deçà du délai
 // global ; idle_in_transaction_session_timeout couvre l'attente du vidage du flux entre deux lots et dépasse le
@@ -66,28 +66,6 @@ export function deletionExportReady(
       row.createdAt.getTime() >= cutoff,
   );
 }
-
-export interface ExportTiming {
-  generationTimeoutMs: number;
-  uploadSettleGraceMs: number;
-  mailTimeoutMs: number;
-}
-
-/**
- * Durée au bout de laquelle un export PENDING/RUNNING est périmé (processus mort) : génération, grâce de l'envoi,
- * envoi de l'email (l'export mensuel reste RUNNING pendant son envoi) et marge. Seule définition : la demande
- * d'export, la relance, la récupération au démarrage et la garde de la suppression d'org l'utilisent toutes.
- */
-export function staleAfterMs(timing: ExportTiming): number {
-  return timing.generationTimeoutMs + timing.uploadSettleGraceMs + timing.mailTimeoutMs + STALE_MARGIN_MS;
-}
-
-/** Péremption avec les durées de production (la récupération au démarrage n'a pas besoin d'une instance de service). */
-export const EXPORT_STALE_AFTER_MS = staleAfterMs({
-  generationTimeoutMs: GENERATION_TIMEOUT_MS,
-  uploadSettleGraceMs: UPLOAD_SETTLE_GRACE_MS,
-  mailTimeoutMs: MAIL_TIMEOUT_MS,
-});
 
 /** `referenceMs` = startedAt, à défaut createdAt. */
 export function isStaleExport(referenceMs: number, nowMs: number, timing: ExportTiming): boolean {
