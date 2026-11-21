@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import type { OrgExportListDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -49,6 +49,21 @@ const DOWNLOAD_LINK_CLASS = cn(
   "transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 );
 
+// Une ligne de prérequis : icône ET texte d'état (la couleur ne porte jamais seule le sens).
+function Prerequisite({ met, children }: { met: boolean; children: ReactNode }) {
+  const Icon = met ? CheckCircle2 : Circle;
+  return (
+    <div className="flex items-start gap-2">
+      <Icon
+        className={cn("mt-0.5 h-4 w-4 shrink-0", met ? "text-green-600" : "text-slate-400")}
+        aria-hidden="true"
+      />
+      <span className="sr-only">{met ? "Fait : " : "À faire : "}</span>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
 interface ExportLineProps {
   view: ExportPrerequisiteView;
   busy: boolean;
@@ -76,9 +91,8 @@ function ExportLine({ view, busy }: ExportLineProps) {
 
   if (view.state === "downloaded") {
     return (
-      <p className="flex items-start gap-2 text-sm text-slate-900">
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" aria-hidden="true" />
-        <span>{view.downloadedOn ? `Export téléchargé le ${view.downloadedOn}.` : "Export téléchargé."}</span>
+      <p className="text-sm text-slate-900">
+        {view.downloadedOn ? `Export téléchargé le ${view.downloadedOn}.` : "Export téléchargé."}
       </p>
     );
   }
@@ -121,6 +135,69 @@ function ExportLine({ view, busy }: ExportLineProps) {
   );
 }
 
+interface PasswordFieldProps {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  error: string | null;
+  inputRef: RefObject<HTMLInputElement | null>;
+}
+
+function PasswordField({ value, onChange, disabled, error, inputRef }: PasswordFieldProps) {
+  const errorId = useId();
+  return (
+    <Prerequisite met={value.length > 0}>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="delete-org-password">{PASSWORD_LABEL}</Label>
+        <Input
+          id="delete-org-password"
+          ref={inputRef}
+          type="password"
+          autoComplete="current-password"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          disabled={disabled}
+          aria-invalid={error !== null}
+          aria-describedby={error ? errorId : undefined}
+          className={cn(error && "border-red-400")}
+        />
+        {error && (
+          <p id={errorId} role="alert" className="text-sm text-red-600">
+            {error}
+          </p>
+        )}
+      </div>
+    </Prerequisite>
+  );
+}
+
+interface NameFieldProps {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  orgName: string;
+}
+
+function NameField({ value, onChange, disabled, orgName }: NameFieldProps) {
+  return (
+    <Prerequisite met={orgName.length > 0 && value === orgName}>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="delete-org-name" className="break-words">
+          Tapez le nom de l'organisation pour confirmer : {orgName}
+        </Label>
+        <Input
+          id="delete-org-name"
+          type="text"
+          autoComplete="off"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          disabled={disabled}
+        />
+      </div>
+    </Prerequisite>
+  );
+}
+
 interface DeleteOrgDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -132,6 +209,9 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrg
   const queryClient = useQueryClient();
   const signOut = useSignOut();
   const { mutate: deleteOrg, isPending } = useDeleteOrg();
+  const introId = useId();
+  const alertId = useId();
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [redirecting, setRedirecting] = useState(false);
   const [keepInvoices, setKeepInvoices] = useState(false);
   const [password, setPassword] = useState("");
@@ -148,11 +228,18 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrg
     orgName,
     pending: busy,
   });
+  const passwordError = error?.field === "password" ? error.message : null;
+  const generalError = error && error.field === null ? error.message : null;
 
   // `refetchOnWindowFocus` est désactivé : l'état de l'export est relu à l'ouverture (téléchargement fait avant).
   useEffect(() => {
     if (open) void refreshOrgExports(queryClient);
   }, [open, queryClient]);
+
+  // Après un refus de mot de passe, le focus revient sur le champ (réactivé une fois la requête terminée).
+  useEffect(() => {
+    if (passwordError && !busy) passwordRef.current?.focus();
+  }, [passwordError, busy]);
 
   function handleOpenChange(next: boolean) {
     if (busy) return;
@@ -196,63 +283,45 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrg
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent onEscapeKeyDown={preventWhileBusy} onInteractOutside={preventWhileBusy}>
+      <DialogContent aria-describedby={introId} onEscapeKeyDown={preventWhileBusy} onInteractOutside={preventWhileBusy}>
         <DialogHeader>
           <DialogTitle className="break-words">Supprimer {orgName} ?</DialogTitle>
-          <p className="text-sm text-slate-600">{INTRO}</p>
+          <p id={introId} className="text-sm text-slate-600">
+            {INTRO}
+          </p>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <ExportLine view={exportView} busy={busy} />
+          <Prerequisite met={exportView.satisfied}>
+            <ExportLine view={exportView} busy={busy} />
+          </Prerequisite>
 
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id="delete-org-keep-invoices"
-              checked={keepInvoices}
-              onCheckedChange={setKeepInvoices}
-              disabled={busy}
-            />
-            <Label htmlFor="delete-org-keep-invoices" className="font-normal">
-              {KEEP_INVOICES_LABEL}
-            </Label>
-          </div>
+          <Prerequisite met={keepInvoices}>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id="delete-org-keep-invoices"
+                checked={keepInvoices}
+                onCheckedChange={setKeepInvoices}
+                disabled={busy}
+              />
+              <Label htmlFor="delete-org-keep-invoices" className="font-normal">
+                {KEEP_INVOICES_LABEL}
+              </Label>
+            </div>
+          </Prerequisite>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="delete-org-password">{PASSWORD_LABEL}</Label>
-            <Input
-              id="delete-org-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              disabled={busy}
-              aria-invalid={error?.field === "password"}
-              className={cn(error?.field === "password" && "border-red-400")}
-            />
-            {error?.field === "password" && (
-              <p role="alert" className="text-sm text-red-600">
-                {error.message}
-              </p>
-            )}
-          </div>
+          <PasswordField
+            value={password}
+            onChange={setPassword}
+            disabled={busy}
+            error={passwordError}
+            inputRef={passwordRef}
+          />
+          <NameField value={typedName} onChange={setTypedName} disabled={busy} orgName={orgName} />
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="delete-org-name" className="break-words">
-              Tapez le nom de l'organisation pour confirmer : {orgName}
-            </Label>
-            <Input
-              id="delete-org-name"
-              type="text"
-              autoComplete="off"
-              value={typedName}
-              onChange={(event) => setTypedName(event.target.value)}
-              disabled={busy}
-            />
-          </div>
-
-          {error && error.field === null && (
-            <p role="alert" className="text-sm text-red-600">
-              {error.message}
+          {generalError && (
+            <p id={alertId} role="alert" className="text-sm text-red-600">
+              {generalError}
             </p>
           )}
 
@@ -260,7 +329,12 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrg
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={busy}>
               {KEEP_LABEL}
             </Button>
-            <Button type="submit" className="bg-red-600 text-white hover:bg-red-700" disabled={!canDelete}>
+            <Button
+              type="submit"
+              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={!canDelete}
+              aria-describedby={generalError ? alertId : undefined}
+            >
               {busy ? DELETING_LABEL : DELETE_LABEL}
             </Button>
           </DialogFooter>
