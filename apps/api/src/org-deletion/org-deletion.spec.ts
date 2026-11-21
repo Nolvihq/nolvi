@@ -63,6 +63,10 @@ describe("e2e suppression d'organisation (RGPD-02 — real PG)", () => {
     const owner = await signUpVerified(app, label);
     const orgId = await orgIdOf(app, owner.userId);
     await downloadFreshExport(app, owner.cookie);
+    // L'email « export prêt » part après le passage DONE : on l'attend, sinon il consommerait un `failNext` posé plus tard.
+    await vi.waitFor(() => {
+      expect(app.fakeMailer.sent.some((mail) => mail.to === owner.email && mail.meta.kind === "org-export-ready")).toBe(true);
+    });
     return { owner, orgId };
   };
   const invoiceExportService = async (): Promise<InvoiceExportJobs> => {
