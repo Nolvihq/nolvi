@@ -19,7 +19,7 @@ import { shotRef } from "../fixtures/shots";
 // UAT phase 03 v1.3 (DEP-01 à DEP-04, D-02 à D-06, D-19, D-20, D-22) : facture d'acompte automatique à l'encaissement,
 // reprise sur le solde, refus d'avoir sur un acompte cité, identité incomplète (brouillon verrouillé, bandeau, refus
 // D-22, émission en un clic, refus CR-01 du solde puis émission avec la reprise), solde entièrement couvert, solde en
-// attente masqué, rendu étroit à 375 et 768 px (G-03-7). Les acomptes sont encaissés par la route pay-deposit du harnais (même chemin que le webhook). Org en
+// attente masqué, rendu étroit à 768 px (G-03-7). Les acomptes sont encaissés par la route pay-deposit du harnais (même chemin que le webhook). Org en
 // régime normal à 20 % pour montrer les taux, réglages restaurés en afterAll (org partagée avec les autres specs).
 
 const SLOW_UI_TIMEOUT_MS = 15_000;
@@ -32,10 +32,9 @@ const DEDUCT_ERROR_TOAST = /^Impossible de déduire l'acompte\. Réessayez\.$/;
 const SIMULATED_SERVER_ERROR = "ERREUR-SIMULEE-DU-SERVEUR-NE-DOIT-PAS-APPARAITRE";
 const HTTP_INTERNAL_ERROR = 500;
 const MIN_PDF_BYTES = 1_000;
-const NARROW_VIEWPORTS = [
-  { width: 375, height: 812 },
-  { width: 768, height: 1_024 },
-] as const;
+// 768 px = plus petite largeur de l'espace connecté : en dessous de `md`, l'application affiche la page « version
+// mobile à venir » (MobileNotice) à la place de l'interface, il n'y a donc plus de rendu à 375 px à contrôler.
+const NARROW_VIEWPORTS = [{ width: 768, height: 1_024 }] as const;
 // Une ligne de texte, avec la marge d'arrondi du moteur de rendu ; deux lignes dépasseraient 2 x la hauteur de ligne.
 const SINGLE_LINE_MAX_RATIO = 1.5;
 const PDF_MAGIC = "%PDF";
@@ -437,7 +436,7 @@ test.describe("phase 03 : factures d'acompte", () => {
     await owner.dispose();
   });
 
-  test("03-7 : rendu étroit (375 et 768 px), numéro d'acompte sur une ligne, blocs sans débordement", async ({ page }) => {
+  test("03-7 : rendu étroit (768 px), numéro d'acompte sur une ligne, blocs sans débordement", async ({ page }) => {
     const owner = await apiAs("owner");
     const deposit = await seedPaidDeposit(owner);
     const invoiceId = requireInvoiceId(deposit);

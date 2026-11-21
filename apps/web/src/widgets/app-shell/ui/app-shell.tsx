@@ -5,6 +5,7 @@ import { useLang } from "@/shared/lib/use-lang";
 import { useSession, useSignOut } from "@/shared/lib/use-session";
 import { TimerWidget } from "@/features/timer-widget/ui/timer-widget";
 import { AccessGate } from "@/widgets/access-gate/ui/access-gate";
+import { MobileGate } from "@/widgets/mobile-notice/ui/mobile-gate";
 import { DepositDraftBanner } from "./deposit-draft-banner";
 import { MonthlyExportFailedBanner } from "./monthly-export-failed-banner";
 
@@ -133,6 +134,8 @@ function Sidebar() {
 // Pas de session → redirect /login. Better Auth pose le cookie httpOnly ; l'app ne stocke aucun token.
 // Ordre des gardes (04-UI-SPEC U-01) : session, textes en attente, assistant (owner), application.
 // AccessGate porte les trois dernières ; AppShell, WideAppShell et /onboarding passent par ce guard.
+// Sous 768 px (md), MobileGate affiche la page « version mobile à venir » à la place de l'interface.
+// Les routes publiques n'utilisent pas ce guard.
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { data: session, isPending } = useSession();
 
@@ -148,7 +151,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
-  return <AccessGate>{children}</AccessGate>;
+  return (
+    <MobileGate>
+      <AccessGate>{children}</AccessGate>
+    </MobileGate>
+  );
 }
 
 // Barre haute globale (A-01) : h-12 sticky, ne contient que le widget chrono (D-04).
