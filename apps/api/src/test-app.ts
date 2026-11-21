@@ -15,6 +15,11 @@ import { FakeMailer } from "./test-helpers/fake-mailer";
 //   3. import dynamique des modules (auth/db lisent DATABASE_URL à la construction — on la fixe avant) ;
 //   4. boot de l'app NestJS sur un port éphémère, exposée par fetch.
 //
+// TermsGuard (RGPD-03) : tout compte créé par POST /api/auth/sign-up/email avec `acceptTerms: true` (helpers
+// `signup` / `signUpVerified`, seed e2e) reçoit son acceptation à la version courante des textes, donc passe
+// le guard par défaut. Aucune option ne le désactive. Cas « en attente » : changer LEGAL_TERMS_VERSION dans
+// process.env pour la durée du test (relue à chaque requête, restaurée par la spec ; voir terms-guard.spec.ts).
+//
 // Renvoie l'URL de base + une fonction de teardown déterministe (ferme app + pools + conteneur).
 
 type BootedApp = {

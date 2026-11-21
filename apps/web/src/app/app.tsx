@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell, AuthGuard, WideAppShell } from "@/widgets/app-shell/ui/app-shell";
 import { ContactsPage } from "@/pages/contacts/ui/contacts-page";
@@ -34,16 +34,13 @@ import { VerifyEmailPage } from "@/pages/verify-email/ui/verify-email-page";
 import { OnboardingPage } from "@/pages/onboarding/ui/onboarding-page";
 import { LegalPage } from "@/pages/legal/ui/legal-page";
 import { Toaster } from "@/shared/ui/sonner";
+import { createQueryClient } from "./query-client";
 
 // App shell (couche `app` de la FSD). Câble UNE SEULE FOIS la couche data : QueryClientProvider
 // (cache server-state TanStack), BrowserRouter + routes dans le layout AppShell, et le Toaster sonner.
 // Les pages métier vivent dans la couche `pages`.
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { refetchOnWindowFocus: false, retry: 1 },
-  },
-});
+const queryClient = createQueryClient();
 
 export function App() {
   return (

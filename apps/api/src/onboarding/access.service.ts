@@ -38,18 +38,27 @@ export class AccessService {
     ]);
     if (!org) throw new ForbiddenException("Active organization not found.");
 
-    const current = this.instance.get().legalVersions;
-    const pendingTerms: PendingTerm[] = DOCUMENTS.filter(
-      (document) => !accepted.some((row) => row.document === DOCUMENT_KIND[document] && row.version === current[document]),
-    ).map((document) => ({ document, version: current[document] }));
-
     return {
-      pendingTerms,
+      pendingTerms: this.pendingFrom(accepted),
       isFirstAcceptance: accepted.length === 0,
       onboardingCompleted: (org as { onboardingCompletedAt: Date | null }).onboardingCompletedAt !== null,
       orgName: (org as { name: string }).name,
       role,
     };
+  }
+
+  // Textes en attente d'un utilisateur : une seule requête, indépendante de l'org active (TermsGuard).
+  async getPendingTerms(userId: string): Promise<PendingTerm[]> {
+    const accepted = await basePrisma.legalAcceptance.findMany({ where: { userId }, select: { document: true, version: true } });
+    return this.pendingFrom(accepted);
+  }
+
+  // Un texte est en attente dès qu'aucune ligne n'a exactement la version courante.
+  private pendingFrom(accepted: { document: string; version: string }[]): PendingTerm[] {
+    const current = this.instance.get().legalVersions;
+    return DOCUMENTS.filter(
+      (document) => !accepted.some((row) => row.document === DOCUMENT_KIND[document] && row.version === current[document]),
+    ).map((document) => ({ document, version: current[document] }));
   }
 
   // Chaque version doit être la version courante : une acceptation d'un texte périmé prouverait autre chose

@@ -6,6 +6,8 @@
 // `credentials: "include"` envoie le cookie de session Better Auth (autorisation prouvée serveur).
 // Le web ne stocke AUCUN token (cookie httpOnly) — défense XSS par défaut.
 
+import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+
 type QueryParams = Record<string, string>;
 
 // Erreur HTTP typée : porte le code statut pour que l'UI distingue les classes d'échec sans parser
@@ -20,6 +22,13 @@ export class ApiError extends Error {
     super(`API ${status}`);
     this.name = "ApiError";
   }
+}
+
+/** 403 de la garde API des CGU : l'utilisateur doit accepter la version en vigueur (code TERMS_PENDING). */
+export function isTermsPendingError(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 403) return false;
+  const body = error.body;
+  return typeof body === "object" && body !== null && (body as { code?: unknown }).code === ACCOUNT_ERROR_CODE.TERMS_PENDING;
 }
 
 // Corps JSON d'une réponse en erreur (ex. `QUOTA_EXCEEDED`), undefined s'il est absent ou non JSON.

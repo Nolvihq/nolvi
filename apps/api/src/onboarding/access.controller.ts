@@ -6,14 +6,15 @@ import type { AccessStateDto } from "@kessel/shared";
 import { requireOrg } from "../shared/require-org";
 import { AccessService } from "./access.service";
 import { AcceptLegalDto } from "./dto/accept-legal.dto";
+import { AllowPendingTerms } from "./terms.guard";
 
 const ACCEPT_LIMIT = 10;
 const ACCEPT_TTL_MS = 60_000;
 
 // GET /api/me/access et POST /api/me/legal-acceptances (RGPD-03, D-07, D-23).
 // Tout membre authentifié avec une org active ; user et org viennent uniquement de la session.
-// Les routes métier n'exigent pas l'acceptation à jour : la garde web est de l'UX, la preuve est la ligne
-// LegalAcceptance.
+// Exemptées de TermsGuard : ce sont les routes par lesquelles un compte en attente découvre et lève le blocage.
+@AllowPendingTerms()
 @Controller("api/me")
 export class AccessController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
