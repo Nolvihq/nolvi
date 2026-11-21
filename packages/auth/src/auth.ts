@@ -5,6 +5,7 @@ import { RESET_LINK_TTL_SECONDS, VERIFICATION_LINK_TTL_SECONDS, resolveInstanceC
 import { consumeInstallCode } from "./install-code";
 import { ensureUserOrganization, recordLegalAcceptance } from "./ensure-organization";
 import { blockInvitations } from "./block-invitations";
+import { blockOrgUpdate } from "./block-org-update";
 import { verifyLinkGuard } from "./verify-link-guard";
 import { createSignupGateHook, type CaptchaCheck } from "./signup-gate";
 import { altchaSecretFromEnv, verifyAltchaPayload } from "./captcha";
@@ -113,10 +114,12 @@ export const auth = betterAuth({
   // FOUND-01/03 : source canonique org + rôles owner/admin/member. Une seule org par compte, créée par
   // Kessel (D-10, T-04-20) : la création publique et la suppression natives sont fermées (la suppression
   // passe par la route dédiée du plan 19). deleteUser n'est pas activé : la route native est désactivée.
-  // Les invitations sont fermées aussi (blockInvitations) : une 2e adhésion contredirait D-10.
+  // Les invitations sont fermées aussi (blockInvitations) : une 2e adhésion contredirait D-10. La mise à jour
+  // native de l'org l'est aussi (blockOrgUpdate) : les réglages passent par la validation du DTO Nest.
   plugins: [
     organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true }),
     blockInvitations,
+    blockOrgUpdate,
     verifyLinkGuard,
   ],
   // Porte d'inscription : mode, code d'installation, captcha, acceptation. Config relue à chaque requête.

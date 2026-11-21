@@ -203,4 +203,19 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
     const invitations = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM invitation WHERE "organizationId" = ${owner.orgId}`;
     expect(invitations[0].n).toBe(1);
   });
+
+  it("organization/update répond 403 et laisse l'org inchangée (contourne la validation du DTO de réglages)", async () => {
+    const owner = await signup("updater@kessel.example");
+    const before = await app.basePrisma.$queryRaw<{ name: string; slug: string; logo: string | null }[]>`SELECT name, slug, logo FROM organization WHERE id = ${owner.orgId}`;
+
+    const res = await post(
+      "/api/auth/organization/update",
+      { organizationId: owner.orgId, data: { name: "Détournée", slug: "detournee", logo: "javascript:alert(1)" } },
+      owner.cookie,
+    );
+
+    expect(res.status).toBe(403);
+    const after = await app.basePrisma.$queryRaw<{ name: string; slug: string; logo: string | null }[]>`SELECT name, slug, logo FROM organization WHERE id = ${owner.orgId}`;
+    expect(after[0]).toEqual(before[0]);
+  });
 });
