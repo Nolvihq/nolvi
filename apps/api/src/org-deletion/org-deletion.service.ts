@@ -14,7 +14,7 @@ import pg from "pg";
 import { armInstallCode, auth } from "@kessel/auth";
 import { StorageService } from "@kessel/proposals";
 import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@kessel/shared";
-import { formatError, OrgExportService } from "../data-exports/org-export.service";
+import { formatError, isStaleExport, OrgExportService } from "../data-exports/org-export.service";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { MAILER, type MailerPort } from "../mail/mailer.port";
 import { renderMembershipRemovedEmail } from "../mail/templates/membership-templates";
@@ -68,11 +68,12 @@ export class OrgDeletionService {
       const org = await client.query<{ name: string }>(`SELECT "name" FROM "organization" WHERE "id" = $1`, [orgId]);
       if (org.rows.length === 0) throw orgNotFound();
       identity = { orgId, userId, orgName: org.rows[0].name };
+      await assertSoleOwner(client, orgId, userId);
       if (input.keepInvoices !== true) throw keepInvoicesRequired();
       if (input.orgName !== identity.orgName) throw orgNameMismatch();
       await assertPassword(input.password, headers);
       if (!(await this.exports.isDeletionExportReady(orgId))) throw exportNotDownloaded();
-      collected = await deleteInTransaction(client, identity);
+      collected = await deleteInTransaction(client, identity, this.exports.timing);
     } finally {
       await client.end();
     }
@@ -147,11 +148,20 @@ export class OrgDeletionService {
   }
 }
 
-async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIdentity): Promise<Collected> {
+interface ExportTiming {
+  generationTimeoutMs: number;
+  uploadSettleGraceMs: number;
+}
+
+async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIdentity, timing: ExportTiming): Promise<Collected> {
   try {
     await client.query("BEGIN");
+    // Le verrou sérialise avec toute insertion d'OrgExport de l'org (la clé étrangère prend un verrou partagé sur
+    // la ligne) : un export demandé avant nous est vu ci-dessous, un export demandé après échoue sur la clé étrangère.
     const locked = await client.query(`SELECT "id" FROM "organization" WHERE "id" = $1 FOR UPDATE`, [orgId]);
     if (locked.rows.length === 0) throw orgNotFound();
+    await assertSoleOwner(client, orgId, userId);
+    await assertNoActiveExport(client, orgId, timing);
     const collected = await collectBeforeDeletion(client, orgId, userId);
     await client.query(
       `DELETE FROM "InvoiceLine" WHERE "invoiceId" IN (SELECT "id" FROM "Invoice" WHERE "orgId" = $1)`,
@@ -174,6 +184,50 @@ async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIden
   } catch (error: unknown) {
     await rollback(client);
     throw error;
+  }
+}
+
+// Plusieurs owners : la suppression retirerait l'org à un co-owner (409). Owner d'une autre org : la suppression du
+// compte emporterait cette autre org (409). Cas atteignables hors interface seulement. Relu sous le verrou de l'org.
+async function assertSoleOwner(client: pg.Client, orgId: string, userId: string): Promise<void> {
+  const others = await client.query(
+    `SELECT 1 FROM "member" WHERE "organizationId" = $1 AND "role" = 'owner' AND "userId" <> $2 LIMIT 1`,
+    [orgId, userId],
+  );
+  if (others.rows.length > 0) {
+    throw new ConflictException({
+      code: ACCOUNT_ERROR_CODE.ORG_HAS_OTHER_OWNERS,
+      message: "Cette organisation a un autre propriétaire.",
+    });
+  }
+  const owned = await client.query(
+    `SELECT 1 FROM "member" WHERE "userId" = $1 AND "role" = 'owner' AND "organizationId" <> $2 LIMIT 1`,
+    [userId, orgId],
+  );
+  if (owned.rows.length > 0) {
+    throw new ConflictException({
+      code: ACCOUNT_ERROR_CODE.USER_OWNS_OTHER_ORG,
+      message: "Ce compte est aussi propriétaire d'une autre organisation.",
+    });
+  }
+}
+
+// Un export (RGPD ou mensuel des factures) en cours de génération bloque la suppression (409). Un actif plus vieux
+// que le timeout de génération plus le délai de grâce est mort (même seuil que la demande d'export) : il ne bloque
+// pas, la suppression l'emporte. Âge lu en secondes d'époque (`extract(epoch ...)` sur un `timestamp` sans fuseau
+// écrit en UTC par Prisma), donc indépendant du fuseau de la session.
+async function assertNoActiveExport(client: pg.Client, orgId: string, timing: ExportTiming): Promise<void> {
+  const active = await client.query<{ referenceMs: string }>(
+    `SELECT extract(epoch FROM COALESCE("startedAt", "createdAt")) * 1000 AS "referenceMs"
+     FROM "OrgExport" WHERE "orgId" = $1 AND "status" IN ('PENDING', 'RUNNING')`,
+    [orgId],
+  );
+  const now = Date.now();
+  if (active.rows.some((row) => !isStaleExport(Number(row.referenceMs), now, timing))) {
+    throw new ConflictException({
+      code: ACCOUNT_ERROR_CODE.EXPORT_IN_PROGRESS,
+      message: "Un export est en cours : attendez sa fin.",
+    });
   }
 }
 
