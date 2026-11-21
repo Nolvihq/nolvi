@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { OrgAiSettingsDto } from "@kessel/shared";
-import { aiEntryState, formatResetDate, quotaLineView } from "./model";
+import { aiEntryState, formatResetDate, quotaLineView, type QuotaLine } from "./model";
 
 const RESET_AT = "2026-11-30T23:00:00.000Z";
 
-function settings(overrides: Partial<OrgAiSettingsDto> = {}, ai = { used: 0, limit: 20 }): OrgAiSettingsDto {
+function settings(overrides: Partial<OrgAiSettingsDto> = {}, ai: QuotaLine = { used: 0, limit: 20 }): OrgAiSettingsDto {
   return {
     enabled: true,
     configured: true,
