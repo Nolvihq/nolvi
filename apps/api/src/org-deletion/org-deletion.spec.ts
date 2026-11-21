@@ -188,6 +188,35 @@ describe("e2e suppression d'organisation (RGPD-02 — real PG)", () => {
     expect(app.fakeMailer.sent.some((mail) => mail.to === owner.email && mail.meta.kind === "membership-removed")).toBe(false);
   });
 
+  it("W9-35 : le profil membre et le chrono de l'owner dans une autre org partent avec son compte ; sa saisie de temps et les lignes des autres restent", async () => {
+    const { owner, orgId } = await readyOwner("del-w9-35");
+    await addMember(app, survivor.cookie, survivorOrgId, owner.userId, "member");
+    const project = await app.basePrisma.project.findFirstOrThrow({ where: { orgId: survivorOrgId } });
+    const profileOf = (userId: string) => app.basePrisma.memberProfile.count({ where: { orgId: survivorOrgId, userId } });
+    const timerOf = (userId: string) => app.basePrisma.timerSession.count({ where: { orgId: survivorOrgId, userId } });
+    const timeOf = (userId: string) => app.basePrisma.timeEntry.count({ where: { orgId: survivorOrgId, userId } });
+    for (const userId of [owner.userId, survivor.userId]) {
+      await app.basePrisma.memberProfile.create({ data: { orgId: survivorOrgId, userId } });
+      await app.basePrisma.timerSession.create({
+        data: { orgId: survivorOrgId, userId, projectId: project.id, state: "PAUSED", startedAt: new Date() },
+      });
+      await app.basePrisma.timeEntry.create({
+        data: { orgId: survivorOrgId, userId, projectId: project.id, date: new Date(), durationMinutes: 30, hourlyRate: "50.00" },
+      });
+    }
+
+    const res = await postDeletion(app, owner.cookie, await confirmed(orgId));
+
+    expect(res.status).toBe(204);
+    expect(await profileOf(owner.userId)).toBe(0);
+    expect(await timerOf(owner.userId)).toBe(0);
+    // Rétention liée à la facturation : la saisie de temps de l'owner reste dans l'org qui l'a facturée.
+    expect(await timeOf(owner.userId)).toBe(1);
+    expect(await profileOf(survivor.userId)).toBe(1);
+    expect(await timerOf(survivor.userId)).toBe(1);
+    expect(await timeOf(survivor.userId)).toBe(1);
+  });
+
   it("un échec de purge du stockage ou d'envoi d'email répond 204 quand même et se journalise sans clé ni adresse", async () => {
     const { owner, orgId } = await readyOwner("del-failures");
     const member = await signUpVerified(app, "del-failing-member");

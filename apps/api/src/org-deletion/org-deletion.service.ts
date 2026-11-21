@@ -171,6 +171,11 @@ async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIden
       [orgId],
     );
     await client.query(`DELETE FROM "organization" WHERE "id" = $1`, [orgId]);
+    // Lignes sans clé étrangère vers le compte, dans les autres orgs où l'owner était membre : profil (capacité,
+    // coût interne) et chrono en cours partent avec lui. Les saisies de temps (TimeEntry) restent : rétention liée
+    // à la facturation de l'org qui les a facturées.
+    await client.query(`DELETE FROM "MemberProfile" WHERE "userId" = $1`, [userId]);
+    await client.query(`DELETE FROM "TimerSession" WHERE "userId" = $1`, [userId]);
     await client.query(`DELETE FROM "LegalAcceptance" WHERE "userId" = $1`, [userId]);
     await client.query(`DELETE FROM "verification" WHERE "value" = $1`, [userId]);
     await client.query(`DELETE FROM "user" WHERE "id" = $1`, [userId]);
