@@ -228,6 +228,14 @@ export async function seedUat(app: TestApp): Promise<UatSeed> {
   const payable = await issueInvoice(app, owner.cookie, client.id, FUTURE_DUE, "Prestation payable");
   const expirable = await issueInvoice(app, owner.cookie, client.id, FUTURE_DUE, "Prestation à lien expirable");
 
+  // Les parcours UAT ne passent pas par l'assistant : sans cette date, la garde d'accès redirigerait chaque
+  // owner (org UAT et orgs créées à l'inscription des trois comptes) vers /onboarding. Les textes légaux
+  // sont déjà acceptés : chaque signup du seed envoie acceptTerms: true.
+  await app.basePrisma.organization.updateMany({
+    where: { onboardingCompletedAt: null },
+    data: { onboardingCompletedAt: new Date() },
+  });
+
   const pick = ({ email, password, userId }: UatUser): UatUser => ({ email, password, userId });
   return {
     orgId: org.id,
