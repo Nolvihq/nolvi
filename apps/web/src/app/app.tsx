@@ -27,6 +27,7 @@ import { SettingsVatPage } from "@/pages/settings-vat/ui/settings-vat-page";
 import { SettingsLegalPage } from "@/pages/settings-legal/ui/settings-legal-page";
 import { SettingsBrandingPage } from "@/pages/settings-branding/ui/settings-branding-page";
 import { SettingsAiPage } from "@/pages/settings-ai/ui/settings-ai-page";
+import { SettingsDataPage } from "@/pages/settings-data/ui/settings-data-page";
 import { LoginPage } from "@/pages/login/ui/login-page";
 import { ForgotPasswordPage } from "@/pages/forgot-password/ui/forgot-password-page";
 import { ResetPasswordPage } from "@/pages/reset-password/ui/reset-password-page";
@@ -88,6 +89,7 @@ export function App() {
             <Route path="/settings/legal" element={<SettingsLegalPage />} />
             <Route path="/settings/branding" element={<SettingsBrandingPage />} />
             <Route path="/settings/ai" element={<SettingsAiPage />} />
+            <Route path="/settings/data" element={<SettingsDataPage />} />
           </Route>
           {/* Éditeur pleine largeur (échappe au cap max-w-6xl) : proposition + template. */}
           <Route element={<WideAppShell />}>
