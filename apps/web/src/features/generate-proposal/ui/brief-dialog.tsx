@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
   Dialog,
@@ -18,6 +19,7 @@ import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
 import { Textarea } from "@/shared/ui/textarea";
 import { cn } from "@/shared/lib/utils";
+import { useIsOwner } from "@/shared/lib/use-is-owner";
 import { toast } from "@/shared/ui/sonner";
 import {
   useGenerateProposal,
@@ -26,6 +28,14 @@ import {
 } from "@/entities/proposal/api";
 import { useDeals } from "@/entities/deal/api";
 import { useTemplates } from "@/entities/template/api";
+import { ORG_AI_KEY, useOrgAi } from "@/entities/org-ai/api";
+import {
+  aiEntryState,
+  aiQuotaMessage,
+  isAiDisabledForOrg,
+  quotaExceededBody,
+  type QuotaInfo,
+} from "@/entities/org-ai/model";
 import { GenerationState } from "./generation-state";
 
 // Dialog de génération IA (04-UI-SPEC §Brief Dialog + Entry point). Largeur max-w-xl (la seule du
@@ -53,6 +63,7 @@ interface BriefDialogProps {
 }
 
 const TEMPLATE_NONE = "__none__";
+const AI_JUST_DISABLED_MESSAGE = "L'IA vient d'être désactivée pour votre org.";
 
 type Phase = "brief" | "loading" | GenerationError;
 
@@ -71,12 +82,18 @@ export function BriefDialog({
   const hasWonHistory = (wonDeals ?? []).length > 0;
 
   const generate = useGenerateProposal();
+  const queryClient = useQueryClient();
+  const { isOwner } = useIsOwner();
+  const { data: orgAi } = useOrgAi();
 
   const [dealId, setDealId] = useState("");
   const [templateId, setTemplateId] = useState(TEMPLATE_NONE);
   const [brief, setBrief] = useState("");
   const [touched, setTouched] = useState(false);
   const [phase, setPhase] = useState<Phase>("brief");
+  // Reçus du serveur pendant la vie du dialogue : le brief reste saisi, le bloc ambre s'affiche.
+  const [quotaFromServer, setQuotaFromServer] = useState<QuotaInfo | null>(null);
+  const [aiJustDisabled, setAiJustDisabled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   // Reset à l'ouverture (le brief est préservé pendant la vie du Dialog, pas entre ouvertures).
@@ -87,8 +104,17 @@ export function BriefDialog({
       setBrief("");
       setTouched(false);
       setPhase("brief");
+      setQuotaFromServer(null);
+      setAiJustDisabled(false);
     }
   }, [open, lockedDeal?.id]);
+
+  // Quota IA atteint connu dès l'ouverture (usage déjà chargé) ; le bouton reste actif, le serveur tranche.
+  const quotaInfo: QuotaInfo | null =
+    quotaFromServer ??
+    (aiEntryState(orgAi, isOwner) === "quota-reached" && orgAi?.usage.ai.limit != null
+      ? { used: orgAi.usage.ai.used, limit: orgAi.usage.ai.limit, resetAt: orgAi.usage.resetAt }
+      : null);
 
   const effectiveDealId = lockedDeal?.id ?? dealId;
   const dealMissing = effectiveDealId === "";
@@ -117,6 +143,19 @@ export function BriefDialog({
           abortRef.current = null;
           // Annulation utilisateur (abort) : on revient au brief sans erreur (brief préservé).
           if (controller.signal.aborted) {
+            setPhase("brief");
+            return;
+          }
+          // HTTP 429 QUOTA_EXCEEDED : bloc ambre, brief conservé (le quota IA n'est jamais calculé côté web).
+          const quota = quotaExceededBody(error);
+          if (quota && quota.kind === "AI") {
+            setQuotaFromServer({ used: quota.used, limit: quota.limit, resetAt: quota.resetAt });
+            setPhase("brief");
+            return;
+          }
+          if (isAiDisabledForOrg(error)) {
+            setAiJustDisabled(true);
+            void queryClient.invalidateQueries({ queryKey: ORG_AI_KEY });
             setPhase("brief");
             return;
           }
@@ -163,6 +202,24 @@ export function BriefDialog({
             </DialogHeader>
 
             <div className="flex flex-col gap-4">
+              {aiJustDisabled && (
+                <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                  {AI_JUST_DISABLED_MESSAGE}
+                </div>
+              )}
+              {quotaInfo && !aiJustDisabled && (
+                <div
+                  role="alert"
+                  className="flex flex-col items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                >
+                  <p>{aiQuotaMessage(quotaInfo)}</p>
+                  {onWriteManually && effectiveDealId !== "" && (
+                    <Button type="button" variant="outline" size="sm" onClick={writeManually}>
+                      Rédiger manuellement
+                    </Button>
+                  )}
+                </div>
+              )}
               <div className="flex flex-col">
                 <Label htmlFor="brief-deal" className="mb-1.5">
                   Deal

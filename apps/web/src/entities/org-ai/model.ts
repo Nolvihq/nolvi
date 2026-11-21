@@ -1,4 +1,5 @@
-import type { OrgAiSettingsDto } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE, type OrgAiSettingsDto, type QuotaExceededBody } from "@kessel/shared";
+import { ApiError } from "@/shared/api/client";
 
 // Libellés de quota et état des points d'entrée IA (04-UI-SPEC Surface 6, D-11, D-26).
 // Le web ne calcule jamais un quota ni une date de remise à zéro : il met en forme `usage` et `resetAt` de l'API.
@@ -45,6 +46,11 @@ export type AiEntryState =
   | "not-configured"
   | "unknown";
 
+/** IA coupée pour l'org : les boutons de génération sont désactivés. */
+export function isAiDisabledState(state: AiEntryState): boolean {
+  return state === "disabled-owner" || state === "disabled-member";
+}
+
 export function aiEntryState(settings: OrgAiSettingsDto | undefined, isOwner: boolean): AiEntryState {
   if (!settings) return "unknown";
   if (!settings.configured) return "not-configured";
@@ -52,4 +58,46 @@ export function aiEntryState(settings: OrgAiSettingsDto | undefined, isOwner: bo
   const ai = quotaLineView(settings.usage.ai);
   if (ai.kind === "limited" && ai.reached) return "quota-reached";
   return "enabled";
+}
+
+export interface QuotaInfo {
+  used: number;
+  limit: number;
+  resetAt: string;
+}
+
+export function aiQuotaMessage({ used, limit, resetAt }: QuotaInfo): string {
+  return `Quota IA du mois atteint (${used}/${limit}), remis à zéro le ${formatResetDate(resetAt)}. Vous pouvez toujours rédiger la proposition à la main.`;
+}
+
+export function pdfQuotaMessage({ used, limit, resetAt }: QuotaInfo): string {
+  return `Quota de PDF du mois atteint (${used}/${limit}), remis à zéro le ${formatResetDate(resetAt)}.`;
+}
+
+function errorBodyCode(error: unknown): { status: number; body: Record<string, unknown> } | null {
+  if (!(error instanceof ApiError)) return null;
+  if (typeof error.body !== "object" || error.body === null) return null;
+  return { status: error.status, body: error.body as Record<string, unknown> };
+}
+
+/** Corps `QUOTA_EXCEEDED` (HTTP 429) d'une erreur d'API, ou null. Le corps vient du serveur : champs revalidés. */
+export function quotaExceededBody(error: unknown): QuotaExceededBody | null {
+  const parsed = errorBodyCode(error);
+  if (!parsed || parsed.status !== 429) return null;
+  const { code, kind, used, limit, resetAt } = parsed.body;
+  const isValid =
+    code === ACCOUNT_ERROR_CODE.QUOTA_EXCEEDED &&
+    (kind === "AI" || kind === "PDF") &&
+    typeof used === "number" &&
+    typeof limit === "number" &&
+    typeof resetAt === "string" &&
+    !Number.isNaN(new Date(resetAt).getTime());
+  if (!isValid) return null;
+  return { code, message: String(parsed.body.message ?? ""), kind, used, limit, resetAt };
+}
+
+/** `AI_DISABLED_FOR_ORG` (HTTP 403) : l'IA a été coupée pour l'org alors que l'état local l'ignorait. */
+export function isAiDisabledForOrg(error: unknown): boolean {
+  const parsed = errorBodyCode(error);
+  return parsed?.status === 403 && parsed.body.code === ACCOUNT_ERROR_CODE.AI_DISABLED_FOR_ORG;
 }

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { OrgAiSettingsDto } from "@kessel/shared";
-import { aiEntryState, formatResetDate, quotaLineView, type QuotaLine } from "./model";
+import { ApiError } from "@/shared/api/client";
+import {
+  aiEntryState,
+  aiQuotaMessage,
+  formatResetDate,
+  isAiDisabledForOrg,
+  quotaExceededBody,
+  quotaLineView,
+  type QuotaLine,
+} from "./model";
 
 const RESET_AT = "2026-11-30T23:00:00.000Z";
 
@@ -72,5 +81,37 @@ describe("aiEntryState", () => {
   it("activée avec quota disponible ou sans limite : enabled", () => {
     expect(aiEntryState(settings(), true)).toBe("enabled");
     expect(aiEntryState(settings({}, { used: 99, limit: null }), true)).toBe("enabled");
+  });
+});
+
+const QUOTA_BODY = { code: "QUOTA_EXCEEDED", message: "Quota", kind: "AI", used: 20, limit: 20, resetAt: RESET_AT };
+
+describe("quotaExceededBody", () => {
+  it("lit le corps d'un 429 QUOTA_EXCEEDED", () => {
+    expect(quotaExceededBody(new ApiError(429, QUOTA_BODY))).toMatchObject({ kind: "AI", used: 20, limit: 20 });
+  });
+
+  it("ignore un autre statut, un corps absent ou incomplet, une erreur non API", () => {
+    expect(quotaExceededBody(new ApiError(500, QUOTA_BODY))).toBeNull();
+    expect(quotaExceededBody(new ApiError(429))).toBeNull();
+    expect(quotaExceededBody(new ApiError(429, { ...QUOTA_BODY, resetAt: "pas une date" }))).toBeNull();
+    expect(quotaExceededBody(new ApiError(429, { code: "AUTRE" }))).toBeNull();
+    expect(quotaExceededBody(new Error("boom"))).toBeNull();
+  });
+});
+
+describe("isAiDisabledForOrg", () => {
+  it("reconnaît le 403 AI_DISABLED_FOR_ORG uniquement", () => {
+    expect(isAiDisabledForOrg(new ApiError(403, { code: "AI_DISABLED_FOR_ORG" }))).toBe(true);
+    expect(isAiDisabledForOrg(new ApiError(403, { code: "FORBIDDEN" }))).toBe(false);
+    expect(isAiDisabledForOrg(new ApiError(503))).toBe(false);
+  });
+});
+
+describe("aiQuotaMessage", () => {
+  it("annonce usage, limite et date de remise à zéro", () => {
+    expect(aiQuotaMessage({ used: 20, limit: 20, resetAt: RESET_AT })).toBe(
+      "Quota IA du mois atteint (20/20), remis à zéro le 1er décembre 2026. Vous pouvez toujours rédiger la proposition à la main.",
+    );
   });
 });

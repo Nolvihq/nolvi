@@ -27,6 +27,10 @@ import {
   BriefDialog,
   type LockedDeal,
 } from "@/features/generate-proposal/ui/brief-dialog";
+import { useIsOwner } from "@/shared/lib/use-is-owner";
+import { useOrgAi } from "@/entities/org-ai/api";
+import { aiEntryState, isAiDisabledState } from "@/entities/org-ai/model";
+import { AiDisabledHint, AiDisabledNotice } from "@/features/generate-proposal/ui/ai-entry";
 import { useDeals } from "@/entities/deal/api";
 import { DEAL_STATUS_META } from "@/entities/deal/status";
 import { DEAL_STATUS_VALUES, type Deal, type DealStatus } from "@/entities/deal/model";
@@ -71,6 +75,9 @@ function isResolved(status: DealStatus): boolean {
 
 export function DealsPage() {
   const navigate = useNavigate();
+  const { isOwner } = useIsOwner();
+  const { data: orgAi } = useOrgAi();
+  const aiDisabled = isAiDisabledState(aiEntryState(orgAi, isOwner));
   const [searchParams, setSearchParams] = useSearchParams();
   const statusParam = searchParams.get("status");
   // Statut courant : valide -> filtre serveur ; sinon (absent/invalide) -> "Tous" (pas de param).
@@ -131,6 +138,8 @@ export function DealsPage() {
         </TabsList>
       </Tabs>
 
+      {aiDisabled && <AiDisabledNotice isOwner={isOwner} />}
+
       <TableContainer>
         {isPending ? (
           <LoadingState />
@@ -178,21 +187,38 @@ export function DealsPage() {
                       {dateFormatter.format(new Date(deal.createdAt))}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setBriefDeal({
-                            id: deal.id,
-                            title: deal.title,
-                            contactName: contactNameById.get(deal.contactId) ?? null,
-                          });
-                        }}
-                      >
-                        <Sparkles className="mr-2 h-3.5 w-3.5 text-slate-500" />
-                        Nouvelle proposition depuis un brief
-                      </Button>
+                      {aiDisabled ? (
+                        <AiDisabledHint id={`ai-disabled-${deal.id}`} isOwner={isOwner}>
+                          {(describedBy) => (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled
+                              aria-describedby={describedBy}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Sparkles className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                              Nouvelle proposition depuis un brief
+                            </Button>
+                          )}
+                        </AiDisabledHint>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBriefDeal({
+                              id: deal.id,
+                              title: deal.title,
+                              contactName: contactNameById.get(deal.contactId) ?? null,
+                            });
+                          }}
+                        >
+                          <Sparkles className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                          Nouvelle proposition depuis un brief
+                        </Button>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       {/* Action par ligne : visible uniquement pour les deals NON résolus (un deal

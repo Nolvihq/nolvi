@@ -41,6 +41,10 @@ import { useProposals, useCreateProposal } from "@/entities/proposal/api";
 import { PROPOSAL_STATUS_META } from "@/entities/proposal/status";
 import { useDeals } from "@/entities/deal/api";
 import { BriefDialog } from "@/features/generate-proposal/ui/brief-dialog";
+import { useIsOwner } from "@/shared/lib/use-is-owner";
+import { useOrgAi } from "@/entities/org-ai/api";
+import { aiEntryState, isAiDisabledState } from "@/entities/org-ai/model";
+import { AiDisabledHint, AiDisabledNotice } from "@/features/generate-proposal/ui/ai-entry";
 
 // Page Propositions (couche `pages`, 03-UI-SPEC §Proposals list). Table dense (Titre / Deal / Statut
 // badge Brouillon / Modifié le). CTA "Nouvelle proposition" -> Dialog (Select deal via useDeals, REQUIS
@@ -60,6 +64,9 @@ export function ProposalsPage() {
   const navigate = useNavigate();
   const { data: proposals, isPending, isError, refetch } = useProposals();
   const { data: deals } = useDeals();
+  const { isOwner } = useIsOwner();
+  const { data: orgAi } = useOrgAi();
+  const aiDisabled = isAiDisabledState(aiEntryState(orgAi, isOwner));
   const [createOpen, setCreateOpen] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
   // Deal pré-rempli du flux manuel (chemin "Rédiger manuellement" si l'IA est indisponible).
@@ -89,13 +96,26 @@ export function ProposalsPage() {
             <DropdownMenuItem onSelect={() => openManual(undefined)}>
               Proposition vierge
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setBriefOpen(true)}>
-              <Sparkles className="h-3.5 w-3.5 text-slate-500" />
-              Depuis un brief (IA)
-            </DropdownMenuItem>
+            {aiDisabled ? (
+              <AiDisabledHint id="ai-disabled-brief-entry" isOwner={isOwner}>
+                {(describedBy) => (
+                  <DropdownMenuItem disabled aria-describedby={describedBy}>
+                    <Sparkles className="h-3.5 w-3.5 text-slate-500" />
+                    Depuis un brief (IA)
+                  </DropdownMenuItem>
+                )}
+              </AiDisabledHint>
+            ) : (
+              <DropdownMenuItem onSelect={() => setBriefOpen(true)}>
+                <Sparkles className="h-3.5 w-3.5 text-slate-500" />
+                Depuis un brief (IA)
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+
+      {aiDisabled && <AiDisabledNotice isOwner={isOwner} />}
 
       <TableContainer>
         {isPending ? (
