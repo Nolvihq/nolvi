@@ -13,7 +13,8 @@ const INTERRUPTED = "INTERRUPTED";
 // archives expirées. La récupération ne touche que les lignes PÉRIMÉES (EXPORT_STALE_AFTER_MS, seuil partagé avec
 // les demandes, les relances et la suppression d'org) : un déploiement avec chevauchement, ou une seconde instance
 // sur la même base, ne tue pas l'export vivant du pair. Conséquence : un orphelin laissé par un arrêt brutal reste
-// PENDING/RUNNING jusqu'à sa péremption, puis le passage quotidien le clôt.
+// PENDING/RUNNING jusqu'à sa péremption, puis la prochaine lecture de la liste (OrgExportService.list) ou le passage
+// quotidien le clôt. Aucune récupération « tout ce qui n'est pas dans la file » au démarrage, pour la même raison.
 @Injectable()
 export class ExportMaintenanceJob implements OnApplicationBootstrap {
   private readonly logger = new Logger(ExportMaintenanceJob.name);

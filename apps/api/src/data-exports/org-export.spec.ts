@@ -625,6 +625,81 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       expect(await errorCode(res)).toBe("EXPORT_IN_PROGRESS");
     });
 
+    describe("W12-WR02 : la liste dit la même chose que les gardes", () => {
+      const rowOf = (id: string) => app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } });
+
+      it("un export RGPD et un export mensuel périmés, absents de la file, sont renvoyés FAILED TIMED_OUT et clos en base ; deletionExportReady reste vrai avec un export téléchargé plus ancien", async () => {
+        const stale = await signup(app, "exp-w12-stale");
+        const staleOrgId = await orgIdOf(stale.userId);
+        const downloaded = await app.basePrisma.orgExport.create({
+          data: {
+            orgId: staleOrgId,
+            kind: "RGPD",
+            requestedBy: stale.userId,
+            status: "DONE",
+            createdAt: new Date(Date.now() - 2 * MS_PER_HOUR),
+            expiresAt: new Date(Date.now() + MS_PER_DAY),
+            downloadedAt: new Date(Date.now() - MS_PER_HOUR),
+          },
+        });
+        const old = new Date(Date.now() - STALE_AGE_MS);
+        const rgpd = await app.basePrisma.orgExport.create({
+          data: { orgId: staleOrgId, kind: "RGPD", requestedBy: stale.userId, status: "RUNNING", createdAt: old, startedAt: old },
+        });
+        const monthly = await app.basePrisma.orgExport.create({
+          data: { orgId: staleOrgId, kind: "INVOICES", period: "2020-01", status: "PENDING", createdAt: old },
+        });
+
+        const list = await listExports(stale.cookie);
+
+        const listedRgpd = list.rgpd.find((item) => item.id === rgpd.id);
+        expect(listedRgpd).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+        expect(listedRgpd?.finishedAt).not.toBeNull();
+        expect(list.invoices.find((item) => item.id === monthly.id)).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+        expect(list.rgpd.find((item) => item.id === downloaded.id)?.status).toBe("DONE");
+        expect(list.deletionExportReady).toBe(true);
+        expect(await rowOf(rgpd.id)).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+        expect(await rowOf(monthly.id)).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+        expect((await rowOf(downloaded.id)).status).toBe("DONE");
+      });
+
+      it("un orphelin RÉCENT (absent de la file, plus jeune que le seuil) reste en préparation jusqu'à sa péremption, puis la liste le clôt", async () => {
+        const recent = await signup(app, "exp-w12-recent");
+        const recentOrgId = await orgIdOf(recent.userId);
+        const orphan = await app.basePrisma.orgExport.create({
+          data: { orgId: recentOrgId, kind: "RGPD", requestedBy: recent.userId, status: "RUNNING", startedAt: new Date(Date.now() - 60_000) },
+        });
+
+        const first = await listExports(recent.cookie);
+
+        expect(first.rgpd.find((item) => item.id === orphan.id)?.status).toBe("RUNNING");
+        expect((await rowOf(orphan.id)).status).toBe("RUNNING");
+
+        await app.basePrisma.orgExport.update({ where: { id: orphan.id }, data: { startedAt: new Date(Date.now() - STALE_AGE_MS) } });
+        const second = await listExports(recent.cookie);
+
+        expect(second.rgpd.find((item) => item.id === orphan.id)).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+      });
+
+      it("un PENDING encore dans la file de ce processus n'est jamais clos par la liste, même plus vieux que le seuil", async () => {
+        const queued = await signup(app, "exp-w12-queued");
+        const queuedOrgId = await orgIdOf(queued.userId);
+        const release = holdRunner();
+        try {
+          const id = ((await (await post(queued.cookie)).json()) as OrgExportDto).id;
+          await app.basePrisma.orgExport.update({ where: { id }, data: { createdAt: new Date(Date.now() - STALE_AGE_MS) } });
+
+          const list = await listExports(queued.cookie);
+
+          expect(list.rgpd.find((item) => item.id === id)?.status).toBe("PENDING");
+          expect((await rowOf(id)).status).toBe("PENDING");
+        } finally {
+          release();
+        }
+        await waitForIdle(queuedOrgId);
+      });
+    });
+
     it("L4 : un export actif depuis le timeout mais avant la fin du délai de grâce de l'envoi bloque encore (pas de deux générations qui se chevauchent)", async () => {
       const overlap = await signup(app, "exp-l4");
       const overlapOrgId = await orgIdOf(overlap.userId);

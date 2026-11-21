@@ -179,6 +179,7 @@ export class OrgExportService {
   }
 
   async list(orgId: string, now: Date = new Date()): Promise<OrgExportListDto> {
+    await this.closeStale(orgId, now);
     const [rgpd, invoices, monthly] = await Promise.all([
       this.history(orgId, "RGPD"),
       this.history(orgId, "INVOICES"),
@@ -190,6 +191,25 @@ export class OrgExportService {
       deletionExportReady: deletionExportReady(rgpd, now),
       monthly,
     };
+  }
+
+  /**
+   * Clôt FAILED TIMED_OUT les exports PENDING/RUNNING périmés de l'org (RGPD et mensuels) avant de les lister : la
+   * liste dit la même chose que les gardes (`requestRgpd`, suppression d'org), et l'interface n'a aucune règle de
+   * péremption propre. Même exception que la récupération au démarrage : un PENDING encore dans la file de ce
+   * processus attend son tour, il n'est pas orphelin. Conditionnelle sur le statut : une ligne qui vient de finir
+   * n'est pas rouverte. Référence : startedAt, à défaut createdAt (comme `isStaleExport`).
+   */
+  private async closeStale(orgId: string, now: Date): Promise<void> {
+    const staleBefore = new Date(now.getTime() - staleAfterMs(this.timing));
+    await forOrg(orgId).orgExport.updateMany({
+      where: {
+        status: { in: ["PENDING", "RUNNING"] },
+        OR: [{ startedAt: { lte: staleBefore } }, { startedAt: null, createdAt: { lte: staleBefore } }],
+        NOT: { status: "PENDING", id: { in: this.runner.inFlightIds() } },
+      },
+      data: { status: "FAILED", errorCode: TIMED_OUT, finishedAt: now },
+    });
   }
 
   /** Règle D-16 de la suppression d'org : la même que `deletionExportReady` de la liste (une seule définition). */
