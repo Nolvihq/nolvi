@@ -181,6 +181,12 @@ export class StorageService implements OnModuleInit {
     return this.client.presignedGetObject(PORTAL_BUCKET, objectKey, ttlSeconds);
   }
 
+  // Export RGPD : flux de lecture d'un fichier du portail. La clé vient de PortalFile.objectKey, lue par une
+  // requête filtrée par org, jamais fournie par le client.
+  async getPortalFileStream(objectKey: string): Promise<Readable> {
+    return this.client.getObject(PORTAL_BUCKET, objectKey);
+  }
+
   exportObjectKey(orgId: string, exportId: string): string {
     return exportObjectKey(orgId, exportId);
   }

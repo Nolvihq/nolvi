@@ -242,6 +242,12 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
       // Retourne une URL factice déterministe (MinIO indisponible en test). Non loggée.
       return `http://minio.test/kessel-portal-files/${objectKey}?X-Amz-Expires=300`;
     }
+    // Export RGPD (phase 4, plan 16) : lecture d'un fichier du portail par sa clé.
+    async getPortalFileStream(objectKey: string): Promise<Readable> {
+      const buf = this.store.get(objectKey);
+      if (!buf) throw new Error(`objet absent: ${objectKey}`);
+      return Readable.from([buf]);
+    }
     // Export RGPD (phase 4, plan 13) : le flux est lu en entier dans la Map (accepté en test).
     exportObjectKey(orgId: string, exportId: string): string {
       return `exports/${orgId}/${exportId}.zip`;

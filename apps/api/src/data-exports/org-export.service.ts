@@ -4,7 +4,7 @@ import { sql, type RawBuilder, type Transaction } from "kysely";
 import { basePrisma, db, forOrg, type DB } from "@kessel/db";
 import { describeError } from "@kessel/auth";
 import { InvoicePdfService } from "@kessel/invoicing";
-import { StorageService } from "@kessel/proposals";
+import { ProposalsService, StorageService } from "@kessel/proposals";
 import {
   ACCOUNT_ERROR_CODE,
   DELETION_EXPORT_MAX_AGE_HOURS,
@@ -95,6 +95,7 @@ export class OrgExportService {
     @Inject(InstanceConfigService) private readonly instance: InstanceConfigService,
     @Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService,
     @Inject(InvoicePdfService) private readonly invoicePdf: InvoicePdfService,
+    @Inject(ProposalsService) private readonly proposals: ProposalsService,
   ) {}
 
   async requestRgpd(orgId: string, userId: string): Promise<OrgExportDto> {
@@ -334,6 +335,7 @@ export class OrgExportService {
       storage: this.storage,
       invoicesRead: this.invoicesRead,
       invoicePdf: this.invoicePdf,
+      proposals: this.proposals,
     });
     const files = [...dataFiles, ...documents.files];
     await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, documents.missing, new Date()));
