@@ -6,12 +6,14 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import type { UserSession } from "@thallesp/nestjs-better-auth";
 import { APIError } from "better-auth/api";
 import pg from "pg";
 import { armInstallCode, auth } from "@kessel/auth";
+import { basePrisma } from "@kessel/db";
 import { StorageService } from "@kessel/proposals";
 import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@kessel/shared";
 import { formatError, isStaleExport, OrgExportService, type ExportTiming } from "../data-exports/org-export.service";
@@ -22,10 +24,34 @@ import { requireOrg } from "../shared/require-org";
 
 const INVALID_PASSWORD_BETTER_AUTH_CODE = "INVALID_PASSWORD";
 const HTTP_UNAUTHORIZED = 401;
+// Codes Postgres : verrou non obtenu dans lock_timeout, instruction annulée par statement_timeout.
+const PG_LOCK_NOT_AVAILABLE = "55P03";
+const PG_QUERY_CANCELED = "57014";
+// Bornes de la transaction de suppression. Le verrou de l'org n'attend qu'une insertion d'export ou une autre
+// suppression : court. `DELETE FROM "organization"` emporte toute l'org en cascade dans une seule instruction :
+// généreux (5 min), la base ne reste qu'un filet contre une instruction qui ne finit jamais.
+const DELETION_LOCK_TIMEOUT_MS = 10_000;
+const DELETION_STATEMENT_TIMEOUT_MS = 5 * 60_000;
 // Limite d'une requête de suppression groupée du stockage objet (S3 DeleteObjects).
 const REMOVE_BATCH_SIZE = 1000;
 
 type StorageBucket = "signed" | "portal";
+
+// Exécute une requête paramétrée : la connexion dédiée de la transaction ou le pool partagé (contrôles préalables).
+interface Queryable {
+  query<Row extends object>(text: string, values: unknown[]): Promise<{ rows: Row[] }>;
+}
+
+// Contrôles préalables sur le pool partagé : aucune connexion dédiée n'est tenue pendant la vérification du mot de passe.
+const sharedPool: Queryable = {
+  async query<Row extends object>(text: string, values: unknown[]) {
+    return { rows: (await basePrisma.$queryRawUnsafe(text, ...values)) as Row[] };
+  },
+};
+
+const onClient = (client: pg.Client): Queryable => ({
+  query: <Row extends object>(text: string, values: unknown[]) => client.query<Row & pg.QueryResultRow>(text, values),
+});
 
 interface OrgIdentity {
   orgId: string;
@@ -48,6 +74,8 @@ interface Collected {
 @Injectable()
 export class OrgDeletionService {
   private readonly logger = new Logger(OrgDeletionService.name);
+  // Modifiable pour les tests seulement : jamais écrit hors des specs.
+  readonly timeouts = { lockMs: DELETION_LOCK_TIMEOUT_MS, statementMs: DELETION_STATEMENT_TIMEOUT_MS };
 
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(
@@ -60,26 +88,38 @@ export class OrgDeletionService {
   async deleteOrg(session: UserSession<typeof auth>, input: DeleteOrgInput, headers: Headers): Promise<void> {
     const orgId = requireOrg(session);
     const userId = session.user.id;
-    const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await client.connect();
-    let identity: OrgIdentity;
-    let collected: Collected;
-    try {
-      const org = await client.query<{ name: string }>(`SELECT "name" FROM "organization" WHERE "id" = $1`, [orgId]);
-      if (org.rows.length === 0) throw orgNotFound();
-      identity = { orgId, userId, orgName: org.rows[0].name };
-      await assertSoleOwner(client, orgId, userId);
-      if (input.keepInvoices !== true) throw keepInvoicesRequired();
-      if (input.orgName !== identity.orgName) throw orgNameMismatch();
-      await assertPassword(input.password, headers);
-      if (!(await this.exports.isDeletionExportReady(orgId))) throw exportNotDownloaded();
-      collected = await deleteInTransaction(client, identity, this.exports.timing);
-    } finally {
-      await client.end();
-    }
+    const org = await sharedPool.query<{ name: string }>(`SELECT "name" FROM "organization" WHERE "id" = $1`, [orgId]);
+    if (org.rows.length === 0) throw orgNotFound();
+    const identity: OrgIdentity = { orgId, userId, orgName: org.rows[0].name };
+    await assertSoleOwner(sharedPool, orgId, userId);
+    if (input.keepInvoices !== true) throw keepInvoicesRequired();
+    if (input.orgName !== identity.orgName) throw orgNameMismatch();
+    await assertPassword(input.password, headers);
+    if (!(await this.exports.isDeletionExportReady(orgId))) throw exportNotDownloaded();
+    const collected = await this.deleteInTransaction(identity);
     await this.purgeStorage(identity.orgId, collected);
     this.notifyMembers(identity.orgName, collected.memberEmails);
     await this.rearmInstallCodeIfEmpty();
+  }
+
+  // Connexion dédiée ouverte seulement ici, une fois mot de passe et export prêt vérifiés (une requête refusée ne
+  // tient aucune connexion). Délais posés en `SET LOCAL` (valeurs numériques, jamais en paramètre) : un verrou ou
+  // une instruction qui traîne répond 503 sans toucher aux données (ROLLBACK), journalisé par code Postgres.
+  private async deleteInTransaction(identity: OrgIdentity): Promise<Collected> {
+    const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+    try {
+      return await runDeletion(client, identity, this.exports.timing, this.timeouts);
+    } catch (error: unknown) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code === PG_LOCK_NOT_AVAILABLE || code === PG_QUERY_CANCELED) {
+        this.logger.error(`Suppression d'organisation interrompue par un délai Postgres (${String(code)})`);
+        throw new ServiceUnavailableException("La suppression n'a pas pu aboutir à temps : réessayez dans un instant.");
+      }
+      throw error;
+    } finally {
+      await client.end();
+    }
   }
 
   // Trois préfixes de l'org plus les clés signées collectées. Un échec par lot est compté, jamais une clé journalisée.
@@ -148,14 +188,21 @@ export class OrgDeletionService {
   }
 }
 
-async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIdentity, timing: ExportTiming): Promise<Collected> {
+async function runDeletion(
+  client: pg.Client,
+  { orgId, userId }: OrgIdentity,
+  timing: ExportTiming,
+  timeouts: { lockMs: number; statementMs: number },
+): Promise<Collected> {
   try {
     await client.query("BEGIN");
+    await client.query(`SET LOCAL lock_timeout = ${Math.trunc(timeouts.lockMs)}`);
+    await client.query(`SET LOCAL statement_timeout = ${Math.trunc(timeouts.statementMs)}`);
     // Le verrou sérialise avec toute insertion d'OrgExport de l'org (la clé étrangère prend un verrou partagé sur
     // la ligne) : un export demandé avant nous est vu ci-dessous, un export demandé après échoue sur la clé étrangère.
     const locked = await client.query(`SELECT "id" FROM "organization" WHERE "id" = $1 FOR UPDATE`, [orgId]);
     if (locked.rows.length === 0) throw orgNotFound();
-    await assertSoleOwner(client, orgId, userId);
+    await assertSoleOwner(onClient(client), orgId, userId);
     await assertNoActiveExport(client, orgId, timing);
     const collected = await collectBeforeDeletion(client, orgId, userId);
     await client.query(
@@ -189,7 +236,7 @@ async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIden
 
 // Plusieurs owners : la suppression retirerait l'org à un co-owner (409). Owner d'une autre org : la suppression du
 // compte emporterait cette autre org (409). Cas atteignables hors interface seulement. Relu sous le verrou de l'org.
-async function assertSoleOwner(client: pg.Client, orgId: string, userId: string): Promise<void> {
+async function assertSoleOwner(client: Queryable, orgId: string, userId: string): Promise<void> {
   const others = await client.query(
     `SELECT 1 FROM "member" WHERE "organizationId" = $1 AND "role" = 'owner' AND "userId" <> $2 LIMIT 1`,
     [orgId, userId],
