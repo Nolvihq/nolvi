@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import pg from "pg";
+import { Readable } from "node:stream";
 import { strFromU8, unzipSync } from "fflate";
 import {
   parisMonthRange,
@@ -49,6 +50,7 @@ interface StorageDouble {
   store: Map<string, Buffer>;
   statObjectSize(key: string): Promise<number>;
   putExportObject(key: string, stream: NodeJS.ReadableStream): Promise<void>;
+  getExportStream(key: string): Promise<NodeJS.ReadableStream>;
 }
 
 interface Scenario {
@@ -437,6 +439,11 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
         const scenario = await newScenario("inv-threshold");
         const invoice = await issueInvoice(scenario, midPreviousMonth);
         const sizeSpy = vi.spyOn(storage, "statObjectSize").mockResolvedValue(FIXED_SIZE_BYTES);
+        // La lecture de la pièce jointe est plafonnée au seuil (W9-31) : la taille annoncée étant figée à 1000, le
+        // contenu lu fait aussi 1000 octets pour que seule la comparaison au seuil soit en jeu.
+        const readSpy = vi
+          .spyOn(storage, "getExportStream")
+          .mockImplementation(async () => Readable.from([Buffer.alloc(FIXED_SIZE_BYTES)]));
         try {
           service.limits.maxAttachmentBytes = FIXED_SIZE_BYTES;
           const attached = await runMonth(scenario);
@@ -462,6 +469,7 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
 
           // Le lien mène à une archive téléchargeable par la route authentifiée existante.
           sizeSpy.mockRestore();
+          readSpy.mockRestore();
           const download = await fetch(`${app.baseUrl}${EXPORTS}/${linked.id}/download`, {
             headers: { cookie: scenario.owner.cookie },
           });
@@ -471,6 +479,7 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
         } finally {
           service.limits.maxAttachmentBytes = defaultMaxAttachmentBytes;
           sizeSpy.mockRestore();
+          readSpy.mockRestore();
         }
       },
       TEST_TIMEOUT_MS,
@@ -537,6 +546,28 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
           timing.mailTimeoutMs = previous;
         }
         expect((await runMonth(scenario)).status).toBe("DONE");
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "W9-31 : une archive plus grosse que le seuil malgré une taille annoncée sous le seuil n'est pas lue en entier : FAILED MAIL_FAILED, aucun email",
+      async () => {
+        const scenario = await newScenario("inv-w9-31");
+        await issueInvoice(scenario, midPreviousMonth);
+        const sizeSpy = vi.spyOn(storage, "statObjectSize").mockResolvedValue(1);
+        try {
+          service.limits.maxAttachmentBytes = 100;
+
+          const failed = await runMonth(scenario);
+
+          expect(failed).toMatchObject({ status: "FAILED", errorCode: "MAIL_FAILED", delivery: null });
+          expect(monthlyMails(scenario)).toHaveLength(0);
+          expect(storage.store.has(objectKeyOf(scenario, failed.id))).toBe(false);
+        } finally {
+          service.limits.maxAttachmentBytes = defaultMaxAttachmentBytes;
+          sizeSpy.mockRestore();
+        }
       },
       TEST_TIMEOUT_MS,
     );

@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { BadRequestException, ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
-import type { Readable } from "node:stream";
 import { basePrisma, forOrg } from "@kessel/db";
 import { InvoicePdfService } from "@kessel/invoicing";
 import { ProposalsService, StorageService } from "@kessel/proposals";
@@ -21,7 +20,7 @@ import {
   renderInvoicesMonthlyLinkEmail,
 } from "../mail/templates/invoice-export-templates";
 import type { RenderedMail } from "../mail/templates/templates";
-import { addOrgDocuments } from "./export-documents";
+import { addOrgDocuments, readCapped } from "./export-documents";
 import { ExportRunner } from "./export-runner";
 import { addJsonValueEntry, endZip, type ZipStream } from "./export-zip";
 import {
@@ -303,7 +302,10 @@ export class InvoiceExportService {
       await this.mailer.send(withContent(base, mail));
       return;
     }
-    const content = await readAll(await this.storage.getExportStream(args.key));
+    // Lecture plafonnée au seuil de pièce jointe : la taille annoncée a décidé du mode ATTACHMENT, mais un objet
+    // plus gros (remplacé, tronqué à tort) ne doit pas être chargé en entier en mémoire. Dépassement : MAIL_FAILED.
+    const content = await readCapped(await this.storage.getExportStream(args.key), this.limits.maxAttachmentBytes);
+    if (content === null) throw new Error("archive larger than the attachment limit");
     const mail = renderInvoicesMonthlyAttachmentEmail({ periodLabel });
     await this.mailer.send({
       ...withContent(base, mail),
@@ -314,12 +316,6 @@ export class InvoiceExportService {
 
 function withContent(base: Pick<MailMessage, "to" | "meta">, mail: RenderedMail): MailMessage {
   return { ...base, subject: mail.subject, text: mail.text, html: mail.html };
-}
-
-async function readAll(stream: Readable): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
-  return Buffer.concat(chunks);
 }
 
 function isRerunnablePeriod(period: string, now: Date): boolean {

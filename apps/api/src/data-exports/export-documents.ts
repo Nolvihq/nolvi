@@ -246,7 +246,7 @@ async function addDocument(
 }
 
 // Lit un flux en mémoire avec plafond ; null si le plafond est dépassé (flux détruit).
-async function readCapped(stream: Readable, maxBytes: number): Promise<Buffer | null> {
+export async function readCapped(stream: Readable, maxBytes: number): Promise<Buffer | null> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of stream) {
