@@ -114,6 +114,7 @@ describe("e2e nom de l'org et fin de l'assistant (ONB-05 — real PG)", () => {
 
     const forbidden = [
       "Agence\u202Eexe.fdp", "\u2066Agence", "Age\u200Bnce", "Age\uFEFFnce", "Age\u2028nce", "Age\u2029nce",
+      "Age\u200ence", "Age\u200fnce", "Age\u061cnce", "Age\u2060nce",
     ];
     for (const name of forbidden) {
       expect((await patchSettings(owner.cookie, { name })).status).toBe(400);
