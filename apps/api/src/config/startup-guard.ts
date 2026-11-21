@@ -21,6 +21,19 @@ const OPEN_WITHOUT_SMTP =
 const PRODUCTION_WITHOUT_AUTH_URL =
   "BETTER_AUTH_URL est requis en production : renseignez l'URL publique de l'instance (https://...).";
 
+const INVALID_AUTH_URL =
+  "BETTER_AUTH_URL est invalide : renseignez une URL absolue http(s)://... (ex. https://kessel.example.fr).";
+
+// Une valeur renseignée mais illisible ("kessel.example.fr" sans schéma) casserait les liens des emails.
+function isAbsoluteHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function assertStartupConfig(env: Record<string, string | undefined>): void {
   const { signupMode, smtpConfigured } = resolveInstanceConfig(env);
   if (signupMode === "open" && !smtpConfigured) {
@@ -28,6 +41,10 @@ export function assertStartupConfig(env: Record<string, string | undefined>): vo
   }
   if (env.NODE_ENV === "production" && (env.BETTER_AUTH_URL ?? "").trim() === "") {
     throw new StartupConfigError(PRODUCTION_WITHOUT_AUTH_URL);
+  }
+  const authUrl = (env.BETTER_AUTH_URL ?? "").trim();
+  if (authUrl !== "" && !isAbsoluteHttpUrl(authUrl)) {
+    throw new StartupConfigError(INVALID_AUTH_URL);
   }
 }
 

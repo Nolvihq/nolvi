@@ -37,6 +37,21 @@ describe("assertStartupConfig (D-03)", () => {
   });
 });
 
+describe("assertStartupConfig : BETTER_AUTH_URL illisible", () => {
+  it("refuse une valeur renseignée qui n'est pas une URL http(s) absolue, en production comme ailleurs", () => {
+    for (const BETTER_AUTH_URL of ["kessel.example.fr", "localhost:3000", "not a url", "ftp://kessel.example.fr", "javascript:alert(1)"]) {
+      expect(() => assertStartupConfig({ NODE_ENV: "production", BETTER_AUTH_URL })).toThrow("BETTER_AUTH_URL est invalide");
+      expect(() => assertStartupConfig({ BETTER_AUTH_URL })).toThrow(StartupConfigError);
+    }
+  });
+
+  it("accepte http (instance locale ou derrière proxy) et https, avec port et chemin", () => {
+    for (const BETTER_AUTH_URL of ["http://localhost", "http://localhost:3000", "https://kessel.example.fr", " https://kessel.example.fr/ "]) {
+      expect(() => assertStartupConfig({ NODE_ENV: "production", BETTER_AUTH_URL })).not.toThrow();
+    }
+  });
+});
+
 describe("assertAuthMailerRegistered", () => {
   it("refuse SMTP configuré sans pont mailer enregistré", () => {
     expect(() => assertAuthMailerRegistered({ SMTP_HOST: "smtp.ex.fr" }, false)).toThrow(StartupConfigError);
