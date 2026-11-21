@@ -10,6 +10,7 @@ import { createSignupGateHook, type CaptchaCheck } from "./signup-gate";
 import { altchaSecretFromEnv, verifyAltchaPayload } from "./captcha";
 import { authMailer } from "./mail-bridge";
 import { describeError } from "./describe-error";
+import { resolveTrustedOrigins } from "./trusted-origins";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
 //
@@ -35,16 +36,8 @@ if (!DATABASE_URL) {
 // En dev/test, Better Auth génère une clé éphémère si absente ; en prod elle DOIT être fournie.
 const authPool = new Pool({ connectionString: DATABASE_URL });
 
-// Origines de confiance (anti-CSRF Better Auth). L'origine de BETTER_AUTH_URL est TOUJOURS fiable.
-// En prod, Caddy sert web + /api en same-origin (http://localhost) -> rien à ajouter. En DEV, le web
-// (Vite) tourne sur :5173 et le portail sur :5174 : leur Origin diffère de BETTER_AUTH_URL -> sans
-// les déclarer, signup/login renvoient 403 "Invalid origin". Surchargeable via env (CSV).
-const trustedOrigins = (
-  process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? "http://localhost:5173,http://localhost:5174"
-)
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
+// Origines de confiance (anti-CSRF) : voir trusted-origins.ts (vide par défaut en production).
+const trustedOrigins = resolveTrustedOrigins(process.env);
 
 // Réparation d'un compte sans adhésion. Pendant un signup, ce hook tourne dans la transaction : sur une
 // autre connexion, la ligne user n'est pas encore visible et l'INSERT de member violerait la clé étrangère.
@@ -81,7 +74,7 @@ async function verifyCaptchaFromEnv(body: Record<string, unknown>): Promise<Capt
 export const auth = betterAuth({
   database: authPool, // MÊME Postgres que Prisma (un seul datastore, un seul espace d'id org)
   secret: process.env.BETTER_AUTH_SECRET, // via env uniquement, jamais en clair
-  trustedOrigins, // origines dev (Vite 5173/5174) en plus de l'origine baseURL toujours fiable
+  trustedOrigins, // en plus de l'origine baseURL, toujours fiable
   // FOUND-02 : signup/login email+password, sessions DB. ONB-01 : compte actif après vérification de l'email
   // (avec SMTP). ONB-02 : réinitialisation par email, jeton à usage unique, sessions existantes révoquées.
   // Les envois ne sont pas attendus (authMailer ne rejette jamais) : un `await` ferait dépendre le temps de
