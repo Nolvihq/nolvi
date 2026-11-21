@@ -19,6 +19,7 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const MAX_BODY_BYTES = 10_000;
+const UAT_AI_API_KEY = "sk-ant-api03-uat-not-a-real-key";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SEED_FILE = resolve(here, ".auth/seed.json");
@@ -155,7 +156,14 @@ async function handle(app: TestApp, seed: UatSeed, req: IncomingMessage, res: Se
 }
 
 async function main(): Promise<void> {
-  const app = await bootTestApp({ port: API_PORT, publicOrigin: WEB_ORIGIN, disableThrottle: true });
+  // Clé IA factice : l'instance se déclare « IA configurée » (réglage IA & quotas actif) sans qu'aucun appel
+  // au fournisseur ne parte dans les UAT (le parcours ne fait que couper l'IA).
+  const app = await bootTestApp({
+    port: API_PORT,
+    publicOrigin: WEB_ORIGIN,
+    disableThrottle: true,
+    env: { ANTHROPIC_API_KEY: UAT_AI_API_KEY },
+  });
   const seed = await seedUat(app);
 
   mkdirSync(dirname(SEED_FILE), { recursive: true });
