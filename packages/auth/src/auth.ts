@@ -6,6 +6,7 @@ import { consumeInstallCode } from "./install-code";
 import { ensureUserOrganization, recordLegalAcceptance } from "./ensure-organization";
 import { blockInvitations } from "./block-invitations";
 import { blockOrgUpdate } from "./block-org-update";
+import { retainRequestClones } from "./retain-request-clones";
 import { verifyLinkGuard } from "./verify-link-guard";
 import { createSignupGateHook, type CaptchaCheck } from "./signup-gate";
 import { altchaSecretFromEnv, verifyAltchaPayload } from "./captcha";
@@ -117,6 +118,7 @@ export const auth = betterAuth({
   // Les invitations sont fermées aussi (blockInvitations) : une 2e adhésion contredirait D-10. La mise à jour
   // native de l'org l'est aussi (blockOrgUpdate) : les réglages passent par la validation du DTO Nest.
   plugins: [
+    retainRequestClones,
     organization({ allowUserToCreateOrganization: false, disableOrganizationDeletion: true }),
     blockInvitations,
     blockOrgUpdate,
