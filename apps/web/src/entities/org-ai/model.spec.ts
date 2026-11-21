@@ -88,6 +88,15 @@ describe("aiEntryState", () => {
 const QUOTA_BODY = { code: "QUOTA_EXCEEDED", message: "Quota", kind: "AI", used: 20, limit: 20, resetAt: RESET_AT };
 
 describe("quotaExceededBody", () => {
+  it("ne propage pas le message du serveur", () => {
+    const body = { ...QUOTA_BODY, message: "<b>texte serveur</b>" };
+
+    const parsed = quotaExceededBody(new ApiError(429, body));
+
+    expect(parsed).not.toHaveProperty("message");
+    expect(JSON.stringify(parsed)).not.toContain("texte serveur");
+  });
+
   it("lit le corps d'un 429 QUOTA_EXCEEDED", () => {
     expect(quotaExceededBody(new ApiError(429, QUOTA_BODY))).toMatchObject({ kind: "AI", used: 20, limit: 20 });
   });

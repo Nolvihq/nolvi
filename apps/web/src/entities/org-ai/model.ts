@@ -80,8 +80,8 @@ function errorBodyCode(error: unknown): { status: number; body: Record<string, u
   return { status: error.status, body: error.body as Record<string, unknown> };
 }
 
-/** Corps `QUOTA_EXCEEDED` (HTTP 429) d'une erreur d'API, ou null. Le corps vient du serveur : champs revalidés. */
-export function quotaExceededBody(error: unknown): QuotaExceededBody | null {
+/** Corps `QUOTA_EXCEEDED` (HTTP 429) d'une erreur d'API, ou null. Le corps vient du serveur : champs revalidés, `message` volontairement écarté. */
+export function quotaExceededBody(error: unknown): Omit<QuotaExceededBody, "message"> | null {
   const parsed = errorBodyCode(error);
   if (!parsed || parsed.status !== 429) return null;
   const { code, kind, used, limit, resetAt } = parsed.body;
@@ -93,7 +93,7 @@ export function quotaExceededBody(error: unknown): QuotaExceededBody | null {
     typeof resetAt === "string" &&
     !Number.isNaN(new Date(resetAt).getTime());
   if (!isValid) return null;
-  return { code, message: String(parsed.body.message ?? ""), kind, used, limit, resetAt };
+  return { code, kind, used, limit, resetAt };
 }
 
 const PDF_EXPORT_FAILED_MESSAGE = "Impossible de générer le PDF. Réessayez.";
