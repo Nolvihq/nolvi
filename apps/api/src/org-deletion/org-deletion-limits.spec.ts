@@ -7,19 +7,23 @@ import { signup, TEST_PASSWORD, type SignedUp, type TestApp } from "../test-help
 import { codeOf, downloadFreshExport, orgIdOf, postDeletion, rowCounts } from "./deletion-fixtures";
 
 // Suppression d'organisation : connexion dédiée tardive, délais de la transaction, état relu sous le verrou
-// (W9-37). Postgres réel, un seul boot, limite de débit désactivée (série de requêtes par utilisateur).
+// (W9-37, W9-38). Postgres réel, un seul boot, limite de débit désactivée (série de requêtes par utilisateur).
 
 const BOOT_TIMEOUT_MS = 180_000;
 const AGENCY = "agence";
+const MS_PER_MINUTE = 60_000;
+const MS_PER_DAY = 86_400_000;
 const SHORT_LOCK_TIMEOUT_MS = 300;
 const SHORT_STATEMENT_TIMEOUT_MS = 100;
 const TRIGGER_SLEEP_SECONDS = 1;
+const WAIT_POLL_MS = 50;
+const WAIT_TIMEOUT_MS = 10_000;
 
 interface DeletionLimits {
   timeouts: { lockMs: number; statementMs: number };
 }
 
-describe("e2e suppression d'organisation : délais de la transaction (RGPD-02 — real PG)", () => {
+describe("e2e suppression d'organisation : délais et état relu sous verrou (RGPD-02 — real PG)", () => {
   let app: TestApp;
   let limits: DeletionLimits;
 
@@ -53,6 +57,17 @@ describe("e2e suppression d'organisation : délais de la transaction (RGPD-02 �
         await holder.end();
       },
     };
+  };
+  const waitForLockWaiter = async (): Promise<void> => {
+    const deadline = Date.now() + WAIT_TIMEOUT_MS;
+    for (;;) {
+      const rows = await app.basePrisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock' AND query ILIKE '%FOR UPDATE%' AND query ILIKE '%"organization"%'`;
+      if (rows[0].n > 0) return;
+      if (Date.now() > deadline) throw new Error("aucune suppression en attente du verrou");
+      await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS));
+    }
   };
   const loggedErrors = (spy: { mock: { calls: unknown[][] } }): string =>
     spy.mock.calls.map((call) => String(call[0])).join("\n");
@@ -126,5 +141,38 @@ describe("e2e suppression d'organisation : délais de la transaction (RGPD-02 �
     const rows = await rowCounts(app, orgId, owner.userId);
     expect(rows.organization).toBe(1);
     expect(rows.user).toBe(1);
+  });
+
+  it("W9-38 : l'export prêt est relu sous le verrou : un export qui cesse d'être prêt pendant l'attente refuse la suppression (409)", async () => {
+    const { owner, orgId } = await readyOwner("del-lim-reread");
+    const lock = await holdOrgLock(orgId);
+    let pending: Promise<Response>;
+    try {
+      // Le contrôle préalable passe (export prêt), puis la suppression attend le verrou de l'org.
+      pending = postDeletion(app, owner.cookie, body());
+      await waitForLockWaiter();
+      await app.basePrisma.orgExport.updateMany({ where: { orgId, kind: "RGPD" }, data: { downloadedAt: null } });
+    } finally {
+      await lock.release();
+    }
+
+    const res = await pending;
+
+    expect(res.status).toBe(409);
+    expect(await codeOf(res)).toBe(ACCOUNT_ERROR_CODE.EXPORT_NOT_DOWNLOADED);
+    expect((await rowCounts(app, orgId, owner.userId)).organization).toBe(1);
+  });
+
+  it("W9-38 : un export prêt tout près des limites (créé il y a 23 h 55, expire dans une minute) reste accepté sous le verrou", async () => {
+    const { owner, orgId } = await readyOwner("del-lim-boundary");
+    const nearLimit = new Date(Date.now() - (MS_PER_DAY - 5 * MS_PER_MINUTE));
+    await app.basePrisma.orgExport.updateMany({
+      where: { orgId, kind: "RGPD" },
+      data: { createdAt: nearLimit, expiresAt: new Date(Date.now() + MS_PER_MINUTE) },
+    });
+
+    const res = await postDeletion(app, owner.cookie, body());
+
+    expect(res.status).toBe(204);
   });
 });

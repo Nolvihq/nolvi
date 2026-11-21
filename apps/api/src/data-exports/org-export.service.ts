@@ -26,7 +26,7 @@ const BATCH_SIZE = 500;
 // Lots plus petits pour les tables à colonnes JSON : une ligne peut peser plusieurs Mo.
 const JSON_BATCH_SIZE = 100;
 const JSON_DATA_TYPES = new Set(["json", "jsonb"]);
-const HISTORY_LIMIT = 12;
+export const HISTORY_LIMIT = 12;
 const MONTHLY_PERIOD_COUNT = 12;
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;

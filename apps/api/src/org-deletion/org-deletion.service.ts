@@ -16,7 +16,14 @@ import { armInstallCode, auth } from "@kessel/auth";
 import { basePrisma } from "@kessel/db";
 import { StorageService } from "@kessel/proposals";
 import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@kessel/shared";
-import { formatError, isStaleExport, OrgExportService, type ExportTiming } from "../data-exports/org-export.service";
+import {
+  deletionExportReady,
+  formatError,
+  HISTORY_LIMIT,
+  isStaleExport,
+  OrgExportService,
+  type ExportTiming,
+} from "../data-exports/org-export.service";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { MAILER, type MailerPort } from "../mail/mailer.port";
 import { renderMembershipRemovedEmail } from "../mail/templates/membership-templates";
@@ -204,6 +211,9 @@ async function runDeletion(
     if (locked.rows.length === 0) throw orgNotFound();
     await assertSoleOwner(onClient(client), orgId, userId);
     await assertNoActiveExport(client, orgId, timing);
+    // L'export prêt est relu sous le verrou : celui du contrôle préalable a pu cesser de l'être pendant l'attente
+    // (expiré, remplacé). Une suppression irréversible ne s'appuie pas sur un état lu avant le verrou.
+    if (!(await readDeletionExportReady(client, orgId))) throw exportNotDownloaded();
     const collected = await collectBeforeDeletion(client, orgId, userId);
     await client.query(
       `DELETE FROM "InvoiceLine" WHERE "invoiceId" IN (SELECT "id" FROM "Invoice" WHERE "orgId" = $1)`,
@@ -276,6 +286,37 @@ async function assertNoActiveExport(client: pg.Client, orgId: string, timing: Ex
       message: "Un export est en cours : attendez sa fin.",
     });
   }
+}
+
+// Même règle que la liste et le contrôle préalable (`deletionExportReady`, une seule définition) sur les mêmes
+// lignes (les HISTORY_LIMIT derniers exports RGPD). Dates lues en millisecondes d'époque (`extract(epoch ...)` sur
+// des colonnes `timestamp` sans fuseau écrites en UTC par Prisma) : indépendantes du fuseau de la session, que
+// le pilote `pg` interpréterait en heure locale.
+async function readDeletionExportReady(client: pg.Client, orgId: string): Promise<boolean> {
+  const { rows } = await client.query<{
+    status: string;
+    expiresMs: string | null;
+    downloadedMs: string | null;
+    createdMs: string;
+  }>(
+    `SELECT "status"::text AS "status",
+            extract(epoch FROM "expiresAt") * 1000 AS "expiresMs",
+            extract(epoch FROM "downloadedAt") * 1000 AS "downloadedMs",
+            extract(epoch FROM "createdAt") * 1000 AS "createdMs"
+     FROM "OrgExport" WHERE "orgId" = $1 AND "kind" = 'RGPD'
+     ORDER BY "createdAt" DESC, "id" DESC LIMIT $2`,
+    [orgId, HISTORY_LIMIT],
+  );
+  const toDate = (ms: string | null): Date | null => (ms === null ? null : new Date(Number(ms)));
+  return deletionExportReady(
+    rows.map((row) => ({
+      status: row.status as "DONE",
+      expiresAt: toDate(row.expiresMs),
+      downloadedAt: toDate(row.downloadedMs),
+      createdAt: new Date(Number(row.createdMs)),
+    })),
+    new Date(),
+  );
 }
 
 // Emails des autres membres et clés d'objet que seules les lignes de l'org portent (PDF signés des propositions,
