@@ -208,7 +208,7 @@ interface DeleteOrgDialogProps {
 export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrgDialogProps) {
   const queryClient = useQueryClient();
   const signOut = useSignOut();
-  const { mutate: deleteOrg, isPending } = useDeleteOrg();
+  const { mutate: deleteOrg, isPending, reset: resetDeletion } = useDeleteOrg();
   const introId = useId();
   const alertId = useId();
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -244,6 +244,8 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrg
   function handleOpenChange(next: boolean) {
     if (busy) return;
     if (!next) {
+      // Le mot de passe est la variable de la mutation : l'état d'échec ne reste pas en mémoire après la fermeture.
+      resetDeletion();
       setKeepInvoices(false);
       setPassword("");
       setTypedName("");
