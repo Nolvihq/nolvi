@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
@@ -373,6 +374,48 @@ describe("e2e documents de l'export RGPD (RGPD-01 — real PG + Chromium)", () =
       expect(namesIn(files, "portail").some((name) => name.endsWith("evil.pdf"))).toBe(true);
       const folders = ["factures", "avoirs", "factur-x", "propositions", "portail"];
       expect(names.every((name) => !name.includes("/") || folders.some((folder) => name.startsWith(`${folder}/`)))).toBe(true);
+    });
+  });
+
+  // addOrgDocuments appelée directement avec des dépendances factices : l'org « autre » n'a qu'une facture émise,
+  // ni proposition ni fichier de portail (voir beforeAll). Les flux sont drainés pour ne pas bloquer l'écriture.
+  describe("garde-fous de l'archive (W9-25, W9-26, W9-27)", () => {
+    const FAKE_PDF_BYTES = 400;
+    const fakeDeps = (overrides: Record<string, unknown> = {}) => ({
+      storage: {
+        getInvoicePdf: async () => Buffer.alloc(0),
+        getFacturxPdf: async () => Buffer.alloc(FAKE_PDF_BYTES, 1),
+        getSignedPdf: async () => Buffer.alloc(FAKE_PDF_BYTES, 2),
+        getPortalFileStream: async () => Readable.from([Buffer.alloc(FAKE_PDF_BYTES, 3)]),
+      },
+      invoicesRead: { getForOrg: async () => ({}) },
+      invoicePdf: { getOrRender: async () => Buffer.alloc(FAKE_PDF_BYTES, 4) },
+      proposals: { renderPdf: async () => Buffer.alloc(FAKE_PDF_BYTES, 5) },
+      ...overrides,
+    });
+    const openZip = async () => {
+      const { createZipStream } = await import("./export-zip");
+      const zip = createZipStream();
+      zip.output.resume();
+      return zip;
+    };
+
+    it("W9-26 : un flux fermé pendant la lecture d'un document interrompt aussitôt, sans le lister comme manquant", async () => {
+      const { addOrgDocuments } = await import("./export-documents");
+      const zip = await openZip();
+      let renders = 0;
+      const deps = fakeDeps({
+        invoicePdf: {
+          getOrRender: async () => {
+            renders += 1;
+            zip.output.destroy(new Error("délai global"));
+            throw new Error("rendu interrompu");
+          },
+        },
+      });
+
+      await expect(addOrgDocuments(zip, otherOrgId, deps as never)).rejects.toThrow("export output closed");
+      expect(renders).toBe(1);
     });
   });
 });

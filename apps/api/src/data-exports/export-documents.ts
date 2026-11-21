@@ -98,14 +98,18 @@ function logUnavailable(kind: string, id: string, error: unknown): void {
   logger.warn(`Document ${kind} ${id} indisponible (${code ? `${name} ${code}` : name})`);
 }
 
-// Lecture d'un document : octets ou null (échec journalisé, jamais remonté).
-async function tryFetch(kind: string, id: string, read: () => Promise<Buffer>): Promise<Buffer | null> {
+// Lecture d'un document : octets ou null (échec journalisé, jamais remonté). Le flux est revérifié dès le retour
+// de la lecture (qu'elle ait réussi ou non) : si le délai global a fermé l'archive pendant un long rendu, la
+// boucle s'arrête là, sans écrire, sans lister le document comme manquant et sans lancer le rendu suivant.
+async function tryFetch(zip: ZipStream, kind: string, id: string, read: () => Promise<Buffer>): Promise<Buffer | null> {
+  let content: Buffer | null = null;
   try {
-    return await read();
+    content = await read();
   } catch (error: unknown) {
     logUnavailable(kind, id, error);
-    return null;
   }
+  assertOpen(zip);
+  return content;
 }
 
 interface InvoiceRow {
@@ -152,7 +156,7 @@ async function addInvoices(
     assertOpen(zip);
     const label = row.invoiceNumber ?? row.id;
     const folder = row.docType === "CREDIT_NOTE" ? "avoirs" : "factures";
-    const pdf = await tryFetch("invoice", row.id, async () => {
+    const pdf = await tryFetch(zip, "invoice", row.id, async () => {
       const invoice = await deps.invoicesRead.getForOrg(orgId, row.id);
       if (!invoice) throw new Error("invoice not found");
       return deps.invoicePdf.getOrRender(orgId, invoice);
@@ -167,7 +171,7 @@ async function addInvoices(
 
     if (row.facturxStatus !== "DONE") continue;
     assertOpen(zip);
-    const facturx = await tryFetch("facturx", row.id, () => deps.storage.getFacturxPdf(facturxPdfKey(orgId, row.id)));
+    const facturx = await tryFetch(zip, "facturx", row.id, () => deps.storage.getFacturxPdf(facturxPdfKey(orgId, row.id)));
     if (facturx) {
       const path = names.claim("factur-x", `${label}.pdf`, row.id);
       await addBinaryEntry(zip, path, facturx);
@@ -247,7 +251,7 @@ async function addProposals(
       // (ligne altérée visant l'objet d'une autre org) n'est pas lue.
       const ownKey = signature.signedPdfKey.startsWith(`proposals/${proposal.id}/`);
       const pdf = ownKey
-        ? await tryFetch("proposal-signed", proposal.id, () => deps.storage.getSignedPdf(signature.signedPdfKey))
+        ? await tryFetch(zip, "proposal-signed", proposal.id, () => deps.storage.getSignedPdf(signature.signedPdfKey))
         : null;
       if (pdf) {
         const path = names.claim("propositions", `${proposal.title}-signee.pdf`, proposal.id);
@@ -258,7 +262,7 @@ async function addProposals(
       }
       continue;
     }
-    const pdf = await tryFetch("proposal", proposal.id, () => deps.proposals.renderPdf(orgId, proposal.id));
+    const pdf = await tryFetch(zip, "proposal", proposal.id, () => deps.proposals.renderPdf(orgId, proposal.id));
     if (pdf) {
       const path = names.claim("propositions", `${proposal.title}.pdf`, proposal.id);
       await addBinaryEntry(zip, path, pdf);
@@ -298,7 +302,7 @@ async function addPortalFiles(
       continue;
     }
     let tooLarge = false;
-    const content = await tryFetch("portal-file", file.id, async () => {
+    const content = await tryFetch(zip, "portal-file", file.id, async () => {
       const bytes = await readCapped(await deps.storage.getPortalFileStream(file.objectKey), MAX_PORTAL_FILE_BYTES);
       if (bytes === null) tooLarge = true;
       return bytes ?? Buffer.alloc(0);
