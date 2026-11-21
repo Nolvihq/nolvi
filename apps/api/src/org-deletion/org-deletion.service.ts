@@ -14,7 +14,7 @@ import pg from "pg";
 import { armInstallCode, auth } from "@kessel/auth";
 import { StorageService } from "@kessel/proposals";
 import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@kessel/shared";
-import { formatError, isStaleExport, OrgExportService } from "../data-exports/org-export.service";
+import { formatError, isStaleExport, OrgExportService, type ExportTiming } from "../data-exports/org-export.service";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { MAILER, type MailerPort } from "../mail/mailer.port";
 import { renderMembershipRemovedEmail } from "../mail/templates/membership-templates";
@@ -148,11 +148,6 @@ export class OrgDeletionService {
   }
 }
 
-interface ExportTiming {
-  generationTimeoutMs: number;
-  uploadSettleGraceMs: number;
-}
-
 async function deleteInTransaction(client: pg.Client, { orgId, userId }: OrgIdentity, timing: ExportTiming): Promise<Collected> {
   try {
     await client.query("BEGIN");
@@ -213,7 +208,7 @@ async function assertSoleOwner(client: pg.Client, orgId: string, userId: string)
 }
 
 // Un export (RGPD ou mensuel des factures) en cours de génération bloque la suppression (409). Un actif plus vieux
-// que le timeout de génération plus le délai de grâce est mort (même seuil que la demande d'export) : il ne bloque
+// que `staleAfterMs` (génération, grâce, email, marge) est mort (même seuil que la demande d'export) : il ne bloque
 // pas, la suppression l'emporte. Âge lu en secondes d'époque (`extract(epoch ...)` sur un `timestamp` sans fuseau
 // écrit en UTC par Prisma), donc indépendant du fuseau de la session.
 async function assertNoActiveExport(client: pg.Client, orgId: string, timing: ExportTiming): Promise<void> {

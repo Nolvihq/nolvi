@@ -625,6 +625,24 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       expect(await errorCode(res)).toBe("EXPORT_IN_PROGRESS");
     });
 
+    it("W9-30 : un export actif depuis timeout + grâce + envoi d'email (dans la marge) bloque encore ; au-delà il est périmé", async () => {
+      const mailPhase = await signup(app, "exp-w9-30");
+      const mailPhaseOrgId = await orgIdOf(mailPhase.userId);
+      const service = await getService();
+      const { generationTimeoutMs, uploadSettleGraceMs, mailTimeoutMs } = service.timing as Timing & { mailTimeoutMs: number };
+      const startedAt = new Date(Date.now() - (generationTimeoutMs + uploadSettleGraceMs + mailTimeoutMs + 1000));
+      const running = await app.basePrisma.orgExport.create({
+        data: { orgId: mailPhaseOrgId, kind: "RGPD", requestedBy: mailPhase.userId, status: "RUNNING", createdAt: startedAt, startedAt },
+      });
+
+      const blocked = await post(mailPhase.cookie);
+
+      expect(blocked.status).toBe(409);
+      expect(await errorCode(blocked)).toBe("EXPORT_IN_PROGRESS");
+      await app.basePrisma.orgExport.update({ where: { id: running.id }, data: { startedAt: new Date(Date.now() - STALE_AGE_MS) } });
+      expect((await post(mailPhase.cookie)).status).toBe(202);
+    });
+
     it("A2 : un export périmé encore en file ne repasse pas RUNNING ni DONE quand la file l'atteint", async () => {
       const queued = await signup(app, "exp-a2-queued");
       const queuedOrgId = await orgIdOf(queued.userId);

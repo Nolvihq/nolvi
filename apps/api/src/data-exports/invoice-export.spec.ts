@@ -410,6 +410,28 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
     const objectKeyOf = (scenario: Scenario, exportId: string): string => `exports/${scenario.orgId}/${exportId}.zip`;
 
     it(
+      "W9-30 : une relance ne réécrit pas une ligne RUNNING dont l'envoi d'email est encore dans la marge de péremption",
+      async () => {
+        const scenario = await newScenario("inv-w9-30");
+        const startedAt = new Date(
+          Date.now() - (timing.generationTimeoutMs + timing.uploadSettleGraceMs + timing.mailTimeoutMs + 1000),
+        );
+        const mailing = await app.basePrisma.orgExport.create({
+          data: { orgId: scenario.orgId, kind: "INVOICES", period: previousMonth, status: "RUNNING", createdAt: startedAt, startedAt },
+        });
+
+        const blocked = await postRerun(scenario.owner.cookie, { period: previousMonth });
+
+        expect(blocked.status).toBe(409);
+        expect(((await blocked.json()) as { code: string }).code).toBe("EXPORT_IN_PROGRESS");
+        expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: mailing.id } })).startedAt?.getTime()).toBe(
+          startedAt.getTime(),
+        );
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
       "joint l'archive à la taille exacte du seuil, et bascule sur un lien avec l'archive téléchargeable un octet au-dessus",
       async () => {
         const scenario = await newScenario("inv-threshold");

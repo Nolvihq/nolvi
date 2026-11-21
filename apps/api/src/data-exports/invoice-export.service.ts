@@ -30,6 +30,7 @@ import {
   OrgExportService,
   precedingMonths,
   rejectAfter,
+  staleAfterMs,
   toDto,
   type OrgExportRow,
 } from "./org-export.service";
@@ -185,7 +186,7 @@ export class InvoiceExportService {
   // l'insertion bute sur l'unicité si une génération est vivante (409). `createdAt` est remis à maintenant : la
   // péremption d'une ligne PENDING se mesure depuis sa dernière réécriture.
   private async claimRerun(orgId: string, period: string): Promise<string> {
-    const staleBefore = new Date(Date.now() - (this.exports.timing.generationTimeoutMs + this.exports.timing.uploadSettleGraceMs));
+    const staleBefore = new Date(Date.now() - staleAfterMs(this.exports.timing));
     const claimed = await basePrisma.orgExport.updateMany({
       where: {
         orgId,

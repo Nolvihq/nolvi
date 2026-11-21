@@ -38,6 +38,9 @@ export const GENERATION_TIMEOUT_MS = 15 * 60_000;
 const UPLOAD_SETTLE_GRACE_MS = 5_000;
 // Durée maximale d'attente de l'email de fin : un SMTP muet ne doit pas geler la file (une génération à la fois).
 const MAIL_TIMEOUT_MS = 30_000;
+// Marge de péremption : stat de l'archive, lecture pour la pièce jointe et transitions de statut, entre la fin de
+// la génération et la fin de l'envoi.
+const STALE_MARGIN_MS = 60_000;
 const READY_PAGE = "/settings/data";
 // Bornes de la transaction de lecture. statement_timeout vise une requête (un lot), donc bien en deçà du délai
 // global ; idle_in_transaction_session_timeout couvre l'attente du vidage du flux entre deux lots et dépasse le
@@ -64,16 +67,31 @@ export function deletionExportReady(
   );
 }
 
+export interface ExportTiming {
+  generationTimeoutMs: number;
+  uploadSettleGraceMs: number;
+  mailTimeoutMs: number;
+}
+
 /**
- * Un export PENDING/RUNNING est périmé (processus mort) après le timeout de génération plus le délai de grâce de
- * l'envoi. `referenceMs` = startedAt, à défaut createdAt. Partagé par la demande d'export et la suppression d'org.
+ * Durée au bout de laquelle un export PENDING/RUNNING est périmé (processus mort) : génération, grâce de l'envoi,
+ * envoi de l'email (l'export mensuel reste RUNNING pendant son envoi) et marge. Seule définition : la demande
+ * d'export, la relance, la récupération au démarrage et la garde de la suppression d'org l'utilisent toutes.
  */
-export function isStaleExport(
-  referenceMs: number,
-  nowMs: number,
-  timing: { generationTimeoutMs: number; uploadSettleGraceMs: number },
-): boolean {
-  return nowMs - referenceMs >= timing.generationTimeoutMs + timing.uploadSettleGraceMs;
+export function staleAfterMs(timing: ExportTiming): number {
+  return timing.generationTimeoutMs + timing.uploadSettleGraceMs + timing.mailTimeoutMs + STALE_MARGIN_MS;
+}
+
+/** Péremption avec les durées de production (la récupération au démarrage n'a pas besoin d'une instance de service). */
+export const EXPORT_STALE_AFTER_MS = staleAfterMs({
+  generationTimeoutMs: GENERATION_TIMEOUT_MS,
+  uploadSettleGraceMs: UPLOAD_SETTLE_GRACE_MS,
+  mailTimeoutMs: MAIL_TIMEOUT_MS,
+});
+
+/** `referenceMs` = startedAt, à défaut createdAt. */
+export function isStaleExport(referenceMs: number, nowMs: number, timing: ExportTiming): boolean {
+  return nowMs - referenceMs >= staleAfterMs(timing);
 }
 
 export class ExportTimeoutError extends Error {
@@ -126,7 +144,7 @@ export interface ExportDownload {
 export class OrgExportService {
   private readonly logger = new Logger(OrgExportService.name);
   // Modifiable pour les tests seulement : jamais écrit hors des specs.
-  readonly timing = {
+  readonly timing: ExportTiming = {
     generationTimeoutMs: GENERATION_TIMEOUT_MS,
     uploadSettleGraceMs: UPLOAD_SETTLE_GRACE_MS,
     mailTimeoutMs: MAIL_TIMEOUT_MS,
@@ -154,9 +172,9 @@ export class OrgExportService {
         where: { orgId, kind: "RGPD", status: { in: ["PENDING", "RUNNING"] } },
         select: { id: true, createdAt: true, startedAt: true },
       });
-      // Péremption : un export actif depuis plus que le timeout de génération (processus mort, base indisponible
-      // au moment de l'échec) ne bloque plus. Seuil = timeout + délai de grâce de l'envoi : une génération qui
-      // expire à l'échéance a encore jusqu'à la fin de ce délai pour se défaire (flux détruit, objet retiré), et
+      // Péremption : un export actif depuis plus que `staleAfterMs` (processus mort, base indisponible au moment
+      // de l'échec) ne bloque plus. Le seuil couvre génération, grâce de l'envoi et email : une génération qui
+      // expire à l'échéance a encore jusqu'à la fin de ces délais pour se défaire (flux détruit, objet retiré), et
       // une nouvelle demande ne doit pas démarrer pendant ce temps. Référence : startedAt, à défaut createdAt
       // (PENDING). Un PENDING encore en file derrière d'autres orgs passe aussi périmé après le seuil ; sa tâche
       // s'abstient (generate).

@@ -15,6 +15,8 @@ const MS_PER_HOUR = 3_600_000;
 const MS_PER_MINUTE = 60_000;
 const STALE_AGE_MS = 20 * MS_PER_MINUTE;
 const FRESH_AGE_MS = MS_PER_MINUTE;
+// Génération (15 min) + grâce (5 s) + email (30 s) + 1 s : encore dans la marge de péremption partagée.
+const MAIL_PHASE_AGE_MS = 15 * MS_PER_MINUTE + 36_000;
 const EXPORT_TTL_MS = 7 * 24 * MS_PER_HOUR;
 
 describe("e2e refus de suppression d'organisation (RGPD-02 — real PG)", () => {
@@ -186,6 +188,19 @@ describe("e2e refus de suppression d'organisation (RGPD-02 — real PG)", () => 
 
     expect(res.status).toBe(401);
     await expectIntact();
+  });
+
+  it("W9-30 : un export actif depuis timeout + grâce + envoi d'email répond encore 409 EXPORT_IN_PROGRESS", async () => {
+    const startedAt = new Date(Date.now() - MAIL_PHASE_AGE_MS);
+    try {
+      await clearExports();
+      await readyExport();
+      await exportRow({ status: "RUNNING", kind: "INVOICES", period: "2026-08", createdAt: startedAt, startedAt });
+      await refuse(valid(), 409, ACCOUNT_ERROR_CODE.EXPORT_IN_PROGRESS);
+    } finally {
+      await clearExports();
+      await readyExport();
+    }
   });
 
   it("un export actif périmé (plus vieux que le timeout de génération) ne bloque plus la suppression", async () => {
