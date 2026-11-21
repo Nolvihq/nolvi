@@ -115,6 +115,23 @@ describe("ExportRunner : plafond dur d'une tâche (W11-49)", () => {
     expect(runner.inFlightIds()).toEqual([]);
   });
 
+  it("W12-WR03 : la promesse de enqueue se règle au plafond pour une tâche muette, à la fin pour une tâche qui échoue, jamais en rejet", async () => {
+    vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    const runner = runnerWithCap(SHORT_CAP_MS);
+    const settled: string[] = [];
+
+    const hung = runner.enqueue({ id: "hung", run: () => new Promise<void>(() => undefined) }).then(() => settled.push("hung"));
+    const failing = runner
+      .enqueue({ id: "failing", run: () => Promise.reject(new Error("échec")) })
+      .then(() => settled.push("failing"));
+    await sleep(SHORT_CAP_MS / 2);
+    expect(settled).toEqual([]);
+
+    await Promise.all([hung, failing]);
+
+    expect(settled).toEqual(["hung", "failing"]);
+  });
+
   it("le plafond par défaut n'est pas inférieur au seuil de péremption", () => {
     expect(new ExportRunner().limits.hardCapMs).toBeGreaterThanOrEqual(15 * 60_000 + 5_000 + 30_000 + 60_000);
   });

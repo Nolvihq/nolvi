@@ -10,7 +10,8 @@ export interface ExportJob {
 /** Rejet interne du plafond dur : distingue l'abandon d'une tâche de son propre échec. */
 class JobCapExceededError extends Error {}
 
-// File en processus, une génération à la fois (T-04-53). `enqueue` rend la main sans attendre la tâche.
+// File en processus, une génération à la fois (T-04-53). `enqueue` rend la main sans attendre la tâche ; la promesse
+// qu'il renvoie se règle quand `execute` a fini avec elle (fin, échec ou abandon au plafond), jamais en rejet.
 // Une erreur de tâche est journalisée par l'id d'export et un code, jamais avec un message pouvant contenir
 // des données de l'org.
 @Injectable()
@@ -23,9 +24,16 @@ export class ExportRunner implements OnModuleDestroy {
   // ses voisins de la récupération pour toujours. Modifiable pour les tests seulement : jamais écrit hors des specs.
   readonly limits = { hardCapMs: EXPORT_STALE_AFTER_MS };
 
-  enqueue(job: ExportJob): void {
+  /**
+   * Met la tâche en file. La promesse rendue se règle à la fin de son exécution par le runner, plafond compris :
+   * un appelant qui attend la fin de la tâche (passage mensuel) ne dépend donc pas de la tâche elle-même, qui peut
+   * ne jamais rendre la main (W12-WR03).
+   */
+  enqueue(job: ExportJob): Promise<void> {
     this.inFlight.add(job.id);
-    this.tail = this.tail.then(() => this.execute(job));
+    const done = this.tail.then(() => this.execute(job));
+    this.tail = done;
+    return done;
   }
 
   /**

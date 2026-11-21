@@ -230,21 +230,10 @@ export class InvoiceExportService {
     return id;
   }
 
-  // File commune avec les exports RGPD (une génération à la fois) ; le runner avale les erreurs, l'appelant attend
-  // seulement la fin de la tâche et lit l'état en base.
+  // File commune avec les exports RGPD (une génération à la fois) ; le runner avale les erreurs. L'appelant attend
+  // la fin de l'exécution par le runner (plafond compris, pas la fin de la tâche) et lit l'état en base.
   private runQueued(id: string): Promise<void> {
-    return new Promise<void>((resolve) => {
-      this.runner.enqueue({
-        id,
-        run: async () => {
-          try {
-            await this.run(id);
-          } finally {
-            resolve();
-          }
-        },
-      });
-    });
+    return this.runner.enqueue({ id, run: () => this.run(id) });
   }
 
   private async fillArchive(orgId: string, period: string, zip: ZipStream, upload: Promise<void>): Promise<void> {

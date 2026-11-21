@@ -30,6 +30,10 @@ const POLL_TIMEOUT_MS = 60_000;
 const MS_PER_DAY = 86_400_000;
 const MONTHLY_MAIL = "invoices-monthly";
 const INVOICE_LOCK_KEY = "invoice-exports";
+// Plafond du runner abaissé pour le scénario d'une génération qui ne rend jamais la main, et marge d'attente
+// du passage : le plafond doit suffire, sans que le test n'attende le seuil de production (~17 min).
+const SHORT_RUNNER_CAP_MS = 400;
+const PROCESS_DUE_DEADLINE_MS = 8_000;
 // 2026-12-01 05:00 à Paris : le passage quotidien traite alors novembre 2026.
 const DECEMBER_FIRST = new Date("2026-12-01T05:00:00+01:00");
 const NOVEMBER = "2026-11";
@@ -47,6 +51,7 @@ interface RecoveryJob {
 }
 interface MonthlyService {
   processDue(now: Date): Promise<number>;
+  run(exportId: string): Promise<void>;
   limits: { maxAttachmentBytes: number };
 }
 // Doublon mémoire du stockage (test-app.ts) : `store` expose les objets, les méthodes sont espionnées.
@@ -388,6 +393,46 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
         const rows = await exportRows(scenario.orgId);
         expect(rows).toHaveLength(1);
         expect(rows[0].period).toBe(previousMonth);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "W12-WR03 : une génération qui ne rend jamais la main n'empêche pas processDue de rendre la main au plafond du runner, ni le verrou d'être libéré",
+      async () => {
+        const scenario = await newScenario("inv-hung-cap");
+        await onlyEnabled(scenario.orgId);
+        const hung = vi.spyOn(service, "run").mockImplementation(() => new Promise<void>(() => undefined));
+        const defaultCap = runner.limits.hardCapMs;
+        runner.limits.hardCapMs = SHORT_RUNNER_CAP_MS;
+        const probe = new pg.Client({ connectionString: process.env.DATABASE_URL });
+        let timer: NodeJS.Timeout | undefined;
+        try {
+          const outcome = await Promise.race([
+            job.run().then(() => "returned" as const),
+            new Promise<"hung">((resolve) => {
+              timer = setTimeout(() => resolve("hung"), PROCESS_DUE_DEADLINE_MS);
+            }),
+          ]);
+
+          expect(outcome).toBe("returned");
+          expect(runner.inFlightIds()).toEqual([]);
+          await probe.connect();
+          const { rows } = await probe.query<{ got: boolean }>("SELECT pg_try_advisory_lock(hashtext($1)) AS got", [
+            INVOICE_LOCK_KEY,
+          ]);
+          expect(rows[0].got).toBe(true);
+          await probe.query("SELECT pg_advisory_unlock(hashtext($1))", [INVOICE_LOCK_KEY]);
+        } finally {
+          clearTimeout(timer);
+          runner.limits.hardCapMs = defaultCap;
+          hung.mockRestore();
+          await probe.end().catch(() => undefined);
+          await app.basePrisma.orgExport.updateMany({
+            where: { orgId: scenario.orgId, status: "PENDING" },
+            data: { status: "FAILED", errorCode: "INTERRUPTED" },
+          });
+        }
       },
       TEST_TIMEOUT_MS,
     );
