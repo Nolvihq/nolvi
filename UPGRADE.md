@@ -156,6 +156,14 @@ Montez chaque fichier directement : bind mount d'un fichier (`./cgu.md:/legal/cg
 
 Chaque utilisateur peut demander l'export de ses données personnelles (RGPD). L'organisation dispose en plus d'un export mensuel, qui exige un SMTP configuré pour envoyer le lien de téléchargement. La validité des liens se règle avec `EXPORT_TTL_DAYS`.
 
+Quelques comportements à connaître :
+
+- **Archive plafonnée.** Les documents d'une archive (PDF des factures et des avoirs, Factur-X, propositions, fichiers du portail) sont plafonnés à 1 Gio au total. Au-delà, les documents restants ne sont pas inclus : `manifest.json` les liste dans `missing` avec la raison `archive_size_limit`.
+- **Exports interrompus.** Un export en cours depuis plus d'environ 17 minutes (génération, envoi de l'email, marge) est considéré comme mort. Il n'est plus récupéré au démarrage s'il est plus récent : le passage de 04:00 le passe en échec `INTERRUPTED`, et l'export mensuel du mois concerné se relance à la main depuis la page des données.
+- **Doublon d'email possible.** Si le serveur SMTP met plus de 30 secondes à répondre puis envoie tardivement, ou si l'export passe en échec après l'envoi, l'owner peut recevoir l'email du mois et voir malgré tout une ligne en échec. Une relance manuelle enverra alors un second email.
+- **Relance manuelle.** Elle reste permise quand l'export mensuel est désactivé : seul le passage automatique dépend du réglage.
+- **Suppression d'organisation.** La route est limitée à 5 requêtes par 15 minutes et par utilisateur (429 au-delà). Un verrou ou une instruction trop longue répond 503 sans rien supprimer : réessayez. Si un export finissait après la purge du stockage (cas improbable), son archive resterait sous `exports/{identifiant d'organisation}/` : retirez-la à la main.
+
 ### Variables transmises par le compose
 
 Le `docker-compose.yml` transmet désormais à l'API `STRIPE_SECRET_KEY`, `PORTAL_JWT_SECRET` et `WEBHOOK_ENCRYPTION_KEY` depuis votre `.env`, en plus des variables de cette phase. Vérifiez qu'elles y sont renseignées avant la mise à jour.
