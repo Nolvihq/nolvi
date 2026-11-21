@@ -54,7 +54,8 @@ export function formatFileSize(bytes: number | null): string | null {
   return `${String(rounded).replace(".", ",")} ${SIZE_UNITS[unit]}`;
 }
 
-function isInProgress(dto: OrgExportDto): boolean {
+/** PENDING ou RUNNING. */
+export function isExportInProgress(dto: OrgExportDto): boolean {
   return dto.status === "PENDING" || dto.status === "RUNNING";
 }
 
@@ -92,7 +93,7 @@ function monthlyDoneLabel(dto: OrgExportDto): string {
 
 /** Libellé, teinte, téléchargement et phrase d'issue d'une ligne d'export (copies de l'UI-SPEC, Surface 7). */
 export function exportStatusView(dto: OrgExportDto, kind: ExportKindView): ExportStatusView {
-  if (isInProgress(dto)) {
+  if (isExportInProgress(dto)) {
     return { label: "En préparation", tone: "neutral", spinning: true, canDownload: false, issue: null };
   }
 
@@ -132,7 +133,7 @@ export function exportStatusView(dto: OrgExportDto, kind: ExportKindView): Expor
 /** 5 s tant qu'un export RGPD ou mensuel est en cours, sinon `false` (le rafraîchissement s'arrête). */
 export function exportsRefetchInterval(list: OrgExportListDto | undefined): number | false {
   if (!list) return false;
-  return [...list.rgpd, ...list.invoices].some(isInProgress) ? EXPORTS_REFETCH_MS : false;
+  return [...list.rgpd, ...list.invoices].some(isExportInProgress) ? EXPORTS_REFETCH_MS : false;
 }
 
 /** Annonce lecteur d'écran quand un export RGPD en cours se termine entre deux lectures de la liste (U-09). */
@@ -141,8 +142,8 @@ export function completionAnnouncement(
   next: readonly OrgExportDto[],
 ): string | null {
   if (!previous) return null;
-  const wasInProgress = new Set(previous.filter(isInProgress).map((dto) => dto.id));
-  const finished = next.filter((dto) => wasInProgress.has(dto.id) && !isInProgress(dto));
+  const wasInProgress = new Set(previous.filter(isExportInProgress).map((dto) => dto.id));
+  const finished = next.filter((dto) => wasInProgress.has(dto.id) && !isExportInProgress(dto));
   if (finished.some((dto) => dto.status === "FAILED")) return "L'export a échoué.";
   if (finished.length > 0) return "Export prêt.";
   return null;

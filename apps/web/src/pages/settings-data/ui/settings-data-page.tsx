@@ -1,7 +1,10 @@
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
 import { ForbiddenCard, PageError, SkeletonForm } from "@/shared/ui/page-states";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
 import { useOrgExports } from "@/entities/org-exports/api";
+import { MonthlyExportCard } from "./monthly-export-card";
 import { RgpdExportCard } from "./rgpd-export-card";
 
 // SettingsDataPage — page /settings/data « Données & RGPD » (04-UI-SPEC Surface 7, RGPD-01, RGPD-04, U-08).
@@ -9,6 +12,14 @@ import { RgpdExportCard } from "./rgpd-export-card";
 
 function DataBody() {
   const { data, isPending, isError, refetch } = useOrgExports();
+  const { hash } = useLocation();
+  const isReady = data !== undefined;
+
+  // Le lien du bandeau d'échec vise #export-mensuel : la carte n'existe qu'après le chargement, et le routeur
+  // ne fait pas défiler seul vers une ancre.
+  useEffect(() => {
+    if (isReady && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [isReady, hash]);
 
   if (isPending) return <SkeletonForm fields={3} />;
   if (isError) return <PageError onRetry={() => void refetch()} heading="Impossible de charger les exports." />;
@@ -16,6 +27,7 @@ function DataBody() {
   return (
     <div className="flex flex-col gap-6">
       <RgpdExportCard list={data} />
+      <MonthlyExportCard list={data} />
     </div>
   );
 }
