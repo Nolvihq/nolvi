@@ -1,7 +1,7 @@
 import MailChecker from "mailchecker";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { armInstallCode, consumeInstallCode, verifyAndReserveInstallCode } from "./install-code";
-import { createSignupGateHook, decideSignupGate, isDisposableEmail, type SignupGateInput } from "./signup-gate";
+import { createSignupGateHook, decideSignupGate, isDisposableEmail, type CaptchaCheck, type SignupGateInput } from "./signup-gate";
 
 const ALLOWED_OPEN: SignupGateInput = {
   mode: "open",
@@ -119,7 +119,11 @@ describe("createSignupGateHook : le captcha passe après les contrôles bon marc
     }
   });
 
-  const run = async (body: Record<string, unknown>, userCount: number, verifyCaptcha = vi.fn(async () => "valid" as const)) => {
+  const run = async (
+    body: Record<string, unknown>,
+    userCount: number,
+    verifyCaptcha = vi.fn(async (): Promise<CaptchaCheck> => "valid"),
+  ) => {
     const hook = createSignupGateHook({ countUsers: async () => userCount, verifyCaptcha });
     const outcome = await hook({ path: "/sign-up/email", body, context: {} } as never).then(
       () => "allowed",
@@ -145,7 +149,7 @@ describe("createSignupGateHook : le captcha passe après les contrôles bon marc
     process.env.SIGNUP_MODE = "open";
 
     const valid = await run(VALID_BODY, 2);
-    const invalid = await run(VALID_BODY, 2, vi.fn(async () => "invalid" as const));
+    const invalid = await run(VALID_BODY, 2, vi.fn(async (): Promise<CaptchaCheck> => "invalid"));
 
     expect(valid.outcome).toBe("allowed");
     expect(valid.verifyCaptcha).toHaveBeenCalledTimes(1);
