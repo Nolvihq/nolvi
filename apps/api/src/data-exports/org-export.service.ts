@@ -3,6 +3,7 @@ import type { Readable } from "node:stream";
 import { sql, type RawBuilder, type Transaction } from "kysely";
 import { basePrisma, db, forOrg, type DB } from "@kessel/db";
 import { describeError } from "@kessel/auth";
+import { InvoicePdfService } from "@kessel/invoicing";
 import { StorageService } from "@kessel/proposals";
 import {
   ACCOUNT_ERROR_CODE,
@@ -13,6 +14,8 @@ import {
   type OrgExportListDto,
 } from "@kessel/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
+import { InvoicesReadService } from "../invoices/invoices-read.service";
+import { addOrgDocuments, type MissingDocument } from "./export-documents";
 import { EXPORT_MANIFEST, type IncludedExportModel } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
 import { addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, failZip, type ZipStream } from "./export-zip";
@@ -90,6 +93,8 @@ export class OrgExportService {
     @Inject(StorageService) private readonly storage: StorageService,
     @Inject(ExportRunner) private readonly runner: ExportRunner,
     @Inject(InstanceConfigService) private readonly instance: InstanceConfigService,
+    @Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService,
+    @Inject(InvoicePdfService) private readonly invoicePdf: InvoicePdfService,
   ) {}
 
   async requestRgpd(orgId: string, userId: string): Promise<OrgExportDto> {
@@ -323,8 +328,15 @@ export class OrgExportService {
   }
 
   private async fillArchive(orgId: string, zip: ZipStream, upload: Promise<void>): Promise<void> {
-    const files = await this.buildDataEntries(orgId, zip);
-    await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, new Date()));
+    const dataFiles = await this.buildDataEntries(orgId, zip);
+    // Documents après les données, hors de la transaction de lecture : un rendu PDF ne garde pas de snapshot ouvert.
+    const documents = await addOrgDocuments(zip, orgId, {
+      storage: this.storage,
+      invoicesRead: this.invoicesRead,
+      invoicePdf: this.invoicePdf,
+    });
+    const files = [...dataFiles, ...documents.files];
+    await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, documents.missing, new Date()));
     endZip(zip);
     await upload;
   }
@@ -399,11 +411,11 @@ function precedingMonths(latest: string, count: number): string[] {
   });
 }
 
-function buildManifest(orgId: string, files: string[], generatedAt: Date) {
+function buildManifest(orgId: string, files: string[], missing: MissingDocument[], generatedAt: Date) {
   const excludedModels = Object.entries(EXPORT_MANIFEST).flatMap(([model, entry]) =>
     entry.include ? [] : [{ model, reason: entry.reason }],
   );
-  return { generatedAt: generatedAt.toISOString(), orgId, files: [...files, "manifest.json"], excludedModels };
+  return { generatedAt: generatedAt.toISOString(), orgId, files: [...files, "manifest.json"], excludedModels, missing };
 }
 
 async function* singleBatch<T>(rows: T[]): AsyncGenerator<T[]> {

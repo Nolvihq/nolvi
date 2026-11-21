@@ -1,5 +1,5 @@
 import { PassThrough } from "node:stream";
-import { Zip, ZipDeflate, strToU8 } from "fflate";
+import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from "fflate";
 
 // ZIP en flux : fflate pousse les morceaux compressés dans un PassThrough que le stockage consomme au fur et
 // à mesure. Les lignes sont écrites par lots et l'écriture attend le vidage du flux (contre-pression), si bien
@@ -86,6 +86,25 @@ export async function addJsonArrayEntry(
     yield isFirstRow ? "]" : "\n]";
   }
   await writeEntry(stream, name, chunks());
+}
+
+// Tranche poussée entre deux attentes de vidage : la contre-pression joue même pour un gros fichier.
+const BINARY_SLICE_BYTES = 64 * 1024;
+
+/**
+ * Écrit `name` comme un fichier binaire déjà entièrement en mémoire (PDF, fichier du portail). Stocké sans
+ * compression (ces formats sont déjà compressés). L'appelant détient tous les octets AVANT l'appel : une entrée
+ * ouverte ne peut plus être retirée de l'archive, donc aucune lecture ne doit échouer en cours d'entrée.
+ */
+export async function addBinaryEntry(stream: ZipStream, name: string, content: Uint8Array): Promise<void> {
+  const file = new ZipPassThrough(name);
+  stream.zip.add(file);
+  for (let offset = 0; offset < content.length; offset += BINARY_SLICE_BYTES) {
+    file.push(content.subarray(offset, offset + BINARY_SLICE_BYTES), false);
+    await waitForDrain(stream.output);
+  }
+  file.push(new Uint8Array(0), true);
+  await waitForDrain(stream.output);
 }
 
 /** Écrit `name` comme un objet JSON unique. */
