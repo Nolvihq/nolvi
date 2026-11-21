@@ -417,5 +417,47 @@ describe("e2e documents de l'export RGPD (RGPD-01 — real PG + Chromium)", () =
       await expect(addOrgDocuments(zip, otherOrgId, deps as never)).rejects.toThrow("export output closed");
       expect(renders).toBe(1);
     });
+
+    it("W9-25 : au-delà du plafond cumulé, les documents restants sont listés archive_size_limit sans être lus ni rendus", async () => {
+      const { addOrgDocuments } = await import("./export-documents");
+      const counts = { reads: 0 };
+      const counting = <T,>(value: T) => async (): Promise<T> => {
+        counts.reads += 1;
+        return value;
+      };
+      const countedDeps = (maxArchiveBytes?: number) => ({
+        ...fakeDeps({
+          storage: {
+            getInvoicePdf: async () => Buffer.alloc(0),
+            getFacturxPdf: counting(Buffer.alloc(FAKE_PDF_BYTES, 1)),
+            getSignedPdf: counting(Buffer.alloc(FAKE_PDF_BYTES, 2)),
+            getPortalFileStream: async () => {
+              counts.reads += 1;
+              return Readable.from([Buffer.alloc(FAKE_PDF_BYTES, 3)]);
+            },
+          },
+          invoicePdf: { getOrRender: counting(Buffer.alloc(FAKE_PDF_BYTES, 4)) },
+          proposals: { renderPdf: counting(Buffer.alloc(FAKE_PDF_BYTES, 5)) },
+        }),
+        maxArchiveBytes,
+      });
+      const unlimited = await addOrgDocuments(await openZip(), orgId, countedDeps() as never);
+      // Un document déjà indisponible (ligne de signature altérée, fichier hors préfixe) est compté comme les autres :
+      // une fois le plafond atteint, il n'est plus lu et sa raison devient archive_size_limit.
+      const total = unlimited.files.length + unlimited.missing.length;
+      expect(unlimited.files.length).toBeGreaterThanOrEqual(5);
+      expect(unlimited.missing.filter((entry) => entry.reason === "archive_size_limit")).toEqual([]);
+
+      counts.reads = 0;
+      // Deux documents tiennent exactement (800 octets) ; le troisième dépasse.
+      const capped = await addOrgDocuments(await openZip(), orgId, countedDeps(2 * FAKE_PDF_BYTES) as never);
+
+      expect(capped.files).toHaveLength(2);
+      const overflow = capped.missing.filter((entry) => entry.reason === "archive_size_limit");
+      expect(overflow).toHaveLength(total - 2);
+      expect(overflow.map((entry) => entry.kind)).toContain("facturx");
+      // Deux documents ajoutés plus celui qui a fait dépasser le plafond : aucune lecture après.
+      expect(counts.reads).toBe(3);
+    });
   });
 });

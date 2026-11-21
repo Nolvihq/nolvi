@@ -31,6 +31,8 @@ export interface ExportDocumentDeps {
   invoicePdf: Pick<InvoicePdfService, "getOrRender">;
   // Le service, jamais la route à quota : l'export ne consomme pas le quota PDF (D-09).
   proposals: Pick<ProposalsService, "renderPdf">;
+  // Plafond cumulé des documents de l'archive (défaut MAX_ARCHIVE_DOCUMENTS_BYTES) ; réglable pour les tests.
+  maxArchiveBytes?: number;
 }
 
 // Raisons stables et courtes : jamais le message d'une erreur (il peut porter une clé d'objet ou une valeur).
@@ -41,7 +43,36 @@ const REASON = {
   PROPOSAL_RENDER_FAILED: "render_failed",
   FILE_UNAVAILABLE: "file_unavailable",
   FILE_TOO_LARGE: "file_too_large",
+  ARCHIVE_SIZE_LIMIT: "archive_size_limit",
 } as const;
+
+// Plafond cumulé des documents (PDF, Factur-X, fichiers du portail) d'une archive : l'archive est stockée puis
+// servie en entier, et les documents sont lus en mémoire un par un. Valeur à confirmer avec Anis (1 Gio retenu).
+// Les fichiers de données (JSON) sont en flux et ne comptent pas.
+export const MAX_ARCHIVE_DOCUMENTS_BYTES = 1024 ** 3;
+
+// Budget d'octets de l'archive. Dès qu'un document ne tient plus, le budget est épuisé pour de bon : les documents
+// restants sont listés en `missing` (archive_size_limit) sans être lus ni rendus.
+class ArchiveBudget {
+  private used = 0;
+  private full = false;
+
+  constructor(private readonly maxBytes: number) {}
+
+  get exhausted(): boolean {
+    return this.full;
+  }
+
+  /** Réserve `size` octets ; faux (et budget épuisé) s'ils ne tiennent pas. */
+  take(size: number): boolean {
+    if (this.full || this.used + size > this.maxBytes) {
+      this.full = true;
+      return false;
+    }
+    this.used += size;
+    return true;
+  }
+}
 
 // Plafond d'upload du portail (25 Mio, portal-files.controller) : lu en mémoire avant d'ouvrir l'entrée.
 const MAX_PORTAL_FILE_BYTES = 25 * 1024 * 1024;
@@ -149,6 +180,7 @@ async function addInvoices(
   orgId: string,
   deps: ExportDocumentDeps,
   names: EntryNames,
+  budget: ArchiveBudget,
   out: AddedDocuments,
   filter?: DocumentFilter,
 ): Promise<void> {
@@ -156,30 +188,55 @@ async function addInvoices(
     assertOpen(zip);
     const label = row.invoiceNumber ?? row.id;
     const folder = row.docType === "CREDIT_NOTE" ? "avoirs" : "factures";
-    const pdf = await tryFetch(zip, "invoice", row.id, async () => {
-      const invoice = await deps.invoicesRead.getForOrg(orgId, row.id);
-      if (!invoice) throw new Error("invoice not found");
-      return deps.invoicePdf.getOrRender(orgId, invoice);
-    });
-    if (pdf) {
-      const path = names.claim(folder, `${label}.pdf`, row.id);
-      await addBinaryEntry(zip, path, pdf);
-      out.files.push(path);
+    const kind = row.docType === "CREDIT_NOTE" ? "credit-note" : "invoice";
+    if (budget.exhausted) {
+      out.missing.push({ kind, id: row.id, reason: REASON.ARCHIVE_SIZE_LIMIT });
     } else {
-      out.missing.push({ kind: row.docType === "CREDIT_NOTE" ? "credit-note" : "invoice", id: row.id, reason: REASON.INVOICE_UNAVAILABLE });
+      const pdf = await tryFetch(zip, "invoice", row.id, async () => {
+        const invoice = await deps.invoicesRead.getForOrg(orgId, row.id);
+        if (!invoice) throw new Error("invoice not found");
+        return deps.invoicePdf.getOrRender(orgId, invoice);
+      });
+      if (pdf) {
+        await addDocument(zip, budget, out, { kind, id: row.id }, pdf, () => names.claim(folder, `${label}.pdf`, row.id));
+      } else {
+        out.missing.push({ kind, id: row.id, reason: REASON.INVOICE_UNAVAILABLE });
+      }
     }
 
     if (row.facturxStatus !== "DONE") continue;
     assertOpen(zip);
+    if (budget.exhausted) {
+      out.missing.push({ kind: "facturx", id: row.id, reason: REASON.ARCHIVE_SIZE_LIMIT });
+      continue;
+    }
     const facturx = await tryFetch(zip, "facturx", row.id, () => deps.storage.getFacturxPdf(facturxPdfKey(orgId, row.id)));
     if (facturx) {
-      const path = names.claim("factur-x", `${label}.pdf`, row.id);
-      await addBinaryEntry(zip, path, facturx);
-      out.files.push(path);
+      await addDocument(zip, budget, out, { kind: "facturx", id: row.id }, facturx, () =>
+        names.claim("factur-x", `${label}.pdf`, row.id),
+      );
     } else {
       out.missing.push({ kind: "facturx", id: row.id, reason: REASON.FACTURX_UNAVAILABLE });
     }
   }
+}
+
+// Écrit le document si le budget le permet (le nom n'est réservé qu'à ce moment) ; sinon il est listé manquant.
+async function addDocument(
+  zip: ZipStream,
+  budget: ArchiveBudget,
+  out: AddedDocuments,
+  document: { kind: string; id: string },
+  content: Buffer,
+  claimPath: () => string,
+): Promise<void> {
+  if (!budget.take(content.length)) {
+    out.missing.push({ ...document, reason: REASON.ARCHIVE_SIZE_LIMIT });
+    return;
+  }
+  const path = claimPath();
+  await addBinaryEntry(zip, path, content);
+  out.files.push(path);
 }
 
 // Lit un flux en mémoire avec plafond ; null si le plafond est dépassé (flux détruit).
@@ -240,12 +297,17 @@ async function addProposals(
   orgId: string,
   deps: ExportDocumentDeps,
   names: EntryNames,
+  budget: ArchiveBudget,
   out: AddedDocuments,
 ): Promise<void> {
   const signatures = await latestSignatures(orgId);
   for (const proposal of await listProposals(orgId)) {
     assertOpen(zip);
     const signature = signatures.get(proposal.id);
+    if (budget.exhausted) {
+      out.missing.push({ kind: signature ? "proposal-signed-pdf" : "proposal-pdf", id: proposal.id, reason: REASON.ARCHIVE_SIZE_LIMIT });
+      continue;
+    }
     if (signature) {
       // Défense en profondeur : la clé d'un PDF signé est `proposals/{id}/signed.pdf` ; toute autre forme
       // (ligne altérée visant l'objet d'une autre org) n'est pas lue.
@@ -254,9 +316,9 @@ async function addProposals(
         ? await tryFetch(zip, "proposal-signed", proposal.id, () => deps.storage.getSignedPdf(signature.signedPdfKey))
         : null;
       if (pdf) {
-        const path = names.claim("propositions", `${proposal.title}-signee.pdf`, proposal.id);
-        await addBinaryEntry(zip, path, pdf);
-        out.files.push(path);
+        await addDocument(zip, budget, out, { kind: "proposal-signed-pdf", id: proposal.id }, pdf, () =>
+          names.claim("propositions", `${proposal.title}-signee.pdf`, proposal.id),
+        );
       } else {
         out.missing.push({ kind: "proposal-signed-pdf", id: proposal.id, reason: REASON.SIGNED_PDF_UNAVAILABLE });
       }
@@ -264,9 +326,9 @@ async function addProposals(
     }
     const pdf = await tryFetch(zip, "proposal", proposal.id, () => deps.proposals.renderPdf(orgId, proposal.id));
     if (pdf) {
-      const path = names.claim("propositions", `${proposal.title}.pdf`, proposal.id);
-      await addBinaryEntry(zip, path, pdf);
-      out.files.push(path);
+      await addDocument(zip, budget, out, { kind: "proposal-pdf", id: proposal.id }, pdf, () =>
+        names.claim("propositions", `${proposal.title}.pdf`, proposal.id),
+      );
     } else {
       out.missing.push({ kind: "proposal-pdf", id: proposal.id, reason: REASON.PROPOSAL_RENDER_FAILED });
     }
@@ -278,6 +340,7 @@ async function addPortalFiles(
   orgId: string,
   deps: ExportDocumentDeps,
   names: EntryNames,
+  budget: ArchiveBudget,
   out: AddedDocuments,
 ): Promise<void> {
   const files = await db
@@ -297,6 +360,10 @@ async function addPortalFiles(
     .execute();
   for (const file of files) {
     assertOpen(zip);
+    if (budget.exhausted) {
+      out.missing.push({ kind: "portal-file", id: file.id, reason: REASON.ARCHIVE_SIZE_LIMIT });
+      continue;
+    }
     if (!file.objectKey.startsWith(`portal/${orgId}/`)) {
       out.missing.push({ kind: "portal-file", id: file.id, reason: REASON.FILE_UNAVAILABLE });
       continue;
@@ -309,9 +376,9 @@ async function addPortalFiles(
     });
     if (content && !tooLarge) {
       const folder = `portail/${sanitizeSegment(file.contactName, file.contactId)}`;
-      const path = names.claim(folder, file.filename, file.id);
-      await addBinaryEntry(zip, path, content);
-      out.files.push(path);
+      await addDocument(zip, budget, out, { kind: "portal-file", id: file.id }, content, () =>
+        names.claim(folder, file.filename, file.id),
+      );
     } else {
       out.missing.push({
         kind: "portal-file",
@@ -335,9 +402,10 @@ export async function addOrgDocuments(
 ): Promise<AddedDocuments> {
   const out: AddedDocuments = { files: [], missing: [] };
   const names = new EntryNames();
-  await addInvoices(zip, orgId, deps, names, out, filter);
+  const budget = new ArchiveBudget(deps.maxArchiveBytes ?? MAX_ARCHIVE_DOCUMENTS_BYTES);
+  await addInvoices(zip, orgId, deps, names, budget, out, filter);
   if (filter?.invoicesOnly) return out;
-  await addProposals(zip, orgId, deps, names, out);
-  await addPortalFiles(zip, orgId, deps, names, out);
+  await addProposals(zip, orgId, deps, names, budget, out);
+  await addPortalFiles(zip, orgId, deps, names, budget, out);
   return out;
 }
