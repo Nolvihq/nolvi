@@ -23,11 +23,18 @@ export function DeleteOrgCard({ list }: { list: OrgExportListDto }) {
       <h2 className="text-base font-semibold text-red-600">{TITLE}</h2>
       <p className="text-sm text-slate-600">{BODY}</p>
       <div>
-        <Button variant="outline" className="text-red-600" onClick={() => setOpen(true)} disabled={orgName === ""}>
-          {OPEN_LABEL}
-        </Button>
+        <DeleteOrgDialog
+          open={open}
+          onOpenChange={setOpen}
+          orgName={orgName}
+          list={list}
+          trigger={
+            <Button variant="outline" className="text-red-600" disabled={orgName === ""}>
+              {OPEN_LABEL}
+            </Button>
+          }
+        />
       </div>
-      <DeleteOrgDialog open={open} onOpenChange={setOpen} orgName={orgName} list={list} />
     </section>
   );
 }

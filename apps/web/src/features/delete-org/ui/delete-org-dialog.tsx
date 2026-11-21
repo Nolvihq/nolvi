@@ -4,7 +4,7 @@ import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import type { OrgExportListDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { toast } from "@/shared/ui/sonner";
@@ -204,9 +204,11 @@ interface DeleteOrgDialogProps {
   onOpenChange: (open: boolean) => void;
   orgName: string;
   list: OrgExportListDto;
+  // Le bouton d'ouverture est le déclencheur Radix : à la fermeture (Échap, Conserver, croix), le focus y revient.
+  trigger: ReactNode;
 }
 
-export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrgDialogProps) {
+export function DeleteOrgDialog({ open, onOpenChange, orgName, list, trigger }: DeleteOrgDialogProps) {
   const queryClient = useQueryClient();
   const signOut = useSignOut();
   const { mutate: deleteOrg, isPending, reset: resetDeletion } = useDeleteOrg();
@@ -290,6 +292,7 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list }: DeleteOrg
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent aria-describedby={introId} onEscapeKeyDown={preventWhileBusy} onInteractOutside={preventWhileBusy}>
         <DialogHeader>
           <DialogTitle className="break-words">Supprimer {orgName} ?</DialogTitle>
