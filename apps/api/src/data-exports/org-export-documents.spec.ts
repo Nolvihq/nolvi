@@ -434,6 +434,19 @@ describe("e2e documents de l'export RGPD (RGPD-01 — real PG + Chromium)", () =
       expect(names.claim("propositions", "nul.pdf", "id-2")).toBe("propositions/_nul.pdf");
     });
 
+    it("W10-42 : COM et LPT suivis d'un exposant (¹²³) et espaces avant l'extension restent réservés", async () => {
+      const { sanitizeSegment } = await import("./export-documents");
+
+      for (const reserved of ["com¹", "COM²", "lpt³", "com¹.txt", "con .txt", "NUL  .tar", "aux ", "lpt1 .pdf"]) {
+        expect(sanitizeSegment(reserved, "fallback"), reserved).toMatch(/^_/);
+      }
+      expect(sanitizeSegment("con .txt", "fallback")).toBe("_con .txt");
+      expect(sanitizeSegment("com¹", "fallback")).toBe("_com¹");
+      for (const harmless of ["com¹⁰", "lpt¹²", "con x.txt", "comx", "console .txt"]) {
+        expect(sanitizeSegment(harmless, "fallback"), harmless).toBe(harmless);
+      }
+    });
+
     it("W9-27 : points et espaces finaux retirés (jamais en fin de nom, y compris après la troncature)", async () => {
       const { sanitizeSegment } = await import("./export-documents");
 
