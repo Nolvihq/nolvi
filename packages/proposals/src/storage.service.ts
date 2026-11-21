@@ -216,9 +216,16 @@ export class StorageService implements OnModuleInit {
     return keys;
   }
 
+  // removeObjects rend les échecs par objet dans un tableau au lieu de lever : on les relève, sinon un objet non
+  // supprimé passerait pour supprimé. L'erreur porte le code du stockage, jamais une clé d'objet.
   async removeObjectKeys(bucket: StorageBucketName, keys: string[]): Promise<void> {
     if (keys.length === 0) return;
-    await this.client.removeObjects(this.bucketName(bucket), keys);
+    const failures = await this.client.removeObjects(this.bucketName(bucket), keys);
+    if (failures.length > 0) {
+      // Les types du client décrivent { Error: { Code } } mais le parseur rend { Code, Key, Message } : les deux sont lus.
+      const first = failures[0] as { Code?: string; Error?: { Code?: string } };
+      throw Object.assign(new Error("object removal failed"), { code: first.Code ?? first.Error?.Code });
+    }
   }
 
   private bucketName(bucket: StorageBucketName): string {
