@@ -4,21 +4,22 @@ import { describeError } from "@kessel/auth";
 import { basePrisma } from "@kessel/db";
 import { StorageService } from "@kessel/proposals";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
+import { EXPORT_STALE_AFTER_MS } from "./org-export.service";
 
 const INTERRUPTED = "INTERRUPTED";
 
-// Entretien des exports RGPD : récupération au démarrage et nettoyage quotidien des archives expirées.
-// Hypothèse d'exploitation : une instance par client (une seule file ExportRunner, en processus). Au démarrage,
-// aucune génération ne peut donc être légitimement en cours : tout PENDING ou RUNNING est l'orphelin d'un
-// processus interrompu. Avec plusieurs instances sur la même base, un démarrage ferait échouer l'export vivant
-// d'une autre instance : à revoir avant d'en autoriser plusieurs.
+// Entretien des exports : récupération des orphelins (au démarrage et chaque nuit) et nettoyage quotidien des
+// archives expirées. La récupération ne touche que les lignes PÉRIMÉES (EXPORT_STALE_AFTER_MS, seuil partagé avec
+// les demandes, les relances et la suppression d'org) : un déploiement avec chevauchement, ou une seconde instance
+// sur la même base, ne tue pas l'export vivant du pair. Conséquence : un orphelin laissé par un arrêt brutal reste
+// PENDING/RUNNING jusqu'à sa péremption, puis le passage quotidien le clôt.
 @Injectable()
 export class ExportMaintenanceJob implements OnApplicationBootstrap {
   private readonly logger = new Logger(ExportMaintenanceJob.name);
   private settleRecovery: () => void = () => undefined;
   /**
    * Réglée à la fin de la récupération du démarrage (réussie ou non). Le rattrapage de l'export mensuel des
-   * factures l'attend : la récupération passe en échec tout PENDING/RUNNING, y compris ce qu'il vient d'insérer.
+   * factures l'attend : il s'appuie sur l'état des lignes après la récupération.
    */
   readonly recovered: Promise<void> = new Promise<void>((resolve) => {
     this.settleRecovery = resolve;
@@ -33,7 +34,7 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     try {
       const recovered = await this.recoverInterrupted();
-      if (recovered > 0) this.logger.warn(`${recovered} export(s) interrompu(s) passé(s) en échec au démarrage`);
+      if (recovered > 0) this.logger.warn(`${recovered} export(s) périmé(s) passé(s) en échec au démarrage`);
     } catch (error: unknown) {
       // Un échec de récupération ne doit pas empêcher le démarrage : l'export orphelin reste périmable par une
       // nouvelle demande (OrgExportService.requestRgpd).
@@ -43,11 +44,19 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
     }
   }
 
-  /** PENDING et RUNNING passent FAILED INTERRUPTED (T-04-63) ; les exports terminés ne bougent pas. */
-  async recoverInterrupted(): Promise<number> {
+  /**
+   * PENDING et RUNNING périmés (âge depuis startedAt, à défaut createdAt) passent FAILED INTERRUPTED (T-04-63) ;
+   * les exports récents et terminés ne bougent pas. La coupure est un objet Date passé par Prisma (colonnes
+   * `timestamp` sans fuseau écrites en UTC), comme la relance mensuelle.
+   */
+  async recoverInterrupted(now: Date = new Date()): Promise<number> {
+    const staleBefore = new Date(now.getTime() - EXPORT_STALE_AFTER_MS);
     const { count } = await basePrisma.orgExport.updateMany({
-      where: { status: { in: ["PENDING", "RUNNING"] } },
-      data: { status: "FAILED", errorCode: INTERRUPTED, finishedAt: new Date() },
+      where: {
+        status: { in: ["PENDING", "RUNNING"] },
+        OR: [{ startedAt: { lt: staleBefore } }, { startedAt: null, createdAt: { lt: staleBefore } }],
+      },
+      data: { status: "FAILED", errorCode: INTERRUPTED, finishedAt: now },
     });
     return count;
   }
@@ -88,12 +97,18 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
     return cleaned;
   }
 
-  // Quotidien à 04:00 heure de Paris, sous verrou consultatif : une seule instance nettoie. Ne lève jamais
-  // (le planificateur journaliserait le message brut) ; journal : nom et code seulement.
+  // Quotidien à 04:00 heure de Paris, sous verrou consultatif : une seule instance nettoie. Récupère d'abord les
+  // orphelins devenus périmés depuis le démarrage. Ne lève jamais (le planificateur journaliserait le message
+  // brut) ; journal : nom et code seulement.
   @Cron("0 4 * * *", { name: "org-exports-cleanup", timeZone: "Europe/Paris", waitForCompletion: true })
   async cleanupDaily(): Promise<void> {
     try {
-      const outcome = await this.lock.runExclusive("org-exports-cleanup", () => this.cleanupExpired(new Date()));
+      const outcome = await this.lock.runExclusive("org-exports-cleanup", async () => {
+        const now = new Date();
+        const recovered = await this.recoverInterrupted(now);
+        if (recovered > 0) this.logger.warn(`${recovered} export(s) périmé(s) passé(s) en échec`);
+        return this.cleanupExpired(now);
+      });
       if (outcome.ran && outcome.result > 0) this.logger.log(`${outcome.result} archive(s) d'export expirée(s) retirée(s)`);
     } catch (error: unknown) {
       this.logger.error(`Nettoyage des exports expirés en échec (${formatError(error)})`);

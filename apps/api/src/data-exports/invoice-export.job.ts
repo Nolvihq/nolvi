@@ -23,9 +23,9 @@ export class InvoiceExportJob implements OnApplicationBootstrap, OnModuleDestroy
     @Inject(ExportMaintenanceJob) private readonly maintenance: ExportMaintenanceJob,
   ) {}
 
-  // Ne bloque pas le démarrage. Le rattrapage attend la fin de la récupération des exports interrompus : celle-ci
-  // passe en échec tout PENDING/RUNNING, elle tuerait les lignes que le rattrapage vient d'insérer (jamais
-  // rejouées, l'unicité les protège), et le mois serait manqué sans bruit.
+  // Ne bloque pas le démarrage. Le rattrapage attend la fin de la récupération des exports interrompus : il part
+  // d'un état des lignes déjà assaini (la récupération ne touche que les lignes périmées, jamais celles qu'il
+  // insère, mais l'ordre reste explicite).
   onApplicationBootstrap(): void {
     this.catchUp = this.maintenance.recovered.then(() => this.run());
   }

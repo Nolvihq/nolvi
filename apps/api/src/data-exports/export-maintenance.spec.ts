@@ -15,6 +15,9 @@ const POLL_TIMEOUT_MS = 30_000;
 const MS_PER_DAY = 86_400_000;
 const CLEANUP_LOCK_KEY = "org-exports-cleanup";
 const SHORT_MAIL_TIMEOUT_MS = 200;
+// Plus vieux que toute péremption (15 min + 5 s + 30 s + marge) : un export de ce âge est un orphelin.
+const STALE_AGE_MS = 20 * 60_000;
+const staleDate = (): Date => new Date(Date.now() - STALE_AGE_MS);
 
 interface MaintenanceJob {
   recoverInterrupted(): Promise<number>;
@@ -69,10 +72,26 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
   };
   const insertExport = (
     status: "PENDING" | "RUNNING" | "DONE",
-    extra: { objectKey?: string; expiresAt?: Date; kind?: "RGPD" | "INVOICES"; period?: string } = {},
+    extra: {
+      objectKey?: string;
+      expiresAt?: Date;
+      kind?: "RGPD" | "INVOICES";
+      period?: string;
+      createdAt?: Date;
+      startedAt?: Date;
+    } = {},
   ): Promise<{ id: string }> =>
     app.basePrisma.orgExport.create({
-      data: { orgId, kind: extra.kind ?? "RGPD", status, period: extra.period, objectKey: extra.objectKey, expiresAt: extra.expiresAt },
+      data: {
+        orgId,
+        kind: extra.kind ?? "RGPD",
+        status,
+        period: extra.period,
+        objectKey: extra.objectKey,
+        expiresAt: extra.expiresAt,
+        createdAt: extra.createdAt,
+        startedAt: extra.startedAt,
+      },
     });
   const row = (id: string) => app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } });
 
@@ -166,10 +185,10 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
   });
 
   describe("récupération au démarrage", () => {
-    it("passe FAILED INTERRUPTED les exports PENDING et RUNNING, sans toucher aux DONE", async () => {
+    it("passe FAILED INTERRUPTED les exports PENDING et RUNNING périmés, sans toucher aux DONE", async () => {
       await queueIdle();
-      const pending = await insertExport("PENDING");
-      const running = await insertExport("RUNNING", { period: "2026-01" });
+      const pending = await insertExport("PENDING", { createdAt: staleDate() });
+      const running = await insertExport("RUNNING", { period: "2026-01", createdAt: staleDate(), startedAt: staleDate() });
       const done = await insertExport("DONE", { period: "2026-02", kind: "INVOICES" });
 
       const recovered = await job.recoverInterrupted();
@@ -185,7 +204,7 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
     });
 
     it("s'exécute à l'amorçage de l'application", async () => {
-      const pending = await insertExport("PENDING", { period: "2026-03" });
+      const pending = await insertExport("PENDING", { period: "2026-03", createdAt: staleDate() });
 
       await job.onApplicationBootstrap();
 
@@ -198,8 +217,13 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
       const fresh = new ExportMaintenanceJob(storage as never, app._nestApp.get(AdvisoryLockService));
       const settled = vi.fn();
       void fresh.recovered.then(settled);
-      const pending = await insertExport("PENDING", { period: "2025-04", kind: "INVOICES" });
-      const running = await insertExport("RUNNING", { period: "2025-05", kind: "INVOICES" });
+      const pending = await insertExport("PENDING", { period: "2025-04", kind: "INVOICES", createdAt: staleDate() });
+      const running = await insertExport("RUNNING", {
+        period: "2025-05",
+        kind: "INVOICES",
+        createdAt: staleDate(),
+        startedAt: staleDate(),
+      });
 
       await Promise.resolve();
       expect(settled).not.toHaveBeenCalled();
@@ -212,6 +236,55 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
         expect(after.status).toBe("FAILED");
         expect(after.errorCode).toBe("INTERRUPTED");
       }
+    });
+  });
+
+  describe("récupération : seulement les lignes périmées (W9-24)", () => {
+    it("ne touche pas à l'export vivant d'une autre instance (PENDING ou RUNNING récent), y compris au démarrage", async () => {
+      await queueIdle();
+      const livePending = await insertExport("PENDING", { period: "2025-06", kind: "INVOICES" });
+      const liveRunning = await insertExport("RUNNING", { period: "2025-07", kind: "INVOICES", startedAt: new Date() });
+      // Créé il y a longtemps mais démarré à l'instant : l'âge se mesure depuis startedAt.
+      const requeued = await insertExport("RUNNING", {
+        period: "2025-08",
+        kind: "INVOICES",
+        createdAt: staleDate(),
+        startedAt: new Date(),
+      });
+
+      expect(await job.recoverInterrupted()).toBe(0);
+      await job.onApplicationBootstrap();
+
+      for (const id of [livePending.id, liveRunning.id, requeued.id]) {
+        expect((await row(id)).status).not.toBe("FAILED");
+      }
+      await app.basePrisma.orgExport.deleteMany({ where: { id: { in: [livePending.id, liveRunning.id, requeued.id] } } });
+    });
+
+    it("mesure l'âge depuis startedAt, à défaut createdAt, au seuil de péremption partagé", async () => {
+      await queueIdle();
+      const { EXPORT_STALE_AFTER_MS } = await import("./org-export.service");
+      const justInside = new Date(Date.now() - EXPORT_STALE_AFTER_MS + 30_000);
+      const justOutside = new Date(Date.now() - EXPORT_STALE_AFTER_MS - 1000);
+      const inside = await insertExport("RUNNING", { period: "2025-09", kind: "INVOICES", createdAt: justInside, startedAt: justInside });
+      const outside = await insertExport("PENDING", { period: "2025-10", kind: "INVOICES", createdAt: justOutside });
+
+      expect(await job.recoverInterrupted()).toBe(1);
+
+      expect((await row(inside.id)).status).toBe("RUNNING");
+      expect((await row(outside.id)).status).toBe("FAILED");
+      await app.basePrisma.orgExport.delete({ where: { id: inside.id } });
+    });
+
+    it("le passage quotidien récupère aussi les orphelins périmés (sinon un export mensuel resterait RUNNING)", async () => {
+      await queueIdle();
+      const orphan = await insertExport("RUNNING", { period: "2025-11", kind: "INVOICES", createdAt: staleDate(), startedAt: staleDate() });
+
+      await job.cleanupDaily();
+
+      const after = await row(orphan.id);
+      expect(after.status).toBe("FAILED");
+      expect(after.errorCode).toBe("INTERRUPTED");
     });
   });
 
