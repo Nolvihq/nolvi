@@ -1,8 +1,11 @@
+import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { useLegalDocument, type LegalSlug } from "@/entities/legal-docs/api";
 import { PageError } from "@/shared/ui/page-states";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { LegalMarkdown } from "./legal-markdown";
+import { ProcessorsTable } from "./processors-table";
 
 // Pages PUBLIQUES des textes légaux /legal/cgu et /legal/confidentialite (04-UI-SPEC Surface 10,
 // RGPD-03, D-22 à D-24). Montées hors de tout shell : ni session ni cookie requis. Le titre, la version
@@ -31,6 +34,14 @@ function LegalSkeleton() {
 export function LegalPage({ slug }: { slug: LegalSlug }) {
   const query = useLegalDocument(slug);
   const doc = query.data;
+  const { hash } = useLocation();
+  const hasDocument = doc !== undefined;
+
+  // Le bloc sous-traitants n'existe qu'après le chargement : l'ancre #sous-traitants est atteinte une
+  // fois le document rendu (le navigateur ne peut pas défiler vers un élément absent au premier rendu).
+  useEffect(() => {
+    if (hasDocument && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hasDocument, hash]);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -58,6 +69,7 @@ export function LegalPage({ slug }: { slug: LegalSlug }) {
                 </div>
               )}
               <LegalMarkdown markdown={doc.markdown} />
+              {doc.processors !== null && <ProcessorsTable processors={doc.processors} />}
             </>
           )}
         </div>
