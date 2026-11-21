@@ -12,6 +12,7 @@ import {
 } from "@kessel/shared";
 import type { MailMessage } from "../mail/mailer.port";
 import { bootTestApp } from "../test-app";
+import type { ExportRunner } from "./export-runner";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signUpVerified, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
@@ -41,6 +42,9 @@ interface MonthlyJob {
   onApplicationBootstrap(): void;
   onModuleDestroy(): Promise<void>;
 }
+interface RecoveryJob {
+  recoverInterrupted(now?: Date): Promise<number>;
+}
 interface MonthlyService {
   processDue(now: Date): Promise<number>;
   limits: { maxAttachmentBytes: number };
@@ -64,6 +68,15 @@ interface IssuedInvoice {
 }
 type Archive = Record<string, Uint8Array>;
 
+const QUEUE_SETTLE_MS = 200;
+const waitUntil = async (isDone: () => Promise<boolean>): Promise<void> => {
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  while (!(await isDone())) {
+    if (Date.now() > deadline) throw new Error("condition non atteinte");
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+};
+
 const frenchMonth = (period: string): string =>
   new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", month: "long", year: "numeric" }).format(
     new Date(`${period}-15T12:00:00Z`),
@@ -73,6 +86,9 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
   let app: TestApp;
   let service: MonthlyService;
   let job: MonthlyJob;
+  let runner: ExportRunner;
+  let maintenance: RecoveryJob;
+  let staleAfterMs = 0;
   const previousMonth = previousParisMonth(new Date());
   // Milieu du mois précédent de Paris, en UTC : sans ambiguïté de frontière.
   const midPreviousMonth = new Date(parisMonthRange(previousMonth).start.getTime() + 14 * MS_PER_DAY).toISOString();
@@ -154,6 +170,11 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
     const { InvoiceExportJob } = await import("./invoice-export.job");
     service = app._nestApp.get(InvoiceExportService);
     job = app._nestApp.get(InvoiceExportJob);
+    const { ExportRunner: RunnerToken } = await import("./export-runner");
+    const { ExportMaintenanceJob } = await import("./export-maintenance.job");
+    ({ EXPORT_STALE_AFTER_MS: staleAfterMs } = await import("./org-export.service"));
+    runner = app._nestApp.get(RunnerToken);
+    maintenance = app._nestApp.get(ExportMaintenanceJob);
   }, BOOT_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -242,6 +263,68 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
       },
       TEST_TIMEOUT_MS,
     );
+
+    it(
+      "W10-41 : un PENDING encore en file n'est ni récupéré ni jugé périmé : le rattrapage de plusieurs orgs envoie tout",
+      async () => {
+        const scenarios = [await newScenario("inv-q1"), await newScenario("inv-q2"), await newScenario("inv-q3")];
+        for (const scenario of scenarios) await issueInvoice(scenario, NOVEMBER_BOUNDARY_UTC);
+        const orgIds = scenarios.map((scenario) => scenario.orgId);
+        await onlyEnabled(...orgIds);
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        // La file est en série : les trois lignes PENDING attendent derrière cette tâche.
+        runner.enqueue({ id: "test-gate", run: () => gate });
+        const catchUp = service.processDue(DECEMBER_FIRST);
+        const where = { orgId: { in: orgIds }, kind: "INVOICES" as const };
+        await waitUntil(async () => (await app.basePrisma.orgExport.count({ where: { ...where, status: "PENDING" } })) === 3);
+        await new Promise((resolve) => setTimeout(resolve, QUEUE_SETTLE_MS));
+        // L'attente en file a dépassé le seuil de péremption.
+        const waited = new Date(Date.now() - 2 * staleAfterMs);
+        await app.basePrisma.orgExport.updateMany({ where, data: { createdAt: waited } });
+
+        await maintenance.recoverInterrupted();
+        release();
+
+        expect(await catchUp).toBe(3);
+        for (const scenario of scenarios) {
+          const rows = await exportRows(scenario.orgId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]).toMatchObject({ status: "DONE", errorCode: null });
+          expect(monthlyMails(scenario)).toHaveLength(1);
+        }
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it("W10-41 : la relance manuelle ne reprend pas un PENDING encore en file, même plus vieux que le seuil", async () => {
+      const scenario = await newScenario("inv-q-rerun");
+      await issueInvoice(scenario, midPreviousMonth);
+      const queued = await app.basePrisma.orgExport.create({
+        data: {
+          orgId: scenario.orgId,
+          kind: "INVOICES",
+          period: previousMonth,
+          status: "PENDING",
+          createdAt: new Date(Date.now() - 2 * staleAfterMs),
+        },
+      });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      runner.enqueue({ id: queued.id, run: () => gate });
+      try {
+        const res = await postRerun(scenario.owner.cookie, { period: previousMonth });
+
+        expect(res.status).toBe(409);
+        expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: queued.id } })).status).toBe("PENDING");
+      } finally {
+        release();
+      }
+    });
 
     it("ne traite pas une org dont l'export mensuel est désactivé", async () => {
       const scenario = await newScenario("inv-disabled");

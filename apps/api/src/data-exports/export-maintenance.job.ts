@@ -4,6 +4,7 @@ import { describeError } from "@kessel/auth";
 import { basePrisma } from "@kessel/db";
 import { StorageService } from "@kessel/proposals";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
+import { ExportRunner } from "./export-runner";
 import { EXPORT_STALE_AFTER_MS } from "./org-export.service";
 
 const INTERRUPTED = "INTERRUPTED";
@@ -29,6 +30,7 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
   constructor(
     @Inject(StorageService) private readonly storage: StorageService,
     @Inject(AdvisoryLockService) private readonly lock: AdvisoryLockService,
+    @Inject(ExportRunner) private readonly runner: ExportRunner,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -46,15 +48,18 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
 
   /**
    * PENDING et RUNNING périmés (âge depuis startedAt, à défaut createdAt) passent FAILED INTERRUPTED (T-04-63) ;
-   * les exports récents et terminés ne bougent pas. La coupure est un objet Date passé par Prisma (colonnes
+   * les exports récents et terminés ne bougent pas, non plus qu'un PENDING encore dans la file de ce processus
+   * (l'attente derrière d'autres orgs peut dépasser le seuil sans que l'export soit orphelin). La coupure est un objet Date passé par Prisma (colonnes
    * `timestamp` sans fuseau écrites en UTC), comme la relance mensuelle.
    */
   async recoverInterrupted(now: Date = new Date()): Promise<number> {
     const staleBefore = new Date(now.getTime() - EXPORT_STALE_AFTER_MS);
+    const queued = this.runner.inFlightIds();
     const { count } = await basePrisma.orgExport.updateMany({
       where: {
         status: { in: ["PENDING", "RUNNING"] },
         OR: [{ startedAt: { lt: staleBefore } }, { startedAt: null, createdAt: { lt: staleBefore } }],
+        NOT: { status: "PENDING", id: { in: queued } },
       },
       data: { status: "FAILED", errorCode: INTERRUPTED, finishedAt: now },
     });

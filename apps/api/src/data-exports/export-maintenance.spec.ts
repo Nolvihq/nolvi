@@ -215,7 +215,7 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
     it("couvre aussi les exports mensuels des factures et signale la fin de la récupération (plan 04-18)", async () => {
       const { ExportMaintenanceJob } = await import("./export-maintenance.job");
       const { AdvisoryLockService } = await import("../jobs/advisory-lock.service");
-      const fresh = new ExportMaintenanceJob(storage as never, app._nestApp.get(AdvisoryLockService));
+      const fresh = new ExportMaintenanceJob(storage as never, app._nestApp.get(AdvisoryLockService), runner);
       const settled = vi.fn();
       void fresh.recovered.then(settled);
       const pending = await insertExport("PENDING", { period: "2025-04", kind: "INVOICES", createdAt: staleDate() });

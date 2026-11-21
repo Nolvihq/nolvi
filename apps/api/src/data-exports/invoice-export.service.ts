@@ -104,7 +104,9 @@ export class InvoiceExportService {
       const id = await this.insertPending(org.id, period);
       if (id) created.push(id);
     }
-    for (const id of created) await this.runQueued(id);
+    // Toutes les lignes entrent dans la file d'un coup (elle est en série) : une ligne qui attend son tour y est
+    // visible, donc ni récupérée ni jugée périmée tant que les précédentes tournent.
+    await Promise.all(created.map((id) => this.runQueued(id)));
     return created.length;
   }
 
@@ -193,7 +195,8 @@ export class InvoiceExportService {
         period,
         OR: [
           { status: { in: ["DONE", "FAILED"] } },
-          { status: "PENDING", createdAt: { lt: staleBefore } },
+          // Un PENDING encore dans la file de ce processus attend son tour : jamais périmé (W10-41).
+          { status: "PENDING", createdAt: { lt: staleBefore }, id: { notIn: this.runner.inFlightIds() } },
           { status: "RUNNING", startedAt: { lt: staleBefore } },
         ],
       },
