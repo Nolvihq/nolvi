@@ -622,5 +622,34 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       expect(first.errorCode).toBe("TIMED_OUT");
       expect(first.objectKey).toBeNull();
     });
+
+    it("A3 : un envoi bloqué fait passer l'export FAILED TIMED_OUT à l'échéance, sans objet partiel, et la file continue", async () => {
+      const slow = await signup(app, "exp-a3-slow");
+      const slowOrgId = await orgIdOf(slow.userId);
+      await seedIncompressible(slowOrgId);
+      const double = await getDouble();
+      const service = await getService();
+      const originalPut = double.putExportObject;
+      const originalTiming = { ...service.timing };
+      double.putExportObject = () => new Promise<void>(() => undefined);
+      service.timing.generationTimeoutMs = SHORT_TIMEOUT_MS;
+      service.timing.uploadSettleGraceMs = SHORT_GRACE_MS;
+      let failedId: string;
+      try {
+        failedId = ((await (await post(slow.cookie)).json()) as OrgExportDto).id;
+
+        const failed = await waitForDone(slow.cookie, failedId);
+
+        expect(failed.status).toBe("FAILED");
+        expect(failed.errorCode).toBe("TIMED_OUT");
+        expect([...double.store.keys()].filter((key) => key.includes(failedId))).toEqual([]);
+      } finally {
+        double.putExportObject = originalPut;
+        Object.assign(service.timing, originalTiming);
+      }
+
+      await createDoneExport(slow.cookie);
+      expect(slowOrgId).toBeTruthy();
+    });
   });
 });

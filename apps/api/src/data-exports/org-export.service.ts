@@ -15,7 +15,7 @@ import {
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { EXPORT_MANIFEST, type IncludedExportModel } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
-import { abortZip, addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, type ZipStream } from "./export-zip";
+import { abortZip, addJsonArrayEntry, addJsonValueEntry, createZipStream, endZip, failZip, type ZipStream } from "./export-zip";
 
 const BATCH_SIZE = 500;
 const HISTORY_LIMIT = 12;
@@ -26,6 +26,16 @@ const GENERATION_FAILED = "GENERATION_FAILED";
 const TIMED_OUT = "TIMED_OUT";
 // Durée maximale d'une génération ; au-delà, un export PENDING ou RUNNING est considéré comme mort.
 export const GENERATION_TIMEOUT_MS = 15 * 60_000;
+// Attente maximale du règlement d'un envoi après sa destruction, avant de retirer l'objet partiel.
+const UPLOAD_SETTLE_GRACE_MS = 5_000;
+
+class ExportTimeoutError extends Error {
+  readonly code = TIMED_OUT;
+  constructor() {
+    super("export generation timed out");
+    this.name = "ExportTimeoutError";
+  }
+}
 // Défense en profondeur : une colonne sensible ajoutée plus tard sans passer par le manifeste ne sort pas non plus.
 const SENSITIVE_COLUMN_PATTERN = /hash|secret|token|password/i;
 const NAIVE_TIMESTAMP = "timestamp without time zone";
@@ -65,7 +75,7 @@ export interface ExportDownload {
 export class OrgExportService {
   private readonly logger = new Logger(OrgExportService.name);
   // Modifiable pour les tests seulement : jamais écrit hors des specs.
-  readonly timing = { generationTimeoutMs: GENERATION_TIMEOUT_MS };
+  readonly timing = { generationTimeoutMs: GENERATION_TIMEOUT_MS, uploadSettleGraceMs: UPLOAD_SETTLE_GRACE_MS };
 
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(
@@ -235,7 +245,7 @@ export class OrgExportService {
     } catch (error: unknown) {
       // Objet partiel retiré (au mieux : l'échec d'origine reste la cause remontée), puis l'export passe FAILED.
       await this.storage.removeObjectKeys("signed", [key]).catch(() => undefined);
-      await this.markFailed(orgId, exportId);
+      await this.markFailed(orgId, exportId, error instanceof ExportTimeoutError ? TIMED_OUT : GENERATION_FAILED);
       throw error;
     }
   }
@@ -243,11 +253,11 @@ export class OrgExportService {
   // Ne lève jamais : l'erreur d'origine de la génération reste celle que remonte l'appelant. Si la base est
   // indisponible, l'export reste RUNNING et la péremption (requestRgpd) le libère. Journal : nom et code seulement,
   // jamais le message (valeur de colonne, clé d'objet).
-  private async markFailed(orgId: string, exportId: string): Promise<void> {
+  private async markFailed(orgId: string, exportId: string, errorCode: string): Promise<void> {
     try {
       await forOrg(orgId).orgExport.updateMany({
         where: { id: exportId, status: { in: ["PENDING", "RUNNING"] } },
-        data: { status: "FAILED", errorCode: GENERATION_FAILED, finishedAt: new Date() },
+        data: { status: "FAILED", errorCode, finishedAt: new Date() },
       });
     } catch (error: unknown) {
       this.logger.error(`Export ${exportId} : passage FAILED en échec (${formatError(error)})`);
@@ -255,9 +265,10 @@ export class OrgExportService {
   }
 
   // Le flux part vers le stockage dès le premier octet : l'envoi est lancé avant la génération et attendu après.
-  // Deux sorties d'échec, aucune ne peut bloquer la file : un envoi qui échoue ferme le flux avec une erreur
+  // Trois sorties d'échec, aucune ne peut bloquer la file : un envoi qui échoue ferme le flux avec une erreur
   // (la génération en attente de vidage s'arrête) ; une génération qui échoue termine le flux (le consommateur
-  // s'arrête, qu'il lise par pipe ou par itération) et l'objet partiel est retiré par l'appelant.
+  // s'arrête, qu'il lise par pipe ou par itération) et l'objet partiel est retiré par l'appelant ; au-delà du
+  // délai global, le flux est détruit avec une erreur, ce qui libère aussi toute attente de vidage.
   private async writeArchive(orgId: string, key: string): Promise<void> {
     const zip = createZipStream();
     const upload = this.storage.putExportObject(key, zip.output).catch((error: unknown) => {
@@ -265,6 +276,24 @@ export class OrgExportService {
       throw error;
     });
     upload.catch(() => undefined);
+    const work = this.fillArchive(orgId, zip, upload);
+    work.catch(() => undefined);
+    const deadline = rejectAfter(this.timing.generationTimeoutMs);
+    try {
+      await Promise.race([work, deadline.promise]);
+    } catch (error: unknown) {
+      if (error instanceof ExportTimeoutError) {
+        failZip(zip, error);
+        // Un envoi bloqué peut ne jamais se régler : attente bornée, puis l'appelant retire l'objet partiel.
+        await waitAtMost(upload, this.timing.uploadSettleGraceMs);
+      }
+      throw error;
+    } finally {
+      deadline.clear();
+    }
+  }
+
+  private async fillArchive(orgId: string, zip: ZipStream, upload: Promise<void>): Promise<void> {
     try {
       const files = await this.buildDataEntries(orgId, zip);
       await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, new Date()));
@@ -275,6 +304,30 @@ export class OrgExportService {
       throw error;
     }
     await upload;
+  }
+}
+
+// Rejette avec ExportTimeoutError après `ms` ; le minuteur n'empêche pas l'arrêt du processus et s'annule.
+function rejectAfter(ms: number): { promise: Promise<never>; clear: () => void } {
+  let timer: NodeJS.Timeout | undefined;
+  const promise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new ExportTimeoutError()), ms);
+    timer.unref();
+  });
+  promise.catch(() => undefined);
+  return { promise, clear: () => clearTimeout(timer) };
+}
+
+async function waitAtMost(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+    timer.unref();
+  });
+  try {
+    await Promise.race([promise.then(() => undefined, () => undefined), limit]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

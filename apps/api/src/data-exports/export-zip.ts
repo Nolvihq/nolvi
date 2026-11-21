@@ -32,6 +32,15 @@ export function abortZip(stream: ZipStream): void {
   if (!stream.output.destroyed && !stream.output.writableEnded) stream.output.end();
 }
 
+/**
+ * Échec ou délai dépassé : le flux est détruit avec l'erreur. Le consommateur voit une erreur, jamais une fin
+ * propre, donc aucun ZIP tronqué ne peut être enregistré comme une archive complète.
+ */
+export function failZip(stream: ZipStream, error: Error): void {
+  stream.zip.terminate();
+  stream.output.destroy(error);
+}
+
 // Attend le vidage du flux ; rejette si le flux est fermé (envoi en échec) pour ne jamais bloquer la génération.
 function waitForDrain(output: PassThrough): Promise<void> {
   if (output.destroyed) return Promise.reject(new Error("export output closed"));
