@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useLegalDocument, type LegalSlug } from "@/entities/legal-docs/api";
+import { useSession } from "@/shared/lib/use-session";
 import { PageError } from "@/shared/ui/page-states";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { LegalMarkdown } from "./legal-markdown";
@@ -18,6 +19,29 @@ const TITLES: Record<LegalSlug, string> = {
 
 const TEMPLATE_NOTICE =
   "Texte modèle fourni par Kessel. Il doit être relu par un juriste avant tout usage : il ne constitue pas un avis juridique et ne garantit aucune conformité.";
+
+const FOOTER_LINK = "text-xs text-slate-900 underline underline-offset-2";
+
+// Navigation entre les deux textes et retour : vers l'application avec une session, vers la connexion sinon.
+function LegalFooter() {
+  const { data: session, isPending } = useSession();
+
+  return (
+    <nav aria-label="Textes légaux" className="mt-6 flex flex-wrap gap-x-4 gap-y-2">
+      <Link to="/legal/cgu" className={FOOTER_LINK}>
+        {TITLES.cgu}
+      </Link>
+      <Link to="/legal/confidentialite" className={FOOTER_LINK}>
+        {TITLES.confidentialite}
+      </Link>
+      {!isPending && (
+        <Link to={session ? "/" : "/login"} className={FOOTER_LINK}>
+          {session ? "Retour à l'application" : "Retour à la connexion"}
+        </Link>
+      )}
+    </nav>
+  );
+}
 
 function LegalSkeleton() {
   return (
@@ -73,6 +97,7 @@ export function LegalPage({ slug }: { slug: LegalSlug }) {
             </>
           )}
         </div>
+        <LegalFooter />
       </main>
     </div>
   );

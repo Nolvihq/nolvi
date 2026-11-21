@@ -41,6 +41,12 @@ function NavItem({ to, icon: Icon, label }: NavItemProps) {
   );
 }
 
+// Liens permanents vers les textes légaux (RGPD-03) : liste statique, aucune requête, nouvel onglet.
+const LEGAL_LINKS = [
+  { to: "/legal/cgu", label: "Conditions d'utilisation" },
+  { to: "/legal/confidentialite", label: "Confidentialité" },
+] as const;
+
 function Sidebar() {
   const { lang, switchLang } = useLang();
   const signOut = useSignOut();
@@ -102,6 +108,19 @@ function Sidebar() {
           <LogOut className="h-3.5 w-3.5" />
           Déconnexion
         </button>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 px-3 text-xs text-slate-500">
+          {LEGAL_LINKS.map((link) => (
+            <a
+              key={link.to}
+              href={link.to}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:underline"
+            >
+              {link.label}
+            </a>
+          ))}
+        </div>
       </div>
     </aside>
   );
