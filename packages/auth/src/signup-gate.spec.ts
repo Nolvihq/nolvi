@@ -1,5 +1,5 @@
 import MailChecker from "mailchecker";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { armInstallCode, consumeInstallCode, verifyAndReserveInstallCode } from "./install-code";
 import { createSignupGateHook, decideSignupGate, isDisposableEmail, type SignupGateInput } from "./signup-gate";
 
@@ -63,10 +63,15 @@ describe("decideSignupGate", () => {
     expect(decision).toMatchObject({ allowed: false, code: "INSTALL_CODE_INVALID" });
   });
 
-  it("captcha invalide l'emporte sur un domaine jetable", () => {
-    const decision = decideSignupGate({ ...ALLOWED_OPEN, captcha: "invalid", emailDisposable: true });
-
-    expect(decision).toMatchObject({ allowed: false, code: "CAPTCHA_INVALID" });
+  it("domaine jetable et acceptation manquante l'emportent sur un captcha invalide (contrôles bon marché d'abord)", () => {
+    expect(decideSignupGate({ ...ALLOWED_OPEN, captcha: "invalid", emailDisposable: true })).toMatchObject({
+      allowed: false,
+      code: "DISPOSABLE_EMAIL",
+    });
+    expect(decideSignupGate({ ...ALLOWED_OPEN, captcha: "invalid", acceptTerms: false })).toMatchObject({
+      allowed: false,
+      code: "TERMS_REQUIRED",
+    });
   });
 
   it("domaine jetable l'emporte sur l'acceptation manquante", () => {
@@ -99,6 +104,53 @@ describe("domaines jetables (mailchecker)", () => {
     expect(isDisposableEmail("pas-un-email")).toBe(false);
     expect(isDisposableEmail("")).toBe(false);
     expect(isDisposableEmail(undefined)).toBe(false);
+  });
+});
+
+describe("createSignupGateHook : le captcha passe après les contrôles bon marché", () => {
+  const ENV_KEYS = ["SIGNUP_MODE"] as const;
+  const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+  const VALID_BODY = { email: "a@example.com", password: "motdepasse-ok", acceptTerms: true };
+
+  afterEach(() => {
+    for (const k of ENV_KEYS) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
+  const run = async (body: Record<string, unknown>, userCount: number, verifyCaptcha = vi.fn(async () => "valid" as const)) => {
+    const hook = createSignupGateHook({ countUsers: async () => userCount, verifyCaptcha });
+    const outcome = await hook({ path: "/sign-up/email", body, context: {} } as never).then(
+      () => "allowed",
+      (err: { body?: { code?: string } }) => err.body?.code ?? "error",
+    );
+    return { outcome, verifyCaptcha };
+  };
+
+  it.each([
+    ["mode fermé avec des comptes", "closed", VALID_BODY, 2, "SIGNUP_CLOSED"],
+    ["domaine jetable", "open", { ...VALID_BODY, email: "a@mailinator.com" }, 2, "DISPOSABLE_EMAIL"],
+    ["acceptation manquante", "open", { ...VALID_BODY, acceptTerms: false }, 2, "TERMS_REQUIRED"],
+  ])("ne calcule pas le captcha pour une requête refusée : %s", async (_label, mode, body, userCount, code) => {
+    process.env.SIGNUP_MODE = mode;
+
+    const { outcome, verifyCaptcha } = await run(body, userCount);
+
+    expect(outcome).toBe(code);
+    expect(verifyCaptcha).not.toHaveBeenCalled();
+  });
+
+  it("vérifie le captcha une fois les contrôles bon marché passés, et un captcha invalide refuse", async () => {
+    process.env.SIGNUP_MODE = "open";
+
+    const valid = await run(VALID_BODY, 2);
+    const invalid = await run(VALID_BODY, 2, vi.fn(async () => "invalid" as const));
+
+    expect(valid.outcome).toBe("allowed");
+    expect(valid.verifyCaptcha).toHaveBeenCalledTimes(1);
+    expect(invalid.outcome).toBe("CAPTCHA_INVALID");
+    expect(invalid.verifyCaptcha).toHaveBeenCalledTimes(1);
   });
 });
 

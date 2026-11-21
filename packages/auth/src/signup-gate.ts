@@ -40,7 +40,7 @@ function deny(status: "FORBIDDEN" | "BAD_REQUEST", code: SignupGateCode, message
   return { allowed: false, status, code, message };
 }
 
-/** Ordre : mode et premier compte, code, captcha, domaine jetable, acceptation. Jamais de premier compte sans code valide. */
+/** Ordre : mode et premier compte, code, domaine jetable, acceptation, captcha (le plus coûteux en dernier). Jamais de premier compte sans code valide. */
 export function decideSignupGate(input: SignupGateInput): SignupGateDecision {
   if (input.mode === "closed") {
     if (input.userCount > 0) {
@@ -57,14 +57,14 @@ export function decideSignupGate(input: SignupGateInput): SignupGateDecision {
       return deny("FORBIDDEN", SIGNUP_ERROR_CODE.INSTALL_CODE_INVALID, "Code d'installation invalide.");
     }
   }
-  if (input.captcha === "invalid") {
-    return deny("FORBIDDEN", SIGNUP_ERROR_CODE.CAPTCHA_INVALID, "Vérification anti-robot invalide.");
-  }
   if (input.emailDisposable) {
     return deny("BAD_REQUEST", SIGNUP_ERROR_CODE.DISPOSABLE_EMAIL, "Les adresses email jetables ne sont pas acceptées.");
   }
   if (input.acceptTerms !== true) {
     return deny("BAD_REQUEST", SIGNUP_ERROR_CODE.TERMS_REQUIRED, "Vous devez accepter les conditions d'utilisation et la politique de confidentialité.");
+  }
+  if (input.captcha === "invalid") {
+    return deny("FORBIDDEN", SIGNUP_ERROR_CODE.CAPTCHA_INVALID, "Vérification anti-robot invalide.");
   }
   return { allowed: true };
 }
@@ -105,16 +105,19 @@ export function createSignupGateHook(deps: SignupGateDeps) {
     // Tout échec après réservation (refus de la porte, captcha ou base qui lèvent) libère SA réservation :
     // le code reste utilisable. Si la porte laisse passer, la réservation tient jusqu'à la création du compte.
     try {
-      const decision = decideSignupGate({
+      const input: SignupGateInput = {
         mode: config.signupMode,
         userCount,
         installCode: body.installCode,
         installCodeCheck,
-        captcha: await deps.verifyCaptcha(body),
+        captcha: "off",
         emailDisposable: isDisposableEmail(body.email),
         acceptTerms: body.acceptTerms,
         passwordLength,
-      });
+      };
+      // Le captcha (PBKDF2) ne se vérifie que pour une requête que les contrôles bon marché laissent passer.
+      let decision = decideSignupGate(input);
+      if (decision.allowed) decision = decideSignupGate({ ...input, captcha: await deps.verifyCaptcha(body) });
       if (!decision.allowed) {
         throw new APIError(decision.status, { message: decision.message, code: decision.code });
       }
