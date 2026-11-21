@@ -78,22 +78,25 @@ function pruneExpired(nowMs: number): void {
 }
 
 // Marque la signature consommée. Synchrone : entre le test `has` et le `set` aucune attente, donc deux
-// vérifications concurrentes de la même charge ne passent pas toutes les deux.
-function consume(signature: string, expiresAtMs: number, nowMs: number): boolean {
+// vérifications concurrentes de la même charge ne passent pas toutes les deux. Registre plein après purge des
+// entrées expirées : échec fermé. Évincer une signature encore valide la rendrait rejouable.
+function consume(signature: string, expiresAtMs: number, nowMs: number, maxEntries: number): boolean {
   if (usedSignatures.has(signature)) return false;
-  if (usedSignatures.size >= MAX_USED_ENTRIES) {
+  if (usedSignatures.size >= maxEntries) {
     pruneExpired(nowMs);
-    if (usedSignatures.size >= MAX_USED_ENTRIES) {
-      const oldest = usedSignatures.keys().next().value;
-      if (oldest !== undefined) usedSignatures.delete(oldest);
-    }
+    if (usedSignatures.size >= maxEntries) return false;
   }
   usedSignatures.set(signature, expiresAtMs);
   return true;
 }
 
 /** Vrai seulement pour une solution valide, non expirée et jamais vue. Ne lève jamais : toute anomalie = faux. */
-export async function verifyAltchaPayload(payload: unknown, secret: string, now: Date = new Date()): Promise<boolean> {
+export async function verifyAltchaPayload(
+  payload: unknown,
+  secret: string,
+  now: Date = new Date(),
+  maxUsedEntries: number = MAX_USED_ENTRIES,
+): Promise<boolean> {
   if (typeof payload !== "string" || payload.length === 0 || payload.length > MAX_PAYLOAD_LENGTH) return false;
   try {
     const parsed = decodePayload(payload);
@@ -109,7 +112,7 @@ export async function verifyAltchaPayload(payload: unknown, secret: string, now:
 
     const result = await verifySolution({ challenge, solution, deriveKey, hmacSignatureSecret: secret });
     if (!result.verified || result.expired || result.invalidSignature || result.invalidSolution) return false;
-    return consume(signature, expiresAtMs, nowMs);
+    return consume(signature, expiresAtMs, nowMs, maxUsedEntries);
   } catch {
     return false;
   }

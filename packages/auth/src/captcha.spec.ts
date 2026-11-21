@@ -152,6 +152,25 @@ describe("verifyAltchaPayload", () => {
     expect(await verifyAltchaPayload(payload, SECRET, now)).toBe(true);
   });
 
+  it("échec fermé quand le registre de rejeu est plein de signatures encore valides : rien n'est évincé", async () => {
+    const t0 = new Date();
+    const later = new Date(t0.getTime() + 100 * MS_PER_SECOND);
+    const afterFirstExpiry = new Date(t0.getTime() + (ALTCHA_CHALLENGE_TTL_SECONDS + 1) * MS_PER_SECOND);
+    const first = await solved(t0);
+    const second = await solved(t0);
+    const third = await solved(later);
+    const limit = 2;
+    expect(await verifyAltchaPayload(first.payload, SECRET, t0, limit)).toBe(true);
+    expect(await verifyAltchaPayload(second.payload, SECRET, t0, limit)).toBe(true);
+
+    expect(await verifyAltchaPayload(third.payload, SECRET, later, limit)).toBe(false);
+    // La charge refusée n'a rien évincé : les deux premières restent des rejeux.
+    expect(await verifyAltchaPayload(first.payload, SECRET, later, limit)).toBe(false);
+    expect(await verifyAltchaPayload(second.payload, SECRET, later, limit)).toBe(false);
+    // Les entrées expirées sont purgées, la place revient et la charge refusée passe.
+    expect(await verifyAltchaPayload(third.payload, SECRET, afterFirstExpiry, limit)).toBe(true);
+  });
+
   it.each([
     ["non base64", "%%%pas-du-base64%%%"],
     ["base64 d'un texte non JSON", btoa("pas du json")],
