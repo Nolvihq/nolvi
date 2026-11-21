@@ -3,9 +3,20 @@
 # En prod : remplacer `:80` par le domaine (ex. kessel.example.com) -> Caddy gère le TLS auto.
 
 :80 {
-	# Aucun Referer sortant : le lien de réinitialisation de mot de passe porte son jeton en query et la
-	# page web charge des ressources ; sans cet en-tête l'URL complète pourrait partir vers un tiers.
-	header Referrer-Policy "no-referrer"
+	# En-têtes de sécurité posés sur toute réponse (web, API, erreurs de Caddy), remplaçant ceux de l'amont.
+	# - Referrer-Policy : aucun Referer sortant. Le lien de réinitialisation de mot de passe porte son jeton en
+	#   query et la page web charge des ressources ; sans cet en-tête l'URL complète pourrait partir vers un tiers.
+	# - X-Content-Type-Options : le navigateur n'interprète pas un export ou un fichier du portail autrement que
+	#   par son Content-Type.
+	# - X-Frame-Options : aucune page de Kessel n'est conçue pour être intégrée dans l'iframe d'un autre site
+	#   (le paiement Stripe est un iframe de Stripe dans nos pages, l'inverse n'existe pas).
+	# Strict-Transport-Security est volontairement absent : ce site écoute en HTTP (:80), sans TLS ; l'activer
+	# se fait au passage au domaine (voir UPGRADE.md, « En-têtes de sécurité »).
+	header {
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+	}
 
 	# /api/health -> l'api NestJS sert /health (route liveness anonyme). On réécrit le préfixe
 	# car Caddy expose /api/health mais l'app sert /health (le healthcheck Docker du compose, lui,

@@ -146,6 +146,24 @@ L'ouverture est le dernier réglage à changer. Tant que ces points ne sont pas 
 - Après 20 saisies erronées du code d'installation (toutes adresses confondues), Kessel tire un nouveau code et l'écrit de nouveau dans les journaux : le code précédent ne vaut plus rien. Un tiers peut donc, sans rien deviner, rendre un code périmé : si votre saisie est refusée alors que le code est correct, relisez la dernière ligne « Code d'installation » des journaux du conteneur de l'API et utilisez celle-là. Tant que le premier compte n'existe pas, l'API ne doit pas être exposée à Internet sans contrôle d'accès.
 - `BETTER_AUTH_URL` doit être l'URL publique en HTTPS : les liens des emails de vérification et de réinitialisation en sont construits.
 
+### En-têtes de sécurité
+
+Le `Caddyfile` fourni pose sur toutes les réponses (web, API et erreurs de Caddy) trois en-têtes, qui remplacent ceux de l'amont :
+
+- `Referrer-Policy: no-referrer` : le lien de réinitialisation de mot de passe porte son jeton dans l'URL.
+- `X-Content-Type-Options: nosniff` : le navigateur ne devine pas le type d'un fichier téléchargé (exports, fichiers du portail).
+- `X-Frame-Options: DENY` : aucune page de Kessel ne peut être intégrée dans une iframe d'un autre site. Le paiement Stripe n'est pas touché : c'est un iframe de Stripe dans nos pages, pas l'inverse. Si vous voulez intégrer une page de Kessel ailleurs, remplacez cet en-tête par `Content-Security-Policy "frame-ancestors https://votre-site.example"`.
+
+`Strict-Transport-Security` n'est pas posé : le `Caddyfile` fourni écoute en HTTP (`:80`), sans TLS, et un navigateur ignore cet en-tête sur HTTP. Quand vous remplacez `:80` par votre domaine (Caddy obtient alors le certificat et termine le TLS), ajoutez dans le bloc `header` :
+
+```
+Strict-Transport-Security "max-age=31536000"
+```
+
+Ne l'ajoutez qu'une fois HTTPS vérifié de bout en bout : le navigateur refusera ensuite le HTTP pour ce domaine pendant un an. Derrière un autre reverse proxy qui termine le TLS, posez l'en-tête sur ce proxy. Aucune `Content-Security-Policy` n'est fournie : elle doit autoriser `js.stripe.com` et dépend de votre déploiement.
+
+Après une modification du `Caddyfile`, validez-le avant de redémarrer : `docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile`.
+
 ### Textes légaux
 
 Les conditions d'utilisation et la politique de confidentialité sont des modèles. Pour les remplacer, montez un fichier Markdown en lecture seule dans le conteneur de l'API et indiquez son chemin dans `LEGAL_TERMS_FILE` et `LEGAL_PRIVACY_FILE`. Changez ensuite `LEGAL_TERMS_VERSION` et `LEGAL_PRIVACY_VERSION` (format `AAAA-MM-JJ`) : chaque compte devra accepter la nouvelle version. Déclarez vos sous-traitants avec les variables `PROCESSOR_*` pour qu'ils figurent dans la politique de confidentialité. Kessel ne fixe pas de durée de conservation et ne vaut pas avis juridique : ces choix relèvent de votre responsabilité.
