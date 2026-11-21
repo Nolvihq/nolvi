@@ -191,6 +191,28 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
 
       expect((await row(pending.id)).status).toBe("FAILED");
     });
+
+    it("couvre aussi les exports mensuels des factures et signale la fin de la récupération (plan 04-18)", async () => {
+      const { ExportMaintenanceJob } = await import("./export-maintenance.job");
+      const { AdvisoryLockService } = await import("../jobs/advisory-lock.service");
+      const fresh = new ExportMaintenanceJob(storage as never, app._nestApp.get(AdvisoryLockService));
+      const settled = vi.fn();
+      void fresh.recovered.then(settled);
+      const pending = await insertExport("PENDING", { period: "2025-04", kind: "INVOICES" });
+      const running = await insertExport("RUNNING", { period: "2025-05", kind: "INVOICES" });
+
+      await Promise.resolve();
+      expect(settled).not.toHaveBeenCalled();
+      await fresh.onApplicationBootstrap();
+      await fresh.recovered;
+
+      expect(settled).toHaveBeenCalledTimes(1);
+      for (const id of [pending.id, running.id]) {
+        const after = await row(id);
+        expect(after.status).toBe("FAILED");
+        expect(after.errorCode).toBe("INTERRUPTED");
+      }
+    });
   });
 
   describe("nettoyage quotidien", () => {

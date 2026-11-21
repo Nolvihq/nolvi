@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import pg from "pg";
 import { strFromU8, unzipSync } from "fflate";
 import {
   parisMonthRange,
   previousParisMonth,
+  quotaPeriod,
   type MonthlyExportSettingsDto,
   type OrgExportDto,
   type OrgExportListDto,
@@ -10,7 +12,7 @@ import {
 import type { MailMessage } from "../mail/mailer.port";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
-import { signUpVerified, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { addMember, setActive, signUpVerified, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e export mensuel des factures (RGPD-04, D-20, D-21) : activation, relance d'un mois passé, archive jointe à
 // l'email. Postgres réel, Chromium réel, stockage en mémoire. Un seul boot (`smtp: true` est figé par fichier) ;
@@ -25,6 +27,22 @@ const POLL_INTERVAL_MS = 100;
 const POLL_TIMEOUT_MS = 60_000;
 const MS_PER_DAY = 86_400_000;
 const MONTHLY_MAIL = "invoices-monthly";
+const INVOICE_LOCK_KEY = "invoice-exports";
+// 2026-12-01 05:00 à Paris : le passage quotidien traite alors novembre 2026.
+const DECEMBER_FIRST = new Date("2026-12-01T05:00:00+01:00");
+const NOVEMBER = "2026-11";
+// 2026-10-31T23:30:00Z = 2026-11-01 00:30 à Paris : novembre, pas octobre.
+const NOVEMBER_BOUNDARY_UTC = "2026-10-31T23:30:00Z";
+const OCTOBER_UTC = "2026-10-15T12:00:00Z";
+
+interface MonthlyJob {
+  run(): Promise<void>;
+  onApplicationBootstrap(): void;
+  onModuleDestroy(): Promise<void>;
+}
+interface MonthlyService {
+  processDue(now: Date): Promise<number>;
+}
 
 interface Scenario {
   owner: SignedUp;
@@ -44,6 +62,8 @@ const frenchMonth = (period: string): string =>
 
 describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP configuré)", () => {
   let app: TestApp;
+  let service: MonthlyService;
+  let job: MonthlyJob;
   const previousMonth = previousParisMonth(new Date());
   // Milieu du mois précédent de Paris, en UTC : sans ambiguïté de frontière.
   const midPreviousMonth = new Date(parisMonthRange(previousMonth).start.getTime() + 14 * MS_PER_DAY).toISOString();
@@ -107,6 +127,12 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
     }
   };
+  // Une seule org active : processDue parcourt toutes les orgs à export activé du boot partagé.
+  const onlyEnabled = async (...orgIds: string[]): Promise<void> => {
+    await app.basePrisma.organization.updateMany({ data: { invoiceExportEnabled: false } });
+    await app.basePrisma.organization.updateMany({ where: { id: { in: orgIds } }, data: { invoiceExportEnabled: true } });
+  };
+  const exportRows = (orgId: string) => app.basePrisma.orgExport.findMany({ where: { orgId, kind: "INVOICES" } });
   const archiveOf = (mail: MailMessage): Archive => {
     const [attachment] = mail.attachments ?? [];
     expect(attachment).toBeDefined();
@@ -115,6 +141,10 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
 
   beforeAll(async () => {
     app = await bootTestApp({ smtp: true });
+    const { InvoiceExportService } = await import("./invoice-export.service");
+    const { InvoiceExportJob } = await import("./invoice-export.job");
+    service = app._nestApp.get(InvoiceExportService);
+    job = app._nestApp.get(InvoiceExportJob);
   }, BOOT_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -157,6 +187,193 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
         expect(Object.keys(files)).not.toContain(`factures/${inCurrentMonth.number}.pdf`);
         expect(Object.keys(files)).toContain("manifest.json");
         expect(strFromU8(files["manifest.json"])).toContain(previousMonth);
+      },
+      TEST_TIMEOUT_MS,
+    );
+  });
+
+  describe("passage quotidien, rattrapage et unicité", () => {
+    it(
+      "crée l'export du mois précédent de Paris une seule fois, avec la facture émise à la frontière du mois",
+      async () => {
+        const scenario = await newScenario("inv-due");
+        const boundary = await issueInvoice(scenario, NOVEMBER_BOUNDARY_UTC);
+        const october = await issueInvoice(scenario, OCTOBER_UTC);
+        await onlyEnabled(scenario.orgId);
+
+        expect(await service.processDue(DECEMBER_FIRST)).toBe(1);
+
+        const rows = await exportRows(scenario.orgId);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ period: NOVEMBER, status: "DONE", delivery: "ATTACHMENT" });
+        expect(monthlyMails(scenario)).toHaveLength(1);
+        const files = archiveOf(monthlyMails(scenario)[0]);
+        expect(Object.keys(files)).toContain(`factures/${boundary.number}.pdf`);
+        expect(Object.keys(files)).not.toContain(`factures/${october.number}.pdf`);
+
+        expect(await service.processDue(DECEMBER_FIRST)).toBe(0);
+        expect(await exportRows(scenario.orgId)).toHaveLength(1);
+        expect(monthlyMails(scenario)).toHaveLength(1);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "deux passages simultanés donnent une seule ligne et un seul email",
+      async () => {
+        const scenario = await newScenario("inv-parallel");
+        await issueInvoice(scenario, NOVEMBER_BOUNDARY_UTC);
+        await onlyEnabled(scenario.orgId);
+
+        const created = await Promise.all([service.processDue(DECEMBER_FIRST), service.processDue(DECEMBER_FIRST)]);
+
+        expect(created.reduce((total, count) => total + count, 0)).toBe(1);
+        expect(await exportRows(scenario.orgId)).toHaveLength(1);
+        expect(monthlyMails(scenario)).toHaveLength(1);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it("ne traite pas une org dont l'export mensuel est désactivé", async () => {
+      const scenario = await newScenario("inv-disabled");
+      await onlyEnabled();
+
+      expect(await service.processDue(DECEMBER_FIRST)).toBe(0);
+
+      expect(await exportRows(scenario.orgId)).toHaveLength(0);
+      expect(monthlyMails(scenario)).toHaveLength(0);
+    });
+
+    it("sans SMTP : activation 409 SMTP_NOT_CONFIGURED, désactivation 200, processDue et relance ne créent rien", async () => {
+      const scenario = await newScenario("inv-nosmtp");
+      const host = process.env.SMTP_HOST;
+      delete process.env.SMTP_HOST;
+      try {
+        const enable = await patchSettings(scenario.owner.cookie, { enabled: true });
+        expect(enable.status).toBe(409);
+        expect(((await enable.json()) as { code: string }).code).toBe("SMTP_NOT_CONFIGURED");
+
+        const disable = await patchSettings(scenario.owner.cookie, { enabled: false });
+        expect(disable.status).toBe(200);
+        expect(((await disable.json()) as MonthlyExportSettingsDto).enabled).toBe(false);
+
+        await onlyEnabled(scenario.orgId);
+        expect(await service.processDue(DECEMBER_FIRST)).toBe(0);
+        const rerun = await postRerun(scenario.owner.cookie, { period: previousMonth });
+        expect(rerun.status).toBe(409);
+        expect(((await rerun.json()) as { code: string }).code).toBe("SMTP_NOT_CONFIGURED");
+        expect(await exportRows(scenario.orgId)).toHaveLength(0);
+      } finally {
+        if (host !== undefined) process.env.SMTP_HOST = host;
+      }
+    });
+
+    it(
+      "le job tourne sous le verrou consultatif invoice-exports et est planifié à 05:00 Europe/Paris",
+      async () => {
+        const scenario = await newScenario("inv-lock");
+        await onlyEnabled(scenario.orgId);
+        const { SchedulerRegistry } = await import("@nestjs/schedule");
+        const cron = (app._nestApp.get(SchedulerRegistry) as InstanceType<typeof SchedulerRegistry>).getCronJob(
+          INVOICE_LOCK_KEY,
+        );
+        expect(cron.cronTime.source).toBe("0 5 * * *");
+        expect(cron.cronTime.timeZone).toBe("Europe/Paris");
+
+        const holder = new pg.Client({ connectionString: process.env.DATABASE_URL });
+        await holder.connect();
+        try {
+          await holder.query("SELECT pg_advisory_lock(hashtext($1))", [INVOICE_LOCK_KEY]);
+          await job.run();
+          expect(await exportRows(scenario.orgId)).toHaveLength(0);
+          await holder.query("SELECT pg_advisory_unlock(hashtext($1))", [INVOICE_LOCK_KEY]);
+        } finally {
+          await holder.end();
+        }
+
+        await job.run();
+
+        const rows = await exportRows(scenario.orgId);
+        expect(rows).toHaveLength(1);
+        expect(rows[0].period).toBe(previousMonth);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      "le rattrapage au démarrage traite le mois précédent sans bloquer le démarrage",
+      async () => {
+        const scenario = await newScenario("inv-catchup");
+        await onlyEnabled(scenario.orgId);
+
+        job.onApplicationBootstrap();
+        await job.onModuleDestroy();
+
+        const rows = await exportRows(scenario.orgId);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ period: previousMonth, status: "DONE" });
+      },
+      TEST_TIMEOUT_MS,
+    );
+  });
+
+  describe("accès et période de relance", () => {
+    let scenario: Scenario;
+    let member: SignedUp;
+
+    beforeAll(async () => {
+      scenario = await newScenario("inv-access");
+      member = await signUpVerified(app, "inv-member");
+      await addMember(app, scenario.owner.cookie, scenario.orgId, member.userId, "member");
+      await setActive(app, member.cookie, scenario.orgId);
+    }, BOOT_TIMEOUT_MS);
+
+    it("refuse un membre sur l'activation et sur la relance (403)", async () => {
+      expect((await patchSettings(member.cookie, { enabled: true })).status).toBe(403);
+      expect((await postRerun(member.cookie, { period: previousMonth })).status).toBe(403);
+      expect(await exportRows(scenario.orgId)).toHaveLength(0);
+    });
+
+    it("refuse une période mal formée, courante, future ou trop ancienne : 400 PERIOD_INVALID", async () => {
+      const tooOld = previousParisMonth(new Date(Date.now() - 400 * MS_PER_DAY));
+      for (const period of ["2026-13", "2026-1", "novembre", quotaPeriod(new Date()), "2099-01", tooOld, ""]) {
+        const res = await postRerun(scenario.owner.cookie, { period });
+        expect(res.status, `période « ${period} »`).toBe(400);
+        expect(((await res.json()) as { code: string }).code).toBe("PERIOD_INVALID");
+      }
+      const missing = await postRerun(scenario.owner.cookie, {});
+      expect(missing.status).toBe(400);
+      expect(((await missing.json()) as { code: string }).code).toBe("PERIOD_INVALID");
+      expect(await exportRows(scenario.orgId)).toHaveLength(0);
+    });
+
+    it(
+      "répond 409 EXPORT_IN_PROGRESS pour une période déjà en cours, et réécrit une ligne morte ou terminée",
+      async () => {
+        const running = await app.basePrisma.orgExport.create({
+          data: { orgId: scenario.orgId, kind: "INVOICES", period: previousMonth, status: "RUNNING", startedAt: new Date() },
+        });
+        const blocked = await postRerun(scenario.owner.cookie, { period: previousMonth });
+        expect(blocked.status).toBe(409);
+        expect(((await blocked.json()) as { code: string }).code).toBe("EXPORT_IN_PROGRESS");
+
+        // Vieille de plus que le délai global : considérée comme morte, la relance la réécrit.
+        await app.basePrisma.orgExport.update({
+          where: { id: running.id },
+          data: { startedAt: new Date(Date.now() - 20 * 60_000), errorCode: "STALE" },
+        });
+        const rerun = await postRerun(scenario.owner.cookie, { period: previousMonth });
+        expect(rerun.status).toBe(202);
+        const created = (await rerun.json()) as OrgExportDto;
+        expect(created.id).toBe(running.id);
+        expect(created.errorCode).toBeNull();
+        expect((await waitForInvoiceExport(scenario.owner.cookie, created.id)).status).toBe("DONE");
+        expect(await exportRows(scenario.orgId)).toHaveLength(1);
+
+        const again = await postRerun(scenario.owner.cookie, { period: previousMonth });
+        expect(again.status).toBe(202);
+        expect(((await again.json()) as OrgExportDto).id).toBe(running.id);
+        await waitForInvoiceExport(scenario.owner.cookie, running.id);
       },
       TEST_TIMEOUT_MS,
     );

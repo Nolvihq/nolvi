@@ -15,6 +15,14 @@ const INTERRUPTED = "INTERRUPTED";
 @Injectable()
 export class ExportMaintenanceJob implements OnApplicationBootstrap {
   private readonly logger = new Logger(ExportMaintenanceJob.name);
+  private settleRecovery: () => void = () => undefined;
+  /**
+   * Réglée à la fin de la récupération du démarrage (réussie ou non). Le rattrapage de l'export mensuel des
+   * factures l'attend : la récupération passe en échec tout PENDING/RUNNING, y compris ce qu'il vient d'insérer.
+   */
+  readonly recovered: Promise<void> = new Promise<void>((resolve) => {
+    this.settleRecovery = resolve;
+  });
 
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(
@@ -30,6 +38,8 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
       // Un échec de récupération ne doit pas empêcher le démarrage : l'export orphelin reste périmable par une
       // nouvelle demande (OrgExportService.requestRgpd).
       this.logger.error(`Récupération des exports interrompus en échec (${formatError(error)})`);
+    } finally {
+      this.settleRecovery();
     }
   }
 
