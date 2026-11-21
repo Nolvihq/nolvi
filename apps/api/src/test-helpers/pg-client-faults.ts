@@ -28,20 +28,24 @@ export function injectClientFault(fault: ClientFault): ClientFaultProbe {
   const RealClient = pg.Client;
   const probe: ClientFaultProbe = { listenersAtConnect: null, ended: 0, restore: () => undefined };
 
+  // Les signatures de `pg` sont surchargées (rappel ou promesse) : on ne manipule ici que la forme promesse.
+  const realConnect = RealClient.prototype.connect as unknown as (this: pg.Client) => Promise<void>;
+  const realEnd = RealClient.prototype.end as unknown as (this: pg.Client) => Promise<void>;
+
   class FaultyClient extends RealClient {}
   FaultyClient.prototype.connect = async function connect(this: pg.Client): Promise<void> {
     probe.listenersAtConnect = this.listenerCount("error");
     if (fault === "connect-fails") throw fail(CONNECT_ERROR_CODE);
-    await RealClient.prototype.connect.call(this);
+    await realConnect.call(this);
     // Émis seulement si un écouteur existe : sans lui, l'événement planterait le processus de test.
     setImmediate(() => {
       if (this.listenerCount("error") > 0) this.emit("error", fail(FAULT_ERROR_CODE));
     });
-  } as ConnectFn;
+  } as unknown as ConnectFn;
   FaultyClient.prototype.end = function end(this: pg.Client): Promise<void> {
     probe.ended += 1;
-    return RealClient.prototype.end.call(this);
-  } as EndFn;
+    return realEnd.call(this);
+  } as unknown as EndFn;
 
   const holder = pg as unknown as { Client: unknown };
   holder.Client = FaultyClient;
