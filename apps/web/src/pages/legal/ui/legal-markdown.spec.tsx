@@ -69,7 +69,7 @@ describe("LegalMarkdown : contenu hostile rendu inerte", () => {
 
 describe("LegalMarkdown : mapping de l'UI-SPEC", () => {
   it("rend un h1 du fichier en h2 pour garder un seul h1 par page", () => {
-    const html = render("# Titre");
+    const html = render("# Document\n\n# Titre");
 
     expect(html).not.toContain("<h1");
     expect(html).toContain("<h2");
@@ -104,5 +104,45 @@ describe("LegalMarkdown : mapping de l'UI-SPEC", () => {
     expect(html).toContain("list-disc");
     expect(html).toContain("list-decimal");
     expect(html).toContain("font-mono");
+  });
+});
+
+describe("LegalMarkdown : structure des titres (G7)", () => {
+  it("ne répète pas le titre du document : le premier h1 du fichier n'est pas rendu", () => {
+    const html = render("# Conditions d'utilisation\n\n## 1. Objet\n\nTexte.");
+
+    expect(html).not.toContain("Conditions d&#x27;utilisation");
+    expect(html).toContain("1. Objet");
+  });
+
+  it("retire aussi le titre précédé d'un avertissement, comme dans les modèles fournis", () => {
+    const html = render("> **Modèle à faire relire.**\n\n# Politique de confidentialité\n\n## 1. Responsable");
+
+    expect(html).not.toContain("Politique de confidentialité");
+    expect(html).toContain("Modèle à faire relire.");
+    expect(html).toContain("1. Responsable");
+  });
+
+  it("retire le titre à chaque rendu (aucun état gardé entre deux rendus, cas de StrictMode)", () => {
+    const markdown = "# Titre du document\n\nTexte.";
+
+    expect(render(markdown)).not.toContain("Titre du document");
+    expect(render(markdown)).not.toContain("Titre du document");
+  });
+
+  it("rend les h1 suivants du fichier comme des h2", () => {
+    const html = render("# Titre\n\nPréambule.\n\n# Partie A");
+
+    expect(html).not.toContain("<h1");
+    expect(html).toMatch(/<h2[^>]*>Partie A<\/h2>/);
+  });
+
+  it("rend un bloc de code focalisable et nommé, car il peut défiler", () => {
+    const html = render("```\ncommande très longue\n```");
+
+    const pre = html.match(/<pre[^>]*>/)?.[0] ?? "";
+    expect(pre).toContain('tabindex="0"');
+    expect(pre).toContain('role="region"');
+    expect(pre).toMatch(/aria-label="[^"]+"/);
   });
 });

@@ -19,3 +19,15 @@ describe("ProcessorsTable : contenu hostile rendu inerte", () => {
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 });
+
+describe("ProcessorsTable : tableau annoncé correctement (G7)", () => {
+  it("est nommé par le titre de la section et porte des en-têtes de colonne", () => {
+    const processors: ProcessorDto[] = [{ key: "hosting", name: "Hébergeur", role: "Hébergement", country: "FR" }];
+
+    const html = renderToStaticMarkup(<ProcessorsTable processors={processors} />);
+
+    expect(html).toMatch(/<table[^>]*aria-labelledby="sous-traitants"/);
+    expect(html).toMatch(/<h2[^>]*id="sous-traitants"/);
+    expect(html.match(/<th[^>]*scope="col"/g)).toHaveLength(3);
+  });
+});

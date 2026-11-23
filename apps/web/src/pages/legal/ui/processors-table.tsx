@@ -27,12 +27,12 @@ export function ProcessorsTable({ processors }: { processors: ProcessorDto[] }) 
         <p className="text-sm text-slate-500">Aucun sous-traitant déclaré.</p>
       ) : (
         <TableContainer className="overflow-x-auto">
-          <Table>
+          <Table aria-labelledby="sous-traitants">
             <TableHeader>
               <TableRow>
-                <TableHead>Sous-traitant</TableHead>
-                <TableHead>Rôle</TableHead>
-                <TableHead>Pays</TableHead>
+                <TableHead scope="col">Sous-traitant</TableHead>
+                <TableHead scope="col">Rôle</TableHead>
+                <TableHead scope="col">Pays</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

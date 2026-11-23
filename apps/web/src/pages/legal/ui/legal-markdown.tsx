@@ -18,6 +18,23 @@ import { cn } from "@/shared/lib/utils";
 
 const DISALLOWED_ELEMENTS = ["img"];
 const EXTERNAL_URL = /^(https?:)?\/\//i;
+const CODE_BLOCK_LABEL = "Bloc de code";
+
+interface MarkdownRoot {
+  children: Array<{ type: string; depth?: number }>;
+}
+
+// Le premier h1 du fichier est le titre du document, déjà rendu en h1 par la page (titre de l'API) :
+// il n'est pas répété, même précédé d'un avertissement (cas des modèles). Les h1 suivants restent rendus, en h2.
+// Plugin remark sans état : chaque analyse part d'un arbre neuf, StrictMode peut rendre deux fois sans effet.
+function removeDocumentTitle() {
+  return (tree: MarkdownRoot): void => {
+    const titleIndex = tree.children.findIndex((node) => node.type === "heading" && node.depth === 1);
+    if (titleIndex !== -1) tree.children.splice(titleIndex, 1);
+  };
+}
+
+const REMARK_PLUGINS = [removeDocumentTitle];
 
 type ElementProps<T extends keyof React.JSX.IntrinsicElements> = Omit<
   ComponentPropsWithoutRef<T>,
@@ -73,8 +90,15 @@ const components: Components = {
   code: ({ node: _node, className, ...props }) => (
     <code {...props} className={cn("rounded bg-slate-100 px-1 font-mono text-xs", className)} />
   ),
+  // Un bloc de code peut défiler horizontalement : focalisable et nommé pour le clavier (WCAG 2.1.1).
   pre: ({ node: _node, className, ...props }) => (
-    <pre {...props} className={cn("mb-4 overflow-x-auto rounded-md bg-slate-100 p-3", className)} />
+    <pre
+      {...props}
+      tabIndex={0}
+      role="region"
+      aria-label={CODE_BLOCK_LABEL}
+      className={cn("mb-4 overflow-x-auto rounded-md bg-slate-100 p-3", className)}
+    />
   ),
   blockquote: ({ node: _node, className, ...props }) => (
     <blockquote {...props} className={cn("mb-4 border-l-4 border-slate-200 pl-4 text-slate-600", className)} />
@@ -89,6 +113,7 @@ export function LegalMarkdown({ markdown }: { markdown: string }) {
     <div className="break-words">
       <ReactMarkdown
         disallowedElements={DISALLOWED_ELEMENTS}
+        remarkPlugins={REMARK_PLUGINS}
         urlTransform={defaultUrlTransform}
         components={components}
       >
