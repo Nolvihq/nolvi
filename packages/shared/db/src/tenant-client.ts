@@ -59,6 +59,9 @@ const SCOPED_MODELS = new Set<string>([
   // v1.3 Phase 4 — orgId direct
   "UsageCounter",
   "OrgExport",
+  // v1.3 phase 5 — orgId direct
+  "McpConnection",
+  "McpAudit",
   // LegalAcceptance et InstanceState sont VOLONTAIREMENT ABSENTS de ce Set (v1.3 Phase 4) : ils n'ont PAS de colonne orgId
   // (LegalAcceptance est rattachée à un userId sans clé étrangère, InstanceState est un état d'instance). Les y ajouter
   // injecterait un orgId fantôme dans le where/data et casserait les requêtes.

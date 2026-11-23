@@ -90,6 +90,10 @@ model Organization {
   // v1.3 Phase 4 — relations inverses (SCOPED_MODELS orgId direct)
   usageCounters     UsageCounter[]
   orgExports        OrgExport[]
+  // v1.3 Phase 5 — interrupteur MCP par organisation (D-05 : activé par défaut) + relations inverses
+  mcpEnabled        Boolean   @default(true)
+  mcpConnections    McpConnection[]
+  mcpAudits         McpAudit[]
 
   @@map("organization")
 }
@@ -298,6 +302,8 @@ model QuoteLine {
   unitPrice   Decimal @db.Decimal(12, 2)
   vatRate     Decimal @default(0.20) @db.Decimal(5, 4) // taux TVA par ligne (0.20 = 20%) — backfill 0.20 sur lignes existantes
   position    Int
+  // v1.3 Phase 5 (D-07) — ligne générée par l'IA à vérifier ; interne, jamais dans un DTO public
+  needsReview Boolean @default(false)
   proposal    Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
 
   @@index([proposalId])
@@ -727,9 +733,13 @@ model ApiKey {
   prefix    String // "ksl_live_" + 8 chars (affiché pour identification)
   revokedAt DateTime?
   createdAt DateTime     @default(now())
+  // v1.3 Phase 5 (D-02) — créateur de la clé, SANS clé étrangère (la table "user" n'existe pas encore
+  // au migrate deploy d'une installation neuve, précédent LegalAcceptance). Null = clé historique : lecture seule sur MCP.
+  userId    String?
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@index([orgId])
+  @@index([userId])
 }
 
 // === Webhooks sortants (Phase 5, API-03/05) ===
@@ -965,4 +975,50 @@ model InstanceState {
   key       String   @id
   value     String?
   createdAt DateTime @default(now())
+}
+
+// === Pilotage par assistant IA (v1.3 Phase 5, MCP-01..04) ===
+// McpConnection : une connexion d'assistant = un (org, utilisateur, application) (D-03), une seule org.
+// SCOPED_MODELS orgId direct. userId SANS clé étrangère (table "user" absente au migrate deploy d'une
+// installation neuve). Une connexion révoquée est supprimée, pas archivée.
+model McpConnection {
+  id         String       @id @default(uuid())
+  orgId      String
+  userId     String
+  clientId   String
+  clientName String
+  readOnly   Boolean
+  createdAt  DateTime     @default(now())
+  lastUsedAt DateTime?
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId, clientId])
+  @@index([userId])
+}
+
+// McpToolOutcome : issue d'un appel d'outil MCP journalisé.
+enum McpToolOutcome {
+  OK
+  REFUSED_SCOPE
+  REFUSED_ROLE
+  VALIDATION_ERROR
+  NOT_FOUND
+  ERROR
+}
+
+// McpAudit : journal des appels d'outils MCP. JAMAIS d'arguments d'outil ni de contenu client.
+// SCOPED_MODELS orgId direct.
+model McpAudit {
+  id           String         @id @default(uuid())
+  orgId        String
+  userId       String?
+  connectionId String?
+  apiKeyId     String?
+  tool         String
+  outcome      McpToolOutcome
+  targetId     String?
+  createdAt    DateTime       @default(now())
+  org          Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
 }

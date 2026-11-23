@@ -153,6 +153,15 @@ export const OrgExportDelivery = {
     LINK: "LINK"
 } as const;
 export type OrgExportDelivery = (typeof OrgExportDelivery)[keyof typeof OrgExportDelivery];
+export const McpToolOutcome = {
+    OK: "OK",
+    REFUSED_SCOPE: "REFUSED_SCOPE",
+    REFUSED_ROLE: "REFUSED_ROLE",
+    VALIDATION_ERROR: "VALIDATION_ERROR",
+    NOT_FOUND: "NOT_FOUND",
+    ERROR: "ERROR"
+} as const;
+export type McpToolOutcome = (typeof McpToolOutcome)[keyof typeof McpToolOutcome];
 export type ApiKey = {
     id: string;
     orgId: string;
@@ -161,6 +170,7 @@ export type ApiKey = {
     prefix: string;
     revokedAt: Timestamp | null;
     createdAt: Generated<Timestamp>;
+    userId: string | null;
 };
 export type ClientOrg = {
     id: string;
@@ -273,6 +283,27 @@ export type LegalAcceptance = {
     version: string;
     acceptedAt: Generated<Timestamp>;
 };
+export type McpAudit = {
+    id: string;
+    orgId: string;
+    userId: string | null;
+    connectionId: string | null;
+    apiKeyId: string | null;
+    tool: string;
+    outcome: McpToolOutcome;
+    targetId: string | null;
+    createdAt: Generated<Timestamp>;
+};
+export type McpConnection = {
+    id: string;
+    orgId: string;
+    userId: string;
+    clientId: string;
+    clientName: string;
+    readOnly: boolean;
+    createdAt: Generated<Timestamp>;
+    lastUsedAt: Timestamp | null;
+};
 export type MemberProfile = {
     id: string;
     orgId: string;
@@ -308,6 +339,7 @@ export type Organization = {
     onboardingCompletedAt: Timestamp | null;
     aiEnabled: Generated<boolean>;
     invoiceExportEnabled: Generated<boolean>;
+    mcpEnabled: Generated<boolean>;
 };
 export type OrgExport = {
     id: string;
@@ -443,6 +475,7 @@ export type QuoteLine = {
     unitPrice: string;
     vatRate: Generated<string>;
     position: number;
+    needsReview: Generated<boolean>;
 };
 export type Signature = {
     id: string;
@@ -537,6 +570,8 @@ export type DB = {
     InvoiceCounter: InvoiceCounter;
     InvoiceLine: InvoiceLine;
     LegalAcceptance: LegalAcceptance;
+    McpAudit: McpAudit;
+    McpConnection: McpConnection;
     MemberProfile: MemberProfile;
     organization: Organization;
     OrgExport: OrgExport;

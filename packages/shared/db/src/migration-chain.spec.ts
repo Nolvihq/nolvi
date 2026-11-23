@@ -369,4 +369,74 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
     expect(first.every((r) => r.at instanceof Date)).toBe(true);
     expect(second).toEqual(first);
   });
+
+  it("v1.3 P5 : colonnes mcpEnabled, ApiKey.userId, QuoteLine.needsReview, tables McpConnection/McpAudit et enum McpToolOutcome", async () => {
+    const columns = await basePrisma.$queryRaw<
+      { table_name: string; column_name: string; is_nullable: string; column_default: string | null }[]
+    >`
+      SELECT table_name, column_name, is_nullable, column_default FROM information_schema.columns
+      WHERE (table_name = 'organization' AND column_name = 'mcpEnabled')
+         OR (table_name = 'ApiKey' AND column_name = 'userId')
+         OR (table_name = 'QuoteLine' AND column_name = 'needsReview')
+      ORDER BY table_name, column_name`;
+    expect(columns).toEqual([
+      { table_name: "ApiKey", column_name: "userId", is_nullable: "YES", column_default: null },
+      { table_name: "QuoteLine", column_name: "needsReview", is_nullable: "NO", column_default: "false" },
+      { table_name: "organization", column_name: "mcpEnabled", is_nullable: "NO", column_default: "true" },
+    ]);
+
+    const tables = await basePrisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name IN ('McpConnection', 'McpAudit')
+      ORDER BY table_name`;
+    expect(tables.map((t) => t.table_name)).toEqual(["McpAudit", "McpConnection"]);
+
+    const labels = await basePrisma.$queryRaw<{ enumlabel: string }[]>`
+      SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'McpToolOutcome' ORDER BY e.enumsortorder`;
+    expect(labels.map((l) => l.enumlabel)).toEqual([
+      "OK",
+      "REFUSED_SCOPE",
+      "REFUSED_ROLE",
+      "VALIDATION_ERROR",
+      "NOT_FOUND",
+      "ERROR",
+    ]);
+
+    // D-03 : une connexion = un (org, utilisateur, application), une seule org.
+    const unique = await basePrisma.$queryRaw<{ columns: string[] }[]>`
+      SELECT array_agg(a.attname::text ORDER BY k.ord) AS "columns"
+      FROM pg_index i
+      JOIN pg_class c ON c.oid = i.indrelid
+      JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord) ON true
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+      WHERE c.relname = 'McpConnection' AND i.indisunique AND NOT i.indisprimary
+      GROUP BY i.indexrelid`;
+    expect(unique).toEqual([{ columns: ["orgId", "userId", "clientId"] }]);
+  });
+
+  it("v1.3 P5 : supprimer l'organisation supprime ses connexions d'assistants et son journal MCP (cascade)", async () => {
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-p5-casc', 'Org P5', 'org-p5-casc')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "McpConnection" ("id", "orgId", "userId", "clientId", "clientName", "readOnly")
+      VALUES ('p5-conn', 'org-p5-casc', 'user-1', 'client-1', 'Assistant test', true)`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "McpAudit" ("id", "orgId", "userId", "connectionId", "tool", "outcome")
+      VALUES ('p5-audit', 'org-p5-casc', 'user-1', 'p5-conn', 'list_clients', 'OK')`;
+
+    await expect(
+      basePrisma.$executeRaw`
+        INSERT INTO "McpConnection" ("id", "orgId", "userId", "clientId", "clientName", "readOnly")
+        VALUES ('p5-conn-dup', 'org-p5-casc', 'user-1', 'client-1', 'Doublon', false)`,
+    ).rejects.toThrow();
+
+    await basePrisma.$executeRaw`DELETE FROM "organization" WHERE "id" = 'org-p5-casc'`;
+    const conns = await basePrisma.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS "n" FROM "McpConnection" WHERE "orgId" = 'org-p5-casc'`;
+    const audits = await basePrisma.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS "n" FROM "McpAudit" WHERE "orgId" = 'org-p5-casc'`;
+    expect(conns).toEqual([{ n: 0 }]);
+    expect(audits).toEqual([{ n: 0 }]);
+  });
 });
