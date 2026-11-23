@@ -68,6 +68,8 @@ export const EXPORT_MANIFEST: Record<string, ExportManifestEntry> = {
   PortalSession: viaParent("portal-sessions", "Contact", "contactId", ["tokenHash"]),
   PortalFile: ofOrg("portal-files", ["objectKey"]),
   UsageCounter: ofOrg("usage-counters"),
+  McpConnection: ofOrg("mcp-connections"),
+  McpAudit: ofOrg("mcp-audit"),
   InstanceState: excluded("État technique de l'instance (marqueurs de reprise), sans lien avec une organisation."),
   LegalAcceptance: excluded("Donnée du compte utilisateur (acceptation des textes), pas de l'organisation."),
   OrgExport: excluded("Métadonnées des exports eux-mêmes ; l'archive n'est pas son propre contenu."),
