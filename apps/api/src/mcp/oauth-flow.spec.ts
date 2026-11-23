@@ -210,6 +210,25 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       expect(await app.basePrisma.mcpConnection.count({ where: { orgId, clientId: client.client_id } })).toBe(0);
     });
 
+    it("la route native /api/auth/oauth2/consent est fermée : le consentement ne passe que par l'API Kessel", async () => {
+      const client = await registerClient(app);
+      const { challenge } = pkcePair();
+      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge }));
+      await app.basePrisma.organization.update({ where: { id: orgId }, data: { mcpEnabled: false } });
+      try {
+        const res = await fetch(`${app.baseUrl}/api/auth/oauth2/consent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie: owner.cookie },
+          body: JSON.stringify({ accept: true, oauth_query: query }),
+        });
+        expect(res.status).toBe(404);
+        const consents = await app.basePrisma.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM "oauthConsent" WHERE "clientId" = ${client.client_id}`;
+        expect(consents[0].n).toBe(0);
+      } finally {
+        await app.basePrisma.organization.update({ where: { id: orgId }, data: { mcpEnabled: true } });
+      }
+    });
+
     it("requête altérée (client inconnu, redirect_uri non enregistrée, signature) : CONSENT_INVALID", async () => {
       const client = await registerClient(app);
       const { challenge } = pkcePair();

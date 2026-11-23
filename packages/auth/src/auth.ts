@@ -130,8 +130,9 @@ export const auth = betterAuth({
     guardOAuthRegistration,
     ...oauthPlugins(),
   ],
-  // La route /token du plugin JWT est fermée : seul /oauth2/token émet des jetons (audience /mcp).
-  disabledPaths: ["/token"],
+  // /token (plugin JWT) est fermée : seul /oauth2/token émet des jetons (audience /mcp). /oauth2/consent (HTTP) l'est
+  // aussi : le consentement ne passe que par POST /api/mcp/consent, qui applique interrupteur, rôle et connexion.
+  disabledPaths: ["/token", "/oauth2/consent"],
   // Porte d'inscription : mode, code d'installation, captcha, acceptation. Config relue à chaque requête.
   hooks: {
     before: createSignupGateHook({
