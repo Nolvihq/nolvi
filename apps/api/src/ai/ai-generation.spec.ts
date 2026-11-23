@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Logger } from "@nestjs/common";
 import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@kessel/ai";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
@@ -11,7 +12,8 @@ const CREATE_ORG = "/api/auth/organization/create";
 const NEUTRAL_503 = "Génération IA indisponible.";
 const MALFORMED_MESSAGE = "Le modèle n'a pas rendu une proposition exploitable. Réessayez ou rédigez à la main.";
 const BRIEF = "Brief confidentiel : refonte du site de Dupont SARL.";
-const ENV_KEYS = ["QUOTA_AI_PER_MONTH"] as const;
+const ENV_KEYS = ["QUOTA_AI_PER_MONTH", "AI_PROVIDER"] as const;
+const RESULT_EVENT = "ai.generate.result";
 
 const OUTPUT: GeneratedProposal = {
   scope: "Proposition de test",
@@ -157,5 +159,148 @@ describe("e2e AiGenerationService : unité rendue sur sortie inexploitable, 502 
     expect(res.status).toBe(404);
     expect(await unitsUsed(t)).toBe(unitsBefore + 1);
     expect(await proposalCount(t)).toBe(0);
+  });
+
+  it("(e) IA non configurée sur l'instance : 503 AI_NOT_CONFIGURED, générateur jamais appelé, aucune unité", async () => {
+    const t = await freshTenant("gen-not-configured");
+    delete process.env.AI_PROVIDER;
+    const callsBefore = generatorCalls;
+    const unitsBefore = await unitsUsed(t);
+
+    try {
+      const res = await generate(t);
+
+      expect(res.status).toBe(503);
+      expect(await res.json()).toMatchObject({ code: "AI_NOT_CONFIGURED", message: NEUTRAL_503 });
+    } finally {
+      process.env.AI_PROVIDER = "anthropic";
+    }
+    expect(generatorCalls).toBe(callsBefore);
+    expect(await unitsUsed(t)).toBe(unitsBefore);
+  });
+
+  it("(f) IA coupée pour l'org : 403 AI_DISABLED_FOR_ORG, générateur jamais appelé, compteur inchangé", async () => {
+    const t = await freshTenant("gen-disabled");
+    const patch = await fetch(`${app.baseUrl}/api/orgs/me/ai`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: t.user.cookie },
+      body: JSON.stringify({ enabled: false }),
+    });
+    expect(patch.status).toBe(200);
+    const callsBefore = generatorCalls;
+    const unitsBefore = await unitsUsed(t);
+
+    const res = await generate(t);
+
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { code: string }).code).toBe("AI_DISABLED_FOR_ORG");
+    expect(generatorCalls).toBe(callsBefore);
+    expect(await unitsUsed(t)).toBe(unitsBefore);
+  });
+
+  it("(g) quota 1 atteint : 429 QUOTA_EXCEEDED, générateur non rappelé", async () => {
+    const t = await freshTenant("gen-quota");
+    process.env.QUOTA_AI_PER_MONTH = "1";
+    behavior = async (onProviderResponse) => {
+      onProviderResponse?.();
+      return OUTPUT;
+    };
+    expect((await generate(t)).status).toBe(201);
+    const callsBefore = generatorCalls;
+
+    const res = await generate(t);
+
+    expect(res.status).toBe(429);
+    expect(((await res.json()) as { code: string }).code).toBe("QUOTA_EXCEEDED");
+    expect(generatorCalls).toBe(callsBefore);
+    expect(await unitsUsed(t)).toBe(1);
+  });
+
+  describe("journal ai.generate.result (métadonnées seulement)", () => {
+    // Remplace Logger.prototype.log le temps du cas et renvoie tout ce qui a été journalisé.
+    async function captureLogs(run: () => Promise<void>): Promise<unknown[]> {
+      const logged: unknown[] = [];
+      const spy = vi.spyOn(Logger.prototype, "log").mockImplementation((message: unknown) => {
+        logged.push(message);
+      });
+      try {
+        await run();
+      } finally {
+        spy.mockRestore();
+      }
+      return logged;
+    }
+
+    const resultOf = (logged: unknown[]) =>
+      logged.find((entry) => (entry as { event?: string } | null)?.event === RESULT_EVENT) as Record<string, unknown>;
+
+    it("sortie mal formée : outcome malformed_final, unité rendue, ni brief ni texte de ligne", async () => {
+      const t = await freshTenant("gen-log-malformed");
+      behavior = async (onProviderResponse) => {
+        onProviderResponse?.();
+        onProviderResponse?.();
+        throw new ai.MalformedModelOutputError([{ path: "", code: "invalid_json" }]);
+      };
+
+      const logged = await captureLogs(async () => {
+        expect((await generate(t)).status).toBe(502);
+      });
+
+      expect(resultOf(logged)).toMatchObject({
+        event: RESULT_EVENT,
+        provider: "anthropic",
+        model: "claude-test",
+        orgId: t.orgId,
+        dealId: t.dealId,
+        via: "web",
+        outcome: "malformed_final",
+        providerResponses: 2,
+        unitConsumed: false,
+        lineCount: 0,
+        flaggedLineCount: 0,
+      });
+      const serialized = JSON.stringify(logged);
+      expect(serialized).not.toContain("Dupont");
+      expect(serialized).not.toContain(BRIEF);
+    });
+
+    it("sortie valide : outcome ok, unité consommée, nombre de lignes, sans texte de ligne", async () => {
+      const t = await freshTenant("gen-log-ok");
+      behavior = async (onProviderResponse) => {
+        onProviderResponse?.();
+        return OUTPUT;
+      };
+
+      let flagged = -1;
+      const logged = await captureLogs(async () => {
+        const res = await generate(t);
+        expect(res.status).toBe(201);
+        const body = (await res.json()) as { lines: { needsReview: boolean }[] };
+        flagged = body.lines.filter((line) => line.needsReview).length;
+      });
+
+      expect(resultOf(logged)).toMatchObject({
+        outcome: "ok",
+        unitConsumed: true,
+        lineCount: 1,
+        flaggedLineCount: flagged,
+      });
+      expect(JSON.stringify(logged)).not.toContain("Prestation");
+    });
+
+    it("refus avant l'appel (IA coupée) : une ligne outcome disabled, aucune unité", async () => {
+      const t = await freshTenant("gen-log-disabled");
+      await fetch(`${app.baseUrl}/api/orgs/me/ai`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: t.user.cookie },
+        body: JSON.stringify({ enabled: false }),
+      });
+
+      const logged = await captureLogs(async () => {
+        expect((await generate(t)).status).toBe(403);
+      });
+
+      expect(resultOf(logged)).toMatchObject({ outcome: "disabled", unitConsumed: false, providerResponses: 0 });
+    });
   });
 });
