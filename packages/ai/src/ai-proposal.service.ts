@@ -9,6 +9,7 @@ import {
   type ProposalGenerator,
 } from "./proposal-generator";
 import { sectionsToProseMirror } from "./body-doc";
+import { flagOffGridLines } from "./grid-match";
 import { proseMirrorToText } from "./body-text";
 
 // AiProposalService — la JONCTION : le cœur pur (Plan 01) rencontre les données réelles de l'org
@@ -94,11 +95,14 @@ export class AiProposalService {
       dealId,
       title: out.scope.slice(0, TITLE_MAX),
       bodyJson,
-      lines: out.quoteLines.map((l, position) => ({
+      // D-07 : le serveur compare chaque ligne à la grille lue ci-dessus (le modèle ne peut pas se
+      // déclarer « dans la grille ») et marque les prix hors grille « à vérifier ».
+      lines: flagOffGridLines(out.quoteLines, pricing).map((l, position) => ({
         description: l.description,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         position,
+        needsReview: l.needsReview,
       })),
     });
   }

@@ -45,6 +45,7 @@ type QuoteLineRow = {
   unitPrice: DecimalLike;
   position: number;
   vatRate: DecimalLike;
+  needsReview: boolean;
 };
 
 type ProposalRow = {
@@ -86,6 +87,7 @@ function toQuoteLineDto(row: QuoteLineRow): QuoteLineDto {
     lineTotal: lineTotal(quantity, unitPrice),
     position: row.position,
     vatRate: row.vatRate.toString(),
+    needsReview: row.needsReview,
   };
 }
 
@@ -235,6 +237,7 @@ export class ProposalsService {
               unitPrice: l.unitPrice,
               position: l.position,
               vatRate: l.vatRate ?? 0.20,
+              needsReview: l.needsReview ?? false,
             })),
           },
         } as never,
@@ -314,6 +317,7 @@ export class ProposalsService {
               unitPrice: input.unitPrice,
               position: input.position,
               vatRate: input.vatRate ?? 0.20,
+              needsReview: input.needsReview ?? false,
             },
           },
         } as never,
@@ -339,6 +343,8 @@ export class ProposalsService {
     if (input.unitPrice !== undefined) data.unitPrice = input.unitPrice;
     if (input.position !== undefined) data.position = input.position;
     if (input.vatRate !== undefined) data.vatRate = input.vatRate;
+    // Persisté tel que reçu : le service ne déduit rien (la levée côté web est décidée par l'écran).
+    if (input.needsReview !== undefined) data.needsReview = input.needsReview;
 
     // Update nested : la ligne est ciblée VIA sa Proposal scopée (lines.update where id).
     const [row, vatRegime] = await Promise.all([

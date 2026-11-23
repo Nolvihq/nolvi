@@ -36,7 +36,8 @@ function formatDateFr(date: Date): string {
 export interface RenderProposalInput {
   title: string;
   bodyJson: unknown;
-  lines: QuoteLineDto[];
+  // Sans le marqueur interne needsReview (D-07) : le PDF et le lien client ne le voient jamais.
+  lines: Omit<QuoteLineDto, "needsReview">[];
   grandTotal: string;
   vatTotals?: VatTotalsDto; // bloc HT/TVA/TTC + mention légale (TVA-02/03/04)
   org: { name: string };

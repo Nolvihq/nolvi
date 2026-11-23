@@ -63,6 +63,8 @@ export interface QuoteLineInput {
   unitPrice: number;
   position: number;
   vatRate?: number; // ex. 0.20 pour 20% — optionnel, défaut 0.20 côté serveur
+  // Marqueur interne « à vérifier » (D-07) : prix proposé par un assistant, hors de la grille. Défaut faux.
+  needsReview?: boolean;
 }
 export interface QuoteLineDto {
   id: string;
@@ -72,6 +74,8 @@ export interface QuoteLineDto {
   lineTotal: string; // calculé serveur (decimal.js), non stocké
   position: number;
   vatRate: string;   // ex. "0.2000" — Decimal->string au boundary
+  // Interne (D-07) : jamais présent dans le DTO public du lien client, le PDF, l'email ni le portail.
+  needsReview: boolean;
 }
 
 // === Templates de proposition ===
