@@ -98,7 +98,9 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       expect(names).toContain("list_projects");
 
       const connection = await app.basePrisma.mcpConnection.findFirstOrThrow({ where: { orgId, clientId: client.client_id } });
-      expect(connection).toMatchObject({ userId: owner.userId, readOnly: false, lastUsedAt: null });
+      expect(connection).toMatchObject({ userId: owner.userId, readOnly: false });
+      // Le tools/list authentifié par le JWT vient de dater la connexion (plan 11, D-04).
+      expect(connection.lastUsedAt).not.toBeNull();
     });
   });
 
