@@ -33,6 +33,7 @@ import { ForgotPasswordPage } from "@/pages/forgot-password/ui/forgot-password-p
 import { ResetPasswordPage } from "@/pages/reset-password/ui/reset-password-page";
 import { VerifyEmailPage } from "@/pages/verify-email/ui/verify-email-page";
 import { OnboardingPage } from "@/pages/onboarding/ui/onboarding-page";
+import { ConsentPage } from "@/pages/consent/ui/consent-page";
 import { LegalPage } from "@/pages/legal/ui/legal-page";
 import { Toaster } from "@/shared/ui/sonner";
 import { createQueryClient } from "./query-client";
@@ -63,6 +64,16 @@ export function App() {
             element={
               <AuthGuard>
                 <OnboardingPage />
+              </AuthGuard>
+            }
+          />
+          {/* Consentement d'un assistant IA (MCP-04) : même enveloppe que /onboarding, sans la redirection
+              d'assistant, et ouvert aussi sur mobile (le flux démarre depuis un client IA). */}
+          <Route
+            path="/consent"
+            element={
+              <AuthGuard allowMobile>
+                <ConsentPage />
               </AuthGuard>
             }
           />

@@ -136,7 +136,14 @@ function Sidebar() {
 // AccessGate porte les trois dernières ; AppShell, WideAppShell et /onboarding passent par ce guard.
 // Sous 768 px (md), MobileGate affiche la page « version mobile à venir » à la place de l'interface.
 // Les routes publiques n'utilisent pas ce guard.
-export function AuthGuard({ children }: { children: React.ReactNode }) {
+// `allowMobile` : écran à ouvrir aussi sur mobile (consentement d'un assistant IA, lancé depuis un téléphone),
+// sans la page « version mobile à venir ». Les gardes de session et d'accès restent appliquées.
+interface AuthGuardProps {
+  children: React.ReactNode;
+  allowMobile?: boolean;
+}
+
+export function AuthGuard({ children, allowMobile = false }: AuthGuardProps) {
   const { data: session, isPending } = useSession();
 
   if (isPending) {
@@ -150,6 +157,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   if (!session) {
     return <Navigate to="/login" replace />;
   }
+
+  if (allowMobile) return <AccessGate>{children}</AccessGate>;
 
   return (
     <MobileGate>

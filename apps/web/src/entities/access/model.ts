@@ -7,6 +7,9 @@ import type { OnboardingSettingsPatch } from "./api";
 // Échec fermé : une erreur de chargement, ou une réponse sans état, n'ouvre jamais l'application.
 
 export const ONBOARDING_PATH = "/onboarding";
+// Consentement d'un assistant IA (05-12) : l'owner dont l'assistant n'est pas terminé y reste, la demande
+// OAuth signée est valable 10 minutes et se perdrait dans la redirection.
+export const CONSENT_PATH = "/consent";
 
 export type AccessDecision = "loading" | "error" | "accept" | "onboarding" | "app";
 
@@ -20,7 +23,8 @@ export function accessDecision({ state, status, path }: AccessDecisionInput): Ac
   if (status === "pending") return "loading";
   if (status === "error" || state === null) return "error";
   if (state.pendingTerms.length > 0) return "accept";
-  if (state.role === "owner" && !state.onboardingCompleted && path !== ONBOARDING_PATH) return "onboarding";
+  const isWizardExempt = path === ONBOARDING_PATH || path === CONSENT_PATH;
+  if (state.role === "owner" && !state.onboardingCompleted && !isWizardExempt) return "onboarding";
   return "app";
 }
 

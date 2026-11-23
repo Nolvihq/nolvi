@@ -63,6 +63,16 @@ describe("accessDecision", () => {
     expect(accessDecision({ state: owner, status: "success", path: "/onboarding" })).toBe("app");
   });
 
+  it("laisse l'owner sur /consent : la demande d'un assistant ne passe pas par l'assistant d'onboarding", () => {
+    const owner = state({ onboardingCompleted: false });
+    expect(accessDecision({ state: owner, status: "success", path: "/consent" })).toBe("app");
+  });
+
+  it("renvoie accept sur /consent quand un texte est en attente", () => {
+    const pending = state({ pendingTerms: [{ document: "terms", version: "2026-11-20" }] });
+    expect(accessDecision({ state: pending, status: "success", path: "/consent" })).toBe("accept");
+  });
+
   it("ne redirige jamais un membre ou un viewer", () => {
     for (const role of ["member", "viewer", "admin"]) {
       const other = state({ role, onboardingCompleted: false });
