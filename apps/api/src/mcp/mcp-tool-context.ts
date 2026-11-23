@@ -8,6 +8,7 @@ import { InvoiceLegalGuard } from "../invoices/invoice-legal.guard";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
 import { ProfitabilityReadService } from "../profitability/profitability-read.service";
 import { TimeEntriesReadService } from "../time-entries/time-entries-read.service";
+import { McpAuditService } from "./mcp-audit.service";
 
 // Services de domaine injectés une seule fois pour tous les groupes d'outils (plans 05, 08, 15) : ces plans
 // n'éditent ni app.module.ts ni mcp.providers.ts. AiGenerationService s'y ajoute au plan 15.
@@ -23,5 +24,6 @@ export class McpToolContext {
     @Inject(TimetrackService) readonly timetrack: TimetrackService,
     @Inject(InvoicingService) readonly invoicing: InvoicingService,
     @Inject(InvoiceLegalGuard) readonly invoiceLegalGuard: InvoiceLegalGuard,
+    @Inject(McpAuditService) readonly audit: McpAuditService,
   ) {}
 }

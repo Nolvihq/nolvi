@@ -1,4 +1,5 @@
 import type { Provider, Type } from "@nestjs/common";
+import { McpAuditService } from "./mcp-audit.service";
 import { McpAuthGuard } from "./mcp-auth.guard";
 import { McpConnectionsController } from "./mcp-connections.controller";
 import { McpConnectionsService } from "./mcp-connections.service";
@@ -19,6 +20,7 @@ export const MCP_PROVIDERS: Provider[] = [
   McpThrottlerGuard,
   McpServerFactory,
   McpToolContext,
+  McpAuditService,
   McpConsentService,
   McpConnectionsService,
 ];
