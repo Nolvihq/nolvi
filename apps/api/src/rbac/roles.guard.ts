@@ -1,4 +1,5 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, SetMetadata } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 import { getMemberRole } from "./member-role";
 
 // Interface interne pour les propriétés injectées sur la requête NestJS.
@@ -9,6 +10,15 @@ interface BetterAuthRequest {
   };
   method?: string;
 }
+
+const ROLES_GUARD_EXEMPT_KEY = "ROLES_GUARD_EXEMPT";
+
+/**
+ * Exempte une route du contrôle viewer / org active de ce guard. Réservé aux routes qui refont elles-mêmes le
+ * contrôle d'appartenance et de rôle (consentement MCP : un lecteur peut consentir, en lecture seule ; un compte
+ * sans org active reçoit un refus explicite NO_ORGANIZATION).
+ */
+export const ExemptFromRolesGuard = (): MethodDecorator & ClassDecorator => SetMetadata(ROLES_GUARD_EXEMPT_KEY, true);
 
 // Méthodes HTTP qui modifient des données — soumises au contrôle viewer.
 const WRITE_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
@@ -29,7 +39,13 @@ const WRITE_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 //  8. owner / member / admin sur n'importe quelle méthode ; viewer en lecture → return true.
 @Injectable()
 export class RolesGuard implements CanActivate {
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (this.reflector.getAllAndOverride<boolean | undefined>(ROLES_GUARD_EXEMPT_KEY, [context.getHandler(), context.getClass()])) {
+      return true;
+    }
     const req = context.switchToHttp().getRequest<BetterAuthRequest>();
 
     // Règle 1 : routes sans session Better Auth (API-key / portail / public) — exempt.

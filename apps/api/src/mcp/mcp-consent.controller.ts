@@ -4,13 +4,17 @@ import { fromNodeHeaders } from "better-auth/node";
 import type { IncomingMessage } from "node:http";
 import type { auth } from "@kessel/auth";
 import type { McpConsentContextDto, McpConsentResult } from "@kessel/shared";
+import { ExemptFromRolesGuard } from "../rbac/roles.guard";
 import { McpConsentDecisionDto } from "./dto/mcp-consent-decision.dto";
 import { McpConsentService } from "./mcp-consent.service";
 
 // Consentement des connecteurs d'assistants (MCP-04). Session web requise (AuthGuard global) : c'est la décision
 // d'une personne, pas celle de l'application. Les erreurs métier portent `{ code }` (MCP_DISABLED, NO_ORGANIZATION,
 // CONSENT_INVALID) ; la page /consent (plan 12) les traduit.
+// Exempté du RolesGuard global : McpConsentService refait le contrôle (membre de l'org active, sinon NO_ORGANIZATION)
+// et un lecteur peut consentir, mais seulement en lecture seule (T-05-21).
 @Controller("api/mcp")
+@ExemptFromRolesGuard()
 export class McpConsentController {
   constructor(@Inject(McpConsentService) private readonly consent: McpConsentService) {}
 
