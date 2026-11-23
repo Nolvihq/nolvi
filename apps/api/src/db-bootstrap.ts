@@ -26,7 +26,20 @@ export interface BootstrapOptions {
   log?: (msg: string) => void;
 }
 
-export const BETTER_AUTH_TABLES = ["user", "session", "account", "member", "invitation", "verification"];
+// Les plugins jwt et oauthProvider (phase 5, connecteurs MCP) ajoutent leurs propres tables.
+export const BETTER_AUTH_TABLES = [
+  "user",
+  "session",
+  "account",
+  "member",
+  "invitation",
+  "verification",
+  "jwks",
+  "oauthClient",
+  "oauthAccessToken",
+  "oauthRefreshToken",
+  "oauthConsent",
+];
 
 const BASELINE_SCHEMA_PATH = "prisma/baseline/v1.2.schema.prisma";
 const BASELINE_MIGRATIONS_FILE = ["prisma", "baseline", "migrations.txt"];
