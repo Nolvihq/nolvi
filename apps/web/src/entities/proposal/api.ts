@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
-import type { GenerateProposalRequest, ProposalDepositReadinessDto, ProposalEventDto } from "@kessel/shared";
+import {
+  ACCOUNT_ERROR_CODE,
+  type GenerateProposalRequest,
+  type ProposalDepositReadinessDto,
+  type ProposalEventDto,
+} from "@kessel/shared";
 import type { Proposal } from "./model";
 
 // Couche data de l'entité Proposal (couche `entities`). Hooks TanStack Query consommant /api/proposals
@@ -87,16 +92,28 @@ export function useDeleteProposal(onSuccess?: () => void) {
 
 // === Génération IA (POST /api/proposals/generate, Plan 04-02/03) ===
 // Le serveur a déjà persisté une Proposal DRAFT (corps + lignes) -> on reçoit une ProposalDto standard.
-// Deux classes d'échec distinctes pour l'UI (04-UI-SPEC) :
-//   - 503 -> IA désactivée (clé ANTHROPIC_API_KEY absente serveur) : pas de retry utile.
-//   - autre -> échec générique (LLM/réseau/IDOR) : retry possible, jamais de détail serveur leaké.
+// Trois classes d'échec distinctes pour l'UI (04-UI-SPEC, 05-UI-SPEC S5) :
+//   - 503 -> IA non configurée ou indisponible : pas de retry utile.
+//   - 502 + code MODEL_OUTPUT_MALFORMED -> sortie du modèle inexploitable après le réessai serveur (D-16) :
+//     l'essai n'est pas décompté du quota.
+//   - autre -> échec générique (fournisseur/réseau/IDOR) : retry possible, jamais de détail serveur leaké.
+// La classification lit le statut et le code, jamais le message du serveur.
 // L'annulation passe par un AbortController (signal) : l'UI abort -> la requête in-flight est coupée,
 // le brief reste préservé côté Dialog (state local, pas dans cette mutation).
 
-export type GenerationError = "ai-disabled" | "failed";
+export type GenerationError = "ai-disabled" | "malformed" | "failed";
+
+const HTTP_BAD_GATEWAY = 502;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+
+function hasErrorCode(error: ApiError, code: string): boolean {
+  return typeof error.body === "object" && error.body !== null && (error.body as { code?: unknown }).code === code;
+}
 
 export function classifyGenerationError(error: unknown): GenerationError {
-  if (error instanceof ApiError && error.status === 503) return "ai-disabled";
+  if (!(error instanceof ApiError)) return "failed";
+  if (error.status === HTTP_SERVICE_UNAVAILABLE) return "ai-disabled";
+  if (error.status === HTTP_BAD_GATEWAY && hasErrorCode(error, ACCOUNT_ERROR_CODE.MODEL_OUTPUT_MALFORMED)) return "malformed";
   return "failed";
 }
 

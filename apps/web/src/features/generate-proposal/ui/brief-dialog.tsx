@@ -160,7 +160,10 @@ export function BriefDialog({
             setPhase("brief");
             return;
           }
-          setPhase(classifyGenerationError(error));
+          const failure = classifyGenerationError(error);
+          // Sortie mal formée : l'unité réservée est rendue côté serveur, on rafraîchit le quota affiché (D-16).
+          if (failure === "malformed") void queryClient.invalidateQueries({ queryKey: ORG_AI_KEY });
+          setPhase(failure);
         },
       },
     );
