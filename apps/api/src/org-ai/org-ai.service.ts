@@ -31,6 +31,7 @@ export class OrgAiService {
       provider: ai.provider,
       model: ai.model,
       region: ai.region,
+      modelStatus: ai.modelStatus,
       usage: await this.usage.summary(orgId),
     };
   }

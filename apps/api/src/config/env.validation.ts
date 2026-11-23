@@ -1,7 +1,10 @@
 import Joi from "joi";
+import { AI_PROVIDER_KINDS, missingAiProviderVars } from "@kessel/shared";
 
 // Sous-traitants déclarés pour la politique de confidentialité : nom, pays, rôle, tous facultatifs.
 const PROCESSOR_MAX_LENGTH = 200;
+// « anthropic, bedrock ou openai-compatible », tiré de la liste des types pour ne pas dériver.
+const AI_PROVIDER_VALUES_LABEL = `${AI_PROVIDER_KINDS.slice(0, -1).join(", ")} ou ${AI_PROVIDER_KINDS[AI_PROVIDER_KINDS.length - 1]}`;
 const processorField = Joi.string().empty("").max(PROCESSOR_MAX_LENGTH).optional();
 
 // Validation des variables d'environnement au boot (Pitfall 3/4). ConfigModule.forRoot l'exécute à
@@ -93,8 +96,30 @@ export const envValidationSchema = Joi.object({
   PROCESSOR_STRIPE_ROLE: processorField,
   PROCESSOR_AI_NAME: processorField,
   PROCESSOR_AI_COUNTRY: processorField,
+  PROCESSOR_AI_REGION: processorField,
   PROCESSOR_AI_ROLE: processorField,
+  // IA (D-12, D-13) : aucun fournisseur ni modèle par défaut. AI_PROVIDER vide = IA désactivée ; renseigné, ses
+  // variables requises sont contrôlées par la règle racine ci-dessous (missingAiProviderVars).
+  AI_PROVIDER: Joi.string()
+    .empty("")
+    .valid(...AI_PROVIDER_KINDS)
+    .optional()
+    .messages({
+      "any.only": `AI_PROVIDER doit valoir ${AI_PROVIDER_VALUES_LABEL} (reçu : {#value}).`,
+    }),
   ANTHROPIC_API_KEY: Joi.string().empty("").optional(),
   KESSEL_AI_MODEL: Joi.string().empty("").optional(),
+  AI_BASE_URL: Joi.string().empty("").uri().optional(),
+  AI_API_KEY: Joi.string().empty("").optional(),
+  AI_AWS_REGION: Joi.string().empty("").optional(),
   APP_ORIGIN: Joi.string().empty("").uri().optional(),
-}).unknown(true);
+})
+  .unknown(true)
+  .custom((value: Record<string, string | undefined>, helpers) => {
+    const missing = missingAiProviderVars(value);
+    if (missing.length === 0) return value;
+    // Que des noms de variables et la valeur d'AI_PROVIDER (non secrète) : jamais une clé (T-05-13).
+    return helpers.message({
+      custom: `Configuration IA incomplète : AI_PROVIDER=${value.AI_PROVIDER} exige ${missing.join(", ")}. Renseignez-les, ou videz AI_PROVIDER pour désactiver l'IA.`,
+    });
+  });

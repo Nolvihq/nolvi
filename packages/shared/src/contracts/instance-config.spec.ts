@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_AI_MODEL,
   DEFAULT_EXPORT_TTL_DAYS,
   DEFAULT_LEGAL_VERSION,
   OPEN_MODE_DEFAULT_QUOTAS,
   formatInstallCode,
   isConfiguredValue,
+  missingAiProviderVars,
   normalizeInstallCode,
   parisMonthRange,
   previousParisMonth,
   quotaPeriod,
   quotaResetAt,
+  resolveAiProviderSettings,
   resolveInstanceConfig,
 } from "./instance-config";
 
@@ -104,7 +105,7 @@ describe("resolveInstanceConfig", () => {
     expect(config.smtpConfigured).toBe(false);
     expect(config.stripeConfigured).toBe(false);
     expect(config.aiConfigured).toBe(false);
-    expect(config.ai).toEqual({ provider: "Anthropic", model: DEFAULT_AI_MODEL, region: null });
+    expect(config.ai).toEqual({ kind: null, provider: null, model: null, region: null, modelStatus: null });
     expect(config.publicUrlIsLocal).toBe(false);
   });
 
@@ -154,6 +155,8 @@ describe("resolveInstanceConfig", () => {
       SMTP_HOST: "  ",
       STRIPE_SECRET_KEY: "sk_test_xxx",
       STRIPE_WEBHOOK_SECRET: "whsec_xxx",
+      AI_PROVIDER: "anthropic",
+      KESSEL_AI_MODEL: "m-1",
       ANTHROPIC_API_KEY: "changeme-anthropic-api-key",
     });
     expect(placeholders.smtpConfigured).toBe(false);
@@ -166,6 +169,8 @@ describe("resolveInstanceConfig", () => {
       SMTP_HOST: "smtp.example.fr",
       STRIPE_SECRET_KEY: "sk_live_51Hreal",
       STRIPE_WEBHOOK_SECRET: "whsec_real",
+      AI_PROVIDER: "anthropic",
+      KESSEL_AI_MODEL: "m-1",
       ANTHROPIC_API_KEY: "sk-ant-real",
     });
     expect(real.smtpConfigured).toBe(true);
@@ -174,15 +179,12 @@ describe("resolveInstanceConfig", () => {
     expect(resolveInstanceConfig({ STRIPE_SECRET_KEY: "sk_live_51Hreal" }).stripeConfigured).toBe(false);
   });
 
-  it("lit le modèle IA, la région et les sous-traitants", () => {
+  it("lit les sous-traitants déclarés", () => {
     const config = resolveInstanceConfig({
-      KESSEL_AI_MODEL: "claude-test",
-      PROCESSOR_AI_COUNTRY: "États-Unis",
       PROCESSOR_HOSTING_NAME: "Scaleway",
       PROCESSOR_HOSTING_COUNTRY: "France",
       PROCESSOR_HOSTING_ROLE: "Hébergement",
     });
-    expect(config.ai).toEqual({ provider: "Anthropic", model: "claude-test", region: "États-Unis" });
     expect(config.processors.hosting).toEqual({ name: "Scaleway", country: "France", role: "Hébergement" });
     expect(config.processors.smtp).toEqual({ name: null, country: null, role: null });
   });
@@ -196,6 +198,99 @@ describe("resolveInstanceConfig", () => {
     expect(config.legalVersions).toEqual({ terms: "2027-01-15", privacy: DEFAULT_LEGAL_VERSION });
     expect(config.legalFiles).toEqual({ terms: null, privacy: "/mnt/legal/privacy.md" });
     expect(config.captchaEnabled).toBe(true);
+  });
+});
+
+const ANTHROPIC_ENV = { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "m-1", ANTHROPIC_API_KEY: "sk-ant-api03-test" };
+
+describe("configuration IA déclarée (D-12)", () => {
+  it("configure l'IA quand le fournisseur, le modèle et la clé sont déclarés", () => {
+    const config = resolveInstanceConfig(ANTHROPIC_ENV);
+    expect(config.aiConfigured).toBe(true);
+    expect(config.ai).toEqual({
+      kind: "anthropic",
+      provider: "anthropic",
+      model: "m-1",
+      region: null,
+      modelStatus: "untested",
+    });
+  });
+
+  it("préfère PROCESSOR_AI_NAME au type de fournisseur pour le nom affiché", () => {
+    const config = resolveInstanceConfig({ ...ANTHROPIC_ENV, PROCESSOR_AI_NAME: "Fournisseur X" });
+    expect(config.ai.provider).toBe("Fournisseur X");
+    expect(config.ai.kind).toBe("anthropic");
+  });
+
+  it("ne configure pas l'IA sur la seule clé Anthropic", () => {
+    const config = resolveInstanceConfig({ ANTHROPIC_API_KEY: "sk-ant-api03-test", KESSEL_AI_MODEL: "m-1" });
+    expect(config.aiConfigured).toBe(false);
+    expect(config.ai).toEqual({ kind: null, provider: null, model: null, region: null, modelStatus: null });
+  });
+
+  it("ne déduit aucun modèle quand KESSEL_AI_MODEL est vide", () => {
+    const config = resolveInstanceConfig({ AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-ant-api03-test" });
+    expect(config.aiConfigured).toBe(false);
+    expect(config.ai.model).toBeNull();
+  });
+
+  it("refuse un type de fournisseur inconnu", () => {
+    expect(resolveAiProviderSettings({ ...ANTHROPIC_ENV, AI_PROVIDER: "gpt" })).toBeNull();
+    expect(resolveInstanceConfig({ ...ANTHROPIC_ENV, AI_PROVIDER: "gpt" }).aiConfigured).toBe(false);
+  });
+
+  it("joint pays et région déclarés, sans rien déduire de l'URL", () => {
+    const env = { ...ANTHROPIC_ENV, PROCESSOR_AI_COUNTRY: "France", PROCESSOR_AI_REGION: "Paris" };
+    expect(resolveInstanceConfig(env).ai.region).toBe("France, Paris");
+    expect(resolveInstanceConfig({ ...ANTHROPIC_ENV, PROCESSOR_AI_COUNTRY: "France" }).ai.region).toBe("France");
+    expect(resolveInstanceConfig({ ...ANTHROPIC_ENV, PROCESSOR_AI_REGION: "Paris" }).ai.region).toBe("Paris");
+    const openai = { AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m", AI_BASE_URL: "https://api.exemple.fr/v1" };
+    expect(resolveInstanceConfig(openai).ai.region).toBeNull();
+  });
+
+  it("résout un fournisseur openai-compatible sans clé", () => {
+    const settings = resolveAiProviderSettings({
+      AI_PROVIDER: "openai-compatible",
+      KESSEL_AI_MODEL: "m",
+      AI_BASE_URL: "http://localhost:11434/v1",
+    });
+    expect(settings).toEqual({ kind: "openai-compatible", model: "m", baseUrl: "http://localhost:11434/v1", awsRegion: null });
+  });
+
+  it("résout un fournisseur bedrock avec sa région", () => {
+    const settings = resolveAiProviderSettings({ AI_PROVIDER: "bedrock", KESSEL_AI_MODEL: "m", AI_AWS_REGION: "eu-west-3" });
+    expect(settings).toEqual({ kind: "bedrock", model: "m", baseUrl: null, awsRegion: "eu-west-3" });
+  });
+
+  it("renvoie null quand AI_PROVIDER est vide", () => {
+    expect(resolveAiProviderSettings({})).toBeNull();
+    expect(resolveAiProviderSettings({ AI_PROVIDER: "  " })).toBeNull();
+  });
+});
+
+describe("missingAiProviderVars", () => {
+  it("renvoie une liste vide quand AI_PROVIDER est vide", () => {
+    expect(missingAiProviderVars({})).toEqual([]);
+    expect(missingAiProviderVars({ AI_PROVIDER: "", ANTHROPIC_API_KEY: "sk-ant-api03-test" })).toEqual([]);
+  });
+
+  it("liste le modèle puis la clé pour anthropic", () => {
+    expect(missingAiProviderVars({ AI_PROVIDER: "anthropic" })).toEqual(["KESSEL_AI_MODEL", "ANTHROPIC_API_KEY"]);
+    expect(missingAiProviderVars({ AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "m", ANTHROPIC_API_KEY: "changeme-x" })).toEqual([
+      "ANTHROPIC_API_KEY",
+    ]);
+  });
+
+  it("liste AI_BASE_URL pour openai-compatible", () => {
+    expect(missingAiProviderVars({ AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m" })).toEqual(["AI_BASE_URL"]);
+  });
+
+  it("liste le modèle puis la région pour bedrock", () => {
+    expect(missingAiProviderVars({ AI_PROVIDER: "bedrock" })).toEqual(["KESSEL_AI_MODEL", "AI_AWS_REGION"]);
+  });
+
+  it("ne liste rien pour un type inconnu (rejeté ailleurs)", () => {
+    expect(missingAiProviderVars({ AI_PROVIDER: "gpt" })).toEqual([]);
   });
 });
 

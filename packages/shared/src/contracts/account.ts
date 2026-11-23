@@ -6,6 +6,7 @@
 
 import type { SignupMode } from "./instance-config";
 import type { MissingLegalField } from "./legal-identity";
+import type { ModelTestStatus } from "./validated-models";
 
 // === Codes d'erreur ===
 
@@ -104,7 +105,7 @@ export interface AcceptLegalInput {
 export interface InstanceStatusDto {
   smtp: boolean;
   stripe: boolean;
-  ai: { configured: boolean; provider: string };
+  ai: { configured: boolean; provider: string | null; model: string | null; modelStatus: ModelTestStatus | null };
   publicUrlIsLocal: boolean;
 }
 
@@ -147,9 +148,10 @@ export interface QuotaExceededBody {
 export interface OrgAiSettingsDto {
   enabled: boolean;
   configured: boolean;
-  provider: string;
-  model: string;
+  provider: string | null;
+  model: string | null;
   region: string | null;
+  modelStatus: ModelTestStatus | null;
   usage: UsageSummaryDto;
 }
 

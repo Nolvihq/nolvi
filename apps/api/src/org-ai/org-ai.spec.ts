@@ -27,9 +27,10 @@ class SpyGenerator implements ProposalGenerator {
 interface OrgAiBody {
   enabled: boolean;
   configured: boolean;
-  provider: string;
-  model: string;
+  provider: string | null;
+  model: string | null;
   region: string | null;
+  modelStatus: "tested" | "untested" | null;
 }
 
 describe("e2e /api/orgs/me/ai (ONB-07 : désactivation, lecture membres, isolation — real PG, générateur espion)", () => {
@@ -39,7 +40,6 @@ describe("e2e /api/orgs/me/ai (ONB-07 : désactivation, lecture membres, isolati
   let ownerOrgId: string;
   let member: SignedUp;
   let other: SignedUp;
-  let defaultModel: string;
 
   async function createOrg(user: SignedUp, name: string): Promise<string> {
     const res = await fetch(`${app.baseUrl}${CREATE_ORG}`, {
@@ -83,10 +83,13 @@ describe("e2e /api/orgs/me/ai (ONB-07 : désactivation, lecture membres, isolati
   beforeAll(async () => {
     app = await bootTestApp({
       proposalGenerator: spy,
-      env: { ANTHROPIC_API_KEY: "sk-ant-api03-test", PROCESSOR_AI_COUNTRY: "États-Unis", KESSEL_AI_MODEL: undefined },
+      env: {
+        AI_PROVIDER: "anthropic",
+        KESSEL_AI_MODEL: "claude-test",
+        ANTHROPIC_API_KEY: "sk-ant-api03-test",
+        PROCESSOR_AI_COUNTRY: "États-Unis",
+      },
     });
-    const { DEFAULT_AI_MODEL } = await import("@kessel/shared");
-    defaultModel = DEFAULT_AI_MODEL;
 
     owner = await signup(app, "ai-owner");
     ownerOrgId = await createOrg(owner, "OrgAiOwner");
@@ -101,16 +104,17 @@ describe("e2e /api/orgs/me/ai (ONB-07 : désactivation, lecture membres, isolati
     await app?.stop();
   });
 
-  it("(a) GET : IA activée, configurée, fournisseur, modèle par défaut et région déclarée", async () => {
+  it("(a) GET : IA activée, configurée, fournisseur et modèle déclarés, modèle non testé, région déclarée", async () => {
     const res = await getAi(owner.cookie);
     expect(res.status).toBe(200);
     const body = (await res.json()) as OrgAiBody;
     expect(body).toMatchObject({
       enabled: true,
       configured: true,
-      provider: "Anthropic",
-      model: defaultModel,
+      provider: "anthropic",
+      model: "claude-test",
       region: "États-Unis",
+      modelStatus: "untested",
     });
   });
 
@@ -153,5 +157,17 @@ describe("e2e /api/orgs/me/ai (ONB-07 : désactivation, lecture membres, isolati
     const res = await generate(other.cookie, await createDeal(other.cookie));
     expect(res.status).toBe(201);
     expect(spy.calls).toBe(callsBefore + 1);
+  });
+
+  it("(f) sans AI_PROVIDER : non configurée, fournisseur, modèle et statut valent null", async () => {
+    const saved = process.env.AI_PROVIDER;
+    process.env.AI_PROVIDER = "";
+    try {
+      const body = (await (await getAi(owner.cookie)).json()) as OrgAiBody;
+      expect(body).toMatchObject({ enabled: false, configured: false, provider: null, model: null, modelStatus: null });
+    } finally {
+      if (saved === undefined) delete process.env.AI_PROVIDER;
+      else process.env.AI_PROVIDER = saved;
+    }
   });
 });

@@ -5,6 +5,7 @@
 // résolution reste tolérante : une valeur invalide retombe sur le défaut du mode.
 
 import { ORG_TIMEZONE } from "./profitability";
+import { AI_PROVIDER_KINDS, modelTestStatus, type AiProviderKind, type ModelTestStatus } from "./validated-models";
 
 export type SignupMode = "closed" | "open";
 
@@ -141,7 +142,13 @@ export interface InstanceConfig {
   quotas: { ai: number | null; pdf: number | null };
   exportTtlDays: number;
   publicUrlIsLocal: boolean;
-  ai: { provider: string; model: string; region: string | null };
+  ai: {
+    kind: AiProviderKind | null;
+    provider: string | null;
+    model: string | null;
+    region: string | null;
+    modelStatus: ModelTestStatus | null;
+  };
   processors: ProcessorEnv;
 }
 
@@ -176,6 +183,59 @@ function isLocalUrl(value: string | undefined): boolean {
   }
 }
 
+// === Fournisseur d'IA déclaré (D-12) : aucun défaut, ni fournisseur ni modèle ===
+
+export interface AiProviderSettings {
+  kind: AiProviderKind;
+  model: string;
+  baseUrl: string | null;
+  awsRegion: string | null;
+}
+
+function parseAiProviderKind(value: string | undefined): AiProviderKind | null {
+  const wanted = nonBlank(value);
+  return AI_PROVIDER_KINDS.find((kind) => kind === wanted) ?? null;
+}
+
+/** Noms des variables manquantes pour le fournisseur déclaré ; `[]` si AI_PROVIDER est vide ou inconnu. */
+export function missingAiProviderVars(env: Env): string[] {
+  const kind = parseAiProviderKind(env.AI_PROVIDER);
+  if (kind === null) return [];
+  const missing: string[] = [];
+  if (nonBlank(env.KESSEL_AI_MODEL) === null) missing.push("KESSEL_AI_MODEL");
+  if (kind === "anthropic" && !isConfiguredValue(env.ANTHROPIC_API_KEY)) missing.push("ANTHROPIC_API_KEY");
+  if (kind === "openai-compatible" && nonBlank(env.AI_BASE_URL) === null) missing.push("AI_BASE_URL");
+  if (kind === "bedrock" && nonBlank(env.AI_AWS_REGION) === null) missing.push("AI_AWS_REGION");
+  return missing;
+}
+
+/** Réglages du fournisseur déclaré ; null si AI_PROVIDER est vide, inconnu ou incomplet. */
+export function resolveAiProviderSettings(env: Env): AiProviderSettings | null {
+  const kind = parseAiProviderKind(env.AI_PROVIDER);
+  const model = nonBlank(env.KESSEL_AI_MODEL);
+  if (kind === null || model === null || missingAiProviderVars(env).length > 0) return null;
+  return { kind, model, baseUrl: nonBlank(env.AI_BASE_URL), awsRegion: nonBlank(env.AI_AWS_REGION) };
+}
+
+// Pays et région déclarés par l'admin ; rien n'est déduit de l'URL du fournisseur (D-17).
+function resolveAiRegion(env: Env): string | null {
+  const parts = [nonBlank(env.PROCESSOR_AI_COUNTRY), nonBlank(env.PROCESSOR_AI_REGION)].filter(
+    (part): part is string => part !== null,
+  );
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+function resolveAiInfo(env: Env, settings: AiProviderSettings | null): InstanceConfig["ai"] {
+  if (settings === null) return { kind: null, provider: null, model: null, region: null, modelStatus: null };
+  return {
+    kind: settings.kind,
+    provider: nonBlank(env.PROCESSOR_AI_NAME) ?? settings.kind,
+    model: settings.model,
+    region: resolveAiRegion(env),
+    modelStatus: modelTestStatus(settings.kind, settings.model),
+  };
+}
+
 function resolveProcessor(env: Env, key: ProcessorKey): ProcessorEnv[ProcessorKey] {
   const prefix = `PROCESSOR_${key.toUpperCase()}`;
   return {
@@ -189,12 +249,13 @@ export function resolveInstanceConfig(env: Env): InstanceConfig {
   const signupMode: SignupMode = nonBlank(env.SIGNUP_MODE)?.toLowerCase() === "open" ? "open" : "closed";
   const isOpen = signupMode === "open";
   const captcha = nonBlank(env.CAPTCHA_ENABLED)?.toLowerCase();
+  const aiSettings = resolveAiProviderSettings(env);
 
   return {
     signupMode,
     smtpConfigured: nonBlank(env.SMTP_HOST) !== null,
     stripeConfigured: isConfiguredValue(env.STRIPE_SECRET_KEY) && isConfiguredValue(env.STRIPE_WEBHOOK_SECRET),
-    aiConfigured: isConfiguredValue(env.ANTHROPIC_API_KEY),
+    aiConfigured: aiSettings !== null,
     captchaEnabled: captcha === "true" || captcha === "1",
     legalVersions: {
       terms: nonBlank(env.LEGAL_TERMS_VERSION) ?? DEFAULT_LEGAL_VERSION,
@@ -207,11 +268,7 @@ export function resolveInstanceConfig(env: Env): InstanceConfig {
     },
     exportTtlDays: resolveExportTtlDays(env.EXPORT_TTL_DAYS),
     publicUrlIsLocal: isLocalUrl(env.BETTER_AUTH_URL),
-    ai: {
-      provider: AI_PROVIDER_NAME,
-      model: nonBlank(env.KESSEL_AI_MODEL) ?? DEFAULT_AI_MODEL,
-      region: nonBlank(env.PROCESSOR_AI_COUNTRY),
-    },
+    ai: resolveAiInfo(env, aiSettings),
     processors: {
       hosting: resolveProcessor(env, "hosting"),
       smtp: resolveProcessor(env, "smtp"),

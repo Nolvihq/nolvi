@@ -31,7 +31,7 @@ export class InstanceConfigService {
       smtpConfigured: config.smtpConfigured,
       termsVersion: config.legalVersions.terms,
       privacyVersion: config.legalVersions.privacy,
-      ai: config.aiConfigured ? { provider: config.ai.provider, region: config.ai.region } : null,
+      ai: config.ai.provider !== null ? { provider: config.ai.provider, region: config.ai.region } : null,
     };
   }
 }
