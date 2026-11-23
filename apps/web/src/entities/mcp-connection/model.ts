@@ -29,3 +29,11 @@ export function formatConnectionDate(iso: string): string {
 export function lastUsedLabel(iso: string | null): string {
   return iso === null ? NEVER_USED : formatConnectionDate(iso);
 }
+
+export function assistantNameTitle(_raw: string): string {
+  return "";
+}
+
+export function revokeDialogBody(_connection: McpConnectionDto, _currentUserId: string): string {
+  return "";
+}

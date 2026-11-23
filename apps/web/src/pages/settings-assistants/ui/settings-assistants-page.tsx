@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Check } from "lucide-react";
-import type { McpSettingsDto } from "@kessel/shared";
+import type { McpConnectionDto, McpSettingsDto } from "@kessel/shared";
 import { toast } from "@/shared/ui/sonner";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -119,4 +119,26 @@ export function SettingsAssistantsPage() {
       <div className="flex flex-col gap-6">{renderCards()}</div>
     </div>
   );
+}
+
+export interface ConnectionsSectionProps {
+  connections: McpConnectionDto[] | undefined;
+  isPending: boolean;
+  isError: boolean;
+  isOwner: boolean;
+  currentUserId: string;
+  onRetry: () => void;
+  onRevoke: (connection: McpConnectionDto) => void;
+}
+
+export function McpDisabledNotice() {
+  return null;
+}
+
+export function OrgSwitchCard(_props: { settings: McpSettingsDto; isOwner: boolean }) {
+  return null;
+}
+
+export function ConnectionsSection(_props: ConnectionsSectionProps) {
+  return null;
 }
