@@ -14,7 +14,7 @@ const INVALID_DATE_MESSAGE = "Date invalide : utilisez le format AAAA-MM-JJ.";
 const YMD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 // Identifiant mal formé : même message qu'un élément inconnu ou d'une autre org (anti-énumération).
-function assertUuid(value: string): void {
+export function assertUuid(value: string): void {
   if (!UUID_SCHEMA.safeParse(value).success) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
 }
 
