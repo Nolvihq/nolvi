@@ -118,7 +118,7 @@ jobs:
       # Contrat de module public (MODULES.md) : CLAUDE.md par package, imports @kessel/*, liste revue de basePrisma.
       - name: Module contract
         if: ${{ !cancelled() }}
-        run: pnpm exec vitest run --project root tests/module-contract.spec.ts
+        run: pnpm exec vitest run --project root tests/module-contract.spec.ts tests/agent-ready.spec.ts
 
       # Chaine de migrations (`prisma migrate deploy`, D-11) + isolation, garde anti `db push`.
       - name: Database migrations + isolation (migrate deploy, D-11)

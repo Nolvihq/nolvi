@@ -31,8 +31,9 @@ graphify-out/
 .planning/
 .gstack/
 
-# Claude Code local config (private)
-.claude/
+# Claude Code local config (private) : seul .claude/skills/ est versionné
+**/.claude/*
+!.claude/skills/
 
 # graphify local index
 .graphify_python
