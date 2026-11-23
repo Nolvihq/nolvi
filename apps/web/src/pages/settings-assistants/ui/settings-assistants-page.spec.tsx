@@ -104,7 +104,7 @@ describe("OrgSwitchCard : interrupteur de l'organisation", () => {
     expect(html).toContain("Connexions de l&#x27;organisation");
     expect(html).toContain("Autoriser les assistants IA à se connecter");
     expect(html).toContain('aria-checked="true"');
-    expect(html).not.toContain("disabled");
+    expect(html).not.toContain('disabled=""');
     expect(html).toContain("Ce réglage est indépendant de IA &amp; quotas");
     expect(html).not.toContain("géré par le propriétaire");
   });
@@ -112,7 +112,7 @@ describe("OrgSwitchCard : interrupteur de l'organisation", () => {
   it("autre rôle : interrupteur désactivé et aide remplacée", () => {
     const html = renderSwitch({ enabled: true }, false);
 
-    expect(html).toContain("disabled");
+    expect(html).toContain('disabled=""');
     expect(html).toContain("Ce réglage est géré par le propriétaire de l&#x27;organisation.");
     expect(html).not.toContain("Ce réglage est indépendant");
   });
@@ -184,7 +184,7 @@ describe("ConnectionsSection : tableau", () => {
   });
 
   it("aucun bouton par défaut sur la page (accent réservé)", () => {
-    expect(renderSection()).not.toContain("bg-slate-900 text-white");
+    expect(renderSection()).not.toContain("bg-slate-900 text-slate-50");
   });
 
   it("nom d'assistant de 300 caractères : tronqué par CSS, title complet et assaini", () => {
