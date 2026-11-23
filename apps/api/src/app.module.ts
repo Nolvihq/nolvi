@@ -82,6 +82,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
 import { OrgDeletionController } from "./org-deletion/org-deletion.controller";
 import { OrgDeletionService } from "./org-deletion/org-deletion.service";
 import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports/data-exports.providers";
+import { MCP_CONTROLLERS, MCP_PROVIDERS } from "./mcp/mcp.providers";
 
 // App shell NestJS (FOUND-02/03). AuthModule.forRoot monte l'instance Better Auth (source
 // canonique org) + installe un AuthGuard GLOBAL : toutes les routes sont protégées par défaut.
@@ -143,6 +144,7 @@ import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports
     InvoicesController,
     ProfitabilityController,
     ...DATA_EXPORTS_CONTROLLERS,
+    ...MCP_CONTROLLERS,
     OrgDeletionController,
   ],
   // PROPOSAL_GENERATOR (token DI Symbol) bindé à l'impl Anthropic en prod. En test e2e, on l'override
@@ -189,6 +191,7 @@ import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports
     ClientPortalGuard,
     OrgSettingsService,
     ...DATA_EXPORTS_PROVIDERS,
+    ...MCP_PROVIDERS,
     OrgDeletionService,
   ],
 })
