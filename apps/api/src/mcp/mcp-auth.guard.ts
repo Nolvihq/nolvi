@@ -3,7 +3,7 @@ import type { ServerResponse } from "node:http";
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { verifyJwsAccessToken } from "better-auth/oauth2";
 import { auth, mcpResourceUrl, oauthIssuerUrl } from "@kessel/auth";
-import { basePrisma } from "@kessel/db";
+import { basePrisma, forOrg } from "@kessel/db";
 import { MCP_WRITE_SCOPE } from "@kessel/shared";
 import { getMemberRole } from "../rbac/member-role";
 import type { McpPrincipal, McpRole, RequestWithMcp } from "./mcp-principal";
@@ -88,6 +88,15 @@ export class McpAuthGuard implements CanActivate {
     const principal = await authenticated.toPrincipal();
     // Appelant valide mais qui n'est plus membre de l'org : accès refusé (T-05-16).
     if (!principal) throw new ForbiddenException(jsonRpcRefusal(MCP_FORBIDDEN_MESSAGE));
+
+    // D-04 : dernière utilisation affichée dans « Assistants connectés ». updateMany : une révocation concurrente
+    // qui a supprimé la ligne entre-temps ne doit pas faire échouer l'appel en 500.
+    if (principal.kind === "oauth" && principal.connectionId) {
+      await forOrg(principal.orgId).mcpConnection.updateMany({
+        where: { id: principal.connectionId },
+        data: { lastUsedAt: new Date() },
+      });
+    }
 
     req.mcpPrincipal = principal;
     return true;
