@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { McpPrincipal } from "./mcp-principal";
 import { McpToolContext } from "./mcp-tool-context";
+import { registerCatalogReadTools } from "./tools/read-catalog";
 import { registerInvoiceReadTools } from "./tools/read-invoices";
 import { registerProjectReadTools } from "./tools/read-projects";
 import { registerProposalReadTools } from "./tools/read-proposals";
@@ -28,6 +29,7 @@ export class McpServerFactory {
     registerProposalReadTools(server, this.ctx, principal);
     registerInvoiceReadTools(server, this.ctx, principal);
     registerTimeReadTools(server, this.ctx, principal);
+    registerCatalogReadTools(server, this.ctx, principal);
     return server;
   }
 }
