@@ -38,6 +38,7 @@ import { DealsController } from "./deals/deals.controller";
 import { ProposalsController } from "./proposals/proposals.controller";
 import { ProposalDepositReadinessService } from "./proposals/proposal-deposit-readiness.service";
 import { AiProposalsController } from "./proposals/ai-proposals.controller";
+import { AiGenerationService } from "./ai/ai-generation.service";
 import { OutcomesController } from "./proposals/outcomes.controller";
 import { TemplatesController } from "./proposals/templates.controller";
 import { PricingController } from "./pricing/pricing.controller";
@@ -161,6 +162,7 @@ import { MCP_CONTROLLERS, MCP_PROVIDERS } from "./mcp/mcp.providers";
     DeliveryService,
     OutcomeService,
     AiProposalService,
+    AiGenerationService,
     ProjectsService,
     TimetrackService,
     TimerService,

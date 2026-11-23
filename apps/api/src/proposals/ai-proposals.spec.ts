@@ -29,6 +29,17 @@ import { applyMigrations } from "../../../../tests/setup/migrations";
 
 const SIGNUP = "/api/auth/sign-up/email";
 
+// Variables posées pour le boot : la génération est refusée avant tout appel quand l'IA n'est pas configurée
+// sur l'instance. Valeurs factices ; sauvegardées puis restaurées autour du boot.
+const BOOT_ENV: Record<string, string> = {
+  AI_PROVIDER: "anthropic",
+  KESSEL_AI_MODEL: "claude-test",
+  ANTHROPIC_API_KEY: "sk-ant-api03-test",
+  PORTAL_JWT_SECRET: "test-portal-secret-0123456789abcdef0123456789",
+  WEBHOOK_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  PAYMENT_LINK_SECRET: "test-payment-link-secret-0123456789abcdef",
+};
+
 
 // Wrapper qui MÉMORISE le dernier input reçu (pour asserter wonExamples transmis) en déléguant à un
 // generator de base (le vrai FakeProposalGenerator, chargé dynamiquement). Sa sortie DÉPEND donc de
@@ -78,6 +89,7 @@ const FIXED_GRAND_TOTAL = "1037.05";
 describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generator fakée)", () => {
   let baseUrl: string;
   let stop: () => Promise<void>;
+  const savedEnv = new Map<string, string | undefined>();
   let basePrisma: typeof import("@kessel/db").basePrisma;
   // Generators initialisés dans beforeAll (après le chargement dynamique de @kessel/ai).
   // - capturing : fake qui mémorise wonExamples reçu (Test 4 + 6), sortie dépendante de l'historique ;
@@ -162,6 +174,10 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
   }
 
   beforeAll(async () => {
+    for (const [key, value] of Object.entries(BOOT_ENV)) {
+      savedEnv.set(key, process.env[key]);
+      process.env[key] = value;
+    }
     const pg = await startPostgres();
     process.env.DATABASE_URL = pg.uri;
     process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
@@ -201,6 +217,10 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
       await db.closeDb();
       await closeAuthPool();
       delete process.env.SIGNUP_MODE;
+      for (const [key, value] of savedEnv) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
       await pg.stop();
     };
 
