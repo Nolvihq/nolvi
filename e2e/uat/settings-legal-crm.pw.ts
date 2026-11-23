@@ -394,7 +394,9 @@ test.describe("02 : champs légaux du client (entité publique, routage)", () =>
       await expect(dialog.getByLabel("SIREN / SIRET")).toBeDisabled();
       await expect(dialog.getByRole("checkbox", { name: "Entité publique" })).toBeDisabled();
       await expect(dialog.getByLabel("Adresse de facturation électronique (facultatif)")).toBeDisabled();
-      await expect(dialog.getByText(OWNER_ONLY_HELP)).toHaveCount(3);
+      // WR-04 (390925d) : le pays est aussi un champ légal réservé à l'owner.
+      await expect(dialog.getByRole("combobox", { name: "Pays" })).toBeDisabled();
+      await expect(dialog.getByText(OWNER_ONLY_HELP)).toHaveCount(4);
       await shotRef(page, "02-3", "member-champs-legaux-desactives");
 
       await dialog.getByLabel("Ville").fill("Lille");
