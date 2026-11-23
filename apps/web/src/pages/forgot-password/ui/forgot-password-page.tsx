@@ -17,6 +17,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 const LINK_CLASS = "text-slate-900 underline underline-offset-2";
 const H1_CLASS = "text-xl font-semibold tracking-tight text-slate-900";
 const RESET_COMMAND = "docker compose exec api node apps/api/dist/cli.js reset-password <email>";
+// Le bloc de commande défile horizontalement : focalisable et nommé pour le clavier (WCAG 2.1.1).
+const RESET_COMMAND_LABEL = "Commande de réinitialisation du mot de passe";
 
 function BackToLogin() {
   return (
@@ -26,7 +28,7 @@ function BackToLogin() {
   );
 }
 
-function NoSmtpCard() {
+export function NoSmtpCard() {
   return (
     <AuthCard size="sm">
       <h1 className={H1_CLASS}>Mot de passe oublié</h1>
@@ -36,7 +38,12 @@ function NoSmtpCard() {
           Pour réinitialiser un mot de passe, l'administrateur de l'instance lance cette commande dans le
           conteneur :
         </p>
-        <pre className="mt-2 overflow-x-auto rounded-md bg-slate-100 p-3 font-mono text-xs text-slate-900 select-all">
+        <pre
+          tabIndex={0}
+          role="region"
+          aria-label={RESET_COMMAND_LABEL}
+          className="mt-2 overflow-x-auto rounded-md bg-slate-100 p-3 font-mono text-xs text-slate-900 select-all"
+        >
           {RESET_COMMAND}
         </pre>
         <p className="mt-2 text-xs text-slate-500">
