@@ -66,3 +66,9 @@ export * from "./deposit-reprise";
 // d'inscription, d'onboarding et de RGPD, source de vérité unique api/web.
 export * from "./contracts/instance-config";
 export * from "./contracts/account";
+
+// v1.3 Phase 5 — contrat du pilotage par assistant IA (DTO MCP, scopes, codes d'erreur).
+export * from "./contracts/mcp";
+
+// v1.3 Phase 5 — liste publique des modèles testés et statut d'un couple (fournisseur, modèle) (D-14).
+export * from "./contracts/validated-models";
