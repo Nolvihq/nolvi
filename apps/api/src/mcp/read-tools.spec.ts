@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
-import { seedProject, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { addMember, seedProject, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { createMcpApiKey, createTestOrg, mcpCallTool, mcpRpc } from "../test-helpers/mcp-client";
 
 // e2e des outils de lecture MCP du plan 08 : factures, temps, rentabilité, deals, grille tarifaire.
@@ -18,6 +18,11 @@ interface Page<T> {
 }
 interface InvoiceItem {
   id: string;
+}
+interface TimeItem {
+  id: string;
+  userId: string;
+  description: string | null;
 }
 interface BillableList {
   items: Array<{ id: string; durationMinutes: number }>;
@@ -46,9 +51,16 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
   let orgB: string;
   let keyA: string;
   let projectA: string;
+  let projectB: string;
   let invoiceA: string;
   let invoiceB: string;
   let approvedEntryA: string;
+  let memberA: SignedUp;
+  let memberKey: string;
+  let viewerKey: string;
+  let keylessKey: string;
+  let ownerEntry: string;
+  let memberEntry: string;
 
   async function createDraft(owner: SignedUp, clientId: string): Promise<string> {
     const res = await fetch(`${app.baseUrl}/api/invoices`, {
@@ -73,6 +85,7 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
     ownerB = await signup(app, "rt-owner-b");
     orgB = await createTestOrg(app, ownerB.cookie, "RtOrgB");
     await seedIssuableIdentity(app, orgB);
+    projectB = await seedProject(app, ownerB.cookie);
     invoiceB = await createDraft(ownerB, await createIssuableClient(app, orgB));
 
     const project = await app.basePrisma.project.findFirstOrThrow({ where: { id: projectA } });
@@ -89,7 +102,34 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
         },
       })
     ).id;
+
+    memberA = await signup(app, "rt-member-a");
+    await addMember(app, ownerA.cookie, orgA, memberA.userId, "member");
+    memberKey = (await createMcpApiKey(app, orgA, memberA.userId)).key;
+    const viewer = await signup(app, "rt-viewer-a");
+    await addMember(app, ownerA.cookie, orgA, viewer.userId, "viewer");
+    viewerKey = (await createMcpApiKey(app, orgA, viewer.userId)).key;
+    keylessKey = (await createMcpApiKey(app, orgA, null)).key;
+    ownerEntry = await seedEntry(ownerA.userId, "saisie owner");
+    memberEntry = await seedEntry(memberA.userId, "saisie membre");
   });
+
+  async function seedEntry(userId: string, description: string): Promise<string> {
+    const project = await app.basePrisma.project.findFirstOrThrow({ where: { id: projectA } });
+    const entry = await app.basePrisma.timeEntry.create({
+      data: {
+        orgId: orgA,
+        projectId: projectA,
+        userId,
+        date: new Date("2026-04-06T00:00:00.000Z"),
+        durationMinutes: 30,
+        hourlyRate: project.hourlyRate ?? "80",
+        status: "DRAFT",
+        description,
+      },
+    });
+    return entry.id;
+  }
 
   afterAll(async () => {
     await app?.stop();
@@ -135,6 +175,85 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
       for (const name of ["list_invoices", "get_invoice", "list_billable_time"]) {
         expect(tools.find((tool) => tool.name === name)?.annotations?.readOnlyHint, name).toBe(true);
       }
+    });
+  });
+
+  describe("temps (T-05-29)", () => {
+    it("un membre ne voit que ses propres saisies", async () => {
+      const result = await mcpCallTool(app, memberKey, "list_time_entries");
+      expect(result.isError).toBe(false);
+      const ids = (result.data as Page<TimeItem>).items.map((entry) => entry.id);
+      expect(ids).toContain(memberEntry);
+      expect(ids).not.toContain(ownerEntry);
+    });
+
+    it("un membre qui demande les saisies d'un autre reçoit l'introuvable", async () => {
+      const result = await mcpCallTool(app, memberKey, "list_time_entries", { userId: ownerA.userId });
+      expect(result.isError).toBe(true);
+      expect(result.text).toBe(NOT_FOUND);
+    });
+
+    it("l'owner lit les saisies d'un membre en le filtrant", async () => {
+      const result = await mcpCallTool(app, keyA, "list_time_entries", { userId: memberA.userId });
+      expect(result.isError).toBe(false);
+      const ids = (result.data as Page<TimeItem>).items.map((entry) => entry.id);
+      expect(ids).toContain(memberEntry);
+      expect(ids).not.toContain(ownerEntry);
+    });
+
+    it("fenêtre inversée : erreur d'outil avec le message de validation existant", async () => {
+      const result = await mcpCallTool(app, keyA, "list_time_entries", { from: "2026-05-01", to: "2026-04-01" });
+      expect(result.isError).toBe(true);
+      expect(result.text).toBe("Période invalide.");
+    });
+
+    it("fenêtre partielle : même erreur", async () => {
+      const result = await mcpCallTool(app, keyA, "list_time_entries", { from: "2026-05-01" });
+      expect(result.isError).toBe(true);
+      expect(result.text).toBe("Période invalide.");
+    });
+
+    it("une fenêtre valide filtre par date", async () => {
+      const inside = await mcpCallTool(app, keyA, "list_time_entries", { from: "2026-04-01", to: "2026-04-30" });
+      expect((inside.data as Page<TimeItem>).items.map((entry) => entry.id)).toContain(ownerEntry);
+      const outside = await mcpCallTool(app, keyA, "list_time_entries", { from: "2026-06-01", to: "2026-06-30" });
+      expect((outside.data as Page<TimeItem>).items).toEqual([]);
+    });
+
+    it("une clé sans utilisateur reçoit une liste vide", async () => {
+      const result = await mcpCallTool(app, keylessKey, "list_time_entries");
+      expect(result.isError).toBe(false);
+      expect((result.data as Page<TimeItem>).items).toEqual([]);
+    });
+  });
+
+  describe("rentabilité (T-05-30)", () => {
+    it("l'owner lit la rentabilité des projets et d'un projet", async () => {
+      const list = await mcpCallTool(app, keyA, "get_profitability");
+      expect(list.isError).toBe(false);
+      expect((list.data as Page<{ projectId: string }>).items.map((p) => p.projectId)).toContain(projectA);
+
+      const one = await mcpCallTool(app, keyA, "get_profitability", { projectId: projectA });
+      expect(one.isError).toBe(false);
+      expect((one.data as { projectId: string }).projectId).toBe(projectA);
+    });
+
+    it("un membre et un lecteur reçoivent l'introuvable, sans chiffre", async () => {
+      for (const key of [memberKey, viewerKey, keylessKey]) {
+        const result = await mcpCallTool(app, key, "get_profitability");
+        expect(result.isError).toBe(true);
+        expect(result.text).toBe(NOT_FOUND);
+        const detail = await mcpCallTool(app, key, "get_profitability", { projectId: projectA });
+        expect(detail.text).toBe(NOT_FOUND);
+      }
+    });
+
+    it("projet d'une autre org ou identifiant non UUID : l'introuvable", async () => {
+      const foreign = await mcpCallTool(app, keyA, "get_profitability", { projectId: projectB });
+      expect(foreign.isError).toBe(true);
+      expect(foreign.text).toBe(NOT_FOUND);
+      const bad = await mcpCallTool(app, keyA, "get_profitability", { projectId: "abc" });
+      expect(bad.text).toBe(NOT_FOUND);
     });
   });
 });
