@@ -22,6 +22,14 @@ interface ToolListing {
 }
 
 const ORG_ID_PROPERTIES = ["orgId", "organizationId"];
+const WRITE_TOOL_NAMES = new Set([
+  "create_proposal_draft",
+  "generate_proposal_draft",
+  "update_proposal_draft",
+  "log_time",
+  "create_invoice_draft",
+  "update_invoice_draft",
+]);
 
 function textOf(result: unknown): string {
   const content = (result as { content?: Array<{ type: string; text?: string }> }).content ?? [];
@@ -111,13 +119,19 @@ describe("contrat client MCP (MCP-01, MCP-03)", () => {
     expect(await names("modern")).toEqual(legacy);
   });
 
-  it("surface de lecture : annotations, descriptions et aucun identifiant d'org dans les entrées", async () => {
+  it("surface d'outils : annotations, descriptions et aucun identifiant d'org dans les entrées", async () => {
     const { client } = await connect();
     const tools = (await client.listTools()).tools as unknown as ToolListing[];
     expect(tools.length).toBeGreaterThanOrEqual(4);
 
     for (const tool of tools) {
-      expect(tool.annotations?.readOnlyHint, `${tool.name} readOnlyHint`).toBe(true);
+      // Les outils d'écriture (plan 15) ont leur propre instantané dans tool-surface.spec.ts : ici, aucune lecture
+      // ne perd son readOnlyHint et aucun outil ne sort du monde fermé de Kessel.
+      if (WRITE_TOOL_NAMES.has(tool.name)) {
+        expect(tool.annotations?.readOnlyHint, `${tool.name} readOnlyHint`).toBe(false);
+      } else {
+        expect(tool.annotations?.readOnlyHint, `${tool.name} readOnlyHint`).toBe(true);
+      }
       expect(tool.annotations?.openWorldHint, `${tool.name} openWorldHint`).toBe(false);
       expect(tool.description?.trim(), `${tool.name} description`).toBeTruthy();
       const properties = tool.inputSchema.properties ?? {};
