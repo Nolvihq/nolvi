@@ -1,18 +1,38 @@
+import type { ExecutionContext } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
-import { signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
-import { mcpRpc } from "../test-helpers/mcp-client";
 import {
+  addMember,
+  cookieFrom,
+  setActive,
+  signup,
+  type SignedUp,
+  type TestApp,
+  TEST_PASSWORD,
+} from "../test-helpers/time-fixtures";
+import { mcpCallTool, mcpPost, mcpRpc } from "../test-helpers/mcp-client";
+import {
+  authorize,
   authorizeWithConsent,
+  consentContext,
+  consentQuery,
   exchangeCode,
   mcpResource,
+  obtainToken,
   pkcePair,
+  postConsent,
+  refreshToken,
   registerClient,
 } from "../test-helpers/oauth-flow";
+import type { McpAuthGuard as McpAuthGuardType } from "./mcp-auth.guard";
+import type { McpPrincipal, RequestWithMcp } from "./mcp-principal";
 
 // e2e du parcours OAuth des connecteurs d'assistants (plan 06, MCP-04, D-01) : sans navigateur, sur Postgres réel.
 // Un seul bootTestApp pour la spec (les options de better-auth sont figées à l'import, Pitfall 11).
 // BETTER_AUTH_URL vaut http://localhost en test : l'émetteur est http://localhost/api/auth, la ressource http://localhost/mcp.
+
+const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
+const TOOLS_LIST = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 
 async function activeOrgId(app: TestApp, cookie: string): Promise<string> {
   const res = await fetch(`${app.baseUrl}/api/auth/get-session`, { headers: { cookie } });
@@ -24,6 +44,28 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
   let app: TestApp;
   let owner: SignedUp;
   let orgId: string;
+
+  // Le guard est appelé directement pour lire le principal qu'il pose (readOnly, rôle, connexion).
+  async function principalOf(token: string): Promise<McpPrincipal> {
+    // Import dynamique : @kessel/auth lit DATABASE_URL à l'import, posée par bootTestApp.
+    const { McpAuthGuard } = await import("./mcp-auth.guard");
+    const guard = app._nestApp.get(McpAuthGuard, { strict: false }) as McpAuthGuardType;
+    const req = { headers: { authorization: `Bearer ${token}` } } as RequestWithMcp;
+    const context = {
+      switchToHttp: () => ({ getRequest: () => req, getResponse: () => ({ setHeader: () => undefined }) }),
+    } as unknown as ExecutionContext;
+    await guard.canActivate(context);
+    return req.mcpPrincipal as McpPrincipal;
+  }
+
+  // Jeton forgé avec la vraie clé du serveur : sert à isoler un seul défaut (audience, émetteur, expiration).
+  async function forgeToken(claims: Record<string, unknown>): Promise<string> {
+    const now = Math.floor(Date.now() / 1000);
+    const { token } = await app.auth.api.signJWT({
+      body: { payload: { iat: now, exp: now + 600, iss: `${process.env.BETTER_AUTH_URL}/api/auth`, aud: mcpResource(), ...claims } },
+    });
+    return token;
+  }
 
   beforeAll(async () => {
     app = await bootTestApp();
@@ -56,7 +98,231 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
 
       const connection = await app.basePrisma.mcpConnection.findFirstOrThrow({ where: { orgId, clientId: client.client_id } });
       expect(connection).toMatchObject({ userId: owner.userId, readOnly: false, lastUsedAt: null });
-      expect(mcpResource()).toBe(`${process.env.BETTER_AUTH_URL}/mcp`);
+    });
+  });
+
+  describe("lecture seule (D-02, T-05-21)", () => {
+    it("« Lecture seule » cochée : connexion en lecture seule, principal en lecture seule, lecture toujours possible", async () => {
+      const { client, token } = await obtainToken(app, owner.cookie, { readOnly: true });
+
+      const connection = await app.basePrisma.mcpConnection.findFirstOrThrow({ where: { orgId, clientId: client.client_id } });
+      expect(connection.readOnly).toBe(true);
+      expect(token.scope).not.toContain("kessel:write");
+
+      const principal = await principalOf(token.access_token);
+      expect(principal).toMatchObject({ kind: "oauth", orgId, userId: owner.userId, readOnly: true, connectionId: connection.id });
+      const read = await mcpCallTool(app, token.access_token, "list_projects");
+      expect(read.isError).toBe(false);
+    });
+
+    it("application qui ne demande que kessel:read : requestedWrite faux, readOnly vrai quoi qu'envoie le web", async () => {
+      const client = await registerClient(app, { scope: "kessel:read offline_access" });
+      const { challenge } = pkcePair();
+      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge, scope: "kessel:read offline_access" }));
+      const context = await consentContext(app, owner.cookie, query);
+      expect(context.json.requestedWrite).toBe(false);
+
+      const decision = await postConsent(app, owner.cookie, { accept: true, readOnly: false, query });
+      expect(decision.status, JSON.stringify(decision.json)).toBeLessThan(300);
+      const connection = await app.basePrisma.mcpConnection.findFirstOrThrow({ where: { orgId, clientId: client.client_id } });
+      expect(connection.readOnly).toBe(true);
+    });
+
+    it("lecteur : readOnly faux envoyé, connexion et principal en lecture seule", async () => {
+      const viewer = await signup(app, "oauth-viewer");
+      await addMember(app, owner.cookie, orgId, viewer.userId, "viewer");
+      await setActive(app, viewer.cookie, orgId);
+
+      const { client, token, outcome } = await obtainToken(app, viewer.cookie, { readOnly: false });
+      expect(outcome.context.role).toBe("viewer");
+      const connection = await app.basePrisma.mcpConnection.findFirstOrThrow({
+        where: { orgId, clientId: client.client_id, userId: viewer.userId },
+      });
+      expect(connection.readOnly).toBe(true);
+      expect(await principalOf(token.access_token)).toMatchObject({ role: "viewer", readOnly: true });
+    });
+
+    it("lecture seule puis demande d'écriture : l'écran réapparaît, l'accepter sans « Lecture seule » rend l'écriture possible", async () => {
+      const first = await obtainToken(app, owner.cookie, { readOnly: true });
+      expect(await principalOf(first.token.access_token)).toMatchObject({ readOnly: true });
+
+      const { challenge, verifier } = pkcePair();
+      const location = await authorize(app, owner.cookie, { clientId: first.client.client_id, challenge });
+      expect(location.startsWith("/consent?"), location).toBe(true);
+
+      const query = consentQuery(location);
+      const decision = await postConsent(app, owner.cookie, { accept: true, readOnly: false, query });
+      expect(decision.status, JSON.stringify(decision.json)).toBeLessThan(300);
+      const code = new URL(decision.json.redirectTo as string).searchParams.get("code") as string;
+      const token = await exchangeCode(app, { clientId: first.client.client_id, code, verifier });
+      expect(token.status).toBe(200);
+
+      const connection = await app.basePrisma.mcpConnection.findFirstOrThrow({ where: { orgId, clientId: first.client.client_id } });
+      expect(connection.readOnly).toBe(false);
+      expect(await principalOf(token.json.access_token)).toMatchObject({ readOnly: false });
+    });
+  });
+
+  describe("consentement fermé par défaut (D-03, D-05)", () => {
+    it("MCP désactivé : contexte mcpEnabled faux, POST refusé en 403 MCP_DISABLED, aucune connexion", async () => {
+      const client = await registerClient(app);
+      const { challenge } = pkcePair();
+      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge }));
+      await app.basePrisma.organization.update({ where: { id: orgId }, data: { mcpEnabled: false } });
+      try {
+        const context = await consentContext(app, owner.cookie, query);
+        expect(context.status).toBe(200);
+        expect(context.json.mcpEnabled).toBe(false);
+
+        const decision = await postConsent(app, owner.cookie, { accept: true, readOnly: false, query });
+        expect(decision.status).toBe(403);
+        expect(decision.json).toMatchObject({ code: "MCP_DISABLED" });
+        expect(await app.basePrisma.mcpConnection.count({ where: { orgId, clientId: client.client_id } })).toBe(0);
+      } finally {
+        await app.basePrisma.organization.update({ where: { id: orgId }, data: { mcpEnabled: true } });
+      }
+    });
+
+    it("compte sans org active : contexte et décision refusés en NO_ORGANIZATION, aucune connexion", async () => {
+      const client = await registerClient(app);
+      const { challenge } = pkcePair();
+      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge }));
+
+      const login = await fetch(`${app.baseUrl}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: owner.email, password: TEST_PASSWORD }),
+      });
+      const noOrgCookie = cookieFrom(login);
+      await fetch(`${app.baseUrl}/api/auth/organization/set-active`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: noOrgCookie },
+        body: JSON.stringify({ organizationId: null }),
+      });
+
+      const context = await consentContext(app, noOrgCookie, query);
+      expect(context.status).toBe(403);
+      expect(context.json).toMatchObject({ code: "NO_ORGANIZATION" });
+      const decision = await postConsent(app, noOrgCookie, { accept: true, readOnly: false, query });
+      expect(decision.status).toBe(403);
+      expect(decision.json).toMatchObject({ code: "NO_ORGANIZATION" });
+      expect(await app.basePrisma.mcpConnection.count({ where: { orgId, clientId: client.client_id } })).toBe(0);
+    });
+
+    it("requête altérée (client inconnu, redirect_uri non enregistrée, signature) : CONSENT_INVALID", async () => {
+      const client = await registerClient(app);
+      const { challenge } = pkcePair();
+      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge }));
+
+      const unknownClient = query.replace(/client_id=[^&]+/, "client_id=inconnu");
+      const otherRedirect = query.replace(/redirect_uri=[^&]+/, `redirect_uri=${encodeURIComponent("http://127.0.0.1:1/autre")}`);
+      for (const tampered of [unknownClient, otherRedirect]) {
+        const context = await consentContext(app, owner.cookie, tampered);
+        expect(context.status).toBe(400);
+        expect(context.json).toMatchObject({ code: "CONSENT_INVALID" });
+      }
+
+      // Client et redirect_uri valides mais requête modifiée : la signature du plugin fait foi.
+      const resigned = query.replace("state=etat-de-test", "state=autre");
+      const decision = await postConsent(app, owner.cookie, { accept: true, readOnly: false, query: resigned });
+      expect(decision.status).toBe(400);
+      expect(decision.json).toMatchObject({ code: "CONSENT_INVALID" });
+      expect(await app.basePrisma.mcpConnection.count({ where: { orgId, clientId: client.client_id } })).toBe(0);
+    });
+
+    it("refus de l'utilisateur : redirection avec error=access_denied, aucune connexion", async () => {
+      const client = await registerClient(app);
+      const { challenge } = pkcePair();
+      const outcome = await authorizeWithConsent(
+        app,
+        owner.cookie,
+        { clientId: client.client_id, challenge },
+        { accept: false, readOnly: false },
+      );
+      expect(new URL(outcome.redirectTo).searchParams.get("error")).toBe("access_denied");
+      expect(outcome.code).toBeNull();
+      expect(await app.basePrisma.mcpConnection.count({ where: { orgId, clientId: client.client_id } })).toBe(0);
+    });
+
+    it("le contexte n'expose ni logo ni lien de l'application, et assainit son nom (60 caractères, sans invisible)", async () => {
+      const longName = `Faux${ZERO_WIDTH_SPACE}Claude ${"x".repeat(100)}`;
+      const client = await registerClient(app, { name: longName });
+      const { challenge } = pkcePair();
+      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge }));
+      const context = await consentContext(app, owner.cookie, query);
+
+      expect(Object.keys(context.json).sort()).toEqual(
+        ["clientName", "mcpEnabled", "orgName", "redirectUri", "requestedWrite", "role"],
+      );
+      expect(context.json.clientName).not.toContain(ZERO_WIDTH_SPACE);
+      expect(Array.from(context.json.clientName).length).toBeLessThanOrEqual(60);
+      expect(context.json.clientName.startsWith("FauxClaude")).toBe(true);
+    });
+  });
+
+  describe("jetons d'accès (T-05-20, T-05-22, A1, Pitfall 3)", () => {
+    it("jeton opaque (client sans resource) : 401 identique à une clé inconnue", async () => {
+      const { token } = await obtainToken(app, owner.cookie, { resource: null });
+      expect(token.access_token.split(".")).toHaveLength(1);
+
+      const opaque = await mcpPost(app, token.access_token, TOOLS_LIST);
+      const unknown = await mcpPost(app, "ksl_live_inconnue", TOOLS_LIST);
+      expect(opaque.status).toBe(401);
+      expect(opaque.text).toBe(unknown.text);
+      expect(opaque.headers.get("www-authenticate")).toBe(unknown.headers.get("www-authenticate"));
+    });
+
+    it("JWT d'une autre audience, d'un autre émetteur ou expiré : 401 ; le même jeton à la bonne audience passe", async () => {
+      const { client } = await obtainToken(app, owner.cookie);
+      const claims = { sub: owner.userId, azp: client.client_id, org_id: orgId, scope: "kessel:read kessel:write" };
+
+      const good = await mcpPost(app, await forgeToken(claims), TOOLS_LIST);
+      expect(good.status).toBe(200);
+
+      const now = Math.floor(Date.now() / 1000);
+      const bad = [
+        await forgeToken({ ...claims, aud: `${process.env.BETTER_AUTH_URL}/autre` }),
+        await forgeToken({ ...claims, iss: "http://autre.example/api/auth" }),
+        await forgeToken({ ...claims, iat: now - 7200, exp: now - 3600 }),
+      ];
+      for (const jwt of bad) {
+        const res = await mcpPost(app, jwt, TOOLS_LIST);
+        expect(res.status).toBe(401);
+      }
+    });
+
+    it("JWT valide mais connexion supprimée : 401", async () => {
+      const { client, token } = await obtainToken(app, owner.cookie);
+      expect((await mcpPost(app, token.access_token, TOOLS_LIST)).status).toBe(200);
+      await app.basePrisma.mcpConnection.deleteMany({ where: { orgId, clientId: client.client_id } });
+      expect((await mcpPost(app, token.access_token, TOOLS_LIST)).status).toBe(401);
+    });
+
+    it("JWT valide mais consentement supprimé : 401", async () => {
+      const { client, token } = await obtainToken(app, owner.cookie);
+      await app.basePrisma.$executeRaw`DELETE FROM "oauthConsent" WHERE "clientId" = ${client.client_id}`;
+      expect((await mcpPost(app, token.access_token, TOOLS_LIST)).status).toBe(401);
+    });
+
+    it("refresh : le nouveau JWT est accepté par /mcp", async () => {
+      const { client, token } = await obtainToken(app, owner.cookie);
+      expect(token.refresh_token).toBeTruthy();
+
+      const refreshed = await refreshToken(app, { clientId: client.client_id, refreshToken: token.refresh_token as string });
+      expect(refreshed.status, JSON.stringify(refreshed.json)).toBe(200);
+      expect(refreshed.json.access_token.split(".")).toHaveLength(3);
+      expect((await mcpPost(app, refreshed.json.access_token, TOOLS_LIST)).status).toBe(200);
+    });
+
+    it("membre retiré de l'org : 403 à l'appel suivant (rôle relu en base)", async () => {
+      const member = await signup(app, "oauth-removed");
+      await addMember(app, owner.cookie, orgId, member.userId, "member");
+      await setActive(app, member.cookie, orgId);
+      const { token } = await obtainToken(app, member.cookie);
+      expect((await mcpPost(app, token.access_token, TOOLS_LIST)).status).toBe(200);
+
+      await app.basePrisma.$executeRaw`DELETE FROM "member" WHERE "organizationId" = ${orgId} AND "userId" = ${member.userId}`;
+      expect((await mcpPost(app, token.access_token, TOOLS_LIST)).status).toBe(403);
     });
   });
 });
