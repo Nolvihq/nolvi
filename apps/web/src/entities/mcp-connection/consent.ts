@@ -1,4 +1,5 @@
-import { sanitizeUntrustedText } from "@kessel/shared";
+import { MCP_ERROR_CODE, sanitizeUntrustedText } from "@kessel/shared";
+import { ApiError } from "@/shared/api/client";
 
 // Logique pure du consentement OAuth (MCP-04, D-01, D-02, D-03, D-11). Elle met en forme ce que l'API renvoie :
 // aucun rôle, aucune portée ni aucune organisation n'est calculé ici, l'API reste l'autorité.
@@ -81,7 +82,17 @@ export function consentRights(role: ConsentRole, requestedWrite: boolean): Conse
   };
 }
 
-// Squelette : le comportement arrive avec le commit suivant.
+// Le web n'affiche jamais un message du serveur : il lit le seul `code` du corps d'erreur (contrat du plan 06).
+function errorCode(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  const body = error.body;
+  if (typeof body !== "object" || body === null) return null;
+  const code = (body as { code?: unknown }).code;
+  return typeof code === "string" ? code : null;
+}
+
+const HTTP_SERVER_ERROR = 500;
+
 export type ConsentLoadState = "loading" | "ready" | "invalid" | "no-org" | "network-error" | "unknown-error";
 export type ConsentSubmitFailure = "disabled" | "invalid" | "no-org" | "submit-error";
 
@@ -92,10 +103,23 @@ export interface ConsentLoadInput {
   error: unknown;
 }
 
-export function consentLoadState(_input: ConsentLoadInput): ConsentLoadState {
-  return "loading";
+/** État du chargement de la demande. Sans requête signée : demande invalide, sans appel au serveur (échec fermé). */
+export function consentLoadState({ hasQuery, isPending, hasData, error }: ConsentLoadInput): ConsentLoadState {
+  if (!hasQuery) return "invalid";
+  if (isPending) return "loading";
+  if (hasData) return "ready";
+  const code = errorCode(error);
+  if (code === MCP_ERROR_CODE.CONSENT_INVALID) return "invalid";
+  if (code === MCP_ERROR_CODE.NO_ORGANIZATION) return "no-org";
+  const isNetworkFailure = !(error instanceof ApiError) || error.status >= HTTP_SERVER_ERROR;
+  return isNetworkFailure ? "network-error" : "unknown-error";
 }
 
-export function consentSubmitFailure(_error: unknown): ConsentSubmitFailure {
+/** Échec de la décision : les codes connus changent d'écran, tout autre échec garde le bloc d'erreur et les boutons. */
+export function consentSubmitFailure(error: unknown): ConsentSubmitFailure {
+  const code = errorCode(error);
+  if (code === MCP_ERROR_CODE.MCP_DISABLED) return "disabled";
+  if (code === MCP_ERROR_CODE.CONSENT_INVALID) return "invalid";
+  if (code === MCP_ERROR_CODE.NO_ORGANIZATION) return "no-org";
   return "submit-error";
 }
