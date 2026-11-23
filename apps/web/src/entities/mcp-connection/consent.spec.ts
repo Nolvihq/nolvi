@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "@/shared/api/client";
 import {
+  consentLoadState,
   consentRights,
+  consentSubmitFailure,
   displayClientName,
   isSafeRedirectUrl,
   NEVER_RIGHTS,
@@ -127,5 +130,44 @@ describe("NEVER_RIGHTS", () => {
       "Accéder à une autre organisation que celle-ci.",
       "Aller au-delà de vos propres droits.",
     ]);
+  });
+});
+
+describe("consentLoadState", () => {
+  const base = { hasQuery: true, isPending: false, hasData: false, error: null };
+
+  it("renvoie invalid sans requête signée, sans appeler le serveur", () => {
+    expect(consentLoadState({ ...base, hasQuery: false, isPending: true })).toBe("invalid");
+  });
+
+  it("renvoie loading pendant le chargement et ready avec les données", () => {
+    expect(consentLoadState({ ...base, isPending: true })).toBe("loading");
+    expect(consentLoadState({ ...base, hasData: true })).toBe("ready");
+  });
+
+  it("traduit les codes serveur CONSENT_INVALID et NO_ORGANIZATION", () => {
+    expect(consentLoadState({ ...base, error: new ApiError(400, { code: "CONSENT_INVALID" }) })).toBe("invalid");
+    expect(consentLoadState({ ...base, error: new ApiError(403, { code: "NO_ORGANIZATION" }) })).toBe("no-org");
+  });
+
+  it("distingue l'échec réseau (fetch rejeté ou 5xx) du code inconnu", () => {
+    expect(consentLoadState({ ...base, error: new TypeError("Failed to fetch") })).toBe("network-error");
+    expect(consentLoadState({ ...base, error: new ApiError(502) })).toBe("network-error");
+    expect(consentLoadState({ ...base, error: new ApiError(400, { code: "AUTRE" }) })).toBe("unknown-error");
+    expect(consentLoadState({ ...base, error: new ApiError(403) })).toBe("unknown-error");
+  });
+});
+
+describe("consentSubmitFailure", () => {
+  it("traduit MCP_DISABLED, CONSENT_INVALID et NO_ORGANIZATION", () => {
+    expect(consentSubmitFailure(new ApiError(403, { code: "MCP_DISABLED" }))).toBe("disabled");
+    expect(consentSubmitFailure(new ApiError(400, { code: "CONSENT_INVALID" }))).toBe("invalid");
+    expect(consentSubmitFailure(new ApiError(403, { code: "NO_ORGANIZATION" }))).toBe("no-org");
+  });
+
+  it("garde le bloc d'erreur de soumission pour tout autre échec", () => {
+    expect(consentSubmitFailure(new ApiError(500))).toBe("submit-error");
+    expect(consentSubmitFailure(new ApiError(400, { code: "AUTRE" }))).toBe("submit-error");
+    expect(consentSubmitFailure(new TypeError("Failed to fetch"))).toBe("submit-error");
   });
 });

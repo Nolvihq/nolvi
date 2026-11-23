@@ -80,3 +80,22 @@ export function consentRights(role: ConsentRole, requestedWrite: boolean): Conse
     forcedReason,
   };
 }
+
+// Squelette : le comportement arrive avec le commit suivant.
+export type ConsentLoadState = "loading" | "ready" | "invalid" | "no-org" | "network-error" | "unknown-error";
+export type ConsentSubmitFailure = "disabled" | "invalid" | "no-org" | "submit-error";
+
+export interface ConsentLoadInput {
+  hasQuery: boolean;
+  isPending: boolean;
+  hasData: boolean;
+  error: unknown;
+}
+
+export function consentLoadState(_input: ConsentLoadInput): ConsentLoadState {
+  return "loading";
+}
+
+export function consentSubmitFailure(_error: unknown): ConsentSubmitFailure {
+  return "submit-error";
+}

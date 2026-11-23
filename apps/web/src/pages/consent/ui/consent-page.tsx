@@ -26,7 +26,19 @@ const TITLE_CLASS = "break-words text-xl font-semibold tracking-tight text-slate
 const LINK_CLASS = "text-slate-900 underline underline-offset-2";
 const SETTINGS_ASSISTANTS_PATH = "/settings/assistants";
 
-export type ConsentState = "loading" | "ready" | "submitting" | "redirecting" | "network-error";
+export type ConsentState =
+  | "loading"
+  | "network-error"
+  | "unknown-error"
+  | "invalid"
+  | "no-org"
+  | "disabled"
+  | "ready"
+  | "submitting"
+  | "submit-error"
+  | "redirecting"
+  | "done-accepted"
+  | "done-refused";
 
 export interface ConsentScreenProps {
   state: ConsentState;
@@ -34,6 +46,9 @@ export interface ConsentScreenProps {
   readOnly: boolean;
   onReadOnlyChange: (readOnly: boolean) => void;
   onDecide: (accept: boolean) => void;
+  isFramed?: boolean;
+  onRetry?: () => void;
+  onNavigate?: (path: string) => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }
 
