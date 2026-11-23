@@ -72,3 +72,6 @@ export * from "./contracts/mcp";
 
 // v1.3 Phase 5 — liste publique des modèles testés et statut d'un couple (fournisseur, modèle) (D-14).
 export * from "./contracts/validated-models";
+
+// v1.3 Phase 5 — assainissement des textes de tiers (zero-width, bidi, tags Unicode, contrôles), partagé api/ai/web.
+export * from "./untrusted-text";
