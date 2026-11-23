@@ -8,7 +8,7 @@ import type {
 } from "./proposal-generator";
 import { generateWithRetry } from "./generate-with-retry";
 import { AiUnavailableError } from "./providers/errors";
-import { buildPrompt } from "./prompt";
+import { MAX_OUTPUT_TOKENS, buildPrompt } from "./prompt";
 import { GENERATE_TOOL, GENERATE_TOOL_NAME } from "./proposal-tool-schema";
 
 // anthropic-proposal-generator.ts — la SEULE classe qui touche le réseau (l'impl prod de la frontière).
@@ -23,7 +23,6 @@ import { GENERATE_TOOL, GENERATE_TOOL_NAME } from "./proposal-tool-schema";
 // Sortie : tool_choice automatique (les modèles récents refusent le choix d'outil forcé, Pitfall 5) ; une
 // réponse sans bloc tool_use est une sortie mal formée, validée puis réessayée une fois par generateWithRetry.
 
-const MAX_TOKENS = 4096;
 const logger = new Logger("AnthropicProposalGenerator");
 
 // Modèle de génération : KESSEL_AI_MODEL s'il est renseigné (non blanc), sinon le défaut partagé
@@ -56,17 +55,17 @@ export class AnthropicProposalGenerator implements ProposalGenerator {
   ): Promise<GeneratedProposal> {
     const client = this.getClient();
     const model = resolveAiModel(process.env);
-    const { system, messages } = buildPrompt(input);
+    const { system, user } = buildPrompt(input);
 
     return generateWithRetry(
       async () => {
         const message = await client.messages.create({
           model,
-          max_tokens: MAX_TOKENS,
+          max_tokens: MAX_OUTPUT_TOKENS,
           system: `${system}
 
 Réponds uniquement en appelant l'outil ${GENERATE_TOOL_NAME}.`,
-          messages,
+          messages: [{ role: "user", content: user }],
           tools: [GENERATE_TOOL],
           tool_choice: { type: "auto" },
         });
