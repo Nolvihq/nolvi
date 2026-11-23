@@ -140,7 +140,14 @@ export function useAddQuoteLine(proposalId: string) {
 
 interface UpdateQuoteLineVars {
   lineId: string;
-  patch: { description?: string; quantity?: number; unitPrice?: number };
+  // needsReview n'est jamais envoyé à vrai : le web ne fait que lever le marqueur (D-07).
+  patch: { description?: string; quantity?: number; unitPrice?: number; needsReview?: false };
+}
+
+// Vrai quand le PATCH ne porte que la levée du marqueur « à vérifier » (bouton Check, UI-SPEC S6).
+function isReviewOnlyPatch(patch: UpdateQuoteLineVars["patch"]): boolean {
+  const keys = Object.keys(patch);
+  return keys.length === 1 && keys[0] === "needsReview";
 }
 
 export function useUpdateQuoteLine(proposalId: string) {
@@ -149,7 +156,12 @@ export function useUpdateQuoteLine(proposalId: string) {
     mutationFn: ({ lineId, patch }: UpdateQuoteLineVars) =>
       api.patch<Proposal>(`/proposals/${proposalId}/lines/${lineId}`, patch),
     onSuccess: (proposal) => queryClient.setQueryData(proposalKey(proposalId), proposal),
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: (_error, { patch }) =>
+      toast.error(
+        isReviewOnlyPatch(patch)
+          ? "Impossible d'enregistrer la vérification. Réessayez."
+          : "Échec de l'enregistrement. Réessayez.",
+      ),
   });
 }
 

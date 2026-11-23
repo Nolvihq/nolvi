@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,7 +20,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/ui/dialog";
+import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { cn } from "@/shared/lib/utils";
@@ -33,6 +35,7 @@ import {
   useReorderQuoteLines,
   useUpdateQuoteLine,
 } from "@/entities/proposal/api";
+import { countLinesToReview, reviewNoticeText } from "../lib/review";
 import { formatEur, formatGrandTotal, formatLineTotal } from "../lib/totals";
 
 // Quote builder (03-UI-SPEC §Quote Builder, PROP-03). Table éditable de lignes de devis dans une card,
@@ -40,6 +43,11 @@ import { formatEur, formatGrandTotal, formatLineTotal } from "../lib/totals";
 // PricingItem, AUCUNE FK envoyée) ou "Ligne libre". Édition qty/prix/description -> PATCH onBlur.
 // Réordonnancement par SWAP (chevrons monter/descendre — pas de drag-and-drop au v0, YAGNI). Suppression
 // inline (pas de confirm). Grand total live (autorité serveur grandTotal, optimiste pendant l'édition).
+// Marqueur « à vérifier » (D-07, UI-SPEC S6) : pastille + bouton Check sur les lignes hors grille, notice de
+// décompte au-dessus du tableau. Interne et non bloquant : il ne conditionne ni l'envoi, ni le PDF, ni la signature.
+
+const REVIEW_BADGE_HINT = "Prix proposé par un assistant, absent de votre grille tarifaire.";
+const REVIEW_CHECK_LABEL = "Marquer la ligne comme vérifiée";
 
 const FREE_LINE_DESCRIPTION = "Nouvelle ligne"; // description @IsNotEmpty serveur : une ligne libre démarre avec un libellé.
 
@@ -52,6 +60,7 @@ export function QuoteBuilder({ proposal }: QuoteBuilderProps) {
   const addLine = useAddQuoteLine(proposal.id);
   const reorder = useReorderQuoteLines(proposal.id);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const reviewNotice = reviewNoticeText(countLinesToReview(lines));
 
   const addFreeLine = () => {
     addLine.mutate({
@@ -102,6 +111,18 @@ export function QuoteBuilder({ proposal }: QuoteBuilderProps) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {reviewNotice !== null && (
+        <div className="border-b border-slate-200 p-3">
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{reviewNotice}</span>
+          </div>
+        </div>
+      )}
 
       {lines.length === 0 ? (
         <div className="py-12 text-center text-sm text-slate-500">
@@ -182,9 +203,14 @@ function QuoteLineRow({
   };
   const commitUnitPrice = () => {
     if (unitPrice !== line.unitPrice && unitPrice !== "") {
-      update.mutate({ lineId: line.id, patch: { unitPrice: Number(unitPrice) } });
+      // Un nouveau prix vaut vérification : la levée part dans le même PATCH que le prix (UI-SPEC S6).
+      const patch = line.needsReview
+        ? { unitPrice: Number(unitPrice), needsReview: false as const }
+        : { unitPrice: Number(unitPrice) };
+      update.mutate({ lineId: line.id, patch });
     }
   };
+  const markReviewed = () => update.mutate({ lineId: line.id, patch: { needsReview: false } });
 
   return (
     <div className="flex h-11 items-center gap-2 border-b border-slate-100 px-2 hover:bg-slate-50">
@@ -208,13 +234,18 @@ function QuoteLineRow({
           <ChevronDown className="h-3 w-3" />
         </button>
       </div>
-      <Input
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        onBlur={commitDescription}
-        placeholder="Description"
-        className="h-9 flex-1 border-0 px-1 focus-visible:ring-1"
-      />
+      <div className="flex min-w-0 flex-1 items-center gap-2 break-words">
+        <Input
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          onBlur={commitDescription}
+          placeholder="Description"
+          className="h-9 min-w-0 flex-1 border-0 px-1 focus-visible:ring-1"
+        />
+        {line.needsReview && (
+          <ReviewMarker pending={update.isPending} onMarkReviewed={markReviewed} lineId={line.id} />
+        )}
+      </div>
       <Input
         type="number"
         min={0}
@@ -243,6 +274,48 @@ function QuoteLineRow({
         <Trash2 className="h-4 w-4" />
       </button>
     </div>
+  );
+}
+
+interface ReviewMarkerProps {
+  lineId: string;
+  pending: boolean;
+  onMarkReviewed: () => void;
+}
+
+// Pastille ambre « À vérifier » (tooltip + sr-only) et bouton icône Check. Le bouton est désactivé pendant
+// la mutation (pas de double clic) ; la pastille reste affichée jusqu'à la réponse serveur.
+function ReviewMarker({ lineId, pending, onMarkReviewed }: ReviewMarkerProps) {
+  const hintId = `review-hint-${lineId}`;
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge className="shrink-0 bg-amber-100 text-amber-700" tabIndex={0} aria-describedby={hintId}>
+            À vérifier
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent>{REVIEW_BADGE_HINT}</TooltipContent>
+      </Tooltip>
+      <span id={hintId} className="sr-only">
+        {REVIEW_BADGE_HINT}
+      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            aria-label={REVIEW_CHECK_LABEL}
+            disabled={pending}
+            onClick={onMarkReviewed}
+            className="h-6 w-6 shrink-0 p-0"
+          >
+            <Check className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{REVIEW_CHECK_LABEL}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
