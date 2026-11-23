@@ -1,5 +1,6 @@
 import { build } from "esbuild";
 import { createRequire } from "node:module";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -59,6 +60,39 @@ const swcDecoratorMetadataPlugin = {
   },
 };
 
+
+// Paquets propres à un paquet du monorepo (ex. @better-auth/oauth-provider, dépendance de packages/auth seulement) :
+// absents de apps/api/node_modules, donc introuvables depuis le bundle posé dans apps/api/dist. Ils restent externes,
+// mais leur point d'entrée est résolu depuis le paquet importeur et émis en URL de fichier.
+function findPackageDir(startDir, name) {
+  for (let dir = startDir; ; dir = dirname(dir)) {
+    const candidate = resolve(dir, "node_modules", name);
+    if (existsSync(resolve(candidate, "package.json"))) return realpathSync(candidate);
+    if (dirname(dir) === dir) return null;
+  }
+}
+
+function packageEntry(packageDir) {
+  const manifest = JSON.parse(readFileSync(resolve(packageDir, "package.json"), "utf8"));
+  const root = manifest.exports?.["."];
+  const entry = typeof root === "string" ? root : (root?.import ?? root?.node ?? root?.default ?? manifest.main);
+  return resolve(packageDir, typeof entry === "string" ? entry : (entry?.default ?? "index.js"));
+}
+
+const workspaceOnlyPackagesPlugin = {
+  name: "workspace-only-packages",
+  setup(buildApi) {
+    buildApi.onResolve({ filter: /^@?[a-z][^/]*(\/[^/]+)?$/ }, (args) => {
+      if (args.kind === "entry-point" || !args.importer.startsWith(resolve(repoRoot, "packages"))) return undefined;
+      if (args.path.startsWith("node:") || args.path.startsWith("@kessel/")) return undefined;
+      if (findPackageDir(apiDir, args.path)) return undefined;
+      const packageDir = findPackageDir(args.resolveDir, args.path);
+      if (!packageDir) return undefined;
+      return { path: pathToFileURL(packageEntry(packageDir)).href, external: true };
+    });
+  },
+};
+
 const banner = {
   js: [
     "import { createRequire as __cr } from 'node:module';",
@@ -81,7 +115,7 @@ export async function buildHarness() {
     banner,
     sourcemap: "inline",
     logLevel: "warning",
-    plugins: [swcDecoratorMetadataPlugin],
+    plugins: [workspaceOnlyPackagesPlugin, swcDecoratorMetadataPlugin],
     entryPoints: [resolve(repoRoot, "e2e/serve-test-app.ts")],
     outfile: HARNESS_BUNDLE,
   });
