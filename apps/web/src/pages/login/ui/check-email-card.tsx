@@ -5,12 +5,16 @@ import {
 import { AuthCard } from "@/widgets/auth-card/ui/auth-card";
 import { Button } from "@/shared/ui/button";
 
+const OAUTH_RELAUNCH = "Une fois votre adresse confirmée, relancez la connexion à Kessel depuis votre assistant.";
+
 interface CheckEmailCardProps {
   email: string;
+  // Inscription ouverte depuis la demande d'un assistant IA : aucune reprise automatique après la vérification.
+  isOAuthFlow?: boolean;
   onUseAnotherAddress: () => void;
 }
 
-export function CheckEmailCard({ email, onUseAnotherAddress }: CheckEmailCardProps) {
+export function CheckEmailCard({ email, isOAuthFlow = false, onUseAnotherAddress }: CheckEmailCardProps) {
   const { send, secondsLeft, isPending, outcome } = useResendWithCountdown(true);
 
   const isWaiting = secondsLeft > 0;
@@ -22,6 +26,7 @@ export function CheckEmailCard({ email, onUseAnotherAddress }: CheckEmailCardPro
         pour activer votre compte. S'il ne fonctionne plus, demandez-en un nouveau.
       </p>
       <p className="mt-2 text-xs text-slate-500">Pensez à vérifier vos courriers indésirables.</p>
+      {isOAuthFlow && <p className="mt-2 text-xs text-slate-500">{OAUTH_RELAUNCH}</p>}
       <div className="mt-6 flex flex-col gap-2">
         <Button
           type="button"

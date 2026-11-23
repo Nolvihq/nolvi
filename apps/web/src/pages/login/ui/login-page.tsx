@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Info } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   LEGAL_DOCUMENT_SLUG,
@@ -30,6 +31,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { ALTCHA_CHALLENGE_URL, AltchaWidget, type AltchaState } from "@/features/altcha-widget/ui/altcha-widget";
 import { ResendFeedback } from "@/features/resend-verification-email/ui/resend-verification";
 import { CheckEmailCard } from "./check-email-card";
+import { hasOAuthQuery, resumeOAuthUrl } from "../lib/oauth-flow";
 
 // Page login/signup — hors AppShell (pas de sidebar, pas de session requise).
 // Les onglets suivent la config publique (instance ouverte, fermée vide, fermée avec comptes).
@@ -42,6 +44,7 @@ const FIELD_ERROR_CLASS = "rounded-md bg-red-50 px-3 py-2 text-xs text-red-600";
 const NOTICE_CLASS = "rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600";
 const LINK_CLASS = "text-slate-900 underline underline-offset-2";
 const INVALID_FIELD_CLASS = "border-red-400";
+const OAUTH_NOTICE = "Un assistant IA demande l'accès à Kessel. Connectez-vous pour choisir ce que vous l'autorisez à faire.";
 
 const TAB_LABEL: Readonly<Record<LoginTab, string>> = {
   login: "Connexion",
@@ -202,6 +205,7 @@ function AuthForm({ tab, config, onVerificationPending }: AuthFormProps) {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const { search } = useLocation();
   const queryClient = useQueryClient();
   // Captcha ALTCHA : la charge n'est valable que pour UN envoi (usage unique côté API). Après chaque tentative,
   // le widget est remonté (clé) pour obtenir un nouveau défi à la soumission suivante.
@@ -224,6 +228,12 @@ function AuthForm({ tab, config, onVerificationPending }: AuthFormProps) {
   }, [error, errorField]);
 
   const enterApp = async () => {
+    // Flux d'autorisation d'un assistant IA : la connexion reprend l'autorisation (puis /consent) au lieu de /.
+    const resumeUrl = resumeOAuthUrl(search);
+    if (resumeUrl !== null) {
+      window.location.assign(resumeUrl);
+      return;
+    }
     await queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
     navigate("/");
   };
@@ -405,6 +415,15 @@ function LoginNotices() {
   );
 }
 
+function OAuthNotice() {
+  return (
+    <div role="status" className={`mb-6 flex items-start gap-2 ${NOTICE_CLASS}`}>
+      <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <p>{OAUTH_NOTICE}</p>
+    </div>
+  );
+}
+
 function ConfigUnavailable({ onRetry }: { onRetry: () => void }) {
   return (
     <p className="mb-6 text-xs text-slate-500">
@@ -425,11 +444,14 @@ export function LoginPage() {
   const { tabs, defaultTab, configUnavailable } = loginTabs(configState);
   const active = selected !== null && tabs.includes(selected) ? selected : defaultTab;
   const showTabs = tabs.length > 1 || tabs[0] === "first-account";
+  const { search } = useLocation();
+  const isOAuthFlow = hasOAuthQuery(search);
 
   if (pendingVerificationEmail !== null) {
     return (
       <CheckEmailCard
         email={pendingVerificationEmail}
+        isOAuthFlow={isOAuthFlow}
         onUseAnotherAddress={() => setPendingVerificationEmail(null)}
       />
     );
@@ -444,6 +466,7 @@ export function LoginPage() {
         </p>
       </div>
 
+      {isOAuthFlow && <OAuthNotice />}
       <LoginNotices />
       {configQuery.isPending && <Skeleton className="mb-6 h-8 w-full" />}
       {showTabs && <ModeTabs tabs={tabs} active={active} onChange={setSelected} />}
