@@ -1,6 +1,7 @@
 import { AI_PROVIDER_KINDS, missingAiProviderVars, resolveAiProviderSettings } from "@kessel/shared";
 import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "./proposal-generator";
 import { AnthropicProposalGenerator } from "./providers/anthropic";
+import { BedrockProposalGenerator } from "./providers/bedrock";
 import { AiUnavailableError } from "./providers/errors";
 import { OpenAiCompatibleProposalGenerator } from "./providers/openai-compatible";
 
@@ -73,8 +74,7 @@ export function createProposalGenerator(config: AiProviderConfig | null): Propos
     case "openai-compatible":
       return new OpenAiCompatibleProposalGenerator(config);
     case "bedrock":
-      // Branché à la tâche suivante du plan 05-07 : en attendant, la génération est refusée.
-      return new UnconfiguredProposalGenerator();
+      return new BedrockProposalGenerator(config);
   }
   const unhandled: never = config;
   return unhandled;
