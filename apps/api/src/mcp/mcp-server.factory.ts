@@ -7,6 +7,7 @@ import { registerInvoiceReadTools } from "./tools/read-invoices";
 import { registerProjectReadTools } from "./tools/read-projects";
 import { registerProposalReadTools } from "./tools/read-proposals";
 import { registerProposalWriteTools } from "./tools/write-proposals";
+import { registerTimeInvoiceWriteTools } from "./tools/write-time-invoices";
 import { registerTimeReadTools } from "./tools/read-time";
 
 const MCP_SERVER_VERSION = "1.3.0";
@@ -48,6 +49,7 @@ export class McpServerFactory {
     registerTimeReadTools(server, this.ctx, principal);
     registerCatalogReadTools(server, this.ctx, principal);
     registerProposalWriteTools(server, this.ctx, principal);
+    registerTimeInvoiceWriteTools(server, this.ctx, principal);
     if (principal.readOnly || principal.role === "viewer") hideWriteToolsFromListing(server);
     return server;
   }

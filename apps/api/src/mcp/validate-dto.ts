@@ -21,7 +21,11 @@ function collectFields(errors: ValidationError[], prefix: string): string[] {
 // Mêmes DTO class-validator que les contrôleurs web : aucune règle recopiée dans les outils. Les clés hors DTO sont
 // retirées (whitelist), ce qui écarte statut, orgId et tout autre champ géré par le serveur.
 export async function validateDto<T extends object>(cls: new () => T, input: unknown, pathPrefix = ""): Promise<T> {
-  const source = typeof input === "object" && input !== null ? input : {};
+  // Les clés absentes (undefined) sont retirées : le service reçoit un patch sans clé vide, comme depuis le web.
+  const source =
+    typeof input === "object" && input !== null
+      ? Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined))
+      : {};
   const instance = plainToInstance(cls, source);
   const errors = await validate(instance, { whitelist: true, forbidNonWhitelisted: false });
   if (errors.length > 0) throw new McpValidationError(collectFields(errors, pathPrefix));

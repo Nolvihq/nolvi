@@ -194,7 +194,7 @@ export function registerProposalWriteTools(server: McpServer, ctx: McpToolContex
     "create_proposal_draft",
     {
       description:
-        "Enregistre un brouillon de proposition commerciale que vous rédigez vous-même, pour un deal de l'organisation connectée : titre, sections et lignes de devis. Les lignes qui référencent un article de la grille prennent son nom et son prix ; les autres sont marquées « à vérifier » dans Kessel. La proposition reste un brouillon : elle ne peut être ni envoyée ni signée par l'assistant.",
+        "Enregistre un brouillon de proposition commerciale que vous rédigez vous-même, pour un deal de l'organisation connectée : titre, sections et lignes de devis. Les lignes qui référencent un article de la grille prennent son nom et son prix ; les autres sont marquées « à vérifier » dans Kessel. La proposition reste un brouillon que l'utilisateur relit dans Kessel.",
       inputSchema: z.object({
         dealId: z.string().describe("Identifiant du deal, tel que renvoyé par list_deals."),
         title: z.string().describe("Titre de la proposition, 200 caractères au plus."),
@@ -259,7 +259,7 @@ export function registerProposalWriteTools(server: McpServer, ctx: McpToolContex
     "update_proposal_draft",
     {
       description:
-        "Modifie une proposition de l'organisation connectée tant qu'elle est un brouillon : titre, sections et lignes (les lignes fournies remplacent toutes les lignes existantes). Une proposition déjà envoyée ou signée est refusée. Les lignes hors grille tarifaire sont marquées « à vérifier » dans Kessel.",
+        "Modifie une proposition de l'organisation connectée tant qu'elle est un brouillon : titre, sections et lignes (les lignes fournies remplacent toutes les lignes existantes). Une proposition qui n'est plus un brouillon est refusée. Les lignes hors grille tarifaire sont marquées « à vérifier » dans Kessel.",
       inputSchema: z.object({
         proposalId: z.string().describe("Identifiant de la proposition, tel que renvoyé par list_proposals."),
         title: z.string().optional().describe("Nouveau titre, 200 caractères au plus. Absent : inchangé."),

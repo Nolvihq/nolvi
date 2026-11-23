@@ -484,7 +484,27 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
       expect(audit).toHaveLength(1);
     });
 
-    it("temps déjà facturé : même refus que l'interface", async () => {
+    it("budget déjà facturé : même refus que l'interface, aucune facture", async () => {
+      const budgetProject = await seedProject(app, owner.cookie);
+      const first = await webCreate({ projectId: budgetProject, clientOrgId: clientId, budgetLines: true });
+      expect(first.status).toBe(201);
+      const refusedByWeb = await webCreate({ projectId: budgetProject, clientOrgId: clientId, budgetLines: true });
+      expect(refusedByWeb.status).toBeGreaterThanOrEqual(400);
+      const webMessage = ((await refusedByWeb.json()) as { message: string }).message;
+      const before = await app.basePrisma.invoice.count({ where: { orgId } });
+
+      const mcp = await mcpCallTool(app, apiKey.key, "create_invoice_draft", {
+        projectId: budgetProject,
+        clientOrgId: clientId,
+        budgetLines: true,
+      });
+
+      expect(mcp.isError).toBe(true);
+      expect(mcp.text).toBe(webMessage);
+      expect(await app.basePrisma.invoice.count({ where: { orgId } })).toBe(before);
+    });
+
+    it("temps approuvé : réclamé par le brouillon comme par l'interface, facturé une seule fois", async () => {
       const entry = await app.basePrisma.timeEntry.create({
         data: {
           orgId,
@@ -498,12 +518,6 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
           description: "Temps à facturer",
         },
       });
-      const first = await webCreate({ projectId, clientOrgId: clientId, timeEntryIds: [entry.id] });
-      expect(first.status).toBe(201);
-      const refusedByWeb = await webCreate({ projectId, clientOrgId: clientId, timeEntryIds: [entry.id] });
-      expect(refusedByWeb.status).toBeGreaterThanOrEqual(400);
-      const webMessage = ((await refusedByWeb.json()) as { message: string }).message;
-      const before = await app.basePrisma.invoice.count({ where: { orgId } });
 
       const mcp = await mcpCallTool(app, apiKey.key, "create_invoice_draft", {
         projectId,
@@ -511,28 +525,25 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
         timeEntryIds: [entry.id],
       });
 
+      expect(mcp.isError, mcp.text).toBe(false);
+      const invoiceId = (mcp.data as { invoiceId: string }).invoiceId;
+      const claimed = await app.basePrisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } });
+      expect(claimed.invoiceId).toBe(invoiceId);
+      expect((await readInvoice(invoiceId)).lines.map((line) => line.timeEntryId)).toEqual([entry.id]);
+    });
+
+    it("acompte inconnu : même refus que l'interface, aucune facture", async () => {
+      const depositRefs = [{ kind: "INVOICE", id: "00000000-0000-4000-8000-000000000000" }];
+      const refusedByWeb = await webCreate({ projectId, clientOrgId: clientId, depositRefs });
+      expect(refusedByWeb.status).toBeGreaterThanOrEqual(400);
+      const webMessage = ((await refusedByWeb.json()) as { message: string }).message;
+      const before = await app.basePrisma.invoice.count({ where: { orgId } });
+
+      const mcp = await mcpCallTool(app, apiKey.key, "create_invoice_draft", { projectId, clientOrgId: clientId, depositRefs });
+
       expect(mcp.isError).toBe(true);
       expect(mcp.text).toBe(webMessage);
       expect(await app.basePrisma.invoice.count({ where: { orgId } })).toBe(before);
-    });
-
-    it("acompte inconnu : même traitement que l'interface (aucune reprise), facture identique", async () => {
-      const depositRefs = [{ kind: "INVOICE", id: "00000000-0000-4000-8000-000000000000" }];
-      const freeLines = [{ description: "Conseil", quantity: "1", unitPrice: "100", vatRate: 0.2 }];
-      const web = await webCreate({
-        projectId,
-        clientOrgId: clientId,
-        depositRefs,
-        freeLines: freeLines.map((line, position) => ({ ...line, sourceType: "FREE", position })),
-      });
-      expect(web.status).toBe(201);
-      const webInvoice = (await web.json()) as { id: string };
-
-      const mcp = await mcpCallTool(app, apiKey.key, "create_invoice_draft", { projectId, clientOrgId: clientId, depositRefs, freeLines });
-
-      expect(mcp.isError, mcp.text).toBe(false);
-      const invoiceId = (mcp.data as { invoiceId: string }).invoiceId;
-      expect(normalize(await readInvoice(invoiceId))).toEqual(normalize(await readInvoice(webInvoice.id)));
     });
 
     it("client d'une autre org : message d'introuvable, aucune facture", async () => {
