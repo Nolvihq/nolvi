@@ -44,7 +44,7 @@ function renderGate(): string {
 
 describe("MobileGate", () => {
   it("montre la page mobile sous 768 px (md:hidden la masque dès md)", () => {
-    expect(renderGate()).toMatch(/<div class="md:hidden"><div[^>]*>.*La version mobile arrive bientôt/);
+    expect(renderGate()).toMatch(/<div class="md:hidden"><main[^>]*>.*La version mobile arrive bientôt/);
   });
 
   it("masque l'interface sous 768 px sans la démonter (hidden md:contents), l'état survit à un redimensionnement", () => {
