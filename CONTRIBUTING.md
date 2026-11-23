@@ -35,6 +35,9 @@ pnpm nx run-many -t lint      # lint all projects
 
 Kessel is a modular monolith in an Nx monorepo, full-stack TypeScript.
 
+- **Read the module contract first:** [MODULES.md](MODULES.md) describes the rules for a
+  module, and each package has its own `CLAUDE.md` (role, allowed dependencies, entry
+  points, how to test). `tests/module-contract.spec.ts` checks them in CI.
 - **Module boundaries are enforced** (`@nx/enforce-module-boundaries`). A domain
   package (`packages/*`) never imports another; cross-domain orchestration lives in
   `apps/api`. Keep a PR scoped to one module where possible.
