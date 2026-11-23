@@ -24,6 +24,17 @@ interface TimeItem {
   userId: string;
   description: string | null;
 }
+interface DealItem {
+  id: string;
+  title: string;
+  status: string;
+}
+interface PricingItem {
+  id: string;
+  name: string;
+  unitPrice: string;
+  unit: string | null;
+}
 interface BillableList {
   items: Array<{ id: string; durationMinutes: number }>;
   truncated: boolean;
@@ -61,6 +72,11 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
   let keylessKey: string;
   let ownerEntry: string;
   let memberEntry: string;
+  let leadDealA: string;
+  let wonDealA: string;
+  let dealB: string;
+  let pricingItemA: string;
+  let pricingItemB: string;
 
   async function createDraft(owner: SignedUp, clientId: string): Promise<string> {
     const res = await fetch(`${app.baseUrl}/api/invoices`, {
@@ -112,7 +128,33 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
     keylessKey = (await createMcpApiKey(app, orgA, null)).key;
     ownerEntry = await seedEntry(ownerA.userId, "saisie owner");
     memberEntry = await seedEntry(memberA.userId, "saisie membre");
+
+    leadDealA = await createDeal(ownerA, "Deal prospect A", "LEAD");
+    wonDealA = await createDeal(ownerA, "Deal gagné A", "WON");
+    dealB = await createDeal(ownerB, "Deal org B", "LEAD");
+    pricingItemA = (
+      await post<{ id: string }>(ownerA, "/api/pricing-items", { name: "Journée de conseil", unitPrice: 600, unit: "jour" })
+    ).id;
+    pricingItemB = (await post<{ id: string }>(ownerB, "/api/pricing-items", { name: "Tarif org B", unitPrice: 1 })).id;
   });
+
+  async function post<T>(owner: SignedUp, path: string, body: unknown): Promise<T> {
+    const res = await fetch(`${app.baseUrl}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: owner.cookie },
+      body: JSON.stringify(body),
+    });
+    expect(res.status, path).toBe(201);
+    return (await res.json()) as T;
+  }
+
+  async function createDeal(owner: SignedUp, title: string, status: string): Promise<string> {
+    const contact = await post<{ id: string }>(owner, "/api/contacts", {
+      name: "Contact",
+      email: `c+${Date.now()}-${Math.random().toString(36).slice(2)}@x.test`,
+    });
+    return (await post<{ id: string }>(owner, "/api/deals", { title, contactId: contact.id, status })).id;
+  }
 
   async function seedEntry(userId: string, description: string): Promise<string> {
     const project = await app.basePrisma.project.findFirstOrThrow({ where: { id: projectA } });
@@ -254,6 +296,74 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
       expect(foreign.text).toBe(NOT_FOUND);
       const bad = await mcpCallTool(app, keyA, "get_profitability", { projectId: "abc" });
       expect(bad.text).toBe(NOT_FOUND);
+    });
+  });
+
+  describe("deals et grille tarifaire (D-06, D-07)", () => {
+    it("list_deals renvoie les deals de l'org et aucun deal d'une autre", async () => {
+      const result = await mcpCallTool(app, keyA, "list_deals");
+      expect(result.isError).toBe(false);
+      const ids = (result.data as Page<DealItem>).items.map((deal) => deal.id);
+      expect(ids).toEqual(expect.arrayContaining([leadDealA, wonDealA]));
+      expect(ids).not.toContain(dealB);
+    });
+
+    it("list_deals filtre par statut", async () => {
+      const result = await mcpCallTool(app, keyA, "list_deals", { status: "LEAD" });
+      const items = (result.data as Page<DealItem>).items;
+      expect(items.map((deal) => deal.id)).toContain(leadDealA);
+      expect(items.map((deal) => deal.id)).not.toContain(wonDealA);
+      expect(items.every((deal) => deal.status === "LEAD")).toBe(true);
+    });
+
+    it("list_deals refuse un statut inconnu", async () => {
+      const rpc = await mcpRpc(app, keyA, "tools/call", { name: "list_deals", arguments: { status: "INCONNU" } });
+      const rejected = rpc.error !== undefined || rpc.result?.isError === true;
+      expect(rejected).toBe(true);
+      // Un rejet de validation du statut, pas un outil absent.
+      expect(JSON.stringify(rpc)).not.toContain("not found");
+      expect(JSON.stringify(rpc)).toContain("status");
+    });
+
+    it("list_pricing_items renvoie id, nom, prix unitaire et unité de la grille de l'org seulement", async () => {
+      const result = await mcpCallTool(app, keyA, "list_pricing_items");
+      expect(result.isError).toBe(false);
+      const items = (result.data as Page<PricingItem>).items;
+      const mine = items.find((item) => item.id === pricingItemA);
+      expect(mine).toMatchObject({ name: "Journée de conseil", unitPrice: "600", unit: "jour" });
+      expect(items.map((item) => item.id)).not.toContain(pricingItemB);
+    });
+
+    it("les sept outils de lecture sont readOnlyHint et décrits", async () => {
+      const list = await mcpRpc(app, keyA, "tools/list");
+      const tools = (list.result?.tools ?? []) as Array<{
+        name: string;
+        description?: string;
+        annotations?: { readOnlyHint?: boolean };
+      }>;
+      const names = [
+        "list_invoices",
+        "get_invoice",
+        "list_billable_time",
+        "list_time_entries",
+        "get_profitability",
+        "list_deals",
+        "list_pricing_items",
+      ];
+      for (const name of names) {
+        const tool = tools.find((candidate) => candidate.name === name);
+        expect(tool, name).toBeDefined();
+        expect(tool?.annotations?.readOnlyHint, name).toBe(true);
+        expect((tool?.description ?? "").length, name).toBeGreaterThan(0);
+      }
+    });
+
+    it("la description de list_pricing_items relie l'identifiant au prix de grille de create_proposal_draft", async () => {
+      const list = await mcpRpc(app, keyA, "tools/list");
+      const tools = (list.result?.tools ?? []) as Array<{ name: string; description?: string }>;
+      const description = tools.find((tool) => tool.name === "list_pricing_items")?.description ?? "";
+      expect(description).toContain("create_proposal_draft");
+      expect(description).toContain("prix de la grille");
     });
   });
 });
