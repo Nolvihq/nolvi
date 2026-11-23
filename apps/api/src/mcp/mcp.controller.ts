@@ -7,13 +7,14 @@ import { toNodeHandler, type NodeMcpRequestHandler } from "@modelcontextprotocol
 import { McpAuthGuard } from "./mcp-auth.guard";
 import { principalFromAuthInfo, toAuthInfo, type RequestWithMcp } from "./mcp-principal";
 import { McpServerFactory } from "./mcp-server.factory";
+import { McpThrottlerGuard } from "./mcp-throttler.guard";
 
 // McpController — POST /mcp, sans état (SDK v2). Authentification par McpAuthGuard, jamais par la session web.
 // Le corps est déjà parsé par body-parser (main.ts) : on le transmet au SDK. Le principal transite par `req.auth`
 // (authInfo) et est relu dans la fabrique, une fois par requête.
 @Controller("mcp")
 @AllowAnonymous()
-@UseGuards(McpAuthGuard)
+@UseGuards(McpAuthGuard, McpThrottlerGuard)
 @Throttle({ default: { ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN ?? 100) } })
 export class McpController {
   private readonly handle: NodeMcpRequestHandler;

@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { McpPrincipal } from "./mcp-principal";
 import { McpToolContext } from "./mcp-tool-context";
 import { registerProjectReadTools } from "./tools/read-projects";
+import { registerProposalReadTools } from "./tools/read-proposals";
 
 const MCP_SERVER_VERSION = "1.3.0";
 
@@ -22,6 +23,7 @@ export class McpServerFactory {
       { instructions: MCP_SERVER_INSTRUCTIONS },
     );
     registerProjectReadTools(server, this.ctx, principal);
+    registerProposalReadTools(server, this.ctx, principal);
     return server;
   }
 }

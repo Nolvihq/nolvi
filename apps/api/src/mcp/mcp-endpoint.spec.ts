@@ -15,6 +15,7 @@ import {
 // Un seul bootTestApp pour la spec (règle du harnais).
 
 const NOT_FOUND = "Élément introuvable.";
+const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
 const MCP_DISABLED_MESSAGE =
   "Les connexions d'assistants sont désactivées pour cette organisation. Demandez au propriétaire de les réactiver dans Kessel, page Assistants connectés.";
 
@@ -226,12 +227,12 @@ describe("e2e /mcp (MCP-01, D-01)", () => {
     it("un titre avec U+200B et 3000 caractères ressort sans le caractère invisible, tronqué à 2000", async () => {
       const deal = await app.basePrisma.deal.findFirstOrThrow({ where: { orgId: orgA } });
       const created = await app.basePrisma.proposal.create({
-        data: { orgId: orgA, dealId: deal.id, title: `Ti​tre${"x".repeat(3000)}`, bodyJson: { type: "doc" } },
+        data: { orgId: orgA, dealId: deal.id, title: `Ti${ZERO_WIDTH_SPACE}tre${"x".repeat(3000)}`, bodyJson: { type: "doc" } },
       });
       try {
         const result = await mcpCallTool(app, keyA, "get_proposal", { proposalId: created.id });
         const title = (result.data as ProposalItem).title;
-        expect(title).not.toContain("​");
+        expect(title).not.toContain(ZERO_WIDTH_SPACE);
         expect(title.startsWith("Titre")).toBe(true);
         expect(Array.from(title).length).toBe(2000);
       } finally {
