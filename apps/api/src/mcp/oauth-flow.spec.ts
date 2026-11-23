@@ -23,6 +23,7 @@ import {
   postConsent,
   refreshToken,
   registerClient,
+  registerClientRaw,
 } from "../test-helpers/oauth-flow";
 import type { McpAuthGuard as McpAuthGuardType } from "./mcp-auth.guard";
 import type { McpPrincipal, RequestWithMcp } from "./mcp-principal";
@@ -323,6 +324,78 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
 
       await app.basePrisma.$executeRaw`DELETE FROM "member" WHERE "organizationId" = ${orgId} AND "userId" = ${member.userId}`;
       expect((await mcpPost(app, token.access_token, TOOLS_LIST)).status).toBe(403);
+    });
+  });
+
+  describe("enregistrement dynamique borné (T-05-19, Pitfall 9)", () => {
+    const countClients = (name: string) =>
+      app.basePrisma.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM "oauthClient" WHERE name = ${name}`.then((rows) => rows[0].n);
+
+    it("redirect_uri hors liste : 400 invalid_redirect_uri, aucun client créé", async () => {
+      const name = `Hameconnage-${Date.now()}`;
+      const res = await registerClientRaw(app, {
+        redirect_uris: ["https://evil.test/cb"],
+        client_name: name,
+        token_endpoint_auth_method: "none",
+      });
+      expect(res.status).toBe(400);
+      expect(res.json.error).toBe("invalid_redirect_uri");
+      expect(await countClients(name)).toBe(0);
+    });
+
+    it("portée hors kessel:read, kessel:write, offline_access : refus, aucun client créé", async () => {
+      const name = `Portee-${Date.now()}`;
+      const res = await registerClientRaw(app, {
+        redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+        scope: "kessel:read admin",
+        client_name: name,
+        token_endpoint_auth_method: "none",
+      });
+      expect(res.status).toBe(400);
+      expect(await countClients(name)).toBe(0);
+    });
+
+    it("callbacks de Claude et de ChatGPT : enregistrement accepté", async () => {
+      for (const redirectUri of [
+        "https://claude.ai/api/mcp/auth_callback",
+        "https://chatgpt.com/connector_platform_oauth_redirect",
+      ]) {
+        const client = await registerClient(app, { redirectUri });
+        expect(client.client_id).toBeTruthy();
+      }
+    });
+  });
+
+  describe("découverte (RFC 9728, RFC 8414, Pitfall 7)", () => {
+    it("PRM sur /mcp et à la racine : JSON, resource exacte, serveur d'autorisation de Better Auth", async () => {
+      for (const path of ["/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource"]) {
+        const res = await fetch(`${app.baseUrl}${path}`);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("content-type")).toContain("application/json");
+        expect(await res.json()).toMatchObject({
+          resource: `${process.env.BETTER_AUTH_URL}/mcp`,
+          authorization_servers: [`${process.env.BETTER_AUTH_URL}/api/auth`],
+          scopes_supported: ["kessel:read", "kessel:write", "offline_access"],
+          bearer_methods_supported: ["header"],
+        });
+      }
+    });
+
+    it("métadonnées du serveur d'autorisation : enregistrement, jeton, PKCE S256, émetteur", async () => {
+      const res = await fetch(`${app.baseUrl}/.well-known/oauth-authorization-server/api/auth`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      const meta = (await res.json()) as Record<string, unknown>;
+      expect(meta.issuer).toBe(`${process.env.BETTER_AUTH_URL}/api/auth`);
+      expect(meta.registration_endpoint).toBe(`${process.env.BETTER_AUTH_URL}/api/auth/oauth2/register`);
+      expect(meta.token_endpoint).toBe(`${process.env.BETTER_AUTH_URL}/api/auth/oauth2/token`);
+      expect(meta.code_challenge_methods_supported).toContain("S256");
+      expect(meta.grant_types_supported).toEqual(["authorization_code", "refresh_token"]);
+    });
+
+    it("la route /token du plugin JWT est fermée", async () => {
+      const res = await fetch(`${app.baseUrl}/api/auth/token`, { headers: { cookie: owner.cookie } });
+      expect(res.status).toBe(404);
     });
   });
 });

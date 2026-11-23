@@ -109,6 +109,21 @@ describe("envValidationSchema — validation des secrets au boot", () => {
     expect(result.error).toBeUndefined();
   });
 
+  describe("redirections OAuth supplémentaires des connecteurs (MCP-04)", () => {
+    const redirectsError = (value: string) => envValidationSchema.validate({ ...validInput, MCP_OAUTH_REDIRECT_URIS: value }).error?.message;
+
+    it("accepte l'absence de la variable, une valeur vide et une liste d'URI séparées par des virgules", () => {
+      expect(envValidationSchema.validate(validInput).error).toBeUndefined();
+      expect(redirectsError("")).toBeUndefined();
+      expect(redirectsError("https://a.example.test/cb")).toBeUndefined();
+      expect(redirectsError("https://a.example.test/cb, http://127.0.0.1:9000/cb")).toBeUndefined();
+    });
+
+    it("refuse un élément qui n'est pas une URI, en nommant la variable", () => {
+      expect(redirectsError("https://a.example.test/cb,pas une uri")).toMatch(/MCP_OAUTH_REDIRECT_URIS/);
+    });
+  });
+
   describe("fournisseur d'IA déclaré (D-12, D-13)", () => {
     const aiError = (ai: Record<string, string | undefined>) => envValidationSchema.validate({ ...validInput, ...ai }).error?.message;
 

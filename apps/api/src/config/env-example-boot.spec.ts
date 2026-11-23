@@ -89,6 +89,10 @@ describe(".env.example, variables de la phase 4", () => {
     expect(result.value.EXPORT_TTL_DAYS).toBe(7);
   });
 
+  it("déclare MCP_OAUTH_REDIRECT_URIS vide (redirections OAuth supplémentaires, MCP-04)", () => {
+    expect(parseEnvExample()).toHaveProperty("MCP_OAUTH_REDIRECT_URIS", "");
+  });
+
   it("refuse un mode d'inscription inconnu", () => {
     const result = envValidationSchema.validate({ ...parseEnvExample(), ...REQUIRED_SECRETS, SIGNUP_MODE: "invite" });
     expect(result.error?.message).toContain("SIGNUP_MODE");
