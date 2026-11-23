@@ -26,7 +26,7 @@ export class ApiKeysController {
     @Session() session: UserSession<typeof auth>,
     @Body() dto: CreateApiKeyDto,
   ): Promise<{ id: string; key: string; prefix: string }> {
-    return this.apiKeys.generateKey(requireOrg(session), dto.name);
+    return this.apiKeys.generateKey(requireOrg(session), dto.name, session.user.id);
   }
 
   @Get()
@@ -39,6 +39,7 @@ export class ApiKeysController {
       prefix: string;
       createdAt: Date;
       revokedAt: Date | null;
+      linkedToUser: boolean;
     }>
   > {
     return this.apiKeys.listKeys(requireOrg(session));

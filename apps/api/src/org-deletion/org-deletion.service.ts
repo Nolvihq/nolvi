@@ -231,6 +231,9 @@ async function runDeletion(
        ) WHERE "activeOrganizationId" = $1`,
       [orgId],
     );
+    // Jetons OAuth des assistants : les tables oauth* portent l'org en `referenceId` sans clé étrangère, y compris pour
+    // les comptes des autres membres qui, eux, restent. McpConnection et McpAudit partent par cascade de l'org.
+    await purgeOAuth(client, "referenceId", orgId);
     await client.query(`DELETE FROM "organization" WHERE "id" = $1`, [orgId]);
     // Lignes sans clé étrangère vers le compte, dans les autres orgs où l'owner était membre : profil (capacité,
     // coût interne) et chrono en cours partent avec lui. Les saisies de temps (TimeEntry) restent : rétention liée
@@ -239,12 +242,23 @@ async function runDeletion(
     await client.query(`DELETE FROM "TimerSession" WHERE "userId" = $1`, [userId]);
     await client.query(`DELETE FROM "LegalAcceptance" WHERE "userId" = $1`, [userId]);
     await client.query(`DELETE FROM "verification" WHERE "value" = $1`, [userId]);
+    // Connexions d'assistants du compte dans d'autres orgs (userId sans clé étrangère) et ses jetons OAuth.
+    await client.query(`DELETE FROM "McpConnection" WHERE "userId" = $1`, [userId]);
+    await purgeOAuth(client, "userId", userId);
     await client.query(`DELETE FROM "user" WHERE "id" = $1`, [userId]);
     await client.query("COMMIT");
     return collected;
   } catch (error: unknown) {
     await rollback(client);
     throw error;
+  }
+}
+
+// oauthConsent, oauthRefreshToken et oauthAccessToken (les jetons d'accès d'abord : ils référencent les refresh tokens), par org
+// (referenceId) ou par compte (userId). Colonne fixée par le code appelant : jamais une valeur de requête.
+async function purgeOAuth(client: pg.Client, column: "referenceId" | "userId", value: string): Promise<void> {
+  for (const table of ["oauthAccessToken", "oauthRefreshToken", "oauthConsent"]) {
+    await client.query(`DELETE FROM "${table}" WHERE "${column}" = $1`, [value]);
   }
 }
 

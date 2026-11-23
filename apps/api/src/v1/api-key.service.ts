@@ -15,10 +15,12 @@ export class ApiKeyService {
   /**
    * Génère une clé API `ksl_live_<32hex>` pour l'org.
    * Retourne { id, key, prefix } — `key` brute retournée UNE SEULE FOIS, jamais stockée/loggée.
+   * `userId` : l'utilisateur créateur, au nom duquel la clé agit sur /mcp (D-02, U-09).
    */
   async generateKey(
     orgId: string,
     name: string,
+    userId: string,
   ): Promise<{ id: string; key: string; prefix: string }> {
     const rand = randomBytes(16).toString("hex"); // 32 hex chars
     const key = `ksl_live_${rand}`;
@@ -26,7 +28,7 @@ export class ApiKeyService {
     const prefix = `ksl_live_${rand.slice(0, 8)}`;
 
     const row = await forOrg(orgId).apiKey.create({
-      data: { name, keyHash, prefix } as never,
+      data: { name, keyHash, prefix, userId } as never,
     });
 
     // key brute UNIQUEMENT dans la valeur retournée — jamais loggée (T-5-apikey).
@@ -34,7 +36,8 @@ export class ApiKeyService {
   }
 
   /**
-   * Liste les clés de l'org sans jamais exposer le keyHash ni la clé brute.
+   * Liste les clés de l'org sans jamais exposer le keyHash ni la clé brute. Le créateur n'est exposé que par
+   * `linkedToUser` : l'identifiant de l'utilisateur ne sort pas de l'API (T-05-41).
    */
   async listKeys(orgId: string): Promise<
     Array<{
@@ -43,18 +46,21 @@ export class ApiKeyService {
       prefix: string;
       createdAt: Date;
       revokedAt: Date | null;
+      linkedToUser: boolean;
     }>
   > {
-    return forOrg(orgId).apiKey.findMany({
+    const rows = await forOrg(orgId).apiKey.findMany({
       select: {
         id: true,
         name: true,
         prefix: true,
         createdAt: true,
         revokedAt: true,
+        userId: true,
       },
       orderBy: { createdAt: "desc" },
     });
+    return rows.map(({ userId, ...key }) => ({ ...key, linkedToUser: userId !== null }));
   }
 
   /**

@@ -261,7 +261,7 @@ describe("e2e suppression d'organisation (RGPD-02 — real PG)", () => {
     for (const [column, value] of [["referenceId", orgId], ["userId", owner.userId], ["userId", orgMember.userId]] as const) {
       expect(await oauthRows(column, value), `${column} ${value}`).toEqual({ consent: 0, refresh: 0, access: 0 });
     }
-    expect(await app.basePrisma.user.count({ where: { id: orgMember.userId } })).toBe(1);
+    expect((await rowCounts(app, orgId, orgMember.userId)).user).toBe(1);
     expect(await app.basePrisma.mcpConnection.count({ where: { orgId } })).toBe(0);
     expect(await app.basePrisma.mcpConnection.count({ where: { userId: owner.userId } })).toBe(0);
     expect(await app.basePrisma.mcpAudit.count({ where: { orgId } })).toBe(0);
