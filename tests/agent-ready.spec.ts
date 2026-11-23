@@ -13,7 +13,7 @@ const SKILLS_DIR = join(ROOT, ".claude", "skills");
 const AGENTS_FILE = join(ROOT, "AGENTS.md");
 const MODULES_FILE = join(ROOT, "MODULES.md");
 
-export const REQUIRED_SKILLS = ["add-mcp-tool"];
+export const REQUIRED_SKILLS = ["add-module", "add-mcp-tool", "add-v1-endpoint", "add-ai-provider"];
 
 // --- Parcours des fichiers -------------------------------------------------------------------------------------
 
