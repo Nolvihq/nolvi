@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Logger } from "@nestjs/common";
+import { resolveInstanceConfig } from "@kessel/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
 import { envValidationSchema } from "./env.validation";
@@ -52,8 +53,13 @@ const PHASE_4_KEYS = [
   ...["HOSTING", "SMTP", "STRIPE", "AI"].flatMap((key) =>
     ["NAME", "COUNTRY", "ROLE"].map((field) => `PROCESSOR_${key}_${field}`),
   ),
+  "AI_PROVIDER",
   "ANTHROPIC_API_KEY",
   "KESSEL_AI_MODEL",
+  "AI_BASE_URL",
+  "AI_API_KEY",
+  "AI_AWS_REGION",
+  "PROCESSOR_AI_REGION",
   "APP_ORIGIN",
 ];
 
@@ -73,6 +79,9 @@ describe(".env.example, variables de la phase 4", () => {
   it("garde vides les variables facultatives de la phase et passe la validation", () => {
     const fromExample = parseEnvExample();
     expect(fromExample.PROCESSOR_AI_COUNTRY).toBe("");
+    // D-12 : aucun fournisseur ni modèle d'IA par défaut dans l'exemple.
+    expect(fromExample.AI_PROVIDER).toBe("");
+    expect(fromExample.KESSEL_AI_MODEL).toBe("");
     expect(fromExample.QUOTA_AI_PER_MONTH).toBe("");
     const result = envValidationSchema.validate({ ...fromExample, ...REQUIRED_SECRETS });
     expect(result.error).toBeUndefined();
@@ -127,6 +136,12 @@ describe("boot réel avec les valeurs vides de .env.example", () => {
   it("démarre et répond 200 sur /health", async () => {
     const res = await fetch(`${app.baseUrl}/health`);
     expect(res.status).toBe(200);
+  });
+
+  it("démarre avec l'IA non configurée : fournisseur et modèle null", () => {
+    const config = resolveInstanceConfig(process.env);
+    expect(config.aiConfigured).toBe(false);
+    expect(config.ai).toEqual({ kind: null, provider: null, model: null, region: null, modelStatus: null });
   });
 
   it("émet exactement un avertissement PAYMENT_LINK_SECRET absent", () => {

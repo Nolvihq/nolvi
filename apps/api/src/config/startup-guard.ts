@@ -1,4 +1,4 @@
-import { resolveInstanceConfig } from "@kessel/shared";
+import { isConfiguredValue, resolveInstanceConfig } from "@kessel/shared";
 
 // Garde de démarrage D-03 : le mode ouvert envoie des emails de vérification, il exige donc un SMTP.
 // Appelée par main.ts avant NestFactory.create. Elle n'est pas une règle Joi : bootTestApp compile l'AppModule
@@ -57,4 +57,15 @@ export function assertAuthMailerRegistered(env: Record<string, string | undefine
   if (resolveInstanceConfig(env).smtpConfigured && !registered) {
     throw new StartupConfigError(SMTP_WITHOUT_AUTH_MAILER);
   }
+}
+
+const KEY_WITHOUT_AI_PROVIDER =
+  "ANTHROPIC_API_KEY est renseignée mais AI_PROVIDER est vide : l'IA est désactivée. Ajoutez AI_PROVIDER=anthropic et le modèle pour la réactiver (voir UPGRADE.md).";
+
+// Avertissements non bloquants du démarrage (D-12) : une instance qui n'avait que la clé Anthropic démarre,
+// IA désactivée, au lieu de choisir un fournisseur et un modèle à la place de l'opérateur. Pure ; main.ts
+// journalise chaque message. Aucune valeur d'env n'y figure.
+export function aiStartupWarnings(env: Record<string, string | undefined>): string[] {
+  const providerIsEmpty = (env.AI_PROVIDER ?? "").trim() === "";
+  return providerIsEmpty && isConfiguredValue(env.ANTHROPIC_API_KEY) ? [KEY_WITHOUT_AI_PROVIDER] : [];
 }

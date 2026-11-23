@@ -77,8 +77,37 @@ L'image de l'API est désormais basée sur `node:22-slim` (au lieu de `node:20-s
 | `LEGAL_TERMS_VERSION`, `LEGAL_PRIVACY_VERSION` | version fournie | Format `AAAA-MM-JJ` ; la changer demande une nouvelle acceptation à chaque compte |
 | `LEGAL_TERMS_FILE`, `LEGAL_PRIVACY_FILE` | vide | Modèle fourni, à compléter ; sinon chemin d'un fichier Markdown monté dans le conteneur |
 | `EXPORT_TTL_DAYS` | `7` | Validité des liens de téléchargement des exports, de 1 à 30 jours |
-| `PROCESSOR_{HOSTING,SMTP,STRIPE,AI}_{NAME,COUNTRY,ROLE}` | vide | Sous-traitants affichés dans la politique de confidentialité |
+| `PROCESSOR_{HOSTING,SMTP,STRIPE,AI}_{NAME,COUNTRY,ROLE}`, `PROCESSOR_AI_REGION` | vide | Sous-traitants affichés dans la politique de confidentialité |
+| `AI_PROVIDER` | vide | IA désactivée. Valeurs : `anthropic`, `bedrock`, `openai-compatible` (voir « IA : fournisseur déclaré ») |
+| `AI_BASE_URL`, `AI_API_KEY`, `AI_AWS_REGION` | vide | Requis selon le fournisseur déclaré |
 | `APP_ORIGIN` | `http://localhost` | Origine publique de l'application |
+
+## IA : fournisseur déclaré (AI_PROVIDER)
+
+L'IA ne démarre plus sur la seule clé `ANTHROPIC_API_KEY`, et Kessel n'a plus de modèle par défaut : le fournisseur et le modèle sont ceux que vous déclarez.
+
+**Si votre instance utilisait l'IA avec `ANTHROPIC_API_KEY` seule**, ajoutez à votre `.env` :
+
+```
+AI_PROVIDER=anthropic
+KESSEL_AI_MODEL=<identifiant du modèle à utiliser>
+```
+
+Sans `AI_PROVIDER`, l'API démarre, l'IA est désactivée et le journal indique : « ANTHROPIC_API_KEY est renseignée mais AI_PROVIDER est vide : l'IA est désactivée. Ajoutez AI_PROVIDER=anthropic et le modèle pour la réactiver (voir UPGRADE.md). »
+
+Une configuration incomplète empêche l'API de démarrer, avec un message qui nomme les variables manquantes (par exemple « Configuration IA incomplète : AI_PROVIDER=openai-compatible exige AI_BASE_URL. Renseignez-les, ou videz AI_PROVIDER pour désactiver l'IA. »). Une valeur inconnue d'`AI_PROVIDER` est refusée de la même façon.
+
+Variables requises par fournisseur (`KESSEL_AI_MODEL` l'est toujours) :
+
+| `AI_PROVIDER` | Variables requises | Facultatives |
+|---------------|--------------------|--------------|
+| `anthropic` | `ANTHROPIC_API_KEY` | |
+| `openai-compatible` (Mistral, Scaleway, OVHcloud, Ollama, OpenAI) | `AI_BASE_URL` | `AI_API_KEY` (serveur local sans clé) |
+| `bedrock` | `AI_AWS_REGION` | identifiants AWS par la chaîne par défaut |
+
+Déclarez aussi `PROCESSOR_AI_NAME`, `PROCESSOR_AI_COUNTRY` et `PROCESSOR_AI_REGION` : la politique de confidentialité n'affiche le sous-traitant IA que si l'IA est configurée, avec ces valeurs (« Non renseigné » si vides). Rien n'est déduit de l'URL du fournisseur.
+
+Délais : chaque appel au fournisseur dure au plus 120 s, un réessai automatique est fait quand la réponse du modèle est mal formée, et le pire cas de bout en bout est de l'ordre de 8 minutes. Réglez le délai de lecture de votre reverse proxy en conséquence.
 
 ## Rotation du secret des liens de paiement
 

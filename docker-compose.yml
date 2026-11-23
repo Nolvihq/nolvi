@@ -79,9 +79,13 @@ services:
       PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:5174}
       API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-100}
       APP_ORIGIN: ${APP_ORIGIN:-}
-      # IA (propositions) : clé et modèle facultatifs, vides = IA indisponible / modèle par défaut.
+      # IA (propositions) : AI_PROVIDER vide = IA désactivée, sans fournisseur ni modèle par défaut.
+      AI_PROVIDER: ${AI_PROVIDER:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       KESSEL_AI_MODEL: ${KESSEL_AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_AWS_REGION: ${AI_AWS_REGION:-}
       # Inscription, onboarding et RGPD (v1.3 phase 4).
       SIGNUP_MODE: ${SIGNUP_MODE:-closed}
       CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-false}
@@ -103,6 +107,7 @@ services:
       PROCESSOR_STRIPE_ROLE: ${PROCESSOR_STRIPE_ROLE:-}
       PROCESSOR_AI_NAME: ${PROCESSOR_AI_NAME:-}
       PROCESSOR_AI_COUNTRY: ${PROCESSOR_AI_COUNTRY:-}
+      PROCESSOR_AI_REGION: ${PROCESSOR_AI_REGION:-}
       PROCESSOR_AI_ROLE: ${PROCESSOR_AI_ROLE:-}
     depends_on:
       postgres:

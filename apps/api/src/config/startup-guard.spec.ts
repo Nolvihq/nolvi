@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertAuthMailerRegistered, assertStartupConfig, StartupConfigError } from "./startup-guard";
+import { aiStartupWarnings, assertAuthMailerRegistered, assertStartupConfig, StartupConfigError } from "./startup-guard";
 
 const OPEN_WITHOUT_SMTP =
   "SIGNUP_MODE=open exige un serveur SMTP : renseignez SMTP_HOST ou passez SIGNUP_MODE=closed.";
@@ -60,5 +60,25 @@ describe("assertAuthMailerRegistered", () => {
   it("accepte SMTP configuré avec le pont enregistré, et l'absence de pont sans SMTP", () => {
     expect(() => assertAuthMailerRegistered({ SMTP_HOST: "smtp.ex.fr" }, true)).not.toThrow();
     expect(() => assertAuthMailerRegistered({}, false)).not.toThrow();
+  });
+});
+
+describe("aiStartupWarnings (D-12)", () => {
+  const WARNING =
+    "ANTHROPIC_API_KEY est renseignée mais AI_PROVIDER est vide : l'IA est désactivée. Ajoutez AI_PROVIDER=anthropic et le modèle pour la réactiver (voir UPGRADE.md).";
+
+  it("avertit quand la clé Anthropic est réelle et AI_PROVIDER vide ou absent", () => {
+    expect(aiStartupWarnings({ ANTHROPIC_API_KEY: "sk-ant-api03-real" })).toEqual([WARNING]);
+    expect(aiStartupWarnings({ ANTHROPIC_API_KEY: "sk-ant-api03-real", AI_PROVIDER: "  " })).toEqual([WARNING]);
+  });
+
+  it("ne cite jamais la valeur de la clé", () => {
+    expect(aiStartupWarnings({ ANTHROPIC_API_KEY: "sk-ant-api03-real" }).join(" ")).not.toContain("sk-ant-api03-real");
+  });
+
+  it("ne dit rien sans clé réelle ou avec un fournisseur déclaré", () => {
+    expect(aiStartupWarnings({})).toEqual([]);
+    expect(aiStartupWarnings({ ANTHROPIC_API_KEY: "changeme-anthropic-api-key" })).toEqual([]);
+    expect(aiStartupWarnings({ ANTHROPIC_API_KEY: "sk-ant-api03-real", AI_PROVIDER: "anthropic" })).toEqual([]);
   });
 });

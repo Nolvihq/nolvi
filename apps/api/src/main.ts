@@ -1,11 +1,12 @@
 import "reflect-metadata";
+import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { I18nValidationPipe, I18nValidationExceptionFilter } from "nestjs-i18n";
 import bodyParser from "body-parser";
 import { AppModule } from "./app.module";
 import { isAuthMailerRegistered } from "@kessel/auth";
-import { assertAuthMailerRegistered, assertStartupConfig, StartupConfigError } from "./config/startup-guard";
+import { aiStartupWarnings, assertAuthMailerRegistered, assertStartupConfig, StartupConfigError } from "./config/startup-guard";
 
 // rawBodyBuffer — capture le raw Buffer UNIQUEMENT sur les requêtes Stripe (stripe-signature header).
 // Stocké dans req.rawBody (Buffer) pour stripe.webhooks.constructEvent dans StripeWebhookController.
@@ -28,6 +29,7 @@ function rawBodyBuffer(
 export async function bootstrap() {
   // D-03 : le mode ouvert sans SMTP ne démarre pas. Avant NestFactory.create, donc avant toute connexion.
   assertStartupConfig(process.env);
+  for (const warning of aiStartupWarnings(process.env)) new Logger("Bootstrap").warn(warning);
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
 
   // trust proxy — l'API tourne derrière Caddy (reverse-proxy). Sans ceci, req.ip = IP de Caddy
