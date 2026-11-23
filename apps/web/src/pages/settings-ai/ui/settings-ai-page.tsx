@@ -34,7 +34,7 @@ function DefinitionRow({ label, children }: { label: string; children: React.Rea
   );
 }
 
-function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsDto; isOwner: boolean }) {
+export function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsDto; isOwner: boolean }) {
   const { mutate: update, isPending } = useUpdateOrgAi();
   const canToggle = isOwner && settings.configured;
 

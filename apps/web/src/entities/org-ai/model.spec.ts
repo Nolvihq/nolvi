@@ -6,9 +6,11 @@ import {
   aiQuotaMessage,
   formatResetDate,
   isAiDisabledForOrg,
+  modelStatusBadge,
   pdfExportErrorMessage,
   quotaExceededBody,
   quotaLineView,
+  shouldShowUntestedNotice,
   type QuotaLine,
 } from "./model";
 
@@ -145,5 +147,42 @@ describe("pdfExportErrorMessage", () => {
 
   it("n'affiche pas le quota de PDF pour un quota IA", () => {
     expect(pdfExportErrorMessage(new ApiError(429, QUOTA_BODY))).toBe("Impossible de générer le PDF. Réessayez.");
+  });
+});
+
+describe("modelStatusBadge", () => {
+  it("testé : pastille verte « Testé par le projet »", () => {
+    expect(modelStatusBadge("tested")).toEqual({ label: "Testé par le projet", className: "bg-green-100 text-green-700" });
+  });
+
+  it("non testé : pastille neutre « Non testé », jamais ambre ni rouge", () => {
+    const badge = modelStatusBadge("untested");
+
+    expect(badge).toEqual({ label: "Non testé", className: "bg-slate-100 text-slate-700" });
+    expect(badge?.className).not.toMatch(/amber|red/);
+  });
+
+  it("statut inconnu : aucune pastille", () => {
+    expect(modelStatusBadge(null)).toBeNull();
+  });
+
+  it("ne dépend que du statut de l'API, pas du nom du fournisseur ou du modèle", () => {
+    // Même statut, fournisseurs et modèles différents : le résultat est identique (la fonction ne reçoit que le statut).
+    const status = settings({ provider: "autre", model: "x-1", modelStatus: "tested" }).modelStatus;
+    expect(modelStatusBadge(status)).toEqual(modelStatusBadge(settings({ modelStatus: "tested" }).modelStatus));
+    expect(modelStatusBadge(settings({ provider: "anthropic", modelStatus: "untested" }).modelStatus)?.label).toBe("Non testé");
+  });
+});
+
+describe("shouldShowUntestedNotice", () => {
+  it("vrai seulement pour une IA configurée avec un modèle non testé", () => {
+    expect(shouldShowUntestedNotice(settings({ modelStatus: "untested" }))).toBe(true);
+  });
+
+  it("faux si le modèle est testé, si le statut est inconnu, si l'IA n'est pas configurée ou si les réglages manquent", () => {
+    expect(shouldShowUntestedNotice(settings({ modelStatus: "tested" }))).toBe(false);
+    expect(shouldShowUntestedNotice(settings({ modelStatus: null }))).toBe(false);
+    expect(shouldShowUntestedNotice(settings({ configured: false, modelStatus: "untested" }))).toBe(false);
+    expect(shouldShowUntestedNotice(undefined)).toBe(false);
   });
 });
