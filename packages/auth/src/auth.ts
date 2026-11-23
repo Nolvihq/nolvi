@@ -13,6 +13,7 @@ import { altchaSecretFromEnv, verifyAltchaPayload } from "./captcha";
 import { authMailer } from "./mail-bridge";
 import { describeError } from "./describe-error";
 import { resolveTrustedOrigins } from "./trusted-origins";
+import { oauthPlugins } from "./oauth";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
 //
@@ -123,7 +124,11 @@ export const auth = betterAuth({
     blockInvitations,
     blockOrgUpdate,
     verifyLinkGuard,
+    // Serveur d'autorisation OAuth des connecteurs d'assistants (MCP-04) : jwt() + oauthProvider().
+    ...oauthPlugins(),
   ],
+  // La route /token du plugin JWT est fermée : seul /oauth2/token émet des jetons (audience /mcp).
+  disabledPaths: ["/token"],
   // Porte d'inscription : mode, code d'installation, captcha, acceptation. Config relue à chaque requête.
   hooks: {
     before: createSignupGateHook({

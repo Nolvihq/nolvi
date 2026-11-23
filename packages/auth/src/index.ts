@@ -11,3 +11,4 @@ export { ensureUserOrganization } from "./ensure-organization";
 export { setAuthMailer, isAuthMailerRegistered, type AuthMailHandlers } from "./mail-bridge";
 export { describeError } from "./describe-error";
 export { createAltchaChallenge, altchaSecretFromEnv } from "./captcha";
+export { oauthPlugins, mcpResourceUrl, oauthIssuerUrl } from "./oauth";
