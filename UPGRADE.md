@@ -107,7 +107,11 @@ Variables requises par fournisseur (`KESSEL_AI_MODEL` l'est toujours) :
 
 Déclarez aussi `PROCESSOR_AI_NAME`, `PROCESSOR_AI_COUNTRY` et `PROCESSOR_AI_REGION` : la politique de confidentialité n'affiche le sous-traitant IA que si l'IA est configurée, avec ces valeurs (« Non renseigné » si vides). Rien n'est déduit de l'URL du fournisseur.
 
-Délais : chaque appel au fournisseur dure au plus 120 s, un réessai automatique est fait quand la réponse du modèle est mal formée, et le pire cas de bout en bout est de l'ordre de 8 minutes. Réglez le délai de lecture de votre reverse proxy en conséquence.
+Délais : chaque appel au fournisseur dure au plus 120 s, un réessai automatique est fait quand la réponse du modèle est mal formée, et le pire cas de bout en bout est de l'ordre de 8 minutes (2 essais applicatifs, un réessai du SDK `anthropic` ou 2 tentatives `bedrock`, 120 s chacun ; `openai-compatible` n'a pas de réessai de transport, soit 4 minutes au plus). Réglez le délai de lecture de votre reverse proxy en conséquence.
+
+Fournisseur `openai-compatible` : il couvre Mistral, Scaleway, OVHcloud, Ollama et OpenAI, par `POST {AI_BASE_URL}/chat/completions` avec `response_format: json_object`. Le paramètre `max_tokens` est envoyé : les modèles de raisonnement OpenAI qui exigent `max_completion_tokens` ne sont pas pris en charge. Choisissez un modèle dont le contexte est d'au moins 16 000 jetons (brief, grille de tarifs et exemples gagnés tiennent dans ce budget). La prise en charge de `response_format: json_object` dépend du service : aucun modèle n'est annoncé « testé » sans passage réel.
+
+Changer `AI_PROVIDER`, le modèle ou une clé exige un redémarrage de l'API : la configuration est lue au démarrage, sans bascule à chaud.
 
 ## Rotation du secret des liens de paiement
 

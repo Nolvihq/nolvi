@@ -2,6 +2,7 @@ import { AI_PROVIDER_KINDS, missingAiProviderVars, resolveAiProviderSettings } f
 import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "./proposal-generator";
 import { AnthropicProposalGenerator } from "./providers/anthropic";
 import { AiUnavailableError } from "./providers/errors";
+import { OpenAiCompatibleProposalGenerator } from "./providers/openai-compatible";
 
 // ai-provider-config.ts : le fournisseur d'IA déclaré par l'admin, lu une fois au démarrage (D-12, D-13).
 //
@@ -69,9 +70,10 @@ export function createProposalGenerator(config: AiProviderConfig | null): Propos
   switch (config.kind) {
     case "anthropic":
       return new AnthropicProposalGenerator(config);
-    case "bedrock":
     case "openai-compatible":
-      // Fournisseurs branchés aux tâches suivantes du plan 05-07 : en attendant, la génération est refusée.
+      return new OpenAiCompatibleProposalGenerator(config);
+    case "bedrock":
+      // Branché à la tâche suivante du plan 05-07 : en attendant, la génération est refusée.
       return new UnconfiguredProposalGenerator();
   }
   const unhandled: never = config;

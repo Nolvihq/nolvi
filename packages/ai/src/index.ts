@@ -16,5 +16,6 @@ export * from "./generate-with-retry";
 export * from "./providers/errors";
 export * from "./providers/limits";
 export * from "./providers/anthropic";
+export * from "./providers/openai-compatible";
 export * from "./ai-provider-config";
 export * from "./ai-proposal.service";
