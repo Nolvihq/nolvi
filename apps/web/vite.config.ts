@@ -27,6 +27,9 @@ export default defineConfig({
     // On proxy /api -> l'api NestJS pour rester en same-origin (cookie de session envoyé).
     proxy: {
       "/api": { target: "http://localhost:3000", changeOrigin: true },
+      // Serveur MCP et découverte OAuth : servis par l'api à la racine, jamais par la SPA.
+      "/mcp": { target: "http://localhost:3000", changeOrigin: true },
+      "/.well-known": { target: "http://localhost:3000", changeOrigin: true },
     },
   },
 });

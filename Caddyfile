@@ -31,6 +31,16 @@
 		reverse_proxy api:3000
 	}
 
+	# Serveur MCP et découverte OAuth (RFC 9728, RFC 8414) -> api NestJS, à la racine du site : sans ces routes la
+	# SPA répondrait 200 HTML (fallback index.html) et les connecteurs Claude et ChatGPT ne trouveraient rien.
+	handle /mcp* {
+		reverse_proxy api:3000
+	}
+
+	handle /.well-known/oauth-* {
+		reverse_proxy api:3000
+	}
+
 	# Tout le reste -> front web (nginx servant le build Vite, fallback SPA).
 	handle {
 		reverse_proxy web:80

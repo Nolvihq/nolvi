@@ -50,6 +50,10 @@ export function oauthPlugins() {
       validAudiences: [mcpResourceUrl()],
       // Pas de client_credentials : un jeton sans utilisateur n'a aucun usage sur /mcp.
       grantTypes: ["authorization_code", "refresh_token"],
+      // Aucune gestion de clients par un compte connecté : /oauth2/create-client et /update-client contourneraient
+      // l'allowlist de guardOAuthRegistration (redirect_uris libres). Seul l'enregistrement dynamique anonyme, borné,
+      // crée des clients (T-05-19).
+      clientPrivileges: async () => false,
       allowDynamicClientRegistration: true,
       // Claude et ChatGPT s'enregistrent sans compte ; la borne est guardOAuthRegistration (redirections, portées).
       allowUnauthenticatedClientRegistration: true,

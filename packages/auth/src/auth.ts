@@ -14,6 +14,7 @@ import { authMailer } from "./mail-bridge";
 import { describeError } from "./describe-error";
 import { resolveTrustedOrigins } from "./trusted-origins";
 import { oauthPlugins } from "./oauth";
+import { guardOAuthRegistration } from "./guard-oauth-registration";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
 //
@@ -124,7 +125,9 @@ export const auth = betterAuth({
     blockInvitations,
     blockOrgUpdate,
     verifyLinkGuard,
-    // Serveur d'autorisation OAuth des connecteurs d'assistants (MCP-04) : jwt() + oauthProvider().
+    // Serveur d'autorisation OAuth des connecteurs d'assistants (MCP-04) : jwt() + oauthProvider(), enregistrement
+    // dynamique borné aux redirections connues.
+    guardOAuthRegistration,
     ...oauthPlugins(),
   ],
   // La route /token du plugin JWT est fermée : seul /oauth2/token émet des jetons (audience /mcp).

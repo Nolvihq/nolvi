@@ -79,6 +79,8 @@ services:
       PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:5174}
       API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-100}
       APP_ORIGIN: ${APP_ORIGIN:-}
+      # Redirections OAuth supplémentaires des connecteurs MCP (URI exactes séparées par des virgules, vide par défaut).
+      MCP_OAUTH_REDIRECT_URIS: ${MCP_OAUTH_REDIRECT_URIS:-}
       # IA (propositions) : AI_PROVIDER vide = IA désactivée, sans fournisseur ni modèle par défaut.
       AI_PROVIDER: ${AI_PROVIDER:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

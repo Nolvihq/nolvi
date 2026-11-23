@@ -355,6 +355,19 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       expect(await countClients(name)).toBe(0);
     });
 
+    it("un compte connecté ne contourne pas la liste par les routes de gestion de clients du plugin", async () => {
+      const name = `Contournement-${Date.now()}`;
+      for (const path of ["/api/auth/oauth2/create-client", "/api/auth/oauth2/register"]) {
+        const res = await fetch(`${app.baseUrl}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie: owner.cookie },
+          body: JSON.stringify({ redirect_uris: ["https://evil.test/cb"], client_name: name, token_endpoint_auth_method: "none" }),
+        });
+        expect(res.status, path).toBeGreaterThanOrEqual(400);
+      }
+      expect(await countClients(name)).toBe(0);
+    });
+
     it("callbacks de Claude et de ChatGPT : enregistrement accepté", async () => {
       for (const redirectUri of [
         "https://claude.ai/api/mcp/auth_callback",

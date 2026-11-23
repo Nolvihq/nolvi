@@ -12,3 +12,4 @@ export { setAuthMailer, isAuthMailerRegistered, type AuthMailHandlers } from "./
 export { describeError } from "./describe-error";
 export { createAltchaChallenge, altchaSecretFromEnv } from "./captcha";
 export { oauthPlugins, mcpResourceUrl, oauthIssuerUrl } from "./oauth";
+export { guardOAuthRegistration, isAllowedRedirectUri } from "./guard-oauth-registration";

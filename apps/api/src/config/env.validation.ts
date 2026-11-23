@@ -113,6 +113,19 @@ export const envValidationSchema = Joi.object({
   AI_API_KEY: Joi.string().empty("").optional(),
   AI_AWS_REGION: Joi.string().empty("").optional(),
   APP_ORIGIN: Joi.string().empty("").uri().optional(),
+  // Redirections OAuth supplémentaires acceptées à l'enregistrement dynamique (MCP-04) : URI exactes séparées par des
+  // virgules. La valeur reste une chaîne, packages/auth la découpe à chaque requête.
+  MCP_OAUTH_REDIRECT_URIS: Joi.string()
+    .empty("")
+    .custom((value: string, helpers) => {
+      const invalid = value
+        .split(",")
+        .map((uri) => uri.trim())
+        .filter((uri) => uri !== "")
+        .find((uri) => Joi.string().uri().validate(uri).error !== undefined);
+      return invalid === undefined ? value : helpers.message({ custom: `MCP_OAUTH_REDIRECT_URIS : "${invalid}" n'est pas une URI.` });
+    })
+    .optional(),
 })
   .unknown(true)
   .custom((value: Record<string, string | undefined>, helpers) => {
