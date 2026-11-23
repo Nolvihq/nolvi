@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FirstRunChecklistDto, InstanceStatusDto } from "@kessel/shared";
-import { checklistHiddenKey, checklistView, instanceLines } from "./model";
+import { checklistHiddenKey, checklistView, instanceAiLine, instanceLines } from "./model";
 
 const INSTANCE: InstanceStatusDto = {
   smtp: true,
@@ -95,7 +95,7 @@ describe("instanceLines", () => {
     expect(lines.map((l) => l.text)).toEqual([
       "Email (SMTP) : configuré.",
       "Paiement (Stripe) : configuré.",
-      "IA : configurée (anthropic).",
+      "IA : configurée (anthropic, claude-test). Modèle non testé.",
     ]);
   });
 
@@ -115,6 +115,39 @@ describe("instanceLines", () => {
       key: "publicUrl",
       ok: false,
       text: "L'URL publique de l'instance pointe vers localhost : les liens des emails ne fonctionneront pas depuis une autre machine.",
+    });
+  });
+});
+
+describe("instanceAiLine", () => {
+  it("modèle testé : le dit avec le fournisseur et le modèle", () => {
+    expect(instanceAiLine({ configured: true, provider: "anthropic", model: "m-1", modelStatus: "tested" })).toBe(
+      "IA : configurée (anthropic, m-1). Modèle testé par le projet.",
+    );
+  });
+
+  it("modèle non testé : le dit", () => {
+    expect(instanceAiLine({ configured: true, provider: "anthropic", model: "m-1", modelStatus: "untested" })).toBe(
+      "IA : configurée (anthropic, m-1). Modèle non testé.",
+    );
+  });
+
+  it("IA non configurée : texte de la phase 4 inchangé", () => {
+    expect(instanceAiLine({ configured: false, provider: null, model: null, modelStatus: null })).toBe(
+      "IA non configurée : la génération de propositions par IA est indisponible.",
+    );
+  });
+
+  it("la ligne de l'instance reprend instanceAiLine et reste verte quand l'IA est configurée", () => {
+    const line = instanceLines({
+      ...INSTANCE,
+      ai: { configured: true, provider: "fournisseur-x", model: "m-2", modelStatus: "tested" },
+    }).find((l) => l.key === "ai");
+
+    expect(line).toEqual({
+      key: "ai",
+      ok: true,
+      text: "IA : configurée (fournisseur-x, m-2). Modèle testé par le projet.",
     });
   });
 });
