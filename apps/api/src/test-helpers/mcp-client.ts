@@ -3,15 +3,18 @@ import { expect } from "vitest";
 import {
   CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
-  LATEST_PROTOCOL_VERSION,
   PROTOCOL_VERSION_META_KEY,
 } from "@modelcontextprotocol/server";
+import { Client, StreamableHTTPClientTransport, type VersionNegotiationOptions } from "@modelcontextprotocol/client";
 import type { TestApp } from "./time-fixtures";
 
 // Helpers e2e du serveur MCP (plan 05) : clé API de test, JSON-RPC brut dans les deux ères du protocole,
 // appel d'outil. Nom hors `.spec.ts` : fichier d'aide, pas une suite. Postgres réel, aucun mock.
 
 export type McpEra = "legacy" | "modern";
+
+// Révision du protocole de l'ère moderne (enveloppe par requête, sans session). LATEST_PROTOCOL_VERSION du SDK est la dernière révision legacy.
+export const MODERN_PROTOCOL_VERSION = "2026-07-28";
 
 export interface McpHttpResult {
   status: number;
@@ -126,12 +129,12 @@ export async function mcpRpcRaw(
     return mcpPost(app, key, { jsonrpc: "2.0", id, method, params });
   }
   const meta = {
-    [PROTOCOL_VERSION_META_KEY]: LATEST_PROTOCOL_VERSION,
+    [PROTOCOL_VERSION_META_KEY]: MODERN_PROTOCOL_VERSION,
     [CLIENT_INFO_META_KEY]: { name: "kessel-test", version: "0.0.0" },
     [CLIENT_CAPABILITIES_META_KEY]: {},
   };
   const headers: Record<string, string> = {
-    "mcp-protocol-version": LATEST_PROTOCOL_VERSION,
+    "mcp-protocol-version": MODERN_PROTOCOL_VERSION,
     "mcp-method": method,
   };
   if (method === "tools/call" && typeof params.name === "string") headers["mcp-name"] = params.name;
@@ -174,4 +177,38 @@ export function toolResult(result: Record<string, unknown> | undefined): McpTool
     data = undefined;
   }
   return { isError: result?.isError === true, text, data };
+}
+
+export interface McpClientSession {
+  client: Client;
+  // Requêtes HTTP émises par le client (méthode JSON-RPC + en-têtes) : preuve de la forme de chaque ère.
+  sent: Array<{ method: string | undefined; headers: Record<string, string> }>;
+}
+
+/** Vrai client officiel (@modelcontextprotocol/client) connecté à /mcp avec `Authorization: Bearer <clé>`. */
+export async function connectMcpClient(
+  app: TestApp,
+  key: string,
+  negotiation: VersionNegotiationOptions | undefined = undefined,
+): Promise<McpClientSession> {
+  const sent: McpClientSession["sent"] = [];
+  const recordingFetch: typeof fetch = async (input, init) => {
+    let method: string | undefined;
+    if (typeof init?.body === "string") {
+      try {
+        method = (JSON.parse(init.body) as { method?: string }).method;
+      } catch {
+        method = undefined;
+      }
+    }
+    sent.push({ method, headers: Object.fromEntries(new Headers(init?.headers).entries()) });
+    return fetch(input, init);
+  };
+  const transport = new StreamableHTTPClientTransport(new URL(`${app.baseUrl}/mcp`), {
+    requestInit: { headers: { Authorization: `Bearer ${key}` } },
+    fetch: recordingFetch,
+  });
+  const client = new Client({ name: "kessel-contract-test", version: "0.0.0" }, { versionNegotiation: negotiation });
+  await client.connect(transport);
+  return { client, sent };
 }
