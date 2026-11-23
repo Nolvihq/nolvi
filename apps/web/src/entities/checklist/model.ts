@@ -82,6 +82,13 @@ export interface InstanceLine {
 
 // Bloc « Instance » (U-04) : ordre SMTP, Stripe, IA, puis l'URL publique seulement si elle pointe vers localhost.
 // Ces lignes n'entrent pas dans le décompte « n sur 4 ».
+/** Ligne IA du bloc Instance : fournisseur, modèle et statut de test renvoyés par l'API (D-15). */
+export function instanceAiLine(ai: InstanceStatusDto["ai"]): string {
+  if (!ai.configured) return "IA non configurée : la génération de propositions par IA est indisponible.";
+  const status = ai.modelStatus === "tested" ? "Modèle testé par le projet." : "Modèle non testé.";
+  return `IA : configurée (${ai.provider}, ${ai.model}). ${status}`;
+}
+
 export function instanceLines(instance: InstanceStatusDto): InstanceLine[] {
   const lines: InstanceLine[] = [
     {
@@ -101,9 +108,7 @@ export function instanceLines(instance: InstanceStatusDto): InstanceLine[] {
     {
       key: "ai",
       ok: instance.ai.configured,
-      text: instance.ai.configured
-        ? `IA : configurée (${instance.ai.provider}).`
-        : "IA non configurée : la génération de propositions par IA est indisponible.",
+      text: instanceAiLine(instance.ai),
     },
   ];
   if (instance.publicUrlIsLocal) {

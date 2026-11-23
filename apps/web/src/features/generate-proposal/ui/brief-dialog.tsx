@@ -63,6 +63,7 @@ interface BriefDialogProps {
 }
 
 const TEMPLATE_NONE = "__none__";
+const UNTESTED_MODEL_LINE = "Modèle non testé par le projet : relisez la proposition générée avec attention.";
 const AI_JUST_DISABLED_MESSAGE = "L'IA vient d'être désactivée pour votre org.";
 
 type Phase = "brief" | "loading" | GenerationError;
@@ -290,6 +291,9 @@ export function BriefDialog({
                     ? "La proposition sera calibrée sur vos propositions gagnées passées."
                     : "La calibration s'améliore à mesure que vous gagnez des propositions."}
                 </p>
+                {orgAi?.modelStatus === "untested" && (
+                  <p className="mt-1 text-xs text-slate-500">{UNTESTED_MODEL_LINE}</p>
+                )}
               </div>
             </div>
 
