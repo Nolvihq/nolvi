@@ -27,6 +27,7 @@ import { SettingsVatPage } from "@/pages/settings-vat/ui/settings-vat-page";
 import { SettingsLegalPage } from "@/pages/settings-legal/ui/settings-legal-page";
 import { SettingsBrandingPage } from "@/pages/settings-branding/ui/settings-branding-page";
 import { SettingsAiPage } from "@/pages/settings-ai/ui/settings-ai-page";
+import { SettingsAssistantsPage } from "@/pages/settings-assistants/ui/settings-assistants-page";
 import { SettingsDataPage } from "@/pages/settings-data/ui/settings-data-page";
 import { LoginPage } from "@/pages/login/ui/login-page";
 import { ForgotPasswordPage } from "@/pages/forgot-password/ui/forgot-password-page";
@@ -96,6 +97,7 @@ export function App() {
             <Route path="/organisations" element={<OrganisationsPage />} />
             <Route path="/organisations/:id" element={<OrganisationDetailPage />} />
             <Route path="/settings/api" element={<SettingsApiPage />} />
+            <Route path="/settings/assistants" element={<SettingsAssistantsPage />} />
             <Route path="/settings/vat" element={<SettingsVatPage />} />
             <Route path="/settings/legal" element={<SettingsLegalPage />} />
             <Route path="/settings/branding" element={<SettingsBrandingPage />} />
