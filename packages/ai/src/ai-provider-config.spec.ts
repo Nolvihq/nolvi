@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createProposalGenerator, readAiProviderConfig } from "./ai-provider-config";
 import { AnthropicProposalGenerator } from "./providers/anthropic";
+import { OpenAiCompatibleProposalGenerator } from "./providers/openai-compatible";
 
 const INPUT = { brief: "brief du client", pricing: [], wonExamples: [] };
 const KEY = "sk-ant-api03-test";
@@ -40,6 +41,34 @@ describe("readAiProviderConfig", () => {
     expect(() => readAiProviderConfig(env)).toThrow("exige ANTHROPIC_API_KEY");
   });
 
+  it("lit openai-compatible : sans AI_API_KEY la clé est nulle (Ollama local)", () => {
+    const env = { AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m-2", AI_BASE_URL: "http://localhost:11434/v1" };
+
+    expect(readAiProviderConfig(env)).toEqual({
+      kind: "openai-compatible",
+      model: "m-2",
+      baseUrl: "http://localhost:11434/v1",
+      apiKey: null,
+    });
+  });
+
+  it("lit openai-compatible : clé déclarée conservée, barres obliques finales retirées de l'URL", () => {
+    const env = {
+      AI_PROVIDER: "openai-compatible",
+      KESSEL_AI_MODEL: "m-2",
+      AI_BASE_URL: "https://api.example.test/v1//",
+      AI_API_KEY: "k-openai",
+    };
+
+    expect(readAiProviderConfig(env)).toMatchObject({ baseUrl: "https://api.example.test/v1", apiKey: "k-openai" });
+  });
+
+  it("refuse openai-compatible sans AI_BASE_URL", () => {
+    const env = { AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m-2" };
+
+    expect(() => readAiProviderConfig(env)).toThrow("exige AI_BASE_URL");
+  });
+
   it("refuse un fournisseur inconnu au lieu de retomber sur un autre", () => {
     expect(() => readAiProviderConfig({ AI_PROVIDER: "gemini", KESSEL_AI_MODEL: "m-1" })).toThrow(
       /AI_PROVIDER=gemini/,
@@ -70,6 +99,17 @@ describe("createProposalGenerator", () => {
     const generator = createProposalGenerator({ kind: "anthropic", model: "m-1", apiKey: KEY });
 
     expect(generator).toBeInstanceOf(AnthropicProposalGenerator);
+  });
+
+  it("construit le générateur openai-compatible pour la config openai-compatible", () => {
+    const generator = createProposalGenerator({
+      kind: "openai-compatible",
+      model: "m-2",
+      baseUrl: "http://localhost:11434/v1",
+      apiKey: null,
+    });
+
+    expect(generator).toBeInstanceOf(OpenAiCompatibleProposalGenerator);
   });
 });
 
