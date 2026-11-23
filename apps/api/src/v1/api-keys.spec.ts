@@ -27,6 +27,7 @@ function cookieFrom(res: Response): string {
 describe("e2e /api/settings/api-keys (API-01 : generate + revoke + anti-énumération — RED)", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let cookieA: string;
+  let orgIdA: string;
 
   async function signup(label: string): Promise<string> {
     const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
@@ -65,7 +66,7 @@ describe("e2e /api/settings/api-keys (API-01 : generate + revoke + anti-énumér
   beforeAll(async () => {
     app = await bootTestApp();
     cookieA = await signup("apikey-A");
-    await setupOrg(cookieA, "OrgApiKeyA");
+    orgIdA = await setupOrg(cookieA, "OrgApiKeyA");
   });
 
   afterAll(async () => {
@@ -159,5 +160,44 @@ describe("e2e /api/settings/api-keys (API-01 : generate + revoke + anti-énumér
       headers: { Authorization: "Bearer ksl_live_deadbeefdeadbeefdeadbeefdeadbeef" },
     });
     expect(wrongKey.status).toBe(401);
+  });
+
+  // D-02, U-09 : la clé écrit au nom de son créateur ; seul le booléen linkedToUser sort de l'API (T-05-41).
+  it("une clé créée depuis les réglages porte son créateur ; la liste expose linkedToUser sans jamais exposer userId", async () => {
+    const session = await fetch(`${app.baseUrl}/api/auth/get-session`, { headers: { cookie: cookieA } });
+    const { user } = (await session.json()) as { user: { id: string } };
+    const genRes = await fetch(`${app.baseUrl}/api/settings/api-keys`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: cookieA },
+      body: JSON.stringify({ name: "Linked key" }),
+    });
+    expect(genRes.status).toBe(201);
+    const created = (await genRes.json()) as { id: string };
+    expect(JSON.stringify(created)).not.toContain(user.id);
+    expect((await app.basePrisma.apiKey.findUniqueOrThrow({ where: { id: created.id } })).userId).toBe(user.id);
+
+    const legacy = await app.basePrisma.apiKey.create({
+      data: { orgId: orgIdA, name: "Legacy key", keyHash: `legacy-${Date.now()}`, prefix: "ksl_live_00000000" },
+    });
+    expect(legacy.userId).toBeNull();
+
+    const listRes = await fetch(`${app.baseUrl}/api/settings/api-keys`, { headers: { cookie: cookieA } });
+    expect(listRes.status).toBe(200);
+    const raw = await listRes.text();
+    expect(raw).not.toContain(user.id);
+    const list = JSON.parse(raw) as Array<{ id: string; linkedToUser: boolean; userId?: string }>;
+    expect(list.find((item) => item.id === created.id)?.linkedToUser).toBe(true);
+    expect(list.find((item) => item.id === legacy.id)?.linkedToUser).toBe(false);
+    for (const item of list) expect(item.userId).toBeUndefined();
+  });
+
+  it("une clé sans utilisateur (historique) authentifie toujours /api/v1", async () => {
+    const { createHash } = await import("node:crypto");
+    const key = "ksl_live_00000000000000000000000000000001";
+    await app.basePrisma.apiKey.create({
+      data: { orgId: orgIdA, name: "Legacy v1", keyHash: createHash("sha256").update(key).digest("hex"), prefix: "ksl_live_00000000" },
+    });
+    const res = await fetch(`${app.baseUrl}/api/v1/deals`, { headers: { Authorization: `Bearer ${key}` } });
+    expect(res.status).toBe(200);
   });
 });

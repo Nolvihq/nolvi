@@ -2,6 +2,7 @@ import { Logger } from "@nestjs/common";
 import Stripe from "stripe";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
+import { obtainToken } from "../test-helpers/oauth-flow";
 import { addMember, setActive, signUpVerified, TEST_PASSWORD, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import {
   downloadFreshExport,
@@ -215,6 +216,58 @@ describe("e2e suppression d'organisation (RGPD-02 — real PG)", () => {
     expect(await profileOf(survivor.userId)).toBe(1);
     expect(await timerOf(survivor.userId)).toBe(1);
     expect(await timeOf(survivor.userId)).toBe(1);
+  });
+
+  it("Pitfall 10 : consentements, refresh tokens, jetons et connexions OAuth de l'org et du compte partent avec la suppression ; ceux d'un autre compte restent", async () => {
+    const { owner, orgId } = await readyOwner("del-oauth");
+    await addMember(app, survivor.cookie, survivorOrgId, owner.userId, "member");
+    // Un jeton JWT (refresh token + consentement) et un jeton opaque (ligne oauthAccessToken) pour l'org de l'owner.
+    await obtainToken(app, owner.cookie);
+    await obtainToken(app, owner.cookie, { resource: null });
+    // Un autre membre de l'org supprimée : son compte reste, mais son consentement porte l'org en referenceId.
+    const orgMember = await signUpVerified(app, "del-oauth-member");
+    await addMember(app, owner.cookie, orgId, orgMember.userId, "member");
+    await setActive(app, orgMember.cookie, orgId);
+    await obtainToken(app, orgMember.cookie);
+    await app.basePrisma.mcpAudit.create({ data: { orgId, userId: owner.userId, tool: "list_projects", outcome: "OK" } });
+    // Connexion de l'owner dans l'org d'un autre compte : sans clé étrangère vers le compte, elle doit partir aussi.
+    await app.basePrisma.mcpConnection.create({
+      data: { orgId: survivorOrgId, userId: owner.userId, clientId: "client-du-compte-supprime", clientName: "Assistant", readOnly: true },
+    });
+    const survivorToken = await obtainToken(app, survivor.cookie);
+
+    const oauthRows = async (column: "referenceId" | "userId", value: string) => {
+      const count = async (table: string): Promise<number> => {
+        const rows = await app.basePrisma.$queryRawUnsafe<Array<{ n: number }>>(
+          `SELECT count(*)::int AS n FROM "${table}" WHERE "${column}" = $1`,
+          value,
+        );
+        return rows[0].n;
+      };
+      return { consent: await count("oauthConsent"), refresh: await count("oauthRefreshToken"), access: await count("oauthAccessToken") };
+    };
+    for (const [column, value] of [["referenceId", orgId], ["userId", owner.userId]] as const) {
+      const before = await oauthRows(column, value);
+      expect(before.consent, column).toBeGreaterThan(0);
+      expect(before.refresh, column).toBeGreaterThan(0);
+      expect(before.access, column).toBeGreaterThan(0);
+    }
+    expect((await oauthRows("userId", orgMember.userId)).consent).toBeGreaterThan(0);
+    expect(await app.basePrisma.mcpConnection.count({ where: { orgId } })).toBeGreaterThan(0);
+
+    const res = await postDeletion(app, owner.cookie, await confirmed(orgId));
+
+    expect(res.status).toBe(204);
+    for (const [column, value] of [["referenceId", orgId], ["userId", owner.userId], ["userId", orgMember.userId]] as const) {
+      expect(await oauthRows(column, value), `${column} ${value}`).toEqual({ consent: 0, refresh: 0, access: 0 });
+    }
+    expect(await app.basePrisma.user.count({ where: { id: orgMember.userId } })).toBe(1);
+    expect(await app.basePrisma.mcpConnection.count({ where: { orgId } })).toBe(0);
+    expect(await app.basePrisma.mcpConnection.count({ where: { userId: owner.userId } })).toBe(0);
+    expect(await app.basePrisma.mcpAudit.count({ where: { orgId } })).toBe(0);
+    // L'org et le compte d'à côté gardent leurs jetons.
+    expect((await oauthRows("referenceId", survivorOrgId)).consent).toBeGreaterThan(0);
+    expect(await app.basePrisma.mcpConnection.count({ where: { orgId: survivorOrgId, clientId: survivorToken.client.client_id } })).toBe(1);
   });
 
   it("un échec de purge du stockage ou d'envoi d'email répond 204 quand même et se journalise sans clé ni adresse", async () => {
