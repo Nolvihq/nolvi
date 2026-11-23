@@ -42,9 +42,13 @@ export const SelectContent = React.forwardRef<
       <SelectPrimitive.Content
         ref={ref}
         position={position}
+        // En popper, la liste est bornée à la hauteur disponible sous le déclencheur et défile : sans cela,
+        // les options au-delà du bas de l'écran sont inatteignables (longue liste de projets).
         className={cn(
-          "z-50 min-w-[8rem] overflow-hidden rounded-md border border-slate-200 bg-white shadow-md",
-          position === "popper" && "translate-y-1",
+          "z-50 min-w-[8rem] rounded-md border border-slate-200 bg-white shadow-md",
+          position === "popper"
+            ? "max-h-(--radix-select-content-available-height) translate-y-1 overflow-x-hidden overflow-y-auto"
+            : "overflow-hidden",
           className,
         )}
         {...props}
