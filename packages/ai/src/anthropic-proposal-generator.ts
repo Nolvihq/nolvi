@@ -1,10 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { Logger } from "@nestjs/common";
 import { DEFAULT_AI_MODEL, isConfiguredValue } from "@kessel/shared";
 import type {
   GenerateProposalInput,
   GeneratedProposal,
   ProposalGenerator,
 } from "./proposal-generator";
+import { generateWithRetry } from "./generate-with-retry";
+import { AiUnavailableError } from "./providers/errors";
 import { buildPrompt } from "./prompt";
 import { GENERATE_TOOL, GENERATE_TOOL_NAME } from "./proposal-tool-schema";
 
@@ -15,9 +18,13 @@ import { GENERATE_TOOL, GENERATE_TOOL_NAME } from "./proposal-tool-schema";
 // controller le mappe en 503. Le reste de l'API (CRM, propositions manuelles) fonctionne sans clé.
 //
 // Non-fuite (Pitfall 3 / T-4-leak) : on ne logue JAMAIS le brief, la clé, ni le payload de réponse —
-// seules des métadonnées (model, status) sont émises.
+// seules des métadonnées (provider, model, stop_reason) sont émises.
+//
+// Sortie : tool_choice automatique (les modèles récents refusent le choix d'outil forcé, Pitfall 5) ; une
+// réponse sans bloc tool_use est une sortie mal formée, validée puis réessayée une fois par generateWithRetry.
 
 const MAX_TOKENS = 4096;
+const logger = new Logger("AnthropicProposalGenerator");
 
 // Modèle de génération : KESSEL_AI_MODEL s'il est renseigné (non blanc), sinon le défaut partagé
 // (une seule définition, lue aussi par la config d'instance). Un `KESSEL_AI_MODEL=` vide du compose
@@ -25,14 +32,6 @@ const MAX_TOKENS = 4096;
 export function resolveAiModel(env: Record<string, string | undefined>): string {
   const configured = (env.KESSEL_AI_MODEL ?? "").trim();
   return configured === "" ? DEFAULT_AI_MODEL : configured;
-}
-
-// Erreur typée signalant que la génération IA est indisponible (clé manquante / appel impossible).
-export class AiUnavailableError extends Error {
-  constructor(message = "Génération IA indisponible : ANTHROPIC_API_KEY non configurée.") {
-    super(message);
-    this.name = "AiUnavailableError";
-  }
 }
 
 export class AnthropicProposalGenerator implements ProposalGenerator {
@@ -59,23 +58,26 @@ export class AnthropicProposalGenerator implements ProposalGenerator {
     const model = resolveAiModel(process.env);
     const { system, messages } = buildPrompt(input);
 
-    const message = await client.messages.create({
-      model,
-      max_tokens: MAX_TOKENS,
-      system,
-      messages,
-      tools: [GENERATE_TOOL],
-      tool_choice: { type: "tool", name: GENERATE_TOOL_NAME }, // force l'outil -> pas de texte libre
-    });
-    // Facturé dès ici : avant la vérification du bloc tool_use, sinon une réponse inexploitable
-    // ferait rendre l'unité de quota d'un appel payé.
-    onProviderResponse?.();
+    return generateWithRetry(
+      async () => {
+        const message = await client.messages.create({
+          model,
+          max_tokens: MAX_TOKENS,
+          system: `${system}
 
-    // Le SDK a déjà parsé .input. Ne jamais loguer `message` (peut contenir un écho du brief).
-    const block = message.content.find((b) => b.type === "tool_use");
-    if (!block || block.type !== "tool_use") {
-      throw new Error("Réponse IA sans bloc tool_use exploitable.");
-    }
-    return block.input as GeneratedProposal;
+Réponds uniquement en appelant l'outil ${GENERATE_TOOL_NAME}.`,
+          messages,
+          tools: [GENERATE_TOOL],
+          tool_choice: { type: "auto" },
+        });
+        logger.log({ provider: "anthropic", model, stop_reason: message.stop_reason });
+
+        // Le SDK a déjà parsé .input. Ne jamais loguer `message` (peut contenir un écho du brief).
+        const block = message.content.find((b) => b.type === "tool_use");
+        return block?.type === "tool_use" ? block.input : null;
+      },
+      onProviderResponse,
+      { provider: "anthropic", model },
+    );
   }
 }

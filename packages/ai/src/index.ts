@@ -10,5 +10,8 @@ export * from "./prompt";
 export * from "./body-doc";
 export * from "./body-text";
 export * from "./proposal-tool-schema";
+export * from "./generated-proposal";
+export * from "./generate-with-retry";
+export * from "./providers/errors";
 export * from "./anthropic-proposal-generator";
 export * from "./ai-proposal.service";
