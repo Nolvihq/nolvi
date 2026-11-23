@@ -293,6 +293,47 @@ export class ProposalsService {
     return toProposalDto(row as unknown as ProposalRow, vatRegime);
   }
 
+  // Modification d'un brouillon par l'assistant (D-10) : titre, corps et lignes (remplacement complet) seulement tant
+  // que la proposition est un brouillon. L'écriture est conditionnelle (`status: "DRAFT"` dans le where de l'updateMany)
+  // et le remplacement des lignes vit dans la MÊME transaction : une proposition envoyée entre la lecture et
+  // l'écriture touche 0 ligne et rien n'est modifié. Les méthodes web (updateProposal, lignes) ne changent pas.
+  async updateDraftContent(
+    orgId: string,
+    id: string,
+    patch: { title?: string; bodyJson?: unknown; lines?: QuoteLineInput[] },
+  ): Promise<"not_found" | "not_draft" | ProposalDto> {
+    const existing = (await forOrg(orgId).proposal.findFirst({ where: { id } })) as { status: string } | null;
+    if (!existing) return "not_found";
+    if (existing.status !== "DRAFT") return "not_draft";
+
+    const data: Record<string, unknown> = { updatedAt: new Date() };
+    if (patch.title !== undefined) data.title = patch.title;
+    if (patch.bodyJson !== undefined) data.bodyJson = patch.bodyJson;
+
+    const row = await forOrg(orgId).$transaction(async (tx) => {
+      const written = await tx.proposal.updateMany({ where: { id, status: "DRAFT" } as never, data: data as never });
+      if (written.count === 0) return null;
+      if (patch.lines !== undefined) {
+        // QuoteLine n'a pas d'orgId : la proposition parente, scopée et verrouillée par l'updateMany ci-dessus, prouve l'org.
+        await tx.quoteLine.deleteMany({ where: { proposalId: id } });
+        await tx.quoteLine.createMany({
+          data: patch.lines.map((line) => ({
+            proposalId: id,
+            description: line.description,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            position: line.position,
+            vatRate: line.vatRate ?? 0.2,
+            needsReview: line.needsReview ?? false,
+          })) as never,
+        });
+      }
+      return tx.proposal.findFirst({ where: { id }, include: INCLUDE_LINES as never });
+    });
+    if (!row) return "not_draft";
+    return toProposalDto(row as unknown as ProposalRow, await readOrgVatRegime(orgId));
+  }
+
   async deleteProposal(orgId: string, id: string): Promise<void> {
     await this.assertProposalInOrg(orgId, id);
     // Cascade delete des lignes via le schéma (QuoteLine.proposalId onDelete: Cascade).
