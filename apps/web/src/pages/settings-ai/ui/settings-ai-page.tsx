@@ -93,7 +93,14 @@ function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsDto; isO
   );
 }
 
-function QuotaRow({ label, line }: { label: string; line: QuotaLine }) {
+interface QuotaRowProps {
+  label: string;
+  line: QuotaLine;
+  /** Faux quand l'usage compté est sans objet (IA non configurée) : pas de « Quota atteint. ». */
+  isReachedShown: boolean;
+}
+
+function QuotaRow({ label, line, isReachedShown }: QuotaRowProps) {
   const view = quotaLineView(line);
 
   if (view.kind === "unlimited") {
@@ -124,11 +131,11 @@ function QuotaRow({ label, line }: { label: string; line: QuotaLine }) {
         className="h-2 w-full overflow-hidden rounded-full bg-slate-100"
       >
         <div
-          className={cn("h-full rounded-full", view.reached ? "bg-amber-700" : "bg-slate-900")}
+          className={cn("h-full rounded-full", view.reached && isReachedShown ? "bg-amber-700" : "bg-slate-900")}
           style={{ width: `${view.percent}%` }}
         />
       </div>
-      {view.reached && (
+      {view.reached && isReachedShown && (
         <p className="flex items-center gap-1 text-xs text-amber-700">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Quota atteint.</span>
@@ -138,13 +145,15 @@ function QuotaRow({ label, line }: { label: string; line: QuotaLine }) {
   );
 }
 
-function UsageCard({ settings }: { settings: OrgAiSettingsDto }) {
+// IA non configurée : la génération est indisponible de toute façon (notice de la carte IA), le quota IA
+// atteint n'est donc pas signalé. Le quota PDF ne dépend pas de l'IA et reste signalé.
+export function UsageCard({ settings }: { settings: OrgAiSettingsDto }) {
   const { usage } = settings;
   return (
     <section className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">
       <h2 className="text-base font-semibold text-slate-900">Utilisation du mois</h2>
-      <QuotaRow label="Générations IA" line={usage.ai} />
-      <QuotaRow label="Propositions en PDF" line={usage.pdf} />
+      <QuotaRow label="Générations IA" line={usage.ai} isReachedShown={settings.configured} />
+      <QuotaRow label="Propositions en PDF" line={usage.pdf} isReachedShown />
       <p className="text-xs text-slate-500">Remis à zéro le {formatResetDate(usage.resetAt)}.</p>
       <p className="text-xs text-slate-500">{USAGE_NOTE}</p>
     </section>
