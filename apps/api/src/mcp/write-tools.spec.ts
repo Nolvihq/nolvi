@@ -36,6 +36,7 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
   let dealId: string;
   let gridItemId: string;
   let otherOrgId: string;
+  let stranger: SignedUp;
 
   async function post<T>(who: SignedUp, path: string, body: unknown): Promise<T> {
     const res = await fetch(`${app.baseUrl}${path}`, {
@@ -70,7 +71,7 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
     ).id;
     readOnlyToken = (await obtainToken(app, owner.cookie, { readOnly: true })).token.access_token;
 
-    const stranger = await signup(app, "wt-stranger");
+    stranger = await signup(app, "wt-stranger");
     otherOrgId = await createTestOrg(app, stranger.cookie, "WtOther");
   });
 
@@ -177,6 +178,134 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
       expect(result.text).toBe(READ_ONLY_MESSAGE);
       expect(await app.basePrisma.proposal.count({ where: { orgId } })).toBe(before);
       expect(await app.basePrisma.mcpAudit.count({ where: { orgId, outcome: "REFUSED_ROLE" } })).toBe(1);
+    });
+  });
+  describe("generate_proposal_draft sans IA configurée (D-05)", () => {
+    it("message exact proposant create_proposal_draft, rien de créé, quota intact", async () => {
+      const before = await app.basePrisma.proposal.count({ where: { orgId } });
+      const unitsBefore = await aiUnits();
+
+      const result = await mcpCallTool(app, apiKey.key, "generate_proposal_draft", { dealId, brief: "Un brief." });
+
+      expect(result.isError).toBe(true);
+      expect(result.text).toBe(
+        "L'IA de Kessel n'est pas configurée sur cette instance. Vous pouvez enregistrer un brouillon que vous rédigez vous-même avec create_proposal_draft.",
+      );
+      expect(await app.basePrisma.proposal.count({ where: { orgId } })).toBe(before);
+      expect(await aiUnits()).toBe(unitsBefore);
+    });
+  });
+
+  describe("update_proposal_draft : brouillon seulement (D-10)", () => {
+    const NOT_DRAFT =
+      "Ce document n'est plus un brouillon : l'assistant ne peut pas le modifier. Modifiez-le dans Kessel.";
+
+    async function seedDraft(title: string): Promise<string> {
+      const created = await mcpCallTool(app, apiKey.key, "create_proposal_draft", {
+        dealId,
+        title,
+        sections: [{ heading: "Départ", paragraphs: ["Texte de départ."] }],
+        lines: [{ description: "Ligne de départ", quantity: 1, unitPrice: 10 }],
+      });
+      expect(created.isError, created.text).toBe(false);
+      return (created.data as { proposalId: string }).proposalId;
+    }
+
+    const readProposal = (id: string) =>
+      app.basePrisma.proposal.findUniqueOrThrow({ where: { id }, include: { lines: { orderBy: { position: "asc" } } } });
+
+    it("sur un brouillon : titre, corps et lignes remplacés, lignes hors grille re-marquées", async () => {
+      const id = await seedDraft("Brouillon à modifier");
+
+      const result = await mcpCallTool(app, apiKey.key, "update_proposal_draft", {
+        proposalId: id,
+        title: "Titre modifié",
+        sections: [{ heading: "Nouveau", paragraphs: ["Nouveau texte."] }],
+        lines: [
+          { pricingItemId: gridItemId, quantity: 3, unitPrice: 5 },
+          { description: "Support", quantity: 1, unitPrice: 100 },
+        ],
+      });
+
+      expect(result.isError, result.text).toBe(false);
+      expect(result.text).toContain("1 ligne(s) hors de la grille tarifaire, marquée(s) « à vérifier » dans Kessel : Support.");
+      const row = await readProposal(id);
+      expect(row.title).toBe("Titre modifié");
+      expect(row.status).toBe("DRAFT");
+      expect(JSON.stringify(row.bodyJson)).toContain("Nouveau texte.");
+      expect(row.lines.map((line) => [line.description, String(line.unitPrice), line.needsReview])).toEqual([
+        ["Journée de conception", "650", false],
+        ["Support", "100", true],
+      ]);
+      const audit = await app.basePrisma.mcpAudit.findMany({ where: { orgId, tool: "update_proposal_draft", targetId: id } });
+      expect(audit).toHaveLength(1);
+      expect(audit[0].outcome).toBe("OK");
+    });
+
+    it("titre seul : les lignes et le corps restent en l'état", async () => {
+      const id = await seedDraft("Titre seul");
+      const before = await readProposal(id);
+
+      const result = await mcpCallTool(app, apiKey.key, "update_proposal_draft", { proposalId: id, title: "Autre titre" });
+
+      expect(result.isError, result.text).toBe(false);
+      const after = await readProposal(id);
+      expect(after.title).toBe("Autre titre");
+      expect(after.bodyJson).toEqual(before.bodyJson);
+      expect(after.lines.map((line) => line.id)).toEqual(before.lines.map((line) => line.id));
+    });
+
+    for (const status of ["SENT", "SIGNED"] as const) {
+      it(`proposition ${status} : refus D-10, titre, corps et lignes inchangés`, async () => {
+        const id = await seedDraft(`Déjà partie ${status}`);
+        await app.basePrisma.proposal.update({ where: { id }, data: { status } });
+        const before = await readProposal(id);
+
+        const result = await mcpCallTool(app, apiKey.key, "update_proposal_draft", {
+          proposalId: id,
+          title: "Ne doit pas passer",
+          sections: [{ heading: "X", paragraphs: ["Ne doit pas passer."] }],
+          lines: [{ description: "Ne doit pas passer", quantity: 9, unitPrice: 9 }],
+        });
+
+        expect(result.isError).toBe(true);
+        expect(result.text).toBe(NOT_DRAFT);
+        const after = await readProposal(id);
+        expect(after.title).toBe(before.title);
+        expect(after.status).toBe(status);
+        expect(after.bodyJson).toEqual(before.bodyJson);
+        expect(after.lines.map((line) => [line.id, line.description])).toEqual(before.lines.map((line) => [line.id, line.description]));
+      });
+    }
+
+    it("proposition d'une autre org ou identifiant mal formé : message d'introuvable", async () => {
+      const strangerDeal = await createDeal(stranger, "Deal étranger");
+      const foreign = await post<{ id: string }>(stranger, "/api/proposals", {
+        dealId: strangerDeal,
+        title: "Proposition étrangère",
+        bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
+      });
+
+      for (const proposalId of [foreign.id, "pas-un-uuid"]) {
+        const result = await mcpCallTool(app, apiKey.key, "update_proposal_draft", { proposalId, title: "Intrusion" });
+        expect(result.isError).toBe(true);
+        expect(result.text).toBe("Élément introuvable.");
+      }
+      expect((await app.basePrisma.proposal.findUniqueOrThrow({ where: { id: foreign.id } })).title).toBe("Proposition étrangère");
+    });
+
+    it("ligne d'un article de grille inconnu : message d'introuvable, brouillon inchangé", async () => {
+      const id = await seedDraft("Grille inconnue");
+      const before = await readProposal(id);
+
+      const result = await mcpCallTool(app, apiKey.key, "update_proposal_draft", {
+        proposalId: id,
+        lines: [{ pricingItemId: "00000000-0000-4000-8000-000000000000", quantity: 1 }],
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.text).toBe("Élément introuvable.");
+      expect((await readProposal(id)).lines.map((line) => line.id)).toEqual(before.lines.map((line) => line.id));
     });
   });
 });
