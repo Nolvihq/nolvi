@@ -52,7 +52,7 @@ describe("D-09 : quotas atteints et IA coupée ne bloquent jamais la facturation
 
   beforeAll(async () => {
     app = await bootTestApp({
-      env: { QUOTA_AI_PER_MONTH: "0", QUOTA_PDF_PER_MONTH: "0", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
+      env: { QUOTA_AI_PER_MONTH: "0", QUOTA_PDF_PER_MONTH: "0", AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
     });
     owner = await signup(app, "billing-owner");
     const orgRes = await send("POST", CREATE_ORG, { name: "BillingOrg", slug: `billing-org-${Date.now()}` });

@@ -20,8 +20,12 @@ const DTO_KEYS = [
 ];
 const TOUCHED_ENV = [
   "SIGNUP_MODE",
+  "AI_PROVIDER",
+  "KESSEL_AI_MODEL",
   "ANTHROPIC_API_KEY",
+  "PROCESSOR_AI_NAME",
   "PROCESSOR_AI_COUNTRY",
+  "PROCESSOR_AI_REGION",
   "LEGAL_TERMS_VERSION",
   "LEGAL_PRIVACY_VERSION",
   "INSTALL_CODE",
@@ -37,7 +41,7 @@ describe("GET /api/public/signup-config", () => {
   };
 
   beforeAll(async () => {
-    app = await bootTestApp({ env: { ANTHROPIC_API_KEY: undefined } });
+    app = await bootTestApp({ env: { AI_PROVIDER: undefined, ANTHROPIC_API_KEY: undefined } });
     for (const key of TOUCHED_ENV) saved.set(key, process.env[key]);
     process.env.INSTALL_CODE = "SECRETCODE-DO-NOT-LEAK";
   }, BOOT_TIMEOUT_MS);
@@ -101,13 +105,27 @@ describe("GET /api/public/signup-config", () => {
     expect(body.firstAccount).toBe(false);
   });
 
-  it("expose le fournisseur et la région IA quand la clé est configurée", async () => {
+  it("expose le fournisseur et la région IA déclarés quand l'IA est configurée", async () => {
+    process.env.AI_PROVIDER = "anthropic";
+    process.env.KESSEL_AI_MODEL = "claude-test";
     process.env.ANTHROPIC_API_KEY = "sk-ant-api03-test";
+    process.env.PROCESSOR_AI_NAME = "Fournisseur X";
     process.env.PROCESSOR_AI_COUNTRY = "États-Unis";
+    process.env.PROCESSOR_AI_REGION = "Virginie";
 
     const { body } = await readConfig();
 
-    expect(body.ai).toEqual({ provider: "Anthropic", region: "États-Unis" });
+    expect(body.ai).toEqual({ provider: "Fournisseur X", region: "États-Unis, Virginie" });
+  });
+
+  it("n'expose aucun fournisseur IA avec la seule clé Anthropic, sans AI_PROVIDER", async () => {
+    delete process.env.AI_PROVIDER;
+    process.env.ANTHROPIC_API_KEY = "sk-ant-api03-test";
+    process.env.KESSEL_AI_MODEL = "claude-test";
+
+    const { body } = await readConfig();
+
+    expect(body.ai).toBeNull();
   });
 
   it("suit la version des CGU de l'env à chaque requête", async () => {

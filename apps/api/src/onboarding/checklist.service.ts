@@ -69,7 +69,7 @@ export class ChecklistService {
     return {
       smtp: config.smtpConfigured,
       stripe: config.stripeConfigured,
-      ai: { configured: config.aiConfigured, provider: config.ai.provider },
+      ai: { configured: config.aiConfigured, provider: config.ai.provider, model: config.ai.model, modelStatus: config.ai.modelStatus },
       publicUrlIsLocal: config.publicUrlIsLocal,
     };
   }

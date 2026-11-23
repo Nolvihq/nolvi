@@ -101,7 +101,7 @@ describe("e2e quotas IA et PDF (ONB-03 : bornes, atomicité, release, isolation 
 
   beforeAll(async () => {
     for (const key of QUOTA_KEYS) savedEnv.set(key, process.env[key]);
-    app = await bootTestApp({ proposalGenerator: generator, env: { ANTHROPIC_API_KEY: "sk-ant-api03-test" } });
+    app = await bootTestApp({ proposalGenerator: generator, env: { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" } });
   });
 
   afterAll(async () => {

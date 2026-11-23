@@ -5,7 +5,7 @@ import { checklistHiddenKey, checklistView, instanceLines } from "./model";
 const INSTANCE: InstanceStatusDto = {
   smtp: true,
   stripe: false,
-  ai: { configured: true, provider: "anthropic" },
+  ai: { configured: true, provider: "anthropic", model: "claude-test", modelStatus: "untested" },
   publicUrlIsLocal: true,
 };
 
@@ -90,7 +90,7 @@ describe("instanceLines", () => {
   });
 
   it("marque ok les services configurés avec le texte de l'UI-SPEC", () => {
-    const lines = instanceLines({ smtp: true, stripe: true, ai: { configured: true, provider: "anthropic" }, publicUrlIsLocal: false });
+    const lines = instanceLines({ smtp: true, stripe: true, ai: { configured: true, provider: "anthropic", model: "claude-test", modelStatus: "untested" }, publicUrlIsLocal: false });
     expect(lines.every((l) => l.ok)).toBe(true);
     expect(lines.map((l) => l.text)).toEqual([
       "Email (SMTP) : configuré.",
@@ -100,7 +100,7 @@ describe("instanceLines", () => {
   });
 
   it("explique la conséquence de chaque service non configuré", () => {
-    const lines = instanceLines({ smtp: false, stripe: false, ai: { configured: false, provider: "anthropic" }, publicUrlIsLocal: false });
+    const lines = instanceLines({ smtp: false, stripe: false, ai: { configured: false, provider: null, model: null, modelStatus: null }, publicUrlIsLocal: false });
     expect(lines.every((l) => !l.ok)).toBe(true);
     expect(lines.map((l) => l.text)).toEqual([
       "Email (SMTP) non configuré : pas de vérification d'email, pas de réinitialisation par email, pas d'export mensuel des factures.",

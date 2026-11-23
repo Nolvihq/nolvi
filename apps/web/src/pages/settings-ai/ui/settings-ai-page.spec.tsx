@@ -11,6 +11,7 @@ const settings = (overrides: Partial<OrgAiSettingsDto>): OrgAiSettingsDto => ({
   provider: "anthropic",
   model: "claude",
   region: null,
+  modelStatus: "untested",
   usage: { period: "2026-11", ai: { used: 3, limit: 3 }, pdf: { used: 1, limit: 50 }, resetAt: "2026-12-01T00:00:00.000Z" },
   ...overrides,
 });

@@ -6,6 +6,9 @@ import { TERMS_TEMPLATE } from "./templates/terms.template";
 
 // Liste publique des sous-traitants (plan 04-12, D-24) : dérivée de la config réelle, jamais déclarée à la main.
 
+// Identifiants factices : un modèle réel n'a rien à faire dans une spec.
+const AI_ENV = { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-real" };
+
 const keysFor = (env: Record<string, string | undefined>): string[] =>
   buildProcessors(resolveInstanceConfig(env)).map((processor) => processor.key);
 
@@ -48,33 +51,37 @@ describe("buildProcessors", () => {
     expect(keysFor({ STRIPE_SECRET_KEY: "sk_test_xxx", STRIPE_WEBHOOK_SECRET: "whsec_xxx" })).toEqual(["hosting"]);
   });
 
-  it("ajoute l'IA avec une clé réelle, pays pris de PROCESSOR_AI_COUNTRY", () => {
+  it("ajoute l'IA configurée, nom et pays pris de PROCESSOR_AI_NAME et PROCESSOR_AI_COUNTRY", () => {
     const processors = buildProcessors(
-      resolveInstanceConfig({ ANTHROPIC_API_KEY: "sk-ant-api03-real", PROCESSOR_AI_COUNTRY: "États-Unis" }),
+      resolveInstanceConfig({ ...AI_ENV, PROCESSOR_AI_NAME: "Fournisseur X", PROCESSOR_AI_COUNTRY: "États-Unis" }),
     );
 
     expect(processors[1]).toEqual({
       key: "ai",
-      name: "Anthropic",
+      name: "Fournisseur X",
       role: "Génération de propositions par IA",
       country: "États-Unis",
     });
   });
 
-  it("laisse le pays de l'IA à null quand il n'est pas déclaré", () => {
-    const processors = buildProcessors(resolveInstanceConfig({ ANTHROPIC_API_KEY: "sk-ant-api03-real" }));
+  it("laisse le nom et le pays de l'IA à null quand ils ne sont pas déclarés", () => {
+    const processors = buildProcessors(resolveInstanceConfig(AI_ENV));
 
-    expect(processors[1]?.country).toBeNull();
+    expect(processors[1]).toMatchObject({ key: "ai", name: null, country: null });
   });
 
   it("n'ajoute pas l'IA avec un placeholder", () => {
-    expect(keysFor({ ANTHROPIC_API_KEY: "changeme" })).toEqual(["hosting"]);
+    expect(keysFor({ ...AI_ENV, ANTHROPIC_API_KEY: "changeme" })).toEqual(["hosting"]);
+  });
+
+  it("n'ajoute aucun sous-traitant IA avec la seule clé Anthropic, sans AI_PROVIDER", () => {
+    expect(keysFor({ ANTHROPIC_API_KEY: "sk-ant-api03-real", KESSEL_AI_MODEL: "claude-test" })).toEqual(["hosting"]);
   });
 
   it("garde l'ordre hébergeur, email, paiement, IA et recopie les valeurs PROCESSOR_*", () => {
     const processors = buildProcessors(
       resolveInstanceConfig({
-        ANTHROPIC_API_KEY: "sk-ant-api03-real",
+        ...AI_ENV,
         STRIPE_SECRET_KEY: "sk_live_realvalue",
         STRIPE_WEBHOOK_SECRET: "whsec_realvalue",
         SMTP_HOST: "smtp.example.com",

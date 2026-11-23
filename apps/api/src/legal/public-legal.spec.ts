@@ -14,6 +14,8 @@ const TOUCHED_ENV = [
   "LEGAL_TERMS_VERSION",
   "LEGAL_PRIVACY_VERSION",
   "SMTP_HOST",
+  "AI_PROVIDER",
+  "KESSEL_AI_MODEL",
   "ANTHROPIC_API_KEY",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
@@ -38,7 +40,7 @@ describe("GET /api/public/legal/:slug", () => {
     for (const key of TOUCHED_ENV) saved.set(key, process.env[key]);
     legalDir = await mkdtemp(join(tmpdir(), "kessel-legal-"));
     app = await bootTestApp({
-      env: { SMTP_HOST: undefined, ANTHROPIC_API_KEY: undefined, STRIPE_SECRET_KEY: undefined, STRIPE_WEBHOOK_SECRET: undefined },
+      env: { SMTP_HOST: undefined, AI_PROVIDER: undefined, ANTHROPIC_API_KEY: undefined, STRIPE_SECRET_KEY: undefined, STRIPE_WEBHOOK_SECRET: undefined },
     });
   }, BOOT_TIMEOUT_MS);
 
@@ -90,6 +92,8 @@ describe("GET /api/public/legal/:slug", () => {
   });
 
   it("la confidentialité liste les sous-traitants selon la config réelle, dans l'ordre fixe", async () => {
+    process.env.AI_PROVIDER = "anthropic";
+    process.env.KESSEL_AI_MODEL = "claude-test";
     process.env.ANTHROPIC_API_KEY = "sk-ant-api03-real";
     process.env.SMTP_HOST = "smtp.example.com";
     process.env.PROCESSOR_SMTP_NAME = "Brevo";
@@ -100,6 +104,7 @@ describe("GET /api/public/legal/:slug", () => {
 
     expect(processors.map((p) => p.key)).toEqual(["hosting", "smtp", "ai"]);
     expect(processors[1]).toMatchObject({ name: "Brevo", country: "France" });
+    expect(processors[2]).toMatchObject({ key: "ai", name: null });
   });
 
   it("la CGU ne porte pas de bloc sous-traitants même quand des services sont configurés", async () => {

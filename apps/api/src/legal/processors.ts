@@ -9,7 +9,8 @@ const DEFAULTS: Record<ProcessorKey, ProcessorDefaults> = {
   hosting: { name: () => null, role: "Hébergement de l'instance" },
   smtp: { name: () => null, role: "Envoi des emails" },
   stripe: { name: () => "Stripe", role: "Paiement en ligne des factures et acomptes" },
-  ai: { name: (config) => config.ai.provider, role: "Génération de propositions par IA" },
+  // Jamais de nom de marque déduit : PROCESSOR_AI_NAME déclaré, sinon « Non renseigné » côté web (D-17).
+  ai: { name: () => null, role: "Génération de propositions par IA" },
 };
 
 function isPresent(config: InstanceConfig, key: ProcessorKey): boolean {

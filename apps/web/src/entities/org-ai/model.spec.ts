@@ -21,6 +21,7 @@ function settings(overrides: Partial<OrgAiSettingsDto> = {}, ai: QuotaLine = { u
     provider: "anthropic",
     model: "claude-sonnet",
     region: null,
+    modelStatus: "untested",
     usage: { period: "2026-11", resetAt: RESET_AT, ai, pdf: { used: 0, limit: 50 } },
     ...overrides,
   };

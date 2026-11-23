@@ -110,7 +110,7 @@ describe("envValidationSchema — validation des secrets au boot", () => {
   });
 
   describe("fournisseur d'IA déclaré (D-12, D-13)", () => {
-    const aiError = (ai: Record<string, string>) => envValidationSchema.validate({ ...validInput, ...ai }).error?.message;
+    const aiError = (ai: Record<string, string | undefined>) => envValidationSchema.validate({ ...validInput, ...ai }).error?.message;
 
     it("démarre sans AI_PROVIDER, sans défaut de fournisseur ni de modèle", () => {
       const result = envValidationSchema.validate({
@@ -133,7 +133,7 @@ describe("envValidationSchema — validation des secrets au boot", () => {
     });
 
     it("accepte chaque fournisseur complet", () => {
-      const complets = [
+      const complets: Record<string, string>[] = [
         { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "m", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
         { AI_PROVIDER: "bedrock", KESSEL_AI_MODEL: "m", AI_AWS_REGION: "eu-west-3" },
         { AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m", AI_BASE_URL: "http://localhost:11434/v1" },

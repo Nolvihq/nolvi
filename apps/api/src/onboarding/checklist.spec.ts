@@ -44,6 +44,10 @@ describe("e2e GET /api/orgs/me/checklist (ONB-06 — real PG)", () => {
     const proposal = (await (await post(user.cookie, "/api/proposals", { dealId: deal.id, title: "Prop", bodyJson: DOC })).json()) as { id: string };
     return proposal.id;
   };
+  const restoreEnv = (key: string, value: string | undefined): void => {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  };
   const withSignupMode = async (mode: string, run: () => Promise<void>): Promise<void> => {
     process.env.SIGNUP_MODE = mode;
     try {
@@ -55,7 +59,7 @@ describe("e2e GET /api/orgs/me/checklist (ONB-06 — real PG)", () => {
   };
 
   beforeAll(async () => {
-    app = await bootTestApp({ env: { ANTHROPIC_API_KEY: undefined } });
+    app = await bootTestApp({ env: { AI_PROVIDER: undefined, ANTHROPIC_API_KEY: undefined } });
     savedSignupMode = process.env.SIGNUP_MODE;
   }, BOOT_TIMEOUT_MS);
 
@@ -202,10 +206,27 @@ describe("e2e GET /api/orgs/me/checklist (ONB-06 — real PG)", () => {
       expect(ownerView.instance).toEqual({
         smtp: false,
         stripe: expect.any(Boolean),
-        ai: { configured: false, provider: expect.any(String) },
+        ai: { configured: false, provider: null, model: null, modelStatus: null },
         publicUrlIsLocal: true,
       });
       expect((await readChecklist(member)).instance).toBeNull();
+
+      const saved = { provider: process.env.AI_PROVIDER, model: process.env.KESSEL_AI_MODEL, key: process.env.ANTHROPIC_API_KEY };
+      process.env.AI_PROVIDER = "anthropic";
+      process.env.KESSEL_AI_MODEL = "claude-test";
+      process.env.ANTHROPIC_API_KEY = "sk-ant-api03-test";
+      try {
+        expect((await readChecklist(owner)).instance?.ai).toEqual({
+          configured: true,
+          provider: "anthropic",
+          model: "claude-test",
+          modelStatus: "untested",
+        });
+      } finally {
+        restoreEnv("AI_PROVIDER", saved.provider);
+        restoreEnv("KESSEL_AI_MODEL", saved.model);
+        restoreEnv("ANTHROPIC_API_KEY", saved.key);
+      }
     });
 
     expect((await readChecklist(owner)).instance).toBeNull();
