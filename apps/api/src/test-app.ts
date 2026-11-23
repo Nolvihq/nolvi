@@ -55,7 +55,7 @@ export interface BootTestAppOptions {
   allowOrgCreateRoute?: boolean;
   disableThrottle?: boolean;
   stripeClient?: object;
-  // Générateur IA substitué à AnthropicProposalGenerator (PROPOSAL_GENERATOR) : seule I/O IA fakée.
+  // Générateur IA substitué au générateur de production (PROPOSAL_GENERATOR) : seule I/O IA fakée.
   proposalGenerator?: object;
   // Port d'écoute fixe (UAT Playwright : le proxy Vite vise localhost:3000). Défaut : port éphémère.
   port?: number;

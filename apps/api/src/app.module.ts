@@ -15,7 +15,7 @@ import {
   SigningService,
   StorageService,
 } from "@kessel/proposals";
-import { AiProposalService, AnthropicProposalGenerator, PROPOSAL_GENERATOR } from "@kessel/ai";
+import { AiProposalService, PROPOSAL_GENERATOR, createProposalGenerator, readAiProviderConfig } from "@kessel/ai";
 import { ProjectsService } from "@kessel/projects";
 import { TimerService, TimetrackService } from "@kessel/timetrack";
 import {
@@ -147,7 +147,8 @@ import { MCP_CONTROLLERS, MCP_PROVIDERS } from "./mcp/mcp.providers";
     ...MCP_CONTROLLERS,
     OrgDeletionController,
   ],
-  // PROPOSAL_GENERATOR (token DI Symbol) bindé à l'impl Anthropic en prod. En test e2e, on l'override
+  // PROPOSAL_GENERATOR (token DI Symbol) : fournisseur déclaré par AI_PROVIDER, lu au démarrage (D-12, D-13) ;
+  // sans AI_PROVIDER, un générateur qui lève AiUnavailableError (503). En test e2e, on l'override
   // par FakeProposalGenerator (.overrideProvider) — la SEULE I/O fakée (la DB reste réelle).
   providers: [
     CrmService,
@@ -185,7 +186,7 @@ import { MCP_CONTROLLERS, MCP_PROVIDERS } from "./mcp/mcp.providers";
     InvoiceLegalGuard,
     PaymentService,
     stripeProvider,
-    { provide: PROPOSAL_GENERATOR, useClass: AnthropicProposalGenerator },
+    { provide: PROPOSAL_GENERATOR, useFactory: () => createProposalGenerator(readAiProviderConfig(process.env)) },
     PortalAuthService,
     PortalDataService,
     ClientPortalGuard,

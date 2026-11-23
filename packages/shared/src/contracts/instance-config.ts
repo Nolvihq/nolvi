@@ -15,8 +15,6 @@ export const DEFAULT_EXPORT_TTL_DAYS = 7;
 export const VERIFICATION_LINK_TTL_SECONDS = 86_400;
 export const RESET_LINK_TTL_SECONDS = 3_600;
 export const DELETION_EXPORT_MAX_AGE_HOURS = 24;
-export const AI_PROVIDER_NAME = "Anthropic";
-export const DEFAULT_AI_MODEL = "claude-sonnet-4-6";
 
 const MIN_EXPORT_TTL_DAYS = 1;
 const MAX_EXPORT_TTL_DAYS = 30;
