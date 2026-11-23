@@ -109,3 +109,24 @@ export function isAiDisabledForOrg(error: unknown): boolean {
   const parsed = errorBodyCode(error);
   return parsed?.status === 403 && parsed.body.code === ACCOUNT_ERROR_CODE.AI_DISABLED_FOR_ORG;
 }
+
+export interface ModelStatusBadge {
+  label: string;
+  className: string;
+}
+
+const MODEL_BADGES: Record<NonNullable<OrgAiSettingsDto["modelStatus"]>, ModelStatusBadge> = {
+  tested: { label: "Testé par le projet", className: "bg-green-100 text-green-700" },
+  // Étiquette factuelle et neutre : « non testé » n'est ni un avertissement ni une erreur (D-14).
+  untested: { label: "Non testé", className: "bg-slate-100 text-slate-700" },
+};
+
+/** Pastille du statut de modèle (D-14, D-15). Pilotée uniquement par `modelStatus` de l'API : jamais déduite d'un nom. */
+export function modelStatusBadge(status: OrgAiSettingsDto["modelStatus"]): ModelStatusBadge | null {
+  return status === null ? null : MODEL_BADGES[status];
+}
+
+/** Notice « non testé » de la page IA & quotas : IA configurée et modèle non testé uniquement. */
+export function shouldShowUntestedNotice(settings: OrgAiSettingsDto | undefined): boolean {
+  return settings?.configured === true && settings.modelStatus === "untested";
+}

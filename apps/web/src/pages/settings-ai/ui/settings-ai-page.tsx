@@ -1,13 +1,20 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Info } from "lucide-react";
 import type { OrgAiSettingsDto } from "@kessel/shared";
 import { toast } from "@/shared/ui/sonner";
+import { Badge } from "@/shared/ui/badge";
 import { Label } from "@/shared/ui/label";
 import { Switch } from "@/shared/ui/switch";
 import { PageError, SkeletonForm } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
 import { useOrgAi, useUpdateOrgAi } from "@/entities/org-ai/api";
-import { formatResetDate, quotaLineView, type QuotaLine } from "@/entities/org-ai/model";
+import {
+  formatResetDate,
+  modelStatusBadge,
+  quotaLineView,
+  shouldShowUntestedNotice,
+  type QuotaLine,
+} from "@/entities/org-ai/model";
 
 // SettingsAiPage — page /settings/ai (04-UI-SPEC Surface 6, ONB-07, ONB-03, D-11, D-25 à D-27).
 // Lisible par tous les rôles ; seul l'owner bascule le Switch (le serveur refuse les autres en 403).
@@ -19,9 +26,11 @@ const SWITCH_HELP =
   "Quand l'IA est désactivée, les boutons de génération restent visibles mais inactifs, et l'API refuse toute génération.";
 const SWITCH_MEMBER_HELP = "Ce réglage est géré par le propriétaire de l'organisation.";
 const NOT_CONFIGURED_OWNER =
-  "L'IA n'est pas configurée sur cette instance. Renseignez la clé du fournisseur dans la configuration de l'API.";
+  "L'IA n'est pas configurée sur cette instance. Renseignez le fournisseur, le modèle et la clé dans la configuration de l'API.";
 const NOT_CONFIGURED_MEMBER = "L'IA n'est pas disponible sur cette instance.";
-const REGION_UNKNOWN = "Non renseigné";
+const NOT_PROVIDED = "Non renseigné";
+const UNTESTED_NOTICE =
+  "Ce modèle ne figure pas dans la liste des modèles validés par le projet. Il peut fonctionner, mais la qualité des propositions n'est pas vérifiée : relisez-les avant envoi.";
 const USAGE_NOTE =
   "Le quota ne bloque jamais l'émission d'une facture, son PDF, Factur-X ni les avoirs. Les liens envoyés à vos clients restent ouverts.";
 
@@ -37,6 +46,7 @@ function DefinitionRow({ label, children }: { label: string; children: React.Rea
 export function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsDto; isOwner: boolean }) {
   const { mutate: update, isPending } = useUpdateOrgAi();
   const canToggle = isOwner && settings.configured;
+  const badge = modelStatusBadge(settings.modelStatus);
 
   function handleChange(checked: boolean) {
     update(checked, {
@@ -74,12 +84,26 @@ export function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsD
       )}
 
       <dl className="flex flex-col gap-2">
-        <DefinitionRow label="Fournisseur">{settings.provider}</DefinitionRow>
+        <DefinitionRow label="Fournisseur">{settings.provider ?? NOT_PROVIDED}</DefinitionRow>
         <DefinitionRow label="Modèle">
-          <span className="font-mono text-xs">{settings.model}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {settings.model === null ? (
+              NOT_PROVIDED
+            ) : (
+              <span className="min-w-0 break-words font-mono text-xs">{settings.model}</span>
+            )}
+            {settings.configured && badge && <Badge className={badge.className}>{badge.label}</Badge>}
+          </div>
         </DefinitionRow>
-        <DefinitionRow label="Traitement">{settings.region ?? REGION_UNKNOWN}</DefinitionRow>
+        <DefinitionRow label="Traitement">{settings.region ?? NOT_PROVIDED}</DefinitionRow>
       </dl>
+
+      {shouldShowUntestedNotice(settings) && (
+        <p role="status" className="flex items-start gap-2 text-xs text-slate-600">
+          <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{UNTESTED_NOTICE}</span>
+        </p>
+      )}
 
       <a
         href="/legal/confidentialite#sous-traitants"
