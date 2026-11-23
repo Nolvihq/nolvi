@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -38,6 +39,11 @@ export class QuoteLineDto implements QuoteLineInput {
   @Min(0)
   @Max(1)
   vatRate?: number;
+
+  // Marqueur interne « à vérifier » (D-07) : le web ne le pose jamais à vrai, seulement à faux.
+  @IsOptional()
+  @IsBoolean()
+  needsReview?: boolean;
 }
 
 // PATCH partiel d'une ligne : tous les champs optionnels, validés quand présents.
@@ -68,6 +74,11 @@ export class UpdateQuoteLineDto {
   @Min(0)
   @Max(1)
   vatRate?: number;
+
+  // Marqueur interne « à vérifier » (D-07) : le web ne le pose jamais à vrai, seulement à faux.
+  @IsOptional()
+  @IsBoolean()
+  needsReview?: boolean;
 }
 
 // Réordonnancement : liste ordonnée d'ids de lignes (réécrit les positions côté serveur).
