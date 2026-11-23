@@ -395,6 +395,7 @@ test.describe("02 : champs légaux du client (entité publique, routage)", () =>
       await expect(dialog.getByRole("checkbox", { name: "Entité publique" })).toBeDisabled();
       await expect(dialog.getByLabel("Adresse de facturation électronique (facultatif)")).toBeDisabled();
       // Quatre champs réservés à l'owner depuis le fix 02 WR-04 : SIREN/SIRET, entité publique, adresse électronique et pays.
+      await expect(dialog.getByRole("combobox", { name: "Pays" })).toBeDisabled();
       await expect(dialog.getByText(OWNER_ONLY_HELP)).toHaveCount(4);
       await shotRef(page, "02-3", "member-champs-legaux-desactives");
 
