@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createProposalGenerator, readAiProviderConfig } from "./ai-provider-config";
 import { AnthropicProposalGenerator } from "./providers/anthropic";
+import { BedrockProposalGenerator } from "./providers/bedrock";
 import { OpenAiCompatibleProposalGenerator } from "./providers/openai-compatible";
 
 const INPUT = { brief: "brief du client", pricing: [], wonExamples: [] };
@@ -63,6 +64,18 @@ describe("readAiProviderConfig", () => {
     expect(readAiProviderConfig(env)).toMatchObject({ baseUrl: "https://api.example.test/v1", apiKey: "k-openai" });
   });
 
+  it("lit bedrock avec son modèle et sa région, sans secret (chaîne d'identifiants AWS)", () => {
+    const env = { AI_PROVIDER: "bedrock", KESSEL_AI_MODEL: "m-3", AI_AWS_REGION: "eu-west-3" };
+
+    expect(readAiProviderConfig(env)).toEqual({ kind: "bedrock", model: "m-3", region: "eu-west-3" });
+  });
+
+  it("refuse bedrock sans AI_AWS_REGION", () => {
+    const env = { AI_PROVIDER: "bedrock", KESSEL_AI_MODEL: "m-3" };
+
+    expect(() => readAiProviderConfig(env)).toThrow("exige AI_AWS_REGION");
+  });
+
   it("refuse openai-compatible sans AI_BASE_URL", () => {
     const env = { AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m-2" };
 
@@ -99,6 +112,12 @@ describe("createProposalGenerator", () => {
     const generator = createProposalGenerator({ kind: "anthropic", model: "m-1", apiKey: KEY });
 
     expect(generator).toBeInstanceOf(AnthropicProposalGenerator);
+  });
+
+  it("construit le générateur Bedrock pour la config bedrock", () => {
+    const generator = createProposalGenerator({ kind: "bedrock", model: "m-3", region: "eu-west-3" });
+
+    expect(generator).toBeInstanceOf(BedrockProposalGenerator);
   });
 
   it("construit le générateur openai-compatible pour la config openai-compatible", () => {
