@@ -22,6 +22,7 @@ import { useWebhookEndpoints, useToggleEndpoint } from "@/entities/webhook-endpo
 import type { WebhookEndpointDto } from "@/entities/webhook-endpoint/model";
 import { useWebhookDeliveries, useReplayDelivery } from "@/entities/webhook-delivery/api";
 import { DELIVERY_STATUS_META } from "@/entities/webhook-delivery/model";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { useSessionRole } from "@/shared/lib/use-session-role";
 import { GenerateKeyDialog } from "@/features/generate-api-key/ui/generate-key-dialog";
 import { RevokeKeyDialog } from "@/features/revoke-api-key/ui/revoke-key-dialog";
@@ -34,6 +35,9 @@ import { DeleteEndpointDialog } from "@/features/delete-webhook-endpoint/ui/dele
 // (le RolesGuard serveur est l'autorité — T-5-ui-viewer).
 
 const SKELETON_ROWS = 5;
+const MCP_READ_ONLY_LABEL = "Lecture seule sur MCP";
+const MCP_READ_ONLY_HINT =
+  "Cette clé n'est reliée à aucun utilisateur : un assistant ne peut que lire avec elle. Générez une nouvelle clé pour autoriser les brouillons.";
 
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   day: "2-digit",
@@ -60,6 +64,23 @@ function formatDateTime(iso: string | null | undefined): string {
 }
 
 // ─── Panel 1: Clés API ────────────────────────────────────────────────────────
+
+// Pastille d'une clé historique sans utilisateur (D-02, U-09) : tooltip pour la souris, sr-only pour les lecteurs d'écran.
+function McpReadOnlyBadge() {
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge tabIndex={0} className="bg-slate-100 text-slate-700">
+            {MCP_READ_ONLY_LABEL}
+            <span className="sr-only">{MCP_READ_ONLY_HINT}</span>
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs">{MCP_READ_ONLY_HINT}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 interface ApiKeysPanelProps {
   isViewer: boolean;
@@ -107,7 +128,12 @@ function ApiKeysPanel({ isViewer }: ApiKeysPanelProps) {
                 const meta = API_KEY_STATUS_META[status];
                 return (
                   <TableRow key={key.id} className="h-11 hover:bg-slate-50">
-                    <TableCell className="font-medium text-slate-900">{key.name}</TableCell>
+                    <TableCell className="font-medium text-slate-900">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {key.name}
+                        {!key.linkedToUser && <McpReadOnlyBadge />}
+                      </div>
+                    </TableCell>
                     <TableCell className="font-mono text-xs text-slate-500">{key.prefix}</TableCell>
                     <TableCell className="text-slate-500">{formatDate(key.createdAt)}</TableCell>
                     <TableCell>

@@ -10,6 +10,8 @@ export interface ApiKeyDto {
   prefix: string;
   createdAt: string;
   revokedAt: string | null;
+  // Faux pour une clé historique sans utilisateur associé : lecture seule sur MCP (D-02).
+  linkedToUser: boolean;
 }
 
 export type ApiKeyStatus = "active" | "revoked";
