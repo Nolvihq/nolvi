@@ -93,7 +93,8 @@ export function useDeleteProposal(onSuccess?: () => void) {
 // === Génération IA (POST /api/proposals/generate, Plan 04-02/03) ===
 // Le serveur a déjà persisté une Proposal DRAFT (corps + lignes) -> on reçoit une ProposalDto standard.
 // Trois classes d'échec distinctes pour l'UI (04-UI-SPEC, 05-UI-SPEC S5) :
-//   - 503 -> IA non configurée ou indisponible : pas de retry utile.
+//   - 503 -> IA non configurée : pas de retry utile. 503 + AI_PROVIDER_UNAVAILABLE (limite de débit, panne ou délai
+//     du fournisseur) : défaillance transitoire, même état « failed » réessayable qu'une erreur générique.
 //   - 502 + code MODEL_OUTPUT_MALFORMED -> sortie du modèle inexploitable après le réessai serveur (D-16) :
 //     l'essai n'est pas décompté du quota.
 //   - autre -> échec générique (fournisseur/réseau/IDOR) : retry possible, jamais de détail serveur leaké.
@@ -112,7 +113,9 @@ function hasErrorCode(error: ApiError, code: string): boolean {
 
 export function classifyGenerationError(error: unknown): GenerationError {
   if (!(error instanceof ApiError)) return "failed";
-  if (error.status === HTTP_SERVICE_UNAVAILABLE) return "ai-disabled";
+  if (error.status === HTTP_SERVICE_UNAVAILABLE) {
+    return hasErrorCode(error, ACCOUNT_ERROR_CODE.AI_PROVIDER_UNAVAILABLE) ? "failed" : "ai-disabled";
+  }
   if (error.status === HTTP_BAD_GATEWAY && hasErrorCode(error, ACCOUNT_ERROR_CODE.MODEL_OUTPUT_MALFORMED)) return "malformed";
   return "failed";
 }

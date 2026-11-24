@@ -19,10 +19,13 @@ describe("classifyGenerationError", () => {
     expect(classifyGenerationError(new ApiError(500, { code: "MODEL_OUTPUT_MALFORMED" }))).toBe("failed");
   });
 
-  it("503 : IA non configurée ou indisponible", () => {
+  it("503 : IA non configurée", () => {
     expect(classifyGenerationError(new ApiError(503))).toBe("ai-disabled");
-    expect(classifyGenerationError(new ApiError(503, { code: "AI_PROVIDER_UNAVAILABLE" }))).toBe("ai-disabled");
     expect(classifyGenerationError(new ApiError(503, { code: "AI_NOT_CONFIGURED" }))).toBe("ai-disabled");
+  });
+
+  it("503 AI_PROVIDER_UNAVAILABLE : défaillance transitoire du fournisseur, échec réessayable (WR-01)", () => {
+    expect(classifyGenerationError(new ApiError(503, { code: "AI_PROVIDER_UNAVAILABLE" }))).toBe("failed");
   });
 
   it("erreur réseau ou autre statut : échec générique", () => {
