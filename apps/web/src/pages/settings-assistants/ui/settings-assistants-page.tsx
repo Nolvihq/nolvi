@@ -218,6 +218,10 @@ interface ConnectionsTableProps {
   onRevoke: (connection: McpConnectionDto) => void;
 }
 
+// À 768 px le tableau défile horizontalement : la colonne Actions reste épinglée à droite, avec une ombre qui
+// signale le contenu masqué, pour que « Révoquer » reste toujours visible.
+const STICKY_ACTIONS_CELL = "sticky right-0 bg-white text-right shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]";
+
 function ConnectionsTable({ connections, isOwner, currentUserId, onRevoke }: ConnectionsTableProps) {
   return (
     <div className="overflow-x-auto">
@@ -229,7 +233,7 @@ function ConnectionsTable({ connections, isOwner, currentUserId, onRevoke }: Con
             <TableHead>Droits</TableHead>
             <TableHead>Connecté le</TableHead>
             <TableHead>Dernière utilisation</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead className={STICKY_ACTIONS_CELL}>Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -251,7 +255,7 @@ function ConnectionsTable({ connections, isOwner, currentUserId, onRevoke }: Con
                   </TableCell>
                 )}
                 <TableCell>
-                  <Badge className="bg-slate-100 text-slate-700">{rightsLabel(connection.readOnly)}</Badge>
+                  <Badge className="whitespace-nowrap bg-slate-100 text-slate-700">{rightsLabel(connection.readOnly)}</Badge>
                 </TableCell>
                 <TableCell className="whitespace-nowrap tabular-nums text-slate-600">
                   {formatConnectionDate(connection.createdAt)}
@@ -264,7 +268,7 @@ function ConnectionsTable({ connections, isOwner, currentUserId, onRevoke }: Con
                 >
                   {lastUsedLabel(connection.lastUsedAt)}
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className={STICKY_ACTIONS_CELL}>
                   <Button
                     variant="outline"
                     size="sm"

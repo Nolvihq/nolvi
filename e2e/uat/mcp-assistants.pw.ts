@@ -140,6 +140,10 @@ test.describe("UAT connecteur d'assistant : consentement, connexions, révocatio
     await expect(page.getByLabel("Adresse du serveur")).toHaveValue(`${MCP_ORIGIN}/mcp`);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+    // La colonne Actions est épinglée : « Révoquer » reste dans la fenêtre sans défilement horizontal.
+    const revokeBox = await page.getByRole("button", { name: /^Révoquer la connexion/ }).first().boundingBox();
+    expect(revokeBox, "bouton Révoquer visible").not.toBeNull();
+    expect((revokeBox?.x ?? 0) + (revokeBox?.width ?? 0)).toBeLessThanOrEqual(TABLET_VIEWPORT.width);
     await shotRef(page, "05-19", "assistants-768");
   });
 
