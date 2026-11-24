@@ -28,47 +28,7 @@ export function ProposalRender({ proposal, token }: ProposalRenderProps) {
     <div>
       <ReadOnlyBody bodyJson={proposal.bodyJson} />
 
-      {hasLines && (
-        <section className="mt-10">
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Devis
-          </h2>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <th className="py-2 text-left font-semibold">Description</th>
-                <th className="py-2 text-right font-semibold">Qté</th>
-                <th className="py-2 text-right font-semibold">Prix unit.</th>
-                <th className="py-2 text-right font-semibold">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {proposal.lines.map((line) => (
-                <tr key={line.id} className="border-b border-slate-100">
-                  <td className="py-2 text-slate-900">{line.description}</td>
-                  <td className="py-2 text-right tabular-nums text-slate-600">{line.quantity}</td>
-                  <td className="py-2 text-right tabular-nums text-slate-600">
-                    {formatEur(line.unitPrice)}
-                  </td>
-                  <td className="py-2 text-right tabular-nums text-slate-900">
-                    {formatEur(line.lineTotal)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={3} className="py-3 text-right text-sm font-semibold text-slate-900">
-                  Total
-                </td>
-                <td className="py-3 text-right text-sm font-semibold tabular-nums text-slate-900">
-                  {formatEur(proposal.grandTotal)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </section>
-      )}
+      {hasLines && <QuoteTable lines={proposal.lines} grandTotal={proposal.grandTotal} />}
 
       {hasLines && <VatTotalsBlock vatTotals={proposal.vatTotals} />}
 
@@ -79,6 +39,53 @@ export function ProposalRender({ proposal, token }: ProposalRenderProps) {
         </Button>
       </div>
     </div>
+  );
+}
+
+interface QuoteTableProps {
+  lines: PublicProposal["lines"];
+  grandTotal: string;
+}
+
+// Colonnes chiffrées : marge gauche et pas de retour à la ligne, sinon la quantité se colle au prix
+// unitaire et « 1 » + « 777,00 € » se lit « 1 777,00 € ».
+const NUMERIC_CELL = "pl-4 text-right tabular-nums whitespace-nowrap";
+
+export function QuoteTable({ lines, grandTotal }: QuoteTableProps) {
+  return (
+    <section className="mt-10">
+      <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Devis</h2>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <th className="py-2 text-left font-semibold">Description</th>
+            <th className={`py-2 font-semibold ${NUMERIC_CELL}`}>Qté</th>
+            <th className={`py-2 font-semibold ${NUMERIC_CELL}`}>Prix unit.</th>
+            <th className={`py-2 font-semibold ${NUMERIC_CELL}`}>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr key={line.id} className="border-b border-slate-100">
+              <td className="py-2 text-slate-900">{line.description}</td>
+              <td className={`py-2 text-slate-600 ${NUMERIC_CELL}`}>{line.quantity}</td>
+              <td className={`py-2 text-slate-600 ${NUMERIC_CELL}`}>{formatEur(line.unitPrice)}</td>
+              <td className={`py-2 text-slate-900 ${NUMERIC_CELL}`}>{formatEur(line.lineTotal)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={3} className="py-3 pr-4 text-right text-sm font-semibold text-slate-900">
+              Total
+            </td>
+            <td className={`py-3 text-sm font-semibold text-slate-900 ${NUMERIC_CELL}`}>
+              {formatEur(grandTotal)}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </section>
   );
 }
 
