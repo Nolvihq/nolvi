@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, Logger } from "@nestjs/common";
 import { auth, oauthIssuerUrl } from "@kessel/auth";
 import { basePrisma } from "@kessel/db";
 import {
@@ -56,6 +56,8 @@ function asRole(value: string): McpRole {
 
 @Injectable()
 export class McpConsentService {
+  private readonly logger = new Logger(McpConsentService.name);
+
   /** Ce que l'application demande, au nom de qui : affiché par la page /consent avant toute décision. */
   async context(session: ConsentSession, rawQuery: string): Promise<McpConsentContextDto> {
     const { orgId, role } = await this.resolveMembership(session);
@@ -95,16 +97,32 @@ export class McpConsentService {
     if (decision.accept) {
       // Le plugin a vérifié la signature de la requête : à partir d'ici clientId et org sont sûrs. La vérité sur
       // la portée est celle que le plugin vient d'enregistrer.
-      const granted = await this.grantedScopes(session.user.id, query.clientId, orgId);
-      const readOnly = readOnlyRequested || !granted.includes(MCP_WRITE_SCOPE);
-      const clientName = this.clientName(client);
-      await basePrisma.mcpConnection.upsert({
-        where: { orgId_userId_clientId: { orgId, userId: session.user.id, clientId: query.clientId } },
-        create: { orgId, userId: session.user.id, clientId: query.clientId, clientName, readOnly },
-        update: { clientName, readOnly },
-      });
+      try {
+        const granted = await this.grantedScopes(session.user.id, query.clientId, orgId);
+        const readOnly = readOnlyRequested || !granted.includes(MCP_WRITE_SCOPE);
+        const clientName = this.clientName(client);
+        await basePrisma.mcpConnection.upsert({
+          where: { orgId_userId_clientId: { orgId, userId: session.user.id, clientId: query.clientId } },
+          create: { orgId, userId: session.user.id, clientId: query.clientId, clientName, readOnly },
+          update: { clientName, readOnly },
+        });
+      } catch (error) {
+        // Le plugin a déjà enregistré le consentement : sans connexion, le prochain authorize sauterait l'écran de
+        // consentement et délivrerait un jeton que le guard refuse en 401 à chaque appel, sans ligne à révoquer.
+        // On retire donc ce consentement pour que l'écran réapparaisse, puis on remonte l'erreur d'origine.
+        await this.discardConsent(session.user.id, query.clientId, orgId);
+        throw error;
+      }
     }
     return { redirectTo };
+  }
+
+  private async discardConsent(userId: string, clientId: string, orgId: string): Promise<void> {
+    try {
+      await basePrisma.$executeRaw`DELETE FROM "oauthConsent" WHERE "userId" = ${userId} AND "clientId" = ${clientId} AND "referenceId" = ${orgId}`;
+    } catch (cleanupError) {
+      this.logger.error(`Consentement orphelin non retiré après un échec de connexion MCP : ${String(cleanupError)}`);
+    }
   }
 
   private async resolveMembership(session: ConsentSession): Promise<{ orgId: string; role: McpRole }> {

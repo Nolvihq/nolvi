@@ -1,5 +1,5 @@
 import type { ExecutionContext } from "@nestjs/common";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
 import {
   addMember,
@@ -264,6 +264,38 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       expect(new URL(outcome.redirectTo).searchParams.get("error")).toBe("access_denied");
       expect(outcome.code).toBeNull();
       expect(await app.basePrisma.mcpConnection.count({ where: { orgId, clientId: client.client_id } })).toBe(0);
+    });
+
+    it("la connexion ne peut pas être enregistrée : consentement retiré, l'écran réapparaît au prochain essai (WR-07)", async () => {
+      const client = await registerClient(app);
+      const { challenge } = pkcePair();
+      const consentRows = async (): Promise<number> =>
+        (
+          await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "oauthConsent" WHERE "clientId" = ${client.client_id} AND "referenceId" = ${orgId}`
+        )[0].n;
+      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge }));
+
+      // Échec après l'enregistrement du consentement par le plugin, au moment de créer la connexion. Import dynamique :
+      // @kessel/auth lit DATABASE_URL à l'import.
+      const { McpConsentService } = await import("./mcp-consent.service");
+      const failure = vi
+        .spyOn(McpConsentService.prototype as unknown as { grantedScopes: () => Promise<string[]> }, "grantedScopes")
+        .mockRejectedValueOnce(new Error("base indisponible"));
+      let failed: Awaited<ReturnType<typeof postConsent>>;
+      try {
+        failed = await postConsent(app, owner.cookie, { accept: true, readOnly: false, query });
+      } finally {
+        failure.mockRestore();
+      }
+
+      expect(failed.status).toBe(500);
+      expect(await consentRows()).toBe(0);
+      expect(await app.basePrisma.mcpConnection.count({ where: { orgId, clientId: client.client_id } })).toBe(0);
+
+      // Le consentement n'existe plus : authorize renvoie à /consent (et non un code), l'acceptation aboutit.
+      const retry = await authorizeWithConsent(app, owner.cookie, { clientId: client.client_id, challenge });
+      expect(retry.code).not.toBeNull();
+      expect(await app.basePrisma.mcpConnection.count({ where: { orgId, clientId: client.client_id } })).toBe(1);
     });
 
     it("le contexte n'expose ni logo ni lien de l'application, et assainit son nom (60 caractères, sans invisible)", async () => {
