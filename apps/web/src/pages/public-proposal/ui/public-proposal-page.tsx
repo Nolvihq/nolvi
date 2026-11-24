@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { CheckCircle2, LinkIcon, Download } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
@@ -48,7 +49,10 @@ export function PublicProposalPage() {
 }
 
 function ResolvedProposal({ token, proposal }: { token: string; proposal: PublicProposal }) {
-  const isSigned = proposal.status === "SIGNED";
+  // Le bloc du bas se décide sur le statut vu au premier rendu : après la signature, le cache passe à
+  // SIGNED et basculer sur le statut vivant démonterait SigningPanel, donc sa confirmation « Proposition
+  // signée ». Le badge, lui, suit le statut vivant. Un lien déjà signé à l'ouverture reste « déjà signée ».
+  const [signedOnLoad] = useState(proposal.status === "SIGNED");
   const badge = PUBLIC_STATUS_BADGE[proposal.status];
 
   return (
@@ -67,7 +71,7 @@ function ResolvedProposal({ token, proposal }: { token: string; proposal: Public
 
         <Separator className="my-8 bg-slate-200" />
 
-        {isSigned ? (
+        {signedOnLoad ? (
           <AlreadySigned token={token} />
         ) : (
           <SigningPanel token={token} />

@@ -9,6 +9,20 @@ import { Button } from "@/shared/ui/button";
 // confirmPayment sur le PaymentIntent (pi_…) renvoyé par GET /api/public/payments/:token.
 // T-3-card : clientSecret JAMAIS loggé.
 
+export const PAYMENT_FORM_LOAD_ERROR =
+  "Le formulaire de paiement n'a pas pu se charger. Réessayez plus tard ou contactez l'émetteur de la facture.";
+
+interface PayDisabledState {
+  stripeReady: boolean;
+  isProcessing: boolean;
+  loadFailed: boolean;
+}
+
+// « Payer » reste bloqué tant que Stripe n'est pas prêt, pendant un paiement et si le Payment Element a échoué.
+export function isPayDisabled({ stripeReady, isProcessing, loadFailed }: PayDisabledState): boolean {
+  return !stripeReady || isProcessing || loadFailed;
+}
+
 interface CheckoutFormProps {
   amountCents: number;
   currency: string;
@@ -26,6 +40,7 @@ export function CheckoutForm({
   const elements = useElements();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
 
   const formattedAmount = new Intl.NumberFormat("fr-FR", {
@@ -35,7 +50,7 @@ export function CheckoutForm({
 
   async function handleCardSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!stripe || !elements || isProcessing) return;
+    if (!stripe || !elements || isProcessing || loadFailed) return;
 
     setIsProcessing(true);
     onProcessing(true);
@@ -71,12 +86,18 @@ export function CheckoutForm({
 
   return (
     <form onSubmit={handleCardSubmit} noValidate>
-      <PaymentElement />
+      {/* Aucun log de l'événement : T-3-card, le client secret ne doit jamais sortir. */}
+      <PaymentElement
+        onLoadError={() => {
+          setLoadFailed(true);
+          setErrorMessage(PAYMENT_FORM_LOAD_ERROR);
+        }}
+      />
 
       <Button
         type="submit"
         className="mt-4 h-11 w-full"
-        disabled={!stripe || isProcessing}
+        disabled={isPayDisabled({ stripeReady: Boolean(stripe), isProcessing, loadFailed })}
         aria-busy={isProcessing}
       >
         {isProcessing ? (
