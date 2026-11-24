@@ -135,10 +135,17 @@ function visibleTextFiles(): string[] {
     listFiles(join(ROOT, dir), (path) => (/\.tsx?$/.test(path) && !isSpec(path)) || isLocaleJson(path)),
   );
   const pages = ["apps/web/index.html", "apps/portal/index.html"].map((file) => join(ROOT, file));
-  return [...sources, ...pages].filter((file) => existsSync(file));
+  // Textes imprimés ou envoyés hors du web : mentions TVA des factures, gabarits PDF et mails.
+  const printed = [
+    ...["packages/shared/src/vat.ts", "packages/proposals/src/pdf-template.ts", "packages/invoicing/src/invoice-template.ts"].map(
+      (file) => join(ROOT, file),
+    ),
+    ...listFiles(join(ROOT, "apps/api/src/mail/templates"), (path) => /\.ts$/.test(path) && !isSpec(path)),
+  ];
+  return [...sources, ...pages, ...printed].filter((file) => existsSync(file));
 }
 
-describe("textes visibles web et portail", () => {
+describe("textes visibles web, portail, factures et mails", () => {
   it("ne contiennent aucun tiret long (hors placeholder de cellule vide)", () => {
     const violations = visibleTextFiles().flatMap((file) =>
       findVisibleDashes(readFileSync(file, "utf8")).map((line) => `${relative(ROOT, file).split("\\").join("/")}:${line}`),

@@ -45,7 +45,7 @@ export function PublicProposalPage() {
     return <InvalidToken />;
   }
 
-  return <ResolvedProposal token={token} proposal={query.data} />;
+  return <ResolvedProposal key={token} token={token} proposal={query.data} />;
 }
 
 function ResolvedProposal({ token, proposal }: { token: string; proposal: PublicProposal }) {
