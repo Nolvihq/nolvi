@@ -213,7 +213,7 @@ function QuoteLineRow({
   const markReviewed = () => update.mutate({ lineId: line.id, patch: { needsReview: false } });
 
   return (
-    <div className="flex h-11 items-center gap-2 border-b border-slate-100 px-2 hover:bg-slate-50">
+    <div className="flex min-h-11 items-center gap-2 border-b border-slate-100 px-2 py-1 hover:bg-slate-50">
       <div className="flex flex-col">
         <button
           type="button"
@@ -234,13 +234,14 @@ function QuoteLineRow({
           <ChevronDown className="h-3 w-3" />
         </button>
       </div>
-      <div className="flex min-w-0 flex-1 items-center gap-2 break-words">
+      {/* La description garde au moins 8rem : faute de place (768 px), pastille et Check passent dessous. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 break-words">
         <Input
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           onBlur={commitDescription}
           placeholder="Description"
-          className="h-9 min-w-0 flex-1 border-0 px-1 focus-visible:ring-1"
+          className="h-9 min-w-32 flex-1 basis-32 border-0 px-1 focus-visible:ring-1"
         />
         {line.needsReview && (
           <ReviewMarker pending={update.isPending} onMarkReviewed={markReviewed} lineId={line.id} />

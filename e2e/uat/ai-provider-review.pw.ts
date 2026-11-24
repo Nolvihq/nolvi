@@ -12,6 +12,7 @@ import { shotRef } from "../fixtures/shots";
 const SLOW_UI_TIMEOUT_MS = 15_000;
 const SCENARIO_TIMEOUT_MS = 90_000;
 const TABLET_VIEWPORT = { width: 768, height: 1024 };
+const MIN_DESCRIPTION_WIDTH_PX = 128;
 const UNTESTED_BADGE = "Non testé";
 const TESTED_BADGE = "Testé par le projet";
 const UNTESTED_NOTICE =
@@ -66,11 +67,20 @@ test.describe("UAT statut du modèle et lignes à vérifier", () => {
     await expect(page.getByText(PLURAL_NOTICE)).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
     await expect(page.getByText(REVIEW_BADGE, { exact: true })).toHaveCount(2);
     await expect(page.getByRole("button", { name: CHECK_LINE_LABEL })).toHaveCount(2);
-    // La description de 200 caractères est entière dans le champ ; la ligne (pastille, Check, montants, corbeille) reste
-    // dans la fenêtre de 768 px. L'en-tête de l'éditeur (boutons d'envoi et de PDF) déborde déjà, hors périmètre.
-    await expect(page.locator(`input[value^="Prestation hors grille"]`)).toHaveValue(proposal.longDescription);
+    // La description de 200 caractères est entière dans le champ et reste lisible (au moins 8rem, pastille et Check
+    // passent dessous) ; la ligne et l'en-tête de l'éditeur restent dans la fenêtre de 768 px.
+    const descriptionField = page.locator(`input[value^="Prestation hors grille"]`);
+    await expect(descriptionField).toHaveValue(proposal.longDescription);
+    const descriptionBox = await descriptionField.boundingBox();
+    expect(descriptionBox?.width ?? 0, "description de ligne lisible").toBeGreaterThanOrEqual(MIN_DESCRIPTION_WIDTH_PX);
+    const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(pageOverflow, "l'éditeur ne déborde pas à 768 px").toBeLessThanOrEqual(0);
     expect(proposal.longDescription).toHaveLength(LONG_DESCRIPTION_CHARS);
-    for (const control of [page.getByRole("button", { name: "Supprimer la ligne" }).first(), page.getByRole("button", { name: CHECK_LINE_LABEL }).first()]) {
+    for (const control of [
+      page.getByRole("button", { name: "Supprimer la ligne" }).first(),
+      page.getByRole("button", { name: CHECK_LINE_LABEL }).first(),
+      page.getByRole("button", { name: "Exporter PDF" }),
+    ]) {
       const box = await control.boundingBox();
       expect(box, "contrôle de ligne visible").not.toBeNull();
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(TABLET_VIEWPORT.width);

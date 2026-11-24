@@ -66,7 +66,8 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
   return (
     <div className="flex min-h-screen flex-col">
       {aiGenerated && <AiDraftBanner />}
-      <header className="sticky top-12 z-20 flex h-16 items-center gap-4 border-b border-slate-200 bg-white px-8">
+      {/* Sous lg (768 px avec la sidebar), les actions passent à la ligne au lieu de sortir de la fenêtre. */}
+      <header className="sticky top-12 z-20 flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-4 py-3 lg:px-8">
         <button
           type="button"
           onClick={() => navigate("/proposals")}
@@ -79,10 +80,10 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
           placeholder="Proposition sans titre"
-          className="border-0 bg-transparent px-0 text-xl font-semibold tracking-tight text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
+          className="min-w-0 flex-1 basis-48 border-0 bg-transparent px-0 text-xl font-semibold tracking-tight text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
         />
         <Badge className={cn(statusMeta.badge)}>{statusMeta.label}</Badge>
-        <div className="ml-auto flex items-center gap-4">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 lg:gap-4">
           <AutosaveIndicator state={autosave.state} />
           <SendProposalActions
             proposalId={proposal.id}
