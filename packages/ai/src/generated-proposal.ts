@@ -49,22 +49,30 @@ export class MalformedModelOutputError extends Error {
   }
 }
 
-const CODE_FENCE_PATTERN = /```[a-zA-Z0-9_-]*/g;
-
-// Retire les clôtures markdown, la prose avant le premier `{` et après le dernier `}`.
+// Isole l'objet JSON entre le premier `{` et le dernier `}` : clôtures markdown et prose autour tombent d'elles-mêmes.
+// Aucun retrait global de ``` : une clôture écrite DANS une valeur de chaîne (exemple de code dans un paragraphe)
+// doit rester intacte, sinon le contenu serait corrompu sans erreur.
 export function stripCodeFence(text: string): string {
-  const withoutFences = text.replace(CODE_FENCE_PATTERN, "");
-  const start = withoutFences.indexOf("{");
-  const end = withoutFences.lastIndexOf("}");
-  if (start === -1 || end < start) return withoutFences.trim();
-  return withoutFences.slice(start, end + 1);
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end < start) return text.trim();
+  return text.slice(start, end + 1);
+}
+
+// JSON pur d'abord (cas nominal, insensible à un `{` dans une prose éventuelle), extraction seulement en repli.
+function parseModelText(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return JSON.parse(stripCodeFence(raw));
+  }
 }
 
 export function parseGeneratedProposal(raw: unknown): GeneratedProposal {
   let candidate: unknown = raw;
   if (typeof raw === "string") {
     try {
-      candidate = JSON.parse(stripCodeFence(raw));
+      candidate = parseModelText(raw);
     } catch {
       throw new MalformedModelOutputError([{ path: "", code: "invalid_json" }]);
     }

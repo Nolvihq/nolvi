@@ -45,6 +45,15 @@ describe("parseGeneratedProposal : sorties acceptées", () => {
     expect(parseGeneratedProposal(raw)).toEqual(VALID);
   });
 
+  it("garde intacte une clôture ``` écrite dans une valeur de chaîne (WR-02)", () => {
+    const fenced = "```python\nprint(1)\n```";
+    const withCode = { ...VALID, bodySections: [{ heading: "Exemple", paragraphs: [fenced], bullets: [] }] };
+    const raw = "```json\n" + JSON.stringify(withCode) + "\n```";
+
+    expect(parseGeneratedProposal(raw).bodySections[0].paragraphs).toEqual([fenced]);
+    expect(parseGeneratedProposal(JSON.stringify(withCode)).bodySections[0].paragraphs).toEqual([fenced]);
+  });
+
   it("retire les clés inconnues", () => {
     const parsed = parseGeneratedProposal({ ...VALID, status: "SENT", orgId: "autre-org" });
 
@@ -105,6 +114,10 @@ describe("parseGeneratedProposal : sorties refusées", () => {
 describe("stripCodeFence", () => {
   it("retire les clôtures et la prose autour du premier { et du dernier }", () => {
     expect(stripCodeFence("Voici :\n```json\n{\"a\": 1}\n```\nFin")).toBe('{"a": 1}');
+  });
+
+  it("ne touche pas aux ``` à l'intérieur de l'objet JSON (WR-02)", () => {
+    expect(stripCodeFence('```json\n{"a": "```python x```"}\n```')).toBe('{"a": "```python x```"}');
   });
 
   it("renvoie le texte rogné quand il n'y a aucune accolade", () => {
