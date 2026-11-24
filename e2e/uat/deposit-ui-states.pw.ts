@@ -40,7 +40,8 @@ async function expectNoHorizontalOverflow(block: Locator, name: string): Promise
 }
 
 async function expectPageWithoutOverflow(page: Page, name: string): Promise<void> {
-  await expectNoHorizontalOverflow(page.locator("main"), name);
+  // MobileGate garde AppShell et MobileNotice montés tous deux : seul le `main` visible compte.
+  await expectNoHorizontalOverflow(page.locator("main:visible"), name);
 }
 
 /** Tabule jusqu'à l'élément visé : échoue s'il n'est pas atteignable au clavier. */
