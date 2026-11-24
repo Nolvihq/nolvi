@@ -80,11 +80,17 @@ export async function buildQuoteLines(ctx: McpToolContext, orgId: string, inputs
   const pricing = await ctx.proposals.listPricingItems(orgId);
   const gridById = new Map(pricing.map((item) => [item.id, item]));
 
+  // Les références de grille sont résolues AVANT de lancer la moindre validation asynchrone : un throw synchrone au
+  // milieu d'un map laisserait les promesses déjà créées sans écouteur, et un rejet orphelin (ligne invalide) ferait
+  // tomber le processus (unhandledRejection).
+  const resolved = inputs.map((line) => {
+    const gridItem = line.pricingItemId === undefined ? undefined : gridById.get(line.pricingItemId);
+    if (line.pricingItemId !== undefined && !gridItem) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
+    return { line, gridItem };
+  });
   const validated = await Promise.all(
-    inputs.map((line, index) => {
-      const gridItem = line.pricingItemId === undefined ? undefined : gridById.get(line.pricingItemId);
-      if (line.pricingItemId !== undefined && !gridItem) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
-      return validateDto(
+    resolved.map(({ line, gridItem }, index) =>
+      validateDto(
         QuoteLineDto,
         {
           description: gridItem ? gridItem.name : line.description,
@@ -94,8 +100,8 @@ export async function buildQuoteLines(ctx: McpToolContext, orgId: string, inputs
           position: index,
         },
         `lines.${index}`,
-      );
-    }),
+      ),
+    ),
   );
   return flagOffGridLines(
     validated.map((line) => ({
