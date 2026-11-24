@@ -6,8 +6,9 @@ import type { GeneratedProposal } from "./proposal-generator";
 //
 // - Un seul réessai, et seulement sur une sortie mal formée : une erreur de transport n'est jamais
 //   réessayée ici (le coût d'un appel payé ne double pas sur une panne, T-05-10).
-// - Un échec de transport au 2e essai, après un 1er essai mal formé, ressort comme sortie mal formée :
-//   le modèle a déjà répondu (et facturé) une fois, le quota ne doit pas être rendu.
+// - Un échec de transport au 2e essai, après un 1er essai mal formé, ressort comme sortie mal formée.
+//   Politique D-16 appliquée par AiGenerationService : une sortie mal formée est rendue au quota (« pas
+//   décompté » côté UI), même si le modèle a déjà répondu une fois.
 // - Le journal `ai.generate.attempt` ne porte jamais de contenu (T-05-09).
 
 export const MAX_GENERATION_ATTEMPTS = 2;

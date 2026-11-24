@@ -90,9 +90,21 @@ export class AiGenerationService {
       // (D-16) ; une fois une sortie exploitable payée, une erreur de persistance garde l'unité.
       const isMalformed = error instanceof MalformedModelOutputError;
       const unitReleased = providerResponses === 0 || isMalformed;
-      if (unitReleased) await this.usage.release(orgId, "AI", period);
-      this.logResult(context, this.outcomeOf(error), { ...NO_FIGURES, providerResponses, unitConsumed: !unitReleased });
+      const unitStillHeld = unitReleased ? !(await this.tryRelease(orgId, period)) : true;
+      this.logResult(context, this.outcomeOf(error), { ...NO_FIGURES, providerResponses, unitConsumed: unitStillHeld });
       throw this.toHttpError(error);
+    }
+  }
+
+  // Un échec du remboursement (base indisponible) ne doit ni remplacer l'erreur d'origine ni empêcher le journal :
+  // il est journalisé, et la génération rapporte alors l'unité comme gardée.
+  private async tryRelease(orgId: string, period: string): Promise<boolean> {
+    try {
+      await this.usage.release(orgId, "AI", period);
+      return true;
+    } catch (releaseError: unknown) {
+      this.logger.error({ event: "ai.generate.release_failed", orgId, period, error: String(releaseError) });
+      return false;
     }
   }
 

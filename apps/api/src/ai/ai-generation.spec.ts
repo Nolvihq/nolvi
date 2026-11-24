@@ -37,6 +37,7 @@ describe("e2e AiGenerationService : unité rendue sur sortie inexploitable, 502 
   let behavior: Behavior = async () => OUTPUT;
   let generatorCalls = 0;
   let ai: typeof import("@kessel/ai");
+  let quotas: typeof import("../quotas/usage.service");
 
   const generator: ProposalGenerator = {
     async generate(_input: GenerateProposalInput, onProviderResponse?: () => void): Promise<GeneratedProposal> {
@@ -83,6 +84,7 @@ describe("e2e AiGenerationService : unité rendue sur sortie inexploitable, 502 
       env: { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
     });
     ai = await import("@kessel/ai");
+    quotas = await import("../quotas/usage.service");
   });
 
   afterAll(async () => {
@@ -111,6 +113,34 @@ describe("e2e AiGenerationService : unité rendue sur sortie inexploitable, 502 
     expect(body.message).toBe(MALFORMED_MESSAGE);
     expect(await proposalCount(t)).toBe(proposalsBefore);
     expect(await unitsUsed(t)).toBe(unitsBefore);
+  });
+
+  it("(a2) le remboursement échoue : l'erreur d'origine (502) reste celle de la réponse, le journal sort quand même (WR-05)", async () => {
+    const t = await freshTenant("gen-release-fails");
+    behavior = async (onProviderResponse) => {
+      onProviderResponse?.();
+      throw new ai.MalformedModelOutputError([{ path: "", code: "invalid_json" }]);
+    };
+    const release = vi.spyOn(quotas.UsageService.prototype, "release").mockRejectedValue(new Error("base indisponible"));
+    const logged: unknown[] = [];
+    const log = vi.spyOn(Logger.prototype, "log").mockImplementation((message: unknown) => {
+      logged.push(message);
+    });
+    const error = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+
+    try {
+      const res = await generate(t);
+
+      expect(res.status).toBe(502);
+      expect(((await res.json()) as { code: string }).code).toBe("MODEL_OUTPUT_MALFORMED");
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledWith(expect.objectContaining({ event: "ai.generate.release_failed" }));
+      expect(logged).toContainEqual(expect.objectContaining({ event: RESULT_EVENT, outcome: "malformed_final", unitConsumed: true }));
+    } finally {
+      release.mockRestore();
+      log.mockRestore();
+      error.mockRestore();
+    }
   });
 
   it("(b) erreur de transport sans réponse : 503 neutre, quota intact", async () => {
