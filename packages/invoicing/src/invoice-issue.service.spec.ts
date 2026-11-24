@@ -119,7 +119,7 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
 
       expect(issued.vatSnapshot?.regime).toBe("FRANCHISE");
       expect(issued.vatSnapshot?.tva).toEqual([]);
-      expect(issued.vatSnapshot?.legalMention).toBe("Article 293B du CGI — TVA non applicable");
+      expect(issued.vatSnapshot?.legalMention).toBe("TVA non applicable, art. 293 B du CGI");
       // Colonne Decimal(12,2) : 0.00 est NORMALISÉ à la lecture Prisma -> "0" (comme "1000.00" -> "1000").
       // Le "0.00" formaté 2 décimales vit dans le snapshot JSONB (vatSnapshot), consommé verbatim Phase 3.
       expect(issued.vatTotal).toBe("0");
@@ -135,7 +135,7 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
 
       expect(issued.vatSnapshot?.regime).toBe("INTRACOM");
       expect(issued.vatSnapshot?.tva).toEqual([]);
-      expect(issued.vatSnapshot?.legalMention).toBe("Autoliquidation — TVA due par le preneur");
+      expect(issued.vatSnapshot?.legalMention).toBe("Autoliquidation : TVA due par le preneur");
       expect(issued.vatTotal).toBe("0"); // Decimal(12,2) normalise 0.00 -> "0" (le "0.00" vit dans le snapshot JSONB)
     });
   });

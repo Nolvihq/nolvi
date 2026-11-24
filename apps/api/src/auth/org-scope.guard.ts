@@ -11,7 +11,7 @@ export class OrgScopeGuard implements CanActivate {
     const activeOrganizationId = request?.session?.session?.activeOrganizationId;
     if (!activeOrganizationId) {
       throw new UnauthorizedException(
-        "No active organization — set an active organization before calling this endpoint.",
+        "No active organization: set an active organization before calling this endpoint.",
       );
     }
     return true;

@@ -118,7 +118,7 @@ export function ContactDetailPage() {
           <ActivityTimeline dealId={mostRecentDealId} />
         ) : (
           <p className="py-4 text-center text-sm text-slate-400">
-            Aucun deal — ajoutez un deal pour suivre les activités.
+            Aucun deal. Ajoutez un deal pour suivre les activités.
           </p>
         )}
       </section>
@@ -352,7 +352,7 @@ function PortalFilesSection({ contactId }: { contactId: string }) {
           <Upload className="h-8 w-8 text-slate-300" aria-hidden="true" />
         )}
         <span className="text-sm text-slate-500">Glissez un fichier ou cliquez pour sélectionner</span>
-        <span className="text-xs text-slate-400">PDF, ZIP, images — max 25 Mo</span>
+        <span className="text-xs text-slate-400">PDF, ZIP, images (max 25 Mo)</span>
         <input
           ref={inputRef}
           type="file"

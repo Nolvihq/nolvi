@@ -109,7 +109,7 @@ function PublicFooter() {
     <footer className="mt-8 text-center text-xs text-slate-500">
       <p>Propulsé par Kessel</p>
       <p className="mt-1">
-        Signature électronique simple (eIDAS SES) — horodatée et scellée (PAdES).
+        Signature électronique simple (eIDAS SES), horodatée et scellée (PAdES).
       </p>
     </footer>
   );

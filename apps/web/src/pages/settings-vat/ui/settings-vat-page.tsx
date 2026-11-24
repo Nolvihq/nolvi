@@ -176,7 +176,7 @@ function VatForm({ initial, isViewer }: VatFormProps) {
           <SelectContent>
             {EU_COUNTRIES.map((c) => (
               <SelectItem key={c.code} value={c.code}>
-                {c.code} — {c.label}
+                {c.code} · {c.label}
               </SelectItem>
             ))}
           </SelectContent>

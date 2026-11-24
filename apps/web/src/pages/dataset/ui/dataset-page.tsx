@@ -56,7 +56,7 @@ export function DatasetPage() {
       </header>
       <p className="mb-8 max-w-2xl text-sm text-slate-500">
         Chaque proposition résolue (signée ou marquée perdue) enrichit ce jeu de données. Il calibre
-        l'IA sur vos succès passés — aucune saisie dédiée, il grossit à chaque deal résolu.
+        l'IA sur vos succès passés. Aucune saisie dédiée : il grossit à chaque deal résolu.
       </p>
 
       <TableContainer>
@@ -135,7 +135,7 @@ function EmptyState() {
         Aucune proposition résolue pour l'instant
       </h2>
       <p className="max-w-sm text-sm text-slate-500">
-        Signez une proposition ou marquez un deal perdu — le jeu de données se remplira
+        Signez une proposition ou marquez un deal perdu : le jeu de données se remplira
         automatiquement.
       </p>
     </div>

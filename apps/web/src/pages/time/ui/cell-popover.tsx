@@ -68,7 +68,7 @@ export function CellPopover({ row, day, entries, readOnly, trigger }: CellPopove
   const deleteEntry = useDeleteTimeEntry();
 
   const total = entries.reduce((sum, entry) => sum + entry.durationMinutes, 0);
-  const title = `${row.projectTitle}${row.taskTitle ? ` · ${row.taskTitle}` : ""} — ${dayHeader(day).full}`;
+  const title = `${row.projectTitle}${row.taskTitle ? ` · ${row.taskTitle}` : ""} · ${dayHeader(day).full}`;
 
   const addLine = () => {
     nextLineId.current += 1;

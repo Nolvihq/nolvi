@@ -30,7 +30,7 @@ export function PaymentStatusSection({ payments }: PaymentStatusSectionProps) {
         <div className="flex flex-col gap-2">
           {visiblePayments.map((payment) => {
             const meta = PAYMENT_STATUS_META[payment.status];
-            const label = `${PAYMENT_KIND_LABEL[payment.kind]} — ${formatAmount(payment.amountCents, payment.currency)}`;
+            const label = `${PAYMENT_KIND_LABEL[payment.kind]} · ${formatAmount(payment.amountCents, payment.currency)}`;
             return (
               <div key={payment.id} className="flex items-center justify-between text-sm">
                 <span className="text-slate-600">{label}</span>

@@ -54,7 +54,7 @@ describe("computeVatTotals — régimes TVA + calcul par groupe", () => {
     expect(result.legalMention).toBeNull();
   });
 
-  it("FRANCHISE → tva:[], ttc===ht, legalMention: 'Article 293B du CGI — TVA non applicable'", () => {
+  it("FRANCHISE → tva:[], ttc===ht, legalMention: 'TVA non applicable, art. 293 B du CGI'", () => {
     // Arrange
     const lines = [{ unitPrice: 100, quantity: 1, vatRate: 0.20 }];
     // Act
@@ -62,10 +62,10 @@ describe("computeVatTotals — régimes TVA + calcul par groupe", () => {
     // Assert
     expect(result.tva).toEqual([]);
     expect(result.ttc).toBe(result.ht);
-    expect(result.legalMention).toBe("Article 293B du CGI — TVA non applicable");
+    expect(result.legalMention).toBe("TVA non applicable, art. 293 B du CGI");
   });
 
-  it("INTRACOM → tva:[], ttc===ht, legalMention: 'Autoliquidation — TVA due par le preneur'", () => {
+  it("INTRACOM → tva:[], ttc===ht, legalMention: 'Autoliquidation : TVA due par le preneur'", () => {
     // Arrange
     const lines = [{ unitPrice: 500, quantity: 2, vatRate: 0.20 }];
     // Act
@@ -73,7 +73,7 @@ describe("computeVatTotals — régimes TVA + calcul par groupe", () => {
     // Assert
     expect(result.tva).toEqual([]);
     expect(result.ttc).toBe(result.ht);
-    expect(result.legalMention).toBe("Autoliquidation — TVA due par le preneur");
+    expect(result.legalMention).toBe("Autoliquidation : TVA due par le preneur");
   });
 
   it("NORMAL lignes à 2 taux distincts (0.20 et 0.055) → 2 entrées tva, arrondies par groupe", () => {
@@ -216,7 +216,7 @@ describe("negateVatTotals — négation exacte du snapshot figé (avoir)", () =>
       tva: [],
       ttc: "0.00",
       regime: "FRANCHISE" as const,
-      legalMention: "Article 293B du CGI — TVA non applicable",
+      legalMention: "TVA non applicable, art. 293 B du CGI",
     };
     expect(negateVatTotals(frozen)).toEqual({ ...frozen, legalMention: frozen.legalMention });
     expect(negateVatTotals(frozen).ht).toBe("0.00");

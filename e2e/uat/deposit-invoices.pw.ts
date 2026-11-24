@@ -428,7 +428,7 @@ test.describe("phase 03 : factures d'acompte", () => {
     await page.goto(`/projects/${project.id}`);
     await expect(page.getByRole("heading", { name: "Paiements", exact: true })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
     const payments = page.locator("section").filter({ has: page.getByRole("heading", { name: "Paiements", exact: true }) });
-    await expect(payments.getByText(/^Acompte — 30,00\s€$/)).toBeVisible();
+    await expect(payments.getByText(/^Acompte · 30,00\s€$/)).toBeVisible();
     await expect(payments.getByText("Payé", { exact: true })).toBeVisible();
     // Le Payment DEPOSIT en attente créé à la signature reste affiché ; seul le BALANCE en attente est masqué.
     await expect(payments.getByText(/Solde/)).toHaveCount(0);

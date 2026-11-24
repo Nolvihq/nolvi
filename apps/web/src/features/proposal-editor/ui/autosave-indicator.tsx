@@ -2,7 +2,7 @@ import { AlertCircle, Check, Loader2 } from "lucide-react";
 import type { AutosaveState } from "../lib/debounced-saver";
 
 // Indicateur d'autosave (03-UI-SPEC §Autosave Indicator). 3 états dans le header de l'éditeur :
-// Enregistré (Check vert) / Enregistrement… (Loader2 spin) / Échec — réessai… (AlertCircle rouge).
+// Enregistré (Check vert) / Enregistrement… (Loader2 spin) / Échec, nouvel essai… (AlertCircle rouge).
 // Ne bloque jamais l'édition.
 
 interface AutosaveIndicatorProps {
@@ -22,7 +22,7 @@ export function AutosaveIndicator({ state }: AutosaveIndicatorProps) {
     return (
       <span className="flex items-center gap-1 text-sm text-red-600">
         <AlertCircle className="h-3.5 w-3.5" />
-        Échec — réessai…
+        Échec, nouvel essai…
       </span>
     );
   }

@@ -156,7 +156,7 @@ function PaymentCard({ payment, pageState, succeededHeadingRef, onSucceeded, onP
 
           <div className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Paiement sécurisé par Stripe. Aucune donnée de carte ne transite par nos serveurs.</span>
+            <span>Paiement sécurisé par Stripe. Aucune donnée de carte ne transite par cette plateforme.</span>
           </div>
         </>
       )}

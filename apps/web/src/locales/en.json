@@ -40,6 +40,6 @@
     "vat_rate": "VAT {{rate}}%",
     "ttc": "Total (incl. VAT)",
     "mention_franchise": "VAT exempt under article 293B CGI",
-    "mention_intracom": "Reverse charge — VAT due by recipient"
+    "mention_intracom": "Reverse charge: VAT due by recipient"
   }
 }

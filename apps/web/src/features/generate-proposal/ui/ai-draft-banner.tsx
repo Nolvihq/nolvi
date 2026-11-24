@@ -13,7 +13,7 @@ export function AiDraftBanner() {
   return (
     <div className="flex h-9 items-center gap-2 border-b border-slate-200 bg-slate-50 px-8 text-sm text-slate-600">
       <Sparkles className="h-3.5 w-3.5 text-slate-500" />
-      <span>Brouillon généré par IA — relisez et ajustez avant d'envoyer.</span>
+      <span>Brouillon généré par IA : relisez et ajustez avant d'envoyer.</span>
       <button
         type="button"
         onClick={() => setDismissed(true)}

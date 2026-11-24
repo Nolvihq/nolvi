@@ -218,7 +218,7 @@ export function LegalAddressFields({ values, onChange, onBlur, errors, disabled 
           <SelectContent>
             {countryOptions.map((c) => (
               <SelectItem key={c.code} value={c.code}>
-                {c.code} — {c.label}
+                {c.code} · {c.label}
               </SelectItem>
             ))}
           </SelectContent>

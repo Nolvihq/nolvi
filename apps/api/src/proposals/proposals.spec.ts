@@ -290,7 +290,7 @@ describe("e2e /api/proposals (PROP-01/02/03 : CRUD, from-template, IDOR, total d
   });
 
   // TVA-04 : régime FRANCHISE → mention Art.293B, tva:[]
-  it("TVA-04 : org FRANCHISE -> vatTotals.legalMention = 'Article 293B du CGI — TVA non applicable', tva:[]", async () => {
+  it("TVA-04 : org FRANCHISE -> vatTotals.legalMention = 'TVA non applicable, art. 293 B du CGI', tva:[]", async () => {
     // Mettre l'org-A en FRANCHISE via SQL direct (PATCH /orgs/me/settings n'existe pas encore en Plan 03)
     await app.basePrisma.$executeRawUnsafe(
       `UPDATE organization SET "vatRegime" = 'FRANCHISE' WHERE id = (
@@ -335,7 +335,7 @@ describe("e2e /api/proposals (PROP-01/02/03 : CRUD, from-template, IDOR, total d
     };
 
     expect(full.vatTotals.tva).toEqual([]);
-    expect(full.vatTotals.legalMention).toBe("Article 293B du CGI — TVA non applicable");
+    expect(full.vatTotals.legalMention).toBe("TVA non applicable, art. 293 B du CGI");
     expect(full.vatTotals.ttc).toBe(full.vatTotals.ht);
 
     // Remettre l'org en NORMAL pour ne pas affecter les autres tests

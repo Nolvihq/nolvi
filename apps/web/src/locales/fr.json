@@ -39,7 +39,7 @@
     "ht": "Total HT",
     "vat_rate": "TVA {{rate}}%",
     "ttc": "Total TTC",
-    "mention_franchise": "Article 293B du CGI — TVA non applicable",
-    "mention_intracom": "Autoliquidation — TVA due par le preneur"
+    "mention_franchise": "TVA non applicable, art. 293 B du CGI",
+    "mention_intracom": "Autoliquidation : TVA due par le preneur"
   }
 }

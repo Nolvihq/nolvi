@@ -56,8 +56,8 @@ export function escapeHtml(value: string): string {
 // Bloc récapitulatif HT/TVA/TTC + mention légale conditionnelle (TVA-02/03/04).
 // Locale fr-FR hardcodée (rendu serveur — Pitfall 6). escapeHtml sur tous les montants (T-7-08).
 // Mentions verbatim (source : computeVatTotals dans vat.ts) :
-//   FRANCHISE  → "Article 293B du CGI — TVA non applicable"
-//   INTRACOM   → "Autoliquidation — TVA due par le preneur"
+//   FRANCHISE  → "TVA non applicable, art. 293 B du CGI"
+//   INTRACOM   → "Autoliquidation : TVA due par le preneur"
 // Retourne "" si vatTotals absent (rétro-compat) ou si la section DEVIS est vide (0 lignes).
 // EXPORTÉ (Plan 02-05) : réutilisé VERBATIM par @kessel/invoicing (invoice-template) pour le bloc
 // HT/TVA/TTC + mention légale conditionnelle identique — source unique, aucune divergence de rendu.

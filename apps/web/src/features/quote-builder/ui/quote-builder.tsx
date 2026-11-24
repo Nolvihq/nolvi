@@ -354,7 +354,7 @@ function PricingPicker({ open, onOpenChange, onPick }: PricingPickerProps) {
             <SelectContent>
               {(items ?? []).map((item) => (
                 <SelectItem key={item.id} value={item.id}>
-                  {item.name} — {formatEur(item.unitPrice)}
+                  {item.name} · {formatEur(item.unitPrice)}
                 </SelectItem>
               ))}
             </SelectContent>

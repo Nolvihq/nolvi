@@ -24,6 +24,6 @@ export function useReplayDelivery() {
       queryClient.invalidateQueries({ queryKey: DELIVERIES_KEY });
       toast.success("Livraison rejouée");
     },
-    onError: () => toast.error("Échec du rejeu — vérifiez les logs"),
+    onError: () => toast.error("Échec du rejeu. Vérifiez les logs."),
   });
 }

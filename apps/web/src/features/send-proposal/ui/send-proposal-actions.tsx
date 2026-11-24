@@ -180,7 +180,7 @@ function SendButton({
           </Button>
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          Copie automatique indisponible — copiez le lien manuellement.
+          Copie automatique indisponible : copiez le lien manuellement.
         </p>
       </PopoverContent>
     </Popover>

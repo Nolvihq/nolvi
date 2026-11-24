@@ -35,8 +35,8 @@ REGIME_FIXTURE_IDS = (
 )
 REFORM_FIXTURE_IDS = ("services", "biens_livraison", "mixte_debits", "client_public", "client_etranger")
 
-_FRANCHISE_MENTION = "Article 293B du CGI — TVA non applicable"
-_INTRACOM_MENTION = "Autoliquidation — TVA due par le preneur"
+_FRANCHISE_MENTION = "TVA non applicable, art. 293 B du CGI"
+_INTRACOM_MENTION = "Autoliquidation : TVA due par le preneur"
 
 
 def _seller(*, vat_number: str | None) -> dict[str, Any]:

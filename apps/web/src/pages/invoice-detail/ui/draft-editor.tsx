@@ -225,7 +225,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
               <SelectContent>
                 {countryOptions.map((c) => (
                   <SelectItem key={c.code} value={c.code}>
-                    {c.code} — {c.label}
+                    {c.code} · {c.label}
                   </SelectItem>
                 ))}
               </SelectContent>

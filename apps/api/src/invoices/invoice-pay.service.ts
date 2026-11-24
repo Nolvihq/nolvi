@@ -140,7 +140,7 @@ export class InvoicePayService {
       throw new BadRequestException("Facture annulée par un avoir : paiement impossible.");
     }
     if (invoice.ttcTotal == null) {
-      throw new BadRequestException("Facture sans total TTC — émission incomplète.");
+      throw new BadRequestException("Facture sans total TTC : émission incomplète.");
     }
     // D-11 / Pitfall 6 : facture nette nulle (acomptes déjà versés) -> rien à régler ; Stripe refuse < 0,50 €.
     // Le règlement passe alors par « marquer payée » (D-13).
