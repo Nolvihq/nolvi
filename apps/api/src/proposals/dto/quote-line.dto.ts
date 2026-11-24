@@ -10,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
-import type { QuoteLineInput } from "@kessel/shared";
+import { QUOTE_LINE_MAX_AMOUNT, type QuoteLineInput } from "@kessel/shared";
 
 // DTO ligne de devis (snapshot, PROP-03). description non vide bornée ; quantity/unitPrice >= 0 ;
 // position entier >= 0. SNAPSHOT : ces valeurs sont copiées telles quelles dans la QuoteLine
@@ -24,10 +24,12 @@ export class QuoteLineDto implements QuoteLineInput {
 
   @IsNumber()
   @Min(0)
+  @Max(QUOTE_LINE_MAX_AMOUNT)
   quantity!: number;
 
   @IsNumber()
   @Min(0)
+  @Max(QUOTE_LINE_MAX_AMOUNT)
   unitPrice!: number;
 
   @IsInt()
@@ -57,11 +59,13 @@ export class UpdateQuoteLineDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(QUOTE_LINE_MAX_AMOUNT)
   quantity?: number;
 
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(QUOTE_LINE_MAX_AMOUNT)
   unitPrice?: number;
 
   @IsOptional()

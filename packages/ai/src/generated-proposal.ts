@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { QUOTE_LINE_MAX_AMOUNT } from "@kessel/shared";
 import type { GeneratedProposal } from "./proposal-generator";
 
 // generated-proposal.ts : l'UNIQUE validateur de sortie de modèle, indépendant du fournisseur (D-16).
@@ -25,8 +26,8 @@ export const generatedProposalSchema = z.object({
     .array(
       z.object({
         description: z.string().trim().min(1),
-        quantity: z.number().positive(),
-        unitPrice: z.number().nonnegative(),
+        quantity: z.number().positive().max(QUOTE_LINE_MAX_AMOUNT),
+        unitPrice: z.number().nonnegative().max(QUOTE_LINE_MAX_AMOUNT),
       }),
     )
     .min(1),

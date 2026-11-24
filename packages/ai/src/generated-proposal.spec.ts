@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { QUOTE_LINE_MAX_AMOUNT } from "@kessel/shared";
 import {
   MalformedModelOutputError,
   generatedProposalSchema,
@@ -90,6 +91,23 @@ describe("parseGeneratedProposal : sorties refusées", () => {
     const failure = failureOf({ ...VALID, quoteLines: [{ description: "x", quantity: 1, unitPrice: -1 }] });
 
     expect(failure.issues).toEqual([{ path: "quoteLines.0.unitPrice", code: "too_small" }]);
+  });
+
+  it("refuse une quantité ou un prix au-delà de Decimal(12,2) comme une sortie mal formée (WR-04)", () => {
+    const tooBig = QUOTE_LINE_MAX_AMOUNT + 1;
+
+    expect(failureOf({ ...VALID, quoteLines: [{ description: "x", quantity: 1e12, unitPrice: 10 }] }).issues).toEqual([
+      { path: "quoteLines.0.quantity", code: "too_big" },
+    ]);
+    expect(failureOf({ ...VALID, quoteLines: [{ description: "x", quantity: 1, unitPrice: tooBig }] }).issues).toEqual([
+      { path: "quoteLines.0.unitPrice", code: "too_big" },
+    ]);
+  });
+
+  it("accepte le plafond Decimal(12,2) exact (WR-04)", () => {
+    const lines = [{ description: "x", quantity: QUOTE_LINE_MAX_AMOUNT, unitPrice: QUOTE_LINE_MAX_AMOUNT }];
+
+    expect(parseGeneratedProposal({ ...VALID, quoteLines: lines }).quoteLines).toEqual(lines);
   });
 
   it("refuse un scope blanc", () => {

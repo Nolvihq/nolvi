@@ -57,6 +57,10 @@ export interface PricingItemDto {
 }
 
 // === Ligne de devis (QuoteLine) — snapshot (description/unitPrice copiés à l'ajout) ===
+// Plafond de quantity et de unitPrice d'une ligne : QuoteLine.quantity et QuoteLine.unitPrice sont des Decimal(12,2),
+// au-delà Prisma refuse l'écriture (numeric overflow) et l'appelant reçoit une 500.
+export const QUOTE_LINE_MAX_AMOUNT = 9_999_999_999.99;
+
 export interface QuoteLineInput {
   description: string;
   quantity: number;

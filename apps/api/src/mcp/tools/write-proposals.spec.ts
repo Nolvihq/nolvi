@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { QUOTE_LINE_MAX_AMOUNT } from "@kessel/shared";
 import type { McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError } from "../run-tool";
 import { McpValidationError } from "../validate-dto";
@@ -54,5 +55,27 @@ describe("buildQuoteLines (CR-01)", () => {
 
     expect(result.map((line) => line.description)).toEqual(["Journée de conception", "Hébergement"]);
     expect(result.map((line) => line.needsReview)).toEqual([false, true]);
+  });
+});
+
+describe("buildQuoteLines : plafond Decimal(12,2) (WR-04)", () => {
+  it("refuse une quantité ou un prix hors plage avant toute écriture", async () => {
+    const tooBig = QUOTE_LINE_MAX_AMOUNT + 1;
+
+    const quantity = await buildQuoteLines(ctx, "org-1", [{ description: "x", quantity: tooBig, unitPrice: 1 }]).catch((e: unknown) => e);
+    const price = await buildQuoteLines(ctx, "org-1", [{ description: "x", quantity: 1, unitPrice: 1e12 }]).catch((e: unknown) => e);
+
+    expect(quantity).toBeInstanceOf(McpValidationError);
+    expect((quantity as McpValidationError).fields).toEqual(["lines.0.quantity"]);
+    expect(price).toBeInstanceOf(McpValidationError);
+    expect((price as McpValidationError).fields).toEqual(["lines.0.unitPrice"]);
+  });
+
+  it("accepte le plafond exact", async () => {
+    const result = await buildQuoteLines(ctx, "org-1", [
+      { description: "x", quantity: QUOTE_LINE_MAX_AMOUNT, unitPrice: QUOTE_LINE_MAX_AMOUNT },
+    ]);
+
+    expect(result).toHaveLength(1);
   });
 });

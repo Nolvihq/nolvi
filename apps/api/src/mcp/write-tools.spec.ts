@@ -127,6 +127,25 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
       });
     });
 
+    it("quantité ou prix au-delà de Decimal(12,2) : refus propre, rien de créé (WR-04)", async () => {
+      const before = await app.basePrisma.proposal.count({ where: { orgId } });
+
+      for (const line of [
+        { description: "Énorme", quantity: 1e12, unitPrice: 1 },
+        { description: "Énorme", quantity: 1, unitPrice: 1e12 },
+      ]) {
+        const result = await mcpCallTool(app, apiKey.key, "create_proposal_draft", {
+          dealId,
+          title: "Montant hors plage",
+          sections: [],
+          lines: [line],
+        });
+        expect(result.isError, result.text).toBe(true);
+        expect(result.text).not.toContain("Une erreur est survenue");
+      }
+      expect(await app.basePrisma.proposal.count({ where: { orgId } })).toBe(before);
+    });
+
     it("connexion OAuth en lecture seule : refus avec le message exact, rien de créé, audit REFUSED_SCOPE", async () => {
       const before = await app.basePrisma.proposal.count({ where: { orgId } });
 

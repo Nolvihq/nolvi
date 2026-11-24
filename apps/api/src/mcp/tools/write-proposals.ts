@@ -2,7 +2,7 @@ import { HttpException } from "@nestjs/common";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { flagOffGridLines, sectionsToProseMirror } from "@kessel/ai";
-import { ACCOUNT_ERROR_CODE, ORG_TIMEZONE, type ProposalDto, type QuoteLineInput } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE, ORG_TIMEZONE, QUOTE_LINE_MAX_AMOUNT, type ProposalDto, type QuoteLineInput } from "@kessel/shared";
 import { MALFORMED_OUTPUT_MESSAGE } from "../../ai/ai-generation.service";
 import { CreateProposalDto } from "../../proposals/dto/create-proposal.dto";
 import { GenerateProposalDto } from "../../proposals/dto/generate-proposal.dto";
@@ -49,8 +49,12 @@ const lineSchema = z.object({
     .string()
     .optional()
     .describe("Libellé de la ligne de devis, 500 caractères au plus. Obligatoire hors grille, remplacé par le nom de l'article de la grille sinon."),
-  quantity: z.number().describe("Quantité, positive ou nulle."),
-  unitPrice: z.number().optional().describe("Prix unitaire HT en euros. Obligatoire hors grille, ignoré pour un article de la grille."),
+  quantity: z.number().max(QUOTE_LINE_MAX_AMOUNT).describe("Quantité, positive ou nulle, 9 999 999 999,99 au plus."),
+  unitPrice: z
+    .number()
+    .max(QUOTE_LINE_MAX_AMOUNT)
+    .optional()
+    .describe("Prix unitaire HT en euros, 9 999 999 999,99 au plus. Obligatoire hors grille, ignoré pour un article de la grille."),
   vatRate: z.number().optional().describe("Taux de TVA en fraction, entre 0 et 1 (0.2 pour 20 %). Absent : 0.2."),
 });
 
