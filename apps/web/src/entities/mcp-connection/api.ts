@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   McpConnectionDto,
   McpConsentContextDto,
@@ -6,7 +6,7 @@ import type {
   McpConsentResult,
   McpSettingsDto,
 } from "@kessel/shared";
-import { api } from "@/shared/api/client";
+import { ApiError, api } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
 
 // Couche data du consentement OAuth (couche `entities`). La requête de /consent est signée par le serveur
@@ -48,6 +48,21 @@ export function useMcpConnections() {
   });
 }
 
+const HTTP_NOT_FOUND = 404;
+
+// Échec de révocation : la liste est toujours rafraîchie. Un 404 (le serveur répond pareil pour une connexion
+// inconnue) signifie que la ligne a déjà disparu, révoquée ailleurs : le but est atteint, le dialogue se ferme au
+// lieu de rester bloqué sur une ligne qui n'existe plus.
+export function handleRevokeError(error: unknown, queryClient: QueryClient, onGone?: () => void): void {
+  void queryClient.invalidateQueries({ queryKey: MCP_CONNECTIONS_KEY });
+  if (error instanceof ApiError && error.status === HTTP_NOT_FOUND) {
+    toast.info("Connexion déjà révoquée.");
+    onGone?.();
+    return;
+  }
+  toast.error("Impossible de révoquer la connexion. Réessayez.");
+}
+
 export function useRevokeMcpConnection(onSuccess?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -57,7 +72,7 @@ export function useRevokeMcpConnection(onSuccess?: () => void) {
       toast.success("Connexion révoquée.");
       onSuccess?.();
     },
-    onError: () => toast.error("Impossible de révoquer la connexion. Réessayez."),
+    onError: (error) => handleRevokeError(error, queryClient, onSuccess),
   });
 }
 
