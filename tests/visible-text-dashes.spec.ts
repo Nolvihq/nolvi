@@ -1,16 +1,28 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  ROOT,
+  fileExists,
+  isInScope,
+  isLocaleJson,
+  isSpec,
+  listFiles,
+  namespaceFiles,
+  namespaceSelection,
+  readText,
+  scopePrefixes,
+} from "./support/i18n-scan";
 
 // Garde « pas de tiret long dans les textes visibles » (décision du mainteneur) : aucun tiret cadratin (U+2014) ni
 // demi-cadratin (U+2013) dans le texte affiché par apps/web et apps/portal (code, locales JSON, titres HTML).
 // Seul le placeholder de cellule vide (un littéral ou un nœud JSX réduit au tiret) est autorisé.
 // Limite connue : l'analyse est ligne à ligne. Un « // » dans une chaîne, hors URL (« :// »), tronque la ligne
 // et peut masquer un tiret situé après lui.
+// Les catalogues JSON web, portail et API (FR et EN) sont balayés ; chemins normalisés en « / » pour Windows.
+// Périmètre ciblé : I18N_SCOPE (préfixes) ou I18N_NAMESPACES (paires <racine>/<namespace>) restreint le balayage aux
+// fichiers d'un plan de zone ; les assertions de comptage ne tournent que sans filtre.
 // Lecture du système de fichiers seulement : aucune base, aucun réseau.
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const EM = "\u2014";
 const EN = "\u2013";
@@ -116,44 +128,63 @@ describe("findVisibleDashes : ignore commentaires et placeholders", () => {
 
 // --- Balayage réel ----------------------------------------------------------------------------------------------
 
-function listFiles(dir: string, accept: (path: string) => boolean): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (["node_modules", "coverage", "dist"].includes(entry.name) || entry.name.startsWith(".git")) return [];
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) return listFiles(full, accept);
-    return accept(full) ? [full] : [];
-  });
-}
-
-const isSpec = (path: string): boolean => /\.spec\.tsx?$/.test(path);
-const isLocaleJson = (path: string): boolean => path.endsWith(".json") && /[\/]locales[\/]/.test(path);
+const isCatalogueJson = (path: string): boolean => path.endsWith(".json");
 
 // Fichiers dont le contenu s'affiche à l'écran : sources web et portail (hors specs), locales JSON, titres HTML.
+// Chemins relatifs au dépôt, séparateurs « / ».
 function visibleTextFiles(): string[] {
   const sources = ["apps/web/src", "apps/portal/src"].flatMap((dir) =>
-    listFiles(join(ROOT, dir), (path) => (/\.tsx?$/.test(path) && !isSpec(path)) || isLocaleJson(path)),
+    listFiles(dir, (path) => (/\.tsx?$/.test(path) && !isSpec(path)) || isLocaleJson(path)),
   );
-  const pages = ["apps/web/index.html", "apps/portal/index.html"].map((file) => join(ROOT, file));
-  // Textes imprimés ou envoyés hors du web : mentions TVA des factures, gabarits PDF et mails.
+  // Catalogues de l'API (messages de validation et d'erreur renvoyés aux utilisateurs).
+  const apiCatalogues = listFiles("apps/api/src/i18n", isCatalogueJson);
+  const pages = ["apps/web/index.html", "apps/portal/index.html"];
+  // Textes imprimés ou envoyés hors du web : mentions TVA des factures, gabarits PDF, mails et gabarits légaux.
   const printed = [
-    ...["packages/shared/src/vat.ts", "packages/proposals/src/pdf-template.ts", "packages/invoicing/src/invoice-template.ts"].map(
-      (file) => join(ROOT, file),
-    ),
-    ...listFiles(join(ROOT, "apps/api/src/mail/templates"), (path) => /\.ts$/.test(path) && !isSpec(path)),
+    "packages/shared/src/vat.ts",
+    "packages/proposals/src/pdf-template.ts",
+    "packages/invoicing/src/invoice-template.ts",
+    ...listFiles("apps/api/src/mail/templates", (path) => /\.ts$/.test(path) && !isSpec(path)),
+    ...listFiles("apps/api/src/legal/templates", (path) => /\.ts$/.test(path) && !isSpec(path)),
   ];
-  return [...sources, ...pages, ...printed].filter((file) => existsSync(file));
+  return [...sources, ...apiCatalogues, ...pages, ...printed].filter((file) => fileExists(file));
+}
+
+const prefixes = scopePrefixes();
+const selection = namespaceSelection();
+const scoped = prefixes !== null || selection !== null;
+
+// Sans filtre : tous les fichiers. Avec filtre : ceux sous un préfixe I18N_SCOPE ou d'une paire I18N_NAMESPACES.
+function scannedFiles(): string[] {
+  const all = visibleTextFiles();
+  if (!scoped) return all;
+  const namespaced = new Set(selection ? namespaceFiles(selection) : []);
+  return all.filter((file) => (prefixes !== null && isInScope(file, prefixes)) || namespaced.has(file));
+}
+
+// Comptage indépendant des catalogues JSON sur le disque (sans passer par listFiles ni par le matcher testé).
+function countCatalogueJson(): number {
+  return ["apps/web/src/locales", "apps/portal/src/locales", "apps/api/src/i18n"]
+    .map((dir) => join(ROOT, dir))
+    .filter((dir) => existsSync(dir))
+    .reduce((total, dir) => total + (readdirSync(dir, { recursive: true }) as string[]).filter((name) => name.endsWith(".json")).length, 0);
 }
 
 describe("textes visibles web, portail, factures et mails", () => {
   it("ne contiennent aucun tiret long (hors placeholder de cellule vide)", () => {
-    const violations = visibleTextFiles().flatMap((file) =>
-      findVisibleDashes(readFileSync(file, "utf8")).map((line) => `${relative(ROOT, file).split("\\").join("/")}:${line}`),
+    const violations = scannedFiles().flatMap((file) =>
+      findVisibleDashes(readText(file)).map((line) => `${file}:${line}`),
     );
     expect(violations).toEqual([]);
   });
 
-  it("balaie bien des fichiers (le test ne passe pas à vide)", () => {
+  it.skipIf(scoped)("balaie bien des fichiers (le test ne passe pas à vide)", () => {
     expect(visibleTextFiles().length).toBeGreaterThan(50);
+  });
+
+  it.skipIf(scoped)("locale JSON scanned : tous les catalogues du disque sont balayés (Windows compris)", () => {
+    const scanned = visibleTextFiles().filter(isCatalogueJson).length;
+    expect(scanned).toBe(countCatalogueJson());
+    expect(scanned).toBeGreaterThanOrEqual(70);
   });
 });
