@@ -115,6 +115,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run --root packages/ai
 
+      # Suite du paquet einvoicing (port PA, faux adaptateur, statut dérivé) : aucune base, aucun réseau.
+      - name: E-invoicing package (port, fake adapter, status map)
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --root packages/einvoicing
+
       # Contrat de module public (MODULES.md) : CLAUDE.md par package, imports @kessel/*, liste revue de basePrisma.
       - name: Module contract
         if: ${{ !cancelled() }}

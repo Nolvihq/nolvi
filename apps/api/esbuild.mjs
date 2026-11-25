@@ -31,6 +31,7 @@ const alias = {
   "@kessel/crm": resolve(repoRoot, "packages/crm/src/index.ts"),
   "@kessel/proposals": resolve(repoRoot, "packages/proposals/src/index.ts"),
   "@kessel/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
+  "@kessel/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
 };
 
 // Plugin SWC : esbuild N'ÉMET PAS design:paramtypes (emitDecoratorMetadata non supporté) — sans cela,

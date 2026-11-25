@@ -35,6 +35,7 @@ const PACKAGE_ENTRIES = {
   "@kessel/invoicing": "packages/invoicing/src/index.ts",
   "@kessel/portal": "packages/portal/src/index.ts",
   "@kessel/ai": "packages/ai/src/index.ts",
+  "@kessel/einvoicing": "packages/einvoicing/src/index.ts",
   "@kessel/payments": "packages/payments/src/index.ts",
 };
 
