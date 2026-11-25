@@ -1,5 +1,9 @@
 // fake-pa.adapter.ts : faux adaptateur PA déterministe et scriptable, pour le dev et les specs.
 // Aucun réseau, aucune base. Les identifiants PA sont fake-1, fake-2, etc.
+//
+// Scripts : submitResults consommés dans l'ordre puis ACCEPTED par défaut ; FAKE_LOST_RESPONSE simule une
+// réponse perdue (la PA a accepté l'envoi mais l'appelant reçoit une erreur) ; une connexion
+// { ok: false, code: "INVALID_CREDENTIALS" } fait répondre AUTH_FAILED à tous les appels.
 
 import type {
   LifecycleCode,
@@ -13,9 +17,13 @@ import type {
   PaSubmitResult,
 } from "./pa-port";
 
+export const FAKE_LOST_RESPONSE = "LOST_RESPONSE" as const;
+
 export interface FakePaScript {
   connection?: PaConnectionTestResult;
+  submitResults?: (PaSubmitResult | typeof FAKE_LOST_RESPONSE)[];
   events?: PaEvent[];
+  acceptedExternalIds?: Record<string, string>;
 }
 
 const DEFAULT_CONNECTION: PaConnectionTestResult = { ok: true, env: "sandbox", companySiren: "123456789" };
@@ -55,15 +63,27 @@ export class FakePaAdapter implements PaPort {
 
   private readonly connection: PaConnectionTestResult;
   private readonly events: PaEvent[];
+  private readonly acceptedExternalIds: Record<string, string>;
+  private submitResults: (PaSubmitResult | typeof FAKE_LOST_RESPONSE)[];
   private submitCount = 0;
 
   constructor(script: FakePaScript = {}) {
     this.connection = script.connection ?? DEFAULT_CONNECTION;
     this.events = [...(script.events ?? [])];
+    this.acceptedExternalIds = { ...(script.acceptedExternalIds ?? {}) };
+    this.submitResults = [...(script.submitResults ?? [])];
   }
 
   push(...events: PaEvent[]): void {
     this.events.push(...events);
+  }
+
+  setSubmitResults(results: (PaSubmitResult | typeof FAKE_LOST_RESPONSE)[]): void {
+    this.submitResults = [...results];
+  }
+
+  private get isAuthRejected(): boolean {
+    return !this.connection.ok && this.connection.code === "INVALID_CREDENTIALS";
   }
 
   async testConnection(_creds: PaCredentials): Promise<PaConnectionTestResult> {
@@ -72,13 +92,18 @@ export class FakePaAdapter implements PaPort {
 
   async submit(_creds: PaCredentials, input: PaSubmitInput): Promise<PaSubmitResult> {
     this.calls.submit.push(input);
+    if (this.isAuthRejected) return { kind: "AUTH_FAILED" };
+
+    const scripted = this.submitResults.shift();
+    if (scripted !== undefined && scripted !== FAKE_LOST_RESPONSE) return scripted;
+
     this.submitCount += 1;
     const paInvoiceId = `fake-${this.submitCount}`;
-    return {
-      kind: "ACCEPTED",
-      paInvoiceId,
-      events: this.events.filter((event) => event.paInvoiceId === paInvoiceId).sort(compareEventIds),
-    };
+    if (scripted === FAKE_LOST_RESPONSE) {
+      this.acceptedExternalIds[input.externalId] = paInvoiceId;
+      throw new Error("fake PA: response lost");
+    }
+    return { kind: "ACCEPTED", paInvoiceId, events: this.eventsOf(paInvoiceId) };
   }
 
   async findSubmitted(
@@ -86,7 +111,10 @@ export class FakePaAdapter implements PaPort {
     query: { externalId: string; notBefore: Date },
   ): Promise<PaFetchResult<{ paInvoiceId: string } | null>> {
     this.calls.findSubmitted.push(query.externalId);
-    return { kind: "OK", value: null };
+    if (this.isAuthRejected) return { kind: "AUTH_FAILED" };
+
+    const paInvoiceId = this.acceptedExternalIds[query.externalId];
+    return { kind: "OK", value: paInvoiceId === undefined ? null : { paInvoiceId } };
   }
 
   async listEvents(
@@ -94,6 +122,8 @@ export class FakePaAdapter implements PaPort {
     query: { afterCursor: string | null; limit: number },
   ): Promise<PaFetchResult<PaEventPage>> {
     this.calls.listEvents.push(query.afterCursor);
+    if (this.isAuthRejected) return { kind: "AUTH_FAILED" };
+
     const after = query.afterCursor === null ? 0n : BigInt(query.afterCursor);
     const pending = this.events.filter((event) => BigInt(event.paEventId) > after).sort(compareEventIds);
     const page = pending.slice(0, query.limit);
@@ -109,9 +139,11 @@ export class FakePaAdapter implements PaPort {
   }
 
   async listInvoiceEvents(_creds: PaCredentials, paInvoiceId: string): Promise<PaFetchResult<PaEvent[]>> {
-    return {
-      kind: "OK",
-      value: this.events.filter((event) => event.paInvoiceId === paInvoiceId).sort(compareEventIds),
-    };
+    if (this.isAuthRejected) return { kind: "AUTH_FAILED" };
+    return { kind: "OK", value: this.eventsOf(paInvoiceId) };
+  }
+
+  private eventsOf(paInvoiceId: string): PaEvent[] {
+    return this.events.filter((event) => event.paInvoiceId === paInvoiceId).sort(compareEventIds);
   }
 }

@@ -21,7 +21,7 @@ The real SUPER PDP adapter is added by plan 06-07. Nx tags: `type:domain`, `scop
 - `PaPort`, `PA_PORT` (DI token), the neutral types (`PaEvent`, `PaSubmitResult`, `PaConnectionTestResult`,
   `PaFetchResult`, `PaEventPage`, `LifecycleCode`) and `boundPaReason`.
 - `applyEvent`, `applyEvents`, `isTerminalTransmissionStatus`, `TransmissionCoarseStatus`.
-- `FakePaAdapter`, `FakePaScript`, `fakeLifecycleEvents`.
+- `FakePaAdapter`, `FakePaScript`, `FAKE_LOST_RESPONSE`, `fakeLifecycleEvents`.
 
 ## Org isolation notes
 
@@ -48,3 +48,6 @@ Specs are pure and fast: no database, no network. No live call to a PA in automa
 - `TransmissionCoarseStatus` mirrors `InvoiceTransmissionStatus` in `@kessel/shared`: keep both unions identical.
 - The fake adapter is the only place that builds `fr:` or `api:` raw codes (`fakeLifecycleEvents`), because it
   imitates an adapter. Real adapters never export them.
+- Fake adapter scripts: `submitResults` are consumed in order, then `ACCEPTED`; `FAKE_LOST_RESPONSE` makes `submit`
+  throw after the PA "accepted" the file (recover with `findSubmitted`); a `connection` of
+  `{ ok: false, code: "INVALID_CREDENTIALS" }` makes every call answer `AUTH_FAILED`.

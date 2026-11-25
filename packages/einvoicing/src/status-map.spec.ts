@@ -97,13 +97,11 @@ describe("isTerminalTransmissionStatus", () => {
 
 describe("applyEvents", () => {
   it("trie par identifiant numérique : 10 vient après 9", () => {
-    const [nine, ten] = [
-      { ...fakeLifecycleEvents("p", ["200"], 9)[0]! },
-      { ...fakeLifecycleEvents("p", ["210"], 10)[0]! },
-    ];
+    const nine = fakeLifecycleEvents("p", ["200"], 9);
+    const ten = fakeLifecycleEvents("p", ["210"], 10);
 
     // 210 (id 10) arrive en dernier : l'ordre lexicographique ("10" < "9") donnerait DEPOSITED à tort.
-    expect(applyEvents(submitted, [ten!, nine!])).toEqual({ status: "REFUSED", lifecycleCode: "210" });
+    expect(applyEvents(submitted, [...ten, ...nine])).toEqual({ status: "REFUSED", lifecycleCode: "210" });
   });
 
   it("renvoie l'état d'entrée pour une liste vide", () => {

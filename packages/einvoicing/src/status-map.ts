@@ -3,6 +3,7 @@
 // Fonction PURE et monotone. La PA dit « not a state machine » : on ne suppose aucun ordre hors
 // l'identifiant d'événement croissant. Un code inconnu ne change rien et ne lève jamais.
 
+import { LIFECYCLE_CODES } from "./pa-port";
 import type { LifecycleCode, PaEvent } from "./pa-port";
 
 // Même union que InvoiceTransmissionStatus (@kessel/shared) : l'API les affecte l'un à l'autre.
@@ -27,13 +28,20 @@ export function isTerminalTransmissionStatus(status: TransmissionCoarseStatus): 
   return TERMINAL_STATUSES.includes(status);
 }
 
+// Ne lève jamais : un statut terminal est figé, un code absent ou inconnu ne change rien.
 export function applyEvent(state: TransmissionState, event: Pick<PaEvent, "kind" | "lifecycleCode">): TransmissionState {
-  if (event.kind === "LIFECYCLE") {
-    if (event.lifecycleCode === "213") return { status: "REJECTED", lifecycleCode: "213" };
-    if (event.lifecycleCode === "210") return { status: "REFUSED", lifecycleCode: "210" };
-    if (event.lifecycleCode === "200") return { status: "DEPOSITED", lifecycleCode: "200" };
-  }
+  if (isTerminalTransmissionStatus(state.status)) return state;
+
   if (event.kind === "PLATFORM_REJECTED") return { status: "REJECTED", lifecycleCode: state.lifecycleCode };
+  if (event.kind !== "LIFECYCLE") return state;
+
+  const code = event.lifecycleCode;
+  if (code === "213") return { status: "REJECTED", lifecycleCode: code };
+  if (code === "210") return { status: "REFUSED", lifecycleCode: code };
+  // 200 à 212 : la PA a déposé la facture (un 201 implique le dépôt). On ne revient jamais à SUBMITTED.
+  if (code !== null && (LIFECYCLE_CODES as readonly string[]).includes(code)) {
+    return { status: "DEPOSITED", lifecycleCode: code };
+  }
   return state;
 }
 

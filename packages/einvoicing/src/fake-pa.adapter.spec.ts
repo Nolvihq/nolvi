@@ -160,10 +160,10 @@ describe("fakeLifecycleEvents", () => {
 
     expect(events.map((e) => e.paEventId)).toEqual(["5", "6"]);
     expect(events[0]).toMatchObject({ occurredAt: "2026-11-26T10:00:05Z", rawCode: "fr:200", paInvoiceId: "p" });
-    expect(events[1]!.occurredAt).toBe("2026-11-26T10:00:06Z");
+    expect(events[1]?.occurredAt).toBe("2026-11-26T10:00:06Z");
   });
 
   it("borne les secondes à deux chiffres", () => {
-    expect(fakeLifecycleEvents("p", ["200"], 123)[0]!.occurredAt).toBe("2026-11-26T10:00:23Z");
+    expect(fakeLifecycleEvents("p", ["200"], 123)[0]?.occurredAt).toBe("2026-11-26T10:00:23Z");
   });
 });
