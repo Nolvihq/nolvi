@@ -29,6 +29,7 @@ const OWNER_LABEL = "Propriétaire";
 const WRITE_RIGHT = "Préparer des brouillons : propositions, saisies de temps, factures.";
 const NEVER_RIGHT = /^Émettre, envoyer, signer, supprimer/;
 const CONNECTION_REVOKED_TOAST = "Connexion révoquée.";
+const COPY_SUCCESS_TOAST = "Adresse copiée.";
 const DISABLED_NOTICE = /Les connexions d'assistants sont désactivées pour cette organisation\./;
 const RIGHTS_FULL = "Lecture et brouillons";
 const NEVER_USED = "Jamais utilisée";
@@ -97,8 +98,23 @@ test.describe("UAT connecteur d'assistant : consentement, connexions, révocatio
     expect(overflow).toBeLessThanOrEqual(0);
     await shotRef(page, "05-19", "consentement-375");
 
-    // « Lecture seule » masque les droits d'écriture ; décochée, ils reviennent.
+    // Le titre reçoit le focus au chargement, puis la tabulation suit l'ordre visuel jusqu'à « Autoriser ».
     const readOnly = page.getByRole("checkbox", { name: "Lecture seule" });
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    for (const target of [
+      readOnly,
+      page.getByRole("link", { name: "Assistants connectés" }),
+      page.getByRole("button", { name: "Refuser" }),
+      page.getByRole("button", { name: "Autoriser" }),
+    ]) {
+      await page.keyboard.press("Tab");
+      await expect(target).toBeFocused();
+    }
+
+    // La liste des droits est une région aria-live : le lecteur d'écran annonce l'ajout ou le retrait des droits d'écriture.
+    await expect(page.getByRole("list").filter({ hasText: WRITE_RIGHT })).toHaveAttribute("aria-live", "polite");
+
+    // « Lecture seule » masque les droits d'écriture ; décochée, ils reviennent.
     await expect(page.getByText(WRITE_RIGHT)).toBeVisible();
     await readOnly.check();
     await expect(page.getByText(WRITE_RIGHT)).toHaveCount(0);
@@ -138,6 +154,12 @@ test.describe("UAT connecteur d'assistant : consentement, connexions, révocatio
 
     // Adresse du serveur : l'URL /mcp renvoyée par l'API, en lecture seule.
     await expect(page.getByLabel("Adresse du serveur")).toHaveValue(`${MCP_ORIGIN}/mcp`);
+    // « Copier » place l'adresse dans le presse-papiers, confirme par un toast et passe à « Copiée ».
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByRole("button", { name: "Copier" }).click();
+    await toast(page, COPY_SUCCESS_TOAST);
+    await expect(page.getByRole("button", { name: "Copiée" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${MCP_ORIGIN}/mcp`);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     // La colonne Actions est épinglée : « Révoquer » reste dans la fenêtre sans défilement horizontal.
