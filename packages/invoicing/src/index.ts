@@ -27,6 +27,9 @@ export {
   type IssueLineRow,
 } from "./invoice-issue.service";
 
+// Couture d'émission (v1.3 phase 6, D-07) : appelée dans la transaction d'émission, implémentée par apps/api.
+export { INVOICE_ISSUED_HOOK, type InvoiceIssuedHook } from "./invoice-issued-hook";
+
 // Avoir (CREDIT_NOTE, INV-09) — seule correction légale : nouvelle facture série AV (compteur
 // indépendant), lignes miroir négatées, pointant l'originale (correctedInvoiceId). Original immuable.
 export { CreditNoteService } from "./credit-note.service";

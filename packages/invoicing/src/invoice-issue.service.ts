@@ -1,4 +1,11 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from "@nestjs/common";
 import Decimal from "decimal.js";
 import { basePrisma, type Prisma } from "@kessel/db";
 import {
@@ -25,6 +32,7 @@ import {
   normalizeDepositRefs,
   type OrgTransaction,
 } from "./deposit-availability";
+import { INVOICE_ISSUED_HOOK, type InvoiceIssuedHook } from "./invoice-issued-hook";
 import {
   allocateNextNumber,
   formatInvoiceNumber,
@@ -289,6 +297,9 @@ export function toInvoiceDto(inv: IssueInvoiceRow): InvoiceDto {
 
 @Injectable()
 export class InvoiceIssueService {
+  // Couture e-invoicing (D-07) : facultative, les specs et usages qui construisent le service sans argument restent valides.
+  constructor(@Optional() @Inject(INVOICE_ISSUED_HOOK) private readonly issuedHook?: InvoiceIssuedHook) {}
+
   // INV-05/06 — émet une facture DRAFT : alloue le numéro FA, gèle TVA + identités, persiste les totaux,
   // flip ISSUED. UNE basePrisma.$transaction (rollback-safe). Cross-org : { id, orgId } explicite (404).
   async issueInvoice(orgId: string, id: string, now: Date = new Date()): Promise<InvoiceDto> {
@@ -420,7 +431,10 @@ export class InvoiceIssueService {
       include: { lines: true },
     })) as unknown as IssueInvoiceRow;
 
-    return toInvoiceDto(updated);
+    const dto = toInvoiceDto(updated);
+    // D-07 : la transmission naît dans CETTE transaction (une ligne d'outbox, aucun réseau). Une erreur annule l'émission.
+    await this.issuedHook?.onIssued(tx, dto);
+    return dto;
   }
 
   // Sélection complète à renvoyer pour corriger le brouillon : sélection actuelle, acomptes cités par une ligne,

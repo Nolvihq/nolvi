@@ -2,8 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { basePrisma, type Prisma } from "@kessel/db";
@@ -22,6 +24,7 @@ import {
   type SellerLegalIdentity,
   type VatTotals,
 } from "@kessel/shared";
+import { INVOICE_ISSUED_HOOK, type InvoiceIssuedHook } from "./invoice-issued-hook";
 import { allocateNextNumber } from "./invoice-numbering";
 import {
   buildIssuanceData,
@@ -48,6 +51,9 @@ import {
 
 @Injectable()
 export class CreditNoteService {
+  // Couture e-invoicing (D-07) : facultative, les specs qui construisent le service sans argument restent valides.
+  constructor(@Optional() @Inject(INVOICE_ISSUED_HOOK) private readonly issuedHook?: InvoiceIssuedHook) {}
+
   // INV-09 — émet un avoir contre une facture ISSUED/PAID. UNE basePrisma.$transaction (numéro AV
   // rollback-safe). Cross-org : { id, orgId } explicite -> 404. Original DRAFT -> 403 (rien à corriger).
   async createCreditNote(orgId: string, id: string, now: Date = new Date()): Promise<InvoiceDto> {
@@ -184,7 +190,10 @@ export class CreditNoteService {
         include: { lines: true },
       })) as unknown as IssueInvoiceRow;
 
-      return toInvoiceDto(issued);
+      const dto = toInvoiceDto(issued);
+      // D-07 : l'avoir n'appelle pas issueWithinTx, il appelle donc la couture lui-même, dans la même transaction.
+      await this.issuedHook?.onIssued(tx, dto);
+      return dto;
     });
   }
 
