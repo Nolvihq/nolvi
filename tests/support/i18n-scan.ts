@@ -225,3 +225,247 @@ export function hasKey(json: unknown, path: string): boolean {
   if (valueAt(json, path) !== undefined) return true;
   return valueAt(json, `${path}_one`) !== undefined && valueAt(json, `${path}_other`) !== undefined;
 }
+
+// --- Détecteur de français en dur ---------------------------------------------------------------------------------
+
+export interface Candidate {
+  readonly line: number;
+  readonly text: string;
+}
+
+const FRENCH_ACCENT = /[àâäçéèêëîïôöùûüÿœ]/i;
+
+// Mots-outils français sans équivalent anglais courant (liste de la recherche 06-RESEARCH, Part B, garde 5).
+const STOP_WORDS: ReadonlySet<string> = new Set([
+  ...["le", "la", "les", "des", "du", "un", "une", "et", "ou", "pour", "avec", "sans", "dans", "sur", "pas", "est"],
+  ...["vous", "votre", "vos", "cette", "aucun", "aucune", "nouveau", "nouvelle", "ajouter", "supprimer", "modifier"],
+  ...["annuler", "enregistrer", "valider", "envoyer", "retour", "erreur", "chargement", "impossible", "oui", "non"],
+]);
+
+// Mots de domaine ou de message propres au français : comptent comme du français où qu'ils soient dans un texte
+// (sans casse), ce qui attrape « Facture introuvable. » que ni accent ni mot-outil ne trahissent.
+const FRENCH_WORDS: ReadonlySet<string> = new Set([
+  ...["projet", "projets", "devis", "facture", "factures", "acompte", "acomptes", "solde", "avoir", "avoirs"],
+  ...["brouillon", "brouillons", "titre", "montant", "montants", "prix", "tarif", "tarifs", "statut", "paiement"],
+  ...["paiements", "retard", "equipe", "equipes", "connexion", "inscription", "abonnement", "echeance", "echeances"],
+  ...["remise", "remises", "emetteur", "destinataire", "numero", "adresse", "ville", "pays", "telephone"],
+  ...["introuvable", "invalide", "obligatoire", "inconnu", "inconnue", "requis", "requise"],
+]);
+
+// Libellés exacts, ambigus ou composés, qui ne sont du français que s'ils forment tout le texte (« Budget », « Total HT »).
+const EXACT_COGNATES: ReadonlySet<string> = new Set([
+  ...["Budget", "Email", "TVA", "Heures", "Lignes", "Sous-total", "Total HT", "Total TTC", "Heures facturables"],
+  ...["Tableau de bord", "Mot de passe", "Reste a payer"],
+]);
+
+// Chaîne qui ressemble à une clé, un chemin, une URL ou un identifiant : pas du texte affiché.
+export const isKeyShaped = (text: string): boolean => /^[\w.:/@#-]+$/.test(text);
+
+export const isIgnoredLine = (line: string): boolean => /i18n-ignore:|logger\.|Logger|console\./.test(line);
+
+// Inversion verbe-pronom (« Voulez-vous ») : le trait d'union ne doit pas cacher le pronom, sans casser « non-empty ».
+const HYPHEN_PRONOUN = /-(vous|nous|moi|toi|lui)$/;
+
+function hasFrenchWord(text: string): boolean {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}-]+/u)
+    .map((word) => word.replace(/^-+|-+$/g, ""))
+    .some((word) => STOP_WORDS.has(word) || FRENCH_WORDS.has(word) || HYPHEN_PRONOUN.test(word));
+}
+
+// Texte qui est du français affiché : libellé exact, ou (hors forme de clé) lettre accentuée, mot-outil ou mot de domaine.
+export function isFrenchCandidate(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length < 2) return false;
+  if (EXACT_COGNATES.has(trimmed)) return true;
+  // Mot capitalisé seul (« Brouillon ») : de forme clé mais libellé affiché ; en minuscules (valeur d'énumération) il passe.
+  if (/^[A-Z][a-z]+$/.test(trimmed) && FRENCH_WORDS.has(trimmed.toLowerCase())) return true;
+  if (isKeyShaped(trimmed)) return false;
+  return FRENCH_ACCENT.test(trimmed) || hasFrenchWord(trimmed);
+}
+
+const FRENCH_LOCALE_TAG = /^fr-FR$/;
+
+// Chaîne qui n'est pas du texte affiché : specifier d'import, require, type littéral, nom de propriété.
+function isModuleReference(node: ts.StringLiteral): boolean {
+  const parent = node.parent;
+  if (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent) || ts.isExternalModuleReference(parent)) return true;
+  if (ts.isLiteralTypeNode(parent)) return true;
+  if (ts.isPropertyAssignment(parent) && parent.name === node) return true;
+  if (ts.isCallExpression(parent)) {
+    return parent.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(parent.expression) && parent.expression.text === "require");
+  }
+  return false;
+}
+
+// Chaînes littérales (guillemets, gabarits) et nœuds texte JSX sous un nœud, avec leur ligne.
+function collectCandidates(file: ts.SourceFile, root: ts.Node): Candidate[] {
+  const found: Candidate[] = [];
+  const push = (position: number, text: string): void => {
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (clean.length >= 2) found.push({ line: file.getLineAndCharacterOfPosition(position).line + 1, text: clean });
+  };
+  visit(root, (node) => {
+    if (ts.isStringLiteral(node)) {
+      if (!isModuleReference(node)) push(node.getStart(file), node.text);
+    } else if (ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      push(node.getStart(file), node.text);
+    } else if (ts.isJsxText(node)) {
+      push(node.pos + (node.text.length - node.text.trimStart().length), node.text);
+    }
+  });
+  return found;
+}
+
+export function extractCandidates(source: string): Candidate[] {
+  const file = parseSource(source);
+  return collectCandidates(file, file);
+}
+
+// Une ligne est ignorée par son propre marqueur, ou par un commentaire de marqueur seul sur la ligne précédente.
+function isIgnoredAt(lines: readonly string[], line: number): boolean {
+  if (isIgnoredLine(lines[line - 1] ?? "")) return true;
+  const previous = lines[line - 2] ?? "";
+  return /^\s*(\/\/|\{\/\*)/.test(previous) && previous.includes("i18n-ignore:");
+}
+
+export interface FrenchOptions {
+  // Le tag de locale « fr-FR » n'est toléré que dans les fichiers de formatage.
+  readonly allowFrenchLocaleTag?: boolean;
+}
+
+// Textes affichables en français dans un fichier (tous les candidats), hors lignes ignorées.
+export function findHardcodedFrench(source: string, options: FrenchOptions = {}): Candidate[] {
+  const lines = source.split(/\r?\n/);
+  return extractCandidates(source).filter(({ line, text }) => {
+    if (isIgnoredAt(lines, line)) return false;
+    if (FRENCH_LOCALE_TAG.test(text)) return !options.allowFrenchLocaleTag;
+    return isFrenchCandidate(text);
+  });
+}
+
+export interface ThrownError {
+  readonly line: number;
+  readonly text: string;
+  readonly hasI18nKey: boolean;
+  readonly literals: readonly Candidate[];
+  readonly constants: readonly string[];
+}
+
+const UPPER_SNAKE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
+const isErrorClass = (name: string): boolean => /Exception$/.test(name) || name === "APIError";
+
+// Erreurs HTTP construites (« new XxxException(...) », « new APIError(...) »), quelle que soit l'instruction qui les
+// porte. Une Error simple est exclue : Nest la renvoie en 500 générique, son texte n'atteint jamais un utilisateur.
+export function throwStatements(source: string): ThrownError[] {
+  const file = parseSource(source);
+  const found: ThrownError[] = [];
+  visit(file, (node) => {
+    if (!ts.isNewExpression(node) || !ts.isIdentifier(node.expression) || !isErrorClass(node.expression.text)) return;
+    const constants: string[] = [];
+    visit(node, (inner) => {
+      if (!ts.isIdentifier(inner) || !UPPER_SNAKE.test(inner.text)) return;
+      const parent = inner.parent;
+      // Membre de HttpStatus (HttpStatus.NOT_FOUND) : un code, pas un message.
+      if (ts.isPropertyAccessExpression(parent) && parent.name === inner && parent.expression.getText(file) === "HttpStatus") return;
+      constants.push(ts.isPropertyAccessExpression(parent) && parent.expression === inner ? parent.getText(file) : inner.text);
+    });
+    const text = node.getText(file);
+    found.push({
+      line: lineOf(file, node),
+      text,
+      hasI18nKey: text.includes("i18nKey"),
+      literals: collectCandidates(file, node).filter(({ text: literal }) => isFrenchCandidate(literal)),
+      constants,
+    });
+  });
+  return found;
+}
+
+// Erreurs HTTP dont le message est du français ou une constante de message, sans clé i18nKey.
+export function findServerViolations(source: string): Candidate[] {
+  const lines = source.split(/\r?\n/);
+  return throwStatements(source)
+    .filter((error) => !error.hasI18nKey && (error.literals.length > 0 || error.constants.length > 0) && !isIgnoredAt(lines, error.line))
+    .map((error) => ({ line: error.line, text: error.literals[0]?.text ?? error.constants[0] ?? error.text }));
+}
+
+// --- Cibles de balayage et exclusions ---------------------------------------------------------------------------------
+
+export interface Exclusion {
+  readonly reason: string;
+  readonly matches: (path: string) => boolean;
+}
+
+// Exclusions centralisées ici (propriété de 06-15 et 06-45) : une raison par entrée. Les plans de zone n'ajoutent aucune
+// exclusion, ils posent un marqueur « i18n-ignore: raison » visible en revue (D-22).
+export const EXCLUSIONS: readonly Exclusion[] = [
+  {
+    reason: "texte opérateur hors I18N-01 (A-B10) : configuration, CLI, amorçage et migration de l'API",
+    matches: (path) => /^apps\/api\/src\/(config\/|cli\/|cli\.ts$|db-bootstrap\.ts$|migrate-entrypoint\.ts$)/.test(path),
+  },
+  { reason: "dictionnaire bilingue par conception (A-B11), la parité est portée par le typage", matches: (path) => path.endsWith(".i18n.ts") },
+  {
+    reason: "dictionnaire bilingue par conception (A-B11) : messages et gabarits légaux de l'API",
+    matches: (path) => path === "apps/api/src/mail/templates/messages.ts" || path.startsWith("apps/api/src/legal/templates/"),
+  },
+  {
+    reason: "aides et fixtures de test, jamais affichées",
+    matches: (path) =>
+      /(^|\/)(test-helpers|test-utils|testing|fixtures|__mocks__)\//.test(path) ||
+      /(^|\/)(test-setup|test-app|test-cert)\.ts$/.test(path) ||
+      /\.(fixture|mock)s?\.ts$/.test(path),
+  },
+  { reason: "déclarations de types, aucun texte exécuté", matches: (path) => path.endsWith(".d.ts") },
+];
+
+export const exclusionReason = (path: string): string | null => EXCLUSIONS.find((entry) => entry.matches(path))?.reason ?? null;
+
+export type ScanFamily = "ui" | "serveur-exceptions" | "serveur-texte";
+
+export interface ScanTarget {
+  readonly family: ScanFamily;
+  readonly path: string;
+}
+
+// Seuls fichiers où le tag de locale « fr-FR » reste permis (formatage).
+export const LOCALE_TAG_ALLOWED: readonly string[] = [
+  "apps/web/src/shared/lib/format.ts",
+  "apps/portal/src/shared/lib/format.ts",
+  "apps/api/src/mail/templates/mail-helpers.ts",
+];
+
+// Textes serveur hors gabarits de mails et MCP : PDF et exports, tous les candidats sont du texte visible ou envoyé.
+const SERVER_TEXT_FILES: readonly string[] = [
+  "packages/invoicing/src/invoice-template.ts",
+  "packages/proposals/src/pdf-template.ts",
+  "apps/api/src/profitability/exports.service.ts",
+  "apps/api/src/data-exports/export-manifest.ts",
+];
+
+const isSourceFile = (path: string): boolean => /\.tsx?$/.test(path) && !isSpec(path);
+
+// Dossier de regroupement des comptes : apps/<app>/src/<dossier> ou packages/<paquet>.
+export function folderOf(path: string): string {
+  const parts = path.split("/");
+  return parts[0] === "packages" ? parts.slice(0, 2).join("/") : parts.slice(0, 4).join("/");
+}
+
+export function scanTargets(): ScanTarget[] {
+  const keep = (path: string): boolean => exclusionReason(path) === null;
+  const ui = ["apps/web/src", "apps/portal/src"].flatMap((dir) => listFiles(dir, isSourceFile)).filter(keep);
+  const serverText = [
+    ...listFiles("apps/api/src/mail/templates", isSourceFile),
+    ...listFiles("apps/api/src/mcp", isSourceFile),
+    ...SERVER_TEXT_FILES.filter((path) => fileExists(path)),
+  ].filter(keep);
+  const textSet = new Set(serverText);
+  const packageSources = listFiles("packages", (path) => /^packages\/[^/]+\/src\//.test(path) && isSourceFile(path));
+  const exceptions = [...listFiles("apps/api/src", isSourceFile), ...packageSources].filter((path) => keep(path) && !textSet.has(path));
+  return [
+    ...ui.map((path): ScanTarget => ({ family: "ui", path })),
+    ...exceptions.map((path): ScanTarget => ({ family: "serveur-exceptions", path })),
+    ...serverText.map((path): ScanTarget => ({ family: "serveur-texte", path })),
+  ];
+}
