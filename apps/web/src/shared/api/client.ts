@@ -7,6 +7,7 @@
 // Le web ne stocke AUCUN token (cookie httpOnly) — défense XSS par défaut.
 
 import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { languageHeaders } from "@/shared/i18n";
 
 type QueryParams = Record<string, string>;
 
@@ -52,7 +53,7 @@ async function request<T>(
   const res = await fetch(`/api${path}${qs}`, {
     method,
     credentials: "include",
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers: { ...languageHeaders(), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
   });
@@ -68,7 +69,7 @@ async function request<T>(
 // GET binaire (export PDF) : récupère un Blob via la même session (credentials:include). Aucun token
 // en localStorage — le download PDF passe par le cookie httpOnly (T-3-web-auth).
 async function getBlob(path: string): Promise<Blob> {
-  const res = await fetch(`/api${path}`, { method: "GET", credentials: "include" });
+  const res = await fetch(`/api${path}`, { method: "GET", credentials: "include", headers: languageHeaders() });
   if (!res.ok) {
     throw new ApiError(res.status, await readErrorBody(res));
   }

@@ -23,12 +23,14 @@ export class PublicApiError extends Error {
   }
 }
 
+import { languageHeaders } from "@/shared/i18n";
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
     // JAMAIS les cookies du dashboard sur la surface publique (garde-fou isolation).
     credentials: "omit",
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers: { ...languageHeaders(), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
@@ -50,7 +52,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 // l'endpoint répond 404 (token invalide / PDF signé pas encore disponible) pour ne JAMAIS
 // télécharger une page d'erreur déguisée en .pdf.
 async function getBlob(path: string): Promise<Blob> {
-  const res = await fetch(`/api${path}`, { method: "GET", credentials: "omit" });
+  const res = await fetch(`/api${path}`, { method: "GET", credentials: "omit", headers: languageHeaders() });
   if (!res.ok) {
     throw new PublicApiError(res.status);
   }

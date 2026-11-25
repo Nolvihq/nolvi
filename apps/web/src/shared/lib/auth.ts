@@ -2,6 +2,8 @@
 // Pas de better-auth/client installé côté web : appels fetch directs sur les endpoints standard.
 // Credentials "include" → cookie httpOnly de session envoyé automatiquement.
 
+import { languageHeaders } from "@/shared/i18n";
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -22,6 +24,7 @@ export interface SessionData {
 export async function getSession(): Promise<SessionData | null> {
   const res = await fetch("/api/auth/get-session", {
     credentials: "include",
+    headers: languageHeaders(),
   });
   if (!res.ok) return null;
   const data = await res.json();
@@ -48,7 +51,7 @@ async function postAuth(path: string, body: unknown): Promise<Record<string, unk
   const res = await fetch(`/api/auth${path}`, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...languageHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   const data: unknown = await res.json().catch(() => null);
@@ -97,5 +100,6 @@ export async function signOut(): Promise<void> {
   await fetch("/api/auth/sign-out", {
     method: "POST",
     credentials: "include",
+    headers: languageHeaders(),
   });
 }

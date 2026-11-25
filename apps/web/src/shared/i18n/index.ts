@@ -1,7 +1,10 @@
-import { createI18n } from "./create-i18n";
-
-// Instance partagée du web, créée en `fr` à l'import et sans accès aux globaux du navigateur.
-// Le point d'entrée navigateur (src/i18n.ts) applique ensuite la langue détectée.
-export const i18n = createI18n("fr");
-
-export default i18n;
+// Point d'entrée de l'i18n partagé : instance node-safe initialisée en fr et helpers de langue.
+export { i18n, default } from "./instance";
+export {
+  applyOrgLanguage,
+  detectInitialLanguage,
+  languageHeaders,
+  readStoredLanguage,
+  toAppLanguage,
+  type AppLanguage,
+} from "./language";
