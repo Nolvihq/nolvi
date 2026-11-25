@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@kessel/db";
 import type { InvoiceIssuedHook } from "@kessel/invoicing";
-import type { InvoiceDto } from "@kessel/shared";
+import { InvoiceDocType, type InvoiceDto } from "@kessel/shared";
 import { classifyTransmissionScope, type TransmissionScopeBuyer } from "./transmission-scope";
 
 // TransmissionOutboxService : corps du crochet d'émission (INVOICE_ISSUED_HOOK) et rattrapage (EINV-02, D-07).
@@ -42,7 +42,7 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
 
     const scope = classifyTransmissionScope({
       buyer: readBuyer(dto.buyerSnapshot),
-      correctsRejectedOrRefused: false,
+      correctsRejectedOrRefused: await this.correctsRejectedOrRefused(tx, dto),
     });
 
     if (!scope.inScope) {
@@ -62,5 +62,16 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
         events: { create: { orgId: dto.orgId, kind: "QUEUED", occurredAt: now } },
       },
     });
+  }
+
+  // A-22 : un avoir dont la facture d'origine est REJECTED ou REFUSED n'est pas transmis (l'origine n'a jamais été
+  // acceptée par la PA, l'avoir n'aurait rien à corriger). Toute autre issue de l'origine : transmission normale.
+  private async correctsRejectedOrRefused(tx: Prisma.TransactionClient, dto: InvoiceDto): Promise<boolean> {
+    if (dto.docType !== InvoiceDocType.CREDIT_NOTE || dto.correctedInvoiceId === null) return false;
+    const original = await tx.invoiceTransmission.findFirst({
+      where: { orgId: dto.orgId, invoiceId: dto.correctedInvoiceId },
+      select: { status: true },
+    });
+    return original?.status === "REJECTED" || original?.status === "REFUSED";
   }
 }
