@@ -40,8 +40,8 @@ describe("spec SUPER PDP épinglée (D-02)", () => {
     const ast = await openapiTS(pathToFileURL(resolve(openapiDir, "superpdp.json")));
     const regenerated = astToString(ast);
 
-    // Seul l'en-tête (commentaires de commande et d'auto-génération) est ignoré.
-    const committed = readFileSync(GENERATED_PATH, "utf8");
+    // Seuls l'en-tête (commentaires de commande et d'auto-génération) et les fins de ligne (autocrlf sous Windows) sont ignorés.
+    const committed = readFileSync(GENERATED_PATH, "utf8").replace(/\r\n/g, "\n");
     const start = committed.indexOf(GENERATED_BODY_START);
     expect(start).toBeGreaterThan(-1);
     expect(committed.slice(start).trim()).toBe(regenerated.trim());
