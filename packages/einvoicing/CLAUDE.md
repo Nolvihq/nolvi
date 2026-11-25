@@ -5,7 +5,7 @@
 Transmission of issued invoices to a Plateforme Agréée (PA): the neutral `PaPort`
 boundary and its DI token, a scriptable fake adapter for development and tests, and the
 pure function that derives a coarse transmission status from the events the PA reports.
-The real SUPER PDP adapter is added by plan 06-07. Nx tags: `type:domain`, `scope:einvoicing`.
+The real SUPER PDP adapter lives in `src/superpdp/` (see the SUPER PDP section below). Nx tags: `type:domain`, `scope:einvoicing`.
 
 ## Allowed dependencies
 
@@ -22,6 +22,7 @@ The real SUPER PDP adapter is added by plan 06-07. Nx tags: `type:domain`, `scop
   `PaFetchResult`, `PaEventPage`, `LifecycleCode`) and `boundPaReason`.
 - `applyEvent`, `applyEvents`, `isTerminalTransmissionStatus`, `TransmissionCoarseStatus`.
 - `FakePaAdapter`, `FakePaScript`, `FAKE_LOST_RESPONSE`, `fakeLifecycleEvents`.
+- `SuperPdpAdapter`, `SUPER_PDP_BASE_URL`, `toPaEvent` (real adapter and its event translation).
 
 ## Org isolation notes
 
@@ -47,7 +48,37 @@ Specs are pure and fast: no database, no network. No live call to a PA in automa
 - A PA reason text is third-party data: bound it with `boundPaReason` before it is stored or shown.
 - `TransmissionCoarseStatus` mirrors `InvoiceTransmissionStatus` in `@kessel/shared`: keep both unions identical.
 - The fake adapter is the only place that builds `fr:` or `api:` raw codes (`fakeLifecycleEvents`), because it
-  imitates an adapter. Real adapters never export them.
+  imitates an adapter. Production adapters never export them.
 - Fake adapter scripts: `submitResults` are consumed in order, then `ACCEPTED`; `FAKE_LOST_RESPONSE` makes `submit`
   throw after the PA "accepted" the file (recover with `findSubmitted`); a `connection` of
   `{ ok: false, code: "INVALID_CREDENTIALS" }` makes every call answer `AUTH_FAILED`.
+
+## Real adapter (SUPER PDP)
+
+`src/superpdp/superpdp.adapter.ts` implements `PaPort` against the SUPER PDP JSON API (`/v1.beta`) with an injected
+native `fetch`. It is written only against the pinned spec; nothing else describes the PA.
+
+- Pinned spec: `openapi/PINNED.md` lists URL, version, fetch date and sha256 of `superpdp.json` and of the two AFNOR
+  XP Z12-013 copies. `src/openapi-pin.spec.ts` fails if one byte changes. The re-pin procedure (manual download, diff,
+  new hashes, regenerate types, run specs) is in that file. The PA spec is unversioned and drifts (41 beta releases in
+  12 months): the hash protects the copy, not the PA.
+- Generated types: `src/superpdp/generated/superpdp.ts` comes from `openapi-typescript@7.13.0` (root devDependency)
+  and is committed. Never edit it by hand and never generate it at build time: run the command recorded in its header,
+  and `openapi-pin.spec.ts` fails on any drift. Specs type their fake PA bodies with `components["schemas"][...]`.
+- What is integrated: the OAuth2 `client_credentials` token, `CompaniesMe`, `InvoicesCreate` (raw PDF,
+  `external_id`, `processing_rule=B2B`), `InvoicesList` (recovery by `external_id`) and `InvoiceEventsList`
+  (cursor, `invoice_id` filter). What is deliberately not (see the coverage decision in the Phase 6 `COVERAGE.md`):
+  pushing a status such as Encaissee (EINV-04, Phase 7), pre-validation and directory lookup (EINV-06, Phase 7),
+  mandates and the authorization-code grant (EINV-13, v2), e-reporting (deferred), download (deprecated), and the AFNOR
+  Flow and Directory surface (EINV-12, v2). The PA has no webhook: events are read by polling.
+- Error classification uses the HTTP status and the `code` of `http_ko` only. The PA `message` is never read, logged,
+  returned or stored. A synchronous 4xx other than 401/403/408/429 is `REFUSED` (never "Rejetee"); 401 is retried once
+  with a fresh token, then `AUTH_FAILED`; 403 is `AUTH_FAILED` at once; 408, 429, 5xx, network error and the 30 s
+  timeout are `RETRYABLE`. An unreadable 2xx body is `RETRYABLE` with `MALFORMED`, never `REFUSED`.
+- `findSubmitted` returns `null` only when the search really passed `notBefore` (or ran out of older pages).
+  After 10 pages without reaching it, it answers `RETRYABLE` / `LOOKUP_INCOMPLETE`: `null` authorises a new send.
+- Tokens live in memory only, keyed by `clientId` with a digest of the secret (a changed secret never reuses a token),
+  lifetime from `expires_in` (25 minutes when absent) minus one minute. Never persisted, never logged.
+- The base URL is the constant `SUPER_PDP_BASE_URL`. There is no configuration field for it: sandbox and production
+  share the host and the API key decides (`company.env`). Redirects are never followed.
+- No automated test may reach the PA. Specs replace `fetch`; the fake throws on any unexpected URL.
