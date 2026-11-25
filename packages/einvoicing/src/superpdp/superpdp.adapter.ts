@@ -9,7 +9,9 @@ import type {
   PaSubmitInput,
   PaSubmitResult,
 } from "../pa-port";
-import { company, tokenResponse } from "./superpdp.schemas";
+import type { z } from "zod";
+import { toPaEvent } from "./superpdp-events";
+import { company, eventList, httpKo, invoice, invoiceOverviewList, tokenResponse } from "./superpdp.schemas";
 
 // URL de base CONSTANTE : jamais une saisie utilisateur (anti-SSRF, T-06-531). Bac à sable et production partagent
 // le même hôte, c'est la clé d'API qui décide (company.env).
@@ -21,6 +23,13 @@ const DEFAULT_TOKEN_LIFETIME_SECONDS = 25 * 60;
 const TOKEN_EXPIRY_MARGIN_MS = 60_000;
 // Plafond de lecture d'un corps de réponse : une réponse de tiers ne doit pas pouvoir saturer la mémoire.
 const MAX_BODY_CHARS = 10_000_000;
+
+// Récupération par external_id : pages de 100, au plus 10 pages (borne dure), marge de 5 minutes sur notBefore.
+const LOOKUP_PAGE_SIZE = 100;
+const LOOKUP_MAX_PAGES = 10;
+const LOOKUP_CLOCK_MARGIN_MS = 5 * 60_000;
+const MAX_EVENTS_PAGE_SIZE = 1000;
+const DECIMAL_ID_PATTERN = /^\d+$/;
 
 interface CachedToken {
   token: string;
@@ -66,6 +75,21 @@ function isTransientStatus(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
+// 408 (délai côté serveur) est aussi transitoire : seul 4xx hors 401/403/429/408 est un refus définitif.
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || isTransientStatus(status);
+}
+
+// Code de refus : `code` de http_ko s'il est lisible, sinon le statut HTTP. Le `message` de la PA n'est jamais lu.
+function refusalCode(status: number, json: unknown): string {
+  const parsed = httpKo.safeParse(json);
+  return parsed.success && parsed.data.code !== undefined ? String(parsed.data.code) : String(status);
+}
+
+function clampLimit(limit: number): number {
+  return Math.min(MAX_EVENTS_PAGE_SIZE, Math.max(1, Math.trunc(limit)));
+}
+
 export class SuperPdpAdapter implements PaPort {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
@@ -91,26 +115,98 @@ export class SuperPdpAdapter implements PaPort {
     return { ok: true, env: parsed.data.env, companySiren: parsed.data.number };
   }
 
-  submit(_creds: PaCredentials, _input: PaSubmitInput): Promise<PaSubmitResult> {
-    return Promise.reject(new Error("Non implémenté"));
+  async submit(creds: PaCredentials, input: PaSubmitInput): Promise<PaSubmitResult> {
+    // processing_rule=B2B : si la PA classe le document autrement elle échoue bruyamment au lieu de changer de régime.
+    const params = new URLSearchParams({ external_id: input.externalId, processing_rule: "B2B" });
+    const outcome = await this.send(creds, `/v1.beta/invoices?${params.toString()}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/pdf" },
+      body: input.bytes,
+    });
+    if (outcome.kind === "AUTH_FAILED") return { kind: "AUTH_FAILED" };
+    if (outcome.kind === "TRANSPORT") return { kind: "RETRYABLE", code: outcome.code };
+
+    if (outcome.status >= 200 && outcome.status < 300) {
+      // Corps illisible : le fichier a peut-être été accepté, donc jamais REFUSED (la reprise passe par findSubmitted).
+      const parsed = invoice.safeParse(outcome.json);
+      if (!parsed.success) return { kind: "RETRYABLE", code: "MALFORMED" };
+      return {
+        kind: "ACCEPTED",
+        paInvoiceId: String(parsed.data.id),
+        events: (parsed.data.events ?? []).map(toPaEvent),
+      };
+    }
+    if (isRetryableStatus(outcome.status)) return { kind: "RETRYABLE", code: String(outcome.status) };
+    if (outcome.status >= 400 && outcome.status < 500) {
+      return { kind: "REFUSED", code: refusalCode(outcome.status, outcome.json) };
+    }
+    return { kind: "RETRYABLE", code: String(outcome.status) };
   }
 
-  findSubmitted(
-    _creds: PaCredentials,
-    _query: { externalId: string; notBefore: Date },
+  // Retrouve un envoi par external_id (reprise après réponse perdue). null veut dire "absent avec certitude" et autorise
+  // un nouvel envoi : on ne le renvoie que si la recherche a vraiment dépassé notBefore ou épuisé les pages.
+  async findSubmitted(
+    creds: PaCredentials,
+    query: { externalId: string; notBefore: Date },
   ): Promise<PaFetchResult<{ paInvoiceId: string } | null>> {
-    return Promise.reject(new Error("Non implémenté"));
+    const threshold = query.notBefore.getTime() - LOOKUP_CLOCK_MARGIN_MS;
+    let endingBeforeId: number | null = null;
+
+    for (let page = 0; page < LOOKUP_MAX_PAGES; page += 1) {
+      const params = new URLSearchParams({ direction: "out", order: "desc", limit: String(LOOKUP_PAGE_SIZE) });
+      if (endingBeforeId !== null) params.set("ending_before_id", String(endingBeforeId));
+      const result = await this.read(creds, `/v1.beta/invoices?${params.toString()}`, invoiceOverviewList);
+      if (result.kind !== "OK") return result;
+
+      const { data, has_before: hasBefore } = result.value;
+      const match = data.find((item) => item.external_id === query.externalId);
+      if (match) return { kind: "OK", value: { paInvoiceId: String(match.id) } };
+      if (data.length === 0 || !hasBefore) return { kind: "OK", value: null };
+
+      const oldestCreatedAt = Math.min(...data.map((item) => Date.parse(item.created_at)));
+      if (oldestCreatedAt < threshold) return { kind: "OK", value: null };
+      endingBeforeId = Math.min(...data.map((item) => item.id));
+    }
+    return { kind: "RETRYABLE", code: "LOOKUP_INCOMPLETE" };
   }
 
-  listEvents(
-    _creds: PaCredentials,
-    _query: { afterCursor: string | null; limit: number },
+  async listEvents(
+    creds: PaCredentials,
+    query: { afterCursor: string | null; limit: number },
   ): Promise<PaFetchResult<PaEventPage>> {
-    return Promise.reject(new Error("Non implémenté"));
+    if (query.afterCursor !== null && !DECIMAL_ID_PATTERN.test(query.afterCursor)) {
+      throw new Error("curseur PA invalide");
+    }
+    const params = new URLSearchParams({ limit: String(clampLimit(query.limit)) });
+    if (query.afterCursor !== null) params.set("starting_after_id", query.afterCursor);
+
+    const result = await this.read(creds, `/v1.beta/invoice_events?${params.toString()}`, eventList);
+    if (result.kind !== "OK") return result;
+
+    const { data, has_after: hasAfter } = result.value;
+    const lastCursor = data.length > 0 ? String(Math.max(...data.map((item) => item.id))) : query.afterCursor;
+    return { kind: "OK", value: { events: data.map(toPaEvent), lastCursor, hasMore: hasAfter } };
   }
 
-  listInvoiceEvents(_creds: PaCredentials, _paInvoiceId: string): Promise<PaFetchResult<PaEvent[]>> {
-    return Promise.reject(new Error("Non implémenté"));
+  async listInvoiceEvents(creds: PaCredentials, paInvoiceId: string): Promise<PaFetchResult<PaEvent[]>> {
+    if (!DECIMAL_ID_PATTERN.test(paInvoiceId)) throw new Error("identifiant de facture PA invalide");
+    const params = new URLSearchParams({ invoice_id: paInvoiceId, limit: String(MAX_EVENTS_PAGE_SIZE) });
+
+    const result = await this.read(creds, `/v1.beta/invoice_events?${params.toString()}`, eventList);
+    if (result.kind !== "OK") return result;
+    return { kind: "OK", value: result.value.data.map(toPaEvent) };
+  }
+
+  // Lecture GET : tout ce qui n'est pas un 2xx lisible est un échec à réessayer (jamais de décision définitive
+  // déduite d'une lecture).
+  private async read<T>(creds: PaCredentials, path: string, schema: z.ZodType<T>): Promise<PaFetchResult<T>> {
+    const outcome = await this.send(creds, path, { method: "GET" });
+    if (outcome.kind === "AUTH_FAILED") return { kind: "AUTH_FAILED" };
+    if (outcome.kind === "TRANSPORT") return { kind: "RETRYABLE", code: outcome.code };
+    if (outcome.status < 200 || outcome.status >= 300) return { kind: "RETRYABLE", code: String(outcome.status) };
+    const parsed = schema.safeParse(outcome.json);
+    if (!parsed.success) return { kind: "RETRYABLE", code: "MALFORMED" };
+    return { kind: "OK", value: parsed.data };
   }
 
   // Appel authentifié : jeton en cache ou nouveau jeton, rafraîchi UNE seule fois sur 401. 403 = échec d'authentification
@@ -129,6 +225,8 @@ export class SuperPdpAdapter implements PaPort {
           headers: { ...init.headers, Authorization: `Bearer ${token.token}` },
           body: init.body,
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          // Aucune redirection suivie : un 3xx ne doit jamais rejouer le secret ou le jeton vers un autre hôte.
+          redirect: "error",
         });
         status = response.status;
         json = parseJson(await response.text());
@@ -165,6 +263,8 @@ export class SuperPdpAdapter implements PaPort {
           client_secret: creds.clientSecret,
         }).toString(),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        // Aucune redirection suivie : un 3xx ne doit jamais rejouer le secret ou le jeton vers un autre hôte.
+        redirect: "error",
       });
       status = response.status;
       json = parseJson(await response.text());

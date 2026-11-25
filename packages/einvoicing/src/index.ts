@@ -7,3 +7,4 @@ export * from "./pa-port";
 export * from "./status-map";
 export * from "./fake-pa.adapter";
 export * from "./superpdp/superpdp.adapter";
+export { toPaEvent } from "./superpdp/superpdp-events";

@@ -34,6 +34,7 @@ interface RecordedRequest {
   method: string;
   headers: Record<string, string>;
   body: unknown;
+  redirect: "error" | "follow" | "manual" | undefined;
 }
 
 type Handler = (request: RecordedRequest) => Response | Promise<Response>;
@@ -53,6 +54,7 @@ function fakeFetch(routes: Record<string, Handler[]>): { fetchImpl: typeof fetch
       method: init?.method ?? "GET",
       headers: { ...(init?.headers as Record<string, string> | undefined) },
       body: init?.body,
+      redirect: init?.redirect,
     };
     requests.push(recorded);
     const handler = queues.get(key)?.shift();
@@ -851,5 +853,18 @@ describe("toPaEvent", () => {
     const result = toPaEvent(wire({ details: [{ reason: "x".repeat(900) }] }));
 
     expect(result.reason).toHaveLength(500);
+  });
+});
+
+describe("SuperPdpAdapter : redirections", () => {
+  it("refuse de suivre une redirection sur le jeton comme sur les appels authentifiés", async () => {
+    const { fetchImpl, requests } = fakeFetch({
+      [TOKEN_URL]: [tokenOk()],
+      [INVOICES_URL]: [() => json(invoiceBody())],
+    });
+
+    await new SuperPdpAdapter({ fetchImpl }).submit(CREDS, SUBMIT_INPUT);
+
+    expect(requests.map((request) => request.redirect)).toEqual(["error", "error"]);
   });
 });
