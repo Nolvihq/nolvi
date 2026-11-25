@@ -19,22 +19,26 @@ export function Error401Page() {
           // eslint-disable-next-line jsx-a11y/no-autofocus
           autoFocus
         >
-          {t("portal.error_401.title")}
+          {t("portal:error_401.title")}
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
-          {t("portal.error_401.body")}
+          {t("portal:error_401.body")}
         </p>
         <footer className="mt-8 text-xs text-slate-500">
-          <p>{t("portal.footer")}</p>
+          <p>{t("portal:footer")}</p>
 
           {/* Toggle FR/EN — Surface 4 (07-UI-SPEC) */}
-          <div className="mt-4 flex justify-center gap-3 text-xs text-slate-500">
+          <div
+            role="group"
+            aria-label={t("common:language.switch_label")}
+            className="mt-4 flex justify-center gap-3 text-xs text-slate-500"
+          >
             <button
               aria-pressed={lang === "fr"}
               className={`underline-offset-2 ${lang === "fr" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
               onClick={() => switchPortalLang("fr")}
             >
-              {t("portal.lang_toggle.fr")}
+              {t("common:lang_toggle.fr")}
             </button>
             <span aria-hidden="true">·</span>
             <button
@@ -42,7 +46,7 @@ export function Error401Page() {
               className={`underline-offset-2 ${lang === "en" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
               onClick={() => switchPortalLang("en")}
             >
-              {t("portal.lang_toggle.en")}
+              {t("common:lang_toggle.en")}
             </button>
           </div>
         </footer>

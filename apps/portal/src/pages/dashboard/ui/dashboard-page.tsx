@@ -83,7 +83,7 @@ export function DashboardPage() {
         {/* Header */}
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {t("portal.dashboard.title")}
+            {t("portal:dashboard.title")}
           </h1>
         </div>
 
@@ -95,7 +95,7 @@ export function DashboardPage() {
             id="section-proposals"
             className="text-base font-semibold text-slate-900"
           >
-            {t("portal.proposals.title")}
+            {t("portal:proposals.title")}
           </h2>
 
           {proposalsQuery.isLoading ? (
@@ -106,7 +106,7 @@ export function DashboardPage() {
             </div>
           ) : !proposalsQuery.data || proposalsQuery.data.length === 0 ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-slate-500">{t("portal.proposals.empty")}</p>
+              <p className="text-sm text-slate-500">{t("portal:proposals.empty")}</p>
             </div>
           ) : (
             <ul className="mt-2">
@@ -139,7 +139,7 @@ export function DashboardPage() {
             id="section-project"
             className="text-base font-semibold text-slate-900"
           >
-            {t("portal.project.title")}
+            {t("portal:project.title")}
           </h2>
 
           {projectQuery.isLoading ? (
@@ -148,7 +148,7 @@ export function DashboardPage() {
             </div>
           ) : !projectQuery.data ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-slate-500">{t("portal.project.empty")}</p>
+              <p className="text-sm text-slate-500">{t("portal:project.empty")}</p>
             </div>
           ) : (
             <div className="mt-2 rounded-lg border border-slate-200 bg-white p-4">
@@ -172,7 +172,7 @@ export function DashboardPage() {
               <Separator className="my-3 bg-slate-200" />
 
               {projectQuery.data.tasks.length === 0 ? (
-                <p className="text-sm text-slate-500 py-4">{t("portal.project.tasks_empty")}</p>
+                <p className="text-sm text-slate-500 py-4">{t("portal:project.tasks_empty")}</p>
               ) : (
                 <ul>
                   {projectQuery.data.tasks.map((task) => {
@@ -211,7 +211,7 @@ export function DashboardPage() {
             id="section-payments"
             className="text-base font-semibold text-slate-900"
           >
-            {t("portal.payments.title")}
+            {t("portal:payments.title")}
           </h2>
 
           {paymentsQuery.isLoading ? (
@@ -221,7 +221,7 @@ export function DashboardPage() {
             </div>
           ) : !visiblePayments || visiblePayments.length === 0 ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-slate-500">{t("portal.payments.empty")}</p>
+              <p className="text-sm text-slate-500">{t("portal:payments.empty")}</p>
             </div>
           ) : (
             <ul className="mt-2">
@@ -260,7 +260,7 @@ export function DashboardPage() {
             id="section-files"
             className="text-base font-semibold text-slate-900"
           >
-            {t("portal.files.title")}
+            {t("portal:files.title")}
           </h2>
 
           {filesQuery.isLoading ? (
@@ -270,10 +270,10 @@ export function DashboardPage() {
             </div>
           ) : !filesQuery.data || filesQuery.data.length === 0 ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-slate-500">{t("portal.files.empty")}</p>
+              <p className="text-sm text-slate-500">{t("portal:files.empty")}</p>
             </div>
           ) : (
-            <ul className="mt-2" aria-label={t("portal.files.title")}>
+            <ul className="mt-2" aria-label={t("portal:files.title")}>
               {filesQuery.data.map((file) => (
                 <li
                   key={file.id}
@@ -289,9 +289,9 @@ export function DashboardPage() {
                       href={file.presignedUrl}
                       download
                       rel="noopener noreferrer"
-                      aria-label={`${t("portal.files.download")} ${file.filename}`}
+                      aria-label={`${t("portal:files.download")} ${file.filename}`}
                     >
-                      {t("portal.files.download")}
+                      {t("portal:files.download")}
                     </a>
                   </Button>
                 </li>
@@ -301,16 +301,20 @@ export function DashboardPage() {
         </section>
 
         <footer className="mt-8 text-center text-xs text-slate-500">
-          <p>{t("portal.footer")}</p>
+          <p>{t("portal:footer")}</p>
 
           {/* Toggle FR/EN — Surface 4 (07-UI-SPEC) */}
-          <div className="mt-4 flex justify-center gap-3 text-xs text-slate-500">
+          <div
+            role="group"
+            aria-label={t("common:language.switch_label")}
+            className="mt-4 flex justify-center gap-3 text-xs text-slate-500"
+          >
             <button
               aria-pressed={lang === "fr"}
               className={`underline-offset-2 ${lang === "fr" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
               onClick={() => switchPortalLang("fr")}
             >
-              {t("portal.lang_toggle.fr")}
+              {t("common:lang_toggle.fr")}
             </button>
             <span aria-hidden="true">·</span>
             <button
@@ -318,7 +322,7 @@ export function DashboardPage() {
               className={`underline-offset-2 ${lang === "en" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
               onClick={() => switchPortalLang("en")}
             >
-              {t("portal.lang_toggle.en")}
+              {t("common:lang_toggle.en")}
             </button>
           </div>
         </footer>

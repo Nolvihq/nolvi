@@ -1,0 +1,47 @@
+{
+  "dashboard": {
+    "title": "Your client portal"
+  },
+  "proposals": {
+    "title": "My proposals",
+    "empty": "No proposals yet."
+  },
+  "project": {
+    "title": "My project",
+    "empty": "Your project is not available yet.",
+    "tasks_empty": "No tasks for this project."
+  },
+  "payments": {
+    "title": "Payments",
+    "empty": "No payments recorded."
+  },
+  "files": {
+    "title": "Shared files",
+    "empty": "No files shared yet.",
+    "download": "Download",
+    "size_bytes": "{{value}} B",
+    "size_kb": "{{value}} KB",
+    "size_mb": "{{value}} MB"
+  },
+  "footer": "Powered by Kessel",
+  "magic_link": {
+    "loading_label": "Verifying…"
+  },
+  "error_401": {
+    "title": "Link unavailable",
+    "body": "This link is no longer valid or has expired. Contact your representative to get a new link."
+  },
+  "status_aria": "Status: {{label}}",
+  "payment": {
+    "status": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "failed": "Failed"
+    },
+    "kind": {
+      "deposit": "Deposit",
+      "balance": "Balance",
+      "invoice": "Invoice"
+    }
+  }
+}

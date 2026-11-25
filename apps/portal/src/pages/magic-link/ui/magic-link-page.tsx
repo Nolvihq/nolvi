@@ -51,7 +51,7 @@ export function MagicLinkPage() {
         <div
           className="rounded-lg border border-slate-200 bg-white p-6"
           role="status"
-          aria-label={t("portal.magic_link.loading_label")}
+          aria-label={t("portal:magic_link.loading_label")}
         >
           <Skeleton className="h-5 w-40" aria-hidden="true" />
           <Skeleton className="mt-4 h-4 w-64" aria-hidden="true" />
@@ -59,13 +59,17 @@ export function MagicLinkPage() {
         </div>
 
         {/* Toggle FR/EN — Surface 4 (07-UI-SPEC) */}
-        <div className="mt-4 flex justify-center gap-3 text-xs text-slate-500">
+        <div
+            role="group"
+            aria-label={t("common:language.switch_label")}
+            className="mt-4 flex justify-center gap-3 text-xs text-slate-500"
+          >
           <button
             aria-pressed={lang === "fr"}
             className={`underline-offset-2 ${lang === "fr" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
             onClick={() => switchPortalLang("fr")}
           >
-            {t("portal.lang_toggle.fr")}
+            {t("common:lang_toggle.fr")}
           </button>
           <span aria-hidden="true">·</span>
           <button
@@ -73,7 +77,7 @@ export function MagicLinkPage() {
             className={`underline-offset-2 ${lang === "en" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
             onClick={() => switchPortalLang("en")}
           >
-            {t("portal.lang_toggle.en")}
+            {t("common:lang_toggle.en")}
           </button>
         </div>
       </div>
