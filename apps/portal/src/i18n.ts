@@ -13,6 +13,19 @@ function detectLang(): "fr" | "en" {
   return "fr";
 }
 
-void i18n.changeLanguage(detectLang());
+const LANG_COOKIE_MAX_AGE_SECONDS = 31_536_000; // un an
+
+// Reflète la langue active dans le document : <html lang>, titre et cookie portal_lang (valeur toujours
+// fr ou en, jamais d'identifiant). Le portail ne modifie jamais la langue de l'org : le choix reste local.
+function syncDocumentLanguage(): void {
+  const lang = i18n.language === "en" ? "en" : "fr";
+  document.documentElement.lang = lang;
+  document.title = i18n.t("common:app.title");
+  document.cookie = `portal_lang=${lang}; path=/; max-age=${LANG_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`;
+}
+
+i18n.on("languageChanged", syncDocumentLanguage);
+
+void i18n.changeLanguage(detectLang()).then(syncDocumentLanguage);
 
 export default i18n;

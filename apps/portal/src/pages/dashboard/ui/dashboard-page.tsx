@@ -9,6 +9,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Separator } from "@/shared/ui/separator";
 import { portalApi, PortalUnauthorizedError, type PortalFileDto } from "@/shared/lib/api";
 import { usePortalLang } from "@/shared/lib/use-portal-lang";
+import { formatFileSize, formatMoney } from "@/shared/lib/format";
 import { PROPOSAL_STATUS_META } from "@/entities/proposal/status";
 import { PROJECT_STATUS_META } from "@/entities/project/status";
 import { PAYMENT_KIND_LABEL, PAYMENT_STATUS_META, isHiddenPayment } from "@/entities/payment/model";
@@ -17,26 +18,6 @@ import { PAYMENT_KIND_LABEL, PAYMENT_STATUS_META, isHiddenPayment } from "@/enti
 // 3 sections : Mes propositions (PORT-02), Mon projet (PORT-03), Paiements (PORT-04).
 // Toute réponse 401 redirige vers / (JWT expiré — UI-SPEC States & Transitions).
 // Aucun contrôle d'écriture : pas de checkbox, pas de bouton d'action (T-4-ui-write).
-
-// Formate une taille en octets en chaîne lisible (Ko / Mo).
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
-}
-
-// Cache des Intl.NumberFormat par devise : instancier un formatter dans .map() le recrée à CHAQUE
-// render (coûteux). Un formatter par devise, réutilisé (perf, code-review 2026-06-26).
-const currencyFormatters = new Map<string, Intl.NumberFormat>();
-function formatCents(amountCents: number, currency: string): string {
-  const cur = currency || "EUR";
-  let fmt = currencyFormatters.get(cur);
-  if (!fmt) {
-    fmt = new Intl.NumberFormat("fr-FR", { style: "currency", currency: cur });
-    currencyFormatters.set(cur, fmt);
-  }
-  return fmt.format(amountCents / 100);
-}
 
 // Icône lucide selon le contentType du fichier (UI-SPEC Surface 2 file icon pattern).
 function FileIcon({ contentType }: { contentType: string }) {
@@ -120,7 +101,7 @@ export function DashboardPage() {
                     <span className="text-sm text-slate-900">{proposal.title}</span>
                     <Badge
                       className={meta.badge}
-                      aria-label={`Statut : ${meta.label}`}
+                      aria-label={t("portal:status_aria", { label: meta.label })}
                     >
                       {meta.label}
                     </Badge>
@@ -161,7 +142,7 @@ export function DashboardPage() {
                   return (
                     <Badge
                       className={meta.badge}
-                      aria-label={`Statut : ${meta.label}`}
+                      aria-label={t("portal:status_aria", { label: meta.label })}
                     >
                       {meta.label}
                     </Badge>
@@ -228,7 +209,7 @@ export function DashboardPage() {
               {visiblePayments.map((payment) => {
                 const kindLabel = PAYMENT_KIND_LABEL[payment.kind];
                 const meta = PAYMENT_STATUS_META[payment.status];
-                const formattedAmount = formatCents(payment.amountCents, payment.currency);
+                const formattedAmount = formatMoney(payment.amountCents, payment.currency);
 
                 return (
                   <li
@@ -241,7 +222,7 @@ export function DashboardPage() {
                     </div>
                     <Badge
                       className={meta.badge}
-                      aria-label={`Statut : ${meta.label}`}
+                      aria-label={t("portal:status_aria", { label: meta.label })}
                     >
                       {meta.label}
                     </Badge>

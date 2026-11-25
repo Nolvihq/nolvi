@@ -5,6 +5,7 @@
 // OrgBrandingDto : source de vérité unique @kessel/shared (anti-drift front/back).
 export type { OrgBrandingDto } from "@kessel/shared";
 import type { OrgBrandingDto } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
 
 // ---- DTOs (miroir des DTOs Plan 03 côté API) ----
 
@@ -64,8 +65,13 @@ export class PortalUnauthorizedError extends Error {
 
 // ---- Fetch helper ----
 
+// Langue active du portail, toujours fr ou en (jamais une chaîne brute du navigateur).
+function acceptLanguage(): "fr" | "en" {
+  return i18n.language === "en" ? "en" : "fr";
+}
+
 async function portalFetch<T>(path: string): Promise<T> {
-  const res = await fetch(path, { credentials: "include" });
+  const res = await fetch(path, { credentials: "include", headers: { "Accept-Language": acceptLanguage() } });
   if (res.status === 401) throw new PortalUnauthorizedError();
   if (!res.ok) throw new Error(`Portal API ${path} -> ${res.status}`);
   return res.json() as Promise<T>;
@@ -86,7 +92,7 @@ export const portalApi = {
     fetch("/portal/auth/exchange", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "Accept-Language": acceptLanguage() },
       body: JSON.stringify({ token }),
     }),
 };

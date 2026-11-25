@@ -9,7 +9,12 @@
   "project": {
     "title": "My project",
     "empty": "Your project is not available yet.",
-    "tasks_empty": "No tasks for this project."
+    "tasks_empty": "No tasks for this project.",
+    "status": {
+      "active": "Active",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    }
   },
   "payments": {
     "title": "Payments",
@@ -42,6 +47,13 @@
       "deposit": "Deposit",
       "balance": "Balance",
       "invoice": "Invoice"
+    }
+  },
+  "proposal": {
+    "status": {
+      "draft": "Draft",
+      "sent": "Sent",
+      "signed": "Signed"
     }
   }
 }
