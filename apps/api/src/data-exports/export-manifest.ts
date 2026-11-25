@@ -70,6 +70,11 @@ export const EXPORT_MANIFEST: Record<string, ExportManifestEntry> = {
   UsageCounter: ofOrg("usage-counters"),
   McpConnection: ofOrg("mcp-connections"),
   McpAudit: ofOrg("mcp-audit"),
+  // v1.3 phase 6 : les identifiants PA ne sont stockés que chiffrés et ne quittent jamais la base.
+  EInvoiceConnection: ofOrg("einvoice-connection", ["credentialsCipher", "credentialsKeyId"]),
+  // Clé de stockage interne de la copie figée omise (précédent PortalFile.objectKey).
+  InvoiceTransmission: ofOrg("invoice-transmissions", ["frozenKey"]),
+  InvoiceTransmissionEvent: ofOrg("invoice-transmission-events"),
   InstanceState: excluded("État technique de l'instance (marqueurs de reprise), sans lien avec une organisation."),
   LegalAcceptance: excluded("Donnée du compte utilisateur (acceptation des textes), pas de l'organisation."),
   OrgExport: excluded("Métadonnées des exports eux-mêmes ; l'archive n'est pas son propre contenu."),

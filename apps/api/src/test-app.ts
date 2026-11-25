@@ -57,11 +57,17 @@ export interface BootTestAppOptions {
   stripeClient?: object;
   // Générateur IA substitué au générateur de production (PROPOSAL_GENERATOR) : seule I/O IA fakée.
   proposalGenerator?: object;
+  // Port PA substitué (PA_PORT). Défaut : FakePaAdapter, appliqué dans tous les cas : aucune spec ne joint la PA (D-03).
+  paPort?: object;
   // Port d'écoute fixe (UAT Playwright : le proxy Vite vise localhost:3000). Défaut : port éphémère.
   port?: number;
   // Origine publique du web (UAT Playwright) : liens de paiement et baseURL Better Auth. Défaut : http://localhost.
   publicOrigin?: string;
 }
+
+// Crons de la facturation électronique, arrêtés dans toute app de test : ils tournent chaque minute et
+// rendraient les specs non déterministes. Les specs de job appellent run() directement (précédent invoice-export.spec.ts).
+const EINVOICE_CRON_NAMES = ["einvoice-dispatch", "einvoice-poll", "einvoice-reconcile"];
 
 const TEST_SMTP_HOST = "smtp.kessel.test";
 // Joi .email() refuse le TLD .test (liste IANA) : example.com est accepté.
@@ -155,6 +161,8 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   const { AppModule } = await import("./app.module");
   const { StorageService } = await import("@kessel/proposals");
   const { STRIPE_CLIENT } = await import("@kessel/payments");
+  const { PA_PORT, FakePaAdapter } = await import("@kessel/einvoicing");
+  const { SchedulerRegistry } = await import("@nestjs/schedule");
   const { MAILER } = await import("./mail/mailer.port");
   const { Test } = await import("@nestjs/testing");
   const { default: Stripe } = await import("stripe");
@@ -226,6 +234,17 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
       if (!buf) throw new Error(`objet absent: ${key}`);
       return buf;
     }
+    // Copie figée transmise à la PA (D-10) : même schéma de clé que transmittedPdfKey, lève si absente.
+    async putTransmittedPdf(orgId: string, invoiceId: string, transmissionId: string, pdf: Buffer): Promise<string> {
+      const key = `invoices/${orgId}/${invoiceId}/transmitted-${transmissionId}.pdf`;
+      this.store.set(key, pdf);
+      return key;
+    }
+    async getTransmittedPdf(key: string): Promise<Buffer> {
+      const buf = this.store.get(key);
+      if (!buf) throw new Error(`objet absent: ${key}`);
+      return buf;
+    }
     async putPortalFile(
       orgId: string,
       contactId: string,
@@ -293,7 +312,10 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     .useValue(defaultStripeStub)
     // PROD-06 : aucun SMTP en e2e ; les envois sont capturés par FakeMailer.
     .overrideProvider(MAILER)
-    .useValue(fakeMailer);
+    .useValue(fakeMailer)
+    // D-03 : le port PA est TOUJOURS remplacé, aucune spec automatisée ne peut joindre SUPER PDP.
+    .overrideProvider(PA_PORT)
+    .useValue(opts.paPort ?? new FakePaAdapter());
 
   if (opts.proposalGenerator) {
     const { PROPOSAL_GENERATOR } = await import("@kessel/ai");
@@ -377,6 +399,11 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   }
 
   await app.listen(opts.port ?? 0); // port éphémère par défaut
+  // Arrêt des crons d'e-invoicing (garde doesExist : sans effet tant que les jobs n'existent pas).
+  const schedulerRegistry = app.get(SchedulerRegistry);
+  for (const name of EINVOICE_CRON_NAMES) {
+    if (schedulerRegistry.doesExist("cron", name)) schedulerRegistry.getCronJob(name).stop();
+  }
   const server = app.getHttpServer();
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 3000;

@@ -44,6 +44,12 @@ export function facturxPdfKey(orgId: string, invoiceId: string): string {
   return `invoices/${orgId}/${invoiceId}/facturx.pdf`;
 }
 
+// Clé de la copie figée des octets transmis à la PA (v1.3 phase 6, D-10) : une clé par transmission, que
+// regenerateFacturx n'écrase jamais, sous le préfixe invoices/{orgId}/ couvert par la suppression d'org.
+export function transmittedPdfKey(orgId: string, invoiceId: string, transmissionId: string): string {
+  return `invoices/${orgId}/${invoiceId}/transmitted-${transmissionId}.pdf`;
+}
+
 // Clé déterministe de l'archive d'export d'une org (bucket signé, non public).
 export function exportObjectKey(orgId: string, exportId: string): string {
   return `exports/${orgId}/${exportId}.zip`;
@@ -149,6 +155,26 @@ export class StorageService implements OnModuleInit {
   // Relit le PDF Factur-X. Comme getInvoicePdf : la garde forOrg (IDOR, T-3-16) vit dans le controller
   // AVANT cet appel ; la clé est dérivée de l'orgId de session, jamais d'une entrée client.
   async getFacturxPdf(key: string): Promise<Buffer> {
+    const stream = await this.client.getObject(BUCKET, key);
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+    }
+    return Buffer.concat(chunks);
+  }
+
+  // Copie figée des octets transmis à la PA (D-10), même bucket que le PDF Factur-X. La garde d'appartenance
+  // (facture de l'org de session) vit chez l'appelant ; la clé est dérivée de l'orgId de session.
+  async putTransmittedPdf(orgId: string, invoiceId: string, transmissionId: string, pdf: Buffer): Promise<string> {
+    const key = transmittedPdfKey(orgId, invoiceId, transmissionId);
+    await this.client.putObject(BUCKET, key, pdf, pdf.length, {
+      "Content-Type": "application/pdf",
+    });
+    return key;
+  }
+
+  // Relit la copie figée transmise à la PA (même lecture que getFacturxPdf).
+  async getTransmittedPdf(key: string): Promise<Buffer> {
     const stream = await this.client.getObject(BUCKET, key);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {
