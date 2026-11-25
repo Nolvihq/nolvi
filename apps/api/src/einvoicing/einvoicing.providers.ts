@@ -1,6 +1,7 @@
 import type { Provider, Type } from "@nestjs/common";
 import { INVOICE_ISSUED_HOOK } from "@kessel/invoicing";
 import { TransmissionOutboxService } from "./transmission-outbox.service";
+import { TransmissionReconcileJob } from "./transmission-reconcile.job";
 
 // Tableaux DI de la facturation électronique (v1.3 phase 6, piste A). Pas de module Nest dédié : comme
 // DATA_EXPORTS_*, StorageService et les services de facture sont des providers plats d'AppModule.
@@ -9,6 +10,7 @@ import { TransmissionOutboxService } from "./transmission-outbox.service";
 // relevé et lecture (06-06). Tant que PA_PORT n'est pas lié à l'adaptateur réel, bootTestApp le remplace par un faux.
 export const EINVOICING_PROVIDERS: Provider[] = [
   TransmissionOutboxService,
+  TransmissionReconcileJob,
   // Le domaine invoicing appelle ce jeton dans sa transaction d'émission (@Optional : nul sans cette liaison).
   { provide: INVOICE_ISSUED_HOOK, useExisting: TransmissionOutboxService },
 ];

@@ -1,10 +1,10 @@
+import pg from "pg";
 import Stripe from "stripe";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { InvoiceDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
-import { TransmissionOutboxService } from "./transmission-outbox.service";
 
 // e2e de l'outbox de transmission (EINV-02, D-07, D-08) : Postgres réel, aucun mock, aucun appel réseau.
 // Prouve que l'émission crée la ligne de transmission dans la même transaction que l'allocation du numéro.
@@ -22,8 +22,14 @@ interface TestOrg {
   cookie: string;
 }
 
+// Import dynamique après le boot : ces modules tirent @kessel/auth, qui exige DATABASE_URL à l'import.
+type OutboxCtor = typeof import("./transmission-outbox.service").TransmissionOutboxService;
+type ReconcileJobCtor = typeof import("./transmission-reconcile.job").TransmissionReconcileJob;
+
 describe("outbox de transmission : naissance à l'émission (real Postgres)", () => {
   let app: TestApp;
+  let OutboxService: OutboxCtor;
+  let ReconcileJob: ReconcileJobCtor;
 
   const post = (cookie: string, path: string, body?: unknown): Promise<Response> =>
     fetch(`${app.baseUrl}${path}`, {
@@ -157,6 +163,8 @@ describe("outbox de transmission : naissance à l'émission (real Postgres)", ()
   beforeAll(async () => {
     process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
     app = await bootTestApp({ disableThrottle: true });
+    ({ TransmissionOutboxService: OutboxService } = await import("./transmission-outbox.service"));
+    ({ TransmissionReconcileJob: ReconcileJob } = await import("./transmission-reconcile.job"));
   });
 
   afterAll(async () => {
@@ -222,7 +230,7 @@ describe("outbox de transmission : naissance à l'émission (real Postgres)", ()
     const org = await newOrg("OutboxNoClient");
     const invoiceId = await issuedInvoice(org, await createIssuableClient(app, org.orgId));
     await connect(org.orgId);
-    const hook = app._nestApp.get(TransmissionOutboxService);
+    const hook = app._nestApp.get(OutboxService);
 
     await app.basePrisma.$transaction((tx) =>
       hook.onIssued(tx, {
@@ -283,5 +291,80 @@ describe("outbox de transmission : naissance à l'émission (real Postgres)", ()
     const creditId = await creditNote(org, invoiceId);
 
     expect(await transmissionOf(creditId)).toMatchObject({ status: "PENDING" });
+  });
+
+describe("rattrapage des transmissions manquantes", () => {
+    const outbox = () => app._nestApp.get(OutboxService) as InstanceType<OutboxCtor>;
+
+    // Facture émise AVANT la connexion (le crochet n'a donc rien écrit), puis connexion activée à `activatedAt`.
+    async function orphanInvoice(label: string, activatedAt: Date): Promise<{ org: TestOrg; invoiceId: string }> {
+      const org = await newOrg(label);
+      const invoiceId = await issuedInvoice(org, await createIssuableClient(app, org.orgId));
+      await connect(org.orgId, "ACTIVE", activatedAt);
+      expect(await transmissionOf(invoiceId)).toBeNull();
+      return { org, invoiceId };
+    }
+
+    it("crée la ligne manquante d'une facture émise après l'activation, une seule fois", async () => {
+      const { invoiceId } = await orphanInvoice("ReconcileOne", new Date(Date.now() - 60_000));
+
+      expect(await outbox().reconcile(new Date())).toBe(1);
+
+      const row = await transmissionOf(invoiceId);
+      expect(row).toMatchObject({ status: "PENDING" });
+      expect(row?.events.map((e) => e.kind)).toEqual(["QUEUED"]);
+      expect(await outbox().reconcile(new Date())).toBe(0);
+    });
+
+    it("ne rattrape ni une facture émise avant l'activation, ni un brouillon, ni une facture déjà transmise", async () => {
+      const { org, invoiceId } = await orphanInvoice("ReconcileSkip", new Date(Date.now() + 3_600_000));
+      const draftId = await draft(org, await createIssuableClient(app, org.orgId));
+      const queued = await newOrg("ReconcileQueued");
+      await connect(queued.orgId);
+      const queuedId = await issuedInvoice(queued, await createIssuableClient(app, queued.orgId));
+
+      expect(await outbox().reconcile(new Date())).toBe(0);
+
+      expect(await transmissionOf(invoiceId)).toBeNull();
+      expect(await transmissionOf(draftId)).toBeNull();
+      expect(await transmissionsOf(queued.orgId)).toHaveLength(1);
+      expect((await transmissionOf(queuedId))?.events).toHaveLength(1);
+    });
+
+    it("deux rattrapages concurrents ne créent qu'une ligne (unique invoiceId, P2002 absorbé)", async () => {
+      const { org, invoiceId } = await orphanInvoice("ReconcileRace", new Date(Date.now() - 60_000));
+
+      const counts = await Promise.all([outbox().reconcile(new Date()), outbox().reconcile(new Date())]);
+
+      expect(counts.reduce((a, b) => a + b, 0)).toBe(1);
+      expect(await transmissionsOf(org.orgId)).toHaveLength(1);
+      expect((await transmissionOf(invoiceId))?.events).toHaveLength(1);
+    });
+
+    it("le cron est planifié toutes les 10 minutes en Europe/Paris et cède au verrou einvoice-reconcile tenu ailleurs", async () => {
+      const { SchedulerRegistry } = await import("@nestjs/schedule");
+      const cron = (app._nestApp.get(SchedulerRegistry) as InstanceType<typeof SchedulerRegistry>).getCronJob(
+        "einvoice-reconcile",
+      );
+      expect(cron.cronTime.source).toBe("*/10 * * * *");
+      expect(cron.cronTime.timeZone).toBe("Europe/Paris");
+
+      const { invoiceId } = await orphanInvoice("ReconcileLock", new Date(Date.now() - 60_000));
+      const job = app._nestApp.get(ReconcileJob) as InstanceType<ReconcileJobCtor>;
+      const holder = new pg.Client({ connectionString: process.env.DATABASE_URL });
+      await holder.connect();
+      try {
+        await holder.query("SELECT pg_advisory_lock(hashtext($1))", ["einvoice-reconcile"]);
+        await job.run();
+        expect(await transmissionOf(invoiceId)).toBeNull();
+        await holder.query("SELECT pg_advisory_unlock(hashtext($1))", ["einvoice-reconcile"]);
+      } finally {
+        await holder.end();
+      }
+
+      await job.run();
+
+      expect(await transmissionOf(invoiceId)).toMatchObject({ status: "PENDING" });
+    });
   });
 });
