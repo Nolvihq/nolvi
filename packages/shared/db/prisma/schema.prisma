@@ -94,6 +94,10 @@ model Organization {
   mcpEnabled        Boolean   @default(true)
   mcpConnections    McpConnection[]
   mcpAudits         McpAudit[]
+  // v1.3 Phase 6 — relations inverses de la transmission PA (SCOPED_MODELS orgId direct)
+  eInvoiceConnection        EInvoiceConnection?
+  invoiceTransmissions      InvoiceTransmission[]
+  invoiceTransmissionEvents InvoiceTransmissionEvent[]
 
   @@map("organization")
 }
@@ -609,6 +613,7 @@ model Invoice {
   payments           Payment[]      @relation("InvoicePayments")
   depositPayment     Payment?       @relation("DepositInvoice", fields: [depositPaymentId], references: [id], onDelete: Restrict)
   depositReprises    InvoiceLine[]  @relation("LineDepositInvoice")
+  transmission       InvoiceTransmission? // v1.3 P6 : transmission à la PA (au plus une par facture)
 
   @@unique([orgId, invoiceNumber])
   @@index([orgId])
@@ -1021,4 +1026,111 @@ model McpAudit {
   org          Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@index([orgId, createdAt])
+}
+
+// === Transmission à la plateforme agréée (v1.3 Phase 6, EINV-01..03 / EINV-05) ===
+enum EInvoiceProvider {
+  SUPER_PDP
+}
+
+enum EInvoiceConnectionStatus {
+  ACTIVE
+  BLOCKED
+  DISCONNECTED
+}
+
+// EInvoiceConnection : connexion de l'org à sa PA (D-05), au plus une par org (unique orgId).
+// SCOPED_MODELS orgId direct. Les identifiants ne sont stockés que chiffrés (credentialsCipher) et ne sont
+// jamais exportés. À la déconnexion la ligne reste (DISCONNECTED, identifiants effacés, curseur gardé).
+model EInvoiceConnection {
+  id                String                   @id @default(uuid())
+  orgId             String                   @unique
+  provider          EInvoiceProvider         @default(SUPER_PDP)
+  status            EInvoiceConnectionStatus
+  credentialsCipher String?
+  credentialsKeyId  String?
+  env               String?
+  companySiren      String?
+  activatedAt       DateTime?
+  lastTestAt        DateTime?
+  lastTestOk        Boolean?
+  lastTestErrorCode String?
+  lastEventId       BigInt? // curseur du relevé des événements PA (06-06)
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  org               Organization             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+enum InvoiceTransmissionStatus {
+  PENDING
+  SUBMITTING
+  SUBMITTED
+  DEPOSITED
+  REJECTED
+  REFUSED
+  FAILED
+  NOT_APPLICABLE
+}
+
+// InvoiceTransmission : machine à états de la transmission d'une facture à la PA (D-06) et ligne d'outbox
+// (D-07, D-09 : bail, prochain essai, compteurs). Une transmission par facture (unique invoiceId).
+// SCOPED_MODELS orgId direct. frozenKey/frozenSha256 : copie figée des octets transmis (D-10).
+model InvoiceTransmission {
+  id              String                     @id @default(uuid())
+  orgId           String
+  invoiceId       String                     @unique
+  status          InvoiceTransmissionStatus
+  reasonCode      String?
+  lifecycleCode   String?
+  paInvoiceId     String?
+  paReason        String?
+  frozenKey       String?
+  frozenSha256    String?
+  attempts        Int                        @default(0)
+  fileAttempts    Int                        @default(0)
+  nextAttemptAt   DateTime?
+  lockedUntil     DateTime?
+  submitStartedAt DateTime?
+  lastEventAt     DateTime?
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+  org             Organization               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice         Invoice                    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  events          InvoiceTransmissionEvent[]
+
+  @@index([orgId, status])
+  @@index([status, nextAttemptAt])
+  @@index([orgId, paInvoiceId])
+}
+
+enum InvoiceTransmissionEventKind {
+  QUEUED
+  FILE_FROZEN
+  SENT
+  FAILED
+  RETRIED
+  PA_LIFECYCLE
+  PA_REJECTED
+  PA_OTHER
+}
+
+// InvoiceTransmissionEvent : historique en ajout seul d'une transmission. Porte son propre orgId
+// (SCOPED_MODELS) : le relevé (06-06) l'écrit en transaction non scopée avec orgId explicite et le web
+// le lit par forOrg. paEventId nul pour les événements propres à Kessel (plusieurs NULL admis par l'unique).
+model InvoiceTransmissionEvent {
+  id             String                       @id @default(uuid())
+  orgId          String
+  transmissionId String
+  kind           InvoiceTransmissionEventKind
+  paEventId      String?
+  lifecycleCode  String?
+  rawCode        String?
+  reason         String?
+  occurredAt     DateTime
+  createdAt      DateTime                     @default(now())
+  org            Organization                 @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  transmission   InvoiceTransmission          @relation(fields: [transmissionId], references: [id], onDelete: Cascade)
+
+  @@unique([transmissionId, paEventId])
+  @@index([orgId, transmissionId, occurredAt])
 }

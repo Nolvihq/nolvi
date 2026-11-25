@@ -162,6 +162,38 @@ export const McpToolOutcome = {
     ERROR: "ERROR"
 } as const;
 export type McpToolOutcome = (typeof McpToolOutcome)[keyof typeof McpToolOutcome];
+export const EInvoiceProvider = {
+    SUPER_PDP: "SUPER_PDP"
+} as const;
+export type EInvoiceProvider = (typeof EInvoiceProvider)[keyof typeof EInvoiceProvider];
+export const EInvoiceConnectionStatus = {
+    ACTIVE: "ACTIVE",
+    BLOCKED: "BLOCKED",
+    DISCONNECTED: "DISCONNECTED"
+} as const;
+export type EInvoiceConnectionStatus = (typeof EInvoiceConnectionStatus)[keyof typeof EInvoiceConnectionStatus];
+export const InvoiceTransmissionStatus = {
+    PENDING: "PENDING",
+    SUBMITTING: "SUBMITTING",
+    SUBMITTED: "SUBMITTED",
+    DEPOSITED: "DEPOSITED",
+    REJECTED: "REJECTED",
+    REFUSED: "REFUSED",
+    FAILED: "FAILED",
+    NOT_APPLICABLE: "NOT_APPLICABLE"
+} as const;
+export type InvoiceTransmissionStatus = (typeof InvoiceTransmissionStatus)[keyof typeof InvoiceTransmissionStatus];
+export const InvoiceTransmissionEventKind = {
+    QUEUED: "QUEUED",
+    FILE_FROZEN: "FILE_FROZEN",
+    SENT: "SENT",
+    FAILED: "FAILED",
+    RETRIED: "RETRIED",
+    PA_LIFECYCLE: "PA_LIFECYCLE",
+    PA_REJECTED: "PA_REJECTED",
+    PA_OTHER: "PA_OTHER"
+} as const;
+export type InvoiceTransmissionEventKind = (typeof InvoiceTransmissionEventKind)[keyof typeof InvoiceTransmissionEventKind];
 export type ApiKey = {
     id: string;
     orgId: string;
@@ -213,6 +245,23 @@ export type DealActivity = {
     type: ActivityType;
     content: string;
     createdAt: Generated<Timestamp>;
+};
+export type EInvoiceConnection = {
+    id: string;
+    orgId: string;
+    provider: Generated<EInvoiceProvider>;
+    status: EInvoiceConnectionStatus;
+    credentialsCipher: string | null;
+    credentialsKeyId: string | null;
+    env: string | null;
+    companySiren: string | null;
+    activatedAt: Timestamp | null;
+    lastTestAt: Timestamp | null;
+    lastTestOk: boolean | null;
+    lastTestErrorCode: string | null;
+    lastEventId: string | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
 };
 export type InstanceState = {
     key: string;
@@ -275,6 +324,38 @@ export type InvoiceLine = {
     position: number;
     depositInvoiceId: string | null;
     depositPaymentId: string | null;
+};
+export type InvoiceTransmission = {
+    id: string;
+    orgId: string;
+    invoiceId: string;
+    status: InvoiceTransmissionStatus;
+    reasonCode: string | null;
+    lifecycleCode: string | null;
+    paInvoiceId: string | null;
+    paReason: string | null;
+    frozenKey: string | null;
+    frozenSha256: string | null;
+    attempts: Generated<number>;
+    fileAttempts: Generated<number>;
+    nextAttemptAt: Timestamp | null;
+    lockedUntil: Timestamp | null;
+    submitStartedAt: Timestamp | null;
+    lastEventAt: Timestamp | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
+};
+export type InvoiceTransmissionEvent = {
+    id: string;
+    orgId: string;
+    transmissionId: string;
+    kind: InvoiceTransmissionEventKind;
+    paEventId: string | null;
+    lifecycleCode: string | null;
+    rawCode: string | null;
+    reason: string | null;
+    occurredAt: Timestamp;
+    createdAt: Generated<Timestamp>;
 };
 export type LegalAcceptance = {
     id: string;
@@ -565,10 +646,13 @@ export type DB = {
     Contact: Contact;
     Deal: Deal;
     DealActivity: DealActivity;
+    EInvoiceConnection: EInvoiceConnection;
     InstanceState: InstanceState;
     Invoice: Invoice;
     InvoiceCounter: InvoiceCounter;
     InvoiceLine: InvoiceLine;
+    InvoiceTransmission: InvoiceTransmission;
+    InvoiceTransmissionEvent: InvoiceTransmissionEvent;
     LegalAcceptance: LegalAcceptance;
     McpAudit: McpAudit;
     McpConnection: McpConnection;
