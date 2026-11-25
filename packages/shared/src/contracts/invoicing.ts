@@ -10,6 +10,7 @@
 
 import type { VatTotals } from "../vat";
 import type { MissingLegalField } from "./legal-identity";
+import type { InvoiceTransmissionBadgeDto } from "./einvoicing";
 
 // === Enums const-object (miroirs des enums Prisma) ===
 
@@ -259,6 +260,7 @@ export interface InvoiceListItemDto {
   hasCreditNote: boolean;
   hasBudgetLines: boolean; // D-09 : la facture porte au moins une ligne BUDGET
   isDeposit: boolean; // v1.3 P3 : facture d'acompte (depositPaymentId non nul)
+  transmission?: InvoiceTransmissionBadgeDto | null; // v1.3 P6 : résumé de transmission PA, rempli par 06-06
 }
 
 /** Détail d'une facture : DTO complet + libellés résolus et avoir lié. */

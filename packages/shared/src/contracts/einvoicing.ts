@@ -1,0 +1,138 @@
+// Contrat partagé de la transmission à la plateforme agréée (v1.3 Phase 6, EINV-01..03 / EINV-05) :
+// DTO lus par l'API et le web. TypeScript pur, sans dépendance Node.
+// Aucun DTO de sortie ne porte d'identifiant, de secret ni de chiffré (D-05, T-06-505).
+
+// Fournisseur de PA géré par Kessel (miroir de l'enum Prisma EInvoiceProvider).
+export const EINVOICE_PROVIDERS = ["SUPER_PDP"] as const;
+export type EInvoiceProvider = (typeof EINVOICE_PROVIDERS)[number];
+
+// État de la connexion vu par l'interface : aucune ligne, active, ou bloquée.
+export type EInvoiceConnectionState = "none" | "connected" | "blocked";
+
+// Environnement de la PA auquel les identifiants donnent accès.
+export type EInvoiceEnvironment = "sandbox" | "production";
+
+// Connexion PA de l'organisation, sans identifiant ni secret (D-05).
+export interface EInvoiceConnectionDto {
+  state: EInvoiceConnectionState;
+  provider: EInvoiceProvider;
+  env: EInvoiceEnvironment | null;
+  companySiren: string | null;
+  orgSiren: string | null;
+  lastTestAt: string | null;
+  lastTestOk: boolean | null;
+  activatedAt: string | null;
+}
+
+// Entrée de connexion : les seuls champs qui portent un secret, jamais renvoyés.
+export interface ConnectEInvoiceInput {
+  clientId: string;
+  clientSecret: string;
+}
+
+// Codes d'erreur de l'API e-invoicing (valeur = clé).
+export const EINVOICE_ERROR_CODE = {
+  INVALID_CREDENTIALS: "INVALID_CREDENTIALS",
+  SIREN_MISMATCH: "SIREN_MISMATCH",
+  UNSUPPORTED_COMPANY: "UNSUPPORTED_COMPANY",
+  UNAVAILABLE: "UNAVAILABLE",
+  UNKNOWN: "UNKNOWN",
+  NOT_CONFIGURED: "NOT_CONFIGURED",
+  ORG_SIREN_MISSING: "ORG_SIREN_MISSING",
+  NOT_CONNECTED: "NOT_CONNECTED",
+  RETRY_NOT_ALLOWED: "RETRY_NOT_ALLOWED",
+  FILE_NOT_READY: "FILE_NOT_READY",
+  TRANSMISSION_FROZEN: "TRANSMISSION_FROZEN",
+} as const;
+export type EInvoiceErrorCode = (typeof EINVOICE_ERROR_CODE)[keyof typeof EINVOICE_ERROR_CODE];
+
+// Corps d'une erreur e-invoicing ; paSiren et orgSiren servent au message d'écart de SIREN.
+export interface EInvoiceErrorBody {
+  code: EInvoiceErrorCode;
+  message: string;
+  paSiren?: string;
+  orgSiren?: string;
+}
+
+// Statuts grossiers d'une transmission (miroir de l'enum Prisma InvoiceTransmissionStatus, ordre compris).
+export const INVOICE_TRANSMISSION_STATUSES = [
+  "PENDING",
+  "SUBMITTING",
+  "SUBMITTED",
+  "DEPOSITED",
+  "REJECTED",
+  "REFUSED",
+  "FAILED",
+  "NOT_APPLICABLE",
+] as const;
+export type InvoiceTransmissionStatus = (typeof INVOICE_TRANSMISSION_STATUSES)[number];
+
+// Raisons d'un échec FAILED (texte libre en base, union ici).
+export type TransmissionFailureReason = "PRECHECK" | "RETRIES_EXHAUSTED" | "FILE_NOT_READY" | "CONNECTION_REPLACED";
+
+// Raisons d'un statut NOT_APPLICABLE.
+export type TransmissionNotApplicableReason =
+  | "PRIVATE_BUYER"
+  | "FOREIGN_BUYER"
+  | "PUBLIC_ENTITY"
+  | "CORRECTS_REJECTED_OR_REFUSED";
+
+// Codes de cycle de vie de la réforme (DGFiP), de "200" à "213".
+export const TRANSMISSION_LIFECYCLE_CODES = [
+  "200",
+  "201",
+  "202",
+  "203",
+  "204",
+  "205",
+  "206",
+  "207",
+  "208",
+  "209",
+  "210",
+  "211",
+  "212",
+  "213",
+] as const;
+export type TransmissionLifecycleCode = (typeof TRANSMISSION_LIFECYCLE_CODES)[number];
+
+// Résumé de transmission affiché en pastille (liste et détail de facture).
+export interface InvoiceTransmissionBadgeDto {
+  status: InvoiceTransmissionStatus;
+  lifecycleCode: TransmissionLifecycleCode | null;
+  reasonCode: TransmissionFailureReason | TransmissionNotApplicableReason | null;
+  connectionBlocked: boolean;
+}
+
+// Types d'événements de l'historique (miroir de l'enum Prisma InvoiceTransmissionEventKind, ordre compris).
+export const TRANSMISSION_EVENT_KINDS = [
+  "QUEUED",
+  "FILE_FROZEN",
+  "SENT",
+  "FAILED",
+  "RETRIED",
+  "PA_LIFECYCLE",
+  "PA_REJECTED",
+  "PA_OTHER",
+] as const;
+export type TransmissionEventKind = (typeof TRANSMISSION_EVENT_KINDS)[number];
+
+// Événement de l'historique d'une transmission, jamais le code brut de la PA.
+export interface InvoiceTransmissionEventDto {
+  id: string;
+  kind: TransmissionEventKind;
+  lifecycleCode: TransmissionLifecycleCode | null;
+  reason: string | null;
+  occurredAt: string;
+}
+
+// Détail d'une transmission : pastille, empreinte du fichier figé, motif de la PA et historique.
+export interface InvoiceTransmissionDetailDto extends InvoiceTransmissionBadgeDto {
+  id: string;
+  invoiceId: string;
+  frozenSha256: string | null;
+  paReason: string | null;
+  lastEventAt: string | null;
+  canRetry: boolean;
+  events: InvoiceTransmissionEventDto[];
+}

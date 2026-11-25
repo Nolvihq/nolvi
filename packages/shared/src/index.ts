@@ -75,3 +75,6 @@ export * from "./contracts/validated-models";
 
 // v1.3 Phase 5 — assainissement des textes de tiers (zero-width, bidi, tags Unicode, contrôles), partagé api/ai/web.
 export * from "./untrusted-text";
+
+// v1.3 Phase 6 — contrat de la transmission à la plateforme agréée (connexion PA, statuts, historique).
+export * from "./contracts/einvoicing";
