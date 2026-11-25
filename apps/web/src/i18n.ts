@@ -1,24 +1,11 @@
-import i18n from "i18next";
-import { initReactI18next } from "react-i18next";
-import frTranslation from "./locales/fr.json";
-import enTranslation from "./locales/en.json";
+import { i18n } from "@/shared/i18n";
 
-// i18n web (Phase 7 — I18N-01). Catalogues FR/EN chargés depuis locales/*.json.
-// Langue initiale : localStorage("kessel_lang") → "fr" par défaut (Pitfall 5 : initialisé avant
-// le premier render dans main.tsx).
-// La bascule live se fait via useLang().switchLang() — changeLanguage + localStorage + PATCH.
+// Point d'entrée navigateur de l'i18n web (I18N-01), importé une fois par main.tsx avant le premier
+// render. Les specs ne l'importent jamais : ils utilisent l'instance partagée initialisée en fr.
+// Langue initiale : localStorage("kessel_lang"), sinon fr (la détection complète arrive avec language.ts).
+// La bascule live se fait via useLang().switchLang() : changeLanguage + localStorage + PATCH.
 
-const savedLang = localStorage.getItem("kessel_lang");
-const initialLang = savedLang === "fr" || savedLang === "en" ? savedLang : "fr";
-
-i18n.use(initReactI18next).init({
-  lng: initialLang,
-  fallbackLng: "fr",
-  resources: {
-    fr: { translation: frTranslation },
-    en: { translation: enTranslation },
-  },
-  interpolation: { escapeValue: false },
-});
+const storedLang = typeof localStorage !== "undefined" ? localStorage.getItem("kessel_lang") : null;
+void i18n.changeLanguage(storedLang === "en" ? "en" : "fr");
 
 export default i18n;

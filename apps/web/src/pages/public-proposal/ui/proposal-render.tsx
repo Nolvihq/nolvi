@@ -111,7 +111,7 @@ function VatTotalsBlock({ vatTotals }: { vatTotals: VatTotalsDto }) {
       <table className="ml-auto max-w-xs w-full text-sm">
         <tbody>
           <tr>
-            <td className="py-1 text-slate-600">{t("vat_totals.ht")}</td>
+            <td className="py-1 text-slate-600">{t("vat:ht")}</td>
             <td className="py-1 text-right tabular-nums text-slate-900">
               {formatAmount(vatTotals.ht)}
             </td>
@@ -119,7 +119,7 @@ function VatTotalsBlock({ vatTotals }: { vatTotals: VatTotalsDto }) {
           {vatTotals.tva.map((entry) => (
             <tr key={entry.rate}>
               <td className="py-1 text-slate-600">
-                {t("vat_totals.vat_rate", { rate: entry.rate })}
+                {t("vat:vat_rate", { rate: entry.rate })}
               </td>
               <td className="py-1 text-right tabular-nums text-slate-900">
                 {formatAmount(entry.amount)}
@@ -127,7 +127,7 @@ function VatTotalsBlock({ vatTotals }: { vatTotals: VatTotalsDto }) {
             </tr>
           ))}
           <tr>
-            <td className="py-1 font-semibold text-slate-900">{t("vat_totals.ttc")}</td>
+            <td className="py-1 font-semibold text-slate-900">{t("vat:ttc")}</td>
             <td className="py-1 text-right font-semibold tabular-nums text-slate-900">
               {formatAmount(vatTotals.ttc)}
             </td>

@@ -9,6 +9,7 @@ export default defineConfig({
     name: "web",
     environment: "node",
     include: ["src/**/*.spec.ts", "src/**/*.spec.tsx"],
+    setupFiles: ["./src/test-setup.ts"],
   },
   resolve: {
     alias: {

@@ -85,15 +85,15 @@ function VatForm({ initial, isViewer }: VatFormProps) {
 
     update(input, {
       onSuccess: () => {
-        toast.success(t("settings_vat.toast_success"));
+        toast.success(t("settings-vat:toast_success"));
       },
       onError: (err) => {
         if (err.isVatNumberInvalid) {
-          setVatNumberError(t("settings_vat.vat_number.error_invalid"));
+          setVatNumberError(t("settings-vat:vat_number.error_invalid"));
         } else if (err.isDefaultVatRateInvalid) {
-          setDefaultVatRateError(t("settings_vat.default_vat_rate.error"));
+          setDefaultVatRateError(t("settings-vat:default_vat_rate.error"));
         } else {
-          toast.error(t("settings_vat.toast_error"));
+          toast.error(t("settings-vat:toast_error"));
         }
       },
     });
@@ -106,7 +106,7 @@ function VatForm({ initial, isViewer }: VatFormProps) {
 
       {/* Taux de TVA par défaut (D-07, D-08) */}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="vat-default-rate">{t("settings_vat.default_vat_rate.label")}</Label>
+        <Label htmlFor="vat-default-rate">{t("settings-vat:default_vat_rate.label")}</Label>
         <Select
           value={String(defaultVatRate)}
           onValueChange={(v) => {
@@ -128,8 +128,8 @@ function VatForm({ initial, isViewer }: VatFormProps) {
         </Select>
         <p id="vat-default-rate-helper" className="text-xs text-slate-500">
           {isRateLocked
-            ? t("settings_vat.default_vat_rate.helper_non_normal")
-            : t("settings_vat.default_vat_rate.helper")}
+            ? t("settings-vat:default_vat_rate.helper_non_normal")
+            : t("settings-vat:default_vat_rate.helper")}
         </p>
         {defaultVatRateError && (
           <p id="vat-default-rate-error" role="alert" className="text-xs text-red-600">
@@ -140,7 +140,7 @@ function VatForm({ initial, isViewer }: VatFormProps) {
 
       {/* Numéro de TVA */}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="vat-number">{t("settings_vat.vat_number.label")}</Label>
+        <Label htmlFor="vat-number">{t("settings-vat:vat_number.label")}</Label>
         <Input
           id="vat-number"
           value={vatNumber}
@@ -148,12 +148,12 @@ function VatForm({ initial, isViewer }: VatFormProps) {
             setVatNumber(e.target.value);
             if (vatNumberError) setVatNumberError(null);
           }}
-          placeholder={t("settings_vat.vat_number.placeholder")}
+          placeholder={t("settings-vat:vat_number.placeholder")}
           disabled={isViewer || isPending}
           aria-describedby="vat-number-helper vat-number-error"
         />
         <p id="vat-number-helper" className="text-xs text-slate-500">
-          {t("settings_vat.vat_number.helper")}
+          {t("settings-vat:vat_number.helper")}
         </p>
         {vatNumberError && (
           <p id="vat-number-error" role="alert" className="text-xs text-red-600">
@@ -164,7 +164,7 @@ function VatForm({ initial, isViewer }: VatFormProps) {
 
       {/* Pays */}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="vat-country">{t("settings_vat.country.label")}</Label>
+        <Label htmlFor="vat-country">{t("settings-vat:country.label")}</Label>
         <Select
           value={country}
           onValueChange={setCountry}
@@ -185,7 +185,7 @@ function VatForm({ initial, isViewer }: VatFormProps) {
 
       {/* Langue par défaut */}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="vat-locale">{t("settings_vat.default_locale.label")}</Label>
+        <Label htmlFor="vat-locale">{t("settings-vat:default_locale.label")}</Label>
         <Select
           value={defaultLocale}
           onValueChange={setDefaultLocale}
@@ -195,15 +195,15 @@ function VatForm({ initial, isViewer }: VatFormProps) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="fr">{t("settings_vat.default_locale.fr")}</SelectItem>
-            <SelectItem value="en">{t("settings_vat.default_locale.en")}</SelectItem>
+            <SelectItem value="fr">{t("settings-vat:default_locale.fr")}</SelectItem>
+            <SelectItem value="en">{t("settings-vat:default_locale.en")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
       <div>
         <Button type="submit" disabled={isViewer || isPending}>
-          {isPending ? t("settings_vat.save_pending") : t("settings_vat.save_button")}
+          {isPending ? t("settings-vat:save_pending") : t("settings-vat:save_button")}
         </Button>
       </div>
     </form>
@@ -219,7 +219,7 @@ export function SettingsVatPage() {
     <div>
       <header className="mb-8">
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          {t("settings_vat.title")}
+          {t("settings-vat:title")}
         </h1>
       </header>
 
@@ -228,9 +228,9 @@ export function SettingsVatPage() {
       ) : isError ? (
         <PageError
           onRetry={() => void refetch()}
-          heading={t("settings_vat.load_error_heading")}
-          body={t("settings_vat.load_error_body")}
-          retryLabel={t("settings_vat.retry")}
+          heading={t("settings-vat:load_error_heading")}
+          body={t("settings-vat:load_error_body")}
+          retryLabel={t("settings-vat:retry")}
         />
       ) : (
         <VatForm initial={data} isViewer={isViewer} />

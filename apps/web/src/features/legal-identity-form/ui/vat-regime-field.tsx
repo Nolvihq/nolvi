@@ -15,15 +15,15 @@ export function VatRegimeField({ value, onChange, disabled }: VatRegimeFieldProp
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor="vat-regime">{t("settings_vat.regime.label")}</Label>
+      <Label htmlFor="vat-regime">{t("settings-vat:regime.label")}</Label>
       <Select value={value} onValueChange={onChange} disabled={disabled}>
         <SelectTrigger id="vat-regime">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="FRANCHISE">{t("settings_vat.regime.franchise")}</SelectItem>
-          <SelectItem value="NORMAL">{t("settings_vat.regime.normal")}</SelectItem>
-          <SelectItem value="INTRACOM">{t("settings_vat.regime.intracom")}</SelectItem>
+          <SelectItem value="FRANCHISE">{t("settings-vat:regime.franchise")}</SelectItem>
+          <SelectItem value="NORMAL">{t("settings-vat:regime.normal")}</SelectItem>
+          <SelectItem value="INTRACOM">{t("settings-vat:regime.intracom")}</SelectItem>
         </SelectContent>
       </Select>
     </div>
