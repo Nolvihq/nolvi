@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { FakePaAdapter } from "@kessel/einvoicing";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { FAKE_LOST_RESPONSE, FakePaAdapter, fakeLifecycleEvents } from "@kessel/einvoicing";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
@@ -15,6 +15,8 @@ const FREE_LINES = [
   { sourceType: "FREE", description: "Conseil", quantity: "2", unitPrice: "50", vatRate: 0.2, position: 0 },
 ];
 const FACTURX_BYTES = Buffer.from("%PDF-1.7 factur-x de test, premiere version");
+const REGENERATED_BYTES = Buffer.from("%PDF-1.7 factur-x regenere par l'envoi");
+const MINUTE_MS = 60_000;
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
@@ -32,12 +34,16 @@ interface Queued {
 type DispatchModule = typeof import("./transmission-dispatch.service");
 type JobModule = typeof import("./transmission-dispatch.job");
 type StorageModule = typeof import("@kessel/proposals");
+type FinalizationModule = typeof import("../invoices/invoice-finalization.service");
 
 describe("envoi des transmissions à la plateforme agréée (real Postgres, faux adaptateur)", () => {
   let app: TestApp;
   let dispatchModule: DispatchModule;
   let jobModule: JobModule;
   let storageModule: StorageModule;
+  let finalizationModule: FinalizationModule;
+  let sharedOrg: TestOrg;
+  let nextPaEventId = 1000;
   const fake = new FakePaAdapter({ connection: { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN } });
 
   const post = (cookie: string, path: string, body?: unknown): Promise<Response> =>
@@ -49,6 +55,12 @@ describe("envoi des transmissions à la plateforme agréée (real Postgres, faux
 
   const service = () =>
     app._nestApp.get(dispatchModule.TransmissionDispatchService) as InstanceType<DispatchModule["TransmissionDispatchService"]>;
+  const finalization = () =>
+    app._nestApp.get(finalizationModule.InvoiceFinalizationService) as InstanceType<
+      FinalizationModule["InvoiceFinalizationService"]
+    >;
+  // Instant simulé : le service prend l'heure en paramètre, aucune attente réelle.
+  const inMinutes = (minutes: number): Date => new Date(Date.now() + minutes * MINUTE_MS);
   const job = () => app._nestApp.get(jobModule.TransmissionDispatchJob) as InstanceType<JobModule["TransmissionDispatchJob"]>;
   const storage = () =>
     app._nestApp.get(storageModule.StorageService) as unknown as {
@@ -88,8 +100,7 @@ describe("envoi des transmissions à la plateforme agréée (real Postgres, faux
   // Facture émise sur une org connectée : une transmission PENDING. facturxStatus reste ce que l'émission a produit
   // (le service Factur-X est absent en test) ; `facturx` le force ensuite.
   async function queued(options: { facturx?: "DONE" | "PENDING" | "FAILED"; org?: TestOrg } = {}): Promise<Queued> {
-    const org = options.org ?? (await newOrg("Dispatch"));
-    if (!options.org) await connect(org);
+    const org = options.org ?? sharedOrg;
     const draft = await post(org.cookie, "/api/invoices", {
       dueDate: "2035-01-01T00:00:00.000Z",
       freeLines: FREE_LINES,
@@ -114,6 +125,9 @@ describe("envoi des transmissions à la plateforme agréée (real Postgres, faux
     dispatchModule = await import("./transmission-dispatch.service");
     jobModule = await import("./transmission-dispatch.job");
     storageModule = await import("@kessel/proposals");
+    finalizationModule = await import("../invoices/invoice-finalization.service");
+    sharedOrg = await newOrg("DispatchShared");
+    await connect(sharedOrg);
   });
 
   afterAll(async () => {
@@ -129,6 +143,10 @@ describe("envoi des transmissions à la plateforme agréée (real Postgres, faux
     fake.calls.submit.length = 0;
     fake.calls.findSubmitted.length = 0;
     fake.setSubmitResults([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("tracer : un document en file part chez la PA avec ses octets figés et devient SUBMITTED", async () => {
@@ -150,5 +168,203 @@ describe("envoi des transmissions à la plateforme agréée (real Postgres, faux
     expect(row.submitStartedAt).not.toBeNull();
     expect(await eventKindsOf(transmissionId)).toEqual(["QUEUED", "FILE_FROZEN", "SENT"]);
     expect((await storage().getTransmittedPdf(row.frozenKey ?? "")).equals(FACTURX_BYTES)).toBe(true);
+  });
+
+  describe("porte Factur-X", () => {
+    it("Factur-X PENDING depuis 2 minutes : aucun envoi, reprise dans une minute, essais inchangés", async () => {
+      const { transmissionId } = await queued({ facturx: "PENDING" });
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { createdAt: new Date(Date.now() - 2 * MINUTE_MS) },
+      });
+      const regenerate = vi.spyOn(finalization(), "regenerateFacturx");
+      const now = new Date();
+
+      await service().dispatchDue(now);
+
+      expect(fake.calls.submit).toHaveLength(0);
+      expect(regenerate).not.toHaveBeenCalled();
+      const row = await rowOf(transmissionId);
+      expect(row).toMatchObject({ status: "PENDING", attempts: 0, fileAttempts: 0, lockedUntil: null });
+      expect(row.nextAttemptAt?.getTime()).toBe(now.getTime() + MINUTE_MS);
+    });
+
+    it("Factur-X FAILED : trois régénérations puis FAILED FILE_NOT_READY, jamais de submit", async () => {
+      const { transmissionId } = await queued({ facturx: "FAILED" });
+      const regenerate = vi
+        .spyOn(finalization(), "regenerateFacturx")
+        .mockImplementation(async (_orgId, invoice) => ({ ...invoice, facturxStatus: "FAILED" }));
+      const first = inMinutes(0);
+
+      await service().dispatchDue(first);
+      let row = await rowOf(transmissionId);
+      expect(row).toMatchObject({ status: "PENDING", fileAttempts: 1, attempts: 0, lockedUntil: null });
+      expect(row.nextAttemptAt?.getTime()).toBe(first.getTime() + MINUTE_MS);
+
+      await service().dispatchDue(inMinutes(2));
+      row = await rowOf(transmissionId);
+      expect(row).toMatchObject({ status: "PENDING", fileAttempts: 2 });
+
+      await service().dispatchDue(inMinutes(10));
+      row = await rowOf(transmissionId);
+      expect(row).toMatchObject({ status: "FAILED", reasonCode: "FILE_NOT_READY", fileAttempts: 3, lockedUntil: null, nextAttemptAt: null });
+      expect(regenerate).toHaveBeenCalledTimes(3);
+      expect(fake.calls.submit).toHaveLength(0);
+      const failed = await app.basePrisma.invoiceTransmissionEvent.findFirstOrThrow({
+        where: { transmissionId, kind: "FAILED" },
+      });
+      expect(failed.reason).toBe("FILE_NOT_READY");
+    });
+
+    it("Factur-X PENDING depuis plus de 10 minutes : régénéré, puis gel et envoi dans le même passage", async () => {
+      const { transmissionId } = await queued({ facturx: "PENDING" });
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { createdAt: new Date(Date.now() - 11 * MINUTE_MS) },
+      });
+      const regenerate = vi.spyOn(finalization(), "regenerateFacturx").mockImplementation(async (orgId, invoice) => {
+        await storage().putFacturxPdf(orgId, invoice.id, REGENERATED_BYTES);
+        await app.basePrisma.invoice.update({ where: { id: invoice.id }, data: { facturxStatus: "DONE" } });
+        return { ...invoice, facturxStatus: "DONE" };
+      });
+
+      await service().dispatchDue(new Date());
+
+      expect(regenerate).toHaveBeenCalledTimes(1);
+      expect(fake.calls.submit).toHaveLength(1);
+      expect(Buffer.from(fake.calls.submit[0].bytes).equals(REGENERATED_BYTES)).toBe(true);
+      expect(await rowOf(transmissionId)).toMatchObject({ status: "SUBMITTED", fileAttempts: 0, attempts: 1 });
+    });
+  });
+
+  describe("issues de l'envoi", () => {
+    it("erreur réessayable : reste SUBMITTING au palier, l'essai suivant cherche par external_id avant de renvoyer", async () => {
+      const { transmissionId } = await queued();
+      fake.setSubmitResults([{ kind: "RETRYABLE", code: "HTTP_503" }]);
+      const first = new Date();
+
+      await service().dispatchDue(first);
+
+      let row = await rowOf(transmissionId);
+      expect(row).toMatchObject({ status: "SUBMITTING", attempts: 1, paInvoiceId: null, lockedUntil: null });
+      expect(row.nextAttemptAt?.getTime()).toBe(first.getTime() + MINUTE_MS);
+      expect(fake.calls.findSubmitted).toHaveLength(0);
+
+      await service().dispatchDue(inMinutes(2));
+
+      expect(fake.calls.findSubmitted).toEqual([transmissionId]);
+      expect(fake.calls.submit).toHaveLength(2);
+      row = await rowOf(transmissionId);
+      expect(row).toMatchObject({ status: "SUBMITTED", attempts: 2 });
+      expect(row.paInvoiceId).not.toBeNull();
+    });
+
+    it("au 8e essai réessayable : FAILED RETRIES_EXHAUSTED et événement FAILED", async () => {
+      const { transmissionId } = await queued();
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "SUBMITTING", attempts: 7, submitStartedAt: new Date(Date.now() - 60 * MINUTE_MS), nextAttemptAt: new Date() },
+      });
+      fake.setSubmitResults([{ kind: "RETRYABLE", code: "HTTP_503" }]);
+
+      await service().dispatchDue(inMinutes(1));
+
+      const row = await rowOf(transmissionId);
+      expect(row).toMatchObject({ status: "FAILED", reasonCode: "RETRIES_EXHAUSTED", attempts: 8, lockedUntil: null, nextAttemptAt: null });
+      expect(await eventKindsOf(transmissionId)).toContain("FAILED");
+    });
+
+    it("réponse perdue : le passage suivant retrouve la facture par external_id, sans second submit", async () => {
+      const { transmissionId } = await queued();
+      fake.setSubmitResults([FAKE_LOST_RESPONSE]);
+
+      await service().dispatchDue(new Date());
+
+      expect(await rowOf(transmissionId)).toMatchObject({ status: "SUBMITTING", attempts: 1, paInvoiceId: null });
+      const accepted = (fake as unknown as { acceptedExternalIds: Record<string, string> }).acceptedExternalIds[transmissionId];
+      expect(accepted).toBeDefined();
+      fake.push(...fakeLifecycleEvents(accepted, ["200", "201"], nextPaEventId));
+      nextPaEventId += 10;
+
+      await service().dispatchDue(inMinutes(2));
+
+      expect(fake.calls.submit).toHaveLength(1);
+      expect(fake.calls.findSubmitted).toEqual([transmissionId]);
+      const row = await rowOf(transmissionId);
+      expect(row).toMatchObject({ status: "DEPOSITED", paInvoiceId: accepted, lifecycleCode: "201", lockedUntil: null });
+      const kinds = await eventKindsOf(transmissionId);
+      expect(kinds).toContain("SENT");
+      expect(kinds.filter((kind) => kind === "PA_LIFECYCLE")).toHaveLength(2);
+    });
+
+    it("refus synchrone : FAILED PRECHECK, pas d'identifiant PA, jamais Rejetée", async () => {
+      const { transmissionId } = await queued();
+      fake.setSubmitResults([{ kind: "REFUSED", code: "http_400" }]);
+
+      await service().dispatchDue(new Date());
+
+      const row = await rowOf(transmissionId);
+      expect(row).toMatchObject({ status: "FAILED", reasonCode: "PRECHECK", paInvoiceId: null, lockedUntil: null, nextAttemptAt: null });
+      expect(row.status).not.toBe("REJECTED");
+      const failed = await app.basePrisma.invoiceTransmissionEvent.findFirstOrThrow({ where: { transmissionId, kind: "FAILED" } });
+      expect(failed.reason).toBe("PRECHECK");
+    });
+
+    it("identifiants refusés : connexion BLOCKED, transmission remise PENDING sans essai compté, plus réclamée", async () => {
+      const org = await newOrg("DispatchAuth");
+      await connect(org);
+      const { transmissionId } = await queued({ org });
+      fake.setSubmitResults([{ kind: "AUTH_FAILED" }]);
+
+      await service().dispatchDue(new Date());
+
+      const connection = await app.basePrisma.eInvoiceConnection.findUniqueOrThrow({ where: { orgId: org.orgId } });
+      expect(connection.status).toBe("BLOCKED");
+      expect(await rowOf(transmissionId)).toMatchObject({ status: "PENDING", attempts: 0, lockedUntil: null });
+      expect(fake.calls.submit).toHaveLength(1);
+
+      await service().dispatchDue(inMinutes(5));
+
+      expect(fake.calls.submit).toHaveLength(1);
+    });
+  });
+
+  describe("réclamation", () => {
+    it("deux exécutions concurrentes ne soumettent le document qu'une fois", async () => {
+      const { transmissionId } = await queued();
+      const now = new Date();
+
+      await Promise.all([service().dispatchDue(now), service().dispatchDue(now), service().dispatchDue(now)]);
+
+      expect(fake.calls.submit).toHaveLength(1);
+      expect(await rowOf(transmissionId)).toMatchObject({ status: "SUBMITTED", attempts: 1 });
+    });
+
+    it("un statut terminal n'est jamais réclamé", async () => {
+      const { transmissionId } = await queued();
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "REJECTED", nextAttemptAt: new Date(Date.now() - MINUTE_MS) },
+      });
+
+      await service().dispatchDue(inMinutes(1));
+
+      expect(fake.calls.submit).toHaveLength(0);
+      expect(await rowOf(transmissionId)).toMatchObject({ status: "REJECTED", attempts: 0, lockedUntil: null });
+    });
+
+    it("un bail non expiré protège la ligne ; expiré, elle est reprise", async () => {
+      const { transmissionId } = await queued();
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { lockedUntil: inMinutes(4) },
+      });
+
+      await service().dispatchDue(new Date());
+      expect(fake.calls.submit).toHaveLength(0);
+
+      await service().dispatchDue(inMinutes(6));
+      expect(fake.calls.submit).toHaveLength(1);
+    });
   });
 });
