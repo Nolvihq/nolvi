@@ -2,6 +2,8 @@
 // DTO lus par l'API et le web. TypeScript pur, sans dépendance Node.
 // Aucun DTO de sortie ne porte d'identifiant, de secret ni de chiffré (D-05, T-06-505).
 
+import type { MissingLegalField } from "./legal-identity";
+
 // Fournisseur de PA géré par Kessel (miroir de l'enum Prisma EInvoiceProvider).
 export const EINVOICE_PROVIDERS = ["SUPER_PDP"] as const;
 export type EInvoiceProvider = (typeof EINVOICE_PROVIDERS)[number];
@@ -151,4 +153,33 @@ export interface InvoiceTransmissionDetailDto extends InvoiceTransmissionBadgeDt
 // Réponse de GET api/einvoicing/invoices/:invoiceId/transmission : null tant que la facture n'a pas de transmission.
 export interface InvoiceTransmissionLookupDto {
   transmission: InvoiceTransmissionDetailDto | null;
+}
+
+// Échéance de la réforme : premier jour où l'émission de factures électroniques devient obligatoire (EINV-07, D-10).
+// Constante unique : le compte à rebours du web la lit, l'API ne l'utilise pas pour le verdict.
+export const EINVOICING_DEADLINE = "2027-09-01";
+
+// État d'un bloc de l'état de préparation : fait ou à faire.
+export type ReadinessState = "done" | "todo";
+
+// État de préparation « prêt pour le 1er septembre 2027 », calculé à chaque lecture par l'API (EINV-07, D-11).
+// Les cinq groupes de factures sont disjoints ; NOT_APPLICABLE n'est pas compté. `latestErrors` ne porte ni motif
+// de la PA ni code brut : seulement le numéro de facture, la pastille et la date (T-07-20).
+export interface EInvoicingReadinessDto {
+  overall: "ready" | "todo";
+  legal: { state: ReadinessState; missing: MissingLegalField[] };
+  connection: {
+    state: EInvoiceConnectionState;
+    provider: EInvoiceProvider | null;
+    env: EInvoiceEnvironment | null;
+    lastTestAt: string | null;
+    lastTestOk: boolean | null;
+    ready: boolean;
+  };
+  invoices: {
+    total: number;
+    counts: { waiting: number; tracked: number; collected: number; rejected: number; failed: number };
+    latestErrors: { invoiceId: string; invoiceNumber: string | null; badge: InvoiceTransmissionBadgeDto; at: string }[];
+  };
+  clients: { frenchWithoutSiren: number; publicEntities: number };
 }

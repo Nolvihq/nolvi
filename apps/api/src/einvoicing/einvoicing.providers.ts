@@ -3,6 +3,8 @@ import { PA_PORT, SuperPdpAdapter } from "@kessel/einvoicing";
 import { INVOICE_ISSUED_HOOK } from "@kessel/invoicing";
 import { EInvoiceConnectionController } from "./einvoice-connection.controller";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
+import { EInvoicingReadinessController } from "./readiness.controller";
+import { EInvoicingReadinessService } from "./readiness.service";
 import { TransmissionController } from "./transmission.controller";
 import { TransmissionDispatchJob } from "./transmission-dispatch.job";
 import { TransmissionDispatchService } from "./transmission-dispatch.service";
@@ -35,7 +37,13 @@ export const EINVOICING_PROVIDERS: Provider[] = [
   TransmissionReadService,
   // Drapeaux calculés côté serveur pour le détail de facture et la garde d'émission (07-06, D-08, D-14).
   TransmissionRulesService,
+  // État de préparation « prêt pour le 1er septembre 2027 », calculé à la demande (07-07, D-11).
+  EInvoicingReadinessService,
   // Adaptateur réel en production ; bootTestApp surcharge toujours PA_PORT par le faux : aucun appel réel en test (D-03).
   { provide: PA_PORT, useFactory: () => new SuperPdpAdapter() },
 ];
-export const EINVOICING_CONTROLLERS: Type<unknown>[] = [EInvoiceConnectionController, TransmissionController];
+export const EINVOICING_CONTROLLERS: Type<unknown>[] = [
+  EInvoiceConnectionController,
+  TransmissionController,
+  EInvoicingReadinessController,
+];
