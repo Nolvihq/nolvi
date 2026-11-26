@@ -24,8 +24,10 @@ const clientLengthMessage = (): string => i18n.t("legal:errors.client_length");
 const clientCheckMessage = (): string => i18n.t("legal:errors.client_check");
 const clientFrSirenRequired = (): string => i18n.t("legal:errors.client_fr_siren_required");
 const countryMessage = (): string => i18n.t("legal:errors.country_code");
+const serviceCodeLengthMessage = (): string => i18n.t("organisations:edit.errors.service_code_max");
 const nameRequired = (): string => i18n.t("legal:errors.name_required");
 const NAME_MAX = 100;
+const SERVICE_CODE_MAX = 100;
 const SIREN_LENGTH = 9;
 const SIRET_LENGTH = 14;
 const COUNTRY_PATTERN = /^[A-Za-z]{2}$/;
@@ -149,6 +151,8 @@ export const clientOrgEditSchema = z
     city: z.string().trim().optional(),
     isPublicEntity: z.boolean(),
     routingAddress: z.string(),
+    // D-15 : code service Chorus Pro (facultatif, 100 caractères max comme le DTO serveur).
+    serviceCode: z.string().trim().max(SERVICE_CODE_MAX, { error: serviceCodeLengthMessage }).optional(),
   })
   .superRefine((values, ctx) => {
     const message = validateClientSiren(values.siren ?? "");
@@ -201,6 +205,8 @@ export interface ClientOrgPatch {
   country?: string;
   isPublicEntity?: boolean;
   routingAddress?: string | null;
+  // D-15 : omis s'il est inchangé ou si l'entité n'est pas publique ; null efface.
+  serviceCode?: string | null;
 }
 
 const emptyToNull = (v: string | undefined): string | null => {
@@ -208,18 +214,22 @@ const emptyToNull = (v: string | undefined): string | null => {
   return t === "" ? null : t;
 };
 
-/** Corps PATCH d'un non-owner : seuls nom et adresse (siren, pays, entité publique, routage sont owner-only, 403 sinon). */
+/** Corps PATCH d'un non-owner : seuls nom et adresse (siren, pays, entité publique, routage, code service sont owner-only, 403 sinon). */
 export function toNonOwnerClientOrgPatch(
   patch: ClientOrgPatch,
 ): Pick<ClientOrgPatch, "name" | "street" | "postalCode" | "city"> {
   return { name: patch.name, street: patch.street, postalCode: patch.postalCode, city: patch.city };
 }
 
-/** Corps PATCH : SIREN normalisé et omis si vide (le serveur rejette ""), adresses vides -> null, champs de réforme neutralisés hors France (D-11). */
-export function toClientOrgPatch(values: ClientOrgEditValues): ClientOrgPatch {
+/** Corps PATCH : SIREN normalisé et omis si vide (le serveur rejette ""), adresses vides -> null, champs de réforme neutralisés hors France (D-11).
+ * Le code service (D-15) n'est envoyé que s'il a changé par rapport à `savedServiceCode` et que l'entité reste publique :
+ * champ masqué = valeur stockée conservée, jamais effacée en silence. */
+export function toClientOrgPatch(values: ClientOrgEditValues, savedServiceCode?: string | null): ClientOrgPatch {
   const siren = normalizeSiren(values.siren ?? "");
   const country = values.country.trim().toUpperCase();
   const isFrench = isFrenchLegalCountry(country);
+  const serviceCode = emptyToNull(values.serviceCode);
+  const serviceCodeChanged = isFrench && values.isPublicEntity && serviceCode !== emptyToNull(savedServiceCode ?? undefined);
   return {
     name: values.name.trim(),
     ...(siren === "" ? {} : { siren }),
@@ -229,6 +239,7 @@ export function toClientOrgPatch(values: ClientOrgEditValues): ClientOrgPatch {
     city: emptyToNull(values.city),
     isPublicEntity: isFrench && values.isPublicEntity,
     routingAddress: isFrench ? emptyToNull(values.routingAddress) : null,
+    ...(serviceCodeChanged ? { serviceCode } : {}),
   };
 }
 

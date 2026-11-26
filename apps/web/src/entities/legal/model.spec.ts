@@ -297,6 +297,43 @@ describe("toClientOrgPatch", () => {
   });
 });
 
+describe("code service Chorus Pro (D-15)", () => {
+  const base = {
+    name: "Mairie",
+    siren: "21690123100011",
+    country: "FR",
+    street: "",
+    postalCode: "",
+    city: "",
+    isPublicEntity: true,
+    routingAddress: "",
+  };
+  it("envoie le code nettoyé quand il change", () => {
+    expect(toClientOrgPatch({ ...base, serviceCode: " SERV-01 " }, null).serviceCode).toBe("SERV-01");
+  });
+  it("n'envoie rien quand le code est inchangé", () => {
+    expect(toClientOrgPatch({ ...base, serviceCode: "SERV-01" }, "SERV-01")).not.toHaveProperty("serviceCode");
+  });
+  it("envoie null pour effacer un code stocké", () => {
+    expect(toClientOrgPatch({ ...base, serviceCode: "  " }, "SERV-01").serviceCode).toBeNull();
+  });
+  it("n'envoie rien quand la case est décochée : la valeur stockée est conservée", () => {
+    expect(toClientOrgPatch({ ...base, isPublicEntity: false, serviceCode: "" }, "SERV-01")).not.toHaveProperty("serviceCode");
+  });
+  it("n'envoie rien hors France", () => {
+    expect(toClientOrgPatch({ ...base, country: "be", serviceCode: "X" }, null)).not.toHaveProperty("serviceCode");
+  });
+  it("un non-owner n'envoie jamais le code", () => {
+    const patch = toClientOrgPatch({ ...base, serviceCode: "SERV-02" }, "SERV-01");
+    expect(toNonOwnerClientOrgPatch(patch)).not.toHaveProperty("serviceCode");
+  });
+  it("le schéma refuse 101 caractères et accepte 100 ou l'absence de valeur", () => {
+    expect(clientOrgEditSchema.safeParse({ ...base, serviceCode: "A".repeat(101) }).success).toBe(false);
+    expect(clientOrgEditSchema.safeParse({ ...base, serviceCode: "A".repeat(100) }).success).toBe(true);
+    expect(clientOrgEditSchema.safeParse(base).success).toBe(true);
+  });
+});
+
 describe("toNonOwnerClientOrgPatch", () => {
   it("WR-04 : ne garde que nom et adresse, jamais siren, pays, entité publique ni routage (owner-only)", () => {
     const patch = toClientOrgPatch({

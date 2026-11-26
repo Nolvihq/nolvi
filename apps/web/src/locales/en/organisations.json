@@ -64,7 +64,8 @@
       "incomplete": "Incomplete",
       "siren": "SIREN / SIRET",
       "address": "Address",
-      "country": "Country"
+      "country": "Country",
+      "service_code": "Service code"
     }
   },
   "edit": {
@@ -77,7 +78,8 @@
       "postal_code": "Postcode",
       "city": "City",
       "public_entity": "Public entity",
-      "routing_address": "E-invoicing address (optional)"
+      "routing_address": "E-invoicing address (optional)",
+      "service_code": "Chorus Pro service code (optional)"
     },
     "help": {
       "owner_only": "Only the organisation owner can edit this.",
@@ -85,7 +87,11 @@
       "public_entity": "Government body, local authority or public institution. A 14-digit SIRET is then required to issue an invoice.",
       "public_siret": "A 14-digit SIRET is required for a public entity.",
       "siren": "9 digits (SIREN) or 14 digits (SIRET). Required for French clients.",
-      "routing": "Leave empty to use the client's SIREN. Enter a specific address declared by the client, for example SIREN_SIRET."
+      "routing": "Leave empty to use the client's SIREN. Enter a specific address declared by the client, for example SIREN_SIRET.",
+      "service_code": "Code of the receiving department declared in Chorus Pro. It is copied by default onto this client's invoices."
+    },
+    "errors": {
+      "service_code_max": "The service code must not exceed 100 characters"
     },
     "close": "Close without saving",
     "save": "Save organisation",

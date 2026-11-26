@@ -40,6 +40,7 @@ import {
 // L'autorité reste le serveur (DTO + forOrg) ; la validation web est de l'UX.
 
 const NAME_MAX_LENGTH = 100;
+const SERVICE_CODE_MAX_LENGTH = 100;
 const DEFAULT_COUNTRY = "FR";
 
 export interface EditableClientOrg {
@@ -52,6 +53,7 @@ export interface EditableClientOrg {
   city: string | null;
   isPublicEntity?: boolean;
   routingAddress?: string | null;
+  serviceCode?: string | null;
 }
 
 interface ClientOrgEditDialogProps {
@@ -60,6 +62,12 @@ interface ClientOrgEditDialogProps {
   clientOrg: EditableClientOrg;
   strict?: boolean;
   onSaved?: () => void;
+}
+
+function maxLengthOf(field: string): number | undefined {
+  if (field === "name") return NAME_MAX_LENGTH;
+  if (field === "serviceCode") return SERVICE_CODE_MAX_LENGTH;
+  return undefined;
 }
 
 function toDefaults(clientOrg: EditableClientOrg): ClientOrgEditValues {
@@ -72,6 +80,7 @@ function toDefaults(clientOrg: EditableClientOrg): ClientOrgEditValues {
     city: clientOrg.city ?? "",
     isPublicEntity: clientOrg.isPublicEntity ?? false,
     routingAddress: clientOrg.routingAddress ?? "",
+    serviceCode: clientOrg.serviceCode ?? "",
   };
 }
 
@@ -142,7 +151,7 @@ export function ClientOrgEditDialog({
         return;
       }
     }
-    const patch = toClientOrgPatch(values);
+    const patch = toClientOrgPatch(values, clientOrg.serviceCode);
     // Champs légaux réservés à l'owner : jamais envoyés par un non-owner (le serveur répond 403 sinon).
     const body = isOwner ? patch : toNonOwnerClientOrgPatch(patch);
     mutate(body, {
@@ -156,7 +165,7 @@ export function ClientOrgEditDialog({
   };
 
   function textField(
-    field: "name" | "siren" | "street" | "postalCode" | "city" | "routingAddress",
+    field: "name" | "siren" | "street" | "postalCode" | "city" | "routingAddress" | "serviceCode",
     id: string,
     label: string,
     help?: string,
@@ -182,7 +191,7 @@ export function ClientOrgEditDialog({
           {...register(field)}
           className={cn(options.mono && "font-mono tabular-nums", error && "border-red-400")}
           disabled={locked}
-          maxLength={field === "name" ? NAME_MAX_LENGTH : undefined}
+          maxLength={maxLengthOf(field)}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={describedBy || undefined}
         />
@@ -300,6 +309,14 @@ export function ClientOrgEditDialog({
                 t("organisations:edit.help.routing"),
                 { ownerOnly: true, mono: true },
               )}
+              {isPublicEntity &&
+                textField(
+                  "serviceCode",
+                  "client-org-service-code",
+                  t("organisations:edit.field.service_code"),
+                  t("organisations:edit.help.service_code"),
+                  { ownerOnly: true, mono: true },
+                )}
             </>
           )}
 
