@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { i18n } from "@/shared/i18n";
+import { formatDateTime } from "@/shared/lib/format";
 import type { VatTotalsDto } from "../api";
 import { QuoteTable, VatTotalsBlock } from "./proposal-render";
 
@@ -91,5 +92,37 @@ describe("proposition publique en français", () => {
     expect(markup).toContain(">Devis<");
     expect(markup).toContain(">Qté<");
     expect(markup).toContain(">Prix unit.<");
+  });
+});
+
+// T-06-126 : la phrase de consentement anglaise garde chaque élément de la française (qui signe, quoi,
+// l'effet d'une signature électronique).
+describe("consentement de signature", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("fr");
+  });
+
+  it("garde le sens complet du consentement en anglais", async () => {
+    await i18n.changeLanguage("en");
+    const consent = i18n.t("public-proposal:signing.consent");
+    expect(consent).toContain("I have read the proposal");
+    expect(consent).toContain("I consent");
+    expect(consent).toContain("signing it electronically");
+  });
+
+  it("garde la phrase française inchangée", () => {
+    expect(i18n.t("public-proposal:signing.consent")).toBe("J'ai lu la proposition et je consens à la signer électroniquement.");
+  });
+
+  it("formate la date de signature au fuseau Europe/Paris dans les deux langues", async () => {
+    const iso = "2026-11-25T13:32:00.000Z";
+    await i18n.changeLanguage("en");
+    expect(i18n.t("public-proposal:signing.success.signed_by", { date: formatDateTime(iso), name: "Jane" })).toBe(
+      "Signed on 25/11/2026, 14:32 by Jane. The document is time-stamped and kept on file.",
+    );
+    await i18n.changeLanguage("fr");
+    expect(i18n.t("public-proposal:signing.success.signed_by", { date: formatDateTime(iso), name: "Jeanne" })).toBe(
+      "Signé le 25/11/2026 14:32 par Jeanne. Document horodaté et conservé.",
+    );
   });
 });
