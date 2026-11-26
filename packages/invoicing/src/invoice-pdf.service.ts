@@ -63,8 +63,9 @@ export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
     billingRole,
     priorInvoices: invoice.priorInvoiceRefs.map((ref) => ({ number: ref.number, issuedAt: ref.issuedAt })),
     deposit: billingRole === "DEPOSIT_PAID" && invoice.depositSnapshot ? depositFacts(invoice.depositSnapshot) : null,
-    commitmentNumber: textOrNull(invoice.commitmentNumber)?.trim() ?? null,
-    serviceCode: textOrNull(buyerRecord["serviceCode"])?.trim() ?? null,
+    // Références Chorus Pro (D-15) : imprimées pour un acheteur public seulement.
+    commitmentNumber: buyerLegal.isPublicEntity ? (textOrNull(invoice.commitmentNumber)?.trim() ?? null) : null,
+    serviceCode: buyerLegal.isPublicEntity ? (textOrNull(buyerRecord["serviceCode"])?.trim() ?? null) : null,
     vatOnDebitsApplies: isVatOnDebitsApplicable({
       vatOnDebits: sellerLegal.vatOnDebits,
       vatRegime: invoice.vatSnapshot?.regime,

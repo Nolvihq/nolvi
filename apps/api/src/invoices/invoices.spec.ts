@@ -611,10 +611,13 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     const draft = await createDraft(ownerCookie);
     expect((await patchInvoice(draft.id, { commitmentNumber: "EJ-2026-0042" })).status).toBe(200);
     expect((await issue(ownerCookie, draft.id)).status).toBe(201);
+    // CR-01 : le client de ce spec est privé, le n° d'engagement résiduel est effacé à l'émission.
+    const issued = (await getJson<{ commitmentNumber: string | null }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
+    expect(issued.commitmentNumber).toBeNull();
 
     expect((await patchInvoice(draft.id, { commitmentNumber: "EJ-AUTRE" })).status).toBe(403);
-    const after = (await getJson<{ commitmentNumber: string }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
-    expect(after.commitmentNumber).toBe("EJ-2026-0042");
+    const after = (await getJson<{ commitmentNumber: string | null }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
+    expect(after.commitmentNumber).toBeNull();
   });
 
   // === Phase 7 (07-04) : taux de TVA par ligne sur brouillon (D-07) ===

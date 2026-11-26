@@ -261,6 +261,7 @@ describe("toFacturxPayload", () => {
     const buyerWith = (extra: Record<string, unknown>) => ({
       name: "Mairie",
       siren: "852147963",
+      isPublicEntity: true,
       country: "FR",
       ...extra,
     });
@@ -289,6 +290,17 @@ describe("toFacturxPayload", () => {
       expect(blank.buyerReference).toBeNull();
       expect(blank.orderReference).toBeNull();
     });
+  });
+
+  it("CR-01 : acheteur non public -> buyerReference et orderReference restent null malgré des valeurs résiduelles", () => {
+    const p = toFacturxPayload(
+      issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", {
+        buyerSnapshot: { name: "Client SARL", siren: "852147963", isPublicEntity: false, country: "FR", serviceCode: "SERV-01" },
+        commitmentNumber: "EJ-2026-0042",
+      }),
+    );
+    expect(p.buyerReference).toBeNull();
+    expect(p.orderReference).toBeNull();
   });
 
   it("buyer null conservé tel quel (Python le refusera en 422)", () => {

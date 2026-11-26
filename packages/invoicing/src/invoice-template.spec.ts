@@ -298,8 +298,8 @@ describe("PDF facture : langue figée à l'émission (I18N-01)", () => {
   describe("références Chorus Pro (D-15)", () => {
     const withRefs = (locale?: "en") =>
       locale
-        ? english({ commitmentNumber: "EJ-2026-0042", buyerSnapshot: { name: "Mairie", country: "FR", serviceCode: "SERV-01" } })
-        : dto({ commitmentNumber: "EJ-2026-0042", buyerSnapshot: { name: "Mairie", country: "FR", serviceCode: "SERV-01" } });
+        ? english({ commitmentNumber: "EJ-2026-0042", buyerSnapshot: { name: "Mairie", country: "FR", isPublicEntity: true, serviceCode: "SERV-01" } })
+        : dto({ commitmentNumber: "EJ-2026-0042", buyerSnapshot: { name: "Mairie", country: "FR", isPublicEntity: true, serviceCode: "SERV-01" } });
 
     it("les deux lignes sont imprimées avec leurs libellés français", () => {
       const out = plain(withRefs());
@@ -317,13 +317,21 @@ describe("PDF facture : langue figée à l'émission (I18N-01)", () => {
       const none = plain(dto());
       expect(none).not.toContain("Numéro d'engagement");
       expect(none).not.toContain("Code service");
-      const blank = plain(dto({ commitmentNumber: "  ", buyerSnapshot: { name: "C", country: "FR", serviceCode: " " } }));
+      const blank = plain(dto({ commitmentNumber: "  ", buyerSnapshot: { name: "C", country: "FR", isPublicEntity: true, serviceCode: " " } }));
       expect(blank).not.toContain("Numéro d'engagement");
       expect(blank).not.toContain("Code service");
     });
 
+    it("CR-01 : jamais imprimées pour un acheteur non public, même avec des valeurs résiduelles", () => {
+      const out = plain(
+        dto({ commitmentNumber: "EJ-2026-0042", buyerSnapshot: { name: "C", country: "FR", isPublicEntity: false, serviceCode: "SERV-01" } }),
+      );
+      expect(out).not.toContain("Numéro d'engagement");
+      expect(out).not.toContain("Code service");
+    });
+
     it("une valeur contenant du HTML est échappée", () => {
-      const out = plain(dto({ commitmentNumber: "<b>EJ</b>", buyerSnapshot: { name: "C", country: "FR", serviceCode: "<i>S</i>" } }));
+      const out = plain(dto({ commitmentNumber: "<b>EJ</b>", buyerSnapshot: { name: "C", country: "FR", isPublicEntity: true, serviceCode: "<i>S</i>" } }));
       expect(out).toContain("&lt;b&gt;EJ&lt;/b&gt;");
       expect(out).toContain("&lt;i&gt;S&lt;/i&gt;");
       expect(out).not.toContain("<b>EJ</b>");

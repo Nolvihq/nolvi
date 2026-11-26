@@ -271,8 +271,9 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
     paidAmount: paidDeposit ? money(dto.ttcTotal) : null,
     duePayableAmount: paidDeposit ? new Decimal(0).toFixed(MONEY_SCALE) : null,
     deposit: paidDeposit ? depositFacts(paidDeposit) : null,
-    buyerReference: trimmedOrNull(buyer?.serviceCode), // BT-10 (hypothèse A3), code figé à l'émission
-    orderReference: trimmedOrNull(dto.commitmentNumber), // BT-13 (hypothèse A3)
+    // Références Chorus Pro (D-15) : réservées à un acheteur public, jamais une valeur périmée sur un client privé.
+    buyerReference: buyerLegal.isPublicEntity ? trimmedOrNull(buyer?.serviceCode) : null, // BT-10 (hypothèse A3), code figé à l'émission
+    orderReference: buyerLegal.isPublicEntity ? trimmedOrNull(dto.commitmentNumber) : null, // BT-13 (hypothèse A3)
     lines: lines.map((l, i) => ({
       description: l.description,
       quantity: new Decimal(l.quantity).toFixed(),

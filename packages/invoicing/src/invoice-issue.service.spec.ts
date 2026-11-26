@@ -346,14 +346,33 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       expect((issued.buyerSnapshot as { serviceCode: unknown }).serviceCode).toBeNull();
     });
 
-    it("D-15 : le n° d'engagement du brouillon est conservé à l'émission et ressort dans le DTO", async () => {
+    it("D-15 : le n° d'engagement du brouillon d'un client public est conservé à l'émission et ressort dans le DTO", async () => {
       const orgId = await seedOrg("NORMAL");
-      const draftId = await seedDraft(orgId, [line("50.00")]);
+      const client = (await forOrg(orgId).clientOrg.create({
+        data: { name: "Mairie", siren: "552100554", isPublicEntity: true } as never,
+      })) as { id: string };
+      const draftId = await seedDraft(orgId, [line("50.00")], client.id);
       await invoicing.updateDraft(orgId, draftId, { commitmentNumber: "EJ-2026-0042" });
 
       const issued = await issue.issueInvoice(orgId, draftId);
 
       expect(issued.commitmentNumber).toBe("EJ-2026-0042");
+    });
+
+    it("CR-01 : un client privé qui garde un code service ne le fige pas, et le n° d'engagement résiduel est effacé", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const client = (await forOrg(orgId).clientOrg.create({
+        data: { name: "Client privé", siren: "552100554", isPublicEntity: false, serviceCode: "SERV-01" } as never,
+      })) as { id: string };
+      const draftId = await seedDraft(orgId, [line("50.00")], client.id);
+      await invoicing.updateDraft(orgId, draftId, { commitmentNumber: "EJ-2026-0042" });
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect((issued.buyerSnapshot as { serviceCode: unknown }).serviceCode).toBeNull();
+      expect(issued.commitmentNumber).toBeNull();
+      const row = await basePrisma.invoice.findUniqueOrThrow({ where: { id: issued.id } });
+      expect(row.commitmentNumber).toBeNull();
     });
 
     it("un changement ultérieur de l'org ou du client ne modifie pas la facture émise", async () => {

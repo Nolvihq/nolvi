@@ -241,7 +241,9 @@ export function buildIssuanceData(params: {
           postalCode: client.postalCode ?? null,
           city: client.city ?? null,
           // D-15 : code service figé à l'émission, une édition ultérieure du client ne change pas la facture.
-          serviceCode: client.serviceCode ?? null,
+          // Le code reste stocké sur la fiche si le client n'est plus public (D-15), mais il ne se fige que pour
+          // un acheteur public : sinon il serait imprimé et transmis sans que l'owner puisse le voir ni l'effacer.
+          serviceCode: client.isPublicEntity === true ? (client.serviceCode ?? null) : null,
         }
       : undefined,
     htTotal: vatSnapshot.ht,
@@ -449,6 +451,9 @@ export class InvoiceIssueService {
       where: { id },
       data: {
         ...data,
+        // D-15 : un n° d'engagement saisi pour un client public puis laissé là après un changement de client
+        // n'a pas de sens sur la facture d'un acheteur privé (BT-13, PDF) : il n'est pas figé.
+        ...(client?.isPublicEntity !== true && inv.commitmentNumber != null ? { commitmentNumber: null } : {}),
         ...(settlement ? { depositEmailStatus: "PENDING" } : {}),
         ...(priorInvoiceRefs.length > 0 ? { priorInvoiceRefs } : {}),
       } as never,
