@@ -1,8 +1,9 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { describeError } from "@kessel/auth";
 import { basePrisma, type Prisma } from "@kessel/db";
 import { toInvoiceDto, type InvoiceIssuedHook, type IssueInvoiceRow } from "@kessel/invoicing";
 import { InvoiceDocType, InvoiceStatus, type InvoiceDto } from "@kessel/shared";
+import { CollectionNoticeService } from "./collection-notice.service";
 import { CONNECTION_REPLACED_EVENT_REASON } from "./einvoice-connection.service";
 import { classifyTransmissionScope, type TransmissionScopeBuyer } from "./transmission-scope";
 
@@ -54,6 +55,9 @@ function isNeverAccepted(original: { status: string; paInvoiceId: string | null;
 export class TransmissionOutboxService implements InvoiceIssuedHook {
   private readonly logger = new Logger(TransmissionOutboxService.name);
 
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(@Inject(CollectionNoticeService) private readonly collection: CollectionNoticeService) {}
+
   async onIssued(tx: Prisma.TransactionClient, dto: InvoiceDto): Promise<void> {
     const connection = await tx.eInvoiceConnection.findFirst({
       where: { orgId: dto.orgId, status: { in: [...QUEUEING_CONNECTION_STATUSES] } },
@@ -85,6 +89,9 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
         events: { create: { orgId: dto.orgId, kind: "QUEUED", occurredAt: now } },
       },
     });
+    // Facture d'acompte 386 née PAYÉE (chemin principal du 212 d'un acompte, EINV-04) : sa notice naît dans la même
+    // transaction d'émission. Atteint aussi par le rattrapage d'une facture payée dont la transmission est créée tard.
+    if (dto.status === InvoiceStatus.PAID) await this.collection.onPaid(tx, dto.orgId, dto.id);
   }
 
   // Filet de sécurité du crochet (cron de 10 minutes) : crée la ligne manquante d'un document ISSUED ou PAID émis
