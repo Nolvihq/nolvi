@@ -1,6 +1,8 @@
 import { useNavigate, useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { TableContainer } from "@/shared/ui/table";
+import { formatDateLong, formatNumber } from "@/shared/lib/format";
 import { useProject, useProjectTasks } from "@/entities/project/api";
 import { TaskItem } from "@/features/manage-tasks/ui/task-item";
 import { ProjectStatusControl } from "@/features/update-project-status/ui/project-status-control";
@@ -14,15 +16,10 @@ import { InvoicesSection } from "./invoices-section";
 // Budget figé : immuable après signature (BudgetSnapshot), affiché en text-sm text-slate-500.
 // Tâches : TaskItem avec optimistic toggle (SC5 — pas de rechargement complet).
 
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "long",
-  year: "numeric",
-});
-
 const SKELETON_TASKS = 3;
 
 export function ProjectDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { data: project, isPending: projectPending } = useProject(id!);
@@ -35,7 +32,7 @@ export function ProjectDetailPage() {
         onClick={() => navigate("/projects")}
         className="mb-6 text-sm text-slate-500 hover:text-slate-900"
       >
-        ← Projets
+        {t("projects:detail.back")}
       </button>
 
       {/* Header */}
@@ -55,13 +52,10 @@ export function ProjectDetailPage() {
         <Skeleton className="mb-6 h-4 w-80" />
       ) : project ? (
         <p className="mb-6 text-sm text-slate-500">
-          Budget figé :{" "}
-          {formatBudget(
-            project.budgetSnapshot.total,
-            project.budgetSnapshot.currency,
-          )}{" "}
-          · Signé le{" "}
-          {dateFormatter.format(new Date(project.budgetSnapshot.signedAt))}
+          {t("projects:detail.budget_frozen", {
+            amount: formatBudget(project.budgetSnapshot.total, project.budgetSnapshot.currency),
+            date: formatDateLong(project.budgetSnapshot.signedAt),
+          })}
         </p>
       ) : null}
 
@@ -103,11 +97,7 @@ export function ProjectDetailPage() {
 function formatBudget(total: string, currency: string): string {
   const n = Number(total);
   if (Number.isNaN(n)) return total;
-  return new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 2,
-  }).format(n);
+  return formatNumber(n, { style: "currency", currency, maximumFractionDigits: 2 });
 }
 
 function LoadingTasks() {

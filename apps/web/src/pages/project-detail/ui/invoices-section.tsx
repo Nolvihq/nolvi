@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -20,6 +21,7 @@ interface InvoicesSectionProps {
 const SKELETON_ROWS = 2;
 
 export function InvoicesSection({ projectId, clientOrgId }: InvoicesSectionProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { isViewer } = useActiveRole();
   const { data: invoices, isPending, isError, refetch } = useInvoices({ projectId });
@@ -34,11 +36,11 @@ export function InvoicesSection({ projectId, clientOrgId }: InvoicesSectionProps
   return (
     <section className="mb-6">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-900">Factures</h2>
+        <h2 className="text-sm font-semibold text-slate-900">{t("projects:detail.invoices.title")}</h2>
         {!isViewer && (
           <Button variant="outline" size="sm" onClick={startInvoice}>
             <Plus className="mr-1 h-4 w-4" />
-            Facturer ce projet
+            {t("projects:detail.invoices.create")}
           </Button>
         )}
       </div>
@@ -51,21 +53,21 @@ export function InvoicesSection({ projectId, clientOrgId }: InvoicesSectionProps
         </TableContainer>
       ) : isError ? (
         <div className="flex items-center gap-2">
-          <p className="text-sm text-red-600">Impossible de charger les factures.</p>
+          <p className="text-sm text-red-600">{t("projects:detail.invoices.load_error")}</p>
           <Button variant="ghost" size="sm" onClick={() => refetch()}>
-            Réessayer
+            {t("common:actions.retry")}
           </Button>
         </div>
       ) : invoices.length === 0 ? (
-        <p className="text-sm text-slate-500">Aucune facture pour ce projet.</p>
+        <p className="text-sm text-slate-500">{t("projects:detail.invoices.empty")}</p>
       ) : (
         <TableContainer>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Numéro</TableHead>
-                <TableHead>Statut</TableHead>
-                <TableHead className="text-right">Total TTC</TableHead>
+                <TableHead>{t("projects:detail.invoices.col_number")}</TableHead>
+                <TableHead>{t("projects:detail.invoices.col_status")}</TableHead>
+                <TableHead className="text-right">{t("projects:detail.invoices.col_total")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -84,10 +86,10 @@ export function InvoicesSection({ projectId, clientOrgId }: InvoicesSectionProps
                           onClick={(e) => e.stopPropagation()}
                           className="whitespace-nowrap hover:underline"
                         >
-                          {invoice.invoiceNumber ?? "Brouillon"}
+                          {invoice.invoiceNumber ?? t("projects:detail.invoices.draft")}
                         </Link>
                         {invoice.isDeposit && invoice.docType !== "CREDIT_NOTE" && (
-                          <Badge className="shrink-0 bg-slate-100 text-slate-700">Acompte</Badge>
+                          <Badge className="shrink-0 bg-slate-100 text-slate-700">{t("projects:detail.invoices.deposit")}</Badge>
                         )}
                       </div>
                     </TableCell>

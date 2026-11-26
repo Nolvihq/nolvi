@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import type { ProjectProfitabilityDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -16,6 +17,7 @@ interface ProfitabilityCardProps {
 }
 
 export function ProfitabilityCard({ projectId }: ProfitabilityCardProps) {
+  const { t } = useTranslation();
   const { data, isPending, isError, error, refetch } = useProjectProfitability(projectId);
 
   if (isError && isForbidden(error)) return null;
@@ -31,9 +33,9 @@ export function ProfitabilityCard({ projectId }: ProfitabilityCardProps) {
   if (isError) {
     return (
       <section className={`${SECTION_CLASS} flex items-center gap-2`}>
-        <p className="text-sm text-red-600">Impossible de charger la rentabilité.</p>
+        <p className="text-sm text-red-600">{t("projects:detail.profitability.load_error")}</p>
         <Button variant="ghost" size="sm" onClick={() => refetch()}>
-          Réessayer
+          {t("common:actions.retry")}
         </Button>
       </section>
     );
@@ -41,13 +43,14 @@ export function ProfitabilityCard({ projectId }: ProfitabilityCardProps) {
 
   return (
     <section className={SECTION_CLASS}>
-      <h2 className="mb-2 text-sm font-semibold text-slate-900">Rentabilité</h2>
+      <h2 className="mb-2 text-sm font-semibold text-slate-900">{t("projects:detail.profitability.title")}</h2>
       <ProfitabilityBody project={data} />
     </section>
   );
 }
 
 function ProfitabilityBody({ project }: { project: ProjectProfitabilityDto }) {
+  const { t } = useTranslation();
   const isPartialCost = project.uncostedMinutes > 0;
   const cost = isPartialCost ? null : project.cost;
   const marginRealized = isPartialCost ? null : project.marginRealized;
@@ -56,11 +59,11 @@ function ProfitabilityBody({ project }: { project: ProjectProfitabilityDto }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Kpi label="Budget signé HT" value={formatEur(project.budgeted)} />
-        <Kpi label="Coût réel" value={formatEur(cost)} />
-        <Kpi label="Facturé HT" value={formatEur(project.invoiced)} />
+        <Kpi label={t("projects:detail.profitability.budgeted")} value={formatEur(project.budgeted)} />
+        <Kpi label={t("projects:detail.profitability.cost")} value={formatEur(cost)} />
+        <Kpi label={t("projects:detail.profitability.invoiced")} value={formatEur(project.invoiced)} />
         <Kpi
-          label="Marge réalisée"
+          label={t("projects:detail.profitability.margin_realized")}
           value={formatEur(marginRealized)}
           valueClass={marginClass(marginRealized)}
           subLine={marginRealized === null ? undefined : formatPct(project.marginRealizedPct)}
@@ -69,17 +72,21 @@ function ProfitabilityBody({ project }: { project: ProjectProfitabilityDto }) {
 
       <div className="mt-4 flex flex-wrap gap-x-4 text-xs text-slate-500">
         <span>
-          Marge prévue : {formatEur(marginPlanned)}
-          {marginPlanned !== null && ` (${formatPct(project.marginPlannedPct)})`}
+          {marginPlanned === null
+            ? t("projects:detail.profitability.margin_planned", { amount: formatEur(marginPlanned) })
+            : t("projects:detail.profitability.margin_planned_pct", {
+                amount: formatEur(marginPlanned),
+                pct: formatPct(project.marginPlannedPct),
+              })}
         </span>
-        <span>Valeur du temps au taux facturé : {formatEur(project.timeValue)} (hors coût interne)</span>
+        <span>{t("projects:detail.profitability.time_value", { amount: formatEur(project.timeValue) })}</span>
       </div>
 
       {isPartialCost && (
         <p className="mt-4 rounded-md bg-amber-50 px-4 py-2 text-xs text-amber-700">
-          {formatHoursFromMinutes(project.uncostedMinutes)} sans coût interne : marge indisponible.{" "}
+          {t("projects:detail.profitability.partial_cost", { hours: formatHoursFromMinutes(project.uncostedMinutes) })}{" "}
           <Link to="/profitability?tab=team" className="font-semibold underline">
-            Renseigner les coûts
+            {t("projects:detail.profitability.fill_costs")}
           </Link>
         </p>
       )}

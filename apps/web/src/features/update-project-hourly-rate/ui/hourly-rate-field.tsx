@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -16,9 +17,6 @@ import { mutationErrorMessage } from "@/entities/invoice/model";
 // Valeur = chaîne, jamais Number. Validation UX au blur et au submit (parseHourlyRate) ; l'autorité reste
 // le serveur (DTO + @OrgRoles owner). Copie : 07-UI-SPEC §Fiche projet.
 
-const HELP_TEXT = "S'applique aux nouvelles saisies. Les saisies déjà valorisées ou facturées ne changent pas.";
-const FORBIDDEN_MESSAGE = "Seul le propriétaire peut modifier le taux horaire.";
-const FALLBACK_ERROR_MESSAGE = "Impossible d'enregistrer le taux horaire. Réessayez.";
 const HTTP_FORBIDDEN = 403;
 const INPUT_ID = "project-hourly-rate";
 const HELP_ID = "project-hourly-rate-help";
@@ -29,6 +27,7 @@ interface HourlyRateFieldProps {
 }
 
 export function HourlyRateField({ project }: HourlyRateFieldProps) {
+  const { t } = useTranslation();
   const [value, setValue] = useState(project.hourlyRate);
   const [error, setError] = useState<string | null>(null);
   const { mutate, isPending } = useUpdateProjectHourlyRate(project.id);
@@ -57,7 +56,11 @@ export function HourlyRateField({ project }: HourlyRateFieldProps) {
         onSuccess: () => toast.success(hourlyRateSuccessMessage(project.hourlyRate, hourlyRate)),
         onError: (err) =>
           toast.error(
-            mutationErrorMessage(err, { [HTTP_FORBIDDEN]: FORBIDDEN_MESSAGE }, FALLBACK_ERROR_MESSAGE),
+            mutationErrorMessage(
+              err,
+              { [HTTP_FORBIDDEN]: t("projects:hourly_rate.forbidden") },
+              t("projects:hourly_rate.save_error"),
+            ),
           ),
       },
     );
@@ -65,7 +68,7 @@ export function HourlyRateField({ project }: HourlyRateFieldProps) {
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-2">
-      <Label htmlFor={INPUT_ID}>Taux horaire</Label>
+      <Label htmlFor={INPUT_ID}>{t("projects:hourly_rate.label")}</Label>
       <div className="flex flex-wrap items-end gap-2">
         <Input
           id={INPUT_ID}
@@ -80,10 +83,10 @@ export function HourlyRateField({ project }: HourlyRateFieldProps) {
           className={`h-10 w-32 text-right tabular-nums ${error ? "border-red-400" : ""}`}
         />
         <span aria-hidden="true" className="pb-2 text-sm text-slate-500">
-          € / h
+          {t("projects:hourly_rate.unit")}
         </span>
         <Button type="submit" variant="outline" size="sm" disabled={isPending || unchanged}>
-          {isPending ? "Enregistrement…" : "Enregistrer le taux"}
+          {isPending ? t("common:actions.saving") : t("projects:hourly_rate.submit")}
         </Button>
       </div>
       {error && (
@@ -92,7 +95,7 @@ export function HourlyRateField({ project }: HourlyRateFieldProps) {
         </p>
       )}
       <p id={HELP_ID} className="text-xs text-slate-500">
-        {HELP_TEXT}
+        {t("projects:hourly_rate.help")}
       </p>
     </form>
   );

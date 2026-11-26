@@ -33,6 +33,62 @@
   "hourly_rate": {
     "invalid": "Invalid rate: enter an amount in euros, with at most 2 decimal places.",
     "saved": "Hourly rate saved.",
-    "saved_backfill": "Hourly rate saved. Unbilled entries at €0 have been updated."
+    "saved_backfill": "Hourly rate saved. Unbilled entries at €0 have been updated.",
+    "label": "Hourly rate",
+    "unit": "€ / h",
+    "submit": "Save the rate",
+    "help": "Applies to new entries. Entries that are already valued or invoiced do not change.",
+    "forbidden": "Only the owner can change the hourly rate.",
+    "save_error": "Could not save the hourly rate. Try again."
+  },
+  "detail": {
+    "back": "← Projects",
+    "budget_frozen": "Frozen budget: {{amount}} · Signed on {{date}}",
+    "invoices": {
+      "title": "Invoices",
+      "create": "Invoice this project",
+      "load_error": "Could not load the invoices.",
+      "empty": "No invoices for this project yet.",
+      "col_number": "Number",
+      "col_status": "Status",
+      "col_total": "Total incl. VAT",
+      "draft": "Draft",
+      "deposit": "Deposit"
+    },
+    "payments": {
+      "title": "Payments",
+      "empty": "No payments triggered yet.",
+      "line": "{{kind}} · {{amount}}"
+    },
+    "profitability": {
+      "title": "Profitability",
+      "load_error": "Could not load the profitability.",
+      "budgeted": "Signed budget excl. VAT",
+      "cost": "Actual cost",
+      "invoiced": "Invoiced excl. VAT",
+      "margin_realized": "Realised margin",
+      "margin_planned": "Planned margin: {{amount}}",
+      "margin_planned_pct": "Planned margin: {{amount}} ({{pct}})",
+      "time_value": "Time value at the billed rate: {{amount}} (excluding internal cost)",
+      "partial_cost": "{{hours}} without internal cost: margin unavailable.",
+      "fill_costs": "Enter the costs"
+    },
+    "time_rate": {
+      "title": "Time and hourly rate",
+      "rate_label": "Hourly rate",
+      "undefined": "Not set",
+      "per_hour": "{{amount}} / h",
+      "read_only_help": "Can be changed by the organisation owner.",
+      "warning_title": "Hourly rate not set",
+      "warning_body_owner": "Time entries on this project are valued at €0 until a rate is set. Set it above: unbilled entries at €0 will be updated.",
+      "warning_body_member": "Time entries on this project are valued at €0 until a rate is set. The organisation owner can set it.",
+      "aggregate_error": "Could not load the project time.",
+      "aggregate_empty": "No time entries on this project yet.",
+      "aggregate_note": "Rejected entries excluded. Value calculated at the rate of each entry.",
+      "billable_hours": "Billable hours",
+      "billable_value": "Billable value",
+      "non_billable_hours": "Non-billable hours",
+      "non_billable_value": "Non-billable value"
+    }
   }
 }
