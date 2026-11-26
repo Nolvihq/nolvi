@@ -35,6 +35,7 @@ function invoice(over: Partial<InvoiceDetailDto>): InvoiceDetailDto {
     docType: "INVOICE",
     isDeposit: false,
     operationCategory: "SERVICES",
+    createdAt: "2026-11-26T08:00:00.000Z",
     dueDate: "2026-12-26T00:00:00.000Z",
     dueDateRequired: true,
     transmissionRulesApply: false,
@@ -65,6 +66,26 @@ describe("computeDraftChecklist", () => {
     const items = computeDraftChecklist(invoice({ dueDate: null }), LEGAL, CLIENT, false, NOW);
 
     expect(fields(items)).toContain("invoice.dueDate.legal");
+  });
+
+  it("WR-01 : un préremplissage D-16 périmé n'est pas signalé, il sera recalculé à l'émission", () => {
+    const stale = invoice({
+      createdAt: "2026-09-01T09:00:00.000Z",
+      dueDate: "2026-10-01T00:00:00.000Z",
+      transmissionRulesApply: true,
+    });
+
+    expect(fields(computeDraftChecklist(stale, LEGAL, CLIENT, false, NOW))).not.toContain("invoice.dueDate.transmission");
+  });
+
+  it("WR-01 : une échéance saisie dans le passé reste signalée quand les règles de transmission s'appliquent", () => {
+    const typed = invoice({
+      createdAt: "2026-09-01T09:00:00.000Z",
+      dueDate: "2026-09-15T00:00:00.000Z",
+      transmissionRulesApply: true,
+    });
+
+    expect(fields(computeDraftChecklist(typed, LEGAL, CLIENT, false, NOW))).toContain("invoice.dueDate.transmission");
   });
 
   it("brouillon standard sans catégorie : item de catégorie", () => {

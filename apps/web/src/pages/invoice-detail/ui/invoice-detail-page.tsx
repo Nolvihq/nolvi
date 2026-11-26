@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { parisToday, type InvoiceDetailDto, type MissingLegalField } from "@kessel/shared";
+import { parisToday, refreshStalePrefilledDueDate, type InvoiceDetailDto, type MissingLegalField } from "@kessel/shared";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { AlertTriangle, ChevronLeft, X } from "lucide-react";
 import { ApiError } from "@/shared/api/client";
@@ -85,12 +85,17 @@ export function computeDraftChecklist(
   isDeposit: boolean,
   now: Date,
 ): MissingLegalField[] {
+  // WR-01 : même échéance que celle figée à l'émission (un préremplissage périmé suit le jour d'émission).
+  const refreshedDueDate =
+    invoice.dueDate === null
+      ? null
+      : refreshStalePrefilledDueDate(new Date(invoice.createdAt), new Date(invoice.dueDate), now);
   return computeLegalChecklist(
     legal,
     client,
     {
       lineCount: invoice.lines.length,
-      dueDate: invoice.dueDate,
+      dueDate: refreshedDueDate?.toISOString() ?? invoice.dueDate,
       requireDueDate: invoice.dueDateRequired,
       ...(isDeposit ? {} : { operationCategory: invoice.operationCategory }),
     },

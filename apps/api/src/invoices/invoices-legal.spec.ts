@@ -363,6 +363,22 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
       expect((await issue(org.cookie, await pastDueDraft(org))).status).toBe(201);
     });
 
+    it("WR-01 : connexion active + préremplissage D-16 intact et périmé -> s'émet, échéance recalculée sur l'émission", async () => {
+      const org = await orgWithConnection("tx-due-prefill", true);
+      const id = await draft(org.cookie, await createIssuableClient(app, org.orgId));
+      // Créé le 10 janvier 2026 avec son préremplissage (+30 jours) : jamais touché depuis.
+      await app.basePrisma.invoice.update({
+        where: { id },
+        data: { createdAt: new Date("2026-01-10T09:00:00.000Z"), dueDate: new Date("2026-02-09T00:00:00.000Z") },
+      });
+
+      const res = await issue(org.cookie, id);
+
+      expect(res.status).toBe(201);
+      const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id } });
+      expect(row.dueDate?.getTime()).toBeGreaterThan(Date.now());
+    });
+
     it("sans connexion, le même SIREN au contrôle invalide s'émet", async () => {
       const org = await orgWithConnection("tx-siren-off", false);
       expect((await issue(org.cookie, await badSirenDraft(org))).status).toBe(201);

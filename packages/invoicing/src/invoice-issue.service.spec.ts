@@ -682,6 +682,28 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       expect(Math.abs(gap)).toBeLessThan(5000);
     });
 
+    it("WR-01 : un préremplissage D-16 périmé suit le jour d'émission ; une échéance saisie passée reste intacte", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const staleId = await seedDraft(orgId, [line("100.00")]);
+      // Brouillon créé le 10 janvier 2026 avec son préremplissage (+30 jours), émis bien plus tard.
+      await basePrisma.invoice.update({
+        where: { id: staleId },
+        data: { createdAt: new Date("2026-01-10T09:00:00.000Z"), dueDate: new Date("2026-02-09T00:00:00.000Z") },
+      });
+      const typedId = await seedDraft(orgId, [line("100.00")]);
+      await basePrisma.invoice.update({
+        where: { id: typedId },
+        data: { createdAt: new Date("2026-01-10T09:00:00.000Z"), dueDate: new Date("2026-01-20T00:00:00.000Z") },
+      });
+      const now = new Date("2026-03-20T09:00:00.000Z");
+
+      const refreshed = await issue.issueInvoice(orgId, staleId, now);
+      const typed = await issue.issueInvoice(orgId, typedId, now);
+
+      expect(refreshed.dueDate).toBe("2026-04-19T00:00:00.000Z");
+      expect(typed.dueDate).toBe("2026-01-20T00:00:00.000Z");
+    });
+
     it("D-11 : net 0 SANS ligne négative -> ISSUED (comportement inchangé)", async () => {
       const orgId = await seedOrg("NORMAL");
       const draftId = await seedDraft(orgId, [line("0.00")]);

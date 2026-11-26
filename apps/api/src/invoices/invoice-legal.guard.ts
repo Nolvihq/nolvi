@@ -4,6 +4,7 @@ import {
   computeLegalChecklist,
   legalIdentityIncompleteBody,
   parisToday,
+  refreshStalePrefilledDueDate,
   type BuyerLegalIdentity,
   type SellerLegalIdentity,
 } from "@kessel/shared";
@@ -18,6 +19,7 @@ interface InvoiceLegalRow {
   operationCategory: string | null;
   depositPaymentId: string | null;
   dueDate: Date | null;
+  createdAt: Date;
   lines: { quantity: { toString(): string }; unitPrice: { toString(): string }; vatRate: { toString(): string } }[];
 }
 
@@ -71,6 +73,11 @@ export class InvoiceLegalGuard {
       client ? { country: client.country ?? null, isPublicEntity: client.isPublicEntity === true } : null,
     );
 
+    // WR-01 : un préremplissage D-16 intact et périmé est recalculé à l'émission (InvoiceIssueService) : la garde juge
+    // la même échéance que celle qui sera figée.
+    const now = new Date();
+    const effectiveDueDate = refreshStalePrefilledDueDate(invoice.createdAt, invoice.dueDate, now) ?? invoice.dueDate;
+
     // Tout vient de lignes lues en base : le navigateur n'apporte aucune entrée de règle (T-07-12, T-07-16).
     const missing = computeLegalChecklist(
       org,
@@ -78,10 +85,10 @@ export class InvoiceLegalGuard {
       {
         operationCategory: invoice.operationCategory,
         lineCount: invoice.lines.length,
-        dueDate: invoice.dueDate?.toISOString() ?? null,
+        dueDate: effectiveDueDate?.toISOString() ?? null,
         requireDueDate: isDueDateRequired(invoice, (org?.vatRegime as VatRegime | null | undefined) ?? "NORMAL"),
       },
-      { transmissionRules: flags.transmissionRulesApply, today: parisToday(new Date()) },
+      { transmissionRules: flags.transmissionRulesApply, today: parisToday(now) },
     );
     if (missing.length > 0) {
       throw new BadRequestException({ ...legalIdentityIncompleteBody(missing), i18nKey: "api.legal.identity_incomplete" });

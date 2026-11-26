@@ -11,7 +11,34 @@
 // requireDueDate, options.transmissionRules). Attention : un appelant qui passe une ligne Prisma entière
 // (avoir, acompte) fournit déjà vatRegime et routingAddress, et est donc contrôlé par ces règles.
 
+import { parisToday } from "./profitability";
 import { isValidSirenSiret } from "./timetrack";
+
+// Délai de paiement supplétif de l'article L441-10 I du Code de commerce : 30 jours après la réception de la facture.
+const DEFAULT_PAYMENT_TERM_DAYS = 30;
+
+/**
+ * Échéance préremplie (D-16) : jour de Paris de `now` + 30 jours calendaires, à minuit UTC (même convention que le
+ * `paidAt` manuel). Une valeur saisie est conservée telle quelle, la mise à jour d'un brouillon ne la recalcule jamais.
+ */
+export function defaultDueDate(now: Date): Date {
+  const due = new Date(`${parisToday(now)}T00:00:00.000Z`);
+  due.setUTCDate(due.getUTCDate() + DEFAULT_PAYMENT_TERM_DAYS);
+  return due;
+}
+
+/**
+ * WR-01 : le préremplissage date de la création du brouillon. Émis plus de 30 jours après, il serait antérieur à
+ * l'émission (facture aussitôt en retard). Une échéance qui vaut encore exactement le préremplissage de la création
+ * et qui est passée n'a jamais été touchée par l'owner : elle est recalculée sur le jour d'émission. Une valeur
+ * saisie (différente du préremplissage) n'est jamais modifiée. Renvoie la nouvelle échéance, ou null si inchangée.
+ */
+export function refreshStalePrefilledDueDate(createdAt: Date, dueDate: Date | null, now: Date): Date | null {
+  if (dueDate === null || Number.isNaN(createdAt.getTime())) return null;
+  const today = new Date(`${parisToday(now)}T00:00:00.000Z`);
+  const isUntouchedPrefill = dueDate.getTime() === defaultDueDate(createdAt).getTime();
+  return isUntouchedPrefill && dueDate.getTime() < today.getTime() ? defaultDueDate(now) : null;
+}
 
 export type LegalScope = "seller" | "buyer" | "invoice";
 

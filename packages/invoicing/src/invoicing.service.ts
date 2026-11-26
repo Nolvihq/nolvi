@@ -26,10 +26,10 @@ import {
   type PriorInvoiceRef,
   type VatTotals,
   buildDepositInvoiceLines,
+  defaultDueDate,
   depositLabelLocale,
   depositLineLabel,
   depositRateGroups,
-  parisToday,
   resolveLineVatRate,
   timeEntryInvoiceLabel,
 } from "@kessel/shared";
@@ -41,17 +41,6 @@ import {
   type OrgTransaction,
 } from "./deposit-availability";
 import { assertDraft } from "./invoice-guards";
-
-// Délai de paiement supplétif de l'article L441-10 I du Code de commerce : 30 jours après la réception de la facture.
-const DEFAULT_PAYMENT_TERM_DAYS = 30;
-
-// Échéance préremplie à la création (D-16) : jour de Paris de `now` + 30 jours calendaires, à minuit UTC
-// (même convention que le `paidAt` manuel). Une valeur saisie est conservée telle quelle, `updateDraft` ne la recalcule jamais.
-function defaultDueDate(now: Date): Date {
-  const due = new Date(`${parisToday(now)}T00:00:00.000Z`);
-  due.setUTCDate(due.getUTCDate() + DEFAULT_PAYMENT_TERM_DAYS);
-  return due;
-}
 
 // WR-06 : quantité TIME = minutes / 60 en heures, 4 décimales (EN 16931 BT-129 l'autorise).
 // À 2 décimales, 1 min devenait 0.02 h (+20 %) ; à 4 : 0.0167 h.

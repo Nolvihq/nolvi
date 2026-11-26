@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeLegalChecklist,
+  defaultDueDate,
   deriveRoutingAddress,
   deriveSiren,
   isFrenchLegalCountry,
@@ -8,6 +9,7 @@ import {
   isVatOnDebitsApplicable,
   LEGAL_IDENTITY_INCOMPLETE_MESSAGE,
   legalIdentityIncompleteBody,
+  refreshStalePrefilledDueDate,
   type LegalField,
   type LegalItemGroup,
   type LegalItemKind,
@@ -443,5 +445,31 @@ describe("legalIdentityIncompleteBody", () => {
       code: "LEGAL_IDENTITY_INCOMPLETE",
       missing,
     });
+  });
+});
+
+describe("échéance préremplie périmée (D-16, WR-01)", () => {
+  const created = new Date("2026-01-10T09:00:00.000Z");
+  const issuedAt = new Date("2026-03-20T09:00:00.000Z");
+
+  it("defaultDueDate : jour de Paris + 30 jours à minuit UTC", () => {
+    expect(defaultDueDate(created).toISOString()).toBe("2026-02-09T00:00:00.000Z");
+  });
+
+  it("un préremplissage intact devenu passé suit le jour d'émission", () => {
+    const stale = defaultDueDate(created);
+    expect(refreshStalePrefilledDueDate(created, stale, issuedAt)?.toISOString()).toBe("2026-04-19T00:00:00.000Z");
+  });
+
+  it("un préremplissage encore dans le futur est conservé", () => {
+    expect(refreshStalePrefilledDueDate(created, defaultDueDate(created), new Date("2026-02-01T09:00:00.000Z"))).toBeNull();
+  });
+
+  it("une échéance saisie (différente du préremplissage) n'est jamais modifiée, même passée", () => {
+    expect(refreshStalePrefilledDueDate(created, new Date("2026-01-15T00:00:00.000Z"), issuedAt)).toBeNull();
+  });
+
+  it("sans échéance, rien à recalculer", () => {
+    expect(refreshStalePrefilledDueDate(created, null, issuedAt)).toBeNull();
   });
 });

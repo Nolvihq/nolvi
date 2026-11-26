@@ -16,6 +16,7 @@ import {
   depositLabelLocale,
   parisToday,
   parisYear,
+  refreshStalePrefilledDueDate,
   type DeliveryAddress,
   type DepositRef,
   type DepositEmailStatus,
@@ -442,9 +443,12 @@ export class InvoiceIssueService {
     // D-11 : reprises couvrant tout le TTC -> la facture naît PAID, paidAt = émission (jamais en retard).
     const coveredByDeductions =
       inv.depositPaymentId == null && isFullyCoveredByDeductions(inv.lines, built.ttcTotal);
-    const data = coveredByDeductions
+    const issued = coveredByDeductions
       ? { ...built, status: InvoiceStatus.PAID, paidAt: now }
       : built;
+    // WR-01 : un préremplissage D-16 resté intact et périmé suit le jour d'émission, sinon la facture naît en retard.
+    const refreshedDueDate = settlement ? null : refreshStalePrefilledDueDate(inv.createdAt, inv.dueDate, now);
+    const data = refreshedDueDate ? { ...issued, dueDate: refreshedDueDate } : issued;
     // D-07 : références des acomptes figées une fois pour toutes, dans le même update.
     const priorInvoiceRefs = await this.collectPriorInvoiceRefs(tx, orgId, inv.lines);
     const updated = (await tx.invoice.update({
