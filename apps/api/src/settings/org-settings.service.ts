@@ -1,12 +1,12 @@
-import { BadRequestException, Inject, Injectable } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import { I18nContext, I18nService } from "nestjs-i18n";
 // jsvat-next est CommonJS : en bundle ESM (esbuild external), les named imports échouent au runtime
 // (Node ne lit pas les named exports d'un module CJS). Import par défaut puis déstructuration.
 import jsvatNext from "jsvat-next";
 const { checkVAT, countries } = jsvatNext;
 import Decimal from "decimal.js";
-import { basePrisma, forOrg } from "@kessel/db";
-import { isValidBrandColor, isValidRoutingAddress } from "@kessel/shared";
+import { basePrisma, forOrg, type Prisma } from "@kessel/db";
+import { deriveSiren, EINVOICE_ERROR_CODE, isValidBrandColor, isValidRoutingAddress } from "@kessel/shared";
 import type { UpdateOrgSettingsDto } from "./dto/update-org-settings.dto";
 
 // Repli si l'org est introuvable (le défaut base est 0.2000).
@@ -162,6 +162,7 @@ export class OrgSettingsService {
       const state: CurrentLegalState = current ?? { vatRegime: null, siret: null, routingAddress: null };
       this.assertVatOnDebitsAllowed(dto, state);
       this.assertRoutingAddressMatches(dto, state);
+      await this.assertSirenMatchesPaConnection(tx, orgId, dto);
       await tx.organization.update({ where: { id: orgId }, data: data as never });
     });
   }
@@ -181,6 +182,34 @@ export class OrgSettingsService {
     if (!isValidRoutingAddress(routing, dto.siret !== undefined ? dto.siret : current.siret)) {
       this.throwBadRequest("common.errors.routing_address_prefix_mismatch");
     }
+  }
+
+  // Une connexion à la plateforme agréée (ACTIVE ou BLOCKED) est liée au SIREN de la société de la PA, comparé à celui de
+  // l'org au seul moment de la connexion (A-16). Un SIRET d'un autre SIREN ferait émettre les factures sous un vendeur
+  // différent du compte PA : refus 409 SIREN_MISMATCH, l'owner déconnecte d'abord la plateforme (une ligne DISCONNECTED
+  // ne bloque plus, la reconnexion rejoue la comparaison). Un autre établissement du même SIREN reste permis.
+  private async assertSirenMatchesPaConnection(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    dto: UpdateOrgSettingsDto,
+  ): Promise<void> {
+    if (dto.siret === undefined) return;
+    const connection = await tx.eInvoiceConnection.findUnique({
+      where: { orgId },
+      select: { status: true, companySiren: true },
+    });
+    if (!connection || connection.companySiren === null) return;
+    if (connection.status !== "ACTIVE" && connection.status !== "BLOCKED") return;
+    const orgSiren = deriveSiren(dto.siret);
+    if (orgSiren === connection.companySiren) return;
+    throw new ConflictException({
+      code: EINVOICE_ERROR_CODE.SIREN_MISMATCH,
+      message: this.i18n.translate("common.errors.siret_siren_differs_from_pa_connection", {
+        lang: I18nContext.current()?.lang ?? "fr",
+      }),
+      paSiren: connection.companySiren,
+      orgSiren,
+    });
   }
 
   private throwBadRequest(key: string): never {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakePaAdapter, type PaConnectionTestResult } from "@kessel/einvoicing";
 import { bootTestApp } from "../test-app";
-import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
+import { ISSUABLE_SIREN, ISSUABLE_SIRET, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e de la connexion à la plateforme agréée (EINV-01, D-05, A-16, A-17) : Postgres réel, aucun appel réseau.
@@ -461,6 +461,67 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
       expect(row.status).toBe("ACTIVE");
       expect((await transmission(ids.SUBMITTED)).status).toBe("SUBMITTED");
       expect((await transmission(ids.DEPOSITED)).status).toBe("DEPOSITED");
+    });
+  });
+
+  describe("M2 : SIRET de l'org après la connexion à la plateforme", () => {
+    const OTHER_SIRET = "73282932000009";
+    const SAME_SIREN_OTHER_SIRET = "55210055400013";
+
+    const patchSiret = (org: TestOrg, siret: string): Promise<Response> =>
+      call(org.cookie, "PATCH", "/api/orgs/me/settings", { siret });
+
+    const orgSiret = async (org: TestOrg): Promise<string | null> =>
+      (await app.basePrisma.organization.findUniqueOrThrow({ where: { id: org.orgId } })).siret;
+
+    it("connexion ACTIVE : un SIRET d'un autre SIREN donne 409 SIREN_MISMATCH et rien n'est écrit", async () => {
+      const org = await connected("SiretActif");
+
+      const res = await patchSiret(org, OTHER_SIRET);
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        code: "SIREN_MISMATCH",
+        paSiren: ISSUABLE_SIREN,
+        orgSiren: OTHER_SIREN,
+        message: expect.any(String),
+      });
+      expect(await orgSiret(org)).toBe(ISSUABLE_SIRET);
+      expect((await getRow(org)).status).toBe("ACTIVE");
+    });
+
+    it("connexion BLOCKED : même refus", async () => {
+      const org = await connected("SiretBloque");
+      await service().markBlocked(org.orgId, "INVALID_CREDENTIALS");
+
+      expect((await patchSiret(org, OTHER_SIRET)).status).toBe(409);
+      expect(await orgSiret(org)).toBe(ISSUABLE_SIRET);
+    });
+
+    it("un autre établissement du même SIREN est accepté", async () => {
+      const org = await connected("SiretMemeSiren");
+
+      expect((await patchSiret(org, SAME_SIREN_OTHER_SIRET)).status).toBe(200);
+      expect(await orgSiret(org)).toBe(SAME_SIREN_OTHER_SIRET);
+    });
+
+    it("sans connexion, ou connexion DISCONNECTED : le SIRET change librement, la reconnexion rejoue la comparaison", async () => {
+      const never = await newOrg("SiretSansConnexion");
+      expect((await patchSiret(never, OTHER_SIRET)).status).toBe(200);
+
+      const org = await connected("SiretDeconnecte");
+      expect((await call(org.cookie, "DELETE", CONNECTION)).status).toBe(204);
+      expect((await patchSiret(org, OTHER_SIRET)).status).toBe(200);
+      pa.result = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+      const reconnect = await put(org);
+      expect(reconnect.status).toBe(422);
+      expect(await reconnect.json()).toMatchObject({ code: "SIREN_MISMATCH", orgSiren: OTHER_SIREN });
+    });
+
+    it("un PATCH sans siret n'est pas concerné par la connexion", async () => {
+      const org = await connected("SiretAbsent");
+
+      expect((await call(org.cookie, "PATCH", "/api/orgs/me/settings", { vatOnDebits: false })).status).toBe(200);
     });
   });
 

@@ -21,6 +21,7 @@
     "unauthorized": "Not authenticated",
     "vat_number_invalid": "Invalid VAT number for this country",
     "vat_on_debits_requires_normal": "The VAT on debits option is only available under the normal VAT regime.",
+    "siret_siren_differs_from_pa_connection": "This SIRET has a different SIREN from the e-invoicing platform connection. Disconnect the platform before changing company.",
     "routing_address_prefix_mismatch": "The e-invoicing address must start with the organisation SIREN.",
     "brand_color_invalid": "brandColor must be a valid hex color code (#RRGGBB)"
   }

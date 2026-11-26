@@ -21,6 +21,7 @@
     "unauthorized": "Non authentifié",
     "vat_number_invalid": "Numéro de TVA invalide pour ce pays",
     "vat_on_debits_requires_normal": "L'option pour la TVA sur les débits n'est possible qu'en régime de TVA normal.",
+    "siret_siren_differs_from_pa_connection": "Ce SIRET a un autre SIREN que celui de la connexion à la plateforme agréée. Déconnectez la plateforme avant de changer de société.",
     "routing_address_prefix_mismatch": "L'adresse de facturation électronique doit commencer par le SIREN de l'organisation.",
     "brand_color_invalid": "brandColor doit être un code hexadécimal valide (#RRGGBB)"
   }
