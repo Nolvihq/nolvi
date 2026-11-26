@@ -48,6 +48,15 @@ export const OPERATION_CATEGORY_PDF_LABEL: Record<OperationCategory, string> = {
 /** Mention légale de l'option TVA sur les débits (D-09). */
 export const VAT_ON_DEBITS_MENTION = "Option pour le paiement de la taxe d'après les débits.";
 
+// Équivalents anglais des libellés PDF (D-23) : traductions de courtoisie, à faire relire par un comptable
+// avant la première facture anglaise envoyée à un vrai client (UI-SPEC A-10). Pas de tiret cadratin ni demi-cadratin.
+export const OPERATION_CATEGORY_PDF_LABEL_EN: Record<OperationCategory, string> = {
+  SERVICES: "Provision of services",
+  GOODS: "Supply of goods",
+  MIXED: "Supply of goods and provision of services",
+};
+export const VAT_ON_DEBITS_MENTION_EN = "Option for payment of VAT on debits.";
+
 /** Adresse de livraison facultative d'une facture (D-12, BG-15). */
 export interface DeliveryAddress {
   street: string;
@@ -155,6 +164,50 @@ export const DEPOSIT_PAID_ON_LABEL = "Acompte versé le";
 export const DEPOSIT_NET_DUE_LABEL = "Net à payer";
 export const DEPOSIT_REFERENCES_LABEL = "Factures d'acompte";
 export const DEPOSIT_GAP_NOTE_SUFFIX = "arrondi du HT et de la TVA.";
+export const DEPOSIT_INVOICE_TITLE_EN = "Deposit invoice";
+export const DEPOSIT_PAID_ON_LABEL_EN = "Deposit paid on";
+export const DEPOSIT_NET_DUE_LABEL_EN = "Net payable";
+export const DEPOSIT_REFERENCES_LABEL_EN = "Deposit invoices";
+export const DEPOSIT_GAP_NOTE_SUFFIX_EN = "rounding of the total excl. VAT and of VAT.";
+
+/** Langue du texte visible d'un document PDF. */
+export type PdfLegalLocale = "fr" | "en";
+
+export interface PdfLegalLabels {
+  operationCategory: Record<OperationCategory, string>;
+  vatOnDebitsMention: string;
+  depositInvoiceTitle: string;
+  depositPaidOnLabel: string;
+  depositNetDueLabel: string;
+  depositReferencesLabel: string;
+  depositGapNoteSuffix: string;
+}
+
+const PDF_LEGAL_LABELS: Record<PdfLegalLocale, PdfLegalLabels> = {
+  fr: {
+    operationCategory: OPERATION_CATEGORY_PDF_LABEL,
+    vatOnDebitsMention: VAT_ON_DEBITS_MENTION,
+    depositInvoiceTitle: DEPOSIT_INVOICE_TITLE,
+    depositPaidOnLabel: DEPOSIT_PAID_ON_LABEL,
+    depositNetDueLabel: DEPOSIT_NET_DUE_LABEL,
+    depositReferencesLabel: DEPOSIT_REFERENCES_LABEL,
+    depositGapNoteSuffix: DEPOSIT_GAP_NOTE_SUFFIX,
+  },
+  en: {
+    operationCategory: OPERATION_CATEGORY_PDF_LABEL_EN,
+    vatOnDebitsMention: VAT_ON_DEBITS_MENTION_EN,
+    depositInvoiceTitle: DEPOSIT_INVOICE_TITLE_EN,
+    depositPaidOnLabel: DEPOSIT_PAID_ON_LABEL_EN,
+    depositNetDueLabel: DEPOSIT_NET_DUE_LABEL_EN,
+    depositReferencesLabel: DEPOSIT_REFERENCES_LABEL_EN,
+    depositGapNoteSuffix: DEPOSIT_GAP_NOTE_SUFFIX_EN,
+  },
+};
+
+/** Libellés légaux partagés des PDF (Factur-X et Puppeteer) pour la langue d'un document. */
+export function pdfLegalLabels(locale: PdfLegalLocale): PdfLegalLabels {
+  return PDF_LEGAL_LABELS[locale];
+}
 
 // === Shapes Input (boundary d'écriture) ===
 

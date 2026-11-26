@@ -9,8 +9,10 @@ import {
   DEPOSIT_PAID_ON_LABEL,
   DEPOSIT_REFERENCES_LABEL,
   OPERATION_CATEGORY_PDF_LABEL,
+  pdfLegalLabels,
   VAT_ON_DEBITS_MENTION,
   type InvoiceDto,
+  type PdfLegalLocale,
 } from "@kessel/shared";
 import { toFacturxPayload } from "./facturx-payload";
 
@@ -113,22 +115,43 @@ describe("contrat Factur-X TS -> Python", () => {
     }
   });
 
-  it("libellés PDF TS présents à l'identique dans render.py", () => {
-    for (const label of [...Object.values(OPERATION_CATEGORY_PDF_LABEL), VAT_ON_DEBITS_MENTION]) {
+  const locales: PdfLegalLocale[] = ["fr", "en"];
+  const flatLabels = (locale: PdfLegalLocale): string[] => {
+    const l = pdfLegalLabels(locale);
+    return [
+      ...Object.values(l.operationCategory),
+      l.vatOnDebitsMention,
+      l.depositInvoiceTitle,
+      l.depositPaidOnLabel,
+      l.depositNetDueLabel,
+      l.depositReferencesLabel,
+      l.depositGapNoteSuffix,
+    ];
+  };
+
+  it("pdfLegalLabels(fr) renvoie exactement les constantes françaises", () => {
+    expect(pdfLegalLabels("fr")).toEqual({
+      operationCategory: OPERATION_CATEGORY_PDF_LABEL,
+      vatOnDebitsMention: VAT_ON_DEBITS_MENTION,
+      depositInvoiceTitle: DEPOSIT_INVOICE_TITLE,
+      depositPaidOnLabel: DEPOSIT_PAID_ON_LABEL,
+      depositNetDueLabel: DEPOSIT_NET_DUE_LABEL,
+      depositReferencesLabel: DEPOSIT_REFERENCES_LABEL,
+      depositGapNoteSuffix: DEPOSIT_GAP_NOTE_SUFFIX,
+    });
+  });
+
+  it.each(locales)("libellés PDF %s présents à l'identique dans render.py", (locale) => {
+    for (const label of flatLabels(locale)) {
       expect(renderPy).toContain(label);
     }
   });
 
-  it("libellés d'acompte TS présents à l'identique dans render.py", () => {
-    const labels = [
-      DEPOSIT_INVOICE_TITLE,
-      DEPOSIT_PAID_ON_LABEL,
-      DEPOSIT_NET_DUE_LABEL,
-      DEPOSIT_REFERENCES_LABEL,
-      DEPOSIT_GAP_NOTE_SUFFIX,
-    ];
-    for (const label of labels) {
-      expect(renderPy).toContain(label);
-    }
+  it("les libellés anglais diffèrent des français et sans tiret cadratin ni demi-cadratin (D-21)", () => {
+    const fr = flatLabels("fr");
+    flatLabels("en").forEach((label, i) => {
+      expect(label).not.toBe(fr[i]);
+      expect(label).not.toMatch(/[\u2013\u2014]/);
+    });
   });
 });
