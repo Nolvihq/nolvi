@@ -319,6 +319,43 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       });
     });
 
+    it("D-15 : gèle le code service du client ; une édition ultérieure ne change pas la facture émise", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const client = (await forOrg(orgId).clientOrg.create({
+        data: { name: "Mairie", siren: "552100554", isPublicEntity: true, serviceCode: "SERV-01" } as never,
+      })) as { id: string };
+      const draftId = await seedDraft(orgId, [line("50.00")], client.id);
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+      expect(issued.buyerSnapshot).toMatchObject({ serviceCode: "SERV-01" });
+
+      await basePrisma.clientOrg.update({ where: { id: client.id }, data: { serviceCode: "SERV-99" } as never });
+      const row = await basePrisma.invoice.findUniqueOrThrow({ where: { id: issued.id } });
+      expect(row.buyerSnapshot).toMatchObject({ serviceCode: "SERV-01" });
+    });
+
+    it("D-15 : un client sans code service fige serviceCode à null", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const client = (await forOrg(orgId).clientOrg.create({
+        data: { name: "Client privé", siren: "552100554" } as never,
+      })) as { id: string };
+      const draftId = await seedDraft(orgId, [line("50.00")], client.id);
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect((issued.buyerSnapshot as { serviceCode: unknown }).serviceCode).toBeNull();
+    });
+
+    it("D-15 : le n° d'engagement du brouillon est conservé à l'émission et ressort dans le DTO", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draftId = await seedDraft(orgId, [line("50.00")]);
+      await invoicing.updateDraft(orgId, draftId, { commitmentNumber: "EJ-2026-0042" });
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+
+      expect(issued.commitmentNumber).toBe("EJ-2026-0042");
+    });
+
     it("un changement ultérieur de l'org ou du client ne modifie pas la facture émise", async () => {
       const orgId = await seedOrg("NORMAL");
       await basePrisma.organization.update({ where: { id: orgId }, data: { vatOnDebits: true } as never });

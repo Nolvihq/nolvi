@@ -607,6 +607,16 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect(after.commitmentNumber).toBe("a".repeat(100));
   });
 
+  it("D-15 / T-07-43 : PATCH commitmentNumber sur une facture ISSUED -> 403, valeur inchangée", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect((await patchInvoice(draft.id, { commitmentNumber: "EJ-2026-0042" })).status).toBe(200);
+    expect((await issue(ownerCookie, draft.id)).status).toBe(201);
+
+    expect((await patchInvoice(draft.id, { commitmentNumber: "EJ-AUTRE" })).status).toBe(403);
+    const after = (await getJson<{ commitmentNumber: string }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
+    expect(after.commitmentNumber).toBe("EJ-2026-0042");
+  });
+
   // === Phase 7 (07-04) : taux de TVA par ligne sur brouillon (D-07) ===
 
   async function patchLineVatRates(id: string, lineVatRates: unknown): Promise<Response> {

@@ -89,6 +89,8 @@ export interface ClientIdentity {
   street: string | null;
   postalCode: string | null;
   city: string | null;
+  // Code service Chorus Pro, figé à l'émission (D-15).
+  serviceCode: string | null;
 }
 
 // Ligne brute (Decimal = objet .toString()) — sous-ensemble nécessaire au calcul de TVA.
@@ -238,6 +240,8 @@ export function buildIssuanceData(params: {
           street: client.street ?? null,
           postalCode: client.postalCode ?? null,
           city: client.city ?? null,
+          // D-15 : code service figé à l'émission, une édition ultérieure du client ne change pas la facture.
+          serviceCode: client.serviceCode ?? null,
         }
       : undefined,
     htTotal: vatSnapshot.ht,
