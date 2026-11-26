@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { LEGAL_DOCUMENT_SLUG, type LegalDocument, type PendingTerm } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -9,17 +10,29 @@ import { useAcceptLegal } from "@/entities/access/api";
 // est enregistrée par l'API (POST /me/legal-acceptances).
 
 const LINK_CLASS = "text-slate-900 underline underline-offset-2";
-const ACCEPT_ERROR = "Impossible d'enregistrer votre acceptation. Réessayez.";
 
-interface DocumentCopy {
-  article: string;
-  label: string;
+interface AcceptLabelProps {
+  document: LegalDocument;
+  version: string;
 }
 
-const DOCUMENT_COPY: Record<LegalDocument, DocumentCopy> = {
-  terms: { article: "les", label: "conditions d'utilisation" },
-  privacy: { article: "la", label: "politique de confidentialité" },
-};
+// Une phrase par document : l'article (les / la) fait partie de la phrase, donc de la traduction.
+function AcceptLabel({ document, version }: AcceptLabelProps) {
+  const components = {
+    doc: (
+      <a
+        href={`/legal/${LEGAL_DOCUMENT_SLUG[document]}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={LINK_CLASS}
+      />
+    ),
+  };
+  if (document === "terms") {
+    return <Trans i18nKey="auth:terms.accept_terms" values={{ version }} components={components} />;
+  }
+  return <Trans i18nKey="auth:terms.accept_privacy" values={{ version }} components={components} />;
+}
 
 interface AcceptTermsFormProps {
   pendingTerms: PendingTerm[];
@@ -27,6 +40,7 @@ interface AcceptTermsFormProps {
 }
 
 export function AcceptTermsForm({ pendingTerms, onSignOut }: AcceptTermsFormProps) {
+  const { t } = useTranslation();
   const { mutate: accept, isPending, isError } = useAcceptLegal();
   const [checked, setChecked] = useState<Record<string, boolean>>({});
 
@@ -41,7 +55,6 @@ export function AcceptTermsForm({ pendingTerms, onSignOut }: AcceptTermsFormProp
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       {pendingTerms.map((term) => {
-        const copy = DOCUMENT_COPY[term.document];
         const id = `accept-${term.document}`;
         return (
           <div key={term.document} className="flex items-start gap-2">
@@ -53,16 +66,7 @@ export function AcceptTermsForm({ pendingTerms, onSignOut }: AcceptTermsFormProp
               className="mt-1"
             />
             <label htmlFor={id} className="min-w-0 break-words text-sm text-slate-900">
-              J'ai lu et j'accepte {copy.article}{" "}
-              <a
-                href={`/legal/${LEGAL_DOCUMENT_SLUG[term.document]}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={LINK_CLASS}
-              >
-                {copy.label}
-              </a>{" "}
-              (version {term.version}).
+              <AcceptLabel document={term.document} version={term.version} />
             </label>
           </div>
         );
@@ -70,16 +74,16 @@ export function AcceptTermsForm({ pendingTerms, onSignOut }: AcceptTermsFormProp
 
       {isError && (
         <p role="alert" className="text-xs text-red-600">
-          {ACCEPT_ERROR}
+          {t("auth:terms.error")}
         </p>
       )}
 
       <div className="flex flex-col-reverse gap-2 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between">
         <Button type="button" variant="ghost" onClick={onSignOut} disabled={isPending}>
-          Se déconnecter
+          {t("auth:terms.sign_out")}
         </Button>
         <Button type="submit" disabled={!allChecked || isPending} aria-busy={isPending}>
-          {isPending ? "Enregistrement…" : "Accepter et continuer"}
+          {isPending ? t("auth:terms.saving") : t("auth:terms.submit")}
         </Button>
       </div>
     </form>

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type {} from "altcha/types/react";
+import { toAppLanguage } from "@/shared/i18n";
 
 // Widget ALTCHA invisible (ONB-03, D-10) : preuve de travail résolue dans le navigateur à la soumission du
 // formulaire parent (auto="onsubmit"), sans tiers ni cookie. Le paquet n'est importé qu'au montage : quand le
@@ -25,7 +27,14 @@ interface VerifiedDetail {
   payload: string;
 }
 
+// Paire fixe fr / en : l'entrée de textes ne vient jamais d'une saisie (T-06-114).
+function loadWidgetTexts(isEnglish: boolean): Promise<unknown> {
+  return isEnglish ? import("altcha/i18n/en") : import("altcha/i18n/fr-fr");
+}
+
 export function AltchaWidget({ challengeUrl, onPayload, onStateChange }: AltchaWidgetProps) {
+  const { i18n } = useTranslation();
+  const isEnglish = toAppLanguage(i18n.language) === "en";
   const widgetRef = useRef<HTMLElement>(null);
   const [loaded, setLoaded] = useState(false);
   // Les rappels du parent changent à chaque rendu : on lit toujours la dernière version sans réabonner.
@@ -34,9 +43,9 @@ export function AltchaWidget({ challengeUrl, onPayload, onStateChange }: AltchaW
 
   useEffect(() => {
     let cancelled = false;
-    // `altcha` d'abord : il pose le global $altcha dont les textes fr-fr ont besoin.
+    // `altcha` d'abord : il pose le global $altcha dont les textes de langue ont besoin.
     import("altcha")
-      .then(() => import("altcha/i18n/fr-fr"))
+      .then(() => loadWidgetTexts(isEnglish))
       .then(() => {
         if (!cancelled) setLoaded(true);
       })
@@ -46,7 +55,7 @@ export function AltchaWidget({ challengeUrl, onPayload, onStateChange }: AltchaW
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isEnglish]);
 
   useEffect(() => {
     const widget = widgetRef.current;
@@ -74,7 +83,7 @@ export function AltchaWidget({ challengeUrl, onPayload, onStateChange }: AltchaW
       challenge={challengeUrl}
       auto="onsubmit"
       display="invisible"
-      language="fr-fr"
+      language={isEnglish ? "en" : "fr-fr"}
     />
   );
 }
