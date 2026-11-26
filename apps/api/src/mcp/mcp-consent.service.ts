@@ -20,7 +20,7 @@ import type { McpRole } from "./mcp-principal";
 // le rôle est relu en base, la portée demandée vient de la requête signée par le plugin, pas du corps du web.
 
 const CLIENT_NAME_MAX_CHARS = 60;
-const UNNAMED_CLIENT = "Application sans nom";
+const UNNAMED_CLIENT = "Application sans nom"; // i18n-ignore: libellé enregistré en base, affiché par la page web Assistants connectés
 
 export interface ConsentSession {
   user: { id: string };

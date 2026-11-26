@@ -6,6 +6,7 @@ import { auth, mcpResourceUrl, oauthIssuerUrl } from "@kessel/auth";
 import { basePrisma, forOrg } from "@kessel/db";
 import { MCP_WRITE_SCOPE } from "@kessel/shared";
 import { getMemberRole } from "../rbac/member-role";
+import { toApiLocale } from "../i18n/locale";
 import type { McpPrincipal, McpRole, RequestWithMcp } from "./mcp-principal";
 
 // McpAuthGuard — authentifie /mcp (D-01). Seule l'authentification Bearer ouvre le MCP : le cookie de session web
@@ -28,9 +29,9 @@ const KEY_PREFIX = "Bearer ksl_live_";
 
 // D-05 : message exact affiché à l'utilisateur de l'assistant quand le propriétaire a coupé le MCP.
 export const MCP_DISABLED_MESSAGE =
-  "Les connexions d'assistants sont désactivées pour cette organisation. Demandez au propriétaire de les réactiver dans Kessel, page Assistants connectés.";
+  "Les connexions d'assistants sont désactivées pour cette organisation. Demandez au propriétaire de les réactiver dans Kessel, page Assistants connectés."; // i18n-ignore: refus de transport avant tout principal, texte exact vérifié (D-05)
 const MCP_REFUSAL_JSON_RPC_CODE = -32001;
-const MCP_FORBIDDEN_MESSAGE = "Accès refusé.";
+const MCP_FORBIDDEN_MESSAGE = "Accès refusé."; // i18n-ignore: refus de transport avant tout principal
 
 // verifyAccessToken (better-auth/oauth2) 1.6.18 n'accepte qu'une URL de JWKS (appel HTTP vers soi-même) : on utilise
 // verifyJwsAccessToken, même vérification avec un JWKS lu en process. Un seul objet stable :
@@ -42,7 +43,7 @@ type ApiKeyRow = NonNullable<Awaited<ReturnType<typeof basePrisma.apiKey.findUni
 // Appelant authentifié, avant les contrôles d'org (interrupteur, rôle) communs aux deux voies.
 interface Authenticated {
   orgId: string;
-  toPrincipal: () => Promise<McpPrincipal | null>;
+  toPrincipal: () => Promise<Omit<McpPrincipal, "locale"> | null>;
 }
 
 interface JwtClaims {
@@ -82,12 +83,14 @@ export class McpAuthGuard implements CanActivate {
     }
 
     // D-05 : interrupteur lu en base à chaque appel, avant le rôle.
-    const org = await basePrisma.organization.findUnique({ where: { id: authenticated.orgId }, select: { mcpEnabled: true } });
+    const org = await basePrisma.organization.findUnique({ where: { id: authenticated.orgId }, select: { mcpEnabled: true, defaultLocale: true } });
     if (!org?.mcpEnabled) throw new ForbiddenException(jsonRpcRefusal(MCP_DISABLED_MESSAGE));
 
-    const principal = await authenticated.toPrincipal();
+    const identity = await authenticated.toPrincipal();
     // Appelant valide mais qui n'est plus membre de l'org : accès refusé (T-05-16).
-    if (!principal) throw new ForbiddenException(jsonRpcRefusal(MCP_FORBIDDEN_MESSAGE));
+    if (!identity) throw new ForbiddenException(jsonRpcRefusal(MCP_FORBIDDEN_MESSAGE));
+    // Langue de l'organisation, relue avec l'interrupteur à chaque appel : seuls fr et en en sortent (D-24).
+    const principal: McpPrincipal = { ...identity, locale: toApiLocale(org.defaultLocale) };
 
     // D-04 : dernière utilisation affichée dans « Assistants connectés ». updateMany : une révocation concurrente
     // qui a supprimé la ligne entre-temps ne doit pas faire échouer l'appel en 500.
@@ -117,7 +120,7 @@ export class McpAuthGuard implements CanActivate {
     return apiKey && apiKey.revokedAt === null ? apiKey : null;
   }
 
-  private async apiKeyPrincipal(apiKey: ApiKeyRow): Promise<McpPrincipal | null> {
+  private async apiKeyPrincipal(apiKey: ApiKeyRow): Promise<Omit<McpPrincipal, "locale"> | null> {
     const base = {
       kind: "api_key",
       orgId: apiKey.orgId,

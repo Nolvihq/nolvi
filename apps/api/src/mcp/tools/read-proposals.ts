@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { ProposalDto } from "@kessel/shared";
 import type { McpPrincipal } from "../mcp-principal";
-import type { McpToolContext } from "../mcp-tool-context";
+import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError, READ_TOOL_ANNOTATIONS, runTool } from "../run-tool";
 import { MCP_PAGE_SIZE, paginate } from "../tool-output";
 
@@ -16,18 +16,18 @@ function toSummary(proposal: ProposalDto) {
   return { id, dealId, title, status, grandTotal, createdAt, updatedAt };
 }
 
-export function registerProposalReadTools(server: McpServer, ctx: McpToolContext, principal: McpPrincipal): void {
+export function registerProposalReadTools(server: McpServer, ctx: McpToolContext, principal: McpPrincipal, i18n: McpI18n): void {
   server.registerTool(
     "list_proposals",
     {
-      description: `Liste les propositions commerciales de l'organisation connectée, de la plus récente à la plus ancienne, ${MCP_PAGE_SIZE} par page.`,
+      description: i18n.t("tools.list_proposals.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
-        page: z.number().int().min(1).optional().describe("Numéro de page, à partir de 1. Absent : première page."),
+        page: z.number().int().min(1).optional().describe(i18n.t("inputs.page")),
       }),
       annotations: READ_TOOL_ANNOTATIONS,
     },
     ({ page }) =>
-      runTool(principal, "list_proposals", async () => {
+      runTool(i18n, principal, "list_proposals", async () => {
         const proposals = await ctx.proposals.listProposals(principal.orgId);
         return paginate(proposals.map(toSummary), page ?? 1);
       }),
@@ -36,14 +36,14 @@ export function registerProposalReadTools(server: McpServer, ctx: McpToolContext
   server.registerTool(
     "get_proposal",
     {
-      description: "Donne le détail d'une proposition de l'organisation connectée : corps, lignes, totaux et TVA.",
+      description: i18n.t("tools.get_proposal.description"),
       inputSchema: z.object({
-        proposalId: z.string().describe("Identifiant de la proposition, tel que renvoyé par list_proposals."),
+        proposalId: z.string().describe(i18n.t("inputs.proposal_id")),
       }),
       annotations: READ_TOOL_ANNOTATIONS,
     },
     ({ proposalId }) =>
-      runTool(principal, "get_proposal", async () => {
+      runTool(i18n, principal, "get_proposal", async () => {
         // Même message pour un identifiant mal formé, inconnu ou d'une autre org (anti-énumération).
         if (!UUID_SCHEMA.safeParse(proposalId).success) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
         const proposal = await ctx.proposals.getProposal(principal.orgId, proposalId);

@@ -2,28 +2,41 @@ import { HttpException, HttpStatus, Logger, NotFoundException } from "@nestjs/co
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { McpAuditService } from "./mcp-audit.service";
 import type { McpPrincipal } from "./mcp-principal";
+import type { McpI18n } from "./mcp-tool-context";
 import { MCP_RESPONSE_MAX_CHARS, sanitizeToolOutput } from "./tool-output";
 
 // Adaptateur unique des outils MCP : contrôle d'accès, assainissement, bornes, erreurs propres.
 
-export const MCP_NOT_FOUND_MESSAGE = "Élément introuvable.";
-export const MCP_READ_ONLY_MESSAGE =
-  "Cette connexion est en lecture seule. Reconnectez l'assistant sans cocher « Lecture seule » pour créer des brouillons.";
-export const MCP_UNEXPECTED_MESSAGE = "Une erreur est survenue dans Kessel. Réessayez dans un instant.";
-const TRUNCATED_NOTICE = "\n[Réponse tronquée : demandez une page plus petite ou un élément précis.]";
+// Clés du catalogue `mcp.json` (les anciens noms « MESSAGE » sont conservés) : le texte est rendu dans la langue de
+// l'organisation par runTool, à la frontière, jamais à l'endroit où l'erreur est levée.
+export const MCP_NOT_FOUND_MESSAGE = "errors.not_found";
+export const MCP_READ_ONLY_MESSAGE = "errors.read_only";
+export const MCP_UNEXPECTED_MESSAGE = "errors.unexpected";
+const TRUNCATED_NOTICE_KEY = "errors.truncated";
 
 const logger = new Logger("Mcp");
 
 export type McpOutcome = "OK" | "REFUSED_SCOPE" | "REFUSED_ROLE" | "VALIDATION_ERROR" | "NOT_FOUND" | "ERROR";
 
-// Erreur attendue, message destiné au modèle (français, sans détail interne). L'issue sert au journal d'audit.
+// Erreur attendue, destinée au modèle (sans détail interne). `message` est une clé du catalogue `mcp.json` et `args`
+// ses arguments d'interpolation. L'issue sert au journal d'audit.
 export class McpToolError extends Error {
   readonly outcome: McpOutcome;
 
-  constructor(message: string, outcome?: McpOutcome) {
-    super(message);
-    this.outcome = outcome ?? (message === MCP_NOT_FOUND_MESSAGE ? "NOT_FOUND" : "ERROR");
+  constructor(
+    key: string,
+    outcome?: McpOutcome,
+    readonly args?: Record<string, unknown>,
+  ) {
+    super(key);
+    this.outcome = outcome ?? (key === MCP_NOT_FOUND_MESSAGE ? "NOT_FOUND" : "ERROR");
   }
+}
+
+// Clé de catalogue portée par un refus de domaine (`i18nKey`), pour reconnaître un refus sans comparer son texte.
+export function domainRefusalKey(error: HttpException): string | undefined {
+  const body = error.getResponse();
+  return typeof body === "object" && body !== null ? (body as { i18nKey?: string }).i18nKey : undefined;
 }
 
 export interface RunToolOptions<T> {
@@ -52,14 +65,23 @@ function assertCanWrite(principal: McpPrincipal): void {
   if (principal.readOnly) throw new McpToolError(MCP_READ_ONLY_MESSAGE, "REFUSED_SCOPE");
 }
 
-// Une exception Nest d'un service de domaine devient une erreur d'outil : introuvable unique, refus métier verbatim.
-function toToolError(error: unknown): McpToolError | null {
-  if (error instanceof McpToolError) return error;
-  if (error instanceof NotFoundException) return new McpToolError(MCP_NOT_FOUND_MESSAGE);
+interface ToolFailure {
+  outcome: McpOutcome;
+  text: string;
+}
+
+// Une exception Nest d'un service de domaine devient une erreur d'outil : introuvable unique, refus métier traduit
+// dans la langue de l'organisation (sans clé ni argument brut).
+function toToolFailure(error: unknown, i18n: McpI18n): ToolFailure | null {
+  if (error instanceof McpToolError) return { outcome: error.outcome, text: i18n.t(error.message, error.args) };
+  if (error instanceof NotFoundException) return { outcome: "NOT_FOUND", text: i18n.t(MCP_NOT_FOUND_MESSAGE) };
   if (error instanceof HttpException && DOMAIN_REFUSAL_STATUSES.includes(error.getStatus())) {
     const body = error.getResponse();
     const message = typeof body === "string" ? body : (body as { message?: unknown }).message;
-    if (typeof message === "string" && message !== "") return new McpToolError(message);
+    if (typeof message === "string" && message !== "") {
+      const relayed = typeof body === "string" ? message : i18n.refusal({ ...(body as object), message });
+      return { outcome: "ERROR", text: relayed };
+    }
   }
   return null;
 }
@@ -89,6 +111,7 @@ async function recordAudit(
 }
 
 export async function runTool<T>(
+  i18n: McpI18n,
   principal: McpPrincipal,
   name: string,
   fn: () => Promise<T>,
@@ -105,19 +128,19 @@ export async function runTool<T>(
     const serialized = JSON.stringify(sanitizeToolOutput(value));
     result = textResult(
       serialized.length > MCP_RESPONSE_MAX_CHARS
-        ? `${serialized.slice(0, MCP_RESPONSE_MAX_CHARS)}${TRUNCATED_NOTICE}`
+        ? `${serialized.slice(0, MCP_RESPONSE_MAX_CHARS)}\n${i18n.t(TRUNCATED_NOTICE_KEY)}`
         : serialized,
     );
   } catch (error) {
-    const expected = toToolError(error);
+    const expected = toToolFailure(error, i18n);
     if (expected) {
       outcome = expected.outcome;
-      result = textResult(expected.message, true);
+      result = textResult(expected.text, true);
     } else {
       outcome = "ERROR";
       // Journal sans arguments ni contenu client : le nom de l'outil et la classe d'erreur suffisent.
       logger.error(`Outil ${name} en échec (${error instanceof Error ? error.name : typeof error}).`);
-      result = textResult(MCP_UNEXPECTED_MESSAGE, true);
+      result = textResult(i18n.t(MCP_UNEXPECTED_MESSAGE), true);
     }
   }
   await recordAudit(opts as RunToolOptions<never>, principal, name, outcome, targetId);

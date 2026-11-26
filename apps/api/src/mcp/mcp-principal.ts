@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { AuthInfo } from "@modelcontextprotocol/server";
+import type { ApiLocale } from "../i18n/locale";
 
 // Identité résolue par McpAuthGuard (clé API, jeton OAuth au plan 06). L'org vient d'ici et de nulle part ailleurs (D-03).
 export type McpRole = "owner" | "member" | "viewer";
@@ -13,6 +14,8 @@ export interface McpPrincipal {
   apiKeyId: string | null;
   connectionId: string | null;
   clientId: string | null;
+  // Langue de l'organisation (defaultLocale) : tout ce que l'assistant lit est rendu dans cette langue (I18N-01, D-24).
+  locale: ApiLocale;
 }
 
 // Requête Node portant le principal et, pour le SDK, `auth` (transmis tel quel comme `authInfo`).
@@ -35,6 +38,7 @@ export function toAuthInfo(principal: McpPrincipal): AuthInfo {
 
 export function principalFromAuthInfo(authInfo: AuthInfo | undefined): McpPrincipal {
   const principal = authInfo?.extra?.principal;
+  // i18n-ignore: erreur interne de développeur, jamais lue par l'assistant
   if (!principal) throw new Error("Principal MCP absent : McpAuthGuard n'a pas tourné.");
   return principal as McpPrincipal;
 }

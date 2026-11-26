@@ -6,7 +6,7 @@ import { McpToolError } from "./run-tool";
 // envoyées par l'assistant.
 export class McpValidationError extends McpToolError {
   constructor(readonly fields: string[]) {
-    super(`Paramètres invalides : ${fields.join(", ")}.`, "VALIDATION_ERROR");
+    super("errors.invalid_params", "VALIDATION_ERROR", { fields: fields.join(", ") });
   }
 }
 

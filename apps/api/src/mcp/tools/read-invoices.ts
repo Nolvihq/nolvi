@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { validateWindow, type InvoiceListItemDto } from "@kessel/shared";
 import type { McpPrincipal } from "../mcp-principal";
-import type { McpToolContext } from "../mcp-tool-context";
+import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError, READ_TOOL_ANNOTATIONS, runTool } from "../run-tool";
 import { MCP_PAGE_SIZE, paginate } from "../tool-output";
 
@@ -10,7 +10,7 @@ import { MCP_PAGE_SIZE, paginate } from "../tool-output";
 // Les gardes du contrôleur web sont reproduites ici : les services ne les portent pas.
 
 const UUID_SCHEMA = z.uuid();
-const INVALID_DATE_MESSAGE = "Date invalide : utilisez le format AAAA-MM-JJ.";
+const INVALID_DATE_MESSAGE = "errors.invalid_date";
 const YMD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 // Identifiant mal formé : même message qu'un élément inconnu ou d'une autre org (anti-énumération).
@@ -31,20 +31,20 @@ function withoutTransmission(item: InvoiceListItemDto): Omit<InvoiceListItemDto,
   return copy;
 }
 
-export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext, principal: McpPrincipal): void {
+export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext, principal: McpPrincipal, i18n: McpI18n): void {
   server.registerTool(
     "list_invoices",
     {
-      description: `Liste les factures de l'organisation connectée, de la plus récente à la plus ancienne, ${MCP_PAGE_SIZE} par page. Filtres : projet, factures en retard.`,
+      description: i18n.t("tools.list_invoices.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
-        page: z.number().int().min(1).optional().describe("Numéro de page, à partir de 1. Absent : première page."),
-        projectId: z.string().optional().describe("Ne garder que les factures de ce projet (identifiant de list_projects)."),
-        overdueOnly: z.boolean().optional().describe("Vrai : uniquement les factures émises en retard de paiement."),
+        page: z.number().int().min(1).optional().describe(i18n.t("inputs.page")),
+        projectId: z.string().optional().describe(i18n.t("tools.list_invoices.project_id")),
+        overdueOnly: z.boolean().optional().describe(i18n.t("tools.list_invoices.overdue_only")),
       }),
       annotations: READ_TOOL_ANNOTATIONS,
     },
     ({ page, projectId, overdueOnly }) =>
-      runTool(principal, "list_invoices", async () => {
+      runTool(i18n, principal, "list_invoices", async () => {
         if (projectId !== undefined) assertUuid(projectId);
         const invoices = await ctx.invoicesRead.list(principal.orgId, { projectId, overdueOnly });
         return paginate(invoices.map(withoutTransmission), page ?? 1);
@@ -54,14 +54,14 @@ export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "get_invoice",
     {
-      description: "Donne le détail d'une facture de l'organisation connectée : lignes, totaux, statut, client, avoir lié.",
+      description: i18n.t("tools.get_invoice.description"),
       inputSchema: z.object({
-        invoiceId: z.string().describe("Identifiant de la facture, tel que renvoyé par list_invoices."),
+        invoiceId: z.string().describe(i18n.t("inputs.invoice_id")),
       }),
       annotations: READ_TOOL_ANNOTATIONS,
     },
     ({ invoiceId }) =>
-      runTool(principal, "get_invoice", async () => {
+      runTool(i18n, principal, "get_invoice", async () => {
         assertUuid(invoiceId);
         const invoice = await ctx.invoicesRead.getDetail(principal.orgId, invoiceId);
         if (!invoice) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
@@ -73,16 +73,16 @@ export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext,
     "list_billable_time",
     {
       description:
-        "Liste le temps facturable d'un projet de l'organisation connectée : saisies approuvées, facturables et pas encore facturées, avec le montant HT indicatif. Utile pour préparer une facture.",
+        i18n.t("tools.list_billable_time.description"),
       inputSchema: z.object({
-        projectId: z.string().describe("Identifiant du projet, tel que renvoyé par list_projects."),
-        from: z.string().optional().describe("Première date incluse, format AAAA-MM-JJ."),
-        to: z.string().optional().describe("Dernière date incluse, format AAAA-MM-JJ."),
+        projectId: z.string().describe(i18n.t("inputs.project_id")),
+        from: z.string().optional().describe(i18n.t("inputs.date_from")),
+        to: z.string().optional().describe(i18n.t("inputs.date_to")),
       }),
       annotations: READ_TOOL_ANNOTATIONS,
     },
     ({ projectId, from, to }) =>
-      runTool(principal, "list_billable_time", async () => {
+      runTool(i18n, principal, "list_billable_time", async () => {
         assertUuid(projectId);
         assertYmd(from);
         assertYmd(to);
