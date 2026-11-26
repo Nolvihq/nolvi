@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import { OUTCOMES_KEY } from "@/entities/outcome/api";
 import type { Deal, DealFormValues, DealStatus } from "./model";
@@ -40,10 +41,10 @@ export function useCreateDeal(onSuccess?: () => void) {
     onSuccess: () => {
       // invalide TOUTES les vues deals (tous statuts) — la liste filtrée courante refetch.
       queryClient.invalidateQueries({ queryKey: DEALS_KEY });
-      toast.success("Deal créé");
+      toast.success(i18n.t("crm:deal.toast.created"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("crm:deal.toast.save_failed")),
   });
 }
 
@@ -53,10 +54,10 @@ export function useUpdateDeal(id: string, onSuccess?: () => void) {
     mutationFn: (values: DealFormValues) => api.patch<Deal>(`/deals/${id}`, toPayload(values)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: DEALS_KEY });
-      toast.success("Deal mis à jour");
+      toast.success(i18n.t("crm:deal.toast.updated"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("crm:deal.toast.save_failed")),
   });
 }
 
@@ -74,10 +75,10 @@ export function useMarkDealLost(id: string, onSuccess?: () => void) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: DEALS_KEY });
       queryClient.invalidateQueries({ queryKey: OUTCOMES_KEY });
-      toast.success("Deal marqué perdu");
+      toast.success(i18n.t("crm:deal.toast.marked_lost"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("crm:deal.toast.save_failed")),
   });
 }
 
@@ -117,7 +118,7 @@ export function useMoveDeal() {
           queryClient.setQueryData(queryKey, data);
         }
       }
-      toast.error("Impossible de déplacer le deal. Réessayez.");
+      toast.error(i18n.t("crm:deal.toast.move_failed"));
     },
 
     onSettled: () => {

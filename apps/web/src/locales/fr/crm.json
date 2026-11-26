@@ -1,1 +1,33 @@
-{}
+{
+  "deal_status": {
+    "lead": "Lead",
+    "proposal_sent": "Proposition envoyée",
+    "won": "Gagné",
+    "lost": "Perdu"
+  },
+  "deal": {
+    "toast": {
+      "created": "Deal créé",
+      "updated": "Deal mis à jour",
+      "marked_lost": "Deal marqué perdu",
+      "save_failed": "Échec de l'enregistrement. Réessayez.",
+      "move_failed": "Impossible de déplacer le deal. Réessayez."
+    },
+    "errors": {
+      "amount_positive": "Le montant doit être positif",
+      "title_required": "Le titre est requis",
+      "contact_required": "Sélectionnez un contact"
+    },
+    "column_empty": "Aucun deal dans cette colonne"
+  },
+  "lost": {
+    "errors": {
+      "reason_max": "La raison ne doit pas dépasser 2000 caractères"
+    }
+  },
+  "pipeline": {
+    "title": "Pipeline",
+    "load_error": "Impossible de charger le pipeline.",
+    "load_error_hint": "Vérifiez votre connexion et réessayez."
+  }
+}
