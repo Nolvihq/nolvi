@@ -44,16 +44,18 @@ afterEach(async () => {
 
 const FRENCH_ACCENT = /[éèêàçùôî]/;
 
-const PLAIN_INVOICE = {
+type DialogInvoice = Parameters<typeof IssueInvoiceDialog>[0]["invoice"];
+
+const PLAIN_INVOICE: DialogInvoice = {
   id: "inv-1",
   clientName: "Acme",
   isDeposit: false,
   docType: "INVOICE",
   lines: [],
   depositSnapshot: null,
-} as const;
+};
 
-function renderDialog(invoice: Parameters<typeof IssueInvoiceDialog>[0]["invoice"]): string {
+function renderDialog(invoice: DialogInvoice): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
