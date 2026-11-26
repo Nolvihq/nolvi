@@ -4,6 +4,7 @@ import { auth } from "@kessel/auth";
 import type { InvoiceTransmissionLookupDto } from "@kessel/shared";
 import { isUUID } from "class-validator";
 import { requireOrg } from "../shared/require-org";
+import { CollectionDispatchService } from "./collection-dispatch.service";
 import { TransmissionDispatchService } from "./transmission-dispatch.service";
 import { TransmissionReadService } from "./transmission-read.service";
 
@@ -18,6 +19,7 @@ export class TransmissionController {
   constructor(
     @Inject(TransmissionDispatchService) private readonly dispatch: TransmissionDispatchService,
     @Inject(TransmissionReadService) private readonly read: TransmissionReadService,
+    @Inject(CollectionDispatchService) private readonly collection: CollectionDispatchService,
   ) {}
 
   // Renvoie une transmission FAILED que la PA n'a jamais acceptée : mêmes octets figés, nouvel envoi au prochain passage.
@@ -26,6 +28,20 @@ export class TransmissionController {
   @HttpCode(204)
   async retry(@Session() session: UserSession<typeof auth>, @Param("id") id: string): Promise<void> {
     await this.dispatch.requestRetry(requireOrg(session), id);
+  }
+
+  // Remet en file la notice d'encaissement (212) FAILED d'une transmission déposée. Owner seul ; id invalide ou notice
+  // d'une autre org : 404. Aucun outil MCP ni route /api/v1 ne l'expose (D-22).
+  @OrgRoles(["owner"])
+  @Post("transmissions/:id/collection/retry")
+  @HttpCode(204)
+  async retryCollection(@Session() session: UserSession<typeof auth>, @Param("id") id: string): Promise<void> {
+    const orgId = requireOrg(session);
+    if (!isUUID(id)) throw new NotFoundException({
+      message: "Notification d'encaissement introuvable dans l'organisation.",
+      i18nKey: "api.einvoicing.collection_not_found",
+    });
+    await this.collection.requestResend(orgId, id);
   }
 
   // Détail de la transmission d'une facture : statut, historique, droit de renvoi. Facture inconnue de l'org : 404.

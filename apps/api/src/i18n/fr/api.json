@@ -88,6 +88,8 @@
     "transmission_not_found": "Transmission introuvable dans l'organisation.",
     "invoice_not_found": "Facture introuvable dans l'organisation.",
     "retry_not_allowed": "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.",
+    "collection_resend_not_allowed": "Cette notification d'encaissement ne peut pas être renvoyée.",
+    "collection_not_found": "Notification d'encaissement introuvable dans l'organisation.",
     "retry_credited": "Cette facture est déjà corrigée par un avoir : elle ne peut plus être renvoyée.",
     "file_not_ready": "Le Factur-X de cette facture n'est pas prêt : régénérez-le avant de renvoyer.",
     "transmission_frozen": "Le fichier de cette facture a été figé à sa transmission à la plateforme : il ne peut plus être régénéré.",

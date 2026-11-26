@@ -420,5 +420,100 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
 
       expect(await collectionOf(invoiceId)).toBeNull();
     });
+
+    // Renvoi d'une notice FAILED (UI-SPEC A-10, T-07-34 à T-07-36) : owner seul, orgs étanches, jamais NEGATIVE_RATE_SPLIT.
+    describe("renvoi d'une notice FAILED", () => {
+      // Le filtre global remplace l'i18nKey par le message traduit (langue par défaut : français), lu dans le catalogue.
+      const NOT_FOUND_MESSAGE = "Notification d'encaissement introuvable dans l'organisation.";
+      const NOT_ALLOWED_MESSAGE = "Cette notification d'encaissement ne peut pas être renvoyée.";
+      const SEND_STARTED_AT = new Date("2026-11-26T09:00:00.000Z");
+      const resendPath = (transmissionId: string): string => `/api/einvoicing/transmissions/${transmissionId}/collection/retry`;
+      const noticeOf = (invoiceId: string) => app.basePrisma.invoiceCollectionNotice.findUniqueOrThrow({ where: { invoiceId } });
+      const failed = (lastErrorCode: string): NoticeSeed => ({ notice: { status: "FAILED", attempts: 8, lastErrorCode } });
+
+      async function seededFailed(seed: NoticeSeed): Promise<{ invoiceId: string; transmissionId: string }> {
+        const invoiceId = await seeded(seed);
+        await app.basePrisma.invoiceCollectionNotice.update({ where: { invoiceId }, data: { sendStartedAt: SEND_STARTED_AT } });
+        const { id } = await app.basePrisma.invoiceTransmission.findUniqueOrThrow({ where: { invoiceId } });
+        return { invoiceId, transmissionId: id };
+      }
+
+      it("owner : 204, notice QUEUED essais remis à zéro, sendStartedAt conservé, événement COLLECTION_QUEUED", async () => {
+        const { invoiceId, transmissionId } = await seededFailed(failed("RETRIES_EXHAUSTED"));
+        const before = Date.now();
+
+        const res = await post(orgA.cookie, resendPath(transmissionId));
+
+        expect(res.status).toBe(204);
+        const notice = await noticeOf(invoiceId);
+        expect(notice).toMatchObject({ status: "QUEUED", attempts: 0, lastErrorCode: null, lockedUntil: null });
+        expect(notice.sendStartedAt?.toISOString()).toBe(SEND_STARTED_AT.toISOString());
+        expect(notice.nextAttemptAt?.getTime()).toBeGreaterThanOrEqual(before - 1000);
+        const events = await app.basePrisma.invoiceTransmissionEvent.findMany({ where: { transmissionId, kind: "COLLECTION_QUEUED" } });
+        expect(events).toHaveLength(1);
+        expect(await collectionOf(invoiceId)).toEqual({ state: "QUEUED", nextAttemptAt: null, canResend: false });
+      });
+
+      it("double clic : le second renvoi est refusé 409 sans second événement", async () => {
+        const { transmissionId } = await seededFailed(failed("503"));
+
+        expect((await post(orgA.cookie, resendPath(transmissionId))).status).toBe(204);
+        const second = await post(orgA.cookie, resendPath(transmissionId));
+
+        expect(second.status).toBe(409);
+        const events = await app.basePrisma.invoiceTransmissionEvent.findMany({ where: { transmissionId, kind: "COLLECTION_QUEUED" } });
+        expect(events).toHaveLength(1);
+      });
+
+      it("membre : 403, la notice reste FAILED", async () => {
+        const { invoiceId, transmissionId } = await seededFailed(failed("RETRIES_EXHAUSTED"));
+
+        expect((await post(memberCookie, resendPath(transmissionId))).status).toBe(403);
+
+        expect((await noticeOf(invoiceId)).status).toBe("FAILED");
+      });
+
+      it("autre org : 404 (message collection_not_found), la notice reste FAILED", async () => {
+        const { invoiceId, transmissionId } = await seededFailed(failed("RETRIES_EXHAUSTED"));
+
+        const res = await post(orgB.cookie, resendPath(transmissionId));
+
+        expect(res.status).toBe(404);
+        expect(await res.json()).toMatchObject({ message: NOT_FOUND_MESSAGE });
+        expect((await noticeOf(invoiceId)).status).toBe("FAILED");
+      });
+
+      it("identifiant invalide ou transmission sans notice : 404", async () => {
+        const { transmissionId } = await issued(orgA);
+
+        expect((await post(orgA.cookie, resendPath("pas-un-uuid"))).status).toBe(404);
+        const res = await post(orgA.cookie, resendPath(transmissionId));
+        expect(res.status).toBe(404);
+        expect(await res.json()).toMatchObject({ message: NOT_FOUND_MESSAGE });
+      });
+
+      it("NEGATIVE_RATE_SPLIT : 409 (message collection_resend_not_allowed), rien n'est modifié", async () => {
+        const { invoiceId, transmissionId } = await seededFailed(failed("NEGATIVE_RATE_SPLIT"));
+
+        const res = await post(orgA.cookie, resendPath(transmissionId));
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ code: "RETRY_NOT_ALLOWED", message: NOT_ALLOWED_MESSAGE });
+        expect(await noticeOf(invoiceId)).toMatchObject({ status: "FAILED", attempts: 8 });
+        expect(await app.basePrisma.invoiceTransmissionEvent.count({ where: { transmissionId, kind: "COLLECTION_QUEUED" } })).toBe(0);
+      });
+
+      it.each([
+        ["notice SENT", { notice: { status: "SENT" } }],
+        ["notice FAILED sur une transmission non déposée", { transmission: "SUBMITTED", notice: { status: "FAILED", lastErrorCode: "503" } }],
+      ] as [string, NoticeSeed][])("%s : 409", async (_label, seed) => {
+        const { transmissionId } = await seededFailed(seed);
+
+        const res = await post(orgA.cookie, resendPath(transmissionId));
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ code: "RETRY_NOT_ALLOWED", message: NOT_ALLOWED_MESSAGE });
+      });
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { describeError } from "@kessel/auth";
 import { basePrisma, forOrg, type Prisma } from "@kessel/db";
 import {
@@ -8,6 +8,8 @@ import {
   type PaCredentials,
   type PaPort,
 } from "@kessel/einvoicing";
+import { EINVOICE_ERROR_CODE } from "@kessel/shared";
+import { NEGATIVE_RATE_SPLIT_CODE } from "./collection-notice";
 import { CLAIM_BATCH, CLAIM_LEASE_MS, FILE_RECHECK_MS, MAX_SUBMIT_ATTEMPTS, nextAttemptDelayMs } from "./transmission-backoff";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
 import { TransmissionEventsWriter } from "./transmission-events.writer";
@@ -66,6 +68,46 @@ export class CollectionDispatchService {
       }
     }
     return claimed.length;
+  }
+
+  // Renvoi demandé par l'owner (UI-SPEC A-10) : une notice FAILED d'une transmission DEPOSITED repart en file, essais
+  // remis à zéro. sendStartedAt est conservé : le garde de doublon (adoptIfAlreadyDeclared) cherche le 212 déjà présent
+  // chez la PA avant tout nouvel envoi (T-07-35). NEGATIVE_RATE_SPLIT n'est jamais relançable (même échec garanti).
+  async requestResend(orgId: string, transmissionId: string): Promise<void> {
+    const notice = await forOrg(orgId).invoiceCollectionNotice.findFirst({
+      where: { transmissionId },
+      select: { id: true },
+    });
+    if (!notice) {
+      throw new NotFoundException({
+        message: "Notification d'encaissement introuvable dans l'organisation.",
+        i18nKey: "api.einvoicing.collection_not_found",
+      });
+    }
+
+    const now = new Date();
+    await basePrisma.$transaction(async (tx) => {
+      // Conditionnée à l'état : un double clic ou une notice reprise entre-temps ne rejoue pas le renvoi.
+      const { count } = await tx.invoiceCollectionNotice.updateMany({
+        where: {
+          id: notice.id,
+          orgId,
+          status: "FAILED",
+          transmission: { status: "DEPOSITED" },
+          // OR explicite : « not » seul écarterait aussi les lastErrorCode nuls (NULL <> x n'est pas vrai en SQL).
+          OR: [{ lastErrorCode: null }, { lastErrorCode: { not: NEGATIVE_RATE_SPLIT_CODE } }],
+        },
+        data: { status: "QUEUED", attempts: 0, lastErrorCode: null, lockedUntil: null, nextAttemptAt: now },
+      });
+      if (count !== 1) {
+        throw new ConflictException({
+          code: EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED,
+          message: "Cette notification d'encaissement ne peut pas être renvoyée.",
+          i18nKey: "api.einvoicing.collection_resend_not_allowed",
+        });
+      }
+      await this.events.appendKesselEvent(tx, { orgId, transmissionId, kind: "COLLECTION_QUEUED", at: now });
+    });
   }
 
   // Une seule requête : les notices dues, dont la transmission est DEPOSITED (identifiant PA connu, facture acceptée) et
