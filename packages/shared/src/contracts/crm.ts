@@ -117,6 +117,8 @@ export interface ClientOrgDto {
   city: string | null;
   isPublicEntity: boolean;
   routingAddress: string | null;
+  // D-15 : code service Chorus Pro du client (défaut de ses factures), conservé même si isPublicEntity est décoché.
+  serviceCode: string | null;
   createdAt: string;
 }
 

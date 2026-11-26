@@ -48,6 +48,7 @@ type ClientOrgRow = {
   city: string | null;
   isPublicEntity: boolean;
   routingAddress: string | null;
+  serviceCode: string | null;
   createdAt: Date;
 };
 
@@ -107,6 +108,7 @@ function toClientOrgDto(row: ClientOrgRow): ClientOrgDto {
     city: row.city ?? null,
     isPublicEntity: row.isPublicEntity ?? false,
     routingAddress: row.routingAddress ?? null,
+    serviceCode: row.serviceCode ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -308,6 +310,7 @@ export class CrmService {
       city?: string;
       isPublicEntity?: boolean;
       routingAddress?: string | null;
+      serviceCode?: string | null;
     },
   ): Promise<ClientOrgDto> {
     await this.assertClientOrgInOrg(orgId, id);
@@ -321,6 +324,8 @@ export class CrmService {
     if (patch.city !== undefined) data.city = patch.city;
     if (patch.isPublicEntity !== undefined) data.isPublicEntity = patch.isPublicEntity;
     if (patch.routingAddress !== undefined) data.routingAddress = patch.routingAddress;
+    // D-15 : chaîne vide -> null (effacement) ; aucune règle croisée avec isPublicEntity (jamais effacé en silence).
+    if (patch.serviceCode !== undefined) data.serviceCode = patch.serviceCode === "" ? null : patch.serviceCode;
 
     if (patch.routingAddress !== undefined || patch.siren !== undefined) {
       // WR-03 : validation du routage et écriture dans UNE transaction sous verrou de ligne (course SIREN / routage).

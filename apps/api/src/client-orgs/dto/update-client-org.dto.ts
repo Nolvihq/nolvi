@@ -3,6 +3,12 @@ import { Transform } from "class-transformer";
 import { ROUTING_ADDRESS_MAX_LENGTH, ROUTING_ADDRESS_PATTERN } from "@kessel/shared";
 import { IsSirenSiret } from "../../shared/is-siren-siret";
 
+// D-15 : longueur max du code service Chorus Pro.
+export const CLIENT_SERVICE_CODE_MAX_LENGTH = 100;
+// Refuse les caractères de contrôle C0 et DEL (même règle que le validateur XmlText de Factur-X).
+// eslint-disable-next-line no-control-regex
+const SERVICE_CODE_NO_CONTROL_CHARS = /^[^\u0000-\u001F\u007F]*$/;
+
 // DTO de mise à jour d'une organisation cliente (CRM-05 / FX-04). Tous les champs optionnels.
 // siren : les espaces/séparateurs sont STRIPPÉS avant validation (@Transform) — l'utilisateur peut
 // saisir "552 100 554", on valide la valeur nettoyée puis on la persiste nettoyée (format pur).
@@ -55,4 +61,17 @@ export class UpdateClientOrgDto {
   @MaxLength(ROUTING_ADDRESS_MAX_LENGTH)
   @Matches(ROUTING_ADDRESS_PATTERN)
   routingAddress?: string | null;
+
+  // D-15 : code service Chorus Pro (optionnel). Trim puis "" -> null (effacement) ; 100 caractères max, sans caractère de contrôle.
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed === "" ? null : trimmed;
+  })
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(CLIENT_SERVICE_CODE_MAX_LENGTH)
+  @Matches(SERVICE_CODE_NO_CONTROL_CHARS, { message: "serviceCode ne doit pas contenir de caractère de contrôle" }) // i18n-ignore: message de validation class-validator, non rendu
+  serviceCode?: string | null;
 }

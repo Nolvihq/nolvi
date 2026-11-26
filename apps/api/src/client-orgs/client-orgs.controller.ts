@@ -54,7 +54,7 @@ export class ClientOrgsController {
     return this.crm.updateClientOrg(orgId, id, dto);
   }
 
-  // Sécurité : siren, isPublicEntity, routingAddress et country décident du destinataire de la facture électronique
+  // Sécurité : siren, isPublicEntity, routingAddress, serviceCode et country décident du destinataire de la facture électronique
   // (un pays non français supprime l'exigence SIREN/SIRET de la checklist) ; un member pourrait détourner la
   // facturation d'un client existant -> owner-only (403, rien modifié).
   private async assertOwnerForLegalFields(orgId: string, userId: string, dto: UpdateClientOrgDto): Promise<void> {
@@ -62,6 +62,7 @@ export class ClientOrgsController {
       dto.siren !== undefined ||
       dto.isPublicEntity !== undefined ||
       dto.routingAddress !== undefined ||
+      dto.serviceCode !== undefined ||
       dto.country !== undefined;
     if (!touchesLegalField) return;
     if ((await getMemberRole(orgId, userId)) !== "owner") {
