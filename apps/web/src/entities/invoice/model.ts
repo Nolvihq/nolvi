@@ -539,6 +539,17 @@ export function focusTargetFor(item: MissingLegalField): FocusTarget | null {
   return null;
 }
 
+/** Sépare les items de la checklist par groupe en gardant l'ordre ; un item sans groupe compte comme `legal`. */
+export function groupChecklist(missing: readonly MissingLegalField[]): {
+  legal: MissingLegalField[];
+  transmission: MissingLegalField[];
+} {
+  return {
+    legal: missing.filter((item) => item.group !== "transmission"),
+    transmission: missing.filter((item) => item.group === "transmission"),
+  };
+}
+
 export interface DeliveryAddressDraft {
   street: string;
   postalCode: string;

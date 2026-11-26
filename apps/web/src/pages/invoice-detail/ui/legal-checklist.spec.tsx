@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MissingLegalField } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
+import { groupChecklist } from "@/entities/invoice/model";
 import { LegalChecklist } from "./legal-checklist";
 
 // Rendu HTML statique de la carte « Avant d'émettre » : libellés, bouton de correction, groupes.
@@ -63,5 +65,82 @@ describe("LegalChecklist, item vendeur et acheteur", () => {
     const html = render([{ scope: "buyer", field: "routingAddress", kind: "invalid", group: "transmission" }], true, false);
     expect(html).toContain("À compléter par le propriétaire de l&#x27;organisation.");
     expect(html).not.toContain("Modifier le client");
+  });
+});
+
+describe("groupChecklist", () => {
+  it("sépare par groupe en gardant l'ordre ; un item sans groupe est legal", () => {
+    const a: MissingLegalField = { scope: "seller", field: "siret" };
+    const b: MissingLegalField = { scope: "buyer", field: "siren", kind: "invalid", group: "transmission" };
+    const c: MissingLegalField = { scope: "invoice", field: "dueDate", group: "legal" };
+    const d: MissingLegalField = { scope: "buyer", field: "routingAddress", kind: "invalid", group: "transmission" };
+    expect(groupChecklist([a, b, c, d])).toEqual({ legal: [a, c], transmission: [b, d] });
+    expect(groupChecklist([])).toEqual({ legal: [], transmission: [] });
+  });
+});
+
+describe("LegalChecklist, groupes et état complet", () => {
+  const LEGAL: MissingLegalField = { scope: "invoice", field: "dueDate", kind: "missing", group: "legal" };
+  const TRANSMISSION: MissingLegalField = {
+    scope: "buyer",
+    field: "siren",
+    kind: "invalid",
+    group: "transmission",
+  };
+
+  it("seulement des items legal : aucun sous-titre", () => {
+    const html = render([LEGAL], true);
+    expect(html).not.toContain("<h3");
+    expect(html).not.toContain("Pour la transmission à la plateforme");
+  });
+
+  it("items legal et transmission : deux sous-titres dans l'ordre, chacun avec sa liste", () => {
+    const html = render([LEGAL, TRANSMISSION], true);
+    const legalAt = html.indexOf("Mentions obligatoires");
+    const transmissionAt = html.indexOf("Pour la transmission à la plateforme");
+    expect(html.match(/<h3/g)).toHaveLength(2);
+    expect(legalAt).toBeGreaterThan(-1);
+    expect(transmissionAt).toBeGreaterThan(legalAt);
+    expect(html.match(/<ul/g)).toHaveLength(2);
+    const dueAt = html.indexOf("Date d&#x27;échéance de la facture");
+    expect(dueAt).toBeGreaterThan(legalAt);
+    expect(dueAt).toBeLessThan(transmissionAt);
+  });
+
+  it("aucun item : encadré vert, texte complet et résumé au singulier ou pluriel sr-only", () => {
+    const empty = render([], true);
+    expect(empty).toContain("Informations complètes. La facture peut être émise.");
+    expect(empty).toContain("border-green-200");
+    expect(render([LEGAL], true)).toContain("1 information à compléter");
+    expect(render([LEGAL, TRANSMISSION], true)).toContain("2 informations à compléter");
+  });
+
+  it("le titre h2 garde son id et devient focalisable", () => {
+    const html = render([LEGAL], true);
+    expect(html).toContain('id="legal-checklist-title"');
+    expect(html).toContain('tabindex="-1"');
+  });
+});
+
+describe("LegalChecklist en anglais", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+  afterEach(async () => {
+    await i18n.changeLanguage("fr");
+  });
+
+  it("sous-titres, résumé et texte complet traduits", () => {
+    const html = render(
+      [
+        { scope: "invoice", field: "dueDate", kind: "missing", group: "legal" },
+        { scope: "buyer", field: "siren", kind: "invalid", group: "transmission" },
+      ],
+      true,
+    );
+    expect(html).toContain("Required information");
+    expect(html).toContain("For sending to the platform");
+    expect(html).toContain("2 items to complete");
+    expect(render([], true)).toContain("Information complete. The invoice can be issued.");
   });
 });

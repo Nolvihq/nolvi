@@ -102,12 +102,13 @@
     }
   },
   "legal_checklist": {
-    "summary_none": "No information to complete",
     "summary_one": "{{count}} item to complete",
     "summary_other": "{{count}} items to complete",
     "title": "Before issuing",
-    "complete": "Legal identity complete. The invoice can be issued.",
-    "incomplete": "Complete this information to be able to issue the invoice:"
+    "complete": "Information complete. The invoice can be issued.",
+    "incomplete": "Complete this information to be able to issue the invoice:",
+    "group_legal": "Required information",
+    "group_transmission": "For sending to the platform"
   },
   "deposit": {
     "collected_on": "payment collected on {{date}}",

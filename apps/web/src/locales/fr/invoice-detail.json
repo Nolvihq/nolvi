@@ -102,12 +102,13 @@
     }
   },
   "legal_checklist": {
-    "summary_none": "Aucune information à compléter",
-    "summary_one": "{{count}} information(s) à compléter",
-    "summary_other": "{{count}} information(s) à compléter",
+    "summary_one": "{{count}} information à compléter",
+    "summary_other": "{{count}} informations à compléter",
     "title": "Avant d'émettre",
-    "complete": "Identité légale complète. La facture peut être émise.",
-    "incomplete": "Complétez ces informations pour pouvoir émettre la facture :"
+    "complete": "Informations complètes. La facture peut être émise.",
+    "incomplete": "Complétez ces informations pour pouvoir émettre la facture :",
+    "group_legal": "Mentions obligatoires",
+    "group_transmission": "Pour la transmission à la plateforme"
   },
   "deposit": {
     "collected_on": "paiement encaissé le {{date}}",
