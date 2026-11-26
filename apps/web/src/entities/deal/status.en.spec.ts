@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { contactFormSchema } from "@/entities/contact/model";
 import { i18n } from "@/shared/i18n";
 import { dealFormSchema, markLostFormSchema } from "./model";
 import { DEAL_STATUS_META } from "./status";
@@ -58,12 +59,20 @@ describe("entities/deal en anglais", () => {
     ]);
   });
 
+  it("renvoie les messages du formulaire contact en anglais", () => {
+    const result = contactFormSchema.safeParse({ name: "", email: "pas-un-email" });
+    const messages = result.success ? [] : result.error.issues.map((issue) => issue.message);
+    expect(messages).toEqual(expect.arrayContaining(["The name is required", "Enter a valid email address"]));
+  });
+
   it("revient au français après restauration de la langue", async () => {
     await i18n.changeLanguage("fr");
     expect(DEAL_STATUS_META.PROPOSAL_SENT.label).toBe("Proposition envoyée");
     const deal = dealFormSchema.safeParse({ title: "", contactId: "x", status: "LEAD" });
     const messages = deal.success ? [] : deal.error.issues.map((issue) => issue.message);
     expect(messages).toContain("Le titre est requis");
+    const contact = contactFormSchema.safeParse({ name: "", email: "x" });
+    expect(contact.success ? [] : contact.error.issues.map((issue) => issue.message)).toContain("Le nom est requis");
     const card = renderToStaticMarkup(createElement(DealCard, { deal: DEAL }));
     expect(card).toMatch(/1\s234,50\s€/);
   });

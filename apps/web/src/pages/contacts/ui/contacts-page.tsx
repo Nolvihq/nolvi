@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Users } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
   Table,
   TableBody,
@@ -15,6 +16,7 @@ import { PageError } from "@/shared/ui/page-states";
 import { ContactDialog } from "@/features/create-contact/ui/contact-dialog";
 import { CsvImportDialog } from "@/features/csv-import/ui/csv-import-dialog";
 import { FirstRunChecklist } from "@/widgets/first-run-checklist/ui/first-run-checklist";
+import { EM_DASH } from "@/shared/lib/format";
 import { useContacts } from "@/entities/contact/api";
 import type { Contact } from "@/entities/contact/model";
 
@@ -26,6 +28,7 @@ import type { Contact } from "@/entities/contact/model";
 const SKELETON_ROWS = 5;
 
 export function ContactsPage() {
+  const { t } = useTranslation();
   const { data: contacts, isPending, isError, refetch } = useContacts();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Contact | null>(null);
@@ -44,12 +47,12 @@ export function ContactsPage() {
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Contacts</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("crm:contacts.title")}</h1>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={() => setCsvDialogOpen(true)}>
-            Importer des contacts
+            {t("crm:contacts.import")}
           </Button>
-          <Button onClick={openCreate}>Nouveau contact</Button>
+          <Button onClick={openCreate}>{t("crm:contacts.new")}</Button>
         </div>
       </header>
 
@@ -66,9 +69,9 @@ export function ContactsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Nom</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Organisation</TableHead>
+                <TableHead>{t("crm:contacts.col_name")}</TableHead>
+                <TableHead>{t("crm:contacts.col_email")}</TableHead>
+                <TableHead>{t("crm:contacts.col_org")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -81,7 +84,7 @@ export function ContactsPage() {
                   <TableCell className="font-medium">{contact.name}</TableCell>
                   <TableCell className="text-slate-500">{contact.email}</TableCell>
                   <TableCell className="text-slate-500">
-                    {contact.organizationName ?? "—"}
+                    {contact.organizationName ?? EM_DASH}
                   </TableCell>
                 </TableRow>
               ))}
@@ -114,15 +117,16 @@ function LoadingState() {
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Users className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">Aucun contact pour l'instant</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("crm:contacts.empty_title")}</h2>
       <p className="max-w-sm text-sm text-slate-500">
-        Créez votre premier contact pour commencer à suivre vos prospects.
+        {t("crm:contacts.empty_body")}
       </p>
       <Button onClick={onCreate} className="mt-1">
-        Nouveau contact
+        {t("crm:contacts.new")}
       </Button>
     </div>
   );

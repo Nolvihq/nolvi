@@ -23,11 +23,99 @@
   "lost": {
     "errors": {
       "reason_max": "La raison ne doit pas dépasser 2000 caractères"
-    }
+    },
+    "title": "Marquer comme perdu",
+    "description": "Le deal <strong>{{title}}</strong> passera au statut Perdu. Il enrichira le jeu de données d'apprentissage.",
+    "reason_label": "Raison (optionnelle)",
+    "reason_placeholder": "Pourquoi ce deal a-t-il été perdu ? (budget, timing, concurrent…)"
   },
   "pipeline": {
     "title": "Pipeline",
     "load_error": "Impossible de charger le pipeline.",
     "load_error_hint": "Vérifiez votre connexion et réessayez."
+  },
+  "contact": {
+    "toast": {
+      "created": "Contact créé",
+      "updated": "Contact mis à jour",
+      "save_failed": "Échec de l'enregistrement. Réessayez."
+    },
+    "errors": {
+      "name_required": "Le nom est requis",
+      "email_invalid": "Email invalide"
+    },
+    "dialog": {
+      "title_edit": "Modifier le contact",
+      "title_new": "Nouveau contact",
+      "name": "Nom",
+      "email": "Email",
+      "organization_name": "Organisation (nom libre)",
+      "client_org": "Organisation cliente",
+      "none": "(Aucune)",
+      "create": "Créer"
+    }
+  },
+  "contacts": {
+    "title": "Contacts",
+    "import": "Importer des contacts",
+    "new": "Nouveau contact",
+    "col_name": "Nom",
+    "col_email": "Email",
+    "col_org": "Organisation",
+    "empty_title": "Aucun contact pour l'instant",
+    "empty_body": "Créez votre premier contact pour commencer à suivre vos prospects.",
+    "detail": {
+      "org_badge": "Organisation",
+      "deals_heading": "Deals associés",
+      "proposals_heading": "Propositions",
+      "projects_heading": "Projets",
+      "activity_heading": "Activité",
+      "no_deal": "Aucun deal. Ajoutez un deal pour suivre les activités.",
+      "empty_section": "Aucun élément",
+      "col_title": "Titre",
+      "col_status": "Statut",
+      "col_amount": "Montant",
+      "files": {
+        "heading": "Fichiers partagés",
+        "drop": "Glissez un fichier ou cliquez pour sélectionner",
+        "hint": "PDF, ZIP, images (max 25 Mo)",
+        "error_size": "Fichier trop volumineux (max 25 Mo).",
+        "error_type": "Type de fichier non supporté. Formats acceptés : PDF, ZIP, images.",
+        "empty": "Aucun fichier partagé avec ce client.",
+        "shared": "Fichier partagé avec le client.",
+        "upload_failed": "Échec de l'upload. Vérifiez votre connexion et réessayez.",
+        "size_bytes": "{{value}} o",
+        "size_kb": "{{value}} Ko",
+        "size_mb": "{{value}} Mo"
+      }
+    }
+  },
+  "deals": {
+    "title": "Deals",
+    "new": "Nouveau deal",
+    "tab_all": "Tous",
+    "col_title": "Titre",
+    "col_contact": "Contact",
+    "col_status": "Statut",
+    "col_amount": "Montant",
+    "col_date": "Date",
+    "col_proposal": "Proposition",
+    "new_proposal": "Nouvelle proposition depuis un brief",
+    "actions_label": "Actions du deal",
+    "empty_title": "Aucun deal pour l'instant",
+    "empty_body": "Créez un deal rattaché à un contact pour suivre vos opportunités.",
+    "filtered_empty": "Aucun deal avec ce statut"
+  },
+  "deal_dialog": {
+    "title_edit": "Modifier le deal",
+    "title_new": "Nouveau deal",
+    "title": "Titre",
+    "contact": "Contact",
+    "contact_placeholder": "Sélectionner un contact",
+    "status": "Statut",
+    "amount": "Montant (optionnel)",
+    "client_org": "Organisation cliente",
+    "none": "(Aucune)",
+    "create": "Créer"
   }
 }
