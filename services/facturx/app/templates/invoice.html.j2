@@ -124,8 +124,9 @@
     {% if vatOnDebitsApplies %}
     <p class="muted">{{ L.vat_on_debits }}</p>
     {% endif %}
-    {% if vatSnapshot.legalMention %}
-    <p class="muted">{{ vatSnapshot.legalMention }}</p>
+    {% set legal_mention = L.regime_mention.get(vatSnapshot.regime) if locale == "en" else vatSnapshot.legalMention %}
+    {% if legal_mention %}
+    <p class="muted">{{ legal_mention }}</p>
     {% endif %}
   </body>
 </html>

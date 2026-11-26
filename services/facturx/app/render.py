@@ -125,6 +125,11 @@ _LABELS: dict[str, dict[str, object]] = {
             "MIXED": "Supply of goods and provision of services",
         },
         "vat_on_debits": "Option for payment of VAT on debits.",
+        # Chosen from vatSnapshot.regime, never a translation of the stored French mention; article citations stay French.
+        "regime_mention": {
+            "FRANCHISE": "VAT exempt under article 293B CGI",
+            "INTRACOM": "Reverse charge: VAT due by recipient",
+        },
         "deposit_invoice_title": "Deposit invoice",
         "deposit_paid_on": "Deposit paid on",
         "deposit_net_due": "Net payable",
