@@ -1,18 +1,22 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakePaAdapter, type PaConnectionTestResult } from "@kessel/einvoicing";
 import { bootTestApp } from "../test-app";
-import { ISSUABLE_SIREN, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
-import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
+import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
+import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
-// e2e de la connexion à la plateforme agréée (EINV-01, D-05, A-16) : Postgres réel, aucun appel réseau.
+// e2e de la connexion à la plateforme agréée (EINV-01, D-05, A-16, A-17) : Postgres réel, aucun appel réseau.
 // Le faux adaptateur répond ce que la spec lui dicte ; les identifiants envoyés sont reconnaissables pour prouver
 // qu'aucun corps de réponse ne les renvoie.
 
 const KEYRING = `k1:${"ab".repeat(32)}`;
 const CLIENT_ID = "client-id-sentinelle-7f3a";
 const CLIENT_SECRET = "secret-sentinelle-9d41c2";
+const OTHER_SIREN = "732829320";
 const CREATE_ORG = "/api/auth/organization/create";
 const CONNECTION = "/api/einvoicing/connection";
+const FREE_LINES = [
+  { sourceType: "FREE", description: "Conseil", quantity: "2", unitPrice: "50", vatRate: 0.2, position: 0 },
+];
 
 // Faux dont le résultat du test de connexion change d'un cas à l'autre.
 class ScriptedPa extends FakePaAdapter {
@@ -27,8 +31,11 @@ interface TestOrg {
   cookie: string;
 }
 
+type ServiceModule = typeof import("./einvoice-connection.service");
+
 describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)", () => {
   let app: TestApp;
+  let serviceModule: ServiceModule;
   const pa = new ScriptedPa();
 
   const call = (cookie: string, method: string, path: string, body?: unknown): Promise<Response> =>
@@ -38,7 +45,17 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
-  async function newOrg(label: string): Promise<TestOrg> {
+  const put = (org: TestOrg): Promise<Response> =>
+    call(org.cookie, "PUT", CONNECTION, { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+
+  const getRow = (org: TestOrg) =>
+    app.basePrisma.eInvoiceConnection.findUniqueOrThrow({ where: { orgId: org.orgId } });
+
+  const service = () => app._nestApp.get(serviceModule.EInvoiceConnectionService) as InstanceType<
+    ServiceModule["EInvoiceConnectionService"]
+  >;
+
+  async function newOrg(label: string, options: { siret?: boolean } = {}): Promise<TestOrg> {
     const owner = await signup(app, label);
     const res = await call(owner.cookie, "POST", CREATE_ORG, {
       name: label,
@@ -47,12 +64,46 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
     expect([200, 201]).toContain(res.status);
     const orgId = ((await res.json()) as { id: string }).id;
     await setActive(app, owner.cookie, orgId);
-    await seedIssuableIdentity(app, orgId);
+    if (options.siret !== false) await seedIssuableIdentity(app, orgId);
     return { orgId, cookie: owner.cookie };
   }
 
+  // Connecte l'org par l'API contre un faux qui répond OK (sandbox, SIREN de l'org).
+  async function connected(label: string): Promise<TestOrg> {
+    pa.result = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+    const org = await newOrg(label);
+    expect((await put(org)).status).toBe(200);
+    return org;
+  }
+
+  // Quatre transmissions d'une org (SUBMITTED, DEPOSITED, PENDING, REJECTED), chacune avec sa facture émise.
+  async function seedTransmissions(org: TestOrg): Promise<Record<"SUBMITTED" | "DEPOSITED" | "PENDING" | "REJECTED", string>> {
+    const ids = {} as Record<"SUBMITTED" | "DEPOSITED" | "PENDING" | "REJECTED", string>;
+    for (const status of ["SUBMITTED", "DEPOSITED", "PENDING", "REJECTED"] as const) {
+      const draft = await call(org.cookie, "POST", "/api/invoices", {
+        dueDate: "2035-01-01T00:00:00.000Z",
+        freeLines: FREE_LINES,
+        clientOrgId: await createIssuableClient(app, org.orgId),
+      });
+      expect(draft.status).toBe(201);
+      const invoiceId = ((await draft.json()) as { id: string }).id;
+      expect((await call(org.cookie, "POST", `/api/invoices/${invoiceId}/issue`)).status).toBe(201);
+      const row = await app.basePrisma.invoiceTransmission.findUniqueOrThrow({ where: { invoiceId } });
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: row.id },
+        data: { status, paInvoiceId: status === "PENDING" ? null : `pa-${status}-${invoiceId}`, reasonCode: null },
+      });
+      ids[status] = row.id;
+    }
+    return ids;
+  }
+
+  const transmission = (id: string) => app.basePrisma.invoiceTransmission.findUniqueOrThrow({ where: { id } });
+
   beforeAll(async () => {
     app = await bootTestApp({ env: { EINVOICE_CREDENTIALS_KEYS: KEYRING }, paPort: pa });
+    // Import dynamique après le boot : ces modules tirent @kessel/auth, qui exige DATABASE_URL à l'import.
+    serviceModule = await import("./einvoice-connection.service");
   });
 
   afterAll(async () => {
@@ -65,13 +116,13 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
     const org = await newOrg("TracerOrg");
 
     // Act
-    const put = await call(org.cookie, "PUT", CONNECTION, { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
-    const putText = await put.text();
+    const putRes = await put(org);
+    const putText = await putRes.text();
     const get = await call(org.cookie, "GET", CONNECTION);
     const getText = await get.text();
 
     // Assert
-    expect(put.status).toBe(200);
+    expect(putRes.status).toBe(200);
     expect(get.status).toBe(200);
     const dto = JSON.parse(getText) as Record<string, unknown>;
     expect(dto).toMatchObject({ state: "connected", env: "sandbox", companySiren: ISSUABLE_SIREN, orgSiren: ISSUABLE_SIREN });
@@ -80,12 +131,391 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
       expect(text).not.toContain(CLIENT_SECRET);
     }
 
-    const row = await app.basePrisma.eInvoiceConnection.findUniqueOrThrow({ where: { orgId: org.orgId } });
+    const row = await getRow(org);
     expect(row.status).toBe("ACTIVE");
     expect(row.credentialsKeyId).toBe("k1");
     expect(row.credentialsCipher).toBeTruthy();
     expect(row.credentialsCipher).not.toContain(CLIENT_SECRET);
     expect(row.credentialsCipher).not.toBe(CLIENT_SECRET);
     expect(row.activatedAt).not.toBeNull();
+  });
+
+  describe("échecs codés de PUT : rien n'est écrit", () => {
+    const cases: Array<[string, PaConnectionTestResult, number, string]> = [
+      ["INVALID_CREDENTIALS", { ok: false, code: "INVALID_CREDENTIALS" }, 422, "INVALID_CREDENTIALS"],
+      ["UNSUPPORTED_COMPANY", { ok: false, code: "UNSUPPORTED_COMPANY" }, 422, "UNSUPPORTED_COMPANY"],
+      ["UNAVAILABLE", { ok: false, code: "UNAVAILABLE" }, 503, "UNAVAILABLE"],
+      ["UNKNOWN", { ok: false, code: "UNKNOWN" }, 502, "UNKNOWN"],
+    ];
+    it.each(cases)("%s donne le bon statut, un corps codé, aucune ligne, aucun secret", async (_label, result, status, code) => {
+      pa.result = result;
+      const org = await newOrg(`Echec${code}`);
+
+      const res = await put(org);
+      const text = await res.text();
+
+      expect(res.status).toBe(status);
+      expect(JSON.parse(text)).toMatchObject({ code });
+      expect(text).not.toContain(CLIENT_ID);
+      expect(text).not.toContain(CLIENT_SECRET);
+      expect(await app.basePrisma.eInvoiceConnection.count({ where: { orgId: org.orgId } })).toBe(0);
+    });
+
+    it("un SIREN de société différent donne 422 SIREN_MISMATCH avec les deux SIREN", async () => {
+      pa.result = { ok: true, env: "sandbox", companySiren: OTHER_SIREN };
+      const org = await newOrg("Mismatch");
+
+      const res = await put(org);
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({ code: "SIREN_MISMATCH", paSiren: OTHER_SIREN, orgSiren: ISSUABLE_SIREN });
+      expect(await app.basePrisma.eInvoiceConnection.count({ where: { orgId: org.orgId } })).toBe(0);
+    });
+
+    it("une org sans SIRET donne 422 ORG_SIREN_MISSING", async () => {
+      pa.result = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+      const org = await newOrg("SansSiret", { siret: false });
+
+      const res = await put(org);
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({ code: "ORG_SIREN_MISSING" });
+      expect(await app.basePrisma.eInvoiceConnection.count({ where: { orgId: org.orgId } })).toBe(0);
+    });
+
+    it("sans trousseau de chiffrement : 503 NOT_CONFIGURED, l'API répond encore ailleurs", async () => {
+      pa.result = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+      const org = await newOrg("SansCle");
+      const saved = process.env.EINVOICE_CREDENTIALS_KEYS;
+      process.env.EINVOICE_CREDENTIALS_KEYS = "";
+      try {
+        const res = await put(org);
+        expect(res.status).toBe(503);
+        expect(await res.json()).toMatchObject({ code: "NOT_CONFIGURED" });
+        expect((await call(org.cookie, "GET", CONNECTION)).status).toBe(200);
+      } finally {
+        process.env.EINVOICE_CREDENTIALS_KEYS = saved;
+      }
+      expect(await app.basePrisma.eInvoiceConnection.count({ where: { orgId: org.orgId } })).toBe(0);
+    });
+
+    it("validation du corps : identifiant ou secret vide ou trop long donne 400, champ inconnu ignoré", async () => {
+      const org = await newOrg("Validation");
+      for (const body of [
+        { clientId: "", clientSecret: CLIENT_SECRET },
+        { clientId: CLIENT_ID, clientSecret: "" },
+        { clientId: "x".repeat(201), clientSecret: CLIENT_SECRET },
+        { clientId: CLIENT_ID, clientSecret: "x".repeat(501) },
+        { clientId: CLIENT_ID },
+        { clientId: CLIENT_ID, clientSecret: 12345 },
+      ]) {
+        const res = await call(org.cookie, "PUT", CONNECTION, body);
+        const text = await res.text();
+        expect(res.status).toBe(400);
+        expect(text).not.toContain(CLIENT_SECRET);
+        expect(text).not.toContain("x".repeat(201));
+        expect(text).not.toContain("12345");
+      }
+      expect(await app.basePrisma.eInvoiceConnection.count({ where: { orgId: org.orgId } })).toBe(0);
+    });
+  });
+
+  describe("POST test", () => {
+    it("sans connexion : 409 NOT_CONNECTED", async () => {
+      const org = await newOrg("TestSansConnexion");
+
+      const res = await call(org.cookie, "POST", `${CONNECTION}/test`);
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: "NOT_CONNECTED" });
+    });
+
+    it("réussi : met à jour lastTestAt et lastTestOk", async () => {
+      const org = await connected("TestOk");
+      await app.basePrisma.eInvoiceConnection.update({
+        where: { orgId: org.orgId },
+        data: { lastTestAt: new Date(0), lastTestOk: false },
+      });
+
+      const res = await call(org.cookie, "POST", `${CONNECTION}/test`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ state: "connected", lastTestOk: true });
+      const row = await getRow(org);
+      expect(row.lastTestOk).toBe(true);
+      expect(row.lastTestAt!.getTime()).toBeGreaterThan(0);
+    });
+
+    it("INVALID_CREDENTIALS bloque la connexion, un test réussi la rétablit", async () => {
+      const org = await connected("TestBloque");
+
+      pa.result = { ok: false, code: "INVALID_CREDENTIALS" };
+      const failed = await call(org.cookie, "POST", `${CONNECTION}/test`);
+      expect(failed.status).toBe(422);
+      expect(await failed.json()).toMatchObject({ code: "INVALID_CREDENTIALS" });
+      expect(await (await call(org.cookie, "GET", CONNECTION)).json()).toMatchObject({ state: "blocked", lastTestOk: false });
+      expect((await getRow(org)).lastTestErrorCode).toBe("INVALID_CREDENTIALS");
+
+      pa.result = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+      const ok = await call(org.cookie, "POST", `${CONNECTION}/test`);
+      expect(ok.status).toBe(200);
+      expect(await ok.json()).toMatchObject({ state: "connected", lastTestOk: true });
+      expect((await getRow(org)).lastTestErrorCode).toBeNull();
+    });
+
+    it("UNAVAILABLE ne bloque pas la connexion mais note l'échec", async () => {
+      const org = await connected("TestIndispo");
+
+      pa.result = { ok: false, code: "UNAVAILABLE" };
+      const res = await call(org.cookie, "POST", `${CONNECTION}/test`);
+
+      expect(res.status).toBe(503);
+      const row = await getRow(org);
+      expect(row.status).toBe("ACTIVE");
+      expect(row.lastTestOk).toBe(false);
+      expect(row.lastTestErrorCode).toBe("UNAVAILABLE");
+    });
+  });
+
+  describe("DELETE", () => {
+    it("204, état none sans compte dans le DTO, la ligne garde curseur, env et SIREN, perd les identifiants, la file reste", async () => {
+      const org = await connected("Deconnexion");
+      const ids = await seedTransmissions(org);
+      await app.basePrisma.eInvoiceConnection.update({ where: { orgId: org.orgId }, data: { lastEventId: 42n } });
+
+      const res = await call(org.cookie, "DELETE", CONNECTION);
+
+      expect(res.status).toBe(204);
+      const dto = await (await call(org.cookie, "GET", CONNECTION)).json();
+      expect(dto).toMatchObject({
+        state: "none",
+        env: null,
+        companySiren: null,
+        lastTestAt: null,
+        lastTestOk: null,
+        activatedAt: null,
+        orgSiren: ISSUABLE_SIREN,
+      });
+      const row = await getRow(org);
+      expect(row.status).toBe("DISCONNECTED");
+      expect(row.lastEventId).toBe(42n);
+      expect(row.env).toBe("sandbox");
+      expect(row.companySiren).toBe(ISSUABLE_SIREN);
+      expect(row.credentialsCipher).toBeNull();
+      expect(row.credentialsKeyId).toBeNull();
+      expect((await transmission(ids.PENDING)).status).toBe("PENDING");
+    });
+  });
+
+  describe("changement de compte de la plateforme", () => {
+    it("isSamePaAccount : pas de ligne ou couple nul donne vrai, sinon compare l'environnement et le SIREN", () => {
+      const { isSamePaAccount } = serviceModule;
+      const next = { env: "production", companySiren: "552100554" };
+      expect(isSamePaAccount(null, next)).toBe(true);
+      expect(isSamePaAccount({ env: null, companySiren: null }, next)).toBe(true);
+      expect(isSamePaAccount({ env: "production", companySiren: null }, next)).toBe(true);
+      expect(isSamePaAccount({ env: "sandbox", companySiren: "552100554" }, next)).toBe(false);
+      expect(isSamePaAccount({ env: "production", companySiren: "732829320" }, next)).toBe(false);
+      expect(isSamePaAccount({ env: "production", companySiren: "552100554" }, next)).toBe(true);
+      expect(serviceModule.CONNECTION_REPLACED_EVENT_REASON).toBe("CONNECTION_REPLACED");
+    });
+
+    it("Changement de compte : curseur remis à zéro, SUBMITTED et DEPOSITED passés FAILED, le reste intact", async () => {
+      const org = await connected("ChangementCompte");
+      const other = await connected("ChangementCompteB");
+      const ids = await seedTransmissions(org);
+      const otherIds = await seedTransmissions(other);
+      await app.basePrisma.eInvoiceConnection.update({ where: { orgId: org.orgId }, data: { lastEventId: 42n } });
+      const rejectedBefore = await transmission(ids.REJECTED);
+      const eventsBefore = await app.basePrisma.invoiceTransmissionEvent.count({ where: { transmissionId: ids.REJECTED } });
+
+      pa.result = { ok: true, env: "production", companySiren: ISSUABLE_SIREN };
+      const res = await put(org);
+
+      expect(res.status).toBe(200);
+      const row = await getRow(org);
+      expect(row.lastEventId).toBeNull();
+      expect(row.env).toBe("production");
+      for (const status of ["SUBMITTED", "DEPOSITED"] as const) {
+        const after = await transmission(ids[status]);
+        expect(after.status).toBe("FAILED");
+        expect(after.reasonCode).toBe("CONNECTION_REPLACED");
+        expect(after.paInvoiceId).toMatch(/^pa-/);
+        expect(after.lockedUntil).toBeNull();
+        expect(after.nextAttemptAt).toBeNull();
+        const events = await app.basePrisma.invoiceTransmissionEvent.findMany({
+          where: { transmissionId: ids[status], kind: "FAILED" },
+        });
+        expect(events).toHaveLength(1);
+        expect(events[0].reason).toBe("CONNECTION_REPLACED");
+        expect(events[0].orgId).toBe(org.orgId);
+      }
+      expect((await transmission(ids.PENDING)).status).toBe("PENDING");
+      const rejectedAfter = await transmission(ids.REJECTED);
+      expect(rejectedAfter.status).toBe("REJECTED");
+      expect(rejectedAfter.updatedAt).toEqual(rejectedBefore.updatedAt);
+      expect(await app.basePrisma.invoiceTransmissionEvent.count({ where: { transmissionId: ids.REJECTED } })).toBe(eventsBefore);
+      // L'autre org n'est jamais touchée.
+      expect((await transmission(otherIds.SUBMITTED)).status).toBe("SUBMITTED");
+      expect((await getRow(other)).env).toBe("sandbox");
+    });
+
+    it("Même compte : curseur conservé, aucune transmission ne change, l'activation d'origine est gardée", async () => {
+      const org = await connected("MemeCompte");
+      const ids = await seedTransmissions(org);
+      await app.basePrisma.eInvoiceConnection.update({ where: { orgId: org.orgId }, data: { lastEventId: 42n } });
+      const activatedBefore = (await getRow(org)).activatedAt;
+
+      pa.result = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+      const res = await put(org);
+
+      expect(res.status).toBe(200);
+      const row = await getRow(org);
+      expect(row.lastEventId).toBe(42n);
+      expect(row.activatedAt).toEqual(activatedBefore);
+      expect((await transmission(ids.SUBMITTED)).status).toBe("SUBMITTED");
+      expect((await transmission(ids.DEPOSITED)).status).toBe("DEPOSITED");
+      expect((await transmission(ids.PENDING)).status).toBe("PENDING");
+    });
+
+    it("Reconnexion après DELETE : même compte garde le curseur, autre environnement le remet à zéro", async () => {
+      const org = await connected("Reconnexion");
+      const ids = await seedTransmissions(org);
+      await app.basePrisma.eInvoiceConnection.update({ where: { orgId: org.orgId }, data: { lastEventId: 42n } });
+
+      expect((await call(org.cookie, "DELETE", CONNECTION)).status).toBe(204);
+      pa.result = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+      expect((await put(org)).status).toBe(200);
+      expect((await getRow(org)).lastEventId).toBe(42n);
+      expect((await getRow(org)).status).toBe("ACTIVE");
+      expect((await transmission(ids.SUBMITTED)).status).toBe("SUBMITTED");
+
+      expect((await call(org.cookie, "DELETE", CONNECTION)).status).toBe(204);
+      pa.result = { ok: true, env: "production", companySiren: ISSUABLE_SIREN };
+      expect((await put(org)).status).toBe(200);
+      expect((await getRow(org)).lastEventId).toBeNull();
+      expect((await transmission(ids.SUBMITTED)).status).toBe("FAILED");
+      expect((await transmission(ids.SUBMITTED)).reasonCode).toBe("CONNECTION_REPLACED");
+    });
+
+    it("Échec du test lors d'un remplacement : ni curseur ni transmission ne changent", async () => {
+      const org = await connected("EchecRemplacement");
+      const ids = await seedTransmissions(org);
+      await app.basePrisma.eInvoiceConnection.update({ where: { orgId: org.orgId }, data: { lastEventId: 42n } });
+
+      pa.result = { ok: false, code: "INVALID_CREDENTIALS" };
+      const res = await put(org);
+
+      expect(res.status).toBe(422);
+      const row = await getRow(org);
+      expect(row.lastEventId).toBe(42n);
+      expect(row.env).toBe("sandbox");
+      expect(row.status).toBe("ACTIVE");
+      expect((await transmission(ids.SUBMITTED)).status).toBe("SUBMITTED");
+      expect((await transmission(ids.DEPOSITED)).status).toBe("DEPOSITED");
+    });
+  });
+
+  describe("accès owner et isolation entre orgs", () => {
+    it("un membre reçoit 403 sur GET, PUT, POST test et DELETE", async () => {
+      const org = await connected("AccesMembre");
+      const member = await signup(app, "membre-einvoice");
+      await addMember(app, org.cookie, org.orgId, member.userId, "member");
+      await setActive(app, member.cookie, org.orgId);
+
+      const responses = await Promise.all([
+        call(member.cookie, "GET", CONNECTION),
+        call(member.cookie, "PUT", CONNECTION, { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET }),
+        call(member.cookie, "POST", `${CONNECTION}/test`),
+        call(member.cookie, "DELETE", CONNECTION),
+      ]);
+
+      expect(responses.map((r) => r.status)).toEqual([403, 403, 403, 403]);
+      expect((await getRow(org)).status).toBe("ACTIVE");
+    });
+
+    it("l'org B ne voit ni ne modifie la connexion de l'org A", async () => {
+      const orgA = await connected("IsolationA");
+      const orgB = await newOrg("IsolationB");
+
+      const dto = await (await call(orgB.cookie, "GET", CONNECTION)).json();
+      expect(dto).toMatchObject({ state: "none", env: null, companySiren: null });
+      expect((await call(orgB.cookie, "DELETE", CONNECTION)).status).toBe(204);
+      expect((await call(orgB.cookie, "POST", `${CONNECTION}/test`)).status).toBe(409);
+
+      const rowA = await getRow(orgA);
+      expect(rowA.status).toBe("ACTIVE");
+      expect(rowA.credentialsCipher).not.toBeNull();
+    });
+
+    it("sans session : refusé", async () => {
+      const res = await fetch(`${app.baseUrl}${CONNECTION}`);
+      expect([401, 403]).toContain(res.status);
+    });
+  });
+
+  describe("lecture pour les jobs", () => {
+    it("loadActiveCredentials et loadActiveConnection lisent la même ligne ACTIVE, null sinon", async () => {
+      const org = await connected("Jobs");
+      await app.basePrisma.eInvoiceConnection.update({ where: { orgId: org.orgId }, data: { lastEventId: 7n } });
+
+      expect(await service().loadActiveCredentials(org.orgId)).toEqual({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+      expect(await service().loadActiveConnection(org.orgId)).toEqual({
+        creds: { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET },
+        env: "sandbox",
+        companySiren: ISSUABLE_SIREN,
+        lastEventId: 7n,
+      });
+
+      await service().markBlocked(org.orgId, "INVALID_CREDENTIALS");
+      const row = await getRow(org);
+      expect(row.status).toBe("BLOCKED");
+      expect(row.lastTestOk).toBe(false);
+      expect(row.lastTestErrorCode).toBe("INVALID_CREDENTIALS");
+      expect(await service().loadActiveCredentials(org.orgId)).toBeNull();
+      expect(await service().loadActiveConnection(org.orgId)).toBeNull();
+
+      expect((await call(org.cookie, "DELETE", CONNECTION)).status).toBe(204);
+      await service().markBlocked(org.orgId, "INVALID_CREDENTIALS");
+      expect((await getRow(org)).status).toBe("DISCONNECTED");
+      expect(await service().loadActiveCredentials(org.orgId)).toBeNull();
+    });
+
+    it("une org sans ligne : null", async () => {
+      const org = await newOrg("JobsSansLigne");
+      expect(await service().loadActiveCredentials(org.orgId)).toBeNull();
+      expect(await service().loadActiveConnection(org.orgId)).toBeNull();
+    });
+
+    it("un trousseau tourné déchiffre encore les identifiants enregistrés sous l'ancienne clé", async () => {
+      const org = await connected("Rotation");
+      const saved = process.env.EINVOICE_CREDENTIALS_KEYS;
+      process.env.EINVOICE_CREDENTIALS_KEYS = `k2:${"cd".repeat(32)},${KEYRING}`;
+      try {
+        expect(await service().loadActiveCredentials(org.orgId)).toEqual({
+          clientId: CLIENT_ID,
+          clientSecret: CLIENT_SECRET,
+        });
+        expect((await call(org.cookie, "POST", `${CONNECTION}/test`)).status).toBe(200);
+      } finally {
+        process.env.EINVOICE_CREDENTIALS_KEYS = saved;
+      }
+    });
+
+    it("une clé perdue : les jobs reçoivent null et le test répond 503 NOT_CONFIGURED sans fuite", async () => {
+      const org = await connected("ClePerdue");
+      const saved = process.env.EINVOICE_CREDENTIALS_KEYS;
+      process.env.EINVOICE_CREDENTIALS_KEYS = `k9:${"ef".repeat(32)}`;
+      try {
+        expect(await service().loadActiveCredentials(org.orgId)).toBeNull();
+        const res = await call(org.cookie, "POST", `${CONNECTION}/test`);
+        const text = await res.text();
+        expect(res.status).toBe(503);
+        expect(JSON.parse(text)).toMatchObject({ code: "NOT_CONFIGURED" });
+        expect(text).not.toContain(CLIENT_SECRET);
+      } finally {
+        process.env.EINVOICE_CREDENTIALS_KEYS = saved;
+      }
+    });
   });
 });

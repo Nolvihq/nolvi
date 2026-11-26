@@ -189,4 +189,33 @@ describe("envValidationSchema — validation des secrets au boot", () => {
       expect(message).not.toContain("changeme-secret-visible");
     });
   });
+
+  describe("EINVOICE_CREDENTIALS_KEYS (v1.3 phase 6)", () => {
+    const base = {
+      DATABASE_URL: "postgresql://localhost/test",
+      BETTER_AUTH_SECRET: "a".repeat(32),
+      STRIPE_SECRET_KEY: "sk_test_valid_key",
+      PORTAL_JWT_SECRET: "a".repeat(32),
+      WEBHOOK_ENCRYPTION_KEY: "a".repeat(64),
+    };
+
+    it("accepte une valeur vide ou absente (instance mise à jour sans la clé)", () => {
+      expect(envValidationSchema.validate({ ...base, EINVOICE_CREDENTIALS_KEYS: "" }).error).toBeUndefined();
+      expect(envValidationSchema.validate(base).error).toBeUndefined();
+    });
+
+    it("accepte une valeur bien formée, avec une ou plusieurs clés", () => {
+      const one = `k1:${"ab".repeat(32)}`;
+      expect(envValidationSchema.validate({ ...base, EINVOICE_CREDENTIALS_KEYS: one }).error).toBeUndefined();
+      expect(
+        envValidationSchema.validate({ ...base, EINVOICE_CREDENTIALS_KEYS: `k2:${"cd".repeat(32)},${one}` }).error,
+      ).toBeUndefined();
+    });
+
+    it("refuse une valeur mal formée avec un message qui cite la variable mais pas la valeur", () => {
+      const result = envValidationSchema.validate({ ...base, EINVOICE_CREDENTIALS_KEYS: "k1:zz" });
+      expect(result.error?.message).toMatch(/EINVOICE_CREDENTIALS_KEYS/);
+      expect(result.error?.message).not.toContain("k1:zz");
+    });
+  });
 });
