@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { INVOICE_ERROR_CODE, type DepositRef } from "@kessel/shared";
+import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
@@ -40,29 +41,14 @@ import { TimeSection } from "./time-section";
 // Page /invoices/new (D-02) : un seul écran, trois sections incluables. Le serveur reste l'autorité
 // sur les totaux et sur l'éligibilité du temps (claim « bill-what-you-can »), l'UI lit le résultat réel.
 
-const CREATE_ERROR_MESSAGE = "Impossible de créer le brouillon. Réessayez.";
-const BUDGET_ALREADY_BILLED_MESSAGE = "Le budget de ce projet est déjà facturé.";
-const UNAVAILABLE_DEPOSIT_MESSAGE = "Un acompte sélectionné n'est plus disponible. La liste a été actualisée.";
-const DEPOSITS_NOT_LOADED_MESSAGE = "Le brouillon ne peut pas être créé tant que les acomptes ne sont pas chargés.";
-const VIEW_INVOICE_LABEL = "Voir la facture";
-const FOREIGN_ENTRIES_MESSAGE =
-  "Certaines saisies n'appartiennent pas au projet de cette facture. Rechargez la page puis réessayez.";
 const HTTP_BAD_REQUEST = 400;
-const TOTALS_HELP ="Les totaux HT, TVA et TTC sont calculés par le serveur à l'émission.";
 
 function newFreeLine(vatRate: number): FreeLineDraft {
   return { key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "", vatRate, vatTouched: false };
 }
 
-function pluralElements(count: number): string {
-  return `${count} ${count === 1 ? "élément sélectionné" : "éléments sélectionnés"}`;
-}
-
-function ignoredMessage(count: number): string {
-  return `Brouillon créé. ${count} saisie(s) déjà facturée(s) ailleurs ont été ignorées.`;
-}
-
 export function InvoiceComposePage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -163,7 +149,11 @@ export function InvoiceComposePage() {
     createInvoice.mutate(buildCreateInvoiceInput(selection), {
       onSuccess: (created) => {
         const ignored = countIgnoredTimeEntries(sentTimeIds, created);
-        toast.success(ignored === 0 ? "Brouillon créé." : ignoredMessage(ignored));
+        toast.success(
+          ignored === 0
+            ? t("invoice-compose:page.draft_created")
+            : t("invoice-compose:page.draft_created_ignored", { count: ignored }),
+        );
         navigate(`/invoices/${created.id}`, { state: { ignoredCount: ignored } });
       },
       onError: (error) => {
@@ -173,47 +163,51 @@ export function InvoiceComposePage() {
           void queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
           const existingId = conflictInvoiceId(error);
           toast.error(
-            BUDGET_ALREADY_BILLED_MESSAGE,
+            t("invoice-compose:budget.already_billed"),
             existingId
-              ? { action: { label: VIEW_INVOICE_LABEL, onClick: () => navigate(`/invoices/${existingId}`) } }
+              ? { action: { label: t("invoice-compose:page.view_invoice"), onClick: () => navigate(`/invoices/${existingId}`) } }
               : undefined,
           );
           return;
         }
         if (code === INVOICE_ERROR_CODE.DEPOSIT_UNAVAILABLE) {
           void queryClient.invalidateQueries({ queryKey: AVAILABLE_DEPOSITS_KEY });
-          toast.error(UNAVAILABLE_DEPOSIT_MESSAGE);
+          toast.error(t("invoice-compose:page.unavailable_deposit"));
           return;
         }
         toast.error(
-          mutationErrorMessage(error, { [HTTP_BAD_REQUEST]: FOREIGN_ENTRIES_MESSAGE }, CREATE_ERROR_MESSAGE),
+          mutationErrorMessage(
+            error,
+            { [HTTP_BAD_REQUEST]: t("invoice-compose:page.foreign_entries") },
+            t("invoice-compose:page.create_error"),
+          ),
         );
       },
     });
   };
 
   if (hasProject && projectError) {
-    return <PageError onRetry={() => refetch()} heading="Impossible de charger le projet." />;
+    return <PageError onRetry={() => refetch()} heading={t("invoice-compose:page.load_project_error")} />;
   }
 
   const contextParts = [
-    clientName ? `Client : ${clientName}` : null,
-    project ? `Projet : ${project.title}` : null,
+    clientName ? t("invoice-compose:page.context_client", { name: clientName }) : null,
+    project ? t("invoice-compose:page.context_project", { title: project.title }) : null,
   ].filter((part): part is string => part !== null);
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-semibold text-slate-900">Nouvelle facture</h1>
+      <h1 className="mb-1 text-xl font-semibold text-slate-900">{t("invoice-compose:page.title")}</h1>
       {contextParts.length > 0 && <p className="mb-6 text-xs text-slate-500">{contextParts.join(" · ")}</p>}
 
       {knownClientId === null && (
         <div className="mb-6 flex w-72 flex-col">
           <Label htmlFor="compose-client" className="mb-1.5">
-            Client
+            {t("invoice-compose:page.client_label")}
           </Label>
           <Select value={chosenClientId} onValueChange={setChosenClientId}>
             <SelectTrigger id="compose-client">
-              <SelectValue placeholder="Choisir un client" />
+              <SelectValue placeholder={t("invoice-compose:page.client_placeholder")} />
             </SelectTrigger>
             <SelectContent>
               {clients.map((client) => (
@@ -260,7 +254,7 @@ export function InvoiceComposePage() {
       )}
 
       <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4">
-        <h2 className="mb-3 text-base font-semibold text-slate-900">Lignes libres</h2>
+        <h2 className="mb-3 text-base font-semibold text-slate-900">{t("invoice-compose:page.free_lines")}</h2>
         <FreeLinesEditor
           lines={freeLines}
           onChange={handleFreeLinesChange}
@@ -274,12 +268,12 @@ export function InvoiceComposePage() {
       <div className="sticky bottom-0 border-t border-slate-200 bg-white px-4 py-2" aria-busy={createInvoice.isPending}>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm text-slate-700">{pluralElements(selectedCount)}</p>
-            <p className="text-xs text-slate-500">{TOTALS_HELP}</p>
+            <p className="text-sm text-slate-700">{t("invoice-compose:page.selected", { count: selectedCount })}</p>
+            <p className="text-xs text-slate-500">{t("invoice-compose:page.totals_help")}</p>
             {showSelectionError && <p className="text-xs text-red-600">{selectionRequiredMessage()}</p>}
             {hasProject && depositsError && (
               <p role="alert" className="text-xs text-red-600">
-                {DEPOSITS_NOT_LOADED_MESSAGE}
+                {t("invoice-compose:page.deposits_not_loaded")}
               </p>
             )}
             {vatRateUnknown && legalError && (
@@ -290,13 +284,13 @@ export function InvoiceComposePage() {
           </div>
           <div className="flex gap-2">
             <Button variant="outline" disabled={createInvoice.isPending} onClick={handleCancel}>
-              Annuler la création
+              {t("invoice-compose:page.cancel")}
             </Button>
             <Button
               disabled={createInvoice.isPending || (hasProject && projectPending) || depositsBlocking || vatRateUnknown}
               onClick={handleSubmit}
             >
-              {createInvoice.isPending ? "Création…" : "Créer le brouillon"}
+              {createInvoice.isPending ? t("invoice-compose:page.creating") : t("invoice-compose:page.create")}
             </Button>
           </div>
         </div>

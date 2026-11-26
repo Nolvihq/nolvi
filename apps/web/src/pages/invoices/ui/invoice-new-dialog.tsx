@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import {
   Dialog,
@@ -25,6 +26,7 @@ interface InvoiceNewDialogProps {
 const NO_PROJECT = "__none__";
 
 export function InvoiceNewDialog({ open, onOpenChange }: InvoiceNewDialogProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: clients = [] } = useClientOrgs();
   const { data: projects = [] } = useProjects();
@@ -79,17 +81,17 @@ export function InvoiceNewDialog({ open, onOpenChange }: InvoiceNewDialogProps) 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Nouvelle facture</DialogTitle>
+          <DialogTitle>{t("invoice-list:new_dialog.title")}</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           <div className="flex flex-col">
             <Label htmlFor="invoice-new-client" className="mb-1.5">
-              Client
+              {t("invoice-list:new_dialog.client")}
             </Label>
             <Select value={clientOrgId} onValueChange={handleClientChange} disabled={clientLocked}>
               <SelectTrigger id="invoice-new-client" className={clientLocked ? "text-slate-500" : undefined}>
-                <SelectValue placeholder="Choisir un client" />
+                <SelectValue placeholder={t("invoice-list:new_dialog.client_placeholder")} />
               </SelectTrigger>
               <SelectContent>
                 {clients.map((client) => (
@@ -103,14 +105,14 @@ export function InvoiceNewDialog({ open, onOpenChange }: InvoiceNewDialogProps) 
 
           <div className="flex flex-col">
             <Label htmlFor="invoice-new-project" className="mb-1.5">
-              Projet (facultatif)
+              {t("invoice-list:new_dialog.project")}
             </Label>
             <Select value={projectId === "" ? NO_PROJECT : projectId} onValueChange={handleProjectChange}>
               <SelectTrigger id="invoice-new-project">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={NO_PROJECT}>Aucun projet</SelectItem>
+                <SelectItem value={NO_PROJECT}>{t("invoice-list:new_dialog.no_project")}</SelectItem>
                 {visibleProjects.map((project) => (
                   <SelectItem key={project.id} value={project.id}>
                     {project.title}
@@ -119,21 +121,21 @@ export function InvoiceNewDialog({ open, onOpenChange }: InvoiceNewDialogProps) 
               </SelectContent>
             </Select>
             <p className="mt-1 text-xs text-slate-500">
-              Sans projet, vous composerez la facture à partir de lignes libres.
+              {t("invoice-list:new_dialog.project_help")}
             </p>
           </div>
 
           {touched && !canContinue && (
-            <p className="text-xs text-red-600">Choisissez un client ou un projet.</p>
+            <p className="text-xs text-red-600">{t("invoice-list:new_dialog.selection_required")}</p>
           )}
         </div>
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Annuler la création
+            {t("invoice-list:new_dialog.cancel")}
           </Button>
           <Button type="button" onClick={handleContinue} disabled={!canContinue}>
-            Continuer vers la composition
+            {t("invoice-list:new_dialog.continue")}
           </Button>
         </DialogFooter>
       </DialogContent>
