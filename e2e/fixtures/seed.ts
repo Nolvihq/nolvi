@@ -10,6 +10,8 @@ type TestApp = Awaited<ReturnType<typeof bootTestApp>>;
 export const UAT_PASSWORD = "Sup3r-Secret-Pw!";
 export const UAT_SIREN = "552100554";
 export const UAT_SIRET = "55210055400005";
+// TVA intracommunautaire valide du SIREN UAT (clé 96) : exigée à l'émission sous régime NORMAL (P7 R5).
+export const UAT_VAT_NUMBER = "FR96552100554";
 export const UAT_ORG_NAME = "Agence UAT";
 export const UAT_CONTACT_EMAIL = "contact@agence-uat.test";
 export const UAT_CLIENT_NAME = "Client UAT";
@@ -200,6 +202,7 @@ export async function seedUat(app: TestApp): Promise<UatSeed> {
       legalPostalCode: "75002",
       legalCity: "Paris",
       legalCountry: "FR",
+      vatNumber: UAT_VAT_NUMBER,
       contactEmail: UAT_CONTACT_EMAIL,
     },
   });

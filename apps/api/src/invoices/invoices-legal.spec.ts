@@ -214,6 +214,36 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     expect(res.status).toBe(201);
   });
 
+  it("D-07 : org NORMAL sans numéro de TVA -> 400 seller.vatNumber", async () => {
+    const noVatOrg = await signup(app, "legal-novat");
+    const noVatOrgId = await createOrg(noVatOrg.cookie, "LegalNoVat");
+    await seedIssuableIdentity(app, noVatOrgId);
+    await app.basePrisma.organization.update({ where: { id: noVatOrgId }, data: { vatNumber: null } });
+    const clientId = await createIssuableClient(app, noVatOrgId);
+    const res = await issue(noVatOrg.cookie, await draft(noVatOrg.cookie, clientId));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.missing).toEqual([{ scope: "seller", field: "vatNumber", kind: "missing", group: "legal" }]);
+  });
+
+  it("D-07 : brouillon sans ligne -> 400 invoice.lines", async () => {
+    const clientId = await createIssuableClient(app, orgId);
+    const id = await draft(ownerCookie, clientId);
+    await app.basePrisma.invoiceLine.deleteMany({ where: { invoiceId: id } });
+    const res = await issue(ownerCookie, id);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.missing).toEqual([{ scope: "invoice", field: "lines", kind: "missing", group: "legal" }]);
+  });
+
+  it("D-07 : surcharge de routage acheteur sans son SIREN en préfixe -> 400 buyer.routingAddress invalide", async () => {
+    const clientId = await createIssuableClient(app, orgId, { routingAddress: "999999999" });
+    const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.missing).toEqual([{ scope: "buyer", field: "routingAddress", kind: "invalid", group: "legal" }]);
+  });
+
   it("org complète + client BE sans siren -> 201", async () => {
     const clientId = await createIssuableClient(app, orgId, { country: "BE", siren: null });
     const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
