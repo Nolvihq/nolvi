@@ -81,7 +81,8 @@ describe("I18nHttpExceptionFilter", () => {
   });
 
   it("répond en français avec une langue non prise en charge ou sans langue", async () => {
-    for (const headers of [{ "accept-language": "de" }, {}, { "accept-language": "fr" }, { cookie: "kessel_lang=de" }]) {
+    const unsupported: Record<string, string>[] = [{ "accept-language": "de" }, {}, { "accept-language": "fr" }, { cookie: "kessel_lang=de" }];
+    for (const headers of unsupported) {
       const body = (await (await call("keyed", headers)).json()) as Record<string, unknown>;
       expect(body.message).toBe("Acceptez la version en vigueur des conditions d'utilisation pour continuer.");
       expect(body).not.toHaveProperty("i18nKey");
