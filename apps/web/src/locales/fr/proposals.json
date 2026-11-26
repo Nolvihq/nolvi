@@ -1,1 +1,37 @@
-{}
+{
+  "status": {
+    "draft": "Brouillon",
+    "sent": "Envoyée",
+    "signed": "Signée"
+  },
+  "outcome": {
+    "won": "Gagné",
+    "lost": "Perdu"
+  },
+  "list": {
+    "title": "Propositions",
+    "new": "Nouvelle proposition",
+    "blank": "Proposition vierge",
+    "from_brief": "Depuis un brief (IA)",
+    "col_title": "Titre",
+    "col_deal": "Deal",
+    "col_status": "Statut",
+    "col_updated": "Modifié le",
+    "empty": {
+      "title": "Aucune proposition pour l'instant",
+      "body": "Créez une proposition depuis un deal pour commencer à chiffrer.",
+      "cta": "Nouvelle proposition"
+    },
+    "create": {
+      "title": "Nouvelle proposition",
+      "deal_label": "Deal",
+      "deal_placeholder": "Sélectionner un deal",
+      "deal_required": "Sélectionnez un deal",
+      "title_label": "Titre",
+      "title_required": "Le titre est requis",
+      "cancel": "Annuler",
+      "submit": "Créer la proposition",
+      "submit_pending": "Création…"
+    }
+  }
+}

@@ -1,1 +1,37 @@
-{}
+{
+  "status": {
+    "draft": "Draft",
+    "sent": "Sent",
+    "signed": "Signed"
+  },
+  "outcome": {
+    "won": "Won",
+    "lost": "Lost"
+  },
+  "list": {
+    "title": "Proposals",
+    "new": "New proposal",
+    "blank": "Blank proposal",
+    "from_brief": "From a brief (AI)",
+    "col_title": "Title",
+    "col_deal": "Deal",
+    "col_status": "Status",
+    "col_updated": "Last modified",
+    "empty": {
+      "title": "No proposals yet.",
+      "body": "Create a proposal from a deal to start building the quote.",
+      "cta": "New proposal"
+    },
+    "create": {
+      "title": "New proposal",
+      "deal_label": "Deal",
+      "deal_placeholder": "Select a deal",
+      "deal_required": "Select a deal",
+      "title_label": "Title",
+      "title_required": "The title is required",
+      "cancel": "Cancel",
+      "submit": "Create the proposal",
+      "submit_pending": "Creating…"
+    }
+  }
+}
