@@ -31,6 +31,7 @@ import { InvoiceActions } from "./invoice-actions";
 import { InvoiceMeta } from "./invoice-header";
 import { InvoiceLinesTable } from "./invoice-lines-table";
 import { LegalChecklist } from "./legal-checklist";
+import { TransmissionCard } from "./transmission-card";
 
 // Page /invoices/:id (D-04) : tout le cycle de vie se pilote ici. Émission / suppression : checklist légale
 // + InvoiceActions ; avoir / lien / relance (plan 11) s'ajoutent dans InvoiceActions.
@@ -190,6 +191,8 @@ export function InvoiceDetailPage() {
       )}
 
       <InvoiceMeta invoice={invoice} onAttachClient={flags.canAttachClient ? () => setAttachOpen(true) : undefined} />
+
+      <TransmissionCard invoice={invoice} />
 
       {isDraft && isDeposit && <DepositLockNotice collectedAt={invoice.collectedAt} rateEditable={rateEditable} />}
       {rateEditable && <DepositRateEditor invoiceId={invoice.id} lines={invoice.lines} />}

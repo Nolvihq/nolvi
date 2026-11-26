@@ -83,5 +83,46 @@
     "tested": "Connexion vérifiée.",
     "disconnected": "Plateforme déconnectée.",
     "request_failed": "Impossible d'enregistrer. Réessayez."
+  },
+  "list": {
+    "column": "Transmission"
+  },
+  "card": {
+    "title": "Transmission à la plateforme",
+    "updating": "Mise à jour automatique.",
+    "last_event": "Dernier événement le {{date}}",
+    "frozen": "Fichier figé à l'envoi. Empreinte SHA-256 : {{hash}}"
+  },
+  "sr": {
+    "status_changed": "Statut de transmission : {{label}}"
+  },
+  "status": {
+    "pending": "En attente d'envoi",
+    "blocked": "Envoi bloqué",
+    "submitting": "Envoi en cours",
+    "submitted": "Contrôle en cours",
+    "failed_precheck": "Non transmise",
+    "failed_exhausted": "Échec de l'envoi",
+    "failed_file": "Fichier non prêt",
+    "failed_replaced": "Suivi arrêté",
+    "not_applicable": "Non concernée"
+  },
+  "lifecycle": {
+    "deposited": "Déposée",
+    "issued_by_platform": "Émise par la plateforme",
+    "received": "Reçue par la plateforme",
+    "made_available": "Mise à disposition",
+    "acknowledged": "Prise en charge",
+    "accepted": "Approuvée",
+    "partly_accepted": "Approuvée partiellement",
+    "disputed": "En litige",
+    "on_hold": "Suspendue",
+    "completed": "Complétée",
+    "refused": "Refusée",
+    "payment_sent": "Paiement transmis",
+    "collected": "Encaissée",
+    "rejected": "Rejetée",
+    "unknown": "Autre événement de la plateforme",
+    "collected_note": "Statut rapporté par la plateforme. Il est distinct du statut Payée de Kessel."
   }
 }

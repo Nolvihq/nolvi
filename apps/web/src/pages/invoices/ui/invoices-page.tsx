@@ -18,6 +18,7 @@ import {
 import { EM_DASH, formatEur } from "@/shared/lib/format-eur";
 import { useActiveRole } from "@/shared/lib/use-is-owner";
 import { useClientOrgs } from "@/entities/client-org/api";
+import { useTransmissionAutoRefresh } from "@/entities/einvoicing/transmission-api";
 import { useInvoices } from "@/entities/invoice/api";
 import {
   DEFAULT_FILTERS,
@@ -36,6 +37,7 @@ import { FACTURX_STATUS_META, INVOICE_STATUS_META } from "@/entities/invoice/sta
 import { formatDateFr } from "@/entities/profitability/model";
 import { InvoiceListFilters } from "./invoice-list-filters";
 import { InvoiceNewDialog } from "./invoice-new-dialog";
+import { TransmissionCell, TransmissionHead } from "./transmission-cell";
 
 // Page /invoices (couche `pages`) : liste des factures de l'org (INVUI-01). Filtres + page dans l'URL
 // (B-02), tri Échéance / Total TTC, pagination client de 25. Le serveur reste l'autorité d'accès.
@@ -79,6 +81,9 @@ export function InvoicesPage() {
     );
 
   const hasInvoices = (invoices?.length ?? 0) > 0;
+  // A-12 : colonne Transmission seulement si une facture de la liste en a une ; rafraîchie seule tant qu'une est en cours.
+  const showTransmission = invoices?.some((i) => i.transmission) ?? false;
+  useTransmissionAutoRefresh(invoices?.map((i) => i.transmission) ?? []);
 
   return (
     <div>
@@ -120,11 +125,12 @@ export function InvoicesPage() {
                   <SortableHead label="Total TTC" sortKey="ttcTotal" sort={sort} onToggle={toggleSort} alignRight />
                   <TableHead scope="col">Statut</TableHead>
                   <TableHead scope="col">Factur-X</TableHead>
+                  {showTransmission && <TransmissionHead />}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {paged.items.map((invoice) => (
-                  <InvoiceRow key={invoice.id} invoice={invoice} />
+                  <InvoiceRow key={invoice.id} invoice={invoice} showTransmission={showTransmission} />
                 ))}
               </TableBody>
             </Table>
@@ -182,7 +188,7 @@ function SortableHead({ label, sortKey, sort, onToggle, alignRight }: SortableHe
   );
 }
 
-function InvoiceRow({ invoice }: { invoice: InvoiceListItemDto }) {
+function InvoiceRow({ invoice, showTransmission }: { invoice: InvoiceListItemDto; showTransmission: boolean }) {
   const navigate = useNavigate();
   const display = deriveInvoiceDisplayStatus(invoice);
   const statusMeta = INVOICE_STATUS_META[display];
@@ -221,6 +227,7 @@ function InvoiceRow({ invoice }: { invoice: InvoiceListItemDto }) {
       <TableCell>
         {facturx ? <Badge className={facturx.badge}>{facturx.label}</Badge> : <span className="text-slate-400">{EM_DASH}</span>}
       </TableCell>
+      {showTransmission && <TransmissionCell transmission={invoice.transmission} />}
     </TableRow>
   );
 }

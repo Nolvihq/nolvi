@@ -83,5 +83,46 @@
     "tested": "Connection checked.",
     "disconnected": "Platform disconnected.",
     "request_failed": "Could not save. Try again."
+  },
+  "list": {
+    "column": "Transmission"
+  },
+  "card": {
+    "title": "Sending to the platform",
+    "updating": "Updates automatically.",
+    "last_event": "Last event on {{date}}",
+    "frozen": "File frozen when sent. SHA-256 fingerprint: {{hash}}"
+  },
+  "sr": {
+    "status_changed": "Transmission status: {{label}}"
+  },
+  "status": {
+    "pending": "Waiting to send",
+    "blocked": "Sending blocked",
+    "submitting": "Sending",
+    "submitted": "Being checked",
+    "failed_precheck": "Not transmitted",
+    "failed_exhausted": "Sending failed",
+    "failed_file": "File not ready",
+    "failed_replaced": "Tracking stopped",
+    "not_applicable": "Not applicable"
+  },
+  "lifecycle": {
+    "deposited": "Submitted",
+    "issued_by_platform": "Sent",
+    "received": "Received",
+    "made_available": "Made available",
+    "acknowledged": "Acknowledged",
+    "accepted": "Accepted",
+    "partly_accepted": "Partly accepted",
+    "disputed": "Disputed",
+    "on_hold": "On hold",
+    "completed": "Completed",
+    "refused": "Refused",
+    "payment_sent": "Payment sent",
+    "collected": "Payment received",
+    "rejected": "Rejected",
+    "unknown": "Other platform event",
+    "collected_note": "Status reported by the platform. It is separate from the Paid status in Kessel."
   }
 }
