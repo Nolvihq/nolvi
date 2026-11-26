@@ -53,6 +53,23 @@
     "deal_id_not_found": "dealId not found in the organisation.",
     "contact_id_not_found": "contactId not found in the organisation."
   },
+  "timer": {
+    "no_active": "No active timer.",
+    "already_stopped": "This timer has already been stopped.",
+    "concurrent": "Another timer has just been started. Please reload.",
+    "project_not_found": "Project not found in the organisation.",
+    "project_not_active": "Project not active: unable to start a timer."
+  },
+  "time_entry": {
+    "not_found": "Time entry not found in the organisation.",
+    "not_author": "Only the author can change this time entry.",
+    "locked_status": "Time entry submitted or approved: locked.",
+    "invoiced": "Time entry invoiced: locked (TIME-07).",
+    "task_not_in_project": "Task not found in this project.",
+    "owner_only_read": "Only the owner can view the time of another member.",
+    "concurrent_change": "Time entry changed in the meantime. Please reload the page.",
+    "transition_not_allowed": "Transition {from} -> {to} is not allowed."
+  },
   "legal_identity": {
     "incomplete": "Incomplete legal identity: issuing is not possible."
   }

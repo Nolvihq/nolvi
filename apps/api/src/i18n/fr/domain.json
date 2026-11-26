@@ -53,6 +53,23 @@
     "deal_id_not_found": "dealId introuvable dans l'organisation.",
     "contact_id_not_found": "contactId introuvable dans l'organisation."
   },
+  "timer": {
+    "no_active": "Aucun chrono actif.",
+    "already_stopped": "Ce chrono a déjà été arrêté.",
+    "concurrent": "Un autre chrono vient d'être démarré. Rechargez.",
+    "project_not_found": "Projet introuvable dans l'organisation.",
+    "project_not_active": "Projet non actif : impossible de démarrer un chrono."
+  },
+  "time_entry": {
+    "not_found": "Saisie de temps introuvable dans l'organisation.",
+    "not_author": "Seul l'auteur peut modifier cette saisie.",
+    "locked_status": "Saisie soumise ou approuvée : verrouillée.",
+    "invoiced": "Saisie facturée : verrouillée (TIME-07).",
+    "task_not_in_project": "Tâche introuvable dans ce projet.",
+    "owner_only_read": "Seul l'owner peut consulter le temps d'un autre membre.",
+    "concurrent_change": "Saisie modifiée entre-temps. Rechargez la page.",
+    "transition_not_allowed": "Transition {from} -> {to} non autorisée."
+  },
   "legal_identity": {
     "incomplete": "Identité légale incomplète : émission impossible."
   }

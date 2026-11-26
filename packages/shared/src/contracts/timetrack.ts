@@ -148,6 +148,17 @@ export const TIME_ENTRY_ERRORS = {
   CONCURRENT_CHANGE: "Saisie modifiée entre-temps. Rechargez la page.",
 } as const;
 
+/** Clés de catalogue API (domain.json) des messages ci-dessus, mêmes noms de propriété : posées au site de levée. */
+export const TIME_ENTRY_ERROR_KEYS = {
+  NOT_FOUND: "domain.time_entry.not_found",
+  NOT_AUTHOR: "domain.time_entry.not_author",
+  LOCKED_STATUS: "domain.time_entry.locked_status",
+  INVOICED: "domain.time_entry.invoiced",
+  TASK_NOT_IN_PROJECT: "domain.time_entry.task_not_in_project",
+  OWNER_ONLY_READ: "domain.time_entry.owner_only_read",
+  CONCURRENT_CHANGE: "domain.time_entry.concurrent_change",
+} as const satisfies Record<keyof typeof TIME_ENTRY_ERRORS, string>;
+
 const YMD_LENGTH = 10;
 
 /** DD/MM/YYYY à partir des 10 premiers caractères d'une date ISO (sans objet Date, pas de dérive de fuseau). */
