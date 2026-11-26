@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { describeError } from "@kessel/auth";
 import { basePrisma, type Prisma } from "@kessel/db";
+import { PA_PORT, type PaPort } from "@kessel/einvoicing";
 import { toInvoiceDto, type InvoiceIssuedHook, type IssueInvoiceRow } from "@kessel/invoicing";
 import { InvoiceDocType, InvoiceStatus, type InvoiceDto } from "@kessel/shared";
 import { CollectionNoticeService } from "./collection-notice.service";
@@ -56,7 +57,10 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
   private readonly logger = new Logger(TransmissionOutboxService.name);
 
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
-  constructor(@Inject(CollectionNoticeService) private readonly collection: CollectionNoticeService) {}
+  constructor(
+    @Inject(CollectionNoticeService) private readonly collection: CollectionNoticeService,
+    @Inject(PA_PORT) private readonly pa: PaPort,
+  ) {}
 
   async onIssued(tx: Prisma.TransactionClient, dto: InvoiceDto): Promise<void> {
     const connection = await tx.eInvoiceConnection.findFirst({
@@ -70,6 +74,8 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
       buyer: readBuyer(dto.buyerSnapshot),
       correctsRejectedOrRefused: original?.status === "REJECTED" || original?.status === "REFUSED",
       correctsUnaccepted: isNeverAccepted(original),
+      // Un acheteur public n'est transmis que si la PA sait router le B2G (D-14) ; sinon NOT_APPLICABLE PUBLIC_ENTITY.
+      supportsB2G: this.pa.capabilities.b2g,
     });
 
     if (!scope.inScope) {

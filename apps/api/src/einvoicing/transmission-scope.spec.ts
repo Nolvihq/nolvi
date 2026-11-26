@@ -45,6 +45,29 @@ describe("classifyTransmissionScope", () => {
     });
   });
 
+  it("entité publique avec la capacité B2G de la PA et un SIRET valide : dans le périmètre (D-14)", () => {
+    const buyer = { ...FRENCH_BUYER, isPublicEntity: true, siren: "73282932000009" };
+    expect(classifyTransmissionScope({ buyer, correctsRejectedOrRefused: false, supportsB2G: true })).toEqual({
+      inScope: true,
+    });
+  });
+
+  it("entité publique avec la capacité B2G mais sans identifiant : PRIVATE_BUYER (identifiant exigé)", () => {
+    const buyer = { ...FRENCH_BUYER, isPublicEntity: true, siren: null };
+    expect(classifyTransmissionScope({ buyer, correctsRejectedOrRefused: false, supportsB2G: true })).toEqual({
+      inScope: false,
+      reason: "PRIVATE_BUYER",
+    });
+  });
+
+  it("entité publique avec supportsB2G explicitement faux : PUBLIC_ENTITY", () => {
+    const buyer = { ...FRENCH_BUYER, isPublicEntity: true };
+    expect(classifyTransmissionScope({ buyer, correctsRejectedOrRefused: false, supportsB2G: false })).toEqual({
+      inScope: false,
+      reason: "PUBLIC_ENTITY",
+    });
+  });
+
   it("acheteur étranger et public : l'étranger l'emporte (ordre de D-08)", () => {
     const buyer = { siren: null, isPublicEntity: true, country: "DE" };
     expect(classifyTransmissionScope({ buyer, correctsRejectedOrRefused: false })).toEqual({

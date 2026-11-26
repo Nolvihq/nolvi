@@ -2,6 +2,7 @@ import pg from "pg";
 import Stripe from "stripe";
 import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { FakePaAdapter } from "@kessel/einvoicing";
 import type { InvoiceDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
@@ -42,6 +43,8 @@ type ReconcileJobCtor = typeof import("./transmission-reconcile.job").Transmissi
 
 describe("outbox de transmission : naissance à l'émission (real Postgres)", () => {
   let app: TestApp;
+  // Faux de la PA injecté dans PA_PORT : sa capacité B2G décide du sort d'un acheteur public (D-14).
+  const fake = new FakePaAdapter();
   let OutboxService: OutboxCtor;
   let ReconcileJob: ReconcileJobCtor;
 
@@ -176,7 +179,7 @@ describe("outbox de transmission : naissance à l'émission (real Postgres)", ()
 
   beforeAll(async () => {
     process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
-    app = await bootTestApp({ disableThrottle: true });
+    app = await bootTestApp({ disableThrottle: true, paPort: fake });
     ({ TransmissionOutboxService: OutboxService } = await import("./transmission-outbox.service"));
     ({ TransmissionReconcileJob: ReconcileJob } = await import("./transmission-reconcile.job"));
   });
@@ -236,6 +239,37 @@ describe("outbox de transmission : naissance à l'émission (real Postgres)", ()
     const row = await transmissionOf(invoiceId);
     expect(row).toMatchObject({ status: "NOT_APPLICABLE", reasonCode: reason, nextAttemptAt: null });
     expect(row?.events).toEqual([]);
+  });
+
+  it("D-14 : acheteur public, la PA ne traite pas le B2G : l'émission réussit, NOT_APPLICABLE PUBLIC_ENTITY", async () => {
+    fake.setCapabilities({ b2g: false });
+    const org = await newOrg("OutboxB2gOff");
+    await connect(org.orgId);
+    const client = await createIssuableClient(app, org.orgId, { isPublicEntity: true, siren: PUBLIC_SIRET });
+
+    const invoiceId = await issuedInvoice(org, client);
+
+    const invoice = await app.basePrisma.invoice.findFirstOrThrow({ where: { id: invoiceId, orgId: org.orgId } });
+    expect(invoice.status).toBe("ISSUED");
+    const row = await transmissionOf(invoiceId);
+    expect(row).toMatchObject({ status: "NOT_APPLICABLE", reasonCode: "PUBLIC_ENTITY", nextAttemptAt: null });
+    expect(row?.events).toEqual([]);
+  });
+
+  it("D-14 : acheteur public, la PA traite le B2G : transmission PENDING avec un événement QUEUED", async () => {
+    const org = await newOrg("OutboxB2gOn");
+    await connect(org.orgId);
+    const client = await createIssuableClient(app, org.orgId, { isPublicEntity: true, siren: PUBLIC_SIRET });
+    fake.setCapabilities({ b2g: true });
+    try {
+      const invoiceId = await issuedInvoice(org, client);
+
+      const row = await transmissionOf(invoiceId);
+      expect(row).toMatchObject({ status: "PENDING", reasonCode: null });
+      expect(row?.events.map((e) => e.kind)).toEqual(["QUEUED"]);
+    } finally {
+      fake.setCapabilities({ b2g: false });
+    }
   });
 
   it("acheteur absent de l'instantané : NOT_APPLICABLE PRIVATE_BUYER, sans événement", async () => {
