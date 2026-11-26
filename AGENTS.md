@@ -37,6 +37,40 @@ load skills.
 - Code comments, commit messages and user-facing text are in **French**, like the existing history.
 - Documents for agents and contributors (this file, `MODULES.md`, the `CLAUDE.md` files, the
   skills) are in **English**.
+- Operator documentation is also in **English**: `UPGRADE.md` and the comments of the configuration
+  templates (`.env.example`, `docker-compose.yml`, `docker-compose.override.yml`, `Caddyfile`). The
+  rule "code comments in French" does not apply to them. `tests/i18n-docs.spec.ts` fails on French prose
+  in a Markdown document or in a template comment.
+
+## Translations
+
+The product is bilingual (French and English). The French catalogue values are the source; English follows.
+
+- Catalogues: `apps/web/src/locales/{fr,en}/<namespace>.json` and
+  `apps/portal/src/locales/{fr,en}/<namespace>.json`, one owner per namespace, registered in
+  `apps/web/src/shared/i18n/resources.ts` (and `apps/portal/src/shared/i18n/resources.ts`). The API has
+  `apps/api/src/i18n/{fr,en}/<file>.json`.
+- Keys are fully qualified literals: `t("namespace:path.to.key")` on the front ends, `file.path.to.key` on
+  the API. No key is built from a variable, so the guards can read it.
+- Resolve at call time: no translation and no `Intl` formatter at module scope, or the language chosen at
+  runtime is ignored.
+- Interpolation is `{{name}}` in the web and portal catalogues, `{name}` (single brace) in the API ones.
+- API errors carry an `i18nKey` in their body instead of a French message. The global filter
+  `apps/api/src/i18n/i18n-http-exception.filter.ts` translates it into the language of the request.
+- Server-side text that is bilingual by design (mail, PDF, legal templates) lives in `*.i18n.ts`
+  dictionaries typed so that both languages are present.
+- A French string that must stay in the source (a log line, a persisted value, a test fixture) gets an inline
+  `// i18n-ignore: <reason>` marker on its line or on the line above. Always give the reason, reviewers read it; do not add
+  exclusions to the scanner for it.
+
+Guards (root project, run them with `pnpm exec vitest run --project root <file>`):
+
+| Guard | What it fails on |
+|-------|------------------|
+| `tests/i18n-parity.spec.ts` | a key, placeholder or file present in one language and not the other |
+| `tests/i18n-keys.spec.ts` | a literal key used in the code that no catalogue defines |
+| `tests/i18n-hardcoded-french.spec.ts` | French text hardcoded in the UI, a server message or an API exception |
+| `tests/i18n-docs.spec.ts` | French prose in a Markdown document or in a configuration template comment |
 
 ## Rules that are enforced
 
