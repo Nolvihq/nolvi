@@ -109,6 +109,21 @@ describe("état de préparation à la facturation électronique (real Postgres, 
     return invoice.id;
   }
 
+  // Avoir posé en base contre une facture d'origine (la création complète est couverte par les specs d'avoir).
+  async function seedCreditNote(org: TestOrg, correctedInvoiceId: string, status: "ISSUED" | "DRAFT"): Promise<void> {
+    sequence += 1;
+    await app.basePrisma.invoice.create({
+      data: {
+        orgId: org.orgId,
+        docType: "CREDIT_NOTE",
+        status,
+        correctedInvoiceId,
+        invoiceNumber: status === "DRAFT" ? null : `AV-2026-${String(sequence).padStart(4, "0")}`,
+        issuedAt: status === "DRAFT" ? null : new Date(),
+      },
+    });
+  }
+
   const connectWith = (
     org: TestOrg,
     data: { status: "ACTIVE" | "BLOCKED" | "DISCONNECTED"; env?: string; lastTestOk?: boolean | null },
@@ -251,6 +266,35 @@ describe("état de préparation à la facturation électronique (real Postgres, 
     });
   });
 
+  describe("facture en erreur corrigée par un avoir (WR-04)", () => {
+    it("un avoir émis sort la facture des compteurs d'erreur et des erreurs récentes, pas du total ; un avoir brouillon ne la sort pas", async () => {
+      const org = await newOrg("ReadyCorrected");
+      const corrected = await seedTransmission(org, { status: "REJECTED", number: "FA-CORRIGEE" });
+      const failedCorrected = await seedTransmission(org, { status: "FAILED", reasonCode: "FILE_ALTERED" });
+      const stillDraft = await seedTransmission(org, { status: "FAILED", reasonCode: "PRECHECK", number: "FA-AVOIR-BROUILLON" });
+      await seedCreditNote(org, corrected, "ISSUED");
+      await seedCreditNote(org, failedCorrected, "ISSUED");
+      await seedCreditNote(org, stillDraft, "DRAFT");
+
+      const { invoices } = await readinessOf(org);
+
+      expect(invoices.counts).toMatchObject({ rejected: 0, failed: 1 });
+      expect(invoices.total).toBe(3);
+      expect(invoices.latestErrors.map((e) => e.invoiceNumber)).toEqual(["FA-AVOIR-BROUILLON"]);
+    });
+
+    it("le verdict revient à prêt une fois la seule facture en erreur corrigée par un avoir", async () => {
+      const org = await newOrg("ReadyAfterCredit");
+      await connectWith(org, { status: "ACTIVE", env: "production", lastTestOk: true });
+      const rejected = await seedTransmission(org, { status: "REJECTED" });
+      expect((await readinessOf(org)).overall).toBe("todo");
+
+      await seedCreditNote(org, rejected, "ISSUED");
+
+      expect((await readinessOf(org)).overall).toBe("ready");
+    });
+  });
+
   describe("bloc clients", () => {
     it("compte les clients français sans SIREN (FRA, France, vide) et les entités publiques, pas les étrangers", async () => {
       const org = await newOrg("ReadyClients");
@@ -286,6 +330,17 @@ describe("état de préparation à la facturation électronique (real Postgres, 
       expect(body.legal.state).toBe("done");
       expect(body.connection.ready).toBe(true);
       expect(body.overall).toBe("ready");
+    });
+
+    it("un client français sans SIREN empêche le verdict prêt, comme le bloc clients affiché (WR-04)", async () => {
+      const org = await newOrg("ReadyClientNoSiren");
+      await connectWith(org, { status: "ACTIVE", env: "production", lastTestOk: true });
+      await createIssuableClient(app, org.orgId, { name: "Sans SIREN", country: "FR", siren: null });
+
+      const body = await readinessOf(org);
+
+      expect(body.clients.frenchWithoutSiren).toBe(1);
+      expect(body.overall).toBe("todo");
     });
 
     it("une facture rejetée, refusée ou en échec empêche le verdict prêt", async () => {

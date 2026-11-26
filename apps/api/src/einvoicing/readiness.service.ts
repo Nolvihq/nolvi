@@ -24,6 +24,10 @@ const LATEST_ERRORS_LIMIT = 3;
 // Statuts d'erreur : rejet de la PA, refus de l'acheteur, échec d'envoi.
 const ERROR_STATUSES = ["REJECTED", "REFUSED", "FAILED"] as const;
 
+// Une transmission en erreur corrigée par un avoir émis n'est plus un problème à traiter (WR-04) : l'erreur est terminale
+// et l'avoir est la correction documentée (hasIssuedCreditNote, transmission-failure.ts). Elle reste dans le total.
+const ISSUED_CREDIT_NOTE_WHERE = { docType: "CREDIT_NOTE", status: { not: "DRAFT" } } as const;
+
 // Statuts qui peuvent porter un événement 212 « encaissée » : transmise à la PA, pas encore terminale côté Kessel.
 const COLLECTABLE_STATUSES = ["SUBMITTED", "DEPOSITED"] as const;
 
@@ -45,9 +49,11 @@ export class EInvoicingReadinessService {
     ]);
     const legalDone = missing.length === 0;
     const hasInvoiceProblem = invoices.counts.rejected + invoices.counts.failed > 0;
+    // Le verdict suit les mêmes blocs que l'affichage : un client français sans SIREN reste « à faire » (WR-04).
+    const clientsDone = clients.frenchWithoutSiren === 0;
 
     return {
-      overall: legalDone && connection.ready && !hasInvoiceProblem ? "ready" : "todo",
+      overall: legalDone && connection.ready && !hasInvoiceProblem && clientsDone ? "ready" : "todo",
       legal: { state: legalDone ? "done" : "todo", missing },
       connection,
       invoices,
@@ -94,17 +100,24 @@ export class EInvoicingReadinessService {
   }
 
   private async readInvoices(orgId: string): Promise<InvoicesBlock> {
-    const [counts, latestErrors] = await Promise.all([this.countGroups(orgId), this.readLatestErrors(orgId)]);
-    const total = counts.waiting + counts.tracked + counts.collected + counts.rejected + counts.failed;
+    const [{ counts, total }, latestErrors] = await Promise.all([this.countGroups(orgId), this.readLatestErrors(orgId)]);
     return { total, counts, latestErrors };
   }
 
   // Cinq groupes disjoints. « Encaissée » se lit sur un événement 212 conservé, jamais sur lifecycleCode (dernier
   // arrivé gagne : un 205 tardif après un 212 masquerait l'encaissement, RESEARCH Pitfall 3). NOT_APPLICABLE n'est pas compté.
-  private async countGroups(orgId: string): Promise<InvoicesBlock["counts"]> {
+  private async countGroups(orgId: string): Promise<{ counts: InvoicesBlock["counts"]; total: number }> {
     const scoped = forOrg(orgId);
-    const [grouped, collected] = await Promise.all([
+    const [grouped, correctedGrouped, collected] = await Promise.all([
       scoped.invoiceTransmission.groupBy({ by: ["status"], _count: { _all: true } }),
+      scoped.invoiceTransmission.groupBy({
+        by: ["status"],
+        where: {
+          status: { in: [...ERROR_STATUSES] },
+          invoice: { creditNotes: { some: { ...ISSUED_CREDIT_NOTE_WHERE } } },
+        },
+        _count: { _all: true },
+      }),
       scoped.invoiceTransmission.count({
         where: {
           status: { in: [...COLLECTABLE_STATUSES] },
@@ -113,15 +126,20 @@ export class EInvoicingReadinessService {
       }),
     ]);
     const byStatus = new Map<string, number>(grouped.map((row) => [row.status, row._count._all]));
+    const corrected = new Map<string, number>(correctedGrouped.map((row) => [row.status, row._count._all]));
     const of = (...statuses: string[]): number => statuses.reduce((sum, status) => sum + (byStatus.get(status) ?? 0), 0);
+    const correctedOf = (...statuses: string[]): number =>
+      statuses.reduce((sum, status) => sum + (corrected.get(status) ?? 0), 0);
 
-    return {
+    const counts = {
       waiting: of("PENDING", "SUBMITTING"),
       tracked: of(...COLLECTABLE_STATUSES) - collected,
       collected,
-      rejected: of("REJECTED", "REFUSED"),
-      failed: of("FAILED"),
+      rejected: of("REJECTED", "REFUSED") - correctedOf("REJECTED", "REFUSED"),
+      failed: of("FAILED") - correctedOf("FAILED"),
     };
+    const total = counts.waiting + counts.tracked + counts.collected + of("REJECTED", "REFUSED", "FAILED");
+    return { counts, total };
   }
 
   // Trois erreurs les plus récentes. Seuls le numéro, la pastille et la date sortent : ni motif de la PA, ni code brut (T-07-20).
@@ -129,7 +147,7 @@ export class EInvoicingReadinessService {
     const scoped = forOrg(orgId);
     const [rows, connection] = await Promise.all([
       scoped.invoiceTransmission.findMany({
-        where: { status: { in: [...ERROR_STATUSES] } },
+        where: { status: { in: [...ERROR_STATUSES] }, invoice: { creditNotes: { none: { ...ISSUED_CREDIT_NOTE_WHERE } } } },
         orderBy: [{ lastEventAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
         take: LATEST_ERRORS_LIMIT,
         select: {
