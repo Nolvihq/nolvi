@@ -128,8 +128,10 @@
     {% if legal_mention %}
     <p class="muted">{{ legal_mention }}</p>
     {% endif %}
+    {% if not is_paid_deposit and docType != "CREDIT_NOTE" %}
     <p class="muted">{{ L.late_penalties }}</p>
     <p class="muted">{{ L.recovery_indemnity }}</p>
     <p class="muted">{{ L.no_discount }}</p>
+    {% endif %}
   </body>
 </html>

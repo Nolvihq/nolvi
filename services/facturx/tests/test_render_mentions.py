@@ -170,3 +170,19 @@ def test_standard_invoice_shows_payment_mentions_in_document_locale(make_payload
     for mention in PAYMENT_MENTIONS[locale]:
         assert mention in html
 
+
+@pytest.mark.parametrize("fixture_id", ["depot_paye", "avoir_services", "avoir_depot"])
+@pytest.mark.parametrize("locale", ["fr", "en"])
+def test_paid_deposit_and_credit_notes_omit_payment_mentions(make_payload: Any, fixture_id: str, locale: str) -> None:
+    """D-17 : ni facture d'acompte encaissée ni avoir ne portent les mentions visibles (le CII les garde)."""
+    html = _html({**make_payload(fixture_id), "locale": locale})
+    for mention in PAYMENT_MENTIONS[locale]:
+        assert mention not in html
+
+
+@pytest.mark.parametrize("fixture_id", ["services", "solde_deux_taux", "client_public"])
+def test_other_invoices_show_payment_mentions(make_payload: Any, fixture_id: str) -> None:
+    html = _html(make_payload(fixture_id))
+    for mention in PAYMENT_MENTIONS["fr"]:
+        assert mention in html
+

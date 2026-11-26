@@ -23,6 +23,7 @@ import {
   type DeliveryAddress,
   type InvoiceDto,
   type OperationCategory,
+  type PdfLegalLabels,
   type PriorInvoiceRef,
   type VatTotals,
 } from "@kessel/shared";
@@ -196,6 +197,15 @@ function renderDepositSettlement(deposit: DepositFacts, ctx: RenderContext): str
     ${gapNote}`;
 }
 
+// Mentions de paiement du Code de commerce (D-17) : absentes d'une facture d'acompte encaissée et d'un avoir.
+// Le CII garde ses trois notes sur tout document : seules les mentions visibles sont conditionnelles.
+function renderPaymentMentions(input: InvoicePdfInput, legal: PdfLegalLabels): string {
+  if (input.docType === "CREDIT_NOTE" || input.billingRole === "DEPOSIT_PAID") return "";
+  return [legal.latePenaltiesMention, legal.recoveryIndemnityMention, legal.noDiscountMention]
+    .map((mention) => `<p class="legal-mention">${escapeHtml(mention)}</p>`)
+    .join("");
+}
+
 // Construit le document HTML complet imprimé par Puppeteer (A4, printBackground). CSS 100% inline,
 // aucune ressource externe. Réutilise renderVatBlock (@kessel/proposals) pour HT/TVA/TTC + mention légale.
 export function renderInvoiceHtml(input: InvoicePdfInput): string {
@@ -308,6 +318,7 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
     ${renderVatBlock(vatTotals, locale)}
     ${paidDeposit ? renderDepositSettlement(paidDeposit, ctx) : ""}
     ${debitsMention}
+    ${renderPaymentMentions(input, legal)}
   </div>
 </body>
 </html>`;

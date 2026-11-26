@@ -461,3 +461,59 @@ describe("PDF facture : variantes anglaises (avoir, acompte, solde) et PDF absen
     });
   });
 });
+
+describe("PDF facture : mentions de paiement du Code de commerce (D-17)", () => {
+  const normalize = (d: InvoiceDto): string => html(d).replace(/[  ]/g, " ");
+  const FR = [
+    "En cas de retard de paiement, pénalités au taux de trois fois le taux d'intérêt légal.",
+    "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €.",
+    "Pas d'escompte pour paiement anticipé.",
+  ];
+  const EN = [
+    "In case of late payment, penalties at three times the legal interest rate.",
+    "Flat-rate indemnity for recovery costs in case of late payment: €40.",
+    "No discount for early payment.",
+  ];
+  const enSeller = { name: "Kessel Ltd", vatNumber: "FR12912345678", country: "FR", siret: "55210055400005", locale: "en" };
+  const paidDeposit = (overrides: Partial<InvoiceDto> = {}): InvoiceDto =>
+    dto({
+      depositPaymentId: "pay-1",
+      depositSnapshot: { collectedAt: "2026-03-15T10:00:00.000Z", collectedCents: 10000, gapCents: 0 },
+      priorInvoiceRefs: [],
+      ...overrides,
+    });
+
+  it("facture standard française : les trois mentions", () => {
+    const out = normalize(dto());
+    for (const mention of FR) expect(out).toContain(mention);
+  });
+
+  it("facture standard anglaise : les trois mentions en anglais, aucune en français", () => {
+    const out = normalize(dto({ sellerSnapshot: enSeller }));
+    for (const mention of EN) expect(out).toContain(mention);
+    for (const mention of FR) expect(out).not.toContain(mention);
+  });
+
+  it.each([
+    ["française", {}],
+    ["anglaise", { sellerSnapshot: enSeller }],
+  ])("facture d'acompte encaissée %s : aucune mention", (_label, overrides) => {
+    const out = normalize(paidDeposit(overrides as Partial<InvoiceDto>));
+    expect(toInvoicePdfInput(paidDeposit()).billingRole).toBe("DEPOSIT_PAID");
+    for (const mention of [...FR, ...EN]) expect(out).not.toContain(mention);
+  });
+
+  it.each([
+    ["française", {}],
+    ["anglaise", { sellerSnapshot: enSeller }],
+  ])("avoir %s : aucune mention", (_label, overrides) => {
+    const out = normalize(dto({ docType: "CREDIT_NOTE", invoiceNumber: "AV-2026-0001", ...overrides } as Partial<InvoiceDto>));
+    for (const mention of [...FR, ...EN]) expect(out).not.toContain(mention);
+  });
+
+  it("les mentions passent par escapeHtml : l'apostrophe est encodée dans le HTML brut", () => {
+    const raw = renderInvoiceHtml(toInvoicePdfInput(dto()));
+    expect(raw).toMatch(/<p class="legal-mention">Pas d(&#0?39;|&#x27;)escompte pour paiement anticipé\.<\/p>/);
+    expect(raw).not.toContain("Pas d'escompte");
+  });
+});
