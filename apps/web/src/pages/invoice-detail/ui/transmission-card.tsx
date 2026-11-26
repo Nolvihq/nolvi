@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { AlertCircle, AlertTriangle, ChevronDown, FileMinus } from "lucide-react";
 import type {
   ClientOrgDto,
+  InvoiceCollectionDto,
   InvoiceDetailDto,
   InvoiceTransmissionDetailDto,
   InvoiceTransmissionEventDto,
@@ -16,6 +17,7 @@ import { formatDateTime } from "@/shared/lib/format";
 import { useInvoiceTransmission, useRetryTransmission } from "@/entities/einvoicing/transmission-api";
 import {
   TRANSMISSION_HUE_CLASS,
+  collectionPanel,
   eventLabelKey,
   eventMarkerClass,
   isPaEvent,
@@ -272,6 +274,42 @@ function FailedPanel({ transmission, invoice, isOwner, onRetry, retryPending }: 
   );
 }
 
+// Bloc de la notification d'encaissement (S4). L'état vient du serveur. Le panneau rouge est un composant à part :
+// son rôle `alert` n'existe qu'au premier rendu, donc à son apparition, jamais à un rafraîchissement de 30 s.
+function CollectionFailedPanel({ text }: { text: string }) {
+  const [firstRender, setFirstRender] = useState(true);
+  useEffect(() => setFirstRender(false), []);
+  return (
+    <div role={firstRender ? "alert" : undefined} className={PANEL_RED}>
+      <div className="flex items-start gap-2">
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+        <p>{text}</p>
+      </div>
+    </div>
+  );
+}
+
+function CollectionBlock({ collection }: { collection: InvoiceCollectionDto }) {
+  const { t } = useTranslation();
+  const panel = collectionPanel(collection);
+  if (panel === null) return null;
+  const text = t(panel.key, {
+    date: collection.nextAttemptAt !== null ? formatDateTime(collection.nextAttemptAt) : "",
+  });
+  if (panel.tone === "line") return <p className="mt-3 text-xs text-slate-500">{text}</p>;
+  if (panel.tone === "amber") {
+    return (
+      <div role="status" className={PANEL_AMBER}>
+        <div className="flex items-start gap-2">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>{text}</p>
+        </div>
+      </div>
+    );
+  }
+  return <CollectionFailedPanel text={text} />;
+}
+
 function BlockedPanel({ isOwner }: { isOwner: boolean }) {
   const { t } = useTranslation();
   return (
@@ -344,6 +382,8 @@ export function TransmissionCardView({
           {transmission.lifecycleCode === "212" && <p>{t("einvoicing:lifecycle.collected_note")}</p>}
         </div>
       )}
+
+      {transmission.collection !== null && <CollectionBlock collection={transmission.collection} />}
 
       {notApplicableKey !== undefined && <p className="mt-3 text-sm text-slate-600">{t(notApplicableKey)}</p>}
 

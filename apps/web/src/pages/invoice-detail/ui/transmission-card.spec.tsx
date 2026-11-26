@@ -262,7 +262,8 @@ describe("TransmissionCardView : envoi bloqué, hors périmètre, cycle de vie",
     const html = render(transmission({ status: "DEPOSITED", lifecycleCode: "212", lastEventAt: "2026-11-26T09:30:00.000Z" }));
 
     expect(html).toContain("Encaissée");
-    expect(html).toContain("Statut rapporté par la plateforme.");
+    expect(html).toContain("Encaissement notifié à la plateforme.");
+    expect(html).toContain("distinct du statut Payée de Kessel");
     expect(html).toContain("Dernier événement le 26/11/2026");
   });
 
@@ -299,6 +300,76 @@ const withEvents = (count: number, overrides: Partial<InvoiceTransmissionEventDt
     lifecycleCode: "200",
     events: Array.from({ length: count }, (_, i) => event(count - i, overrides)),
   });
+
+describe("TransmissionCardView : notification d'encaissement (S4, D-05)", () => {
+  const deposited = (collection: InvoiceTransmissionDetailDto["collection"], events: InvoiceTransmissionEventDto[] = []) =>
+    transmission({
+      status: "DEPOSITED",
+      lifecycleCode: "200",
+      lastEventAt: "2026-11-26T09:30:00.000Z",
+      collection,
+      events,
+    });
+
+  it("SENT : ligne grise entre le dernier événement et l'historique, badge inchangé", () => {
+    const html = render(
+      deposited({ state: "SENT", nextAttemptAt: null, canResend: false }, [
+        event(1, { kind: "COLLECTION_SENT" }),
+      ]),
+    );
+
+    const line = html.indexOf("Notification envoyée. Le statut Encaissée apparaîtra");
+    expect(line).toBeGreaterThan(html.indexOf("Dernier événement le"));
+    expect(line).toBeLessThan(html.indexOf("Historique"));
+    expect(html).toContain("Notification d&#x27;encaissement envoyée à la plateforme");
+    expect(html).toContain("Déposée");
+    expect(html).not.toContain("role=");
+  });
+
+  it.each([
+    ["WAITING_DEPOSIT", "dès que la plateforme aura pris en charge la facture"],
+    ["QUEUED", "en attente d&#x27;envoi à la plateforme"],
+  ] as const)("%s : ligne grise sans role", (state, sentence) => {
+    const html = render(deposited({ state, nextAttemptAt: null, canResend: false }));
+
+    expect(html).toContain(sentence);
+    expect(html).not.toContain("role=");
+  });
+
+  it("RETRYING : panneau ambre role status avec la date du prochain essai", () => {
+    const html = render(deposited({ state: "RETRYING", nextAttemptAt: "2026-11-27T10:00:00.000Z", canResend: false }));
+
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Nouvel essai automatique prévu le 27/11/2026");
+    expect(html).not.toContain("{{date}}");
+  });
+
+  it("FAILED : panneau rouge role alert au premier rendu", () => {
+    const html = render(deposited({ state: "FAILED", nextAttemptAt: null, canResend: false }));
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("La facture reste payée dans Kessel.");
+  });
+
+  it("CONFIRMED : aucun bloc, badge Encaissée et note mise à jour", () => {
+    const html = render(
+      transmission({
+        status: "DEPOSITED",
+        lifecycleCode: "212",
+        collection: { state: "CONFIRMED", nextAttemptAt: null, canResend: false },
+      }),
+    );
+
+    expect(html).toContain("Encaissée");
+    expect(html).toContain("Encaissement notifié à la plateforme.");
+    expect(html).not.toContain("Notification d&#x27;encaissement");
+    expect(html).not.toContain("role=");
+  });
+
+  it("collection absente : aucun bloc", () => {
+    expect(render(deposited(null))).not.toContain("encaissement");
+  });
+});
 
 describe("TransmissionCardView : historique (S4c)", () => {
   it("7 événements : liste ordonnée de 5 éléments et bouton de dépliage replié", () => {

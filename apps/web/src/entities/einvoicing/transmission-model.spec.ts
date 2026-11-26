@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { InvoiceTransmissionBadgeDto } from "@kessel/shared";
+import type { CollectionNoticeState, InvoiceTransmissionBadgeDto } from "@kessel/shared";
 import {
+  collectionPanel,
+  KESSEL_EVENT_MARKER_CLASS,
   eventLabelKey,
+  eventMarkerClass,
   isPaEvent,
   isTerminal,
   lifecycleKey,
@@ -146,8 +149,40 @@ describe("eventLabelKey", () => {
     ["PA_LIFECYCLE", "205", null, "einvoicing:lifecycle.accepted"],
     ["PA_REJECTED", null, null, "einvoicing:lifecycle.rejected"],
     ["PA_OTHER", null, null, "einvoicing:lifecycle.unknown"],
+    ["COLLECTION_QUEUED", null, null, "einvoicing:timeline.collection_queued"],
+    ["COLLECTION_SENT", null, null, "einvoicing:timeline.collection_sent"],
+    ["COLLECTION_RETRYING", null, null, "einvoicing:timeline.collection_retrying"],
+    ["COLLECTION_FAILED", null, null, "einvoicing:timeline.collection_failed"],
   ] as const)("%s %s %s", (kind, code, reason, expected) => {
     expect(event(kind, code, reason)).toBe(expected);
+  });
+});
+
+describe("eventMarkerClass : événements d'encaissement", () => {
+  it.each(["COLLECTION_QUEUED", "COLLECTION_SENT", "COLLECTION_RETRYING", "COLLECTION_FAILED"] as const)(
+    "%s garde le marqueur gris des événements Kessel",
+    (kind) => {
+      expect(eventMarkerClass({ kind, lifecycleCode: null })).toBe(KESSEL_EVENT_MARKER_CLASS);
+    },
+  );
+});
+
+describe("collectionPanel : table S4", () => {
+  const panel = (state: CollectionNoticeState) => collectionPanel({ state });
+
+  it("null et CONFIRMED ne donnent aucun bloc", () => {
+    expect(collectionPanel(null)).toBeNull();
+    expect(panel("CONFIRMED")).toBeNull();
+  });
+
+  it.each([
+    ["WAITING_DEPOSIT", "einvoicing:collection.waiting_deposit", "line"],
+    ["QUEUED", "einvoicing:collection.queued", "line"],
+    ["SENT", "einvoicing:collection.sent", "line"],
+    ["RETRYING", "einvoicing:collection.retrying", "amber"],
+    ["FAILED", "einvoicing:collection.failed", "red"],
+  ] as const)("%s", (state, key, tone) => {
+    expect(panel(state)).toEqual({ state, key, tone });
   });
 });
 

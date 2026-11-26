@@ -129,7 +129,7 @@
     "collected": "Encaissée",
     "rejected": "Rejetée",
     "unknown": "Autre événement de la plateforme",
-    "collected_note": "Statut rapporté par la plateforme. Il est distinct du statut Payée de Kessel."
+    "collected_note": "Encaissement notifié à la plateforme. Ce statut est distinct du statut Payée de Kessel."
   },
   "rejected": {
     "title": "Rejetée par la plateforme",
@@ -167,10 +167,24 @@
   "retry": {
     "disabled_file": "Le Factur-X doit être prêt avant le renvoi."
   },
+  "collection": {
+    "waiting_deposit": "La notification d'encaissement sera envoyée dès que la plateforme aura pris en charge la facture.",
+    "queued": "Notification d'encaissement en attente d'envoi à la plateforme.",
+    "sent": "Notification envoyée. Le statut Encaissée apparaîtra quand la plateforme l'aura confirmé.",
+    "retrying": "Kessel n'a pas pu prévenir la plateforme du paiement. Nouvel essai automatique prévu le {{date}}.",
+    "failed": "Kessel n'a pas réussi à prévenir la plateforme du paiement après plusieurs essais. La facture reste payée dans Kessel.",
+    "action": {
+      "retry": "Renvoyer la notification"
+    },
+    "toast": {
+      "retry_ok": "Renvoi de la notification programmé.",
+      "retry_error": "Impossible de programmer le renvoi de la notification. Réessayez."
+    }
+  },
   "not_applicable": {
     "private_buyer": "Le client est un particulier : cette facture n'est pas transmise par Kessel.",
     "foreign_buyer": "Le client est établi hors de France : cette facture n'est pas transmise par Kessel.",
-    "public_entity": "Le client est une entité publique : la transmission aux entités publiques n'est pas encore prise en charge.",
+    "public_entity": "Le client est une entité publique : Kessel ne transmet pas cette facture. Déposez-la vous-même sur Chorus Pro.",
     "corrects_rejected": "Cet avoir annule une facture rejetée ou refusée : il reste interne et n'est pas transmis.",
     "corrects_unaccepted": "Cet avoir annule une facture que la plateforme n'a jamais acceptée : il reste interne et n'est pas transmis."
   },
@@ -182,6 +196,10 @@
     "failed": "Échec de l'envoi",
     "retried": "Renvoi demandé",
     "connection_replaced": "Connexion remplacée",
+    "collection_queued": "Notification d'encaissement mise en file d'envoi",
+    "collection_sent": "Notification d'encaissement envoyée à la plateforme",
+    "collection_retrying": "Notification d'encaissement en échec, nouvel essai prévu",
+    "collection_failed": "Notification d'encaissement en échec",
     "show_earlier_one": "Afficher l'événement précédent",
     "show_earlier_other": "Afficher les {{count}} événements précédents",
     "hide_earlier": "Masquer les événements précédents"

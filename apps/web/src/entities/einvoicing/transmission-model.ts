@@ -1,4 +1,6 @@
 import type {
+  CollectionNoticeState,
+  InvoiceCollectionDto,
   InvoiceTransmissionBadgeDto,
   InvoiceTransmissionEventDto,
   InvoiceTransmissionStatus,
@@ -140,6 +142,29 @@ export function refetchIntervalMs(rows: readonly (InvoiceTransmissionBadgeDto | 
   return pending ? REFETCH_INTERVAL_MS : false;
 }
 
+export type CollectionTone = "line" | "amber" | "red";
+
+export interface CollectionPanel {
+  state: CollectionNoticeState;
+  key: string;
+  tone: CollectionTone;
+}
+
+// Table fermée état d'encaissement vers bloc de la carte (S4). CONFIRMED n'a pas de bloc : la pastille dit Encaissée.
+// Le web lit l'état du serveur, il ne le dérive jamais ; le badge ne change pas à cause d'une notification (D-05).
+const COLLECTION_PANELS: Record<Exclude<CollectionNoticeState, "CONFIRMED">, Omit<CollectionPanel, "state">> = {
+  WAITING_DEPOSIT: { key: "einvoicing:collection.waiting_deposit", tone: "line" },
+  QUEUED: { key: "einvoicing:collection.queued", tone: "line" },
+  SENT: { key: "einvoicing:collection.sent", tone: "line" },
+  RETRYING: { key: "einvoicing:collection.retrying", tone: "amber" },
+  FAILED: { key: "einvoicing:collection.failed", tone: "red" },
+};
+
+export function collectionPanel(collection: Pick<InvoiceCollectionDto, "state"> | null | undefined): CollectionPanel | null {
+  if (collection === null || collection === undefined || !has(COLLECTION_PANELS, collection.state)) return null;
+  return { state: collection.state, ...COLLECTION_PANELS[collection.state as keyof typeof COLLECTION_PANELS] };
+}
+
 export function splitTimeline<T>(events: readonly T[], cap: number = TIMELINE_CAP): { visible: T[]; hidden: T[] } {
   return { visible: events.slice(0, cap), hidden: events.slice(cap) };
 }
@@ -160,6 +185,14 @@ export function eventLabelKey(event: Pick<InvoiceTransmissionEventDto, "kind" | 
         : "einvoicing:timeline.failed";
     case "RETRIED":
       return "einvoicing:timeline.retried";
+    case "COLLECTION_QUEUED":
+      return "einvoicing:timeline.collection_queued";
+    case "COLLECTION_SENT":
+      return "einvoicing:timeline.collection_sent";
+    case "COLLECTION_RETRYING":
+      return "einvoicing:timeline.collection_retrying";
+    case "COLLECTION_FAILED":
+      return "einvoicing:timeline.collection_failed";
     case "PA_LIFECYCLE":
       return lifecycleKey(event.lifecycleCode);
     case "PA_REJECTED":
