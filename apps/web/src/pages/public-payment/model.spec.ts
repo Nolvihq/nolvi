@@ -11,6 +11,7 @@ function payment(overrides: Partial<PublicPayment> = {}): PublicPayment {
     amountCents: 10000,
     currency: "EUR",
     orgName: "Acme",
+    locale: "fr",
     alreadyPaid: false,
     invoice: null,
     ...overrides,

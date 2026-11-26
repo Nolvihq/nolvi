@@ -1,1 +1,35 @@
-{}
+{
+  "page": {
+    "powered_by": "Propulsé par Kessel",
+    "loading": "Chargement",
+    "stripe_notice": "Paiement sécurisé par Stripe. Aucune donnée de carte ne transite par cette plateforme."
+  },
+  "checkout": {
+    "pay": "Payer {{amount}}",
+    "processing": "Traitement en cours…",
+    "load_error": "Le formulaire de paiement n'a pas pu se charger. Réessayez plus tard ou contactez l'émetteur de la facture.",
+    "failed": "Le paiement a échoué. Vérifiez vos informations de carte et réessayez.",
+    "in_progress": "Le paiement est en cours de traitement. Veuillez patienter."
+  },
+  "status": {
+    "title_deposit": "Régler votre acompte",
+    "title_balance": "Régler le solde",
+    "title_invoice": "Montant à régler",
+    "invoice_subtitle": "Facture {{number}}",
+    "due_date": "Échéance : {{date}}",
+    "already_paid_invoice_heading": "Facture déjà payée",
+    "already_paid_heading": "Paiement déjà effectué",
+    "already_paid_invoice_body": "Cette facture a déjà été réglée. Aucun paiement supplémentaire n'est nécessaire.",
+    "already_paid_body": "Ce paiement a déjà été réglé. Aucun paiement supplémentaire n'est nécessaire.",
+    "success_invoice_heading": "Paiement reçu. Merci !",
+    "success_invoice_body": "Votre paiement a bien été enregistré.",
+    "success_heading": "Paiement confirmé",
+    "success_body": "Merci. Votre paiement a bien été enregistré."
+  },
+  "expired": {
+    "heading_expired": "Ce lien a expiré",
+    "heading_unavailable": "Lien indisponible",
+    "body_expired": "Ce lien de paiement n'est plus valide. Contactez {{org}} pour en obtenir un nouveau.",
+    "body_unavailable": "Ce lien n'est pas valide. Contactez la personne qui vous l'a envoyé."
+  }
+}

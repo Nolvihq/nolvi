@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { CheckoutForm, PAYMENT_FORM_LOAD_ERROR, isPayDisabled } from "./checkout-form";
+import { CheckoutForm, isPayDisabled, paymentFormLoadError } from "./checkout-form";
 
 // Échec de chargement du Payment Element Stripe : « Payer » est bloqué et un message role=alert explique
 // pourquoi. Stripe.js est simulé (le vrai iframe ne tourne pas en node) ; le déclenchement réel de
@@ -59,9 +59,9 @@ describe("isPayDisabled", () => {
   });
 });
 
-describe("PAYMENT_FORM_LOAD_ERROR", () => {
+describe("paymentFormLoadError", () => {
   it("garde le message verbatim", () => {
-    expect(PAYMENT_FORM_LOAD_ERROR).toBe(
+    expect(paymentFormLoadError()).toBe(
       "Le formulaire de paiement n'a pas pu se charger. Réessayez plus tard ou contactez l'émetteur de la facture.",
     );
   });

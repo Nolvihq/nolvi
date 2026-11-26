@@ -1,7 +1,10 @@
 import { useRef, useState } from "react";
 import { PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { i18n } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
+import { formatPaymentAmount } from "../model";
 
 // CheckoutForm — formulaire de paiement embarqué (Stripe Payment Element).
 // Monté DANS <Elements> — useStripe() et useElements() sont disponibles.
@@ -9,8 +12,10 @@ import { Button } from "@/shared/ui/button";
 // confirmPayment sur le PaymentIntent (pi_…) renvoyé par GET /api/public/payments/:token.
 // T-3-card : clientSecret JAMAIS loggé.
 
-export const PAYMENT_FORM_LOAD_ERROR =
-  "Le formulaire de paiement n'a pas pu se charger. Réessayez plus tard ou contactez l'émetteur de la facture.";
+// Résolu à l'appel : la langue de la page peut changer après l'import.
+export function paymentFormLoadError(): string {
+  return i18n.t("public-payment:checkout.load_error");
+}
 
 interface PayDisabledState {
   stripeReady: boolean;
@@ -36,6 +41,7 @@ export function CheckoutForm({
   onSucceeded,
   onProcessing,
 }: CheckoutFormProps) {
+  const { t } = useTranslation();
   const stripe = useStripe();
   const elements = useElements();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -43,10 +49,7 @@ export function CheckoutForm({
   const [loadFailed, setLoadFailed] = useState(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
 
-  const formattedAmount = new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: currency || "EUR",
-  }).format(amountCents / 100);
+  const formattedAmount = formatPaymentAmount(amountCents, currency);
 
   async function handleCardSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -65,10 +68,8 @@ export function CheckoutForm({
     });
 
     if (error) {
-      const msg =
-        error.type === "card_error" || error.type === "validation_error"
-          ? (error.message ?? "Le paiement a échoué. Vérifiez vos informations de carte et réessayez.")
-          : "Le paiement a échoué. Vérifiez vos informations de carte et réessayez.";
+      const failed = t("public-payment:checkout.failed");
+      const msg = error.type === "card_error" || error.type === "validation_error" ? (error.message ?? failed) : failed;
       setErrorMessage(msg);
       setIsProcessing(false);
       onProcessing(false);
@@ -80,7 +81,7 @@ export function CheckoutForm({
     } else {
       setIsProcessing(false);
       onProcessing(false);
-      setErrorMessage("Le paiement est en cours de traitement. Veuillez patienter.");
+      setErrorMessage(t("public-payment:checkout.in_progress"));
     }
   }
 
@@ -90,7 +91,7 @@ export function CheckoutForm({
       <PaymentElement
         onLoadError={() => {
           setLoadFailed(true);
-          setErrorMessage(PAYMENT_FORM_LOAD_ERROR);
+          setErrorMessage(paymentFormLoadError());
         }}
       />
 
@@ -103,10 +104,10 @@ export function CheckoutForm({
         {isProcessing ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Traitement en cours…
+            {t("public-payment:checkout.processing")}
           </>
         ) : (
-          `Payer ${formattedAmount}`
+          t("public-payment:checkout.pay", { amount: formattedAmount })
         )}
       </Button>
 

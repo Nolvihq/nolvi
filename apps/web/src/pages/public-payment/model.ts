@@ -1,17 +1,19 @@
 import { PublicApiError } from "@/shared/api/public-client";
+import { i18n } from "@/shared/i18n";
+import { formatDate, formatNumber } from "@/shared/lib/format";
 import type { PublicPayment } from "./api";
 
 // Logique pure d'affichage de la page publique /pay/:token (acompte, solde ou facture). Aucun accès DOM :
 // testable en environnement node. Ne produit que des libellés dérivés de champs déjà publics (T-6-46).
 
-const INVOICE_AMOUNT_TITLE = "Montant à régler";
-
-const TITLE_BY_KIND: Record<PublicPayment["kind"], string> = {
-  DEPOSIT: "Régler votre acompte",
-  BALANCE: "Régler le solde",
-  INVOICE: INVOICE_AMOUNT_TITLE,
-};
+// Textes résolus à l'appel : la langue de la page peut changer après le chargement (org, choix du visiteur).
+function titleByKind(kind: PublicPayment["kind"]): string {
+  if (kind === "DEPOSIT") return i18n.t("public-payment:status.title_deposit");
+  if (kind === "BALANCE") return i18n.t("public-payment:status.title_balance");
+  return i18n.t("public-payment:status.title_invoice");
+}
 const ISO_DATE_LENGTH = 10; // "YYYY-MM-DD" : la date calendaire, sans l'heure ni le fuseau
+const NOON_UTC_SUFFIX = "T12:00:00Z"; // midi UTC : la date calendaire reste la même après passage en Europe/Paris
 
 export interface PayDisplay {
   mode: "pay";
@@ -48,8 +50,13 @@ export function redirectReturnState(search: string): ReturnPageState | null {
 
 function formatDueDate(dueDate: string | null): string | null {
   if (!dueDate) return null;
-  const [year, month, day] = dueDate.slice(0, ISO_DATE_LENGTH).split("-");
-  return `Échéance : ${day}/${month}/${year}`;
+  const date = formatDate(`${dueDate.slice(0, ISO_DATE_LENGTH)}${NOON_UTC_SUFFIX}`);
+  return i18n.t("public-payment:status.due_date", { date });
+}
+
+// Montant dans la devise du paiement et la langue active (virgule en fr, point en en).
+export function formatPaymentAmount(amountCents: number, currency: string): string {
+  return formatNumber(amountCents / 100, { style: "currency", currency: currency || "EUR" });
 }
 
 export function publicPaymentDisplay(payment: PublicPayment): PublicPaymentDisplay {
@@ -57,33 +64,38 @@ export function publicPaymentDisplay(payment: PublicPayment): PublicPaymentDispl
 
   // Jamais de formulaire sans clientSecret, même si le serveur n'a pas posé `alreadyPaid`.
   if (payment.alreadyPaid || payment.clientSecret === null) {
+    if (invoice) {
+      return {
+        mode: "alreadyPaid",
+        heading: i18n.t("public-payment:status.already_paid_invoice_heading"),
+        body: i18n.t("public-payment:status.already_paid_invoice_body"),
+      };
+    }
     return {
       mode: "alreadyPaid",
-      heading: invoice ? "Facture déjà payée" : "Paiement déjà effectué",
-      body: invoice
-        ? "Cette facture a déjà été réglée. Aucun paiement supplémentaire n'est nécessaire."
-        : "Ce paiement a déjà été réglé. Aucun paiement supplémentaire n'est nécessaire.",
+      heading: i18n.t("public-payment:status.already_paid_heading"),
+      body: i18n.t("public-payment:status.already_paid_body"),
     };
   }
 
   if (invoice) {
     return {
       mode: "pay",
-      title: INVOICE_AMOUNT_TITLE,
-      subtitle: `Facture ${invoice.number}`,
+      title: i18n.t("public-payment:status.title_invoice"),
+      subtitle: i18n.t("public-payment:status.invoice_subtitle", { number: invoice.number }),
       dueDateLabel: formatDueDate(invoice.dueDate),
-      successHeading: "Paiement reçu. Merci !",
-      successBody: "Votre paiement a bien été enregistré.",
+      successHeading: i18n.t("public-payment:status.success_invoice_heading"),
+      successBody: i18n.t("public-payment:status.success_invoice_body"),
     };
   }
 
   return {
     mode: "pay",
-    title: TITLE_BY_KIND[payment.kind],
+    title: titleByKind(payment.kind),
     subtitle: null,
     dueDateLabel: null,
-    successHeading: "Paiement confirmé",
-    successBody: "Merci. Votre paiement a bien été enregistré.",
+    successHeading: i18n.t("public-payment:status.success_heading"),
+    successBody: i18n.t("public-payment:status.success_body"),
   };
 }
 

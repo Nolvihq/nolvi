@@ -14,6 +14,8 @@ export interface PublicPayment {
   amountCents: number;
   currency: string;
   orgName: string;
+  // Langue de l'organisation (PaymentTokenResponseDto.locale) : la page s'ouvre dans cette langue.
+  locale: "fr" | "en";
   alreadyPaid?: boolean;
   invoice?: { number: string; dueDate: string | null } | null;
 }
