@@ -251,6 +251,26 @@ describe("libellés de reprise — D-07, D-18", () => {
     );
   });
 
+  it("en : mots anglais, montants et taux en-GB, date jour/mois/année", () => {
+    expect(repriseLabelForInvoice("FA-2026-0007", "2026-03-15", 0.055, "en")).toBe(
+      "Deposit deduction FA-2026-0007 of 15/03/2026 (VAT 5.5%)",
+    );
+    expect(repriseLabelForPayment("2026-03-15", 120000, 0.055, "1137.44", "en")).toBe(
+      "Deposit deduction for payment received on 15/03/2026 (€1,200.00 incl. VAT; excl. VAT portion deducted at 5.5%: €1,137.44)",
+    );
+  });
+
+  it("fr explicite : identique à l'absence de langue", () => {
+    expect(repriseLabelForInvoice("FA-1", "2026-03-15", 0.2, "fr")).toBe(repriseLabelForInvoice("FA-1", "2026-03-15", 0.2));
+    expect(repriseLabelForPayment("2026-03-15", 120000, 0.2, "1000.00", "fr")).toBe(
+      repriseLabelForPayment("2026-03-15", 120000, 0.2, "1000.00"),
+    );
+  });
+
+  it("en : date invalide, erreur explicite", () => {
+    expect(() => repriseLabelForInvoice("FA-1", "15/03/2026", 0.2, "en")).toThrow(/YYYY-MM-DD/);
+  });
+
   it("date invalide : erreur explicite", () => {
     expect(() => repriseLabelForInvoice("FA-1", "15/03/2026", 0.2)).toThrow(/YYYY-MM-DD/);
     expect(() => repriseLabelForPayment("2026-3-5", 100, 0.2, "1.00")).toThrow(/YYYY-MM-DD/);

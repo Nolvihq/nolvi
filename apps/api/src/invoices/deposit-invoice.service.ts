@@ -6,6 +6,7 @@ import {
   InvoiceStatus,
   buildDepositInvoiceLines,
   computeLegalChecklist,
+  depositLabelLocale,
   depositLineLabel,
   depositRateGroups,
   resolveLineVatRate,
@@ -312,7 +313,7 @@ export class DepositInvoiceService {
       amountCents: payment.amountCents,
       groups,
       regime: org.vatRegime,
-      label: (vatRate) => depositLineLabel(project.title, org.vatRegime, vatRate),
+      label: (vatRate) => depositLineLabel(project.title, org.vatRegime, vatRate, depositLabelLocale(org.defaultLocale)),
     });
   }
 

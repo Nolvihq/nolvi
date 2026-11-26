@@ -62,6 +62,9 @@ export * from "./deposit-invoice";
 // Reprise des acomptes sur la facture de solde (Phase 3 v1.3, D-07/D-09/D-18) : reste par taux, lignes, libellés.
 export * from "./deposit-reprise";
 
+// Libellés de lignes générés (acompte, reprise) en fr ou en selon la langue de l'organisation (I18N-01).
+export * from "./deposit-labels.i18n";
+
 // v1.3 Phase 4 — config d'instance pure (mode, quotas, périodes de Paris, code d'installation) et contrat d'API
 // d'inscription, d'onboarding et de RGPD, source de vérité unique api/web.
 export * from "./contracts/instance-config";

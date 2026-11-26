@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import { allocateCentsLargestRemainder, groupBudgetByRate, type BudgetVatLineInput } from "./deposit-deduction";
-import { formatVatRatePercent } from "./deposit-reprise";
+import { DEPOSIT_LABELS, formatRatePercent, type DepositLabelLocale } from "./deposit-labels.i18n";
 
 // buildDepositInvoiceLines (D-23) — l'encaissé (TTC, centimes) devient des lignes de facture d'acompte,
 // une par taux de TVA. Fonction pure : aucune I/O, aucun Number sur un montant, pas de Decimal.set().
@@ -42,15 +42,17 @@ export interface DepositInvoiceBreakdown {
 
 /**
  * Libellé de la ligne d'une facture d'acompte : « Acompte sur {titre} », suffixé du taux en régime NORMAL seulement.
+ * `locale` : langue de l'organisation à la création (I18N-01), français par défaut ; une ligne déjà stockée n'est jamais réécrite.
  * Partagé par la création (webhook) et la correction du taux d'un brouillon de repli (G-03-10).
  */
 export function depositLineLabel(
   projectTitle: string,
   regime: "NORMAL" | "FRANCHISE" | "INTRACOM",
   vatRate: number,
+  locale: DepositLabelLocale = "fr",
 ): string {
-  const base = `Acompte sur ${projectTitle}`;
-  return regime === "NORMAL" ? `${base} (TVA ${formatVatRatePercent(vatRate)} %)` : base;
+  const templates = DEPOSIT_LABELS[locale];
+  return regime === "NORMAL" ? templates.depositWithVat(projectTitle, formatRatePercent(vatRate, locale)) : templates.deposit(projectTitle);
 }
 
 /**

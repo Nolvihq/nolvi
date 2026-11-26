@@ -5,6 +5,7 @@ import {
   InvoiceSource,
   InvoiceStatus,
   buildDepositRepriseLines,
+  depositLabelLocale,
   legacyDepositHtByRate,
   parisToday,
   remainingByRate,
@@ -12,6 +13,7 @@ import {
   repriseLabelForPayment,
   resolveLineVatRate,
   type AvailableDepositDto,
+  type DepositLabelLocale,
   type DepositRef,
   type DepositSnapshot,
   type RateAmount,
@@ -367,14 +369,15 @@ export async function lockDeposits(tx: OrgTransaction, orgId: string, refs: read
   }
 }
 
-function repriseLabel(deposit: LoadedDeposit): (vatRate: number, ht: string) => string {
+// Langue du libellé : celle de l'organisation à la création des lignes (I18N-01) ; les lignes déjà stockées ne sont pas relues.
+function repriseLabel(deposit: LoadedDeposit, locale: DepositLabelLocale): (vatRate: number, ht: string) => string {
   const { ref, invoiceNumber, collectedAt } = deposit.dto;
   if (ref.kind === "INVOICE") {
     const issuedOn = parisToday(deposit.issuedAt ?? new Date(collectedAt));
-    return (vatRate) => repriseLabelForInvoice(invoiceNumber ?? "", issuedOn, vatRate);
+    return (vatRate) => repriseLabelForInvoice(invoiceNumber ?? "", issuedOn, vatRate, locale);
   }
   const paidOn = parisToday(deposit.paidAt ?? new Date(collectedAt));
-  return (vatRate, ht) => repriseLabelForPayment(paidOn, deposit.collectedCents, vatRate, ht);
+  return (vatRate, ht) => repriseLabelForPayment(paidOn, deposit.collectedCents, vatRate, ht, locale);
 }
 
 /**
@@ -414,11 +417,14 @@ export async function syncDepositReprises(tx: OrgTransaction, orgId: string, inv
   })) as (LineAmountRow & { position: number })[];
 
   const available = await loadAvailableDeposits(tx, orgId, invoice.projectId, { excludeInvoiceId: invoiceId });
+  // Organization est hors SCOPED_MODELS : filtre par id explicite.
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { defaultLocale: true } });
+  const locale = depositLabelLocale(org?.defaultLocale);
   const byKey = new Map(available.map((d) => [refKey(d.dto.ref), d]));
   const deposits = selection.flatMap((ref) => byKey.get(refKey(ref)) ?? []).map((d) => ({
     ref: d.dto.ref,
     perRate: d.dto.byRate.map((r) => ({ vatRate: Number(r.vatRate), ht: r.remainingHt })),
-    label: repriseLabel(d),
+    label: repriseLabel(d, locale),
   }));
 
   const lines = buildDepositRepriseLines({ bases: amountsByRate(remaining), deposits });

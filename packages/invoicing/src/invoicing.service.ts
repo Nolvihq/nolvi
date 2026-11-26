@@ -26,6 +26,7 @@ import {
   type PriorInvoiceRef,
   type VatTotals,
   buildDepositInvoiceLines,
+  depositLabelLocale,
   depositLineLabel,
   depositRateGroups,
   resolveLineVatRate,
@@ -436,7 +437,7 @@ export class InvoicingService {
         if ((existing as { depositPaymentId: string | null }).depositPaymentId != null) {
           // Brouillon d'acompte de repli : la ligne est recalculée depuis l'encaissé, pas ajustée ligne à ligne,
           // et les reprises n'ont rien à suivre (une facture d'acompte n'en porte pas).
-          await this.correctDepositDraftRate(tx, id, patch.lineVatRates);
+          await this.correctDepositDraftRate(tx, orgId, id, patch.lineVatRates);
         } else {
           await this.applyLineVatRates(tx, id, patch.lineVatRates);
           linesChanged = true;
@@ -551,6 +552,7 @@ export class InvoicingService {
   // aucun montant ne vient de la requête (T-3-64).
   private async correctDepositDraftRate(
     tx: OrgTransaction,
+    orgId: string,
     id: string,
     rates: InvoiceLineVatRateInput[],
   ): Promise<void> {
@@ -579,11 +581,15 @@ export class InvoicingService {
       : null;
     if (!project) throw invalid();
 
+    // Langue de l'organisation : le brouillon de repli est régénéré maintenant (I18N-01). Organization est hors
+    // SCOPED_MODELS : filtre par id explicite.
+    const org = await tx.organization.findUnique({ where: { id: orgId }, select: { defaultLocale: true } });
+    const locale = depositLabelLocale(org?.defaultLocale);
     const breakdown = buildDepositInvoiceLines({
       amountCents: snapshot.collectedCents,
       groups: depositRateGroups([], entry.vatRate),
       regime: "NORMAL",
-      label: (vatRate) => depositLineLabel(project.title, "NORMAL", vatRate),
+      label: (vatRate) => depositLineLabel(project.title, "NORMAL", vatRate, locale),
     });
     if (breakdown.lines.length === 0) throw invalid();
 

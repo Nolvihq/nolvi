@@ -1,4 +1,11 @@
 import Decimal from "decimal.js";
+import {
+  DEPOSIT_LABELS,
+  formatDepositAmount,
+  formatDepositDate,
+  formatRatePercent,
+  type DepositLabelLocale,
+} from "./deposit-labels.i18n";
 import { allocateCentsLargestRemainder, groupBudgetByRate, type BudgetVatLineInput } from "./deposit-deduction";
 
 // Reprise d'un acompte sur la facture de solde (D-07, D-09, D-18) — fonctions pures, sans I/O.
@@ -17,8 +24,6 @@ import { allocateCentsLargestRemainder, groupBudgetByRate, type BudgetVatLineInp
 const AMOUNT_DECIMALS = 2;
 const CENTS_PER_UNIT = 100;
 const REPRISE_QUANTITY = "-1";
-const THOUSANDS_GROUP = /\B(?=(\d{3})+(?!\d))/g;
-const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export interface RateAmount {
   vatRate: number;
@@ -134,15 +139,9 @@ export function legacyDepositHtByRate(input: {
   return result;
 }
 
-function formatDateFr(ymd: string): string {
-  const m = YMD_PATTERN.exec(ymd);
-  if (!m) throw new Error(`date invalide (YYYY-MM-DD attendu) : ${ymd}`);
-  return `${m[3]}/${m[2]}/${m[1]}`;
-}
-
 /** 0.2 -> "20", 0.055 -> "5,5". */
 export function formatVatRatePercent(vatRate: number): string {
-  return new Decimal(vatRate).mul(100).toFixed().replace(".", ",");
+  return formatRatePercent(vatRate, "fr");
 }
 
 /**
@@ -150,19 +149,27 @@ export function formatVatRatePercent(vatRate: number): string {
  * identique dans les deux moteurs PDF et le XML.
  */
 export function formatEurosFr(amount: string): string {
-  const fixed = new Decimal(amount).toFixed(AMOUNT_DECIMALS);
-  const negative = fixed.startsWith("-");
-  const [integer, decimals] = (negative ? fixed.slice(1) : fixed).split(".");
-  return `${negative ? "-" : ""}${integer.replace(THOUSANDS_GROUP, " ")},${decimals} €`;
+  return formatDepositAmount(amount, "fr");
 }
 
-/** Libellé D-07 : acompte numéroté (numéro, date d'émission, taux). */
-export function repriseLabelForInvoice(number: string, issuedOn: string, vatRate: number): string {
-  return `Reprise acompte ${number} du ${formatDateFr(issuedOn)} (TVA ${formatVatRatePercent(vatRate)} %)`;
+/** Libellé D-07 : acompte numéroté (numéro, date d'émission, taux). Langue de l'organisation à la création (I18N-01). */
+export function repriseLabelForInvoice(number: string, issuedOn: string, vatRate: number, locale: DepositLabelLocale = "fr"): string {
+  return DEPOSIT_LABELS[locale].repriseInvoice(number, formatDepositDate(issuedOn), formatRatePercent(vatRate, locale));
 }
 
 /** Libellé D-18 : acompte v1.1 sans facture (date d'encaissement, TTC, part HT), sans numéro. */
-export function repriseLabelForPayment(paidOn: string, ttcCents: number, vatRate: number, ht: string): string {
-  const ttc = formatEurosFr(new Decimal(ttcCents).div(CENTS_PER_UNIT).toFixed(AMOUNT_DECIMALS));
-  return `Reprise acompte versé le ${formatDateFr(paidOn)} (${ttc} TTC ; part HT reprise à ${formatVatRatePercent(vatRate)} % : ${formatEurosFr(ht)})`;
+export function repriseLabelForPayment(
+  paidOn: string,
+  ttcCents: number,
+  vatRate: number,
+  ht: string,
+  locale: DepositLabelLocale = "fr",
+): string {
+  const ttc = formatDepositAmount(new Decimal(ttcCents).div(CENTS_PER_UNIT).toFixed(AMOUNT_DECIMALS), locale);
+  return DEPOSIT_LABELS[locale].reprisePayment(
+    formatDepositDate(paidOn),
+    ttc,
+    formatRatePercent(vatRate, locale),
+    formatDepositAmount(ht, locale),
+  );
 }

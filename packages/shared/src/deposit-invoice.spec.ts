@@ -159,4 +159,18 @@ describe("depositLineLabel", () => {
     expect(depositLineLabel("Refonte du site", "FRANCHISE", 0)).toBe("Acompte sur Refonte du site");
     expect(depositLineLabel("Refonte du site", "INTRACOM", 0)).toBe("Acompte sur Refonte du site");
   });
+
+  it("fr explicite : identique à l'absence de langue", () => {
+    expect(depositLineLabel("Refonte du site", "NORMAL", 0.055, "fr")).toBe(depositLineLabel("Refonte du site", "NORMAL", 0.055));
+  });
+
+  it("en, régime NORMAL : « Deposit for … (VAT 20%) », décimale à point", () => {
+    expect(depositLineLabel("Site", "NORMAL", 0.2, "en")).toBe("Deposit for Site (VAT 20%)");
+    expect(depositLineLabel("Site", "NORMAL", 0.055, "en")).toBe("Deposit for Site (VAT 5.5%)");
+  });
+
+  it("en, FRANCHISE et INTRACOM : titre seul", () => {
+    expect(depositLineLabel("Site", "FRANCHISE", 0, "en")).toBe("Deposit for Site");
+    expect(depositLineLabel("Site", "INTRACOM", 0, "en")).toBe("Deposit for Site");
+  });
 });

@@ -379,6 +379,15 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     expect(invoice.ttcTotal?.toFixed(2)).toBe("120.00");
   });
 
+  it("(l2) organisation en anglais : libellé « Deposit for … (VAT 20%) » créé dans sa langue (I18N-01)", async () => {
+    const fx = await newFixture("DepL2", { lines: [], ttcTotal: "120.00" });
+    await app.basePrisma.organization.update({ where: { id: fx.orgId }, data: { defaultLocale: "en" } });
+    const { invoice } = await collectAndLoad(fx, DEPOSIT_CENTS);
+
+    expect(invoice.lines).toHaveLength(1);
+    expect(invoice.lines[0].description).toBe("Deposit for Refonte du site (VAT 20%)");
+  });
+
   it("(m) snapshot sans ttcTotal sur un acompte récent : l'encaissé est traité comme TTC", async () => {
     const fx = await newFixture("DepM", { ttcTotal: null });
     const { invoice } = await collectAndLoad(fx, DEPOSIT_CENTS);
