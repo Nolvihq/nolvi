@@ -39,6 +39,7 @@ interface DetailBody {
     canRetry: boolean;
     connectionBlocked: boolean;
     frozenSha256: string | null;
+    collection: { state: string; nextAttemptAt: string | null; canResend: boolean } | null;
     events: { id: string; kind: string; lifecycleCode: string | null; reason: string | null; occurredAt: string }[];
   } | null;
 }
@@ -185,6 +186,32 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
     expect(detail?.events[0]).toMatchObject({ kind: "PA_LIFECYCLE", lifecycleCode: "200" });
     expect(await cursorOf(sub.org.orgId)).toBe(BigInt(events[0].paEventId));
     expect((await rowOf(sub.transmissionId)).status).toBe("DEPOSITED");
+  });
+
+  it("tracer : l'écho 212 de la PA suivi d'un 205 est stocké et le détail reste Encaissée (D-04, D-05)", async () => {
+    const sub = await submitted({ status: "DEPOSITED" });
+    await app.basePrisma.invoiceCollectionNotice.create({
+      data: {
+        orgId: sub.org.orgId,
+        invoiceId: sub.invoiceId,
+        transmissionId: sub.transmissionId,
+        status: "SENT",
+        reportedData: [{ vatRatePercent: "20", amount: "120.00" }],
+        paidOn: "2026-11-26",
+      },
+    });
+    fake.push(...lifecycle(sub.paInvoiceId, ["212", "205"]));
+
+    await job().run();
+
+    const echo = await app.basePrisma.invoiceTransmissionEvent.findMany({
+      where: { transmissionId: sub.transmissionId, kind: "PA_LIFECYCLE", lifecycleCode: "212" },
+    });
+    expect(echo).toHaveLength(1);
+    // Dernier code gagnant : le 205 postérieur écrase le code de la transmission, pas l'événement 212 stocké.
+    expect((await rowOf(sub.transmissionId)).lifecycleCode).toBe("205");
+    const detail = await detailOf(sub.org, sub.invoiceId);
+    expect(detail).toMatchObject({ lifecycleCode: "205", collection: { state: "CONFIRMED", canResend: false } });
   });
 
   const eventsOf = (transmissionId: string) =>

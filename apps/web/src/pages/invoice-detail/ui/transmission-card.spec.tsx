@@ -27,6 +27,7 @@ const transmission = (overrides: Partial<InvoiceTransmissionDetailDto> = {}): In
   paReason: null,
   lastEventAt: null,
   canRetry: false,
+  collection: null,
   events: [],
   ...overrides,
 });

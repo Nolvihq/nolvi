@@ -1,8 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
+import { NEGATIVE_RATE_SPLIT_CODE } from "./collection-notice";
 import { hasIssuedCreditNote, isNonRetryableFailureReason } from "./transmission-failure";
 import {
   TRANSMISSION_LIFECYCLE_CODES,
+  type InvoiceCollectionDto,
   type InvoiceTransmissionBadgeDto,
   type InvoiceTransmissionDetailDto,
   type InvoiceTransmissionEventDto,
@@ -23,6 +25,45 @@ export interface TransmissionBadgeSource {
   status: string;
   lifecycleCode: string | null;
   reasonCode: string | null;
+}
+
+// Notice d'encaissement lue pour dériver l'état (aucune donnée de montant : le web n'en a pas besoin).
+export interface CollectionNoticeSource {
+  status: string;
+  attempts: number;
+  nextAttemptAt: Date | null;
+  lastErrorCode: string | null;
+}
+
+// Transmissions qui n'attendront jamais d'encaissement côté PA.
+const NO_COLLECTION_STATUSES: readonly string[] = ["REJECTED", "REFUSED", "NOT_APPLICABLE"];
+
+// État d'encaissement affiché (D-05, UI-SPEC S4). Pur : l'écho 212 de la PA vient des événements stockés, jamais de
+// transmission.lifecycleCode (dernier code gagnant : un 205 postérieur l'écraserait, RESEARCH Pitfall 3).
+export function collectionState(
+  transmission: { status: string },
+  notice: CollectionNoticeSource | null,
+  has212: boolean,
+): InvoiceCollectionDto | null {
+  const state = (value: InvoiceCollectionDto["state"], nextAttemptAt: Date | null = null, canResend = false) => ({
+    state: value,
+    nextAttemptAt: nextAttemptAt?.toISOString() ?? null,
+    canResend,
+  });
+  if (has212) return state("CONFIRMED");
+  if (!notice || notice.status === "NOT_DUE" || NO_COLLECTION_STATUSES.includes(transmission.status)) return null;
+
+  const deposited = transmission.status === "DEPOSITED";
+  switch (notice.status) {
+    case "FAILED":
+      return state("FAILED", null, deposited && notice.lastErrorCode !== NEGATIVE_RATE_SPLIT_CODE);
+    case "SENT":
+      return state("SENT");
+    default:
+      if (!deposited) return state("WAITING_DEPOSIT");
+      if (notice.attempts > 0 && notice.lastErrorCode !== null) return state("RETRYING", notice.nextAttemptAt);
+      return state("QUEUED");
+  }
 }
 
 function toLifecycleCode(value: string | null): TransmissionLifecycleCode | null {
@@ -54,8 +95,16 @@ export class TransmissionReadService {
     const transmission = await scoped.invoiceTransmission.findFirst({ where: { invoiceId } });
     if (!transmission) return null;
 
-    const [connection, events] = await Promise.all([
+    const [connection, notice, echo212, events] = await Promise.all([
       scoped.eInvoiceConnection.findFirst({ select: { status: true } }),
+      scoped.invoiceCollectionNotice.findFirst({
+        where: { transmissionId: transmission.id },
+        select: { status: true, attempts: true, nextAttemptAt: true, lastErrorCode: true },
+      }),
+      scoped.invoiceTransmissionEvent.findFirst({
+        where: { transmissionId: transmission.id, kind: "PA_LIFECYCLE", lifecycleCode: "212" },
+        select: { id: true },
+      }),
       scoped.invoiceTransmissionEvent.findMany({
         where: { transmissionId: transmission.id },
         orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
@@ -81,6 +130,7 @@ export class TransmissionReadService {
       // Renvoi permis : la PA n'a jamais accepté le fichier (D-11) ; sinon la correction passe par un avoir.
       // CONNECTION_REPLACED et FILE_ALTERED : jamais de renvoi (transmission-failure).
       canRetry: retryable,
+      collection: collectionState(transmission, notice, echo212 !== null),
       events: events.map(
         (event): InvoiceTransmissionEventDto => ({
           id: event.id,

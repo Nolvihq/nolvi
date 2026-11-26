@@ -21,6 +21,9 @@ export type CollectionNoticeDecision =
   | { due: false; reason: CollectionNotDueReason }
   | { due: true; paidOn: string; amounts: PaCollectionAmount[] };
 
+// Code d'échec d'une notice dont la ventilation par taux est négative : l'owner ne peut pas la renvoyer telle quelle.
+export const NEGATIVE_RATE_SPLIT_CODE = "NEGATIVE_RATE_SPLIT" satisfies CollectionNotDueReason;
+
 type NotDue = { due: false; reason: CollectionNotDueReason };
 
 const DECIMAL_STRING = /^-?\d+(\.\d+)?$/;

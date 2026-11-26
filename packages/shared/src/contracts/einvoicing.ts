@@ -144,6 +144,17 @@ export interface InvoiceTransmissionEventDto {
   occurredAt: string;
 }
 
+// État de la notification d'encaissement (212), dérivé côté serveur de la notice et des événements stockés (D-05).
+export type CollectionNoticeState = "WAITING_DEPOSIT" | "QUEUED" | "SENT" | "RETRYING" | "FAILED" | "CONFIRMED";
+
+// Bloc d'encaissement du détail : jamais recalculé par le web. nextAttemptAt n'est renseigné qu'en RETRYING ;
+// canResend n'est vrai qu'en FAILED, pour un échec que l'owner peut relancer.
+export interface InvoiceCollectionDto {
+  state: CollectionNoticeState;
+  nextAttemptAt: string | null;
+  canResend: boolean;
+}
+
 // Détail d'une transmission : pastille, empreinte du fichier figé, motif de la PA et historique.
 export interface InvoiceTransmissionDetailDto extends InvoiceTransmissionBadgeDto {
   id: string;
@@ -152,6 +163,8 @@ export interface InvoiceTransmissionDetailDto extends InvoiceTransmissionBadgeDt
   paReason: string | null;
   lastEventAt: string | null;
   canRetry: boolean;
+  // null : pas de notice, notice sans objet (NOT_DUE), avoir, ou transmission rejetée, refusée ou sans objet.
+  collection: InvoiceCollectionDto | null;
   events: InvoiceTransmissionEventDto[];
 }
 
