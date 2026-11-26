@@ -21,7 +21,10 @@ const FREE_LINES = [
 // Faux dont le résultat du test de connexion change d'un cas à l'autre.
 class ScriptedPa extends FakePaAdapter {
   result: PaConnectionTestResult = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+  // Action jouée PENDANT l'appel à la PA (simule une course : déconnexion, changement de SIRET).
+  duringTest: (() => Promise<void>) | undefined;
   async testConnection(): Promise<PaConnectionTestResult> {
+    await this.duringTest?.();
     return this.result;
   }
 }
@@ -277,6 +280,32 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
     });
   });
 
+  describe("WR-05 : déconnexion pendant un test de connexion", () => {
+    it.each([
+      ["succès", { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN } as PaConnectionTestResult],
+      ["identifiants refusés", { ok: false, code: "INVALID_CREDENTIALS" } as PaConnectionTestResult],
+    ])("résultat tardif (%s) : la ligne reste DISCONNECTED sans identifiants, réponse 409 NOT_CONNECTED ou 422", async (label, result) => {
+      const org = await connected(`TestCourse${label.length}`);
+      pa.result = result;
+      pa.duringTest = async () => {
+        expect((await call(org.cookie, "DELETE", CONNECTION)).status).toBe(204);
+      };
+      let res: Response;
+      try {
+        res = await call(org.cookie, "POST", `${CONNECTION}/test`);
+      } finally {
+        pa.duringTest = undefined;
+        pa.result = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+      }
+
+      expect(res.status).toBe(result.ok ? 409 : 422);
+      const row = await getRow(org);
+      expect(row.status).toBe("DISCONNECTED");
+      expect(row.credentialsCipher).toBeNull();
+      expect(row.credentialsKeyId).toBeNull();
+    });
+  });
+
   describe("DELETE", () => {
     it("204, état none sans compte dans le DTO, la ligne garde curseur, env et SIREN, perd les identifiants, la file reste", async () => {
       const org = await connected("Deconnexion");
@@ -406,6 +435,42 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
       const untouched = await transmission(ids.REJECTED);
       expect(untouched.status).toBe("PENDING");
       expect(untouched.reasonCode).toBeNull();
+    });
+
+    it("WR-07 : un envoi jamais commencé perd son bail au changement de compte (le travailleur en cours ne peut plus appeler la PA)", async () => {
+      const org = await connected("BailLeve");
+      const ids = await seedTransmissions(org);
+      const lease = new Date(Date.now() + 5 * 60_000);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: ids.PENDING },
+        data: { status: "PENDING", submitStartedAt: null, nextAttemptAt: new Date(), lockedUntil: lease },
+      });
+
+      pa.result = { ok: true, env: "production", companySiren: ISSUABLE_SIREN };
+      expect((await put(org)).status).toBe(200);
+
+      const after = await transmission(ids.PENDING);
+      expect(after.status).toBe("PENDING");
+      expect(after.lockedUntil).toBeNull();
+    });
+
+    it("WR-06 : un SIRET changé pendant l'appel à la PA refuse la connexion (SIREN_MISMATCH), rien n'est écrit", async () => {
+      pa.result = { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN };
+      const org = await newOrg("SiretPendantConnexion");
+      pa.duringTest = async () => {
+        const patch = await call(org.cookie, "PATCH", "/api/orgs/me/settings", { siret: "73282932000009" });
+        expect(patch.status).toBe(200);
+      };
+      let res: Response;
+      try {
+        res = await put(org);
+      } finally {
+        pa.duringTest = undefined;
+      }
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({ code: "SIREN_MISMATCH", paSiren: ISSUABLE_SIREN, orgSiren: OTHER_SIREN });
+      expect(await app.basePrisma.eInvoiceConnection.count({ where: { orgId: org.orgId } })).toBe(0);
     });
 
     it("Même compte : curseur conservé, aucune transmission ne change, l'activation d'origine est gardée", async () => {

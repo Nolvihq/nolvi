@@ -171,16 +171,23 @@ export class EInvoiceConnectionService {
     const result = await this.runTest(creds);
     const now = new Date();
     const scoped = forOrg(orgId);
+    // Écritures conditionnées à l'état lu : une déconnexion (ou un remplacement d'identifiants) pendant l'appel à la PA
+    // n'est jamais annulée par ce résultat tardif. Zéro ligne touchée = plus de connexion exploitable.
+    const stillConnected = {
+      status: { in: ["ACTIVE", "BLOCKED"] as Array<"ACTIVE" | "BLOCKED"> },
+      credentialsCipher: stored.credentialsCipher,
+    };
     if (result.ok) {
-      await scoped.eInvoiceConnection.update({
-        where: { orgId },
+      const { count } = await scoped.eInvoiceConnection.updateMany({
+        where: stillConnected,
         data: { status: "ACTIVE", lastTestAt: now, lastTestOk: true, lastTestErrorCode: null },
       });
+      if (count === 0) throw einvoiceError("NOT_CONNECTED");
       return this.getForOwner(orgId);
     }
     // Seul un refus d'identifiants bloque la connexion : une indisponibilité de la PA n'est pas la faute de l'owner.
-    await scoped.eInvoiceConnection.update({
-      where: { orgId },
+    await scoped.eInvoiceConnection.updateMany({
+      where: stillConnected,
       data: {
         ...(result.code === "INVALID_CREDENTIALS" ? { status: "BLOCKED" as const } : {}),
         lastTestAt: now,
@@ -282,6 +289,16 @@ export class EInvoiceConnectionService {
   ): Promise<void> {
     const now = new Date();
     await basePrisma.$transaction(async (tx) => {
+      // Même verrou de ligne que le PATCH des réglages (assertSirenMatchesPaConnection) : le SIRET relu ici ne peut plus
+      // changer avant la fin de la transaction, et un PATCH concurrent verra la connexion écrite.
+      await tx.$queryRaw`SELECT "id" FROM "organization" WHERE "id" = ${orgId} FOR UPDATE`;
+      const org = await tx.organization.findUnique({ where: { id: orgId }, select: { siret: true } });
+      const currentSiren = deriveSiren(org?.siret);
+      if (currentSiren === null) throw einvoiceError("ORG_SIREN_MISSING");
+      if (currentSiren !== next.companySiren) {
+        throw einvoiceError("SIREN_MISMATCH", { paSiren: next.companySiren, orgSiren: currentSiren });
+      }
+
       const existing = await tx.eInvoiceConnection.findFirst({
         where: { orgId },
         select: { env: true, companySiren: true, status: true, activatedAt: true },
@@ -311,6 +328,14 @@ export class EInvoiceConnectionService {
         },
       });
       if (sameAccount) return;
+
+      // Lignes jamais envoyées : elles gardent leur état et repartent vers le nouveau compte, mais leur bail est levé.
+      // Un travailleur en cours (identifiants de l'ancien compte déjà chargés) échoue alors à sa transition conditionnée
+      // au bail et n'appelle jamais la PA ; la ligne est réclamée de nouveau avec les nouveaux identifiants.
+      await tx.invoiceTransmission.updateMany({
+        where: { orgId, status: { in: [...AMBIGUOUS_IN_FLIGHT_STATUSES] }, submitStartedAt: null, lockedUntil: { not: null } },
+        data: { lockedUntil: null },
+      });
 
       const replaceable: Prisma.InvoiceTransmissionWhereInput = {
         orgId,
