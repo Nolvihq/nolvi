@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import type { InvoiceDetailDto, OperationCategory } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -41,13 +42,22 @@ interface DraftEditorProps {
   vatEdits: Readonly<Record<string, number>>;
   defaultVat: number;
   vatLocked: boolean;
+  // Drapeau serveur (D-16) : le web n'ajoute aucune règle d'exigence ou d'exemption.
+  dueDateRequired: boolean;
+  isDeposit: boolean;
+}
+
+// Aide de l'échéance (UI-SPEC S6) : exigée, ou exemptée (acompte payé, net nul). Clés littérales pour les gardes i18n.
+function dueDateHelp(t: TFunction, required: boolean, isDeposit: boolean): string {
+  if (required) return t("invoice-detail:draft.due_date_help");
+  return isDeposit ? t("invoice-detail:draft.due_date_help_paid_deposit") : t("invoice-detail:draft.due_date_help_zero");
 }
 
 function toDateInput(iso: string | null): string {
   return iso ? iso.slice(0, DATE_LENGTH) : "";
 }
 
-export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftEditorProps) {
+export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked, dueDateRequired, isDeposit }: DraftEditorProps) {
   const { t } = useTranslation();
   const updateInvoice = useUpdateInvoice(invoice.id);
   const [dueDate, setDueDate] = useState(() => toDateInput(invoice.dueDate));
@@ -247,9 +257,15 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
           id="draft-due-date"
           type="date"
           value={dueDate}
+          required={dueDateRequired}
+          aria-required={dueDateRequired ? "true" : undefined}
+          aria-describedby="draft-due-date-help"
           disabled={updateInvoice.isPending}
           onChange={(e) => setDueDate(e.target.value)}
         />
+        <p id="draft-due-date-help" className="mt-1 text-xs text-slate-500">
+          {dueDateHelp(t, dueDateRequired, isDeposit)}
+        </p>
       </div>
 
       {/* Cible du bouton « Modifier les lignes » de la checklist (focusTargetId("lines")). */}

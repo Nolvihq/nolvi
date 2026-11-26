@@ -19,12 +19,25 @@ const INVOICE = {
   lines: [],
 } as unknown as InvoiceDetailDto;
 
-function render(): string {
+function render(dueDateRequired = true, isDeposit = false): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <DraftEditor invoice={INVOICE} vatEdits={{}} defaultVat={20} vatLocked={false} />
+      <DraftEditor
+        invoice={INVOICE}
+        vatEdits={{}}
+        defaultVat={20}
+        vatLocked={false}
+        dueDateRequired={dueDateRequired}
+        isDeposit={isDeposit}
+      />
     </QueryClientProvider>,
   );
+}
+
+function dueDateInput(html: string): string {
+  const match = html.match(/<input[^>]*id="draft-due-date"[^>]*>/);
+  expect(match).not.toBeNull();
+  return match![0];
 }
 
 describe("DraftEditor, ancres de la checklist", () => {
@@ -36,5 +49,39 @@ describe("DraftEditor, ancres de la checklist", () => {
 
   it("le champ d'échéance garde l'id draft-due-date", () => {
     expect(render()).toContain('id="draft-due-date"');
+  });
+});
+
+describe("DraftEditor, aide de l'échéance (D-16)", () => {
+  it("échéance exigée : champ required et aria-required, aide liée par aria-describedby", () => {
+    const html = render(true);
+    const input = dueDateInput(html);
+
+    expect(input).toContain("required");
+    expect(input).toContain('aria-required="true"');
+    expect(input).toContain('aria-describedby="draft-due-date-help"');
+    expect(html).toContain(
+      "Obligatoire pour émettre. Préremplie à 30 jours après la création du brouillon, modifiable.",
+    );
+  });
+
+  it("acompte payé non exigé : aide facultative, champ non requis", () => {
+    const html = render(false, true);
+    const input = dueDateInput(html);
+
+    expect(input).not.toContain("required");
+    expect(input).not.toContain("aria-required");
+    expect(html).toContain("Facultative : cette facture d&#x27;acompte est déjà payée.");
+  });
+
+  it("net nul non exigé : aide facultative du net à 0 €", () => {
+    const html = render(false, false);
+
+    expect(dueDateInput(html)).not.toContain("required");
+    expect(html).toContain("Facultative : le net à payer est de 0 €.");
+  });
+
+  it("l'éditeur ne modifie pas la valeur : un brouillon sans échéance reste vide", () => {
+    expect(dueDateInput(render(true))).toContain('value=""');
   });
 });

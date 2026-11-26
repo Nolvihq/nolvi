@@ -71,6 +71,9 @@
     "city": "Ville",
     "country": "Pays",
     "due_date": "Échéance",
+    "due_date_help": "Obligatoire pour émettre. Préremplie à 30 jours après la création du brouillon, modifiable.",
+    "due_date_help_paid_deposit": "Facultative : cette facture d'acompte est déjà payée.",
+    "due_date_help_zero": "Facultative : le net à payer est de 0 €.",
     "saving": "Enregistrement…",
     "save": "Enregistrer les modifications"
   },

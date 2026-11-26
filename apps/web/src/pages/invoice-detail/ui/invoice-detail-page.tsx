@@ -251,6 +251,8 @@ export function InvoiceDetailPage() {
           vatEdits={vatEdits}
           defaultVat={orgDefaultVatRate(legal)}
           vatLocked={!canEditFreeLineVatRate(legal)}
+          dueDateRequired={invoice.dueDateRequired}
+          isDeposit={isDeposit}
         />
       )}
 
