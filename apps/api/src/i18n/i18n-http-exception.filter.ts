@@ -32,13 +32,19 @@ export class I18nHttpExceptionFilter extends BaseExceptionFilter {
       super.catch(exception, host);
       return;
     }
+    // Adaptateur HTTP absent : jamais de requête laissée sans réponse, le filtre par défaut répond (ou échoue bruyamment).
+    const adapter = this.httpAdapterHost?.httpAdapter;
+    if (!adapter) {
+      super.catch(exception, host);
+      return;
+    }
     const status = exception.getStatus();
     const body = {
       statusCode: status,
       error: STATUS_CODES[status] ?? "Error",
       ...translateExceptionBody(this.i18n, response, this.languageOf(host)),
     };
-    this.httpAdapterHost?.httpAdapter.reply(host.switchToHttp().getResponse(), body, status);
+    adapter.reply(host.switchToHttp().getResponse(), body, status);
   }
 
   private languageOf(host: ArgumentsHost): ApiLocale {

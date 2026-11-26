@@ -1,8 +1,9 @@
-import { Body, Controller, Get, HttpException, INestApplication, NotFoundException, Post } from "@nestjs/common";
+import { ArgumentsHost, Body, Controller, Get, HttpException, INestApplication, NotFoundException, Post } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { IsString } from "class-validator";
-import { I18nValidationPipe } from "nestjs-i18n";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { I18nService, I18nValidationPipe } from "nestjs-i18n";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { I18nHttpExceptionFilter } from "./i18n-http-exception.filter";
 import { i18nModuleConfig } from "./i18n.module";
 
 // Filtre global des exceptions à clé : module Nest minimal, sans base de données.
@@ -122,5 +123,24 @@ describe("I18nHttpExceptionFilter", () => {
 
     expect(res.status).toBe(400);
     expect(body).toEqual({ statusCode: 400, message: ["name must be a string"], error: "Bad Request" });
+  });
+});
+
+describe("I18nHttpExceptionFilter sans adaptateur HTTP injecté", () => {
+  it("passe la main au filtre par défaut : la requête reçoit une réponse au lieu de rester sans réponse", () => {
+    const filter = new I18nHttpExceptionFilter({ translate: vi.fn() } as unknown as I18nService);
+    const reply = vi.fn();
+    (filter as unknown as { applicationRef: unknown }).applicationRef = { isHeadersSent: () => false, reply, end: vi.fn() };
+    const response = {};
+    const host = {
+      getType: () => "http",
+      getArgByIndex: (index: number) => (index === 1 ? response : undefined),
+      switchToHttp: () => ({ getResponse: () => response, getRequest: () => ({ headers: {} }) }),
+    } as unknown as ArgumentsHost;
+
+    filter.catch(new NotFoundException({ message: "Texte français.", i18nKey: "onboarding.terms.required" }), host);
+
+    expect(reply).toHaveBeenCalledTimes(1);
+    expect(reply.mock.calls[0]?.[2]).toBe(404);
   });
 });
