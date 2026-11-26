@@ -1,4 +1,6 @@
 import type { ProposalEventType, ProposalStatus } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
+import { formatDateLong, formatDateTime } from "@/shared/lib/format";
 
 // Logique PURE de la timeline (Suivi, DELIV-02) — testable sans rendu. 05-UI-SPEC §Tracking Timeline.
 //
@@ -24,17 +26,16 @@ export interface TimelineRow {
   signerName?: string | null;
 }
 
-const dateTimeFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+// Horodatage « date à heure » (FR) / « date at time » (EN). La date longue et l'heure viennent de
+// @/shared/lib/format (Intl construit à l'appel, langue active). L'heure est la fin de formatDateTime,
+// dont le format est figé à HH:mm sur 24 h (hourCycle h23, 2 chiffres) : 5 derniers caractères.
+const TIME_LENGTH = 5;
 
-// Horodatage "dd MMM yyyy à HH:mm" (fr-FR). Intl rend "13 juin 2026, 09:10" -> on remplace la virgule.
 export function formatTimestamp(iso: string): string {
-  return dateTimeFormatter.format(new Date(iso)).replace(",", " à");
+  return i18n.t("proposals:timeline.timestamp", {
+    date: formatDateLong(iso),
+    time: formatDateTime(iso).slice(-TIME_LENGTH),
+  });
 }
 
 // Construit les lignes chronologiques (récent en bas). Les events serveur sont déjà triés par

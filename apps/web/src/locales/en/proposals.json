@@ -93,5 +93,23 @@
     "save_failed": "Could not save. Try again.",
     "delete_failed": "Could not delete. Try again.",
     "review_save_failed": "Could not save the review. Try again."
+  },
+  "timeline": {
+    "title": "Tracking",
+    "empty_title": "Not sent yet.",
+    "empty_body": "Send the proposal to track when it is opened.",
+    "error": "Could not load the tracking. Try again.",
+    "retry": "Try again",
+    "none": "No activity yet.",
+    "more_one": "+ {{count}} more view",
+    "more_other": "+ {{count}} more views",
+    "event": {
+      "sent": "Sent",
+      "opened": "Opened",
+      "viewed": "Viewed",
+      "signed": "Signed"
+    },
+    "signed_by": "Signed by {{name}}",
+    "timestamp": "{{date}} at {{time}}"
   }
 }

@@ -93,5 +93,23 @@
     "save_failed": "Échec de l'enregistrement. Réessayez.",
     "delete_failed": "Échec de la suppression. Réessayez.",
     "review_save_failed": "Impossible d'enregistrer la vérification. Réessayez."
+  },
+  "timeline": {
+    "title": "Suivi",
+    "empty_title": "Pas encore envoyée.",
+    "empty_body": "Envoyez la proposition pour suivre son ouverture.",
+    "error": "Impossible de charger le suivi.",
+    "retry": "Réessayer",
+    "none": "Aucune activité pour l'instant.",
+    "more_one": "+ {{count}} autre consultation",
+    "more_other": "+ {{count}} autres consultations",
+    "event": {
+      "sent": "Envoyée",
+      "opened": "Ouverte",
+      "viewed": "Vue",
+      "signed": "Signée"
+    },
+    "signed_by": "Signée par {{name}}",
+    "timestamp": "{{date}} à {{time}}"
   }
 }
