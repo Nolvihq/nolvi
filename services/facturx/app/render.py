@@ -88,6 +88,9 @@ _LABELS: dict[str, dict[str, object]] = {
             "MIXED": "Livraison de biens et prestation de services",
         },
         "vat_on_debits": "Option pour le paiement de la taxe d'après les débits.",
+        "late_penalties": "En cas de retard de paiement, pénalités au taux de trois fois le taux d'intérêt légal.",
+        "recovery_indemnity": "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €.",
+        "no_discount": "Pas d'escompte pour paiement anticipé.",
         "deposit_invoice_title": "Facture d'acompte",
         "deposit_paid_on": "Acompte versé le",
         "deposit_net_due": "Net à payer",
@@ -125,6 +128,9 @@ _LABELS: dict[str, dict[str, object]] = {
             "MIXED": "Supply of goods and provision of services",
         },
         "vat_on_debits": "Option for payment of VAT on debits.",
+        "late_penalties": "In case of late payment, penalties at three times the legal interest rate.",
+        "recovery_indemnity": "Flat-rate indemnity for recovery costs in case of late payment: €40.",
+        "no_discount": "No discount for early payment.",
         # Chosen from vatSnapshot.regime, never a translation of the stored French mention; article citations stay French.
         "regime_mention": {
             "FRANCHISE": "VAT exempt under article 293B CGI",

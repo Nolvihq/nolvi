@@ -48,6 +48,12 @@ export const OPERATION_CATEGORY_PDF_LABEL: Record<OperationCategory, string> = {
 /** Mention légale de l'option TVA sur les débits (D-09). */
 export const VAT_ON_DEBITS_MENTION = "Option pour le paiement de la taxe d'après les débits.";
 
+// Mentions de paiement du Code de commerce (L441-9, L441-10, D441-5) : texte fixe, non configurable (D-17).
+// Mêmes mots que les notes PMD, PMT et AAB du CII (services/facturx/app/cii.py).
+export const LATE_PENALTIES_MENTION = "En cas de retard de paiement, pénalités au taux de trois fois le taux d'intérêt légal.";
+export const RECOVERY_INDEMNITY_MENTION = "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €.";
+export const NO_DISCOUNT_MENTION = "Pas d'escompte pour paiement anticipé.";
+
 // Équivalents anglais des libellés PDF (D-23) : traductions de courtoisie, à faire relire par un comptable
 // avant la première facture anglaise envoyée à un vrai client (UI-SPEC A-10). Pas de tiret cadratin ni demi-cadratin.
 export const OPERATION_CATEGORY_PDF_LABEL_EN: Record<OperationCategory, string> = {
@@ -56,6 +62,9 @@ export const OPERATION_CATEGORY_PDF_LABEL_EN: Record<OperationCategory, string> 
   MIXED: "Supply of goods and provision of services",
 };
 export const VAT_ON_DEBITS_MENTION_EN = "Option for payment of VAT on debits.";
+export const LATE_PENALTIES_MENTION_EN = "In case of late payment, penalties at three times the legal interest rate.";
+export const RECOVERY_INDEMNITY_MENTION_EN = "Flat-rate indemnity for recovery costs in case of late payment: €40.";
+export const NO_DISCOUNT_MENTION_EN = "No discount for early payment.";
 
 /** Adresse de livraison facultative d'une facture (D-12, BG-15). */
 export interface DeliveryAddress {
@@ -176,6 +185,9 @@ export type PdfLegalLocale = "fr" | "en";
 export interface PdfLegalLabels {
   operationCategory: Record<OperationCategory, string>;
   vatOnDebitsMention: string;
+  latePenaltiesMention: string;
+  recoveryIndemnityMention: string;
+  noDiscountMention: string;
   depositInvoiceTitle: string;
   depositPaidOnLabel: string;
   depositNetDueLabel: string;
@@ -187,6 +199,9 @@ const PDF_LEGAL_LABELS: Record<PdfLegalLocale, PdfLegalLabels> = {
   fr: {
     operationCategory: OPERATION_CATEGORY_PDF_LABEL,
     vatOnDebitsMention: VAT_ON_DEBITS_MENTION,
+    latePenaltiesMention: LATE_PENALTIES_MENTION,
+    recoveryIndemnityMention: RECOVERY_INDEMNITY_MENTION,
+    noDiscountMention: NO_DISCOUNT_MENTION,
     depositInvoiceTitle: DEPOSIT_INVOICE_TITLE,
     depositPaidOnLabel: DEPOSIT_PAID_ON_LABEL,
     depositNetDueLabel: DEPOSIT_NET_DUE_LABEL,
@@ -196,6 +211,9 @@ const PDF_LEGAL_LABELS: Record<PdfLegalLocale, PdfLegalLabels> = {
   en: {
     operationCategory: OPERATION_CATEGORY_PDF_LABEL_EN,
     vatOnDebitsMention: VAT_ON_DEBITS_MENTION_EN,
+    latePenaltiesMention: LATE_PENALTIES_MENTION_EN,
+    recoveryIndemnityMention: RECOVERY_INDEMNITY_MENTION_EN,
+    noDiscountMention: NO_DISCOUNT_MENTION_EN,
     depositInvoiceTitle: DEPOSIT_INVOICE_TITLE_EN,
     depositPaidOnLabel: DEPOSIT_PAID_ON_LABEL_EN,
     depositNetDueLabel: DEPOSIT_NET_DUE_LABEL_EN,

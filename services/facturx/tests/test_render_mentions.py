@@ -148,3 +148,25 @@ def test_deposit_reference_numbers_are_html_escaped(make_payload: Any) -> None:
     raw = render_html(parsed)
     assert "&lt;b&gt;x&lt;/b&gt;" in raw
     assert "<b>x</b>" not in raw
+
+
+PAYMENT_MENTIONS = {
+    "fr": (
+        "En cas de retard de paiement, pénalités au taux de trois fois le taux d'intérêt légal.",
+        "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €.",
+        "Pas d'escompte pour paiement anticipé.",
+    ),
+    "en": (
+        "In case of late payment, penalties at three times the legal interest rate.",
+        "Flat-rate indemnity for recovery costs in case of late payment: €40.",
+        "No discount for early payment.",
+    ),
+}
+
+
+@pytest.mark.parametrize("locale", ["fr", "en"])
+def test_standard_invoice_shows_payment_mentions_in_document_locale(make_payload: Any, locale: str) -> None:
+    html = _html({**make_payload("services"), "locale": locale})
+    for mention in PAYMENT_MENTIONS[locale]:
+        assert mention in html
+
