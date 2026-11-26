@@ -1,4 +1,5 @@
 import { AlertCircle, Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
 import { useGenerationSteps } from "../lib/use-generation-steps";
@@ -48,18 +49,19 @@ function LoadingState({
   hasWonHistory: boolean;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const { step } = useGenerationSteps(true);
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Génération en cours…</DialogTitle>
+        <DialogTitle>{t("proposals:generation.loading_title")}</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col items-center gap-4 py-12 text-center">
         <Loader2 className="h-6 w-6 animate-spin text-slate-500" />
         <div className="flex flex-col gap-1">
           <p className="text-sm font-semibold text-slate-900">{step}</p>
           {hasWonHistory && (
-            <p className="text-sm text-slate-500">Calibré sur vos propositions gagnées</p>
+            <p className="text-sm text-slate-500">{t("proposals:generation.calibrated")}</p>
           )}
         </div>
         {/* Barre indéterminée : réassurance décorative, PAS un pourcentage réel (04-UI-SPEC). */}
@@ -67,7 +69,7 @@ function LoadingState({
           <div className="h-full w-1/3 animate-pulse rounded-full bg-slate-300" />
         </div>
         <Button type="button" variant="outline" onClick={onCancel}>
-          Annuler
+          {t("proposals:generation.cancel")}
         </Button>
       </div>
     </>
@@ -75,31 +77,27 @@ function LoadingState({
 }
 
 function FailedState({ onRetry, onCancel }: { onRetry: () => void; onCancel: () => void }) {
+  const { t } = useTranslation();
   return (
     <>
       <DialogHeader>
-        <DialogTitle>La génération a échoué</DialogTitle>
+        <DialogTitle>{t("proposals:generation.failed.title")}</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col items-center gap-4 py-12 text-center">
         <AlertCircle className="h-6 w-6 text-red-600" />
-        <p className="max-w-sm text-sm text-red-600">
-          Un problème est survenu pendant la génération. Réessayez dans un instant.
-        </p>
+        <p className="max-w-sm text-sm text-red-600">{t("proposals:generation.failed.body")}</p>
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" onClick={onCancel}>
-            Annuler
+            {t("proposals:generation.cancel")}
           </Button>
           <Button type="button" onClick={onRetry}>
-            Réessayer
+            {t("proposals:generation.retry")}
           </Button>
         </div>
       </div>
     </>
   );
 }
-
-const MALFORMED_BODY = "Le modèle n'a pas rendu une proposition exploitable. Réessayez ou rédigez à la main.";
-const MALFORMED_QUOTA_NOTE = "Cet essai n'est pas décompté de votre quota.";
 
 function MalformedState({
   onRetry,
@@ -110,26 +108,27 @@ function MalformedState({
   onCancel: () => void;
   onWriteManually: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <>
       <DialogHeader>
-        <DialogTitle>La génération a échoué</DialogTitle>
+        <DialogTitle>{t("proposals:generation.failed.title")}</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col items-center gap-4 py-12 text-center">
         <AlertCircle className="h-6 w-6 text-red-600" />
         <div className="flex max-w-sm flex-col gap-1">
-          <p className="text-sm text-red-600">{MALFORMED_BODY}</p>
-          <p className="text-xs text-slate-500">{MALFORMED_QUOTA_NOTE}</p>
+          <p className="text-sm text-red-600">{t("proposals:generation.malformed.body")}</p>
+          <p className="text-xs text-slate-500">{t("proposals:generation.malformed.quota_note")}</p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Button type="button" variant="outline" onClick={onCancel}>
-            Annuler
+            {t("proposals:generation.cancel")}
           </Button>
           <Button type="button" variant="outline" onClick={onWriteManually}>
-            Rédiger manuellement
+            {t("proposals:generation.write_manually")}
           </Button>
           <Button type="button" onClick={onRetry}>
-            Réessayer
+            {t("proposals:generation.retry")}
           </Button>
         </div>
       </div>
@@ -138,19 +137,17 @@ function MalformedState({
 }
 
 function AiDisabledState({ onWriteManually }: { onWriteManually: () => void }) {
+  const { t } = useTranslation();
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Génération IA indisponible</DialogTitle>
+        <DialogTitle>{t("proposals:generation.ai_disabled.title")}</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col items-center gap-4 py-12 text-center">
         <AlertCircle className="h-6 w-6 text-slate-400" />
-        <p className="max-w-sm text-sm text-slate-600">
-          La génération IA n'est pas configurée sur ce serveur. Contactez votre administrateur ou
-          rédigez la proposition manuellement.
-        </p>
+        <p className="max-w-sm text-sm text-slate-600">{t("proposals:generation.ai_disabled.body")}</p>
         <Button type="button" variant="outline" onClick={onWriteManually}>
-          Rédiger manuellement
+          {t("proposals:generation.write_manually")}
         </Button>
       </div>
     </>

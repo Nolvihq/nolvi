@@ -33,5 +33,65 @@
       "submit": "Create the proposal",
       "submit_pending": "Creating…"
     }
+  },
+  "ai_entry": {
+    "disabled_owner_hint": "AI is disabled for your organisation. Turn it on in AI & quotas.",
+    "disabled_member_hint": "AI was disabled by the owner.",
+    "notice_owner": "AI is disabled for your organisation.",
+    "settings_link": "AI settings"
+  },
+  "generation": {
+    "loading_title": "Generating the proposal…",
+    "step_reading": "Reading the brief…",
+    "step_extracting": "Extracting the scope and deliverables…",
+    "step_pricing": "Pricing from your rate card…",
+    "step_writing": "Writing the proposal…",
+    "calibrated": "Calibrated on your won proposals",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "write_manually": "Write it manually",
+    "failed": {
+      "title": "Generation failed",
+      "body": "Something went wrong during generation. Try again in a moment."
+    },
+    "malformed": {
+      "body": "The model did not return a usable proposal. Try again or write it by hand.",
+      "quota_note": "This attempt does not count against your quota."
+    },
+    "ai_disabled": {
+      "title": "AI generation unavailable",
+      "body": "AI generation is not set up on this server. Contact your administrator or write the proposal manually."
+    }
+  },
+  "brief": {
+    "title": "New proposal from a brief",
+    "ai_just_disabled": "AI has just been turned off for your organisation.",
+    "untested_model": "This model is not tested by the project. Review the generated proposal carefully.",
+    "deal_label": "Deal",
+    "deal_placeholder": "Select a deal",
+    "deal_required": "Select a deal",
+    "template_label": "Template",
+    "template_none": "None (free generation)",
+    "text_label": "Brief",
+    "text_placeholder": "Paste the email, notes or transcript of the client call…",
+    "calibration_with_history": "The proposal will be calibrated on your past won proposals.",
+    "calibration_no_history": "Calibration improves as you win proposals.",
+    "cancel": "Cancel",
+    "submit": "Generate the proposal",
+    "write_manually": "Write it manually",
+    "generated_toast": "Proposal generated"
+  },
+  "banner": {
+    "text": "AI-generated draft. Review and adjust it before sending.",
+    "dismiss": "Dismiss"
+  },
+  "toast": {
+    "created": "Proposal created",
+    "deleted": "Proposal deleted"
+  },
+  "errors": {
+    "save_failed": "Could not save. Try again.",
+    "delete_failed": "Could not delete. Try again.",
+    "review_save_failed": "Could not save the review. Try again."
   }
 }

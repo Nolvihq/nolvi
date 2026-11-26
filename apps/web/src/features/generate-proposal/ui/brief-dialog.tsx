@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   Dialog,
   DialogContent,
@@ -63,8 +64,6 @@ interface BriefDialogProps {
 }
 
 const TEMPLATE_NONE = "__none__";
-const UNTESTED_MODEL_LINE = "Modèle non testé par le projet : relisez la proposition générée avec attention.";
-const AI_JUST_DISABLED_MESSAGE = "L'IA vient d'être désactivée pour votre org.";
 
 type Phase = "brief" | "loading" | GenerationError;
 
@@ -74,6 +73,7 @@ export function BriefDialog({
   lockedDeal,
   onWriteManually,
 }: BriefDialogProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: deals } = useDeals();
   const { data: templates } = useTemplates();
@@ -136,7 +136,7 @@ export function BriefDialog({
         onSuccess: (proposal) => {
           abortRef.current = null;
           onOpenChange(false);
-          toast.success("Proposition générée");
+          toast.success(t("proposals:brief.generated_toast"));
           // Flag de navigation -> l'éditeur affiche la bannière "Brouillon généré par IA".
           navigate(`/proposals/${proposal.id}`, { state: { aiGenerated: true } });
         },
@@ -202,13 +202,13 @@ export function BriefDialog({
         {phase === "brief" ? (
           <>
             <DialogHeader>
-              <DialogTitle>Nouvelle proposition depuis un brief</DialogTitle>
+              <DialogTitle>{t("proposals:brief.title")}</DialogTitle>
             </DialogHeader>
 
             <div className="flex flex-col gap-4">
               {aiJustDisabled && (
                 <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                  {AI_JUST_DISABLED_MESSAGE}
+                  {t("proposals:brief.ai_just_disabled")}
                 </div>
               )}
               {quotaInfo && !aiJustDisabled && (
@@ -219,14 +219,14 @@ export function BriefDialog({
                   <p>{aiQuotaMessage(quotaInfo)}</p>
                   {onWriteManually && effectiveDealId !== "" && (
                     <Button type="button" variant="outline" size="sm" onClick={writeManually}>
-                      Rédiger manuellement
+                      {t("proposals:brief.write_manually")}
                     </Button>
                   )}
                 </div>
               )}
               <div className="flex flex-col">
                 <Label htmlFor="brief-deal" className="mb-1.5">
-                  Deal
+                  {t("proposals:brief.deal_label")}
                 </Label>
                 {lockedDeal ? (
                   <div className="flex flex-col rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
@@ -242,7 +242,7 @@ export function BriefDialog({
                         id="brief-deal"
                         className={cn(touched && dealMissing && "border-red-400")}
                       >
-                        <SelectValue placeholder="Sélectionner un deal" />
+                        <SelectValue placeholder={t("proposals:brief.deal_placeholder")} />
                       </SelectTrigger>
                       <SelectContent>
                         {(deals ?? []).map((deal) => (
@@ -253,7 +253,7 @@ export function BriefDialog({
                       </SelectContent>
                     </Select>
                     {touched && dealMissing && (
-                      <p className="mt-1 text-xs text-red-600">Sélectionnez un deal</p>
+                      <p className="mt-1 text-xs text-red-600">{t("proposals:brief.deal_required")}</p>
                     )}
                   </>
                 )}
@@ -261,14 +261,14 @@ export function BriefDialog({
 
               <div className="flex flex-col">
                 <Label htmlFor="brief-template" className="mb-1.5">
-                  Template
+                  {t("proposals:brief.template_label")}
                 </Label>
                 <Select value={templateId} onValueChange={setTemplateId}>
                   <SelectTrigger id="brief-template">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={TEMPLATE_NONE}>Aucun (génération libre)</SelectItem>
+                    <SelectItem value={TEMPLATE_NONE}>{t("proposals:brief.template_none")}</SelectItem>
                     {(templates ?? []).map((template) => (
                       <SelectItem key={template.id} value={template.id}>
                         {template.name}
@@ -280,32 +280,32 @@ export function BriefDialog({
 
               <div className="flex flex-col">
                 <Label htmlFor="brief-text" className="mb-1.5">
-                  Brief
+                  {t("proposals:brief.text_label")}
                 </Label>
                 <Textarea
                   id="brief-text"
                   value={brief}
                   onChange={(e) => setBrief(e.target.value)}
-                  placeholder="Collez l'email, les notes ou le transcript de l'appel client…"
+                  placeholder={t("proposals:brief.text_placeholder")}
                   className={cn(touched && briefMissing && "border-red-400")}
                 />
                 <p className="mt-2 text-sm text-slate-500">
                   {hasWonHistory
-                    ? "La proposition sera calibrée sur vos propositions gagnées passées."
-                    : "La calibration s'améliore à mesure que vous gagnez des propositions."}
+                    ? t("proposals:brief.calibration_with_history")
+                    : t("proposals:brief.calibration_no_history")}
                 </p>
                 {orgAi?.modelStatus === "untested" && (
-                  <p className="mt-1 text-xs text-slate-500">{UNTESTED_MODEL_LINE}</p>
+                  <p className="mt-1 text-xs text-slate-500">{t("proposals:brief.untested_model")}</p>
                 )}
               </div>
             </div>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Annuler
+                {t("proposals:brief.cancel")}
               </Button>
               <Button type="button" onClick={submit} disabled={dealMissing || briefMissing}>
-                Générer la proposition
+                {t("proposals:brief.submit")}
               </Button>
             </DialogFooter>
           </>

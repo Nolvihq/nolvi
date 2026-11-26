@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
+import { i18n } from "@/shared/i18n";
 import {
   ACCOUNT_ERROR_CODE,
   type GenerateProposalRequest,
@@ -51,10 +52,10 @@ export function useCreateProposal(onSuccess?: (proposal: Proposal) => void) {
     mutationFn: (vars: CreateProposalVars) => api.post<Proposal>("/proposals", vars),
     onSuccess: (proposal) => {
       queryClient.invalidateQueries({ queryKey: PROPOSALS_KEY });
-      toast.success("Proposition créée");
+      toast.success(i18n.t("proposals:toast.created"));
       onSuccess?.(proposal);
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.save_failed")),
   });
 }
 
@@ -83,10 +84,10 @@ export function useDeleteProposal(onSuccess?: () => void) {
     mutationFn: (id: string) => api.del<void>(`/proposals/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PROPOSALS_KEY });
-      toast.success("Proposition supprimée");
+      toast.success(i18n.t("proposals:toast.deleted"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de la suppression. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.delete_failed")),
   });
 }
 
@@ -154,7 +155,7 @@ export function useAddQuoteLine(proposalId: string) {
     mutationFn: (line: AddQuoteLineVars) =>
       api.post<Proposal>(`/proposals/${proposalId}/lines`, line),
     onSuccess: (proposal) => queryClient.setQueryData(proposalKey(proposalId), proposal),
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.save_failed")),
   });
 }
 
@@ -179,8 +180,8 @@ export function useUpdateQuoteLine(proposalId: string) {
     onError: (_error, { patch }) =>
       toast.error(
         isReviewOnlyPatch(patch)
-          ? "Impossible d'enregistrer la vérification. Réessayez."
-          : "Échec de l'enregistrement. Réessayez.",
+          ? i18n.t("proposals:errors.review_save_failed")
+          : i18n.t("proposals:errors.save_failed"),
       ),
   });
 }
@@ -191,7 +192,7 @@ export function useDeleteQuoteLine(proposalId: string) {
     mutationFn: (lineId: string) =>
       api.del<Proposal>(`/proposals/${proposalId}/lines/${lineId}`),
     onSuccess: (proposal) => queryClient.setQueryData(proposalKey(proposalId), proposal),
-    onError: () => toast.error("Échec de la suppression. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.delete_failed")),
   });
 }
 
@@ -201,7 +202,7 @@ export function useReorderQuoteLines(proposalId: string) {
     mutationFn: (orderedIds: string[]) =>
       api.patch<Proposal>(`/proposals/${proposalId}/lines/reorder`, { orderedIds }),
     onSuccess: (proposal) => queryClient.setQueryData(proposalKey(proposalId), proposal),
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.save_failed")),
   });
 }
 

@@ -33,5 +33,65 @@
       "submit": "Créer la proposition",
       "submit_pending": "Création…"
     }
+  },
+  "ai_entry": {
+    "disabled_owner_hint": "IA désactivée pour votre org. Activez-la dans IA & quotas.",
+    "disabled_member_hint": "IA désactivée par l'owner.",
+    "notice_owner": "IA désactivée pour votre org.",
+    "settings_link": "Réglages IA"
+  },
+  "generation": {
+    "loading_title": "Génération en cours…",
+    "step_reading": "Lecture du brief…",
+    "step_extracting": "Extraction du scope et des livrables…",
+    "step_pricing": "Chiffrage depuis votre grille de tarifs…",
+    "step_writing": "Rédaction de la proposition…",
+    "calibrated": "Calibré sur vos propositions gagnées",
+    "cancel": "Annuler",
+    "retry": "Réessayer",
+    "write_manually": "Rédiger manuellement",
+    "failed": {
+      "title": "La génération a échoué",
+      "body": "Un problème est survenu pendant la génération. Réessayez dans un instant."
+    },
+    "malformed": {
+      "body": "Le modèle n'a pas rendu une proposition exploitable. Réessayez ou rédigez à la main.",
+      "quota_note": "Cet essai n'est pas décompté de votre quota."
+    },
+    "ai_disabled": {
+      "title": "Génération IA indisponible",
+      "body": "La génération IA n'est pas configurée sur ce serveur. Contactez votre administrateur ou rédigez la proposition manuellement."
+    }
+  },
+  "brief": {
+    "title": "Nouvelle proposition depuis un brief",
+    "ai_just_disabled": "L'IA vient d'être désactivée pour votre org.",
+    "untested_model": "Modèle non testé par le projet : relisez la proposition générée avec attention.",
+    "deal_label": "Deal",
+    "deal_placeholder": "Sélectionner un deal",
+    "deal_required": "Sélectionnez un deal",
+    "template_label": "Template",
+    "template_none": "Aucun (génération libre)",
+    "text_label": "Brief",
+    "text_placeholder": "Collez l'email, les notes ou le transcript de l'appel client…",
+    "calibration_with_history": "La proposition sera calibrée sur vos propositions gagnées passées.",
+    "calibration_no_history": "La calibration s'améliore à mesure que vous gagnez des propositions.",
+    "cancel": "Annuler",
+    "submit": "Générer la proposition",
+    "write_manually": "Rédiger manuellement",
+    "generated_toast": "Proposition générée"
+  },
+  "banner": {
+    "text": "Brouillon généré par IA : relisez et ajustez avant d'envoyer.",
+    "dismiss": "Masquer"
+  },
+  "toast": {
+    "created": "Proposition créée",
+    "deleted": "Proposition supprimée"
+  },
+  "errors": {
+    "save_failed": "Échec de l'enregistrement. Réessayez.",
+    "delete_failed": "Échec de la suppression. Réessayez.",
+    "review_save_failed": "Impossible d'enregistrer la vérification. Réessayez."
   }
 }
