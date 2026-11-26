@@ -1,1 +1,19 @@
-{}
+{
+  "portal_access": {
+    "title": "Portal access",
+    "generate": "Generate portal access",
+    "generating": "Generating…",
+    "send_email": "Send portal access by email",
+    "link_label": "Portal access link",
+    "copy_link": "Copy link",
+    "link_validity": "The link is valid for 24 hours.",
+    "no_email_reason": "This contact has no email address.",
+    "toast": {
+      "sent": "Portal access sent to {{email}}.",
+      "send_failed": "Could not send the portal access. Copy the link and send it manually.",
+      "issue_failed": "Could not generate the portal access. Try again.",
+      "copied": "Link copied to the clipboard.",
+      "copy_failed": "Could not copy. Select the link and copy it manually."
+    }
+  }
+}

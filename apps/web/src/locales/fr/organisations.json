@@ -1,1 +1,19 @@
-{}
+{
+  "portal_access": {
+    "title": "Accès portail",
+    "generate": "Générer l'accès portail",
+    "generating": "Génération…",
+    "send_email": "Envoyer l'accès portail par email",
+    "link_label": "Lien d'accès portail",
+    "copy_link": "Copier le lien",
+    "link_validity": "Le lien est valable 24 h.",
+    "no_email_reason": "Ce contact n'a pas d'adresse email.",
+    "toast": {
+      "sent": "Accès portail envoyé à {{email}}.",
+      "send_failed": "Impossible d'envoyer l'accès portail. Copiez le lien et transmettez-le manuellement.",
+      "issue_failed": "Impossible de générer l'accès portail. Réessayez.",
+      "copied": "Lien copié dans le presse-papiers.",
+      "copy_failed": "Copie impossible. Sélectionnez le lien et copiez-le manuellement."
+    }
+  }
+}
