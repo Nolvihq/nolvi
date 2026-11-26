@@ -125,7 +125,10 @@ export class OrgDeletionService {
       const code = (error as { code?: unknown } | null)?.code;
       if (code === PG_LOCK_NOT_AVAILABLE || code === PG_QUERY_CANCELED) {
         this.logger.error(`Suppression d'organisation interrompue par un délai Postgres (${String(code)})`);
-        throw new ServiceUnavailableException("La suppression n'a pas pu aboutir à temps : réessayez dans un instant.");
+        throw new ServiceUnavailableException({
+          message: "La suppression n'a pas pu aboutir à temps : réessayez dans un instant.",
+          i18nKey: "api.org_deletion.timeout",
+        });
       }
       throw error;
     } finally {
@@ -273,6 +276,7 @@ async function assertSoleOwner(client: Queryable, orgId: string, userId: string)
     throw new ConflictException({
       code: ACCOUNT_ERROR_CODE.ORG_HAS_OTHER_OWNERS,
       message: "Cette organisation a un autre propriétaire.",
+      i18nKey: "api.org_deletion.other_owner",
     });
   }
   const owned = await client.query(
@@ -283,6 +287,7 @@ async function assertSoleOwner(client: Queryable, orgId: string, userId: string)
     throw new ConflictException({
       code: ACCOUNT_ERROR_CODE.USER_OWNS_OTHER_ORG,
       message: "Ce compte est aussi propriétaire d'une autre organisation.",
+      i18nKey: "api.org_deletion.owns_other_org",
     });
   }
 }
@@ -302,6 +307,7 @@ async function assertNoActiveExport(client: pg.Client, orgId: string, timing: Ex
     throw new ConflictException({
       code: ACCOUNT_ERROR_CODE.EXPORT_IN_PROGRESS,
       message: "Un export est en cours : attendez sa fin.",
+      i18nKey: "api.org_deletion.export_in_progress",
     });
   }
 }
@@ -376,7 +382,11 @@ async function assertPassword(password: string, headers: Headers): Promise<void>
   } catch (error: unknown) {
     if (error instanceof APIError) {
       if ((error.body as { code?: string } | undefined)?.code === INVALID_PASSWORD_BETTER_AUTH_CODE) {
-        throw new ForbiddenException({ code: ACCOUNT_ERROR_CODE.INVALID_PASSWORD, message: "Mot de passe incorrect." });
+        throw new ForbiddenException({
+          code: ACCOUNT_ERROR_CODE.INVALID_PASSWORD,
+          message: "Mot de passe incorrect.",
+          i18nKey: "api.org_deletion.invalid_password",
+        });
       }
       if (Number(error.statusCode) === HTTP_UNAUTHORIZED) throw new UnauthorizedException();
     }
@@ -385,13 +395,14 @@ async function assertPassword(password: string, headers: Headers): Promise<void>
 }
 
 function orgNotFound(): NotFoundException {
-  return new NotFoundException("Organisation introuvable.");
+  return new NotFoundException({ message: "Organisation introuvable.", i18nKey: "api.org_deletion.org_not_found" });
 }
 
 function keepInvoicesRequired(): BadRequestException {
   return new BadRequestException({
     code: ACCOUNT_ERROR_CODE.KEEP_INVOICES_REQUIRED,
     message: "Confirmez que vous avez conservé vos factures.",
+    i18nKey: "api.org_deletion.keep_invoices_required",
   });
 }
 
@@ -399,6 +410,7 @@ function orgNameMismatch(): BadRequestException {
   return new BadRequestException({
     code: ACCOUNT_ERROR_CODE.ORG_NAME_MISMATCH,
     message: "Le nom saisi ne correspond pas au nom de l'organisation.",
+    i18nKey: "api.org_deletion.org_name_mismatch",
   });
 }
 
@@ -406,5 +418,6 @@ function exportNotDownloaded(): ConflictException {
   return new ConflictException({
     code: ACCOUNT_ERROR_CODE.EXPORT_NOT_DOWNLOADED,
     message: "Téléchargez d'abord un export complet récent de vos données.",
+    i18nKey: "api.org_deletion.export_not_downloaded",
   });
 }

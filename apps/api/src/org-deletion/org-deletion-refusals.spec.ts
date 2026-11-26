@@ -85,6 +85,35 @@ describe("e2e refus de suppression d'organisation (RGPD-02 — real PG)", () => 
     await refuse({ password: TEST_PASSWORD, orgName: AGENCY }, 400, ACCOUNT_ERROR_CODE.KEEP_INVOICES_REQUIRED);
   });
 
+  it("I18N-01 : le même refus répond en anglais avec Accept-Language en, même statut et même code, en français sans langue", async () => {
+    const refusalWith = async (body: unknown, headers: Record<string, string>) => {
+      const res = await fetch(`${app.baseUrl}/api/orgs/me/deletion`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: owner.cookie, ...headers },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: (await res.json()) as { code?: string; message?: string; i18nKey?: string } };
+    };
+
+    const wrongName = { ...valid(), orgName: "Agence" };
+    const english = await refusalWith(wrongName, { "accept-language": "en" });
+    expect(english.status).toBe(400);
+    expect(english.body.code).toBe(ACCOUNT_ERROR_CODE.ORG_NAME_MISMATCH);
+    expect(english.body.message).toBe("The name you entered does not match the name of the organisation.");
+    expect(english.body).not.toHaveProperty("i18nKey");
+
+    const french = await refusalWith(wrongName, {});
+    expect(french.status).toBe(400);
+    expect(french.body.code).toBe(ACCOUNT_ERROR_CODE.ORG_NAME_MISMATCH);
+    expect(french.body.message).toBe("Le nom saisi ne correspond pas au nom de l'organisation.");
+
+    const password = await refusalWith({ ...valid(), password: "Wr0ng-Password!" }, { "accept-language": "en-GB" });
+    expect(password.status).toBe(403);
+    expect(password.body.code).toBe(ACCOUNT_ERROR_CODE.INVALID_PASSWORD);
+    expect(password.body.message).toBe("Incorrect password.");
+    await expectIntact();
+  });
+
   it("un corps vide, sans corps ou de mauvais type répond 400", async () => {
     await refuse({}, 400);
     await refuse(undefined, 400);

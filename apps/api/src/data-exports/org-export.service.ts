@@ -163,6 +163,7 @@ export class OrgExportService {
         throw new ConflictException({
           code: ACCOUNT_ERROR_CODE.EXPORT_IN_PROGRESS,
           message: "Un export est déjà en cours.",
+          i18nKey: "api.exports.in_progress",
         });
       }
       if (active.length > 0) {
@@ -226,12 +227,14 @@ export class OrgExportService {
       throw new GoneException({
         code: ACCOUNT_ERROR_CODE.EXPORT_EXPIRED,
         message: "L'export a expiré : demandez-en un nouveau.",
+        i18nKey: "api.exports.expired",
       });
     }
     if (row.status !== "DONE" || !row.objectKey) {
       throw new ConflictException({
         code: ACCOUNT_ERROR_CODE.EXPORT_NOT_READY,
         message: "L'export n'est pas encore prêt.",
+        i18nKey: "api.exports.not_ready",
       });
     }
     let stream: Readable;
@@ -490,6 +493,7 @@ function notFound(): NotFoundException {
   return new NotFoundException({
     code: ACCOUNT_ERROR_CODE.EXPORT_NOT_FOUND,
     message: "Export introuvable dans l'organisation.",
+    i18nKey: "api.exports.not_found",
   });
 }
 

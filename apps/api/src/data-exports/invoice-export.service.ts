@@ -117,6 +117,7 @@ export class InvoiceExportService {
       throw new BadRequestException({
         code: ACCOUNT_ERROR_CODE.PERIOD_INVALID,
         message: "Cette période ne peut pas être relancée.",
+        i18nKey: "api.exports.period_not_rerunnable",
       });
     }
     const id = await this.claimRerun(orgId, period);
@@ -225,6 +226,7 @@ export class InvoiceExportService {
       throw new ConflictException({
         code: ACCOUNT_ERROR_CODE.EXPORT_IN_PROGRESS,
         message: "Un export de cette période est déjà en cours.",
+        i18nKey: "api.exports.period_in_progress",
       });
     }
     return id;
@@ -322,5 +324,6 @@ function smtpNotConfigured(): ConflictException {
   return new ConflictException({
     code: ACCOUNT_ERROR_CODE.SMTP_NOT_CONFIGURED,
     message: "L'export mensuel nécessite l'envoi d'emails, non configuré sur cette instance.",
+    i18nKey: "api.exports.smtp_not_configured",
   });
 }

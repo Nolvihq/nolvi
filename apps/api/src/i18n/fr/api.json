@@ -63,5 +63,25 @@
   },
   "quotas": {
     "exceeded": "Quota du mois atteint ({limit}/{limit}), remis à zéro le {resetDate}."
+  },
+  "exports": {
+    "in_progress": "Un export est déjà en cours.",
+    "expired": "L'export a expiré : demandez-en un nouveau.",
+    "not_ready": "L'export n'est pas encore prêt.",
+    "not_found": "Export introuvable dans l'organisation.",
+    "period_not_rerunnable": "Cette période ne peut pas être relancée.",
+    "period_in_progress": "Un export de cette période est déjà en cours.",
+    "smtp_not_configured": "L'export mensuel nécessite l'envoi d'emails, non configuré sur cette instance."
+  },
+  "org_deletion": {
+    "other_owner": "Cette organisation a un autre propriétaire.",
+    "owns_other_org": "Ce compte est aussi propriétaire d'une autre organisation.",
+    "export_in_progress": "Un export est en cours : attendez sa fin.",
+    "invalid_password": "Mot de passe incorrect.",
+    "keep_invoices_required": "Confirmez que vous avez conservé vos factures.",
+    "org_name_mismatch": "Le nom saisi ne correspond pas au nom de l'organisation.",
+    "export_not_downloaded": "Téléchargez d'abord un export complet récent de vos données.",
+    "timeout": "La suppression n'a pas pu aboutir à temps : réessayez dans un instant.",
+    "org_not_found": "Organisation introuvable."
   }
 }

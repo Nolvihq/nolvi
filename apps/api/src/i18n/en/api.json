@@ -63,5 +63,25 @@
   },
   "quotas": {
     "exceeded": "Monthly quota reached ({limit}/{limit}). It resets on {resetDate}."
+  },
+  "exports": {
+    "in_progress": "An export is already in progress.",
+    "expired": "The export has expired. Request a new one.",
+    "not_ready": "The export is not ready yet.",
+    "not_found": "Export not found in the organisation.",
+    "period_not_rerunnable": "This period cannot be run again.",
+    "period_in_progress": "An export for this period is already in progress.",
+    "smtp_not_configured": "The monthly export needs email sending, which is not configured on this instance."
+  },
+  "org_deletion": {
+    "other_owner": "This organisation has another owner.",
+    "owns_other_org": "This account also owns another organisation.",
+    "export_in_progress": "An export is in progress. Wait for it to finish.",
+    "invalid_password": "Incorrect password.",
+    "keep_invoices_required": "Confirm that you have kept your invoices.",
+    "org_name_mismatch": "The name you entered does not match the name of the organisation.",
+    "export_not_downloaded": "First download a recent full export of your data.",
+    "timeout": "The deletion could not finish in time. Try again in a moment.",
+    "org_not_found": "Organisation not found."
   }
 }
