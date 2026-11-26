@@ -73,6 +73,7 @@ export class InvoiceFinalizationService {
       throw new ConflictException({
         code: EINVOICE_ERROR_CODE.TRANSMISSION_FROZEN,
         message: "Le fichier de cette facture a été figé à sa transmission à la plateforme : il ne peut plus être régénéré.",
+        i18nKey: "api.einvoicing.transmission_frozen",
       });
     }
     const outcome = await this.generateFacturx(orgId, invoice);

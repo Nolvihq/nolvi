@@ -83,5 +83,12 @@
     "export_not_downloaded": "Téléchargez d'abord un export complet récent de vos données.",
     "timeout": "La suppression n'a pas pu aboutir à temps : réessayez dans un instant.",
     "org_not_found": "Organisation introuvable."
+  },
+  "einvoicing": {
+    "transmission_not_found": "Transmission introuvable dans l'organisation.",
+    "invoice_not_found": "Facture introuvable dans l'organisation.",
+    "retry_not_allowed": "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.",
+    "file_not_ready": "Le Factur-X de cette facture n'est pas prêt : régénérez-le avant de renvoyer.",
+    "transmission_frozen": "Le fichier de cette facture a été figé à sa transmission à la plateforme : il ne peut plus être régénéré."
   }
 }

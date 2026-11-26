@@ -75,19 +75,30 @@ export class TransmissionDispatchService {
   // (la PA a pu accepter un envoi dont la réponse a été perdue). Lecture par forOrg, état et événement en une transaction.
   async requestRetry(orgId: string, transmissionId: string): Promise<void> {
     const transmission = await this.loadTransmission(orgId, transmissionId);
-    if (!transmission) throw new NotFoundException("Transmission introuvable dans l'organisation.");
+    if (!transmission) throw new NotFoundException({
+      message: "Transmission introuvable dans l'organisation.",
+      i18nKey: "api.einvoicing.transmission_not_found",
+    });
     // CONNECTION_REPLACED : l'envoi a pu aboutir sur l'ancien compte, jamais de renvoi (doublon possible, pas d'idempotence).
     if (
       transmission.status !== "FAILED" ||
       transmission.paInvoiceId !== null ||
       transmission.reasonCode === CONNECTION_REPLACED_EVENT_REASON
     ) {
-      throw retryError(EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED, "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.");
+      throw retryError(
+        EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED,
+        "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.",
+        "api.einvoicing.retry_not_allowed",
+      );
     }
     if (transmission.reasonCode === "FILE_NOT_READY" && transmission.frozenKey === null) {
       const invoice = await this.invoicesRead.getForOrg(orgId, transmission.invoiceId);
       if (invoice?.facturxStatus !== "DONE") {
-        throw retryError(EINVOICE_ERROR_CODE.FILE_NOT_READY, "Le Factur-X de cette facture n'est pas prêt : régénérez-le avant de renvoyer.");
+        throw retryError(
+          EINVOICE_ERROR_CODE.FILE_NOT_READY,
+          "Le Factur-X de cette facture n'est pas prêt : régénérez-le avant de renvoyer.",
+          "api.einvoicing.file_not_ready",
+        );
       }
     }
 
@@ -114,7 +125,11 @@ export class TransmissionDispatchService {
         },
       });
       if (count !== 1) {
-        throw retryError(EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED, "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.");
+        throw retryError(
+          EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED,
+          "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.",
+          "api.einvoicing.retry_not_allowed",
+        );
       }
       await this.events.appendKesselEvent(tx, { orgId, transmissionId, kind: "RETRIED", at: now });
     });
@@ -458,8 +473,8 @@ export class TransmissionDispatchService {
   }
 }
 
-function retryError(code: EInvoiceErrorBody["code"], message: string): ConflictException {
-  return new ConflictException({ code, message });
+function retryError(code: EInvoiceErrorBody["code"], message: string, i18nKey: string): ConflictException {
+  return new ConflictException({ code, message, i18nKey });
 }
 
 function sha256Of(bytes: Buffer): string {

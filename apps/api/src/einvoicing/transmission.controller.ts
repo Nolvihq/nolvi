@@ -35,7 +35,10 @@ export class TransmissionController {
     @Param("invoiceId") invoiceId: string,
   ): Promise<InvoiceTransmissionLookupDto> {
     const lookup = isUUID(invoiceId) ? await this.read.lookup(requireOrg(session), invoiceId) : null;
-    if (!lookup) throw new NotFoundException("Facture introuvable dans l'organisation.");
+    if (!lookup) throw new NotFoundException({
+      message: "Facture introuvable dans l'organisation.",
+      i18nKey: "api.einvoicing.invoice_not_found",
+    });
     return lookup;
   }
 }
