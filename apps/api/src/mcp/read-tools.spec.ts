@@ -208,6 +208,13 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
       expect((result.data as InvoiceItem).id).toBe(invoiceA);
     });
 
+    it("get_invoice n'expose pas les drapeaux de transmission du web (07-06)", async () => {
+      const result = await mcpCallTool(app, keyA, "get_invoice", { invoiceId: invoiceA });
+      expect(result.data).not.toHaveProperty("dueDateRequired");
+      expect(result.data).not.toHaveProperty("publicRoutingMode");
+      expect(result.data).not.toHaveProperty("transmissionRulesApply");
+    });
+
     it("get_invoice sur la facture d'une autre org : message d'introuvable", async () => {
       const result = await mcpCallTool(app, keyA, "get_invoice", { invoiceId: invoiceB });
       expect(result.isError).toBe(true);

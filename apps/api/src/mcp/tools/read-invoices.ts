@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { validateWindow, type InvoiceListItemDto } from "@kessel/shared";
+import { validateWindow, type InvoiceDetailDto, type InvoiceListItemDto } from "@kessel/shared";
 import type { McpPrincipal } from "../mcp-principal";
 import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError, READ_TOOL_ANNOTATIONS, runTool } from "../run-tool";
@@ -29,6 +29,18 @@ function withoutTransmission(item: InvoiceListItemDto): Omit<InvoiceListItemDto,
   const copy = { ...item };
   delete copy.transmission;
   return copy;
+}
+
+// 07-06 : les drapeaux de pré-validation et de routage public sont faits pour le web ; la surface MCP reste figée.
+const WEB_ONLY_DETAIL_FIELDS: ReadonlySet<string> = new Set(["transmissionRulesApply", "dueDateRequired", "publicRoutingMode"]);
+
+function withoutTransmissionFlags(
+  detail: InvoiceDetailDto,
+): Omit<InvoiceDetailDto, "transmissionRulesApply" | "dueDateRequired" | "publicRoutingMode"> {
+  return Object.fromEntries(Object.entries(detail).filter(([key]) => !WEB_ONLY_DETAIL_FIELDS.has(key))) as Omit<
+    InvoiceDetailDto,
+    "transmissionRulesApply" | "dueDateRequired" | "publicRoutingMode"
+  >;
 }
 
 export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext, principal: McpPrincipal, i18n: McpI18n): void {
@@ -65,7 +77,7 @@ export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext,
         assertUuid(invoiceId);
         const invoice = await ctx.invoicesRead.getDetail(principal.orgId, invoiceId);
         if (!invoice) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
-        return invoice;
+        return withoutTransmissionFlags(invoice);
       }),
   );
 
