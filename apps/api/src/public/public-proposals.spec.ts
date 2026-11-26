@@ -187,6 +187,20 @@ describe("e2e /api/public/proposals/:token (DELIV-01/02 : token hashé, 404, iso
     // Anti-énumération : aucun id cross-org exploitable exposé.
     expect(body.orgId).toBeUndefined();
     expect(body.dealId).toBeUndefined();
+    // Langue de l'organisation (defaultLocale par défaut : fr).
+    expect(body.locale).toBe("fr");
+  });
+
+  it("2b. la proposition publique expose la langue de l'organisation (en quand defaultLocale vaut en)", async () => {
+    await app.basePrisma.organization.updateMany({ where: { name: "OrgPubB" }, data: { defaultLocale: "en" } });
+    const proposalId = await createProposal(cookieB, dealBId);
+    await addLine(cookieB, proposalId);
+    const { token } = await send(cookieB, proposalId);
+
+    const res = await fetch(`${app.baseUrl}/api/public/proposals/${token}`);
+
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { locale: string }).locale).toBe("en");
   });
 
   it("3. PDF non signé public : GET :token/pdf SANS cookie token valide -> 200 application/pdf %PDF ; token bidon -> 404", async () => {

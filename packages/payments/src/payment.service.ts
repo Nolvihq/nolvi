@@ -99,6 +99,13 @@ export interface PublicPaymentView {
   amountCents: number;
   currency: string;
   orgName: string;
+  // Langue de l'organisation (defaultLocale) : la page de paiement s'ouvre dans cette langue (I18N-01, Q3).
+  locale: "fr" | "en";
+}
+
+// Normalise Organization.defaultLocale vers les deux langues prises en charge : une balise en* donne en, le reste fr.
+function toPublicLocale(value: string | null | undefined): "fr" | "en" {
+  return value && /^en(-|$)/i.test(value) ? "en" : "fr";
 }
 
 // PaymentReceivedPayload — exported so apps/api StripeWebhookController can type the result.
@@ -278,10 +285,11 @@ export class PaymentService {
     const orgRow = await kysely
       .selectFrom("organization")
       .where("id", "=", payment.orgId)
-      .select("name")
+      .select(["name", "defaultLocale"])
       .executeTakeFirst();
 
     const orgName = orgRow?.name ?? "";
+    const locale = toPublicLocale(orgRow?.defaultLocale);
 
     let invoiceView: PublicPaymentView["invoice"] = null;
     let invoicePaid = false;
@@ -318,6 +326,7 @@ export class PaymentService {
       amountCents: payment.amountCents,
       currency: payment.currency,
       orgName,
+      locale,
       invoice: invoiceView,
     };
 

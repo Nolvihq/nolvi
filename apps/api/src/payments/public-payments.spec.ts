@@ -131,6 +131,7 @@ describe("e2e GET /api/public/payments/:token (PAY-02 / T-3-enum — RED Wave 0)
       amountCents?: number;
       currency?: string;
       orgName?: string;
+      locale?: string;
       alreadyPaid?: boolean;
       invoice?: unknown;
     };
@@ -143,6 +144,21 @@ describe("e2e GET /api/public/payments/:token (PAY-02 / T-3-enum — RED Wave 0)
     expect(body.amountCents).toBeGreaterThan(0);
     expect(body.currency).toBe("EUR");
     expect(body.orgName).toBeTruthy();
+    // Langue de l'organisation (defaultLocale par défaut : fr).
+    expect(body.locale).toBe("fr");
+  });
+
+  it("I18N-01 : le DTO de paiement public expose locale en quand defaultLocale de l'organisation vaut en", async () => {
+    const paymentToken = await createSignedProposal();
+    await app.basePrisma.organization.update({ where: { id: orgId }, data: { defaultLocale: "en" } });
+    try {
+      const res = await fetch(`${app.baseUrl}/api/public/payments/${paymentToken}`);
+
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { locale?: string }).locale).toBe("en");
+    } finally {
+      await app.basePrisma.organization.update({ where: { id: orgId }, data: { defaultLocale: "fr" } });
+    }
   });
 
   it("T-3-enum: token inconnu (garbage) → 404 indifférencié (anti-énumération)", async () => {

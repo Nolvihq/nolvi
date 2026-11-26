@@ -63,7 +63,14 @@ export interface PublicProposalDto {
   grandTotal: string;
   vatTotals: VatTotalsDto; // TVA calculée serveur (TVA-02/03/04)
   orgName: string;
+  // Langue de l'organisation (defaultLocale) : la page publique s'ouvre dans cette langue (I18N-01, Q3).
+  locale: "fr" | "en";
   status: string;
+}
+
+// Normalise Organization.defaultLocale vers les deux langues prises en charge : une balise en* donne en, le reste fr.
+function toPublicLocale(value: string | null | undefined): "fr" | "en" {
+  return value && /^en(-|$)/i.test(value) ? "en" : "fr";
 }
 
 export interface ProposalEventDto {
@@ -202,8 +209,8 @@ export class DeliveryService {
 
     const org = (await basePrisma.organization.findUnique({
       where: { id: row.orgId },
-      select: { name: true, vatRegime: true } as never,
-    })) as { name: string; vatRegime: string } | null;
+      select: { name: true, vatRegime: true, defaultLocale: true } as never,
+    })) as { name: string; vatRegime: string; defaultLocale: string } | null;
 
     const vatRegime = (org?.vatRegime ?? "NORMAL") as "FRANCHISE" | "NORMAL" | "INTRACOM";
     const vatTotals = computeVatTotals(
@@ -215,7 +222,7 @@ export class DeliveryService {
       vatRegime,
     );
 
-    return { lines, orgName: org?.name ?? "", vatTotals, grandTotal: grand };
+    return { lines, orgName: org?.name ?? "", locale: toPublicLocale(org?.defaultLocale), vatTotals, grandTotal: grand };
   }
 
   // getByToken : rendu lecture seule public. Renvoie un DTO public minimal (corps + devis + total +
@@ -224,7 +231,7 @@ export class DeliveryService {
     const row = await this.resolveByToken(token);
     if (!row) return null;
 
-    const { lines, orgName, vatTotals, grandTotal: grand } = await this.buildRenderInput(row);
+    const { lines, orgName, locale, vatTotals, grandTotal: grand } = await this.buildRenderInput(row);
 
     return {
       title: row.title,
@@ -233,6 +240,7 @@ export class DeliveryService {
       grandTotal: grand,
       vatTotals,
       orgName,
+      locale,
       status: row.status,
     };
   }
