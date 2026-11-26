@@ -48,5 +48,19 @@
   "deposit_readiness": {
     "title": "Identité légale incomplète : l'acompte ne sera pas facturé automatiquement.",
     "body": "Le client peut signer et payer l'acompte normalement. Sa facture d'acompte restera en brouillon tant que ces informations manquent :"
+  },
+  "send": {
+    "error": "Impossible d'envoyer la proposition. Réessayez.",
+    "copied": "Lien copié",
+    "download_error": "Impossible de télécharger le PDF signé. Réessayez.",
+    "sending": "Envoi…",
+    "copy_client_link": "Copier le lien client",
+    "downloading": "Téléchargement…",
+    "download_signed": "Télécharger le PDF signé",
+    "send": "Envoyer",
+    "client_link": "Lien client",
+    "copy_aria": "Copier le lien",
+    "manual_hint": "Copie automatique indisponible : copiez le lien manuellement.",
+    "file_signed_suffix": "signee"
   }
 }

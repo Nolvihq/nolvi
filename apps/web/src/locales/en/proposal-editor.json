@@ -48,5 +48,19 @@
   "deposit_readiness": {
     "title": "Incomplete legal identity: the deposit will not be invoiced automatically.",
     "body": "The client can sign and pay the deposit as usual. The deposit invoice stays a draft until this information is complete:"
+  },
+  "send": {
+    "error": "Could not send the proposal. Try again.",
+    "copied": "Link copied",
+    "download_error": "Could not download the signed PDF. Try again.",
+    "sending": "Sending…",
+    "copy_client_link": "Copy the client link",
+    "downloading": "Downloading…",
+    "download_signed": "Download the signed PDF",
+    "send": "Send",
+    "client_link": "Client link",
+    "copy_aria": "Copy the link",
+    "manual_hint": "Automatic copy is unavailable. Copy the link manually.",
+    "file_signed_suffix": "signed"
   }
 }
