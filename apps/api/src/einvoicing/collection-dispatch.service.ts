@@ -1,0 +1,219 @@
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import { describeError } from "@kessel/auth";
+import { basePrisma, forOrg, type Prisma } from "@kessel/db";
+import {
+  PA_PORT,
+  type PaCollectionAmount,
+  type PaCollectionResult,
+  type PaCredentials,
+  type PaPort,
+} from "@kessel/einvoicing";
+import { CLAIM_BATCH, CLAIM_LEASE_MS, FILE_RECHECK_MS } from "./transmission-backoff";
+import { EInvoiceConnectionService } from "./einvoice-connection.service";
+import { TransmissionEventsWriter } from "./transmission-events.writer";
+
+// CollectionDispatchService : envoi des notices d'encaissement (212 « Encaissée ») en file à la plateforme agréée
+// (EINV-04, D-01, D-05). Même mécanique que l'envoi des factures (TransmissionDispatchService) : aucun appel réseau dans
+// une transaction de paiement, tout part d'ici, depuis un cron.
+//
+// basePrisma revu ici (AGENTS.md : « un nouvel usage du client brut demande une revue ») : la réclamation est une
+// requête inter-org BORNÉE (lot de CLAIM_BATCH lignes, transmission DEPOSITED et connexion ACTIVE de la MÊME org
+// seulement, gabarit $queryRaw paramétré, aucune concaténation). Ensuite chaque ligne est traitée avec son orgId
+// explicite, et toute écriture d'état est conditionnée au bail (where { id, orgId, lockedUntil }) : un travailleur en
+// retard n'écrase rien. Les lectures passent par forOrg.
+//
+// Sûreté de l'envoi : SENDING et l'heure de début sont écrits AVANT l'appel à la PA (qui n'offre aucune clé
+// d'idempotence). Avant tout nouvel envoi dont un essai a pu aboutir, on adopte le 212 déjà présent chez la PA.
+
+// Marge avant sendStartedAt pour reconnaître un 212 enregistré par un essai ambigu (écart d'horloge PA / Kessel).
+export const COLLECTION_ADOPT_MARGIN_MS = 300_000;
+
+// Ligne réclamée : lockedUntil est le jeton de bail, relu de la base (jamais recalculé côté JS).
+interface ClaimedRow {
+  id: string;
+  orgId: string;
+  lockedUntil: Date;
+}
+
+type NoticeRow = NonNullable<Awaited<ReturnType<CollectionDispatchService["loadNotice"]>>>;
+
+@Injectable()
+export class CollectionDispatchService {
+  private readonly logger = new Logger(CollectionDispatchService.name);
+
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(
+    @Inject(PA_PORT) private readonly pa: PaPort,
+    @Inject(EInvoiceConnectionService) private readonly connections: EInvoiceConnectionService,
+    @Inject(TransmissionEventsWriter) private readonly events: TransmissionEventsWriter,
+  ) {}
+
+  // Réclame les notices dues et traite chaque ligne. Une erreur inattendue sur une ligne est journalisée (nom et code
+  // seulement) : son bail expire et la ligne suivante est traitée. Retourne le nombre de lignes réclamées.
+  async dispatchDue(now: Date): Promise<number> {
+    const claimed = await this.claim(now);
+    for (const row of claimed) {
+      try {
+        await this.processRow(row, now);
+      } catch (error: unknown) {
+        this.logError("Envoi d'une notice d'encaissement en échec", error);
+      }
+    }
+    return claimed.length;
+  }
+
+  // Une seule requête : les notices dues, dont la transmission est DEPOSITED (identifiant PA connu, facture acceptée) et
+  // la connexion ACTIVE, sont verrouillées sans attente (SKIP LOCKED) puis marquées d'un bail. Les jointures portent
+  // sur orgId : aucune notice n'est réclamée avec la transmission ou la connexion d'une autre org.
+  private async claim(now: Date): Promise<ClaimedRow[]> {
+    const lease = new Date(now.getTime() + CLAIM_LEASE_MS);
+    return basePrisma.$queryRaw<ClaimedRow[]>`
+      WITH due AS (
+        SELECT n."id"
+        FROM "InvoiceCollectionNotice" n
+        JOIN "InvoiceTransmission" t
+          ON t."id" = n."transmissionId" AND t."orgId" = n."orgId"
+          AND t."status" = 'DEPOSITED' AND t."paInvoiceId" IS NOT NULL
+        JOIN "EInvoiceConnection" c ON c."orgId" = n."orgId" AND c."status" = 'ACTIVE'
+        WHERE n."status" IN ('QUEUED', 'SENDING')
+          AND n."nextAttemptAt" <= ${now}
+          AND (n."lockedUntil" IS NULL OR n."lockedUntil" < ${now})
+        ORDER BY n."nextAttemptAt"
+        LIMIT ${CLAIM_BATCH}
+        FOR UPDATE OF n SKIP LOCKED
+      )
+      UPDATE "InvoiceCollectionNotice" u
+      SET "lockedUntil" = ${lease}
+      FROM due
+      WHERE u."id" = due."id"
+      RETURNING u."id", u."orgId", u."lockedUntil"`;
+  }
+
+  private loadNotice(orgId: string, id: string) {
+    return forOrg(orgId).invoiceCollectionNotice.findFirst({
+      where: { id },
+      include: { transmission: { select: { status: true, paInvoiceId: true } } },
+    });
+  }
+
+  private async processRow(row: ClaimedRow, now: Date): Promise<void> {
+    const notice = await this.loadNotice(row.orgId, row.id);
+    const paInvoiceId = notice?.transmission.paInvoiceId ?? null;
+    if (
+      !notice ||
+      (notice.status !== "QUEUED" && notice.status !== "SENDING") ||
+      notice.transmission.status !== "DEPOSITED" ||
+      paInvoiceId === null
+    ) {
+      await this.release(row);
+      return;
+    }
+
+    // Sans identifiants lisibles (connexion changée entre-temps, clé perdue) : on repasse plus tard, sans compter d'essai.
+    const creds = await this.connections.loadActiveCredentials(row.orgId);
+    if (!creds) {
+      await this.transition(row, { lockedUntil: null, nextAttemptAt: new Date(now.getTime() + FILE_RECHECK_MS) });
+      return;
+    }
+
+    await this.send(row, notice, paInvoiceId, creds, now);
+  }
+
+  // SENDING et heure de début AVANT l'appel ; sendStartedAt garde sa première valeur.
+  private async send(
+    row: ClaimedRow,
+    notice: NoticeRow,
+    paInvoiceId: string,
+    creds: PaCredentials,
+    now: Date,
+  ): Promise<void> {
+    const started = await this.transition(row, {
+      status: "SENDING",
+      ...(notice.sendStartedAt === null ? { sendStartedAt: now } : {}),
+    });
+    if (!started) return;
+
+    let result: PaCollectionResult;
+    try {
+      result = await this.pa.sendCollection(creds, {
+        paInvoiceId,
+        paidOn: notice.paidOn,
+        currency: "EUR",
+        amounts: notice.reportedData as unknown as PaCollectionAmount[],
+      });
+    } catch (error: unknown) {
+      // Réponse perdue ou erreur réseau : l'envoi a pu aboutir, l'essai suivant cherche le 212 chez la PA d'abord.
+      this.logError("Envoi d'une notice d'encaissement à la PA en erreur", error);
+      await this.release(row);
+      return;
+    }
+
+    switch (result.kind) {
+      case "ACCEPTED":
+        await this.markSent(row, result.paEventId, now);
+        return;
+      default:
+        await this.release(row);
+        return;
+    }
+  }
+
+  private async markSent(row: ClaimedRow, paEventId: string | null, now: Date): Promise<void> {
+    await this.transition(
+      row,
+      { status: "SENT", paEventId, lockedUntil: null, nextAttemptAt: null, lastErrorCode: null },
+      async (tx) => {
+        await this.collectionEvent(tx, row, "COLLECTION_SENT", now);
+      },
+    );
+  }
+
+  private async collectionEvent(
+    tx: Prisma.TransactionClient,
+    row: ClaimedRow,
+    kind: "COLLECTION_SENT" | "COLLECTION_RETRYING" | "COLLECTION_FAILED",
+    at: Date,
+    reason?: string,
+  ): Promise<void> {
+    const notice = await tx.invoiceCollectionNotice.findFirst({
+      where: { id: row.id, orgId: row.orgId },
+      select: { transmissionId: true },
+    });
+    if (!notice) return;
+    await this.events.appendKesselEvent(tx, {
+      orgId: row.orgId,
+      transmissionId: notice.transmissionId,
+      kind,
+      reason,
+      at,
+    });
+  }
+
+  // Écriture d'état conditionnée au bail, et les événements associés dans la même transaction. false : le bail a été
+  // perdu (une autre instance a repris la ligne), rien n'est écrit.
+  private async transition(
+    row: ClaimedRow,
+    data: Prisma.InvoiceCollectionNoticeUpdateManyMutationInput,
+    after?: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<boolean> {
+    return basePrisma.$transaction(async (tx) => {
+      const { count } = await tx.invoiceCollectionNotice.updateMany({
+        where: { id: row.id, orgId: row.orgId, lockedUntil: row.lockedUntil },
+        data,
+      });
+      if (count !== 1) return false;
+      if (after) await after(tx);
+      return true;
+    });
+  }
+
+  private async release(row: ClaimedRow): Promise<void> {
+    await this.transition(row, { lockedUntil: null });
+  }
+
+  // Journal : nom et code seulement, jamais d'identifiants, de montants ni de corps de réponse de la PA (T-07-32).
+  private logError(context: string, error: unknown): void {
+    const { name, code } = describeError(error);
+    this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
+  }
+}

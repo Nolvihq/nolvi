@@ -67,7 +67,7 @@ export interface BootTestAppOptions {
 
 // Crons de la facturation électronique, arrêtés dans toute app de test : ils tournent chaque minute et
 // rendraient les specs non déterministes. Les specs de job appellent run() directement (précédent invoice-export.spec.ts).
-const EINVOICE_CRON_NAMES = ["einvoice-dispatch", "einvoice-poll", "einvoice-reconcile"];
+const EINVOICE_CRON_NAMES = ["einvoice-dispatch", "einvoice-poll", "einvoice-reconcile", "einvoice-collection"];
 
 const TEST_SMTP_HOST = "smtp.kessel.test";
 // Joi .email() refuse le TLD .test (liste IANA) : example.com est accepté.
