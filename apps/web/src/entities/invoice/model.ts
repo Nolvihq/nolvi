@@ -14,8 +14,9 @@ import type {
   OperationCategory,
 } from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { roleFlags } from "@/shared/lib/use-is-owner";
-import { formatEur } from "@/shared/lib/format-eur";
+import { formatDate, formatEur, formatNumber, MINUS_SIGN } from "@/shared/lib/format";
 import { LINE_SOURCE_LABEL, type InvoiceDisplayStatus } from "./status";
 
 export { computeLegalChecklist, OPERATION_CATEGORY_LABEL } from "@kessel/shared";
@@ -26,19 +27,21 @@ export type { MissingLegalField } from "@kessel/shared";
 
 const PARIS_TZ = "Europe/Paris";
 const MS_PER_DAY = 86_400_000;
-const MINUS_SIGN = "−";
 const QUANTITY_DECIMALS = 4;
 
-const PARIS_DATE = new Intl.DateTimeFormat("en-CA", {
-  timeZone: PARIS_TZ,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
+// Clé de jour technique (YYYY-MM-DD), indépendante de la langue : un formateur construit à la première
+// demande, jamais à l'import.
+let parisDateFormat: Intl.DateTimeFormat | null = null;
 
 /** Date calendaire Europe/Paris au format YYYY-MM-DD. */
 export function parisDate(d: Date): string {
-  return PARIS_DATE.format(d);
+  parisDateFormat ??= new Intl.DateTimeFormat("en-CA", {
+    timeZone: PARIS_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  return parisDateFormat.format(d);
 }
 
 function dayNumber(ymd: string): number {
@@ -210,17 +213,18 @@ export function invoiceTitle(inv: {
   isDeposit?: boolean;
 }): string {
   const isDeposit = inv.isDeposit === true && inv.docType === "INVOICE";
-  if (inv.invoiceNumber === null) return isDeposit ? "Brouillon de facture d'acompte" : "Brouillon de facture";
-  if (inv.docType === "CREDIT_NOTE") return `Avoir ${inv.invoiceNumber}`;
-  return isDeposit ? `Facture d'acompte ${inv.invoiceNumber}` : `Facture ${inv.invoiceNumber}`;
+  const number = inv.invoiceNumber;
+  if (number === null) return i18n.t(isDeposit ? "invoice:title.draft_deposit" : "invoice:title.draft");
+  if (inv.docType === "CREDIT_NOTE") return i18n.t("invoice:title.credit_note", { number });
+  return isDeposit ? i18n.t("invoice:title.deposit", { number }) : i18n.t("invoice:title.invoice", { number });
 }
 
-/** Quantité affichée : max 4 décimales, zéros de fin supprimés, virgule, moins typographique. */
+/** Quantité affichée : max 4 décimales, zéros de fin supprimés, séparateur de la langue, moins typographique. */
 export function formatQuantity(q: string): string {
   const n = Number(q);
   if (Number.isNaN(n)) return q;
-  const fixed = Math.abs(n).toFixed(QUANTITY_DECIMALS).replace(/\.?0+$/, "");
-  const text = fixed.replace(".", ",");
+  const rounded = Number(Math.abs(n).toFixed(QUANTITY_DECIMALS));
+  const text = formatNumber(rounded, { maximumFractionDigits: QUANTITY_DECIMALS, useGrouping: false });
   return n < 0 ? `${MINUS_SIGN}${text}` : text;
 }
 
@@ -323,17 +327,10 @@ export interface UndeductedDepositCopy {
 
 /** CR-01 : textes du refus d'un solde dont `count` acomptes ne sont pas déduits (singulier, pluriel). */
 export function undeductedDepositCopy(count: number): UndeductedDepositCopy {
-  if (count === 1) {
-    return {
-      title: "Un acompte du projet n'est pas déduit de ce solde.",
-      sentence: "Le client l'a déjà payé : déduisez-le de ce solde avant d'émettre.",
-      success: "Acompte déduit. Vérifiez le net à payer, puis émettez la facture.",
-    };
-  }
   return {
-    title: `${count} acomptes du projet ne sont pas déduits de ce solde.`,
-    sentence: "Le client les a déjà payés : déduisez-les de ce solde avant d'émettre.",
-    success: "Acomptes déduits. Vérifiez le net à payer, puis émettez la facture.",
+    title: i18n.t("invoice:deposit.undeducted_title", { count }),
+    sentence: i18n.t("invoice:deposit.undeducted_sentence", { count }),
+    success: i18n.t("invoice:deposit.undeducted_success", { count }),
   };
 }
 
@@ -341,8 +338,8 @@ export function undeductedDepositCopy(count: number): UndeductedDepositCopy {
 export function undeductedDepositLabel(entry: Pick<UndeductedDepositEntry, "invoiceNumber" | "collectedAt">): string {
   const date = formatDateParis(entry.collectedAt);
   return entry.invoiceNumber === null
-    ? `Acompte encaissé le ${date} (sans facture)`
-    : `Acompte ${entry.invoiceNumber} · ${date}`;
+    ? i18n.t("invoice:deposit.undeducted_label_no_invoice", { date })
+    : i18n.t("invoice:deposit.undeducted_label", { number: entry.invoiceNumber, date });
 }
 
 /** 409 « budget déjà facturé » : id de la facture existante portée par le corps d'erreur, sinon null. */
@@ -383,10 +380,12 @@ export function isBalanceInvoice(inv: {
   });
 }
 
-export const DEPOSIT_DEDUCTION_LABEL = "Acompte déduit";
+export function depositDeductionLabel(): string {
+  return i18n.t("invoice:deposit.deduction_label");
+}
 
 export function lineOriginLabel(line: Pick<InvoiceLineDto, "sourceType" | "quantity">, docType: InvoiceDocType): string {
-  return isDepositDeductionLine(line, docType) ? DEPOSIT_DEDUCTION_LABEL : LINE_SOURCE_LABEL[line.sourceType];
+  return isDepositDeductionLine(line, docType) ? depositDeductionLabel() : LINE_SOURCE_LABEL[line.sourceType];
 }
 
 const AMOUNT_SCALE_DECIMALS = 4;
@@ -418,27 +417,20 @@ export function isFullyCoveredByDeposits(inv: {
 export function roundingGapNote(gapCents: number | null, collectedAmountTtc: string | null): string | null {
   if (gapCents === null || gapCents === 0 || collectedAmountTtc === null) return null;
   const gap = formatEur(Math.abs(gapCents) / PERCENT);
-  return `Écart de ${gap} entre le TTC de la facture et le montant encaissé (${formatEur(collectedAmountTtc)}) : arrondi du HT et de la TVA.`;
+  return i18n.t("invoice:notice.rounding_gap", { gap, collected: formatEur(collectedAmountTtc) });
 }
 
-const AUTO_EMAIL_NOTICES: Partial<Record<DepositEmailStatus, { tone: "red" | "amber"; text: string }>> = {
-  FAILED: {
-    tone: "red",
-    text: "L'envoi par email a échoué. L'émission de la facture n'est pas affectée. Renvoyez-la avec « Envoyer par email ».",
-  },
-  NO_SMTP: {
-    tone: "amber",
-    text: "Email non envoyé : SMTP non configuré. Téléchargez le PDF pour l'envoyer vous-même.",
-  },
-  NO_RECIPIENT: {
-    tone: "amber",
-    text: "Email non envoyé : le contact du deal n'a pas d'adresse email. Utilisez « Envoyer par email » pour saisir le destinataire.",
-  },
+// Table de clés, jamais de texte : le texte est résolu à l'appel de `autoEmailNotice`.
+const AUTO_EMAIL_NOTICES: Partial<Record<DepositEmailStatus, { tone: "red" | "amber"; key: string }>> = {
+  FAILED: { tone: "red", key: "invoice:notice.auto_email_failed" },
+  NO_SMTP: { tone: "amber", key: "invoice:notice.auto_email_no_smtp" },
+  NO_RECIPIENT: { tone: "amber", key: "invoice:notice.auto_email_no_recipient" },
 };
 
 /** D-19 : bloc d'avertissement de l'envoi automatique ; SENT, PENDING et absence d'envoi n'en ont pas. */
 export function autoEmailNotice(email: InvoiceDetailDto["autoEmail"]): { tone: "red" | "amber"; text: string } | null {
-  return email ? (AUTO_EMAIL_NOTICES[email.status] ?? null) : null;
+  const notice = email ? AUTO_EMAIL_NOTICES[email.status] : undefined;
+  return notice ? { tone: notice.tone, text: i18n.t(notice.key) } : null;
 }
 
 export interface DepositDraftBanner {
@@ -448,24 +440,22 @@ export interface DepositDraftBanner {
   href: string;
 }
 
+function depositBannerCopy(count: number): Omit<DepositDraftBanner, "href"> {
+  return {
+    title: i18n.t("invoice:deposit.banner_title", { count }),
+    body: i18n.t("invoice:deposit.banner_body", { count }),
+    linkLabel: i18n.t("invoice:deposit.banner_link", { count }),
+  };
+}
+
 /** D-04 : bandeau global des factures d'acompte restées en brouillon ; null s'il n'y en a aucune. */
 export function depositDraftBanner(items: readonly InvoiceListItemDto[]): DepositDraftBanner | null {
   const drafts = items.filter((i) => i.isDeposit && i.status === "DRAFT" && i.docType === "INVOICE");
   if (drafts.length === 0) return null;
   if (drafts.length === 1) {
-    return {
-      title: "Une facture d'acompte attend d'être émise.",
-      body: "Le paiement du client est enregistré. Vérifiez le brouillon, complétez ce qui manque, puis émettez-le en un clic.",
-      linkLabel: "Voir le brouillon",
-      href: `/invoices/${drafts[0].id}`,
-    };
+    return { ...depositBannerCopy(1), href: `/invoices/${drafts[0].id}` };
   }
-  return {
-    title: `${drafts.length} factures d'acompte attendent d'être émises.`,
-    body: "Les paiements des clients sont enregistrés. Vérifiez chaque brouillon, complétez ce qui manque, puis émettez-le en un clic.",
-    linkLabel: "Voir les brouillons",
-    href: "/invoices?status=DRAFT",
-  };
+  return { ...depositBannerCopy(drafts.length), href: "/invoices?status=DRAFT" };
 }
 
 /** Total HT d'une ligne = quantité x PU, en centimes entiers (arrondi half-up), "x.yy" ; null si illisible. */
@@ -483,18 +473,18 @@ export function lineTotalHt(quantity: string, unitPrice: string): string | null 
   return `${negative && cents !== BigInt(0) ? "-" : ""}${whole.toString()}.${frac}`;
 }
 
-/** Taux de TVA affiché : "0.2000" -> "20 %", "0.0550" -> "5,5 %". */
+/** Taux de TVA affiché : "0.2000" -> "20 %" (fr) ou "20%" (en), "0.0550" -> "5,5 %" ou "5.5%". */
 export function formatVatRate(vatRate: string): string {
   const n = Number(vatRate);
   if (Number.isNaN(n)) return vatRate;
   const percent = Number((n * PERCENT).toFixed(AMOUNT_SCALE_DECIMALS));
-  return `${String(percent).replace(".", ",")} %`;
+  const value = formatNumber(percent, { maximumFractionDigits: AMOUNT_SCALE_DECIMALS, useGrouping: false });
+  return i18n.t("invoice:vat_rate", { value });
 }
 
-/** ISO complet -> JJ/MM/AAAA (jour calendaire Paris). */
+/** ISO complet -> JJ/MM/AAAA (jour calendaire Paris, ordre identique en fr et en). */
 export function formatDateParis(iso: string): string {
-  const [year, month, day] = parisDate(new Date(iso)).split("-");
-  return `${day}/${month}/${year}`;
+  return formatDate(iso);
 }
 
 const LEGAL_SCOPES: readonly LegalScope[] = ["seller", "buyer", "invoice"];
@@ -548,9 +538,9 @@ export function deliveryAddressErrors(draft: DeliveryAddressDraft): DeliveryAddr
   if (isAddressBlank(draft)) return {};
   const errors: DeliveryAddressErrors = {};
   if ([draft.street, draft.postalCode, draft.city].some((v) => v.trim() === "")) {
-    errors.address = "Complétez la rue, le code postal et la ville, ou videz l'adresse.";
+    errors.address = i18n.t("invoice:errors.delivery_address");
   }
-  if (draft.country.trim() === "") errors.country = "Choisissez un pays pour l'adresse de livraison.";
+  if (draft.country.trim() === "") errors.country = i18n.t("invoice:errors.delivery_country");
   return errors;
 }
 

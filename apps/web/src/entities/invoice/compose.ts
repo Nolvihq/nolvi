@@ -8,7 +8,8 @@ import type {
   InvoiceListItemDto,
   InvoiceStatus,
 } from "@kessel/shared";
-import { isDepositDeductionLine } from "./model";
+import { i18n } from "@/shared/i18n";
+import { formatVatRate, isDepositDeductionLine } from "./model";
 
 // Composition d'un brouillon de facture (pur, sans React). Le serveur reste l'autorité sur les
 // totaux : seul `estimateLineHt` (B-11) donne une estimation HT, en centimes entiers (T-6-12).
@@ -23,19 +24,21 @@ export interface FreeLineDraft {
   vatTouched: boolean;
 }
 
-export const VAT_RATE_OPTIONS = [
-  { value: 0.2, label: "20 %" },
-  { value: 0.1, label: "10 %" },
-  { value: 0.055, label: "5,5 %" },
-  { value: 0.021, label: "2,1 %" },
-  { value: 0, label: "0 %" },
-] as const;
+const VAT_RATE_VALUES = [0.2, 0.1, 0.055, 0.021, 0] as const;
 
-export const SELECTION_REQUIRED_MESSAGE = "Sélectionnez au moins une ligne, une saisie ou ajoutez une ligne libre.";
+// Le libellé est un getter : le taux est formaté dans la langue active à chaque lecture.
+export const VAT_RATE_OPTIONS: ReadonlyArray<{ readonly value: number; readonly label: string }> = VAT_RATE_VALUES.map(
+  (value) => ({
+    value,
+    get label() {
+      return formatVatRate(String(value));
+    },
+  }),
+);
 
-const DESCRIPTION_REQUIRED = "Description requise.";
-const QUANTITY_INVALID = "Quantité invalide.";
-const PRICE_INVALID = "Prix invalide.";
+export function selectionRequiredMessage(): string {
+  return i18n.t("invoice:errors.selection_required");
+}
 const DEFAULT_VAT_RATE = 0.2;
 const ZERO_AMOUNT_PATTERN = /^-?0+(\.0+)?$/;
 const QUANTITY_PATTERN = /^\d+(\.\d{1,4})?$/;
@@ -73,10 +76,10 @@ export type FreeLineErrors = Partial<Record<"description" | "quantity" | "unitPr
 
 export function validateFreeLine(line: Pick<FreeLineDraft, "description" | "quantity" | "unitPrice">): FreeLineErrors {
   const errors: FreeLineErrors = {};
-  if (line.description.trim() === "") errors.description = DESCRIPTION_REQUIRED;
+  if (line.description.trim() === "") errors.description = i18n.t("invoice:errors.description_required");
   const quantity = toApiDecimal(line.quantity);
-  if (!QUANTITY_PATTERN.test(quantity) || Number(quantity) <= 0) errors.quantity = QUANTITY_INVALID;
-  if (!PRICE_PATTERN.test(toApiDecimal(line.unitPrice))) errors.unitPrice = PRICE_INVALID;
+  if (!QUANTITY_PATTERN.test(quantity) || Number(quantity) <= 0) errors.quantity = i18n.t("invoice:errors.quantity_invalid");
+  if (!PRICE_PATTERN.test(toApiDecimal(line.unitPrice))) errors.unitPrice = i18n.t("invoice:errors.price_invalid");
   return errors;
 }
 
@@ -260,8 +263,9 @@ export function canEditFreeLineVatRate(legal: OrgVatDefaults | null | undefined)
   return !isZeroVatRegime(legal?.vatRegime ?? null);
 }
 
-export const LEGAL_IDENTITY_UNAVAILABLE_MESSAGE =
-  "Identité légale indisponible : taux de TVA inconnu. Rechargez la page puis réessayez.";
+export function legalIdentityUnavailableMessage(): string {
+  return i18n.t("invoice:errors.legal_identity_unavailable");
+}
 
 /**
  * WR-02 : identité légale absente (chargement ou erreur) alors que des lignes libres existent -> le taux

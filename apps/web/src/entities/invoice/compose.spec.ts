@@ -22,7 +22,7 @@ import {
   freeLineDraftsFromInvoice,
   freeLinesEqual,
   hasSelection,
-  SELECTION_REQUIRED_MESSAGE,
+  selectionRequiredMessage,
   sumMinutes,
   validateFreeLine,
   type ComposeSelection,
@@ -108,7 +108,7 @@ describe("buildCreateInvoiceInput", () => {
 describe("hasSelection", () => {
   it("faux sans rien", () => {
     expect(hasSelection(sel())).toBe(false);
-    expect(SELECTION_REQUIRED_MESSAGE).toBe("Sélectionnez au moins une ligne, une saisie ou ajoutez une ligne libre.");
+    expect(selectionRequiredMessage()).toBe("Sélectionnez au moins une ligne, une saisie ou ajoutez une ligne libre.");
   });
   it("vrai avec budget, saisie ou ligne libre", () => {
     expect(hasSelection(sel({ includeBudget: true }))).toBe(true);

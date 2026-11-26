@@ -13,8 +13,8 @@ import { useAvailableDeposits, useCreateInvoice, useInvoices } from "@/entities/
 import { AVAILABLE_DEPOSITS_KEY, INVOICES_KEY } from "@/entities/invoice/keys";
 import { apiErrorCode, conflictInvoiceId, mutationErrorMessage } from "@/entities/invoice/model";
 import {
-  LEGAL_IDENTITY_UNAVAILABLE_MESSAGE,
-  SELECTION_REQUIRED_MESSAGE,
+  legalIdentityUnavailableMessage,
+  selectionRequiredMessage,
   buildCreateInvoiceInput,
   alignFreeLineVatRates,
   canEditFreeLineVatRate,
@@ -276,7 +276,7 @@ export function InvoiceComposePage() {
           <div>
             <p className="text-sm text-slate-700">{pluralElements(selectedCount)}</p>
             <p className="text-xs text-slate-500">{TOTALS_HELP}</p>
-            {showSelectionError && <p className="text-xs text-red-600">{SELECTION_REQUIRED_MESSAGE}</p>}
+            {showSelectionError && <p className="text-xs text-red-600">{selectionRequiredMessage()}</p>}
             {hasProject && depositsError && (
               <p role="alert" className="text-xs text-red-600">
                 {DEPOSITS_NOT_LOADED_MESSAGE}
@@ -284,7 +284,7 @@ export function InvoiceComposePage() {
             )}
             {vatRateUnknown && legalError && (
               <p role="alert" className="text-xs text-red-600">
-                {LEGAL_IDENTITY_UNAVAILABLE_MESSAGE}
+                {legalIdentityUnavailableMessage()}
               </p>
             )}
           </div>
