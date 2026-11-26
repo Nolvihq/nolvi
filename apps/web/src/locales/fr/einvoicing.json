@@ -206,6 +206,43 @@
     },
     "load_error": {
       "heading": "Impossible de charger le tableau de préparation."
+    },
+    "countdown": {
+      "value_unit_one": "jour restant",
+      "value_unit_other": "jours restants",
+      "until": "avant le {{date}}",
+      "today": "C'est aujourd'hui : le {{date}}.",
+      "passed": "La date du {{date}} est passée."
+    },
+    "connection": {
+      "title": "Connexion à la plateforme",
+      "ok": "Connectée à {{platform}}. Dernier test : réussi le {{date}}.",
+      "last_failed": "Connectée à {{platform}}. Dernier test : échoué le {{date}}.",
+      "none": "Aucune plateforme connectée.",
+      "blocked": "La plateforme n'accepte plus vos identifiants.",
+      "sandbox": "Connexion en bac à sable : vos vraies factures ne sont pas envoyées.",
+      "link_connect": "Connecter une plateforme",
+      "link_fix": "Rétablir la connexion"
+    },
+    "invoices": {
+      "title": "Factures transmises",
+      "empty": "Aucune facture transmise pour l'instant. Elles apparaîtront ici dès que votre plateforme sera connectée et qu'une facture sera émise.",
+      "count": {
+        "waiting": "En attente ou en cours d'envoi",
+        "tracked": "Déposées et suivies",
+        "collected": "Encaissées",
+        "rejected": "Rejetées ou refusées",
+        "failed": "Non envoyées"
+      },
+      "errors_title": "Dernières erreurs"
+    },
+    "clients": {
+      "title": "Vos clients",
+      "no_siren": "Clients français sans SIREN",
+      "no_siren_help": "Sans SIREN, une facture ne peut pas être émise à ce client.",
+      "public": "Clients publics",
+      "public_help": "Leurs factures sont à déposer sur Chorus Pro.",
+      "link": "Voir les organisations"
     }
   }
 }

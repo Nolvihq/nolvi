@@ -206,6 +206,43 @@
     },
     "load_error": {
       "heading": "Could not load the readiness overview."
+    },
+    "countdown": {
+      "value_unit_one": "day left",
+      "value_unit_other": "days left",
+      "until": "until {{date}}",
+      "today": "It is today: {{date}}.",
+      "passed": "The date of {{date}} has passed."
+    },
+    "connection": {
+      "title": "Platform connection",
+      "ok": "Connected to {{platform}}. Last test: passed on {{date}}.",
+      "last_failed": "Connected to {{platform}}. Last test: failed on {{date}}.",
+      "none": "No platform connected.",
+      "blocked": "The platform no longer accepts your credentials.",
+      "sandbox": "Sandbox connection: your real invoices are not sent.",
+      "link_connect": "Connect a platform",
+      "link_fix": "Restore the connection"
+    },
+    "invoices": {
+      "title": "Invoices sent",
+      "empty": "No invoice sent yet. They will appear here once your platform is connected and an invoice is issued.",
+      "count": {
+        "waiting": "Waiting or sending",
+        "tracked": "Submitted and tracked",
+        "collected": "Payment received",
+        "rejected": "Rejected or refused",
+        "failed": "Not sent"
+      },
+      "errors_title": "Latest errors"
+    },
+    "clients": {
+      "title": "Your clients",
+      "no_siren": "French clients without a SIREN",
+      "no_siren_help": "Without a SIREN, an invoice cannot be issued to this client.",
+      "public": "Public clients",
+      "public_help": "Their invoices are to be filed on Chorus Pro.",
+      "link": "View organisations"
     }
   }
 }

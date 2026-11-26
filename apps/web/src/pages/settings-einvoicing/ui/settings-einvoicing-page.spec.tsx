@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { EInvoiceConnectionDto, EInvoicingReadinessDto } from "@kessel/shared";
 import { ConnectionCard, SettingsEinvoicingPage, type ConnectionCardProps } from "./settings-einvoicing-page";
+import { ReadinessCard } from "./readiness-section";
 
 // Les requêtes de lecture sont simulées pour rendre la page entière en HTML statique : un état de la requête
 // de préparation, un état de la requête de connexion, un rôle. Les mutations restent celles du module.
@@ -322,5 +323,189 @@ describe("SettingsEinvoicingPage : état de préparation", () => {
 
     expect(html).not.toContain("Prêt pour le");
     expect(mocks.readinessEnabled).toEqual([]);
+  });
+});
+
+// Carte de préparation seule, instant de référence fixé : décompte, quatre blocs, états (07-UI-SPEC S2).
+function renderCard(dtoValue: EInvoicingReadinessDto, now = "2026-11-26T12:00:00Z"): string {
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <ReadinessCard dto={dtoValue} now={new Date(now)} />
+    </MemoryRouter>,
+  );
+}
+
+describe("ReadinessCard : décompte", () => {
+  beforeAll(async () => {
+    const { i18n } = await import("@/shared/i18n");
+    await i18n.changeLanguage("fr");
+  });
+
+  it("avant l'échéance : nombre de jours en 20/600, unité au pluriel et date", () => {
+    const html = renderCard(readiness());
+
+    expect(html).toContain("text-xl font-semibold tabular-nums");
+    expect(html).toContain(">279<");
+    expect(html).toContain("jours restants");
+    expect(html).toContain("avant le");
+  });
+
+  it("veille de l'échéance : unité au singulier", () => {
+    const html = renderCard(readiness(), "2027-08-31T10:00:00Z");
+
+    expect(html).toContain(">1<");
+    expect(html).toContain("jour restant");
+    expect(html).not.toContain("jours restants");
+  });
+
+  it("le jour même : phrase d'aujourd'hui à la place du nombre", () => {
+    const html = renderCard(readiness(), "2027-08-31T23:30:00Z");
+
+    expect(html).toContain(esc("C'est aujourd'hui"));
+    expect(html).not.toContain("text-xl");
+  });
+
+  it("après l'échéance : phrase de date passée", () => {
+    const html = renderCard(readiness(), "2027-09-02T10:00:00Z");
+
+    expect(html).toContain("est passée.");
+    expect(html).not.toContain("text-xl");
+  });
+});
+
+describe("ReadinessCard : bloc connexion", () => {
+  const dtoWith = (connectionOverrides: Partial<EInvoicingReadinessDto["connection"]>) =>
+    readiness({
+      connection: { ...readiness().connection, ...connectionOverrides },
+    });
+
+  it("aucune plateforme : phrase et lien en page vers la carte de connexion", () => {
+    const html = renderCard(dtoWith({}));
+
+    expect(html).toContain("Aucune plateforme connectée.");
+    expect(html).toContain('href="#einvoicing-connection"');
+    expect(html).toContain("Connecter une plateforme");
+  });
+
+  it("identifiants refusés : lien Rétablir la connexion", () => {
+    const html = renderCard(dtoWith({ state: "blocked", ready: false }));
+
+    expect(html).toContain(esc("La plateforme n'accepte plus vos identifiants."));
+    expect(html).toContain("Rétablir la connexion");
+  });
+
+  it("bac à sable : phrase du bac à sable et lien", () => {
+    const html = renderCard(dtoWith({ state: "connected", env: "sandbox", ready: false }));
+
+    expect(html).toContain("Connexion en bac à sable");
+    expect(html).toContain('href="#einvoicing-connection"');
+  });
+
+  it("dernier test échoué : plateforme, phrase d'échec et lien", () => {
+    const html = renderCard(
+      dtoWith({ state: "connected", env: "production", lastTestAt: "2026-11-26T09:30:00.000Z", lastTestOk: false, ready: false }),
+    );
+
+    expect(html).toContain("Connectée à SUPER PDP. Dernier test : échoué le 26/11/2026");
+    expect(html).toContain('href="#einvoicing-connection"');
+  });
+
+  it("connectée en production, test réussi : phrase ok, aucun lien d'ancre", () => {
+    const html = renderCard(
+      dtoWith({ state: "connected", env: "production", lastTestAt: "2026-11-26T09:30:00.000Z", lastTestOk: true, ready: true }),
+    );
+
+    expect(html).toContain("Dernier test : réussi le 26/11/2026");
+    expect(html).not.toContain('href="#einvoicing-connection"');
+  });
+});
+
+describe("ReadinessCard : factures et clients", () => {
+  it("aucune facture : phrase d'information, aucune ligne de compte", () => {
+    const html = renderCard(readiness());
+
+    expect(html).toContain(esc("Aucune facture transmise pour l'instant."));
+    expect(html).not.toContain("Dernières erreurs");
+  });
+
+  it("comptes : seules les lignes non nulles, rejets avec les dernières erreurs liées, sans motif de la plateforme", () => {
+    const html = renderCard(
+      readiness({
+        invoices: {
+          total: 6,
+          counts: { waiting: 0, tracked: 3, collected: 2, rejected: 1, failed: 0 },
+          latestErrors: [
+            {
+              invoiceId: "inv-9",
+              invoiceNumber: "F-2026-0009",
+              badge: { status: "REJECTED", lifecycleCode: null, reasonCode: null, connectionBlocked: false },
+              at: "2026-11-25T10:00:00.000Z",
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(html).toContain("Déposées et suivies");
+    expect(html).toContain("Encaissées");
+    expect(html).toContain("Rejetées ou refusées");
+    expect(html).not.toContain("En attente ou en cours d");
+    expect(html).not.toContain("Non envoyées");
+    expect(html).toContain("Dernières erreurs");
+    expect(html).toContain('href="/invoices/inv-9"');
+    expect(html).toContain("F-2026-0009");
+    expect(html).toContain("break-words");
+    expect(html).toContain("25/11/2026");
+  });
+
+  it("au plus trois dernières erreurs", () => {
+    const row = (n: number) => ({
+      invoiceId: `inv-${n}`,
+      invoiceNumber: `F-${n}`,
+      badge: { status: "FAILED" as const, lifecycleCode: null, reasonCode: null, connectionBlocked: false },
+      at: "2026-11-25T10:00:00.000Z",
+    });
+    const html = renderCard(
+      readiness({
+        invoices: {
+          total: 4,
+          counts: { waiting: 0, tracked: 0, collected: 0, rejected: 0, failed: 4 },
+          latestErrors: [row(1), row(2), row(3), row(4)],
+        },
+      }),
+    );
+
+    expect(html.match(/href="\/invoices\//g)).toHaveLength(3);
+  });
+
+  it("clients : SIREN manquants en ambre, entités publiques en neutre, lien vers les organisations", () => {
+    const html = renderCard(readiness({ clients: { frenchWithoutSiren: 2, publicEntities: 1 } }));
+
+    expect(html).toContain("Clients français sans SIREN");
+    expect(html).toContain("tabular-nums bg-amber-100 text-amber-700");
+    expect(html).toContain("Clients publics");
+    expect(html).toContain("Chorus Pro");
+    expect(html).toContain('href="/organisations"');
+  });
+
+  it("clients : zéro client français sans SIREN en vert", () => {
+    const html = renderCard(readiness({ clients: { frenchWithoutSiren: 0, publicEntities: 0 } }));
+
+    expect(html).toContain("tabular-nums bg-green-100 text-green-700");
+  });
+});
+
+describe("ReadinessCard : anglais", () => {
+  it("rend le décompte et les blocs en anglais", async () => {
+    const { i18n } = await import("@/shared/i18n");
+    await i18n.changeLanguage("en");
+
+    const html = renderCard(readiness());
+
+    expect(html).toContain("Ready for 1 September 2027");
+    expect(html).toContain("days left");
+    expect(html).toContain("Platform connection");
+    expect(html).toContain("Your clients");
+    expect(html).toContain("No invoice sent yet.");
   });
 });
