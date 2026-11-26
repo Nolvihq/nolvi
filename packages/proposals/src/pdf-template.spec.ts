@@ -13,7 +13,7 @@ const franchise = computeVatTotals([{ unitPrice: "1200", quantity: "1", vatRate:
 const intracom = computeVatTotals([{ unitPrice: "1200", quantity: "1", vatRate: 0 }], "INTRACOM");
 
 // Intl sépare parfois montant et symbole par des espaces insécables : on les normalise pour lire le texte.
-const plain = (html: string): string => html.replace(/[  ]/g, " ");
+const plain = (html: string): string => html.replace(/[\u00a0\u202f]/g, " ");
 
 function input(overrides: Partial<PdfTemplateInput> = {}): PdfTemplateInput {
   return {

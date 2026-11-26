@@ -350,7 +350,7 @@ describe("PDF facture : langue figée à l'émission (I18N-01)", () => {
 describe("PDF facture : variantes anglaises (avoir, acompte, solde) et PDF absent du stockage", () => {
   const collectedAt = "2026-03-15T10:00:00.000Z";
   const reference = { number: "FA-2026-0001", issuedAt: "2026-03-15" };
-  const normalize = (d: InvoiceDto): string => html(d).replace(/[  ]/g, " ");
+  const normalize = (d: InvoiceDto): string => html(d).replace(/[\u00a0\u202f]/g, " ");
   const enSeller = { name: "Kessel Ltd", vatNumber: "FR12912345678", country: "FR", siret: "55210055400005", locale: "en" };
   const en = (overrides: Partial<InvoiceDto> = {}): InvoiceDto => dto({ sellerSnapshot: enSeller, ...overrides });
 
