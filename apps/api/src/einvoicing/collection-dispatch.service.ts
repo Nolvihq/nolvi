@@ -29,6 +29,8 @@ import { TransmissionEventsWriter } from "./transmission-events.writer";
 export const COLLECTION_ADOPT_MARGIN_MS = 300_000;
 
 // Longueur maximale d'un code de refus de la PA conservé (donnée tierce : bornée avant toute persistance).
+// Code de cycle de vie neutre de « Encaissée ».
+const COLLECTION_LIFECYCLE_CODE = "212";
 const MAX_REFUSAL_CODE_LENGTH = 64;
 const ADAPTER_ERROR_CODE = "ADAPTER_ERROR";
 
@@ -120,7 +122,58 @@ export class CollectionDispatchService {
       return;
     }
 
+    if (await this.adoptIfAlreadyDeclared(row, notice, paInvoiceId, creds, now)) return;
     await this.send(row, notice, paInvoiceId, creds, now);
+  }
+
+  // true : la notice a été traitée (adoptée, reprogrammée ou bloquée), rien à envoyer. false : la PA n'a pas de 212 pour
+  // cette facture, on envoie. Jamais d'envoi à l'aveugle quand un essai antérieur a pu aboutir (T-07-29, Pattern 2).
+  private async adoptIfAlreadyDeclared(
+    row: ClaimedRow,
+    notice: NoticeRow,
+    paInvoiceId: string,
+    creds: PaCredentials,
+    now: Date,
+  ): Promise<boolean> {
+    // (a) Le relevé a déjà stocké un 212 de cette transmission : la PA connaît l'encaissement.
+    const stored = await forOrg(row.orgId).invoiceTransmissionEvent.findFirst({
+      where: { transmissionId: notice.transmissionId, kind: "PA_LIFECYCLE", lifecycleCode: COLLECTION_LIFECYCLE_CODE },
+      select: { paEventId: true },
+    });
+    if (stored) {
+      await this.markSent(row, stored.paEventId, now);
+      return true;
+    }
+
+    // (b) Un essai antérieur est ambigu (réponse perdue, plantage) : on cherche son 212 chez la PA avant de renvoyer.
+    if (notice.sendStartedAt === null) return false;
+    let listing: Awaited<ReturnType<PaPort["listInvoiceEvents"]>>;
+    try {
+      listing = await this.pa.listInvoiceEvents(creds, paInvoiceId);
+    } catch (error: unknown) {
+      this.logError("Lecture des événements d'une facture PA en erreur", error);
+      listing = { kind: "RETRYABLE", code: ADAPTER_ERROR_CODE };
+    }
+    if (listing.kind === "AUTH_FAILED") {
+      await this.blockForAuth(row);
+      return true;
+    }
+    if (listing.kind === "RETRYABLE") {
+      // Liste inconnue : jamais d'envoi à l'aveugle. La lecture compte comme un essai pour que la boucle reste bornée.
+      await this.scheduleRetry(row, notice.attempts + 1, boundRefusalCode(listing.code), now);
+      return true;
+    }
+
+    const notBefore = notice.sendStartedAt.getTime() - COLLECTION_ADOPT_MARGIN_MS;
+    const existing = listing.value.find(
+      (event) =>
+        event.kind === "LIFECYCLE" &&
+        event.lifecycleCode === COLLECTION_LIFECYCLE_CODE &&
+        isOccurredFrom(event.occurredAt, notBefore),
+    );
+    if (!existing) return false;
+    await this.markSent(row, existing.paEventId, now);
+    return true;
   }
 
   // SENDING et heure de début AVANT l'appel ; sendStartedAt garde sa première valeur.
@@ -276,4 +329,10 @@ export class CollectionDispatchService {
 function boundRefusalCode(code: string): string {
   const bounded = Array.from(code.trim()).slice(0, MAX_REFUSAL_CODE_LENGTH).join("");
   return bounded === "" ? "REFUSED" : bounded;
+}
+
+// Date illisible : on la tient pour récente (adopter un 212 douteux vaut mieux qu'en déclarer deux).
+function isOccurredFrom(occurredAt: string, notBeforeMs: number): boolean {
+  const time = new Date(occurredAt).getTime();
+  return Number.isNaN(time) || time >= notBeforeMs;
 }

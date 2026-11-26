@@ -19,7 +19,8 @@ The real SUPER PDP adapter lives in `src/superpdp/` (see the SUPER PDP section b
 `src/index.ts` exports:
 
 - `PaPort`, `PA_PORT` (DI token), the neutral types (`PaEvent`, `PaSubmitResult`, `PaConnectionTestResult`,
-  `PaFetchResult`, `PaEventPage`, `LifecycleCode`) and `boundPaReason`.
+  `PaFetchResult`, `PaEventPage`, `PaCollectionInput`, `PaCollectionResult`, `PaCapabilities`, `LifecycleCode`) and
+  `boundPaReason`.
 - `applyEvent`, `applyEvents`, `isTerminalTransmissionStatus`, `TransmissionCoarseStatus`.
 - `FakePaAdapter`, `FakePaScript`, `FAKE_LOST_RESPONSE`, `fakeLifecycleEvents`.
 - `SuperPdpAdapter`, `SUPER_PDP_BASE_URL`, `toPaEvent` (real adapter and its event translation).
@@ -67,10 +68,16 @@ native `fetch`. It is written only against the pinned spec; nothing else describ
   and `openapi-pin.spec.ts` fails on any drift. Specs type their fake PA bodies with `components["schemas"][...]`.
 - What is integrated: the OAuth2 `client_credentials` token, `CompaniesMe`, `InvoicesCreate` (raw PDF,
   `external_id`, `processing_rule=B2B`), `InvoicesList` (recovery by `external_id`) and `InvoiceEventsList`
-  (cursor, `invoice_id` filter). What is deliberately not (see the coverage decision in the Phase 6 `COVERAGE.md`):
-  pushing a status such as Encaissee (EINV-04, Phase 7), pre-validation and directory lookup (EINV-06, Phase 7),
-  mandates and the authorization-code grant (EINV-13, v2), e-reporting (deferred), download (deprecated), and the AFNOR
+  (cursor, `invoice_id` filter), and `sendCollection` (below). What is deliberately not (see the coverage decision in the
+  Phase 6 `COVERAGE.md`): pre-validation and directory lookup (EINV-06, Phase 7), mandates and the authorization-code grant (EINV-13, v2), e-reporting (deferred), download (deprecated), and the AFNOR
   Flow and Directory surface (EINV-12, v2). The PA has no webhook: events are read by polling.
+- `sendCollection` pushes the "Encaissee" lifecycle status (212) for a deposited invoice, one amount per VAT rate
+  (`PaCollectionInput`). The port is neutral: the adapter alone builds the `fr:212` payload. The API cron
+  `einvoice-collection` (`apps/api/src/einvoicing/collection-dispatch.service.ts`) is the only caller. It claims queued
+  notices, persists `sendStartedAt` before the call and, since the PA has no idempotency key, adopts an existing 212
+  (`listInvoiceEvents`) before any re-POST. Results: `ACCEPTED`, `REFUSED` (never retried), `AUTH_FAILED`, `RETRYABLE`.
+- `capabilities.b2g` tells whether the PA can route to Chorus Pro. It is `false` for SUPER PDP, so a B2G invoice is not
+  sent as B2B; the fake adapter defaults to `false` and `setCapabilities` changes it in specs.
 - Error classification uses the HTTP status and the `code` of `http_ko` only. The PA `message` is never read, logged,
   returned or stored. A synchronous 4xx other than 401/403/408/429 is `REFUSED` (never "Rejetee"); 401 is retried once
   with a fresh token, then `AUTH_FAILED`; 403 is `AUTH_FAILED` at once; 408, 429, 5xx, network error and the 30 s

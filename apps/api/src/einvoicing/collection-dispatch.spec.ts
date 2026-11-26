@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { FakePaAdapter } from "@kessel/einvoicing";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { FAKE_LOST_RESPONSE, FakePaAdapter, fakeLifecycleEvents } from "@kessel/einvoicing";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
@@ -123,6 +123,23 @@ describe("envoi des notices d'encaissement à la plateforme agréée (real Postg
     return { org, invoiceId, transmissionId: transmission.id, noticeId: notice.id, paInvoiceId };
   }
 
+  // Notice dont la transmission porte déjà un 212 stocké par le relevé.
+  async function withStored212(): Promise<Seeded> {
+    const result = await seeded();
+    await app.basePrisma.invoiceTransmissionEvent.create({
+      data: {
+        orgId: result.org.orgId,
+        transmissionId: result.transmissionId,
+        kind: "PA_LIFECYCLE",
+        paEventId: "777",
+        lifecycleCode: "212",
+        rawCode: "fr:212",
+        occurredAt: new Date(),
+      },
+    });
+    return result;
+  }
+
   beforeAll(async () => {
     app = await bootTestApp({ env: { EINVOICE_CREDENTIALS_KEYS: KEYRING }, paPort: fake, disableThrottle: true });
     jobModule = await import("./collection-dispatch.job");
@@ -143,6 +160,10 @@ describe("envoi des notices d'encaissement à la plateforme agréée (real Postg
     });
     fake.calls.sendCollection.length = 0;
     fake.setCollectionResults([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("tracer : une notice en file d'une facture déposée part chez la PA et devient SENT avec son événement", async () => {
@@ -264,6 +285,66 @@ describe("envoi des notices d'encaissement à la plateforme agréée (real Postg
 
       expect(await service().dispatchDue(inMinutes(5))).toBe(0);
       expect(fake.calls.sendCollection).toHaveLength(1);
+    });
+  });
+
+  describe("jamais deux 212 pour une facture", () => {
+    it("réponse perdue : le passage suivant adopte le 212 enregistré par la PA, un seul appel", async () => {
+      const { noticeId, transmissionId, paInvoiceId } = await seeded();
+      fake.setCollectionResults([FAKE_LOST_RESPONSE]);
+      const first = new Date("2026-11-26T10:00:30.000Z");
+
+      await service().dispatchDue(first);
+
+      let row = await noticeOf(noticeId);
+      expect(row).toMatchObject({ status: "QUEUED", attempts: 1, lastErrorCode: "ADAPTER_ERROR" });
+      expect(row.sendStartedAt?.getTime()).toBe(first.getTime());
+
+      await service().dispatchDue(new Date(first.getTime() + 2 * MINUTE_MS));
+
+      expect(fake.calls.sendCollection).toHaveLength(1);
+      expect(fake.calls.sendCollection[0].paInvoiceId).toBe(paInvoiceId);
+      row = await noticeOf(noticeId);
+      const echo = fakeLifecycleEvents(paInvoiceId, ["212"], 1)[0];
+      expect(row.status).toBe("SENT");
+      expect(row.paEventId).toBe(echo.paEventId);
+      expect(await eventKindsOf(transmissionId)).toEqual(["COLLECTION_RETRYING", "COLLECTION_SENT"]);
+    });
+
+    it("un 212 déjà stocké sur la transmission : notice SENT sans aucun appel à la PA", async () => {
+      const { noticeId, org, transmissionId } = await withStored212();
+
+      await service().dispatchDue(inMinutes(1));
+
+      expect(fake.calls.sendCollection).toHaveLength(0);
+      const row = await noticeOf(noticeId);
+      expect(row).toMatchObject({ status: "SENT", paEventId: "777", lockedUntil: null });
+      expect(row.orgId).toBe(org.orgId);
+      expect(await eventKindsOf(transmissionId)).toEqual(["COLLECTION_SENT"]);
+    });
+
+    it("liste des événements RETRYABLE après un essai ambigu : aucun envoi à l'aveugle", async () => {
+      const { noticeId } = await seeded();
+      await app.basePrisma.invoiceCollectionNotice.update({ where: { id: noticeId }, data: { sendStartedAt: new Date() } });
+      vi.spyOn(fake, "listInvoiceEvents").mockResolvedValueOnce({ kind: "RETRYABLE", code: "HTTP_503" });
+
+      await service().dispatchDue(inMinutes(1));
+
+      expect(fake.calls.sendCollection).toHaveLength(0);
+      expect(await noticeOf(noticeId)).toMatchObject({ status: "QUEUED", attempts: 1, lastErrorCode: "HTTP_503" });
+    });
+
+    it("un 212 plus ancien que l'essai ambigu n'est pas adopté : la notice est envoyée", async () => {
+      const { noticeId, paInvoiceId } = await seeded();
+      const started = new Date("2026-11-26T10:00:00.000Z");
+      await app.basePrisma.invoiceCollectionNotice.update({ where: { id: noticeId }, data: { sendStartedAt: started } });
+      const old = { ...fakeLifecycleEvents(paInvoiceId, ["212"], 1)[0], occurredAt: "2026-11-26T09:00:00Z" };
+      vi.spyOn(fake, "listInvoiceEvents").mockResolvedValueOnce({ kind: "OK", value: [old] });
+
+      await service().dispatchDue(new Date(started.getTime() + MINUTE_MS));
+
+      expect(fake.calls.sendCollection).toHaveLength(1);
+      expect((await noticeOf(noticeId)).status).toBe("SENT");
     });
   });
 });
