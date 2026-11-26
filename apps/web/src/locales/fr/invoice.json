@@ -76,5 +76,17 @@
     "auto_email_failed": "L'envoi par email a échoué. L'émission de la facture n'est pas affectée. Renvoyez-la avec « Envoyer par email ».",
     "auto_email_no_smtp": "Email non envoyé : SMTP non configuré. Téléchargez le PDF pour l'envoyer vous-même.",
     "auto_email_no_recipient": "Email non envoyé : le contact du deal n'a pas d'adresse email. Utilisez « Envoyer par email » pour saisir le destinataire."
+  },
+  "payment": {
+    "status": {
+      "pending": "En attente",
+      "paid": "Payé",
+      "failed": "Échoué"
+    },
+    "kind": {
+      "deposit": "Acompte",
+      "balance": "Solde",
+      "invoice": "Facture"
+    }
   }
 }

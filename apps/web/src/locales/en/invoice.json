@@ -76,5 +76,17 @@
     "auto_email_failed": "Sending by email failed. The invoice was still issued. Send it again with \"Send by email\".",
     "auto_email_no_smtp": "Email not sent: SMTP is not configured. Download the PDF to send it yourself.",
     "auto_email_no_recipient": "Email not sent: the deal contact has no email address. Use \"Send by email\" to enter the recipient."
+  },
+  "payment": {
+    "status": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "failed": "Failed"
+    },
+    "kind": {
+      "deposit": "Deposit",
+      "balance": "Balance",
+      "invoice": "Invoice"
+    }
   }
 }
