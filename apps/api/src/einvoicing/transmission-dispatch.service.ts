@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { describeError } from "@kessel/auth";
 import { basePrisma, forOrg, type Prisma } from "@kessel/db";
 import { PA_PORT, type PaCredentials, type PaEvent, type PaPort, type PaSubmitResult } from "@kessel/einvoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
-import type { InvoiceDto } from "@kessel/shared";
+import { EINVOICE_ERROR_CODE, type EInvoiceErrorBody, type InvoiceDto } from "@kessel/shared";
 import { InvoiceFinalizationService } from "../invoices/invoice-finalization.service";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
 import {
@@ -67,6 +67,45 @@ export class TransmissionDispatchService {
       }
     }
     return claimed.length;
+  }
+
+  // Renvoi par l'owner (A-21, D-11) : une transmission FAILED que la PA n'a JAMAIS acceptée (identifiant PA nul) repart
+  // en file avec les mêmes octets figés. Un document que la PA a accepté ne se renvoie jamais (ni son numéro) : la
+  // correction passe par un avoir. submitStartedAt est conservé : la recherche par external_id précède tout nouvel envoi
+  // (la PA a pu accepter un envoi dont la réponse a été perdue). Lecture par forOrg, état et événement en une transaction.
+  async requestRetry(orgId: string, transmissionId: string): Promise<void> {
+    const transmission = await this.loadTransmission(orgId, transmissionId);
+    if (!transmission) throw new NotFoundException("Transmission introuvable dans l'organisation.");
+    if (transmission.status !== "FAILED" || transmission.paInvoiceId !== null) {
+      throw retryError(EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED, "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.");
+    }
+    if (transmission.reasonCode === "FILE_NOT_READY" && transmission.frozenKey === null) {
+      const invoice = await this.invoicesRead.getForOrg(orgId, transmission.invoiceId);
+      if (invoice?.facturxStatus !== "DONE") {
+        throw retryError(EINVOICE_ERROR_CODE.FILE_NOT_READY, "Le Factur-X de cette facture n'est pas prêt : régénérez-le avant de renvoyer.");
+      }
+    }
+
+    const now = new Date();
+    await basePrisma.$transaction(async (tx) => {
+      // Conditionnée à l'état lu : un double clic ou une reprise concurrente ne rejoue pas le renvoi.
+      const { count } = await tx.invoiceTransmission.updateMany({
+        where: { id: transmissionId, orgId, status: "FAILED", paInvoiceId: null },
+        data: {
+          status: "PENDING",
+          attempts: 0,
+          fileAttempts: 0,
+          reasonCode: null,
+          lockedUntil: null,
+          nextAttemptAt: now,
+          lastEventAt: now,
+        },
+      });
+      if (count !== 1) {
+        throw retryError(EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED, "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.");
+      }
+      await this.events.appendKesselEvent(tx, { orgId, transmissionId, kind: "RETRIED", at: now });
+    });
   }
 
   // Une seule requête : les lignes dues (connexion ACTIVE, bail absent ou expiré) sont verrouillées sans attente
@@ -405,6 +444,10 @@ export class TransmissionDispatchService {
     const { name, code } = describeError(error);
     this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
   }
+}
+
+function retryError(code: EInvoiceErrorBody["code"], message: string): ConflictException {
+  return new ConflictException({ code, message });
 }
 
 function sha256Of(bytes: Buffer): string {

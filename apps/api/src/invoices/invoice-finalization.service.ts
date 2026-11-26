@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
+import { forOrg } from "@kessel/db";
 import {
   FacturxClientService,
   InvoiceIssueService,
@@ -6,7 +7,7 @@ import {
   toFacturxPayload,
 } from "@kessel/invoicing";
 import { StorageService } from "@kessel/proposals";
-import type { InvoiceDto } from "@kessel/shared";
+import { EINVOICE_ERROR_CODE, type InvoiceDto } from "@kessel/shared";
 import { InvoiceLegalGuard } from "./invoice-legal.guard";
 import { InvoicesReadService } from "./invoices-read.service";
 
@@ -60,8 +61,20 @@ export class InvoiceFinalizationService {
     return { ...dto, facturxStatus: outcome.status, facturxError: outcome.error };
   }
 
-  // FX-03 (OQ-5) : (re)génère le Factur-X d'un document déjà émis (régénération, avoir). Ne lève jamais.
+  // FX-03 (OQ-5) : (re)génère le Factur-X d'un document déjà émis (régénération, avoir). Ne lève jamais, sauf fichier
+  // figé par une transmission à la plateforme agréée : 409 (EINV-05). Les appels internes (avoir neuf, porte Factur-X
+  // de l'envoi) portent un document dont la transmission n'est pas figée et ne sont donc pas concernés.
   async regenerateFacturx(orgId: string, invoice: InvoiceDto): Promise<InvoiceDto> {
+    const frozen = await forOrg(orgId).invoiceTransmission.findFirst({
+      where: { invoiceId: invoice.id, frozenKey: { not: null } },
+      select: { id: true },
+    });
+    if (frozen) {
+      throw new ConflictException({
+        code: EINVOICE_ERROR_CODE.TRANSMISSION_FROZEN,
+        message: "Le fichier de cette facture a été figé à sa transmission à la plateforme : il ne peut plus être régénéré.",
+      });
+    }
     const outcome = await this.generateFacturx(orgId, invoice);
     return { ...invoice, facturxStatus: outcome.status, facturxError: outcome.error };
   }
