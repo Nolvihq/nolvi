@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
+import { i18n } from "@/shared/i18n";
 import { useLegalDocument, type LegalSlug } from "@/entities/legal-docs/api";
 import { useSession } from "@/shared/lib/use-session";
 import { PageError } from "@/shared/ui/page-states";
@@ -12,31 +14,29 @@ import { ProcessorsTable } from "./processors-table";
 // RGPD-03, D-22 à D-24). Montées hors de tout shell : ni session ni cookie requis. Le titre, la version
 // et le Markdown viennent de l'API ; le web n'écrit aucune durée de conservation.
 
-const TITLES: Record<LegalSlug, string> = {
-  cgu: "Conditions d'utilisation",
-  confidentialite: "Politique de confidentialité",
-};
-
-const TEMPLATE_NOTICE =
-  "Texte modèle fourni par Kessel. Il doit être relu par un juriste avant tout usage : il ne constitue pas un avis juridique et ne garantit aucune conformité.";
+// Résolus à l'appel : la langue de la page peut changer après l'import.
+function legalTitle(slug: LegalSlug): string {
+  return slug === "cgu" ? i18n.t("legal:pages.title_cgu") : i18n.t("legal:pages.title_privacy");
+}
 
 const FOOTER_LINK = "inline-flex min-h-6 items-center text-xs text-slate-900 underline underline-offset-2";
 
 // Navigation entre les deux textes et retour : vers l'application avec une session, vers la connexion sinon.
 function LegalFooter() {
+  const { t } = useTranslation();
   const { data: session, isPending } = useSession();
 
   return (
-    <nav aria-label="Textes légaux" className="mt-6 flex flex-wrap gap-x-4 gap-y-2">
+    <nav aria-label={t("legal:pages.nav_label")} className="mt-6 flex flex-wrap gap-x-4 gap-y-2">
       <Link to="/legal/cgu" className={FOOTER_LINK}>
-        {TITLES.cgu}
+        {legalTitle("cgu")}
       </Link>
       <Link to="/legal/confidentialite" className={FOOTER_LINK}>
-        {TITLES.confidentialite}
+        {legalTitle("confidentialite")}
       </Link>
       {!isPending && (
         <Link to={session ? "/" : "/login"} className={FOOTER_LINK}>
-          {session ? "Retour à l'application" : "Retour à la connexion"}
+          {session ? t("legal:pages.back_to_app") : t("legal:pages.back_to_login")}
         </Link>
       )}
     </nav>
@@ -56,6 +56,7 @@ function LegalSkeleton() {
 }
 
 export function LegalPage({ slug }: { slug: LegalSlug }) {
+  const { t } = useTranslation();
   const query = useLegalDocument(slug);
   const doc = query.data;
   const { hash } = useLocation();
@@ -74,22 +75,22 @@ export function LegalPage({ slug }: { slug: LegalSlug }) {
           {query.isPending && <LegalSkeleton />}
           {query.isError && (
             <PageError
-              heading="Impossible de charger ce texte."
-              body="Réessayez dans un instant."
+              heading={t("legal:pages.load_error_heading")}
+              body={t("legal:pages.load_error_body")}
               onRetry={() => void query.refetch()}
             />
           )}
           {doc && (
             <>
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900">{TITLES[slug]}</h1>
-              <p className="mb-6 mt-1 text-xs text-slate-500">Version {doc.version}</p>
+              <h1 className="text-xl font-semibold tracking-tight text-slate-900">{legalTitle(slug)}</h1>
+              <p className="mb-6 mt-1 text-xs text-slate-500">{t("legal:pages.version", { version: doc.version })}</p>
               {doc.isTemplate && (
                 <div
                   role="status"
                   className="mb-6 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
                 >
                   <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <p>{TEMPLATE_NOTICE}</p>
+                  <p>{t("legal:pages.template_notice")}</p>
                 </div>
               )}
               <LegalMarkdown markdown={doc.markdown} />

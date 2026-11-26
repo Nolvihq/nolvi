@@ -37,5 +37,26 @@
     "edit_client": "Modifier le client",
     "choose_client": "Choisir un client",
     "choose_category": "Choisir la catégorie"
+  },
+  "pages": {
+    "title_cgu": "Conditions d'utilisation",
+    "title_privacy": "Politique de confidentialité",
+    "template_notice": "Texte modèle fourni par Kessel. Il doit être relu par un juriste avant tout usage : il ne constitue pas un avis juridique et ne garantit aucune conformité.",
+    "nav_label": "Textes légaux",
+    "back_to_app": "Retour à l'application",
+    "back_to_login": "Retour à la connexion",
+    "load_error_heading": "Impossible de charger ce texte.",
+    "load_error_body": "Réessayez dans un instant.",
+    "version": "Version {{version}}",
+    "code_block": "Bloc de code",
+    "processors": {
+      "heading": "Sous-traitants",
+      "intro": "Cette liste reflète la configuration actuelle de l'instance.",
+      "none": "Aucun sous-traitant déclaré.",
+      "col_processor": "Sous-traitant",
+      "col_role": "Rôle",
+      "col_country": "Pays",
+      "not_provided": "Non renseigné"
+    }
   }
 }

@@ -1,5 +1,6 @@
 import type { ComponentPropsWithoutRef } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
+import { i18n } from "@/shared/i18n";
 import { cn } from "@/shared/lib/utils";
 
 // Rendu du Markdown des textes légaux (04-UI-SPEC, Typography : rendu Markdown).
@@ -18,7 +19,6 @@ import { cn } from "@/shared/lib/utils";
 
 const DISALLOWED_ELEMENTS = ["img"];
 const EXTERNAL_URL = /^(https?:)?\/\//i;
-const CODE_BLOCK_LABEL = "Bloc de code";
 
 interface MarkdownRoot {
   children: Array<{ type: string; depth?: number }>;
@@ -96,7 +96,7 @@ const components: Components = {
       {...props}
       tabIndex={0}
       role="region"
-      aria-label={CODE_BLOCK_LABEL}
+      aria-label={i18n.t("legal:pages.code_block")}
       className={cn("mb-4 overflow-x-auto rounded-md bg-slate-100 p-3", className)}
     />
   ),

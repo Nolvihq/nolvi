@@ -16,6 +16,7 @@ import {
 import { VatRegimeField } from "@/features/legal-identity-form/ui/vat-regime-field";
 import { useSessionRole } from "@/shared/lib/use-session-role";
 import { EU_COUNTRIES } from "@/shared/lib/countries";
+import { formatPercent } from "@/shared/lib/format";
 import { VAT_RATE_OPTIONS } from "@/entities/invoice/compose";
 import { useOrgSettings, useUpdateOrgSettings } from "../api";
 import type { OrgSettings, UpdateOrgSettingsInput } from "../api";
@@ -45,7 +46,7 @@ interface VatFormProps {
 }
 
 function VatForm({ initial, isViewer }: VatFormProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { mutate: update, isPending } = useUpdateOrgSettings();
 
   const [vatRegime, setVatRegime] = useState<string>(initial.vatRegime ?? "FRANCHISE");
@@ -57,7 +58,6 @@ function VatForm({ initial, isViewer }: VatFormProps) {
   const [vatNumberError, setVatNumberError] = useState<string | null>(null);
   const [defaultVatRateError, setDefaultVatRateError] = useState<string | null>(null);
 
-  const percentFormat = new Intl.NumberFormat(i18n.language, { style: "percent", maximumFractionDigits: 1 });
   // D-08 : hors régime NORMAL le taux imposé est 0 %, le réglage est ignoré et verrouillé.
   const isRateLocked = vatRegime !== "NORMAL";
 
@@ -121,7 +121,7 @@ function VatForm({ initial, isViewer }: VatFormProps) {
           <SelectContent>
             {VAT_RATE_OPTIONS.map((o) => (
               <SelectItem key={o.value} value={String(o.value)}>
-                {percentFormat.format(o.value)}
+                {formatPercent(o.value)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -191,7 +191,7 @@ function VatForm({ initial, isViewer }: VatFormProps) {
           onValueChange={setDefaultLocale}
           disabled={isViewer || isPending}
         >
-          <SelectTrigger id="vat-locale">
+          <SelectTrigger id="vat-locale" aria-describedby="vat-locale-helper">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -199,6 +199,9 @@ function VatForm({ initial, isViewer }: VatFormProps) {
             <SelectItem value="en">{t("settings-vat:default_locale.en")}</SelectItem>
           </SelectContent>
         </Select>
+        <p id="vat-locale-helper" className="text-xs text-slate-500">
+          {t("common:language.org_effect")}
+        </p>
       </div>
 
       <div>

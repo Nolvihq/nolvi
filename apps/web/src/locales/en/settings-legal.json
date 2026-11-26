@@ -18,5 +18,8 @@
     "save": "Save the legal identity",
     "load_error_heading": "Could not load the legal identity.",
     "retry_load": "Retry loading"
-  }
+  },
+  "_i18n_ignore": [
+    "page.routing_placeholder"
+  ]
 }

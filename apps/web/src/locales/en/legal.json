@@ -37,5 +37,26 @@
     "edit_client": "Edit the client",
     "choose_client": "Choose a client",
     "choose_category": "Choose the category"
+  },
+  "pages": {
+    "title_cgu": "Terms of use",
+    "title_privacy": "Privacy policy",
+    "template_notice": "Template text provided by Kessel. It must be reviewed by a lawyer before any use: it is not legal advice and does not guarantee any compliance.",
+    "nav_label": "Legal texts",
+    "back_to_app": "Back to the application",
+    "back_to_login": "Back to sign in",
+    "load_error_heading": "Could not load this text.",
+    "load_error_body": "Try again in a moment.",
+    "version": "Version {{version}}",
+    "code_block": "Code block",
+    "processors": {
+      "heading": "Processors",
+      "intro": "This list reflects the current configuration of the instance.",
+      "none": "No processor declared.",
+      "col_processor": "Processor",
+      "col_role": "Role",
+      "col_country": "Country",
+      "not_provided": "Not provided"
+    }
   }
 }
