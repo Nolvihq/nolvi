@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { I18nService } from "nestjs-i18n";
 import { verifyJwsAccessToken } from "better-auth/oauth2";
 import { auth, mcpResourceUrl, oauthIssuerUrl } from "@kessel/auth";
 import { basePrisma, forOrg } from "@kessel/db";
 import { MCP_WRITE_SCOPE } from "@kessel/shared";
 import { getMemberRole } from "../rbac/member-role";
-import { toApiLocale } from "../i18n/locale";
+import { toApiLocale, type ApiLocale } from "../i18n/locale";
 import type { McpPrincipal, McpRole, RequestWithMcp } from "./mcp-principal";
 
 // McpAuthGuard — authentifie /mcp (D-01). Seule l'authentification Bearer ouvre le MCP : le cookie de session web
@@ -27,7 +28,8 @@ import type { McpPrincipal, McpRole, RequestWithMcp } from "./mcp-principal";
 const BEARER_PREFIX = "Bearer ";
 const KEY_PREFIX = "Bearer ksl_live_";
 
-// D-05 : message exact affiché à l'utilisateur de l'assistant quand le propriétaire a coupé le MCP.
+// D-05 : message exact affiché à l'utilisateur de l'assistant quand le propriétaire a coupé le MCP. Référence française
+// (specs) : le texte envoyé vient de mcp.errors.disabled, dans la langue de l'organisation.
 export const MCP_DISABLED_MESSAGE =
   "Les connexions d'assistants sont désactivées pour cette organisation. Demandez au propriétaire de les réactiver dans Kessel, page Assistants connectés."; // i18n-ignore: refus de transport avant tout principal, texte exact vérifié (D-05)
 const MCP_REFUSAL_JSON_RPC_CODE = -32001;
@@ -70,6 +72,15 @@ function asRole(value: string): McpRole {
 export class McpAuthGuard implements CanActivate {
   private readonly logger = new Logger("McpAuth");
 
+  // @Inject explicite : le token DI ne dépend pas de design:paramtypes (build esbuild + SWC).
+  constructor(@Inject(I18nService) private readonly i18n: I18nService) {}
+
+  // Refus de transport dans la langue de l'organisation (D-24) ; clé absente : le français de référence.
+  private refusal(key: "disabled" | "forbidden", lang: ApiLocale, fallback: string) {
+    const text = this.i18n.translate(`mcp.errors.${key}`, { lang });
+    return jsonRpcRefusal(typeof text === "string" && text !== `mcp.errors.${key}` ? text : fallback);
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const http = context.switchToHttp();
     const req = http.getRequest<RequestWithMcp>();
@@ -84,11 +95,11 @@ export class McpAuthGuard implements CanActivate {
 
     // D-05 : interrupteur lu en base à chaque appel, avant le rôle.
     const org = await basePrisma.organization.findUnique({ where: { id: authenticated.orgId }, select: { mcpEnabled: true, defaultLocale: true } });
-    if (!org?.mcpEnabled) throw new ForbiddenException(jsonRpcRefusal(MCP_DISABLED_MESSAGE));
+    if (!org?.mcpEnabled) throw new ForbiddenException(this.refusal("disabled", toApiLocale(org?.defaultLocale), MCP_DISABLED_MESSAGE));
 
     const identity = await authenticated.toPrincipal();
     // Appelant valide mais qui n'est plus membre de l'org : accès refusé (T-05-16).
-    if (!identity) throw new ForbiddenException(jsonRpcRefusal(MCP_FORBIDDEN_MESSAGE));
+    if (!identity) throw new ForbiddenException(this.refusal("forbidden", toApiLocale(org.defaultLocale), MCP_FORBIDDEN_MESSAGE));
     // Langue de l'organisation, relue avec l'interrupteur à chaque appel : seuls fr et en en sortent (D-24).
     const principal: McpPrincipal = { ...identity, locale: toApiLocale(org.defaultLocale) };
 

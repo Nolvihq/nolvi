@@ -148,6 +148,20 @@ describe("e2e /mcp (MCP-01, D-01)", () => {
       expect(again.status).toBe(200);
     });
 
+    it("mcpEnabled faux, organisation en anglais : le refus est en anglais", async () => {
+      await app.basePrisma.organization.update({ where: { id: orgA }, data: { mcpEnabled: false, defaultLocale: "en" } });
+      try {
+        const res = await mcpRpcRaw(app, keyA, "tools/list");
+        expect(res.status).toBe(403);
+        const body = res.json as { error: { message: string } };
+        expect(body.error.message).toBe(
+          "Assistant connections are switched off for this organisation. Ask the owner to switch them back on in Kessel, on the Connected assistants page.",
+        );
+      } finally {
+        await app.basePrisma.organization.update({ where: { id: orgA }, data: { mcpEnabled: true, defaultLocale: "fr" } });
+      }
+    });
+
     it("créateur retiré de l'org : 403 à l'appel suivant (rôle relu en base)", async () => {
       const leaver = await signup(app, "mcp-leaver");
       await addMember(app, ownerA.cookie, orgA, leaver.userId, "member");

@@ -14,7 +14,9 @@
     "ai_disabled": "Kessel AI is switched off for this organisation. {fallback}",
     "ai_not_configured": "Kessel AI is not configured on this instance. {fallback}",
     "quota_exceeded": "The monthly AI generation quota has been reached ({used}/{limit}), reset on {resetDate}. {fallback}",
-    "model_output_malformed": "The model did not return a usable proposal. Try again or write it by hand."
+    "model_output_malformed": "The model did not return a usable proposal. Try again or write it by hand.",
+    "disabled": "Assistant connections are switched off for this organisation. Ask the owner to switch them back on in Kessel, on the Connected assistants page.",
+    "forbidden": "Access denied."
   },
   "messages": {
     "draft_created": "Draft created. Open it in Kessel to review it: the assistant can neither send, sign nor issue it.",
