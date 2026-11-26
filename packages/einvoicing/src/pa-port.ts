@@ -57,9 +57,13 @@ export interface PaEvent {
   reason: string | null;
 }
 
+// Régime de traitement demandé à la PA. Absent veut dire B2B, le seul régime que la PA traite aujourd'hui.
+export type PaProcessingRule = "B2B" | "B2G";
+
 export interface PaSubmitInput {
   bytes: Uint8Array;
   externalId: string;
+  processingRule?: PaProcessingRule;
 }
 
 // REFUSED = refus synchrone (pré-contrôle 400) : la PA n'a pas accepté le fichier.
@@ -80,7 +84,35 @@ export interface PaEventPage {
   unreadableEvents?: number;
 }
 
+// Un montant encaissé pour UN taux de TVA (DGFiP G7.45 : l'encaissement est ventilé par taux).
+// vatRatePercent et amount sont des décimaux en chaîne ("5.5", "253.20"), jamais des flottants.
+export interface PaCollectionAmount {
+  vatRatePercent: string;
+  amount: string;
+}
+
+// Avis d'encaissement (statut "Encaissée", code 212) : une entrée de amounts par taux de TVA ; l'adaptateur traduit.
+export interface PaCollectionInput {
+  paInvoiceId: string;
+  paidOn: string;
+  currency: "EUR";
+  amounts: PaCollectionAmount[];
+}
+
+// REFUSED = refus définitif (4xx) : ne jamais renvoyer. RETRYABLE = résultat incertain ou transitoire.
+export type PaCollectionResult =
+  | { kind: "ACCEPTED"; paEventId: string | null }
+  | { kind: "REFUSED"; code: string }
+  | { kind: "AUTH_FAILED" }
+  | { kind: "RETRYABLE"; code: string };
+
+// Capacités d'une PA ; b2g vrai quand elle sait router vers Chorus Pro (D-14).
+export interface PaCapabilities {
+  readonly b2g: boolean;
+}
+
 export interface PaPort {
+  readonly capabilities: PaCapabilities;
   testConnection(creds: PaCredentials): Promise<PaConnectionTestResult>;
   submit(creds: PaCredentials, input: PaSubmitInput): Promise<PaSubmitResult>;
   findSubmitted(
@@ -92,6 +124,7 @@ export interface PaPort {
     query: { afterCursor: string | null; limit: number },
   ): Promise<PaFetchResult<PaEventPage>>;
   listInvoiceEvents(creds: PaCredentials, paInvoiceId: string): Promise<PaFetchResult<PaEvent[]>>;
+  sendCollection(creds: PaCredentials, input: PaCollectionInput): Promise<PaCollectionResult>;
 }
 
 export const PA_PORT = Symbol("PA_PORT");

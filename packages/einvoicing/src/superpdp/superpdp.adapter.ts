@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import type {
+  PaCapabilities,
+  PaCollectionInput,
+  PaCollectionResult,
   PaConnectionTestResult,
   PaCredentials,
   PaEventPage,
@@ -11,7 +14,15 @@ import type {
 } from "../pa-port";
 import type { z } from "zod";
 import { toPaEvent, toTolerantPaEvents } from "./superpdp-events";
-import { company, eventListEnvelope, httpKo, invoice, invoiceOverviewList, tokenResponse } from "./superpdp.schemas";
+import {
+  company,
+  eventListEnvelope,
+  httpKo,
+  invoice,
+  invoiceOverviewList,
+  paEventSchema,
+  tokenResponse,
+} from "./superpdp.schemas";
 
 // URL de base CONSTANTE : jamais une saisie utilisateur (anti-SSRF, T-06-531). Bac à sable et production partagent
 // le même hôte, c'est la clé d'API qui décide (company.env).
@@ -53,7 +64,7 @@ type SendOutcome =
 interface SendInit {
   method: "GET" | "POST";
   headers?: Record<string, string>;
-  body?: Uint8Array;
+  body?: Uint8Array | string;
 }
 
 export interface SuperPdpAdapterOptions {
@@ -96,6 +107,10 @@ export class SuperPdpAdapter implements PaPort {
   // Jetons en mémoire seulement, par clientId : jamais persistés.
   private readonly tokens = new Map<string, CachedToken>();
 
+  // La spec épinglée dit de processing_rule : "Only B2B, B2C and B2BInt are handled" : la PA ne traite pas le B2G
+  // au 2026-11-26. Passer à true le jour où elle l'accepte suffit à ouvrir l'aiguillage Chorus Pro (D-14).
+  readonly capabilities: PaCapabilities = { b2g: false };
+
   constructor(options: SuperPdpAdapterOptions = {}) {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.now = options.now ?? Date.now;
@@ -116,8 +131,9 @@ export class SuperPdpAdapter implements PaPort {
   }
 
   async submit(creds: PaCredentials, input: PaSubmitInput): Promise<PaSubmitResult> {
-    // processing_rule=B2B : si la PA classe le document autrement elle échoue bruyamment au lieu de changer de régime.
-    const params = new URLSearchParams({ external_id: input.externalId, processing_rule: "B2B" });
+    // processing_rule explicite (B2B par défaut) : si la PA classe le document autrement elle échoue bruyamment
+    // au lieu de changer de régime.
+    const params = new URLSearchParams({ external_id: input.externalId, processing_rule: input.processingRule ?? "B2B" });
     const outcome = await this.send(creds, `/v1.beta/invoices?${params.toString()}`, {
       method: "POST",
       headers: { "Content-Type": "application/pdf" },
@@ -135,6 +151,46 @@ export class SuperPdpAdapter implements PaPort {
         paInvoiceId: String(parsed.data.id),
         events: (parsed.data.events ?? []).map(toPaEvent),
       };
+    }
+    if (isRetryableStatus(outcome.status)) return { kind: "RETRYABLE", code: String(outcome.status) };
+    if (outcome.status >= 400 && outcome.status < 500) {
+      return { kind: "REFUSED", code: refusalCode(outcome.status, outcome.json) };
+    }
+    return { kind: "RETRYABLE", code: String(outcome.status) };
+  }
+
+  // Pousse l'événement 212 "Encaissée". Détails toujours explicites, un reported_data par taux de TVA : le défaut de
+  // la PA (total de la facture) ne satisfait pas DGFiP G7.45 (REJ_ENCAISSEMENT). `details[].amounts` est déprécié.
+  async sendCollection(creds: PaCredentials, input: PaCollectionInput): Promise<PaCollectionResult> {
+    if (!DECIMAL_ID_PATTERN.test(input.paInvoiceId)) throw new Error("identifiant de facture PA invalide");
+    const body = {
+      invoice_id: Number(input.paInvoiceId),
+      status_code: "fr:212",
+      details: [
+        {
+          reported_data: input.amounts.map((entry) => ({
+            amount: entry.amount,
+            currency_code: input.currency,
+            type_code: "MEN",
+            value_percent: entry.vatRatePercent,
+            date: input.paidOn,
+          })),
+        },
+      ],
+    };
+    const outcome = await this.send(creds, "/v1.beta/invoice_events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (outcome.kind === "AUTH_FAILED") return { kind: "AUTH_FAILED" };
+    if (outcome.kind === "TRANSPORT") return { kind: "RETRYABLE", code: outcome.code };
+
+    if (outcome.status >= 200 && outcome.status < 300) {
+      // Corps illisible : l'avis a peut-être été enregistré, donc jamais REFUSED (la reprise passe par listInvoiceEvents).
+      const parsed = paEventSchema.safeParse(outcome.json);
+      if (!parsed.success) return { kind: "RETRYABLE", code: "MALFORMED" };
+      return { kind: "ACCEPTED", paEventId: String(parsed.data.id) };
     }
     if (isRetryableStatus(outcome.status)) return { kind: "RETRYABLE", code: String(outcome.status) };
     if (outcome.status >= 400 && outcome.status < 500) {

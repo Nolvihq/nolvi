@@ -889,3 +889,68 @@ describe("SuperPdpAdapter : redirections", () => {
     expect(requests.map((request) => request.redirect)).toEqual(["error", "error"]);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Avis d'encaissement 212 et régime de traitement (plan 07-03)
+// ---------------------------------------------------------------------------------------------------------------
+
+const COLLECTION_INPUT = {
+  paInvoiceId: "42",
+  paidOn: "2026-11-26",
+  currency: "EUR" as const,
+  amounts: [
+    { vatRatePercent: "5.5", amount: "253.20" },
+    { vatRatePercent: "20", amount: "432.00" },
+  ],
+};
+const collect = (fetchImpl: typeof fetch) => new SuperPdpAdapter({ fetchImpl }).sendCollection(CREDS, COLLECTION_INPUT);
+
+describe("SuperPdpAdapter.sendCollection", () => {
+  it("poste le 212 avec invoice_id numérique et un reported_data par taux de TVA, et renvoie ACCEPTED avec l'id d'événement", async () => {
+    const { fetchImpl, requests } = fakeFetch({
+      [TOKEN_URL]: [tokenOk("tok-1")],
+      [EVENTS_URL]: [() => json(event(77, { status_code: "fr:212", status_text: "Encaissée" }))],
+    });
+
+    const result = await collect(fetchImpl);
+
+    const request = requests[1];
+    expect(request.method).toBe("POST");
+    expect(request.url).toBe(EVENTS_URL);
+    expect(request.headers["Content-Type"]).toBe("application/json");
+    expect(request.headers.Authorization).toBe("Bearer tok-1");
+    expect(JSON.parse(request.body as string)).toEqual({
+      invoice_id: 42,
+      status_code: "fr:212",
+      details: [
+        {
+          reported_data: [
+            { amount: "253.20", currency_code: "EUR", type_code: "MEN", value_percent: "5.5", date: "2026-11-26" },
+            { amount: "432.00", currency_code: "EUR", type_code: "MEN", value_percent: "20", date: "2026-11-26" },
+          ],
+        },
+      ],
+    });
+    expect(result).toEqual({ kind: "ACCEPTED", paEventId: "77" });
+  });
+
+  it("n'utilise jamais le champ déprécié details[].amounts", async () => {
+    const { fetchImpl, requests } = fakeFetch({
+      [TOKEN_URL]: [tokenOk()],
+      [EVENTS_URL]: [() => json(event(77, { status_code: "fr:212" }))],
+    });
+
+    await collect(fetchImpl);
+
+    expect(requests[1].body as string).not.toContain('"amounts"');
+  });
+
+  it("un identifiant de facture PA non décimal lève une erreur sans appel réseau", async () => {
+    const { fetchImpl, requests } = fakeFetch({});
+
+    await expect(
+      new SuperPdpAdapter({ fetchImpl }).sendCollection(CREDS, { ...COLLECTION_INPUT, paInvoiceId: "42/../x" }),
+    ).rejects.toThrow();
+    expect(requests).toHaveLength(0);
+  });
+});
