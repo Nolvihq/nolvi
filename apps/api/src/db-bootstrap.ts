@@ -49,7 +49,7 @@ const INDEX_STATEMENT = /^DROP INDEX\s+(?:IF EXISTS\s+)?"([^"]+)"/i;
 
 const DIVERGENCE_MESSAGE =
   "Le schéma de la base ne correspond pas au schéma v1.2 : démarrage refusé. " +
-  "Voir UPGRADE.md (section « Mise à niveau d’une instance v1.2 »).";
+  "Voir UPGRADE.md (section « Upgrading a v1.2 instance »).";
 
 export class BaselineDivergenceError extends Error {
   readonly statements: string[];
