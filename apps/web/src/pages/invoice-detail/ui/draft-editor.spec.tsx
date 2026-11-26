@@ -126,3 +126,31 @@ describe("DraftEditor, n° d'engagement Chorus Pro (D-15)", () => {
     expect(render(true, false, null, withCommitment)).not.toContain("draft-commitment-number");
   });
 });
+
+describe("DraftEditor, code service du client (D-15)", () => {
+  const withCode = { ...PUBLIC_CLIENT, serviceCode: "SERV-01" } as unknown as ClientOrgDto;
+
+  it("client public avec code : ligne en lecture seule en mono, lien vers la fiche, aide", () => {
+    const html = render(true, false, withCode);
+
+    expect(html).toContain("Code service du client");
+    expect(html).toMatch(/<span[^>]*font-mono[^>]*>SERV-01<\/span>/);
+    expect(html).toContain("Modifier le client");
+    expect(html).toContain("Modifiable dans la fiche du client.");
+    expect(html.indexOf('id="draft-commitment-number"')).toBeLessThan(html.indexOf("Code service du client"));
+  });
+
+  it("client public sans code : « Non renseigné » en gris", () => {
+    const html = render(true, false, PUBLIC_CLIENT);
+
+    expect(html).toMatch(/<span[^>]*text-slate-400[^>]*>Non renseigné<\/span>/);
+    expect(html).toContain("Modifier le client");
+  });
+
+  it("client non public : aucune ligne de code service", () => {
+    const html = render(true, false, PRIVATE_CLIENT);
+
+    expect(html).not.toContain("Code service du client");
+    expect(html).not.toContain("Modifier le client");
+  });
+});

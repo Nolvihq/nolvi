@@ -38,6 +38,8 @@ const invoice = (overrides: Partial<InvoiceProps> = {}): InvoiceProps => ({
   facturxStatus: "DONE",
   creditNoteId: null,
   creditNoteNumber: null,
+  commitmentNumber: null,
+  buyerSnapshot: null,
   ...overrides,
 });
 
@@ -270,6 +272,44 @@ describe("TransmissionCardView : envoi bloqué, hors périmètre, cycle de vie",
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain("Ouvrir Chorus Pro");
+  });
+
+  it("PUBLIC_ENTITY avec n° d'engagement et sans code service : valeur en mono, « Non renseigné » en gris (D-15)", () => {
+    const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode: "PUBLIC_ENTITY" }), {
+      invoice: invoice({ commitmentNumber: "EJ-1", buyerSnapshot: { isPublicEntity: true } }),
+    });
+
+    expect(html).toContain("Code service");
+    expect(html).toContain("Numéro d&#x27;engagement");
+    expect(html).toMatch(/<span[^>]*min-w-0[^>]*font-mono[^>]*>EJ-1<\/span>/);
+    expect(html).toMatch(/<span[^>]*text-slate-400[^>]*>Non renseigné<\/span>/);
+    expect(html.match(/Non renseigné/g)).toHaveLength(1);
+  });
+
+  it("PUBLIC_ENTITY avec les deux références : les deux valeurs figées s'affichent", () => {
+    const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode: "PUBLIC_ENTITY" }), {
+      invoice: invoice({ commitmentNumber: "EJ-1", buyerSnapshot: { isPublicEntity: true, serviceCode: "SERV-7" } }),
+    });
+
+    expect(html).toContain(">EJ-1<");
+    expect(html).toContain(">SERV-7<");
+    expect(html).not.toContain("Non renseigné");
+  });
+
+  it("PUBLIC_ENTITY sans aucune référence : la paire reste visible, deux « Non renseigné »", () => {
+    const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode: "PUBLIC_ENTITY" }));
+
+    expect(html.match(/Non renseigné/g)).toHaveLength(2);
+  });
+
+  it("acheteur privé : aucune paire Chorus Pro", () => {
+    const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode: "PRIVATE_BUYER" }), {
+      invoice: invoice({ commitmentNumber: "EJ-1", buyerSnapshot: { serviceCode: "SERV-7" } }),
+    });
+
+    expect(html).not.toContain("Code service");
+    expect(html).not.toContain("EJ-1");
+    expect(html).not.toContain("SERV-7");
   });
 
   it("NOT_APPLICABLE autre raison : badge neutre, aucun lien Chorus Pro", () => {

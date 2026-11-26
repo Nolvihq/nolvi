@@ -78,6 +78,8 @@
     "due_date_help_zero": "Facultative : le net à payer est de 0 €.",
     "commitment_label": "Numéro d'engagement (facultatif)",
     "commitment_help": "Numéro de l'engagement juridique de votre client public. Il figure sur la facture.",
+    "service_code_label": "Code service du client",
+    "service_code_help": "Modifiable dans la fiche du client.",
     "saving": "Enregistrement…",
     "save": "Enregistrer les modifications"
   },

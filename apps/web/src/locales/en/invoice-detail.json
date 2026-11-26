@@ -78,6 +78,8 @@
     "due_date_help_zero": "Optional: the net payable is €0.",
     "commitment_label": "Commitment number (optional)",
     "commitment_help": "Your public client's commitment number. It appears on the invoice.",
+    "service_code_label": "Client service code",
+    "service_code_help": "Editable in the client record.",
     "saving": "Saving…",
     "save": "Save changes"
   },

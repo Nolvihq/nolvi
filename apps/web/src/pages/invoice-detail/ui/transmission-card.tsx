@@ -27,6 +27,7 @@ import {
 import type { InvoiceActionFlags } from "@/entities/invoice/model";
 import { CreditNoteDialog } from "@/features/invoice-credit-note/ui/credit-note-dialog";
 import { LegalMissingList } from "@/widgets/legal-missing-list/ui/legal-missing-list";
+import { buyerChorusRefs } from "../lib/chorus-references";
 import { creditNoteReason } from "./invoice-actions";
 
 // Carte « Transmission à la plateforme » de la fiche facture (06-UI-SPEC S4, S4a, S4b, EINV-03, EINV-05, D-11, D-12).
@@ -170,7 +171,10 @@ function useStatusAnnouncement(labelKey: string): string {
 }
 
 type CardFlags = Pick<InvoiceActionFlags, "showCreditNote" | "creditNoteEnabled" | "creditNoteDisabledReason">;
-type CardInvoice = Pick<InvoiceDetailDto, "id" | "docType" | "facturxStatus" | "creditNoteId" | "creditNoteNumber">;
+type CardInvoice = Pick<
+  InvoiceDetailDto,
+  "id" | "docType" | "facturxStatus" | "creditNoteId" | "creditNoteNumber" | "commitmentNumber" | "buyerSnapshot"
+>;
 
 interface CorrectionActionProps {
   invoice: CardInvoice;
@@ -343,6 +347,34 @@ function CollectionBlock({ collection, isOwner, onResend, resendPending }: Colle
   );
 }
 
+// Références figées pour le dépôt manuel sur Chorus Pro (D-15) : lecture seule, valeur en mono, « Non renseigné » en gris.
+function ChorusReference({ label, value }: { label: string; value: string | null }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd>
+        {value !== null ? (
+          <span className="block min-w-0 break-all font-mono text-xs text-slate-900">{value}</span>
+        ) : (
+          <span className="text-xs text-slate-400">{t("einvoicing:public.not_set")}</span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function PublicReferences({ invoice }: { invoice: CardInvoice }) {
+  const { t } = useTranslation();
+  const commitment = invoice.commitmentNumber !== null && invoice.commitmentNumber !== "" ? invoice.commitmentNumber : null;
+  return (
+    <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <ChorusReference label={t("einvoicing:public.service_code")} value={buyerChorusRefs(invoice.buyerSnapshot).serviceCode} />
+      <ChorusReference label={t("einvoicing:public.commitment")} value={commitment} />
+    </dl>
+  );
+}
+
 function BlockedPanel({ isOwner }: { isOwner: boolean }) {
   const { t } = useTranslation();
   return (
@@ -431,8 +463,10 @@ export function TransmissionCardView({
 
       {notApplicableKey !== undefined && <p className="mt-3 text-sm text-slate-600">{t(notApplicableKey)}</p>}
 
+      {status === "NOT_APPLICABLE" && transmission.reasonCode === "PUBLIC_ENTITY" && <PublicReferences invoice={invoice} />}
+
       {status === "NOT_APPLICABLE" && transmission.reasonCode === "PUBLIC_ENTITY" && (
-        <p className="mt-2 text-sm">
+        <p className="mt-3 text-sm">
           <a
             href={CHORUS_PRO_URL}
             target="_blank"

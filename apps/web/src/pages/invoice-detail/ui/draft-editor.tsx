@@ -26,6 +26,7 @@ import {
   toDeliveryAddressPayload,
   type DeliveryAddressDraft,
 } from "@/entities/invoice/model";
+import { ClientOrgEditDialog } from "@/features/client-org-edit/ui/client-org-edit-dialog";
 import { FreeLinesEditor } from "@/features/invoice-free-lines/ui/free-lines-editor";
 import { commitmentPatch, isCommitmentDirty } from "../lib/chorus-references";
 import { OPERATION_CATEGORIES, operationCategoryLabel } from "../lib/operation-category";
@@ -73,6 +74,7 @@ export function DraftEditor({
   const { t } = useTranslation();
   const updateInvoice = useUpdateInvoice(invoice.id);
   const [dueDate, setDueDate] = useState(() => toDateInput(invoice.dueDate));
+  const [clientEditOpen, setClientEditOpen] = useState(false);
   const [commitment, setCommitment] = useState(invoice.commitmentNumber ?? "");
   const [lines, setLines] = useState<FreeLineDraft[]>(() => freeLineDraftsFromInvoice(invoice.lines));
   const [errors, setErrors] = useState<Record<string, FreeLineErrors>>({});
@@ -303,6 +305,26 @@ export function DraftEditor({
           <p id="draft-commitment-number-help" className="mt-1 text-xs text-slate-500">
             {t("invoice-detail:draft.commitment_help")}
           </p>
+        </div>
+      )}
+
+      {isPublicClient && client && (
+        <div className="mb-4 flex min-w-0 flex-col gap-0.5">
+          <span className="text-sm font-medium text-slate-900">{t("invoice-detail:draft.service_code_label")}</span>
+          {client.serviceCode ? (
+            <span className="min-w-0 break-all font-mono text-xs text-slate-900">{client.serviceCode}</span>
+          ) : (
+            <span className="text-xs text-slate-400">{t("einvoicing:public.not_set")}</span>
+          )}
+          <p className="text-xs text-slate-500">{t("invoice-detail:draft.service_code_help")}</p>
+          <button
+            type="button"
+            className="self-start text-xs text-slate-900 underline underline-offset-2 hover:no-underline"
+            onClick={() => setClientEditOpen(true)}
+          >
+            {t("legal:missing.edit_client")}
+          </button>
+          <ClientOrgEditDialog open={clientEditOpen} onOpenChange={setClientEditOpen} clientOrg={client} />
         </div>
       )}
 
