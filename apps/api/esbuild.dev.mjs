@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { transform as swcTransform } from "@swc/core";
+import { copyI18nCatalogues } from "./copy-i18n.mjs";
 
 // Dev watch mode : même pipeline SWC que esbuild.mjs (decoratorMetadata) + restart auto via node:child_process.
 // Usage : node apps/api/esbuild.dev.mjs
@@ -114,6 +115,8 @@ const ctx = await context({
   outfile: resolve(outDir, "main.js"),
 });
 
+// Catalogues i18n (fr/, en/) à côté du bundle : nestjs-i18n les lit au runtime depuis le dossier du bundle.
+await copyI18nCatalogues(outDir);
 await ctx.watch();
 
 let debounce = null;

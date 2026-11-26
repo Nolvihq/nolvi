@@ -4,6 +4,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { copyI18nCatalogues } from "../apps/api/copy-i18n.mjs";
 
 // Bundle du harness UAT (e2e/serve-test-app.ts) en un module ESM exécutable par `node`.
 //
@@ -120,6 +121,8 @@ export async function buildHarness() {
     entryPoints: [resolve(repoRoot, "e2e/serve-test-app.ts")],
     outfile: HARNESS_BUNDLE,
   });
+  // Catalogues i18n à côté du bundle (__dirname du bundle = dist/e2e) : sinon les clés ressortent brutes.
+  await copyI18nCatalogues(dirname(HARNESS_BUNDLE));
   return HARNESS_BUNDLE;
 }
 

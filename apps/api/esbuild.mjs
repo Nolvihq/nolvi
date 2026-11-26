@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { transform as swcTransform } from "@swc/core";
+import { copyI18nCatalogues } from "./copy-i18n.mjs";
 
 // Build de l'API NestJS pour l'image Docker (Plan 05, FOUND-04).
 //
@@ -103,5 +104,8 @@ await build({
   entryPoints: [resolve(here, "src/cli.ts")],
   outfile: resolve(outDir, "cli.js"),
 });
+
+// Catalogues i18n (fr/, en/) à côté des bundles : nestjs-i18n les lit au runtime depuis le dossier du bundle.
+await copyI18nCatalogues(outDir);
 
 console.log("api build OK -> apps/api/dist/main.js + migrate.js + cli.js");
