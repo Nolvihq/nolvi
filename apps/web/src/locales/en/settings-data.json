@@ -1,1 +1,60 @@
-{}
+{
+  "exports": {
+    "status": {
+      "preparing": "Preparing",
+      "failed": "Failed",
+      "expired": "Expired",
+      "ready": "Ready",
+      "sent": "Sent",
+      "link_sent": "Link sent"
+    },
+    "size": {
+      "b": "B",
+      "kb": "KB",
+      "mb": "MB",
+      "gb": "GB"
+    },
+    "of": "of {{label}}",
+    "of_elided": "of {{label}}",
+    "this_month": "the month",
+    "download": "Download",
+    "expired_issue": "This export has expired. Request a new one.",
+    "rgpd_issue": {
+      "failed": "The export failed. Request a new one.",
+      "timed_out": "The export took too long and was stopped. Request a new one.",
+      "interrupted": "The export was interrupted. Request a new one."
+    },
+    "monthly_issue": {
+      "timed_out": "The export {{period}} took too long. No email was sent. Run it again above.",
+      "interrupted": "The export {{period}} was interrupted. No email was sent. Run it again above.",
+      "mail_failed": "Sending the email {{period}} failed. Run the export again above.",
+      "no_recipient": "The export {{period}} could not be sent: no owner has an email address.",
+      "failed": "The export {{period}} failed. No email was sent. Run it again above.",
+      "archive_expired": "The archive {{period}} can no longer be downloaded. Run the export again above to get a new one."
+    },
+    "announce": {
+      "failed": "The export failed.",
+      "ready": "Export ready."
+    },
+    "errors": {
+      "smtp": "The monthly export needs email sending, which is not configured on this instance.",
+      "request": "Could not request the export. Try again.",
+      "set_monthly": "Could not change the monthly export. Try again.",
+      "rerun_in_progress": "An export for this month is already being prepared.",
+      "rerun_invalid": "This month cannot be run again.",
+      "rerun": "Could not run the export again. Try again."
+    }
+  },
+  "rgpd": {
+    "title": "Export your data",
+    "body": "A ZIP archive with all your organisation data as JSON, and your documents: invoices and credit notes as PDF and Factur-X, proposals as PDF, portal files.",
+    "email_help": "A download link is also sent to you by email. You must be signed in to download.",
+    "empty_title": "No export requested.",
+    "empty_body": "Request an export to get an archive of your data and your documents.",
+    "request": "Request an export",
+    "pending": "Preparing export…",
+    "requested_on": "Requested on {{date}}",
+    "available_until": "Available until {{date}}",
+    "download_aria": "Download the export requested on {{date}}"
+  }
+}

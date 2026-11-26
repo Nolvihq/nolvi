@@ -1,8 +1,11 @@
 import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
+import { i18n, toAppLanguage } from "@/shared/i18n";
+import { formatNumber, intlLocale } from "@/shared/lib/format";
 
 // Exports de l'organisation (RGPD-01, RGPD-04, 04-UI-SPEC Surface 7 et 9, D-19 à D-21, U-09, U-10).
 // Le web ne décide ni de l'expiration ni du statut : il lit `expired`, `expiresAt` et `status` de l'API.
+// Tous les textes sont lus à l'appel dans la langue active (I18N-01) : aucune constante de module ne les fige.
 
 export type ExportKindView = "rgpd" | "monthly";
 export type ExportTone = "neutral" | "success" | "danger";
@@ -24,24 +27,47 @@ export const EXPORTS_REFETCH_MS = 5000;
 
 const PERIOD_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const BYTES_PER_UNIT = 1024;
-const SIZE_UNITS = ["o", "Ko", "Mo", "Go"] as const;
 const VOWEL_START = /^[aeiouyhàâéèêëîïôöûü]/i;
 
-const monthFormat = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+// Unités lues à l'appel : o, Ko, Mo, Go en français ; B, KB, MB, GB en anglais.
+const SIZE_UNITS: readonly (() => string)[] = [
+  () => i18n.t("settings-data:exports.size.b"),
+  () => i18n.t("settings-data:exports.size.kb"),
+  () => i18n.t("settings-data:exports.size.mb"),
+  () => i18n.t("settings-data:exports.size.gb"),
+];
 
-/** « 2026-11 » -> « novembre 2026 ». Une valeur qui n'est pas AAAA-MM est renvoyée telle quelle. */
+// Un formateur par locale, construit à l'appel : le cache est indexé par locale, jamais figé dans une langue.
+const monthFormatCache = new Map<string, Intl.DateTimeFormat>();
+
+function monthFormat(): Intl.DateTimeFormat {
+  const locale = intlLocale(toAppLanguage(i18n.language));
+  let formatter = monthFormatCache.get(locale);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
+    monthFormatCache.set(locale, formatter);
+  }
+  return formatter;
+}
+
+/** « 2026-11 » -> « novembre 2026 » (« November 2026 » en anglais). Une valeur qui n'est pas AAAA-MM est renvoyée telle quelle. */
 export function periodLabel(period: string): string {
   const match = PERIOD_PATTERN.exec(period);
   if (!match) return period;
-  return monthFormat.format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
+  return monthFormat().format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
 }
 
-/** « octobre 2026 » -> « d'octobre 2026 », « novembre 2026 » -> « de novembre 2026 » (élision devant une voyelle). */
+/**
+ * « octobre 2026 » -> « d'octobre 2026 », « novembre 2026 » -> « de novembre 2026 » (élision devant une voyelle) ;
+ * en anglais « of October 2026 » dans les deux cas.
+ */
 export function withDe(label: string): string {
-  return VOWEL_START.test(label) ? `d'${label}` : `de ${label}`;
+  return VOWEL_START.test(label)
+    ? i18n.t("settings-data:exports.of_elided", { label })
+    : i18n.t("settings-data:exports.of", { label });
 }
 
-/** Taille lisible en unités françaises (o, Ko, Mo, Go), virgule décimale ; null sans taille. */
+/** Taille lisible dans l'unité de la langue active, séparateur décimal de la locale, sans groupement ; null sans taille. */
 export function formatFileSize(bytes: number | null): string | null {
   if (bytes === null) return null;
   let value = bytes;
@@ -51,7 +77,9 @@ export function formatFileSize(bytes: number | null): string | null {
     unit += 1;
   }
   const rounded = unit === 0 ? Math.round(value) : Math.round(value * 10) / 10;
-  return `${String(rounded).replace(".", ",")} ${SIZE_UNITS[unit]}`;
+  const unitLabel = SIZE_UNITS[unit];
+  const amount = formatNumber(rounded, { maximumFractionDigits: 1, useGrouping: false });
+  return unitLabel ? `${amount} ${unitLabel()}` : amount;
 }
 
 /** PENDING ou RUNNING. */
@@ -59,72 +87,90 @@ export function isExportInProgress(dto: OrgExportDto): boolean {
   return dto.status === "PENDING" || dto.status === "RUNNING";
 }
 
-const RGPD_FAILED = "L'export a échoué. Demandez-en un nouveau.";
-
 function rgpdFailureIssue(errorCode: string | null): string {
-  if (errorCode === "TIMED_OUT") return "L'export a pris trop de temps et a été arrêté. Demandez-en un nouveau.";
-  if (errorCode === "INTERRUPTED") return "L'export a été interrompu. Demandez-en un nouveau.";
-  return RGPD_FAILED;
+  if (errorCode === "TIMED_OUT") return i18n.t("settings-data:exports.rgpd_issue.timed_out");
+  if (errorCode === "INTERRUPTED") return i18n.t("settings-data:exports.rgpd_issue.interrupted");
+  return i18n.t("settings-data:exports.rgpd_issue.failed");
 }
 
 function monthlyFailureIssue(errorCode: string | null, label: string): string {
-  const of = withDe(label);
+  const period = withDe(label);
   switch (errorCode) {
     case "TIMED_OUT":
-      return `L'export ${of} a pris trop de temps. Aucun email n'a été envoyé. Relancez-le ci-dessus.`;
+      return i18n.t("settings-data:exports.monthly_issue.timed_out", { period });
     case "INTERRUPTED":
-      return `L'export ${of} a été interrompu. Aucun email n'a été envoyé. Relancez-le ci-dessus.`;
+      return i18n.t("settings-data:exports.monthly_issue.interrupted", { period });
     case "MAIL_FAILED":
-      return `L'envoi de l'email ${of} a échoué. Relancez l'export ci-dessus.`;
+      return i18n.t("settings-data:exports.monthly_issue.mail_failed", { period });
     case "NO_RECIPIENT":
-      return `L'export ${of} n'a pas pu être envoyé : aucun propriétaire n'a d'adresse email.`;
+      return i18n.t("settings-data:exports.monthly_issue.no_recipient", { period });
     default:
-      return `L'export ${of} a échoué. Aucun email n'a été envoyé. Relancez-le ci-dessus.`;
+      return i18n.t("settings-data:exports.monthly_issue.failed", { period });
   }
 }
 
 function monthLabelOf(dto: OrgExportDto): string {
-  return dto.period ? periodLabel(dto.period) : "du mois";
+  return dto.period ? periodLabel(dto.period) : i18n.t("settings-data:exports.this_month");
 }
 
 function monthlyDoneLabel(dto: OrgExportDto): string {
-  return dto.delivery === "LINK" ? "Lien envoyé" : "Envoyé";
+  return dto.delivery === "LINK"
+    ? i18n.t("settings-data:exports.status.link_sent")
+    : i18n.t("settings-data:exports.status.sent");
 }
 
 /** Libellé, teinte, téléchargement et phrase d'issue d'une ligne d'export (copies de l'UI-SPEC, Surface 7). */
 export function exportStatusView(dto: OrgExportDto, kind: ExportKindView): ExportStatusView {
   if (isExportInProgress(dto)) {
-    return { label: "En préparation", tone: "neutral", spinning: true, canDownload: false, issue: null };
+    return {
+      label: i18n.t("settings-data:exports.status.preparing"),
+      tone: "neutral",
+      spinning: true,
+      canDownload: false,
+      issue: null,
+    };
   }
 
   if (dto.status === "FAILED") {
     const issue =
       kind === "rgpd" ? rgpdFailureIssue(dto.errorCode) : monthlyFailureIssue(dto.errorCode, monthLabelOf(dto));
-    return { label: "Échec", tone: "danger", spinning: false, canDownload: false, issue };
+    return {
+      label: i18n.t("settings-data:exports.status.failed"),
+      tone: "danger",
+      spinning: false,
+      canDownload: false,
+      issue,
+    };
   }
 
   if (kind === "rgpd") {
     if (dto.expired) {
       return {
-        label: "Expiré",
+        label: i18n.t("settings-data:exports.status.expired"),
         tone: "neutral",
         spinning: false,
         canDownload: false,
-        issue: "Cet export a expiré. Demandez-en un nouveau.",
+        issue: i18n.t("settings-data:exports.expired_issue"),
       };
     }
-    return { label: "Prêt", tone: "success", spinning: false, canDownload: true, issue: null };
+    return {
+      label: i18n.t("settings-data:exports.status.ready"),
+      tone: "success",
+      spinning: false,
+      canDownload: true,
+      issue: null,
+    };
   }
 
   const label = monthlyDoneLabel(dto);
   if (dto.expired) {
-    const of = withDe(monthLabelOf(dto));
+    const period = withDe(monthLabelOf(dto));
     return {
       label,
       tone: "success",
       spinning: false,
       canDownload: false,
-      issue: `L'archive ${of} n'est plus téléchargeable. Relancez l'export ci-dessus pour en obtenir une nouvelle.`,
+      issue: i18n.t("settings-data:exports.monthly_issue.archive_expired", { period }),
     };
   }
   return { label, tone: "success", spinning: false, canDownload: true, issue: null };
@@ -144,8 +190,8 @@ export function completionAnnouncement(
   if (!previous) return null;
   const wasInProgress = new Set(previous.filter(isExportInProgress).map((dto) => dto.id));
   const finished = next.filter((dto) => wasInProgress.has(dto.id) && !isExportInProgress(dto));
-  if (finished.some((dto) => dto.status === "FAILED")) return "L'export a échoué.";
-  if (finished.length > 0) return "Export prêt.";
+  if (finished.some((dto) => dto.status === "FAILED")) return i18n.t("settings-data:exports.announce.failed");
+  if (finished.length > 0) return i18n.t("settings-data:exports.announce.ready");
   return null;
 }
 
@@ -165,7 +211,9 @@ const SMTP_NOT_CONFIGURED = "SMTP_NOT_CONFIGURED";
 const EXPORT_IN_PROGRESS = "EXPORT_IN_PROGRESS";
 const PERIOD_INVALID = "PERIOD_INVALID";
 
-const SMTP_MESSAGE = "L'export mensuel nécessite l'envoi d'emails, non configuré sur cette instance.";
+function smtpMessage(): string {
+  return i18n.t("settings-data:exports.errors.smtp");
+}
 
 function apiErrorCode(error: unknown): string | null {
   if (!(error instanceof ApiError) || typeof error.body !== "object" || error.body === null) return null;
@@ -179,23 +227,27 @@ export function isExportInProgressError(error: unknown): boolean {
 }
 
 /** Phrase du toast d'échec de la demande d'export RGPD. */
-export const REQUEST_EXPORT_ERROR = "Impossible de demander l'export. Réessayez.";
+export function requestExportErrorMessage(): string {
+  return i18n.t("settings-data:exports.errors.request");
+}
 
 /** Phrase du toast d'échec de l'activation ou de la désactivation de l'export mensuel. */
 export function setMonthlyErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 409 && apiErrorCode(error) === SMTP_NOT_CONFIGURED) {
-    return SMTP_MESSAGE;
+    return smtpMessage();
   }
-  return "Impossible de modifier l'export mensuel. Réessayez.";
+  return i18n.t("settings-data:exports.errors.set_monthly");
 }
 
 /** Phrase du toast d'échec de la relance d'un mois (UI-SPEC pour le cas général, une phrase par code connu). */
 export function rerunErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     const code = apiErrorCode(error);
-    if (error.status === 409 && code === SMTP_NOT_CONFIGURED) return SMTP_MESSAGE;
-    if (error.status === 409 && code === EXPORT_IN_PROGRESS) return "Un export de ce mois est déjà en préparation.";
-    if (error.status === 400 && code === PERIOD_INVALID) return "Ce mois ne peut pas être relancé.";
+    if (error.status === 409 && code === SMTP_NOT_CONFIGURED) return smtpMessage();
+    if (error.status === 409 && code === EXPORT_IN_PROGRESS) {
+      return i18n.t("settings-data:exports.errors.rerun_in_progress");
+    }
+    if (error.status === 400 && code === PERIOD_INVALID) return i18n.t("settings-data:exports.errors.rerun_invalid");
   }
-  return "Impossible de relancer l'export. Réessayez.";
+  return i18n.t("settings-data:exports.errors.rerun");
 }

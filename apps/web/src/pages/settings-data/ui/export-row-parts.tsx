@@ -1,4 +1,5 @@
 import { Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/shared/ui/badge";
 import { cn } from "@/shared/lib/utils";
 import { exportDownloadHref } from "@/entities/org-exports/api";
@@ -24,6 +25,7 @@ export function ExportStatusBadge({ view }: { view: ExportStatusView }) {
 // Lien authentifié par cookie (même origine), stylé comme `Button` `outline` `sm` : `buttonVariants` n'est pas
 // exporté et `shared/ui` n'est pas modifié par la phase (UI-SPEC). `download` évite de quitter l'application.
 export function ExportDownloadLink({ id, label }: { id: string; label: string }) {
+  const { t } = useTranslation();
   return (
     <a
       href={exportDownloadHref(id)}
@@ -34,7 +36,7 @@ export function ExportDownloadLink({ id, label }: { id: string; label: string })
         "transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       )}
     >
-      Télécharger
+      {t("settings-data:exports.download")}
     </a>
   );
 }

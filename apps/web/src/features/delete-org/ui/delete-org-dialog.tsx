@@ -11,7 +11,7 @@ import { toast } from "@/shared/ui/sonner";
 import { cn } from "@/shared/lib/utils";
 import { useSignOut } from "@/shared/lib/use-session";
 import { exportDownloadHref, useRequestExport } from "@/entities/org-exports/api";
-import { REQUEST_EXPORT_ERROR, isExportInProgressError } from "@/entities/org-exports/model";
+import { isExportInProgressError, requestExportErrorMessage } from "@/entities/org-exports/model";
 import { refreshOrgExports, useDeleteOrg } from "../api";
 import {
   canConfirmDeletion,
@@ -80,7 +80,7 @@ function ExportLine({ view, busy }: ExportLineProps) {
     requestExport(undefined, {
       onError: (error) => {
         // 409 EXPORT_IN_PROGRESS : même état que « en préparation », la liste est relue par le hook.
-        if (!isExportInProgressError(error)) toast.error(REQUEST_EXPORT_ERROR);
+        if (!isExportInProgressError(error)) toast.error(requestExportErrorMessage());
       },
     });
   }
