@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { InvoiceTransmissionBadgeDto } from "@kessel/shared";
-import { isTerminal, lifecycleKey, refetchIntervalMs, transmissionBadge, type Hue } from "./transmission-model";
+import {
+  eventLabelKey,
+  isPaEvent,
+  isTerminal,
+  lifecycleKey,
+  refetchIntervalMs,
+  splitTimeline,
+  transmissionBadge,
+  type Hue,
+} from "./transmission-model";
 
 // Fonctions pures de la transmission (06-UI-SPEC S4a, S6). Le serveur fournit le DTO : on teste la mise en forme.
 
@@ -102,5 +111,52 @@ describe("refetchIntervalMs : lignes mêlées", () => {
 
   it("30 000 ms dès qu'une ligne est non terminale", () => {
     expect(refetchIntervalMs([dto({ status: "REFUSED" }), null, dto({ status: "SUBMITTED" })])).toBe(30_000);
+  });
+});
+
+describe("splitTimeline", () => {
+  it("7 événements, plafond 5 : 5 visibles et 2 masqués", () => {
+    const { visible, hidden } = splitTimeline([1, 2, 3, 4, 5, 6, 7], 5);
+
+    expect(visible).toEqual([1, 2, 3, 4, 5]);
+    expect(hidden).toEqual([6, 7]);
+  });
+
+  it("3 événements : 3 visibles et 0 masqué, plafond par défaut de 5", () => {
+    const { visible, hidden } = splitTimeline([1, 2, 3]);
+
+    expect(visible).toEqual([1, 2, 3]);
+    expect(hidden).toEqual([]);
+  });
+});
+
+describe("eventLabelKey", () => {
+  const event = (kind: string, lifecycleCode: string | null = null, reason: string | null = null) =>
+    eventLabelKey({ kind, lifecycleCode, reason } as Parameters<typeof eventLabelKey>[0]);
+
+  it.each([
+    ["QUEUED", null, null, "einvoicing:timeline.queued"],
+    ["FILE_FROZEN", null, null, "einvoicing:timeline.frozen"],
+    ["SENT", null, null, "einvoicing:timeline.sent"],
+    ["FAILED", null, null, "einvoicing:timeline.failed"],
+    ["FAILED", null, "RETRIES_EXHAUSTED", "einvoicing:timeline.failed"],
+    ["FAILED", null, "CONNECTION_REPLACED", "einvoicing:timeline.connection_replaced"],
+    ["RETRIED", null, null, "einvoicing:timeline.retried"],
+    ["PA_LIFECYCLE", "205", null, "einvoicing:lifecycle.accepted"],
+    ["PA_REJECTED", null, null, "einvoicing:lifecycle.rejected"],
+    ["PA_OTHER", null, null, "einvoicing:lifecycle.unknown"],
+  ] as const)("%s %s %s", (kind, code, reason, expected) => {
+    expect(event(kind, code, reason)).toBe(expected);
+  });
+});
+
+describe("isPaEvent", () => {
+  it("vrai pour les seuls événements de la PA", () => {
+    expect(isPaEvent({ kind: "PA_LIFECYCLE" })).toBe(true);
+    expect(isPaEvent({ kind: "PA_REJECTED" })).toBe(true);
+    expect(isPaEvent({ kind: "PA_OTHER" })).toBe(true);
+    for (const kind of ["QUEUED", "FILE_FROZEN", "SENT", "FAILED", "RETRIED"] as const) {
+      expect(isPaEvent({ kind })).toBe(false);
+    }
   });
 });

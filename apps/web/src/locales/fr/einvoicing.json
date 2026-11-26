@@ -168,5 +168,17 @@
     "foreign_buyer": "Le client est établi hors de France : cette facture n'est pas transmise par Kessel.",
     "public_entity": "Le client est une entité publique : la transmission aux entités publiques n'est pas encore prise en charge.",
     "corrects_rejected": "Cet avoir annule une facture rejetée ou refusée : il reste interne et n'est pas transmis."
+  },
+  "timeline": {
+    "title": "Historique",
+    "queued": "Mise en file d'envoi",
+    "frozen": "Fichier figé",
+    "sent": "Envoyée à la plateforme",
+    "failed": "Échec de l'envoi",
+    "retried": "Renvoi demandé",
+    "connection_replaced": "Connexion remplacée",
+    "show_earlier_one": "Afficher l'événement précédent",
+    "show_earlier_other": "Afficher les {{count}} événements précédents",
+    "hide_earlier": "Masquer les événements précédents"
   }
 }

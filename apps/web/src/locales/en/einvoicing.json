@@ -168,5 +168,17 @@
     "foreign_buyer": "The client is based outside France: this invoice is not sent by Kessel.",
     "public_entity": "The client is a public body: sending to public bodies is not supported yet.",
     "corrects_rejected": "This credit note cancels a rejected or refused invoice: it stays internal and is not sent."
+  },
+  "timeline": {
+    "title": "History",
+    "queued": "Queued for sending",
+    "frozen": "File frozen",
+    "sent": "Sent to the platform",
+    "failed": "Sending failed",
+    "retried": "Send again requested",
+    "connection_replaced": "Connection replaced",
+    "show_earlier_one": "Show the earlier event",
+    "show_earlier_other": "Show the {{count}} earlier events",
+    "hide_earlier": "Hide earlier events"
   }
 }

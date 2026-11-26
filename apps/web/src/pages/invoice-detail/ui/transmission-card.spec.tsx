@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import type { InvoiceDetailDto, InvoiceTransmissionDetailDto } from "@kessel/shared";
+import type { InvoiceTransmissionDetailDto, InvoiceTransmissionEventDto } from "@kessel/shared";
 import type { InvoiceActionFlags } from "@/entities/invoice/model";
 import { TransmissionCardView, type TransmissionCardViewProps } from "./transmission-card";
 
@@ -270,5 +270,100 @@ describe("TransmissionCardView : envoi bloqué, hors périmètre, cycle de vie",
     expect(
       render(transmission({ status: "FAILED", reasonCode: "FILE_NOT_READY", canRetry: true, frozenSha256: null })),
     ).not.toContain("Empreinte SHA-256");
+  });
+});
+
+const event = (n: number, overrides: Partial<InvoiceTransmissionEventDto> = {}): InvoiceTransmissionEventDto => ({
+  id: `ev-${n}`,
+  kind: "SENT",
+  lifecycleCode: null,
+  reason: null,
+  occurredAt: `2026-11-2${n}T09:30:00.000Z`,
+  ...overrides,
+});
+
+const withEvents = (count: number, overrides: Partial<InvoiceTransmissionEventDto> = {}) =>
+  transmission({
+    status: "DEPOSITED",
+    lifecycleCode: "200",
+    events: Array.from({ length: count }, (_, i) => event(count - i, overrides)),
+  });
+
+describe("TransmissionCardView : historique (S4c)", () => {
+  it("7 événements : liste ordonnée de 5 éléments et bouton de dépliage replié", () => {
+    const html = render(withEvents(7));
+
+    expect(html).toContain("Historique");
+    expect(html).toContain("<ol");
+    expect(html.match(/<li/g)).toHaveLength(5);
+    expect(html).toContain("Afficher les 2 événements précédents");
+    expect(html).toContain('aria-expanded="false"');
+  });
+
+  it("6 événements : le bouton est au singulier", () => {
+    const html = render(withEvents(6));
+
+    expect(html.match(/<li/g)).toHaveLength(5);
+    expect(html).toContain(esc("Afficher l'événement précédent"));
+  });
+
+  it("5 événements : pas de bouton de dépliage", () => {
+    const html = render(withEvents(5));
+
+    expect(html.match(/<li/g)).toHaveLength(5);
+    expect(html).not.toContain("aria-expanded");
+  });
+
+  it("chaque élément porte un time avec dateTime ISO", () => {
+    const html = render(withEvents(3));
+
+    expect(html.match(/<time dateTime="2026-11-2\dT09:30:00.000Z"/g)).toHaveLength(3);
+  });
+
+  it("événement propre à Kessel : libellé seul, le champ reason n'est jamais affiché", () => {
+    const html = render(
+      transmission({
+        status: "FAILED",
+        reasonCode: "CONNECTION_REPLACED",
+        events: [event(1, { kind: "FAILED", reason: "CONNECTION_REPLACED" })],
+      }),
+    );
+
+    expect(html).toContain("Connexion remplacée");
+    expect(html.match(/CONNECTION_REPLACED/g)).toBeNull();
+  });
+
+  it("événement de la PA : libellé du code et motif en texte brut échappé", () => {
+    const html = render(
+      transmission({
+        status: "REJECTED",
+        events: [event(1, { kind: "PA_REJECTED", reason: "<i>Adresse inconnue</i>" })],
+      }),
+    );
+
+    expect(html).toContain("Rejetée");
+    expect(html).toContain("&lt;i&gt;Adresse inconnue&lt;/i&gt;");
+    expect(html).not.toContain("<i>");
+  });
+
+  it("événement PA_OTHER : libellé générique, aucun code dans le HTML", () => {
+    const html = render(
+      transmission({ status: "DEPOSITED", lifecycleCode: "200", events: [event(1, { kind: "PA_OTHER" })] }),
+    );
+
+    expect(html).toContain("Autre événement de la plateforme");
+    expect(html).not.toContain("fr:");
+    expect(html).not.toContain("ppf:");
+  });
+
+  it("NOT_APPLICABLE : aucun historique même avec des événements", () => {
+    const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode: "PRIVATE_BUYER", events: [event(1)] }));
+
+    expect(html).not.toContain("Historique");
+    expect(html).not.toContain("<ol");
+  });
+
+  it("annonce : aucun texte sr-only de changement au premier rendu", () => {
+    expect(render(transmission({ status: "PENDING" }))).not.toContain("Statut de transmission :");
   });
 });

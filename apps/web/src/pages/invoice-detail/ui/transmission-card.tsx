@@ -1,15 +1,27 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { AlertCircle, AlertTriangle, FileMinus } from "lucide-react";
-import type { ClientOrgDto, InvoiceDetailDto, InvoiceTransmissionDetailDto } from "@kessel/shared";
+import { AlertCircle, AlertTriangle, ChevronDown, FileMinus } from "lucide-react";
+import type {
+  ClientOrgDto,
+  InvoiceDetailDto,
+  InvoiceTransmissionDetailDto,
+  InvoiceTransmissionEventDto,
+} from "@kessel/shared";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { formatDateTime } from "@/shared/lib/format";
 import { useInvoiceTransmission, useRetryTransmission } from "@/entities/einvoicing/transmission-api";
-import { TRANSMISSION_HUE_CLASS, transmissionBadge } from "@/entities/einvoicing/transmission-model";
+import {
+  TRANSMISSION_HUE_CLASS,
+  eventLabelKey,
+  eventMarkerClass,
+  isPaEvent,
+  splitTimeline,
+  transmissionBadge,
+} from "@/entities/einvoicing/transmission-model";
 import type { InvoiceActionFlags } from "@/entities/invoice/model";
 import { CreditNoteDialog } from "@/features/invoice-credit-note/ui/credit-note-dialog";
 import { LegalMissingList } from "@/widgets/legal-missing-list/ui/legal-missing-list";
@@ -78,6 +90,78 @@ function FrozenLine({ hash }: { hash: string }) {
       {after}
     </p>
   );
+}
+
+// Historique (S4c) : du plus récent au plus ancien (ordre du serveur), cinq événements puis dépliage. Le détail
+// n'existe que pour les événements de la PA (motif en texte brut) : le `reason` d'un événement propre à Kessel
+// est un code interne, jamais affiché. Un événement de la PA inconnu s'affiche en libellé générique, sans code.
+function TimelineItem({ event }: { event: InvoiceTransmissionEventDto }) {
+  const { t } = useTranslation();
+  const detail = isPaEvent(event) ? event.reason : null;
+  return (
+    <li className="relative">
+      <span
+        aria-hidden="true"
+        className={`absolute -left-[21px] top-1.5 h-2 w-2 rounded-full ${eventMarkerClass(event)}`}
+      />
+      <p className="break-words text-sm font-semibold text-slate-900">{t(eventLabelKey(event))}</p>
+      <time dateTime={event.occurredAt} className="block text-xs font-normal tabular-nums text-slate-500">
+        {formatDateTime(event.occurredAt)}
+      </time>
+      {detail !== null && detail !== "" && (
+        <p className="mt-0.5 break-words text-xs font-normal text-slate-600">{detail}</p>
+      )}
+    </li>
+  );
+}
+
+function Timeline({ events }: { events: readonly InvoiceTransmissionEventDto[] }) {
+  const { t } = useTranslation();
+  const listId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const { visible, hidden } = splitTimeline(events);
+  const shown = expanded ? events : visible;
+
+  return (
+    <section className="mt-4">
+      <h3 className="text-base font-semibold text-slate-900">{t("einvoicing:timeline.title")}</h3>
+      <ol id={listId} className="mt-3 flex flex-col gap-4 border-l border-slate-200 pl-4">
+        {shown.map((event) => (
+          <TimelineItem key={event.id} event={event} />
+        ))}
+      </ol>
+      {hidden.length > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-2"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <ChevronDown className={`h-4 w-4 ${expanded ? "rotate-180" : ""}`} />
+          {expanded ? t("einvoicing:timeline.hide_earlier") : t("einvoicing:timeline.show_earlier", { count: hidden.length })}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+// Annonce lecteur d'écran (S6) : un texte sr-only par changement réel de libellé, jamais au premier rendu ni à un
+// rafraîchissement sans changement. La référence locale garde le libellé du rendu précédent (aucun toast).
+function useStatusAnnouncement(labelKey: string): string {
+  const { t } = useTranslation();
+  const previousKey = useRef<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+
+  useEffect(() => {
+    if (previousKey.current !== null && previousKey.current !== labelKey) {
+      setAnnouncement(t("einvoicing:sr.status_changed", { label: t(labelKey) }));
+    }
+    previousKey.current = labelKey;
+  }, [labelKey, t]);
+
+  return announcement;
 }
 
 type CardFlags = Pick<InvoiceActionFlags, "showCreditNote" | "creditNoteEnabled" | "creditNoteDisabledReason">;
@@ -230,6 +314,7 @@ export function TransmissionCardView({
   const { t } = useTranslation();
   const badge = transmissionBadge(transmission);
   const { status } = transmission;
+  const announcement = useStatusAnnouncement(badge.labelKey);
   // PENDING sain, SUBMITTING et SUBMITTED : le statut va encore changer tout seul (S4a).
   const updating =
     (status === "PENDING" && !transmission.connectionBlocked) || status === "SUBMITTING" || status === "SUBMITTED";
@@ -241,6 +326,7 @@ export function TransmissionCardView({
         <h2 className="text-base font-semibold text-slate-900">{t("einvoicing:card.title")}</h2>
         <div aria-live="polite" aria-atomic="true">
           <Badge className={`${TRANSMISSION_HUE_CLASS[badge.hue]} whitespace-nowrap`}>{t(badge.labelKey)}</Badge>
+          {announcement !== "" && <span className="sr-only">{announcement}</span>}
         </div>
       </div>
 
@@ -274,6 +360,8 @@ export function TransmissionCardView({
           retryPending={retryPending}
         />
       )}
+
+      {status !== "NOT_APPLICABLE" && transmission.events.length > 0 && <Timeline events={transmission.events} />}
     </section>
   );
 }
