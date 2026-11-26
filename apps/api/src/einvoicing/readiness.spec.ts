@@ -8,7 +8,7 @@ import {
   createIssuableClient,
   seedIssuableIdentity,
 } from "../test-helpers/legal-fixtures";
-import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
+import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e de l'état de préparation à la facturation électronique (EINV-07, D-11, D-12, D-13) : Postgres réel, faux
 // adaptateur du harnais. Les états sont posés par basePrisma, la lecture est celle de l'API.
@@ -297,6 +297,56 @@ describe("état de préparation à la facturation électronique (real Postgres, 
 
       expect(body.connection.ready).toBe(true);
       expect(body.overall).toBe("todo");
+    });
+  });
+
+  describe("contrôle d'accès et isolation (D-12)", () => {
+    async function memberOf(org: TestOrg, role: "member" | "viewer"): Promise<string> {
+      const user = await signup(app, `Ready${role}`);
+      await addMember(app, org.cookie, org.orgId, user.userId, role);
+      await setActive(app, user.cookie, org.orgId);
+      return user.cookie;
+    }
+
+    it.each(["member", "viewer"] as const)("un %s reçoit 403 sans aucune donnée", async (role) => {
+      const org = await newOrg(`ReadyRbac${role}`);
+      await seedTransmission(org, { status: "FAILED", reasonCode: "PRECHECK", number: "FA-SECRET-1" });
+      const cookie = await memberOf(org, role);
+
+      const res = await get(cookie);
+
+      expect(res.status).toBe(403);
+      expect(await res.text()).not.toContain("FA-SECRET-1");
+    });
+
+    it("une requête sans session reçoit 401", async () => {
+      const res = await fetch(`${app.baseUrl}${READINESS}`);
+
+      expect(res.status).toBe(401);
+    });
+
+    it("l'owner de l'org B ne voit rien de la connexion, des transmissions ni des clients de l'org A", async () => {
+      const orgA = await newOrg("ReadyIsoA");
+      const orgB = await newOrg("ReadyIsoB", { vatNumber: false });
+      await connectWith(orgA, { status: "ACTIVE", env: "production", lastTestOk: true });
+      await seedTransmission(orgA, { status: "FAILED", reasonCode: "PRECHECK", number: "FA-ORG-A" });
+      await seedTransmission(orgA, { status: "DEPOSITED", lifecycleEvents: ["212"] });
+      await createIssuableClient(app, orgA.orgId, { name: "ClientA", siren: null, country: "FRA" });
+
+      const a = await readinessOf(orgA);
+      const b = await readinessOf(orgB);
+
+      expect(a.connection.state).toBe("connected");
+      expect(a.invoices.total).toBe(2);
+      expect(a.clients.frenchWithoutSiren).toBe(1);
+      expect(b.connection.state).toBe("none");
+      expect(b.invoices).toEqual({
+        total: 0,
+        counts: { waiting: 0, tracked: 0, collected: 0, rejected: 0, failed: 0 },
+        latestErrors: [],
+      });
+      expect(b.clients).toEqual({ frenchWithoutSiren: 0, publicEntities: 0 });
+      expect(JSON.stringify(b)).not.toContain("FA-ORG-A");
     });
   });
 });
