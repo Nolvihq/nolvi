@@ -15,7 +15,19 @@ import {
 // relevé (06-06). Toutes les méthodes travaillent dans la transaction de l'appelant (non scopée par forOrg) : orgId est
 // donc explicite dans chaque where et chaque data. Aucun appel réseau, aucun journal.
 
-type InvoiceTransmissionEventKind = "QUEUED" | "FILE_FROZEN" | "SENT" | "FAILED" | "RETRIED" | "PA_LIFECYCLE" | "PA_REJECTED" | "PA_OTHER";
+type InvoiceTransmissionEventKind =
+  | "QUEUED"
+  | "FILE_FROZEN"
+  | "SENT"
+  | "FAILED"
+  | "RETRIED"
+  | "PA_LIFECYCLE"
+  | "PA_REJECTED"
+  | "PA_OTHER"
+  | "COLLECTION_QUEUED"
+  | "COLLECTION_SENT"
+  | "COLLECTION_RETRYING"
+  | "COLLECTION_FAILED";
 
 // Événement propre à Kessel (paEventId nul : plusieurs NULL sont admis par l'unicité).
 export interface KesselEventInput {

@@ -127,6 +127,11 @@ export const TRANSMISSION_EVENT_KINDS = [
   "PA_LIFECYCLE",
   "PA_REJECTED",
   "PA_OTHER",
+  // Événements propres à Kessel de la notification d'encaissement (212), jamais affichés avec une ligne de détail.
+  "COLLECTION_QUEUED",
+  "COLLECTION_SENT",
+  "COLLECTION_RETRYING",
+  "COLLECTION_FAILED",
 ] as const;
 export type TransmissionEventKind = (typeof TRANSMISSION_EVENT_KINDS)[number];
 
