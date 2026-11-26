@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { OwnerOnlyState } from "./owner-only-state";
 import {
@@ -29,6 +30,7 @@ function isTabValue(value: string | null): value is TabValue {
 }
 
 export function ProfitabilityPage() {
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [forbidden, setForbidden] = useState(false);
   const onForbidden = useCallback(() => setForbidden(true), []);
@@ -63,7 +65,7 @@ export function ProfitabilityPage() {
   return (
     <div>
       <header className="mb-8">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Rentabilité</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("profitability:tabs.title")}</h1>
       </header>
 
       {forbidden ? (
@@ -72,10 +74,10 @@ export function ProfitabilityPage() {
         <Tabs value={tab} onValueChange={onTabChange}>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <TabsList>
-              <TabsTrigger value="revenue">CA</TabsTrigger>
-              <TabsTrigger value="projects">Projets</TabsTrigger>
-              <TabsTrigger value="team">Équipe</TabsTrigger>
-              <TabsTrigger value="exports">Exports</TabsTrigger>
+              <TabsTrigger value="revenue">{t("profitability:tabs.revenue")}</TabsTrigger>
+              <TabsTrigger value="projects">{t("profitability:tabs.projects")}</TabsTrigger>
+              <TabsTrigger value="team">{t("profitability:tabs.team")}</TabsTrigger>
+              <TabsTrigger value="exports">{t("profitability:tabs.exports")}</TabsTrigger>
             </TabsList>
             {tab === "projects" ? null : (
               <PeriodControl

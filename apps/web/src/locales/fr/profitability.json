@@ -1,1 +1,111 @@
-{}
+{
+  "format": {
+    "hours": "{{value}} h",
+    "pct": "{{value}} %"
+  },
+  "tabs": {
+    "title": "Rentabilité",
+    "revenue": "CA",
+    "projects": "Projets",
+    "team": "Équipe",
+    "exports": "Exports"
+  },
+  "period": {
+    "aria_label": "Période",
+    "last_90": "90 derniers jours",
+    "prev_month": "Mois précédent",
+    "prev_quarter": "Trimestre précédent",
+    "ytd": "Année en cours",
+    "custom": "Personnalisée…",
+    "from": "Du",
+    "to": "Au",
+    "range": "Du {{from}} au {{to}}",
+    "too_long": "La période ne peut pas dépasser 12 mois.",
+    "inverted": "La date de fin doit suivre la date de début."
+  },
+  "owner_only": {
+    "title": "Réservé au propriétaire",
+    "body": "Seul le propriétaire de l'organisation peut consulter la rentabilité et les exports."
+  },
+  "projects": {
+    "note": "Cumul depuis le début de chaque projet, hors saisies rejetées.",
+    "load_error": "Impossible de charger la rentabilité des projets.",
+    "col_project": "Projet",
+    "col_status": "Statut",
+    "col_budgeted": "Budget signé HT",
+    "col_cost": "Coût réel",
+    "col_invoiced": "Facturé HT",
+    "col_margin_planned": "Marge prévue",
+    "col_margin_realized": "Marge réalisée",
+    "uncosted": "{{hours}} sans coût interne",
+    "no_time": "Aucun temps saisi",
+    "empty_title": "Aucun projet à analyser",
+    "empty_body": "Les projets apparaissent ici dès la signature d'une proposition."
+  },
+  "revenue": {
+    "load_error": "Impossible de charger le chiffre d'affaires.",
+    "kpi_invoiced": "Facturé HT",
+    "kpi_collected": "Encaissé HT",
+    "note": "Montants HT. Les avoirs sont déduits du mois d'émission de l'avoir. L'encaissé correspond aux factures payées, avoirs exclus.",
+    "col_month": "Mois",
+    "empty_title": "Aucune facture sur cette période",
+    "empty_body": "Émettez une facture ou élargissez la période pour voir le chiffre d'affaires."
+  },
+  "chart": {
+    "invoiced": "Facturé",
+    "collected": "Encaissé",
+    "aria_label": "Chiffre d'affaires mensuel HT, facturé et encaissé",
+    "partial_month": "Mois partiel (période tronquée)"
+  },
+  "team": {
+    "load_error": "Impossible de charger l'occupation de l'équipe.",
+    "note": "Capacité = heures hebdomadaires × durée de la période (jours ÷ 7). Congés et jours fériés non déduits. Saisies rejetées exclues.",
+    "col_member": "Membre",
+    "col_capacity": "Capacité",
+    "col_cost": "Coût horaire",
+    "col_billable_hours": "Heures facturables",
+    "col_total_hours": "Heures totales",
+    "billable_occupancy": "Occupation facturable",
+    "billable_occupancy_hint": "Heures facturables ÷ capacité de la période",
+    "total_occupancy": "Occupation totale",
+    "total_occupancy_hint": "Toutes les heures saisies ÷ capacité de la période",
+    "hours_per_week": "{{value}} h/sem",
+    "default_capacity": "par défaut",
+    "cost_not_set": "Non renseigné",
+    "cost_per_hour": "{{amount}}/h",
+    "edit_aria": "Modifier le profil de {{name}}",
+    "edit_profile": "Modifier le profil"
+  },
+  "exports": {
+    "invoices_title": "Factures",
+    "invoices_description": "Factures émises et payées, avoirs en montants négatifs. Brouillons exclus. Filtré sur la date d'émission.",
+    "invoices_button": "Télécharger les factures",
+    "time_title": "Temps",
+    "time_description": "Temps saisi hors saisies rejetées, avec membre et montant au taux facturé. Le coût interne n'est jamais inclus.",
+    "time_button": "Télécharger le temps",
+    "format_note": "Format Excel FR : séparateur point-virgule, virgule décimale, dates JJ/MM/AAAA, encodage UTF-8.",
+    "preparing": "Préparation…",
+    "filename_invoices": "factures_{{from}}_{{to}}.csv",
+    "filename_time": "temps_{{from}}_{{to}}.csv",
+    "header_only": "Aucune ligne sur cette période : le fichier ne contient que les en-têtes.",
+    "downloaded": "Fichier téléchargé : {{filename}}",
+    "error": "Impossible de générer l'export. Réessayez."
+  },
+  "member": {
+    "title": "Profil de {{name}}",
+    "capacity_label": "Capacité hebdomadaire (heures)",
+    "cost_label": "Coût horaire interne (€/h)",
+    "cost_hint": "Visible uniquement par le propriétaire, jamais exporté. S'applique aux nouvelles saisies : l'historique n'est pas modifié.",
+    "close": "Fermer sans enregistrer",
+    "saving": "Enregistrement du profil…",
+    "save": "Enregistrer le profil",
+    "saved": "Profil enregistré.",
+    "save_error": "Impossible d'enregistrer le profil. Réessayez.",
+    "errors": {
+      "capacity": "La capacité doit être supérieure à 0 et ne pas dépasser {{max}} h.",
+      "cost": "Le coût horaire doit être un nombre positif ou nul.",
+      "capacity_decimals": "La capacité accepte deux décimales au maximum.",
+      "cost_decimals": "Le coût horaire accepte deux décimales au maximum."
+    }
+  }
+}
