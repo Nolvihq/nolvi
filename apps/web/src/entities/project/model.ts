@@ -9,6 +9,7 @@ import {
 import { toApiDecimal } from "@/entities/invoice/compose";
 import { INVOICES_KEY } from "@/entities/invoice/keys";
 import { PROFITABILITY_KEY } from "@/entities/profitability/api";
+import { i18n } from "@/shared/i18n";
 import { TIME_ENTRIES_KEY } from "@/entities/time-entry/api";
 
 // Modèle de l'entité Project côté web (couche `entities`).
@@ -34,18 +35,18 @@ export type ProjectStatusFormValues = z.output<typeof projectStatusFormSchema>;
 // --- Taux horaire du projet (D-01, D-04, D-05, D-18) -------------------------------------------------
 // Le taux reste une chaîne Decimal de bout en bout : jamais de Number, le serveur est l'autorité.
 
-export const HOURLY_RATE_INVALID_MESSAGE = "Taux invalide : saisissez un montant en euros, 2 décimales maximum.";
+// Référence française figée, lue par model.spec.ts : le texte affiché vient de projects:hourly_rate.invalid, résolu à
+// l'appel dans parseHourlyRate (une constante de module resterait figée dans la langue du chargement).
+export const HOURLY_RATE_INVALID_MESSAGE =
+  "Taux invalide : saisissez un montant en euros, 2 décimales maximum."; // i18n-ignore: référence FR lue par la spec
 const HOURLY_RATE_PATTERN = /^\d{1,7}(\.\d{1,2})?$/;
 const ZERO_RATE_PATTERN = /^0+(\.0+)?$/;
-const RATE_SAVED_MESSAGE = "Taux horaire enregistré.";
-const RATE_SAVED_BACKFILL_MESSAGE =
-  "Taux horaire enregistré. Les saisies non facturées à 0 € ont été mises à jour.";
 
 export type HourlyRateParseResult = { ok: true; value: string } | { ok: false; error: string };
 
 export function parseHourlyRate(raw: string): HourlyRateParseResult {
   const value = toApiDecimal(raw);
-  if (!HOURLY_RATE_PATTERN.test(value)) return { ok: false, error: HOURLY_RATE_INVALID_MESSAGE };
+  if (!HOURLY_RATE_PATTERN.test(value)) return { ok: false, error: i18n.t("projects:hourly_rate.invalid") };
   return { ok: true, value };
 }
 
@@ -55,8 +56,8 @@ export function isHourlyRateUndefined(rate: string): boolean {
 
 export function hourlyRateSuccessMessage(previous: string, next: string): string {
   return isHourlyRateUndefined(previous) && !isHourlyRateUndefined(next)
-    ? RATE_SAVED_BACKFILL_MESSAGE
-    : RATE_SAVED_MESSAGE;
+    ? i18n.t("projects:hourly_rate.saved_backfill")
+    : i18n.t("projects:hourly_rate.saved");
 }
 
 // Compare deux taux sur la chaîne (zéros de tête et décimales de fin ignorés) : « 120 » = « 120.00 ».

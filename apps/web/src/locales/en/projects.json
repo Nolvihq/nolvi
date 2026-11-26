@@ -1,1 +1,38 @@
-{}
+{
+  "status": {
+    "active": "Active",
+    "completed": "Completed",
+    "cancelled": "Cancelled"
+  },
+  "list": {
+    "title": "Projects",
+    "col_title": "Title",
+    "col_status": "Status",
+    "col_budget": "Budget",
+    "col_deal": "Source deal",
+    "col_date": "Date",
+    "load_error": "Could not load the projects.",
+    "empty_title": "No projects yet",
+    "empty_body": "Projects are created automatically when a proposal is signed."
+  },
+  "status_control": {
+    "mark_completed": "Mark as completed",
+    "cancel_project": "Cancel the project",
+    "complete_title": "Complete the project?",
+    "complete_body": "This action cannot be undone. The project will be marked as completed.",
+    "complete_confirm": "Complete",
+    "cancel_title": "Cancel the project?",
+    "cancel_body": "This action cannot be undone. The project will be marked as cancelled and can no longer be edited.",
+    "back": "Go back"
+  },
+  "errors": {
+    "status_updated": "Status updated",
+    "status_failed": "Could not change the status. Try again.",
+    "task_failed": "Could not update the task. Try again."
+  },
+  "hourly_rate": {
+    "invalid": "Invalid rate: enter an amount in euros, with at most 2 decimal places.",
+    "saved": "Hourly rate saved.",
+    "saved_backfill": "Hourly rate saved. Unbilled entries at €0 have been updated."
+  }
+}

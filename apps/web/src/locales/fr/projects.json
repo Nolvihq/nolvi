@@ -1,1 +1,38 @@
-{}
+{
+  "status": {
+    "active": "Actif",
+    "completed": "Terminé",
+    "cancelled": "Annulé"
+  },
+  "list": {
+    "title": "Projets",
+    "col_title": "Titre",
+    "col_status": "Statut",
+    "col_budget": "Budget",
+    "col_deal": "Deal source",
+    "col_date": "Date",
+    "load_error": "Impossible de charger les projets.",
+    "empty_title": "Aucun projet pour l'instant",
+    "empty_body": "Les projets sont créés automatiquement à la signature d'une proposition."
+  },
+  "status_control": {
+    "mark_completed": "Marquer comme terminé",
+    "cancel_project": "Annuler le projet",
+    "complete_title": "Terminer le projet ?",
+    "complete_body": "Cette action est irréversible. Le projet sera marqué comme terminé.",
+    "complete_confirm": "Terminer",
+    "cancel_title": "Annuler le projet ?",
+    "cancel_body": "Cette action est irréversible. Le projet sera marqué comme annulé et ne pourra plus être modifié.",
+    "back": "Revenir"
+  },
+  "errors": {
+    "status_updated": "Statut mis à jour",
+    "status_failed": "Impossible de changer le statut. Réessayez.",
+    "task_failed": "Impossible de mettre à jour la tâche. Réessayez."
+  },
+  "hourly_rate": {
+    "invalid": "Taux invalide : saisissez un montant en euros, 2 décimales maximum.",
+    "saved": "Taux horaire enregistré.",
+    "saved_backfill": "Taux horaire enregistré. Les saisies non facturées à 0 € ont été mises à jour."
+  }
+}
