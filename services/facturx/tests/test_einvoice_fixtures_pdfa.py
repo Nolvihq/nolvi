@@ -32,7 +32,27 @@ from app.main import app
 OUT_DIR = Path(__file__).parent / "out"
 FORBIDDEN_PROFILES = ("MINIMUM", "BASIC WL", "BASIC", "EXTENDED")
 
-PA_DOCUMENT_IDS = ("depot_paye",)
+PA_DOCUMENT_IDS = (
+    # Phase 3: deposit invoices (386), final invoices after deposit (380), credit notes (503, 381).
+    "depot_paye",
+    "depot_paye_debits",
+    "solde_deux_taux",
+    "solde_plafonne",
+    "solde_reste",
+    "solde_net_zero",
+    "solde_historique",
+    "solde_mixte",
+    "solde_centime",
+    "avoir_depot",
+    "avoir_solde",
+    "avoir_services",
+    # Reform invoices.
+    "services",
+    "biens_livraison",
+    "mixte_debits",
+    "client_public",
+    "client_etranger",
+)
 # The fr-ctc schematron applies to French buyers only (see test_reform_fields.py).
 FR_CTC_EXCLUDED = ("client_etranger",)
 
