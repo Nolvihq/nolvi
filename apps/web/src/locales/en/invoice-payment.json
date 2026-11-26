@@ -96,5 +96,15 @@
       "copied": "Link copied to the clipboard.",
       "copy_failed": "Could not copy. Select the link and copy it manually."
     }
+  },
+  "reminder": {
+    "title": "Record a reminder?",
+    "description": "Kessel does not send any email. This only records the reminder date in the invoice history. Contact your client yourself.",
+    "cancel": "Do not record the reminder",
+    "confirm": "Record the reminder",
+    "confirm_pending": "Saving…",
+    "recorded_one": "Reminder recorded ({{count}} reminder in total).",
+    "recorded_other": "Reminder recorded ({{count}} reminders in total).",
+    "error": "Could not record the reminder. Try again."
   }
 }

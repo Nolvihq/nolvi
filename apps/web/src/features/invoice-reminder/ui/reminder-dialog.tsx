@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { useTranslation } from "react-i18next";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,8 +17,6 @@ import { useRecordReminder } from "@/entities/invoice/api";
 // Relance en mode "record-only" (B-13) : aucune notification n'est envoyée, la copie le dit explicitement
 // (T-6-50). Ouvert à tout membre non-viewer ; le serveur reste l'autorité.
 
-const GENERIC_ERROR_TOAST = "Impossible d'enregistrer la relance. Réessayez.";
-
 interface ReminderDialogProps {
   invoiceId: string;
   open: boolean;
@@ -25,6 +24,7 @@ interface ReminderDialogProps {
 }
 
 export function ReminderDialog({ invoiceId, open, onOpenChange }: ReminderDialogProps) {
+  const { t } = useTranslation();
   const { mutate, isPending } = useRecordReminder();
 
   const handleOpenChange = (next: boolean) => {
@@ -37,11 +37,11 @@ export function ReminderDialog({ invoiceId, open, onOpenChange }: ReminderDialog
     if (isPending) return;
     mutate(invoiceId, {
       onSuccess: (updated) => {
-        toast.success(`Relance enregistrée (${updated.reminderCount}).`);
+        toast.success(t("invoice-payment:reminder.recorded", { count: updated.reminderCount }));
         onOpenChange(false);
       },
       onError: () => {
-        toast.error(GENERIC_ERROR_TOAST);
+        toast.error(t("invoice-payment:reminder.error"));
         onOpenChange(false);
       },
     });
@@ -51,21 +51,18 @@ export function ReminderDialog({ invoiceId, open, onOpenChange }: ReminderDialog
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Enregistrer une relance ?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Kessel n'envoie aucun e-mail. Cette action note seulement la date de relance dans l'historique de
-            la facture. Contactez votre client vous-même.
-          </AlertDialogDescription>
+          <AlertDialogTitle>{t("invoice-payment:reminder.title")}</AlertDialogTitle>
+          <AlertDialogDescription>{t("invoice-payment:reminder.description")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button variant="outline" disabled={isPending}>
-              Ne pas enregistrer la relance
+              {t("invoice-payment:reminder.cancel")}
             </Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild onClick={handleRecord}>
             <Button disabled={isPending} aria-busy={isPending}>
-              {isPending ? "Enregistrement…" : "Enregistrer la relance"}
+              {isPending ? t("invoice-payment:reminder.confirm_pending") : t("invoice-payment:reminder.confirm")}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>

@@ -96,5 +96,15 @@
       "copied": "Lien copié dans le presse-papiers.",
       "copy_failed": "Copie impossible. Sélectionnez le lien et copiez-le manuellement."
     }
+  },
+  "reminder": {
+    "title": "Enregistrer une relance ?",
+    "description": "Kessel n'envoie aucun e-mail. Cette action note seulement la date de relance dans l'historique de la facture. Contactez votre client vous-même.",
+    "cancel": "Ne pas enregistrer la relance",
+    "confirm": "Enregistrer la relance",
+    "confirm_pending": "Enregistrement…",
+    "recorded_one": "Relance enregistrée ({{count}}).",
+    "recorded_other": "Relance enregistrée ({{count}}).",
+    "error": "Impossible d'enregistrer la relance. Réessayez."
   }
 }
