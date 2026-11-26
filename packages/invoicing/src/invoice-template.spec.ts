@@ -295,6 +295,42 @@ describe("PDF facture : langue figée à l'émission (I18N-01)", () => {
       ...overrides,
     });
 
+  describe("références Chorus Pro (D-15)", () => {
+    const withRefs = (locale?: "en") =>
+      locale
+        ? english({ commitmentNumber: "EJ-2026-0042", buyerSnapshot: { name: "Mairie", country: "FR", serviceCode: "SERV-01" } })
+        : dto({ commitmentNumber: "EJ-2026-0042", buyerSnapshot: { name: "Mairie", country: "FR", serviceCode: "SERV-01" } });
+
+    it("les deux lignes sont imprimées avec leurs libellés français", () => {
+      const out = plain(withRefs());
+      expect(out).toContain("<div>Numéro d'engagement : EJ-2026-0042</div>");
+      expect(out).toContain("<div>Code service : SERV-01</div>");
+    });
+
+    it("libellés anglais sur un document anglais", () => {
+      const out = plain(withRefs("en"));
+      expect(out).toContain("<div>Commitment number: EJ-2026-0042</div>");
+      expect(out).toContain("<div>Service code: SERV-01</div>");
+    });
+
+    it("absentes quand rien n'est saisi, ou vides, ou snapshot ancien sans serviceCode", () => {
+      const none = plain(dto());
+      expect(none).not.toContain("Numéro d'engagement");
+      expect(none).not.toContain("Code service");
+      const blank = plain(dto({ commitmentNumber: "  ", buyerSnapshot: { name: "C", country: "FR", serviceCode: " " } }));
+      expect(blank).not.toContain("Numéro d'engagement");
+      expect(blank).not.toContain("Code service");
+    });
+
+    it("une valeur contenant du HTML est échappée", () => {
+      const out = plain(dto({ commitmentNumber: "<b>EJ</b>", buyerSnapshot: { name: "C", country: "FR", serviceCode: "<i>S</i>" } }));
+      expect(out).toContain("&lt;b&gt;EJ&lt;/b&gt;");
+      expect(out).toContain("&lt;i&gt;S&lt;/i&gt;");
+      expect(out).not.toContain("<b>EJ</b>");
+      expect(out).not.toContain("<i>S</i>");
+    });
+  });
+
   it("toInvoicePdfInput lit la langue du snapshot : en, et fr par défaut", () => {
     expect(toInvoicePdfInput(english()).locale).toBe("en");
     expect(toInvoicePdfInput(dto()).locale).toBe("fr");

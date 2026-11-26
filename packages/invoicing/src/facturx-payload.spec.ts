@@ -68,6 +68,7 @@ function issuedDto(
     vatTotal,
     ttcTotal: vat.ttc,
     currency: "EUR",
+    commitmentNumber: null,
     facturxStatus: null,
     facturxError: null,
     paidAt: null,

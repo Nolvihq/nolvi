@@ -113,6 +113,9 @@ export interface InvoicePdfInput {
   billingRole: InvoiceBillingRole;
   priorInvoices: PriorInvoiceRef[];
   deposit: DepositFacts | null;
+  // Références Chorus Pro (D-15) : n° d'engagement du brouillon, code service figé à l'émission.
+  commitmentNumber: string | null;
+  serviceCode: string | null;
   // Langue figée à l'émission (sellerSnapshot.locale) ; absente = fr.
   locale?: InvoicePdfLocale;
 }
@@ -255,6 +258,13 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
   const dueRow = paidDeposit
     ? `<div>${escapeHtml(legal.depositPaidOnLabel)} ${fmt.day(paidDeposit.collectedAt)}</div>`
     : `<div>${labels.dueOn} ${fmt.date(dueDate)}</div>`;
+  const chorusRows = [
+    [legal.commitmentNumberLabel, input.commitmentNumber],
+    [legal.serviceCodeLabel, input.serviceCode],
+  ]
+    .filter((row): row is [string, string] => row[1] != null)
+    .map(([label, value]) => `<div>${escapeHtml(label)} ${escapeHtml(value)}</div>`)
+    .join("");
   const numberLabel = invoiceNumber ? escapeHtml(invoiceNumber) : labels.draftNumber;
 
   return `<!DOCTYPE html>
@@ -304,6 +314,7 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
         <div class="num">${numberLabel}</div>
         <div>${labels.issuedOn} ${fmt.date(issuedAt)}</div>
         ${dueRow}
+        ${chorusRows}
         ${categoryRow}
       </div>
     </div>

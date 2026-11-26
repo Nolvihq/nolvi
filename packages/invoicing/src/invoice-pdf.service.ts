@@ -63,6 +63,8 @@ export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
     billingRole,
     priorInvoices: invoice.priorInvoiceRefs.map((ref) => ({ number: ref.number, issuedAt: ref.issuedAt })),
     deposit: billingRole === "DEPOSIT_PAID" && invoice.depositSnapshot ? depositFacts(invoice.depositSnapshot) : null,
+    commitmentNumber: textOrNull(invoice.commitmentNumber)?.trim() ?? null,
+    serviceCode: textOrNull(buyerRecord["serviceCode"])?.trim() ?? null,
     vatOnDebitsApplies: isVatOnDebitsApplicable({
       vatOnDebits: sellerLegal.vatOnDebits,
       vatRegime: invoice.vatSnapshot?.regime,
