@@ -1,4 +1,5 @@
 import { Pause, Play, Square } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { TimerState, formatDuration, isLongTimer, parisToday, type TimerDto } from "@kessel/shared";
 import { Badge } from "@/shared/ui/badge";
@@ -21,10 +22,9 @@ import { TimerClock } from "./timer-clock";
 // l'UI ne fait que masquer les contrôles d'écriture pour les viewers, le serveur reste l'autorité.
 
 const FOCUS_RING = "focus-visible:ring-2 focus-visible:ring-slate-400";
-const LONG_TIMER_TOOLTIP =
-  "Ce chrono tourne depuis plus de 10 h ou depuis la veille. Vérifiez la durée après l'arrêt.";
 
 export function TimerWidget() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch, dataUpdatedAt } = useCurrentTimer();
   const { isViewer } = useActiveRole();
@@ -38,9 +38,9 @@ export function TimerWidget() {
   if (isError) {
     return (
       <div className="flex items-center gap-2">
-        <span className="text-xs text-red-600">Chrono indisponible.</span>
+        <span className="text-xs text-red-600">{t("time-entry:timer.unavailable")}</span>
         <Button variant="ghost" size="sm" className={FOCUS_RING} onClick={() => void refetch()}>
-          Réessayer le chargement
+          {t("time-entry:timer.retry_load")}
         </Button>
       </div>
     );
@@ -52,7 +52,7 @@ export function TimerWidget() {
     return (
       <Button variant="outline" size="sm" className={FOCUS_RING} onClick={() => navigate("/time")}>
         <Play className="mr-2 h-4 w-4" />
-        Démarrer un chrono
+        {t("time-entry:timer.start")}
       </Button>
     );
   }
@@ -63,10 +63,13 @@ export function TimerWidget() {
     stop.mutate(undefined, {
       onSuccess: (result) => {
         const message = result.truncated
-          ? `Saisie enregistrée : ${MAX_DURATION_LABEL} sur ${projectTitle}. Durée plafonnée à 24 h : vérifiez la saisie.`
-          : `Saisie enregistrée : ${formatDuration(result.entry.durationMinutes)} sur ${projectTitle}.`;
+          ? t("time-entry:timer.saved_truncated", { duration: MAX_DURATION_LABEL, project: projectTitle })
+          : t("time-entry:timer.saved", {
+              duration: formatDuration(result.entry.durationMinutes),
+              project: projectTitle,
+            });
         toast.success(message, {
-          action: { label: "Voir la saisie", onClick: () => navigate("/time?tab=list") },
+          action: { label: t("time-entry:timer.view_entry"), onClick: () => navigate("/time?tab=list") },
         });
       },
     });
@@ -106,6 +109,7 @@ function TimerBody({
   onResume,
   onStop,
 }: TimerBodyProps) {
+  const { t } = useTranslation();
   const isPaused = timer.state === TimerState.PAUSED;
   const label = timer.taskTitle ? `${timer.projectTitle} · ${timer.taskTitle}` : timer.projectTitle;
   const isLong =
@@ -126,7 +130,7 @@ function TimerBody({
         )}
       />
       {isPaused ? (
-        <span className="text-xs text-amber-700">En pause</span>
+        <span className="text-xs text-amber-700">{t("time-entry:timer.paused")}</span>
       ) : (
         <span className="hidden max-w-[200px] truncate text-xs text-slate-500 lg:block" title={label}>
           {timer.projectTitle}
@@ -137,10 +141,10 @@ function TimerBody({
           <Tooltip>
             <TooltipTrigger asChild>
               <span tabIndex={0} className={cn("rounded-md", FOCUS_RING)}>
-                <Badge className="bg-amber-50 text-amber-700">Chrono long</Badge>
+                <Badge className="bg-amber-50 text-amber-700">{t("time-entry:timer.long_badge")}</Badge>
               </span>
             </TooltipTrigger>
-            <TooltipContent>{LONG_TIMER_TOOLTIP}</TooltipContent>
+            <TooltipContent>{t("time-entry:timer.long_tooltip")}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
       )}
@@ -155,7 +159,7 @@ function TimerBody({
             variant="ghost"
             size="sm"
             className={cn("w-9 px-0", FOCUS_RING)}
-            aria-label={isPaused ? "Reprendre" : "Mettre en pause"}
+            aria-label={isPaused ? t("time-entry:timer.resume") : t("time-entry:timer.pause")}
             aria-busy={isBusy}
             disabled={isBusy}
             onClick={isPaused ? onResume : onPause}
@@ -165,7 +169,7 @@ function TimerBody({
           <Button
             size="sm"
             className={cn("w-9 px-0", FOCUS_RING)}
-            aria-label="Arrêter le chrono"
+            aria-label={t("time-entry:timer.stop")}
             aria-busy={isBusy}
             disabled={isBusy}
             onClick={onStop}

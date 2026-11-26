@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { formatDuration } from "@kessel/shared";
 import {
   AlertDialog,
@@ -24,15 +25,8 @@ interface SubmitWeekButtonProps {
   draftMinutes: number;
 }
 
-function confirmationBody(draftCount: number, draftMinutes: number): string {
-  const duration = formatDuration(draftMinutes);
-  if (draftCount === 1) {
-    return `1 saisie, soit ${duration}, passera en « Soumis ». Elle ne sera plus modifiable sauf si le propriétaire la rejette.`;
-  }
-  return `${draftCount} saisies, soit ${duration}, passeront en « Soumis ». Elles ne seront plus modifiables sauf si le propriétaire les rejette.`;
-}
-
 export function SubmitWeekButton({ from, to, draftCount, draftMinutes }: SubmitWeekButtonProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const submitWeek = useSubmitWeek();
 
@@ -43,19 +37,21 @@ export function SubmitWeekButton({ from, to, draftCount, draftMinutes }: SubmitW
         aria-busy={submitWeek.isPending}
         onClick={() => setOpen(true)}
       >
-        Soumettre la semaine
+        {t("time-entry:submit_week.button")}
       </Button>
 
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Soumettre la semaine ?</AlertDialogTitle>
-            <AlertDialogDescription>{confirmationBody(draftCount, draftMinutes)}</AlertDialogDescription>
+            <AlertDialogTitle>{t("time-entry:submit_week.title")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("time-entry:submit_week.confirm", { count: draftCount, duration: formatDuration(draftMinutes) })}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
               <Button variant="outline" disabled={submitWeek.isPending}>
-                Revenir à la grille
+                {t("time-entry:submit_week.back")}
               </Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild>
@@ -67,7 +63,7 @@ export function SubmitWeekButton({ from, to, draftCount, draftMinutes }: SubmitW
                   submitWeek.mutate({ from, to }, { onSuccess: () => setOpen(false) });
                 }}
               >
-                Soumettre la semaine
+                {t("time-entry:submit_week.button")}
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>
