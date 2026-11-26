@@ -312,6 +312,15 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       expect(Array.from(context.json.clientName).length).toBeLessThanOrEqual(60);
       expect(context.json.clientName.startsWith("FauxClaude")).toBe(true);
     });
+
+    it("application sans nom lisible : nom vide (le web affiche le repli dans la langue de l'utilisateur), jamais un texte français", async () => {
+      const client = await registerClient(app, { name: ZERO_WIDTH_SPACE });
+      const { challenge } = pkcePair();
+      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge }));
+      const context = await consentContext(app, owner.cookie, query);
+
+      expect(context.json.clientName).toBe("");
+    });
   });
 
   describe("jetons d'accès (T-05-20, T-05-22, A1, Pitfall 3)", () => {

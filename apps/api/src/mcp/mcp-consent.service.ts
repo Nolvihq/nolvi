@@ -20,7 +20,6 @@ import type { McpRole } from "./mcp-principal";
 // le rôle est relu en base, la portée demandée vient de la requête signée par le plugin, pas du corps du web.
 
 const CLIENT_NAME_MAX_CHARS = 60;
-const UNNAMED_CLIENT = "Application sans nom"; // i18n-ignore: libellé enregistré en base, affiché par la page web Assistants connectés
 
 export interface ConsentSession {
   user: { id: string };
@@ -155,10 +154,11 @@ export class McpConsentService {
     return client;
   }
 
-  // Nom déclaré par l'application, jamais vérifié : assaini et borné avant tout affichage ou stockage.
+  // Nom déclaré par l'application, jamais vérifié : assaini et borné avant tout affichage ou stockage. Une application
+  // sans nom lisible garde le nom vide : le web (displayClientName) affiche alors le libellé de repli dans la langue de
+  // l'utilisateur, au lieu d'un texte français enregistré en base.
   private clientName(client: OAuthClientRow): string {
-    const text = sanitizeUntrustedText(client.name ?? "", CLIENT_NAME_MAX_CHARS).text.trim();
-    return text === "" ? UNNAMED_CLIENT : text;
+    return sanitizeUntrustedText(client.name ?? "", CLIENT_NAME_MAX_CHARS).text.trim();
   }
 
   private async forwardToPlugin(headers: Headers, decision: ConsentDecisionInput, scope: string | undefined): Promise<string> {
