@@ -94,5 +94,39 @@
       "saved": "Organisation mise à jour.",
       "failed": "Impossible de mettre à jour l'organisation. Réessayez."
     }
+  },
+  "import": {
+    "title": "Importer des contacts depuis un CSV",
+    "hint": "Colonnes attendues : nom, email, organisation (optionnel). Les contacts existants (même email) sont ignorés.",
+    "pick_file": "Cliquez pour sélectionner un fichier CSV",
+    "change": "Changer",
+    "close": "Fermer",
+    "cancel": "Annuler",
+    "importing": "Importation…",
+    "submit": "Importer",
+    "toast": {
+      "too_large": "Fichier trop volumineux (max 5 Mo)",
+      "done": "Import terminé",
+      "failed": "L'importation a échoué. Vérifiez le format du fichier."
+    },
+    "summary": {
+      "imported_one": "{{count}} contact(s) importé(s)",
+      "imported_other": "{{count}} contact(s) importé(s)",
+      "skipped_one": "{{count}} ignoré(s) (déjà existants)",
+      "skipped_other": "{{count}} ignoré(s) (déjà existants)",
+      "errors_title": "Erreurs :"
+    }
+  },
+  "dataset": {
+    "title": "Dataset d'apprentissage",
+    "intro": "Chaque proposition résolue (signée ou marquée perdue) enrichit ce jeu de données. Il calibre l'IA sur vos succès passés. Aucune saisie dédiée : il grossit à chaque deal résolu.",
+    "col_proposal": "Proposition",
+    "col_outcome": "Issue",
+    "col_date": "Date",
+    "col_amount": "Montant",
+    "col_lines": "Lignes",
+    "col_reason": "Raison",
+    "empty_title": "Aucune proposition résolue pour l'instant",
+    "empty_body": "Signez une proposition ou marquez un deal perdu : le jeu de données se remplira automatiquement."
   }
 }

@@ -94,5 +94,39 @@
       "saved": "Organisation updated.",
       "failed": "Could not update the organisation. Try again."
     }
+  },
+  "import": {
+    "title": "Import contacts from a CSV file",
+    "hint": "Expected columns: name, email, organisation (optional). Existing contacts (same email) are skipped.",
+    "pick_file": "Click to select a CSV file",
+    "change": "Change",
+    "close": "Close",
+    "cancel": "Cancel",
+    "importing": "Importing…",
+    "submit": "Import",
+    "toast": {
+      "too_large": "File too large (max 5 MB)",
+      "done": "Import complete",
+      "failed": "The import failed. Check the file format."
+    },
+    "summary": {
+      "imported_one": "{{count}} contact imported",
+      "imported_other": "{{count}} contacts imported",
+      "skipped_one": "{{count}} skipped (already existing)",
+      "skipped_other": "{{count}} skipped (already existing)",
+      "errors_title": "Errors:"
+    }
+  },
+  "dataset": {
+    "title": "Learning dataset",
+    "intro": "Every resolved proposal (signed or marked as lost) enriches this dataset. It calibrates the AI on your past wins. There is no dedicated input: it grows with each resolved deal.",
+    "col_proposal": "Proposal",
+    "col_outcome": "Outcome",
+    "col_date": "Date",
+    "col_amount": "Amount",
+    "col_lines": "Lines",
+    "col_reason": "Reason",
+    "empty_title": "No resolved proposals yet",
+    "empty_body": "Sign a proposal or mark a deal as lost: the dataset fills in automatically."
   }
 }
