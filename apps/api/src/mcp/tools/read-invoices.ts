@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { validateWindow } from "@kessel/shared";
+import { validateWindow, type InvoiceListItemDto } from "@kessel/shared";
 import type { McpPrincipal } from "../mcp-principal";
 import type { McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError, READ_TOOL_ANNOTATIONS, runTool } from "../run-tool";
@@ -24,6 +24,13 @@ function assertYmd(value: string | undefined): void {
   if (!YMD_PATTERN.test(value) || !validateWindow(value, value).ok) throw new McpToolError(INVALID_DATE_MESSAGE);
 }
 
+// D-13 : le statut de transmission à la PA n'est pas exposé aux assistants, la surface des outils reste figée.
+function withoutTransmission(item: InvoiceListItemDto): Omit<InvoiceListItemDto, "transmission"> {
+  const copy = { ...item };
+  delete copy.transmission;
+  return copy;
+}
+
 export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext, principal: McpPrincipal): void {
   server.registerTool(
     "list_invoices",
@@ -40,7 +47,7 @@ export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext,
       runTool(principal, "list_invoices", async () => {
         if (projectId !== undefined) assertUuid(projectId);
         const invoices = await ctx.invoicesRead.list(principal.orgId, { projectId, overdueOnly });
-        return paginate(invoices, page ?? 1);
+        return paginate(invoices.map(withoutTransmission), page ?? 1);
       }),
   );
 
