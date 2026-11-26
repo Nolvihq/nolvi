@@ -127,13 +127,16 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
     expect((await post(org.cookie, `/api/invoices/${invoiceId}/issue`)).status).toBe(201);
     const transmission = await app.basePrisma.invoiceTransmission.findUniqueOrThrow({ where: { invoiceId } });
 
+    const submitStartedAt = options.submitStartedAt ?? new Date();
     const paInvoiceId = `pa-poll-${nextPaInvoice++}`;
     await app.basePrisma.invoiceTransmission.update({
       where: { id: transmission.id },
       data: {
         status: options.status ?? "SUBMITTED",
         paInvoiceId,
-        submitStartedAt: options.submitStartedAt ?? new Date(),
+        submitStartedAt,
+        // L'envoi réussi écrit lastEventAt : le rattrapage mesure l'ancienneté depuis cet instant.
+        lastEventAt: submitStartedAt,
         nextAttemptAt: null,
       },
     });
