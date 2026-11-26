@@ -33,6 +33,8 @@ export interface PublicProposal {
   }[];
   grandTotal: string;
   orgName: string;
+  // Langue de l'organisation : la page s'ouvre dans cette langue (I18N-01, Q3), sauf choix mémorisé du visiteur.
+  locale: "fr" | "en";
   status: string;
   vatTotals: VatTotalsDto;
 }

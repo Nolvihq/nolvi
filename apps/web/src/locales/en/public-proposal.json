@@ -1,1 +1,12 @@
-{}
+{
+  "render": {
+    "quote_heading": "Quote",
+    "col_description": "Description",
+    "col_quantity": "Qty",
+    "col_unit_price": "Unit price",
+    "col_total": "Total",
+    "total": "Total",
+    "vat_summary_label": "VAT summary",
+    "download_pdf": "Download PDF"
+  }
+}

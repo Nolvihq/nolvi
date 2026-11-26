@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { CheckCircle2, LinkIcon, Download } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Separator } from "@/shared/ui/separator";
 import { cn } from "@/shared/lib/utils";
+import { applyOrgLanguage } from "@/shared/i18n";
 import {
   downloadSignedPdf,
   usePublicProposal,
@@ -34,6 +35,13 @@ export function PublicProposalPage() {
   // View-tracking (POST /view -> OPENED/VIEWED) au montage, invisible au client (RGPD : aucun pixel
   // tiers). Hook appelé inconditionnellement (ordre des hooks stable) ; no-op si token vide.
   useRecordView(token);
+
+  // La page s'ouvre dans la langue de l'organisation, sauf choix mémorisé du visiteur. Rien n'est écrit :
+  // ni stockage ni PATCH (T-06-125).
+  const orgLocale = query.data?.locale;
+  useEffect(() => {
+    if (orgLocale) void applyOrgLanguage(orgLocale);
+  }, [orgLocale]);
 
   if (query.isPending) return <PublicShell><DocumentSkeleton /></PublicShell>;
 
