@@ -72,8 +72,16 @@ describe("buildCollectionNotice : filtre D-02", () => {
     expect(notDue(makeDto({ paidAt: "pas une date" }))).toEqual({ due: false, reason: "NOT_PAID" });
   });
 
-  it.each(["0", "0.00", null, "abc"])("ZERO_AMOUNT : ttcTotal %j", (ttcTotal) => {
+  it.each(["0", "0.00"])("ZERO_AMOUNT : ttcTotal %j", (ttcTotal) => {
     expect(notDue(makeDto({ ttcTotal }))).toEqual({ due: false, reason: "ZERO_AMOUNT" });
+  });
+
+  it.each([null, "abc"])("INVALID_TOTAL (anomalie de données, WR-02) : ttcTotal %j", (ttcTotal) => {
+    expect(notDue(makeDto({ ttcTotal }))).toEqual({ due: false, reason: "INVALID_TOTAL" });
+  });
+
+  it("INVALID_TOTAL : une exclusion légale passe avant (facture de biens au total illisible)", () => {
+    expect(notDue(makeDto({ ttcTotal: "abc", operationCategory: "GOODS" }))).toEqual({ due: false, reason: "GOODS" });
   });
 
   it("GOODS : une facture de biens n'est pas due", () => {

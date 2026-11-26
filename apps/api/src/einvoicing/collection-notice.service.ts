@@ -3,15 +3,15 @@ import { describeError } from "@kessel/auth";
 import { basePrisma, type Prisma } from "@kessel/db";
 import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
 import { parisToday } from "@kessel/shared";
-import { buildCollectionNotice } from "./collection-notice";
+import { NON_RESENDABLE_NOTICE_CODES, UNREADABLE_INVOICE_CODE, buildCollectionNotice } from "./collection-notice";
 
 // CollectionNoticeService : création de la ligne d'outbox du statut « Encaissée » (212) au moment où une facture
 // passe PAYÉE (EINV-04, D-01, D-02), et rattrapage des lignes qu'un crochet aurait manquées.
 //
 // Politique ATOMIQUE : onPaid tourne DANS la transaction du paiement (webhook Stripe, marquage manuel de l'owner,
 // émission d'un acompte 386 né payé), sans aucun appel réseau. Il ne lève jamais pour une raison métier (le
-// constructeur pur renvoie due: false, l'insertion est ON CONFLICT DO NOTHING : une violation d'unicité attrapée
-// abîmerait la transaction de paiement). Il ne peut échouer que sur une erreur de base, qui ferait de toute façon
+// constructeur pur renvoie due: false, une exception de lecture des instantanés devient une notice FAILED,
+// l'insertion est ON CONFLICT DO NOTHING : une violation d'unicité attrapée abîmerait la transaction de paiement). Il ne peut échouer que sur une erreur de base, qui ferait de toute façon
 // échouer la mise à jour PAID de la même transaction : la notice et le paiement réussissent ou échouent ensemble.
 //
 // La notice est créée quel que soit le statut courant de la transmission (PENDING, SUBMITTED, FAILED...) sauf
@@ -26,7 +26,6 @@ import { buildCollectionNotice } from "./collection-notice";
 const QUEUEING_CONNECTION_STATUSES = ["ACTIVE", "BLOCKED"] as const;
 const RECONCILE_PAGE_SIZE = 100;
 const PRISMA_UNIQUE_VIOLATION = "P2002";
-const NEGATIVE_RATE_SPLIT = "NEGATIVE_RATE_SPLIT";
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === PRISMA_UNIQUE_VIOLATION;
@@ -52,8 +51,7 @@ export class CollectionNoticeService {
     if (!invoice) return;
 
     const now = new Date();
-    const dto = toInvoiceDto(invoice as unknown as IssueInvoiceRow);
-    const row = this.buildRow(orgId, invoiceId, transmission.id, dto, now);
+    const row = this.safeBuildRow(orgId, invoiceId, transmission.id, invoice, now);
 
     // ON CONFLICT DO NOTHING (skipDuplicates) : un rejeu du paiement ne crée pas de seconde notice et n'abîme pas la
     // transaction de paiement, contrairement à une violation d'unicité attrapée.
@@ -68,6 +66,34 @@ export class CollectionNoticeService {
         occurredAt: now,
       },
     });
+  }
+
+  // WR-03 : la partie pure (lecture des instantanés JSON figés) ne doit jamais faire échouer le paiement : une exception
+  // devient une notice FAILED non renvoyable (visible, WR-02) au lieu de remonter dans la transaction du webhook ou du
+  // marquage manuel. Aucun appel Prisma ici : une instruction échouée abîmerait la transaction Postgres.
+  private safeBuildRow(
+    orgId: string,
+    invoiceId: string,
+    transmissionId: string,
+    invoice: { paidAt: Date | null },
+    now: Date,
+  ): NoticeRow {
+    try {
+      const dto = toInvoiceDto(invoice as unknown as IssueInvoiceRow);
+      return this.buildRow(orgId, invoiceId, transmissionId, dto, now);
+    } catch (error: unknown) {
+      this.logError("Construction de la notice d'encaissement en échec", error);
+      const paidAt = invoice.paidAt !== null && !Number.isNaN(invoice.paidAt.getTime()) ? invoice.paidAt : now;
+      return {
+        orgId,
+        invoiceId,
+        transmissionId,
+        status: "FAILED",
+        reportedData: [],
+        paidOn: parisToday(paidAt),
+        lastErrorCode: UNREADABLE_INVOICE_CODE,
+      };
+    }
   }
 
   private buildRow(
@@ -93,7 +119,7 @@ export class CollectionNoticeService {
     const paidOn = parisToday(paidAt !== null && !Number.isNaN(paidAt.getTime()) ? paidAt : now);
     return {
       ...base,
-      status: decision.reason === NEGATIVE_RATE_SPLIT ? "FAILED" : "NOT_DUE",
+      status: NON_RESENDABLE_NOTICE_CODES.includes(decision.reason) ? "FAILED" : "NOT_DUE",
       reportedData: [],
       paidOn,
       lastErrorCode: decision.reason,

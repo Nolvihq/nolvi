@@ -405,6 +405,16 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
         { notice: { status: "FAILED", lastErrorCode: "NEGATIVE_RATE_SPLIT" } },
         { state: "FAILED", nextAttemptAt: null, canResend: false },
       ],
+      [
+        "FAILED SPLIT_MISMATCH : FAILED non renvoyable (WR-02)",
+        { notice: { status: "FAILED", lastErrorCode: "SPLIT_MISMATCH" } },
+        { state: "FAILED", nextAttemptAt: null, canResend: false },
+      ],
+      [
+        "FAILED UNREADABLE_INVOICE : FAILED non renvoyable (WR-03)",
+        { notice: { status: "FAILED", lastErrorCode: "UNREADABLE_INVOICE" } },
+        { state: "FAILED", nextAttemptAt: null, canResend: false },
+      ],
     ] as [string, NoticeSeed, object][])("%s", async (_label, seed, expected) => {
       const invoiceId = await seeded(seed);
 
@@ -492,8 +502,8 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
         expect(await res.json()).toMatchObject({ message: NOT_FOUND_MESSAGE });
       });
 
-      it("NEGATIVE_RATE_SPLIT : 409 (message collection_resend_not_allowed), rien n'est modifié", async () => {
-        const { invoiceId, transmissionId } = await seededFailed(failed("NEGATIVE_RATE_SPLIT"));
+      it.each(["NEGATIVE_RATE_SPLIT", "SPLIT_MISMATCH", "INVALID_TOTAL", "UNREADABLE_INVOICE"])("%s : 409 (message collection_resend_not_allowed), rien n'est modifié", async (code) => {
+        const { invoiceId, transmissionId } = await seededFailed(failed(code));
 
         const res = await post(orgA.cookie, resendPath(transmissionId));
 

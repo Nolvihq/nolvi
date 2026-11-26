@@ -9,7 +9,7 @@ import {
   type PaPort,
 } from "@kessel/einvoicing";
 import { EINVOICE_ERROR_CODE } from "@kessel/shared";
-import { NEGATIVE_RATE_SPLIT_CODE } from "./collection-notice";
+import { NON_RESENDABLE_NOTICE_CODES } from "./collection-notice";
 import { CLAIM_BATCH, CLAIM_LEASE_MS, FILE_RECHECK_MS, MAX_SUBMIT_ATTEMPTS, nextAttemptDelayMs } from "./transmission-backoff";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
 import { TransmissionEventsWriter } from "./transmission-events.writer";
@@ -72,7 +72,7 @@ export class CollectionDispatchService {
 
   // Renvoi demandé par l'owner (UI-SPEC A-10) : une notice FAILED d'une transmission DEPOSITED repart en file, essais
   // remis à zéro. sendStartedAt est conservé : le garde de doublon (adoptIfAlreadyDeclared) cherche le 212 déjà présent
-  // chez la PA avant tout nouvel envoi (T-07-35). NEGATIVE_RATE_SPLIT n'est jamais relançable (même échec garanti).
+  // chez la PA avant tout nouvel envoi (T-07-35). Une anomalie de données (NON_RESENDABLE_NOTICE_CODES) n'est jamais relançable (même échec garanti).
   async requestResend(orgId: string, transmissionId: string): Promise<void> {
     const notice = await forOrg(orgId).invoiceCollectionNotice.findFirst({
       where: { transmissionId },
@@ -95,7 +95,7 @@ export class CollectionDispatchService {
           status: "FAILED",
           transmission: { status: "DEPOSITED" },
           // OR explicite : « not » seul écarterait aussi les lastErrorCode nuls (NULL <> x n'est pas vrai en SQL).
-          OR: [{ lastErrorCode: null }, { lastErrorCode: { not: NEGATIVE_RATE_SPLIT_CODE } }],
+          OR: [{ lastErrorCode: null }, { lastErrorCode: { notIn: [...NON_RESENDABLE_NOTICE_CODES] } }],
         },
         data: { status: "QUEUED", attempts: 0, lastErrorCode: null, lockedUntil: null, nextAttemptAt: now },
       });

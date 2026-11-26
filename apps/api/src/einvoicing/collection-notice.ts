@@ -11,6 +11,7 @@ export type CollectionNotDueReason =
   | "NOT_AN_INVOICE"
   | "NOT_PAID"
   | "ZERO_AMOUNT"
+  | "INVALID_TOTAL"
   | "GOODS"
   | "VAT_ON_DEBITS"
   | "REVERSE_CHARGE"
@@ -21,8 +22,22 @@ export type CollectionNoticeDecision =
   | { due: false; reason: CollectionNotDueReason }
   | { due: true; paidOn: string; amounts: PaCollectionAmount[] };
 
-// Code d'échec d'une notice dont la ventilation par taux est négative : l'owner ne peut pas la renvoyer telle quelle.
-export const NEGATIVE_RATE_SPLIT_CODE = "NEGATIVE_RATE_SPLIT" satisfies CollectionNotDueReason;
+// Code d'échec d'une notice dont la facture ne peut pas être lue (instantané inexploitable) : posé par le service.
+export const UNREADABLE_INVOICE_CODE = "UNREADABLE_INVOICE";
+
+// Anomalies de données (WR-02) : une facture due dont le 212 ne peut pas être construit n'est pas écartée en silence
+// (D-01 : une facture payée ne perd jamais son 212), elle devient une notice FAILED visible. Le même échec est garanti
+// à chaque envoi : l'owner ne peut pas la renvoyer telle quelle. Les autres raisons sont des exclusions légales.
+export const NON_RESENDABLE_NOTICE_CODES: readonly string[] = [
+  "NEGATIVE_RATE_SPLIT",
+  "SPLIT_MISMATCH",
+  "INVALID_TOTAL",
+  UNREADABLE_INVOICE_CODE,
+] satisfies readonly (CollectionNotDueReason | typeof UNREADABLE_INVOICE_CODE)[];
+
+export function isNonResendableNoticeCode(code: string | null): boolean {
+  return code !== null && NON_RESENDABLE_NOTICE_CODES.includes(code);
+}
 
 type NotDue = { due: false; reason: CollectionNotDueReason };
 
@@ -51,7 +66,9 @@ function parsePaidAt(paidAt: string | null): Date | null {
 function excludedReason(dto: InvoiceDto, ttc: Decimal | null): CollectionNotDueReason | null {
   if (dto.docType !== "INVOICE") return "NOT_AN_INVOICE";
   if (parsePaidAt(dto.paidAt) === null) return "NOT_PAID";
-  if (ttc === null || ttc.lte(0)) return "ZERO_AMOUNT";
+  // Un total nul ou négatif est une exclusion légitime ; un total illisible (anomalie de données, WR-02) est
+  // signalé plus bas, après les exclusions légales.
+  if (ttc !== null && ttc.lte(0)) return "ZERO_AMOUNT";
   if (dto.vatSnapshot?.regime === "INTRACOM") return "REVERSE_CHARGE";
   if (dto.operationCategory === "GOODS") return "GOODS";
   // Facture d'acompte 386 : la TVA est exigible à l'encaissement, l'option sur les débits ne la concerne pas.
@@ -93,7 +110,7 @@ export function buildCollectionNotice(dto: InvoiceDto): CollectionNoticeDecision
   const reason = excludedReason(dto, ttc);
   const paidAt = parsePaidAt(dto.paidAt);
   if (reason !== null) return notDue(reason);
-  if (ttc === null || paidAt === null) return notDue("ZERO_AMOUNT");
+  if (ttc === null || paidAt === null) return notDue("INVALID_TOTAL");
 
   const split = splitByRate(dto, ttc);
   if (!Array.isArray(split)) return split;

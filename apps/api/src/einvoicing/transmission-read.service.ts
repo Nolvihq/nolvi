@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
-import { NEGATIVE_RATE_SPLIT_CODE } from "./collection-notice";
+import { isNonResendableNoticeCode } from "./collection-notice";
 import { hasIssuedCreditNote, isNonRetryableFailureReason } from "./transmission-failure";
 import {
   TRANSMISSION_LIFECYCLE_CODES,
@@ -56,7 +56,7 @@ export function collectionState(
   const deposited = transmission.status === "DEPOSITED";
   switch (notice.status) {
     case "FAILED":
-      return state("FAILED", null, deposited && notice.lastErrorCode !== NEGATIVE_RATE_SPLIT_CODE);
+      return state("FAILED", null, deposited && !isNonResendableNoticeCode(notice.lastErrorCode));
     case "SENT":
       return state("SENT");
     default:

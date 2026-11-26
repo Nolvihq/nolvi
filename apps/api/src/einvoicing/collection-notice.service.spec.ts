@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { FakePaAdapter } from "@kessel/einvoicing";
 import { parisToday } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
@@ -316,6 +316,44 @@ describe("notice d'encaissement : naissance à l'encaissement (real Postgres)", 
     expect(notices[0].nextAttemptAt).toBeNull();
     const kinds = (await transmissionOf(invoiceId)).events.map((e) => e.kind);
     expect(kinds.some((kind) => kind.startsWith("COLLECTION_"))).toBe(false);
+  });
+
+  it("WR-02 : un total figé qui ne correspond plus à la ventilation TVA devient une notice FAILED visible, sans bloquer le paiement", async () => {
+    const org = await newOrg("NoticeSplitMismatch");
+    await connect(org.orgId);
+    const invoiceId = await issuedInvoice(org, await createIssuableClient(app, org.orgId));
+    await app.basePrisma.invoice.update({ where: { id: invoiceId }, data: { ttcTotal: "999.00" } });
+
+    expect((await markPaid(org, invoiceId)).status).toBe(200);
+
+    const notices = await noticesOf(invoiceId);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ status: "FAILED", lastErrorCode: "SPLIT_MISMATCH", reportedData: [] });
+    expect(await eventKinds(invoiceId, "COLLECTION_FAILED")).toBe(1);
+  });
+
+  it("WR-03 : une exception pendant la lecture des instantanés ne fait pas échouer le paiement, la notice est FAILED non renvoyable", async () => {
+    const org = await newOrg("NoticeUnreadable");
+    await connect(org.orgId);
+    const invoiceId = await issuedInvoice(org, await createIssuableClient(app, org.orgId));
+    const notices = app._nestApp.get(NoticeService) as InstanceType<NoticeCtor>;
+    const spy = vi
+      .spyOn(notices as unknown as { buildRow: () => never }, "buildRow")
+      .mockImplementation(() => {
+        throw new TypeError("instantané illisible simulé");
+      });
+
+    try {
+      expect((await markPaid(org, invoiceId)).status).toBe(200);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect((await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).status).toBe("PAID");
+    const rows = await noticesOf(invoiceId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "FAILED", lastErrorCode: "UNREADABLE_INVOICE", reportedData: [] });
+    expect(await eventKinds(invoiceId, "COLLECTION_FAILED")).toBe(1);
   });
 
   it("aucune transmission (pas de connexion à l'émission) : aucune notice", async () => {
