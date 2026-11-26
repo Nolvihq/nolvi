@@ -369,7 +369,12 @@ export function throwStatements(source: string): ThrownError[] {
       const parent = inner.parent;
       // Membre de HttpStatus (HttpStatus.NOT_FOUND) : un code, pas un message.
       if (ts.isPropertyAccessExpression(parent) && parent.name === inner && parent.expression.getText(file) === "HttpStatus") return;
-      constants.push(ts.isPropertyAccessExpression(parent) && parent.expression === inner ? parent.getText(file) : inner.text);
+      const member = ts.isPropertyAccessExpression(parent) && parent.expression === inner ? parent : null;
+      // Valeur de la propriété « code » (EINVOICE_ERROR_CODE.X) : un code machine, jamais un message affiché.
+      let owner = parent;
+      while (ts.isPropertyAccessExpression(owner)) owner = owner.parent;
+      if (ts.isPropertyAssignment(owner) && owner.name.getText(file) === "code") return;
+      constants.push(member ? member.getText(file) : inner.text);
     });
     const text = node.getText(file);
     found.push({

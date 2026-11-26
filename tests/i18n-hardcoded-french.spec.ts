@@ -17,16 +17,16 @@ import {
   throwStatements,
 } from "./support/i18n-scan";
 
-// Détecteur de français en dur (I18N-01, D-22) en mode cliquet. Il balaie les textes de l'interface (web et portail,
+// Détecteur de français en dur (I18N-01, D-22) en mode strict. Il balaie les textes de l'interface (web et portail,
 // `.ts` et `.tsx`, chaînes et texte JSX), les messages des erreurs HTTP du serveur sans clé i18nKey, et les fichiers
 // de texte serveur (mails, PDF, MCP, exports).
-// Mode : non strict par défaut (il compte et affiche, sans échouer) ; I18N_STRICT=1 fait échouer sur toute violation.
-// 06-45 rendra le mode strict par défaut en changeant la constante STRICT. Périmètre ciblé : I18N_SCOPE (préfixes
+// Mode : strict par défaut (toute violation fait échouer, aucune variable d'environnement requise). I18N_STRICT=0 est une
+// échappatoire locale : il compte et affiche sans échouer. Périmètre ciblé : I18N_SCOPE (préfixes
 // séparés par des virgules, dossier ou fichier) pour prouver un plan de zone sans dépendre des autres.
 // Le détecteur est un plancher, pas une preuve (faux négatifs sur mots isolés et texte JSX fragmenté, A-B12).
 // Lecture du système de fichiers seulement : aucune base, aucun réseau.
 
-const STRICT = process.env.I18N_STRICT === "1";
+const STRICT = process.env.I18N_STRICT !== "0";
 const UI_FLOOR = 250;
 
 // --- Cas unitaires ----------------------------------------------------------------------------------------------
@@ -131,6 +131,12 @@ describe("findServerViolations : erreurs HTTP du serveur", () => {
     expect(findServerViolations('throw new Error("Facture introuvable.");')).toEqual([]);
   });
 
+  it("ignore une constante de code machine (propriété code), pas une constante de message", () => {
+    expect(findServerViolations("throw new ConflictException({ code: EINVOICE_ERROR_CODE.SIREN_MISMATCH, message: m });")).toEqual([]);
+    expect(findServerViolations("throw new ConflictException({ code: MISMATCH, message: m });")).toEqual([]);
+    expect(findServerViolations("throw new ConflictException({ code: X_CODE.Y, message: TEAM_MESSAGE });")).toHaveLength(1);
+  });
+
   it("ignore une ligne qui appelle le logger", () => {
     expect(findServerViolations('this.logger.warn("x", new BadRequestException("Données invalides."));')).toEqual([]);
   });
@@ -194,7 +200,7 @@ describe("français en dur : balayage réel", () => {
     expect(targets.filter((target) => target.family === "ui").length).toBeGreaterThanOrEqual(UI_FLOOR);
   });
 
-  it(STRICT ? "aucun français en dur (mode strict)" : "compte le français en dur (mode non strict, cliquet)", () => {
+  it(STRICT ? "aucun français en dur (mode strict)" : "compte le français en dur (mode non strict, échappatoire locale)", () => {
     if (scoped && targets.length === 0) {
       throw new Error(`aucun fichier dans le périmètre I18N_SCOPE (${(prefixes ?? []).join(", ")})`);
     }
