@@ -3,6 +3,9 @@ import { PA_PORT, SuperPdpAdapter } from "@kessel/einvoicing";
 import { INVOICE_ISSUED_HOOK } from "@kessel/invoicing";
 import { EInvoiceConnectionController } from "./einvoice-connection.controller";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
+import { TransmissionDispatchJob } from "./transmission-dispatch.job";
+import { TransmissionDispatchService } from "./transmission-dispatch.service";
+import { TransmissionEventsWriter } from "./transmission-events.writer";
 import { TransmissionOutboxService } from "./transmission-outbox.service";
 import { TransmissionReconcileJob } from "./transmission-reconcile.job";
 
@@ -17,6 +20,10 @@ export const EINVOICING_PROVIDERS: Provider[] = [
   // Le domaine invoicing appelle ce jeton dans sa transaction d'émission (@Optional : nul sans cette liaison).
   { provide: INVOICE_ISSUED_HOOK, useExisting: TransmissionOutboxService },
   EInvoiceConnectionService,
+  // Envoi à la PA (06-05) : rédacteur d'événements partagé avec le relevé (06-06), service et cron chaque minute.
+  TransmissionEventsWriter,
+  TransmissionDispatchService,
+  TransmissionDispatchJob,
   // Adaptateur réel en production ; bootTestApp surcharge toujours PA_PORT par le faux : aucun appel réel en test (D-03).
   { provide: PA_PORT, useFactory: () => new SuperPdpAdapter() },
 ];
