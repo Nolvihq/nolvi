@@ -3,17 +3,24 @@ import { dirname, resolve, sep } from "node:path";
 import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ACCOUNT_ERROR_CODE, type LegalDocument, type LegalDocumentDto } from "@kessel/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
+import type { ApiLocale } from "../i18n/locale";
 import { buildProcessors } from "./processors";
+import { PRIVACY_EN_TEMPLATE } from "./templates/privacy.en.template";
 import { PRIVACY_TEMPLATE } from "./templates/privacy.template";
+import { TERMS_EN_TEMPLATE } from "./templates/terms.en.template";
 import { TERMS_TEMPLATE } from "./templates/terms.template";
 
 const MAX_LEGAL_FILE_BYTES = 200 * 1024;
 
-const TEMPLATES: Record<LegalDocument, string> = { terms: TERMS_TEMPLATE, privacy: PRIVACY_TEMPLATE };
+// Deux modèles fixes par document, choisis par la langue de la requête déjà réduite à fr ou en (T-06-152).
+const TEMPLATES: Record<ApiLocale, Record<LegalDocument, string>> = {
+  fr: { terms: TERMS_TEMPLATE, privacy: PRIVACY_TEMPLATE },
+  en: { terms: TERMS_EN_TEMPLATE, privacy: PRIVACY_EN_TEMPLATE },
+};
 
-const TITLES: Record<LegalDocument, string> = {
-  terms: "Conditions d'utilisation",
-  privacy: "Politique de confidentialité",
+const TITLES: Record<ApiLocale, Record<LegalDocument, string>> = {
+  fr: { terms: "Conditions d'utilisation", privacy: "Politique de confidentialité" },
+  en: { terms: "Terms of use", privacy: "Privacy policy" },
 };
 
 // Refus de lecture propre à Kessel : le code seul est journalisé (ENOENT/EACCES pour les erreurs système).
@@ -55,17 +62,19 @@ export class LegalDocumentsService {
 
   constructor(@Inject(InstanceConfigService) private readonly instance: InstanceConfigService) {}
 
-  async get(document: LegalDocument): Promise<LegalDocumentDto> {
+  // Le fichier de l'opérateur reste monolingue et servi tel quel quelle que soit la langue (A-B24). La version
+  // vient de la config : un même numéro désigne le jeu de textes, dans les deux langues.
+  async get(document: LegalDocument, locale: ApiLocale = "fr"): Promise<LegalDocumentDto> {
     const config = this.instance.get();
     const filePath = config.legalFiles[document];
     return {
       document,
-      title: TITLES[document],
+      title: TITLES[locale][document],
       version: config.legalVersions[document],
-      markdown: filePath === null ? TEMPLATES[document] : await this.readOperatorText(document, filePath),
+      markdown: filePath === null ? TEMPLATES[locale][document] : await this.readOperatorText(document, filePath),
       isTemplate: filePath === null,
       // Toujours généré depuis la config, jamais lu du fichier de l'opérateur (D-24).
-      processors: document === "privacy" ? buildProcessors(config) : null,
+      processors: document === "privacy" ? buildProcessors(config, locale) : null,
     };
   }
 

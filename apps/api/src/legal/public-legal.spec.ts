@@ -31,8 +31,10 @@ describe("GET /api/public/legal/:slug", () => {
   const saved = new Map<string, string | undefined>();
   let legalDir = "";
 
-  const read = async (slug: string): Promise<{ status: number; body: Record<string, unknown> }> => {
-    const res = await fetch(`${app.baseUrl}/api/public/legal/${slug}`);
+  const read = async (slug: string, language?: string): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const res = await fetch(`${app.baseUrl}/api/public/legal/${slug}`, {
+      headers: language ? { "accept-language": language } : {},
+    });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
 
@@ -64,6 +66,35 @@ describe("GET /api/public/legal/:slug", () => {
     expect(dto.isTemplate).toBe(true);
     expect(dto.processors).toBeNull();
     expect(dto.markdown).toContain("juriste");
+  });
+
+  it("sert les CGU modèles en anglais pour une requête en anglais, avec la même version", async () => {
+    const french = (await read("cgu")).body as unknown as LegalDocumentDto;
+    const { status, body } = await read("cgu", "en-GB,en;q=0.9");
+    const dto = body as unknown as LegalDocumentDto;
+
+    expect(status).toBe(200);
+    expect(dto.title).toBe("Terms of use");
+    expect(dto.isTemplate).toBe(true);
+    expect(dto.version).toBe(french.version);
+    expect(dto.markdown).toContain("Have a lawyer review it");
+    expect(dto.markdown).toContain("not been legally reviewed");
+    expect(dto.markdown).not.toContain("juriste");
+  });
+
+  it("garde le modèle français pour une langue autre que l'anglais", async () => {
+    const { body } = await read("cgu", "de-DE");
+
+    expect(body.title).toBe("Conditions d'utilisation");
+  });
+
+  it("la confidentialité en anglais porte le titre, le modèle et les rôles de sous-traitants anglais", async () => {
+    const { body } = await read("confidentialite", "en");
+    const dto = body as unknown as LegalDocumentDto;
+
+    expect(dto.title).toBe("Privacy policy");
+    expect(dto.markdown).toContain("# Privacy policy");
+    expect(dto.processors?.[0]).toMatchObject({ key: "hosting", role: "Hosting of the instance" });
   });
 
   it("répond 404 pour un slug inconnu", async () => {
@@ -227,6 +258,18 @@ describe("GET /api/public/legal/:slug", () => {
       } finally {
         await rm(outside, { force: true });
       }
+    });
+
+    it("sert le fichier de l'opérateur tel quel pour une requête en anglais (A-B24)", async () => {
+      const file = join(legalDir, "terms-en-request.md");
+      await writeFile(file, "# Mes CGU en français", "utf8");
+      process.env.LEGAL_TERMS_FILE = file;
+
+      const { body } = await read("cgu", "en");
+
+      expect(body.markdown).toBe("# Mes CGU en français");
+      expect(body.isTemplate).toBe(false);
+      expect(body.title).toBe("Terms of use");
     });
 
     it("LEGAL_PRIVACY_FILE : le bloc sous-traitants reste généré, jamais lu du fichier", async () => {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { resolveInstanceConfig } from "@kessel/shared";
 import { buildProcessors } from "./processors";
+import { PRIVACY_EN_TEMPLATE } from "./templates/privacy.en.template";
 import { PRIVACY_TEMPLATE } from "./templates/privacy.template";
+import { TERMS_EN_TEMPLATE } from "./templates/terms.en.template";
 import { TERMS_TEMPLATE } from "./templates/terms.template";
 
 // Liste publique des sous-traitants (plan 04-12, D-24) : dérivée de la config réelle, jamais déclarée à la main.
@@ -98,6 +100,41 @@ describe("buildProcessors", () => {
   });
 });
 
+describe("buildProcessors en anglais", () => {
+  const ALL_ENV = {
+    AI_PROVIDER: "anthropic",
+    KESSEL_AI_MODEL: "claude-test",
+    ANTHROPIC_API_KEY: "sk-ant-api03-real",
+    STRIPE_SECRET_KEY: "sk_live_realvalue",
+    STRIPE_WEBHOOK_SECRET: "whsec_realvalue",
+    SMTP_HOST: "smtp.example.com",
+  };
+
+  it("donne les rôles par défaut en anglais, dans l'ordre fixe", () => {
+    const processors = buildProcessors(resolveInstanceConfig(ALL_ENV), "en");
+
+    expect(processors.map((p) => [p.key, p.role])).toEqual([
+      ["hosting", "Hosting of the instance"],
+      ["smtp", "Sending emails"],
+      ["stripe", "Online payment of invoices and deposits"],
+      ["ai", "AI proposal generation"],
+    ]);
+  });
+
+  it("sert tel quel un rôle déclaré par l'opérateur, quelle que soit la langue", () => {
+    const processors = buildProcessors(
+      resolveInstanceConfig({ SMTP_HOST: "smtp.example.com", PROCESSOR_SMTP_ROLE: "Emails transactionnels" }),
+      "en",
+    );
+
+    expect(processors[1]?.role).toBe("Emails transactionnels");
+  });
+
+  it("garde le français sans langue précisée", () => {
+    expect(buildProcessors(resolveInstanceConfig({}))[0]?.role).toBe("Hébergement de l'instance");
+  });
+});
+
 describe("modèles légaux livrés", () => {
   const FORBIDDEN = [/10 ans/i, /6 ans/i, /conforme au RGPD/i];
 
@@ -113,5 +150,31 @@ describe("modèles légaux livrés", () => {
     ["confidentialité", PRIVACY_TEMPLATE],
   ])("le modèle %s n'affirme ni durée légale ni conformité", (_name, template) => {
     for (const pattern of FORBIDDEN) expect(template).not.toMatch(pattern);
+  });
+});
+
+describe("modèles légaux anglais (traduction de courtoisie, relecture juridique en attente)", () => {
+  const FORBIDDEN_EN = [/10 years/i, /6 years/i, /GDPR[- ]compliant/i];
+
+  it.each([
+    ["terms", TERMS_EN_TEMPLATE],
+    ["privacy", PRIVACY_EN_TEMPLATE],
+  ])("le modèle %s se présente comme non relu juridiquement", (_name, template) => {
+    expect(template).toContain("Have a lawyer review it before any use");
+    expect(template).toContain("has not been legally reviewed");
+  });
+
+  it.each([
+    ["terms", TERMS_EN_TEMPLATE],
+    ["privacy", PRIVACY_EN_TEMPLATE],
+  ])("le modèle %s n'affirme ni durée légale ni conformité", (_name, template) => {
+    for (const pattern of FORBIDDEN_EN) expect(template).not.toMatch(pattern);
+  });
+
+  it("garde les mêmes sections numérotées que le français", () => {
+    const headings = (text: string): string[] => (text.match(/^## \d+\./gm) ?? []).map((line) => line.trim());
+
+    expect(headings(TERMS_EN_TEMPLATE)).toEqual(headings(TERMS_TEMPLATE));
+    expect(headings(PRIVACY_EN_TEMPLATE)).toEqual(headings(PRIVACY_TEMPLATE));
   });
 });
