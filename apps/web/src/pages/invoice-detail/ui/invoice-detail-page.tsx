@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { parisToday, type InvoiceDetailDto, type MissingLegalField } from "@kessel/shared";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { AlertTriangle, ChevronLeft, X } from "lucide-react";
 import { ApiError } from "@/shared/api/client";
@@ -22,8 +23,9 @@ import {
   type InvoiceActionFlags,
 } from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
-import { useOrgLegalIdentity } from "@/entities/legal/api";
+import { useOrgLegalIdentity, type OrgLegalIdentity } from "@/entities/legal/api";
 import { useClientOrgs } from "@/entities/client-org/api";
+import type { ClientOrg } from "@/entities/client-org/model";
 import { AttachClientDialog } from "@/features/invoice-issue/ui/attach-client-dialog";
 import { DeliveryNotice } from "./delivery-notice";
 import { DepositLockNotice } from "./deposit-lock-notice";
@@ -69,6 +71,29 @@ function BackLink() {
       <ChevronLeft className="h-4 w-4" />
       {t("invoice-detail:page.back")}
     </Link>
+  );
+}
+
+// Checklist d'un brouillon : même règle partagée que la garde d'émission de l'API (D-06, D-08).
+// Les drapeaux (transmissionRulesApply, dueDateRequired) viennent du serveur : le web n'ajoute aucune règle.
+// U-08 : la clé operationCategory n'est passée que hors acompte, pour qu'un brouillon d'acompte n'ait pas d'item fantôme.
+export function computeDraftChecklist(
+  invoice: InvoiceDetailDto,
+  legal: OrgLegalIdentity | null,
+  client: ClientOrg | null,
+  isDeposit: boolean,
+  now: Date,
+): MissingLegalField[] {
+  return computeLegalChecklist(
+    legal,
+    client,
+    {
+      lineCount: invoice.lines.length,
+      dueDate: invoice.dueDate,
+      requireDueDate: invoice.dueDateRequired,
+      ...(isDeposit ? {} : { operationCategory: invoice.operationCategory }),
+    },
+    { transmissionRules: invoice.transmissionRulesApply, today: parisToday(now) },
   );
 }
 
@@ -129,11 +154,9 @@ export function InvoiceDetailPage() {
   const client = clients?.find((c) => c.id === invoice.clientOrgId) ?? null;
   const isDeposit = invoice.isDeposit && invoice.docType === "INVOICE";
   // U-08 : la catégorie d'un brouillon d'acompte n'est pas modifiable (D-06), elle n'entre pas dans la checklist.
-  const missing = computeLegalChecklist(
-    legal ?? null,
-    client,
-    isDraft && !isDeposit ? { operationCategory: invoice.operationCategory } : undefined,
-  );
+  const missing = isDraft
+    ? computeDraftChecklist(invoice, legal ?? null, client, isDeposit, new Date())
+    : computeLegalChecklist(legal ?? null, client);
   // Fail-closed : tant que l'identité vendeur ou la liste des clients n'est pas chargée (ou en erreur),
   // l'émission reste bloquée. Le serveur reste l'autorité (garde d'identité légale, 400).
   const legalReady = legal !== undefined && clients !== undefined;
@@ -208,7 +231,7 @@ export function InvoiceDetailPage() {
           isOwner={isOwner}
           client={client}
           onAttachClient={() => setAttachOpen(true)}
-          onFocusTarget={onFocusTarget}
+          onFocusTarget={flags.canEditDraft ? onFocusTarget : undefined}
         />
       )}
       {isDraft && !legalReady && <Skeleton className="mb-6 h-24 w-full" />}

@@ -34,6 +34,7 @@ import { OPERATION_CATEGORIES, operationCategoryLabel } from "../lib/operation-c
 const DATE_LENGTH = 10; // YYYY-MM-DD
 const DEFAULT_CATEGORY: OperationCategory = "SERVICES";
 export const OPERATION_CATEGORY_SELECT_ID = "invoice-operation-category";
+export const DRAFT_LINES_ID = "draft-lines";
 
 interface DraftEditorProps {
   invoice: InvoiceDetailDto;
@@ -251,14 +252,17 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
         />
       </div>
 
-      <FreeLinesEditor
-        lines={lines}
-        onChange={handleLinesChange}
-        errors={errors}
-        defaultVat={defaultVat}
-        vatLocked={vatLocked}
-        disabled={updateInvoice.isPending}
-      />
+      {/* Cible du bouton « Modifier les lignes » de la checklist (focusTargetId("lines")). */}
+      <div id={DRAFT_LINES_ID} tabIndex={-1}>
+        <FreeLinesEditor
+          lines={lines}
+          onChange={handleLinesChange}
+          errors={errors}
+          defaultVat={defaultVat}
+          vatLocked={vatLocked}
+          disabled={updateInvoice.isPending}
+        />
+      </div>
 
       <div className="mt-4">
         <Button variant="outline" disabled={!isDirty || updateInvoice.isPending} onClick={handleSave}>

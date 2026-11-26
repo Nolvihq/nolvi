@@ -17,6 +17,7 @@ export interface OrgLegalIdentity {
   legalCity: string | null;
   legalCountry: string | null;
   vatRegime: string | null;
+  vatNumber: string | null;
   defaultVatRate: string;
   contactEmail: string | null;
   vatOnDebits: boolean;
