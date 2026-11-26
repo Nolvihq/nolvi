@@ -251,6 +251,30 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
     });
   });
 
+  describe("langue du document figée à l'émission (I18N-01, D-23)", () => {
+    it("gèle sellerSnapshot.locale depuis defaultLocale, sans le relire ensuite", async () => {
+      const orgId = await seedOrg("NORMAL");
+      await basePrisma.organization.update({ where: { id: orgId }, data: { defaultLocale: "en" } as never });
+      const draftId = await seedDraft(orgId, [line("50.00")]);
+
+      const issued = await issue.issueInvoice(orgId, draftId);
+      expect(issued.sellerSnapshot).toMatchObject({ locale: "en" });
+      expect(issued.sellerSnapshot).not.toHaveProperty("defaultLocale");
+
+      // L'organisation repasse en français : le document émis garde sa langue.
+      await basePrisma.organization.update({ where: { id: orgId }, data: { defaultLocale: "fr" } as never });
+      const row = await basePrisma.invoice.findUniqueOrThrow({ where: { id: draftId } });
+      expect(row.sellerSnapshot).toMatchObject({ locale: "en" });
+    });
+
+    it("organisation en français (défaut) : locale fr", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const draftId = await seedDraft(orgId, [line("50.00")]);
+      const issued = await issue.issueInvoice(orgId, draftId);
+      expect(issued.sellerSnapshot).toMatchObject({ locale: "fr" });
+    });
+  });
+
   describe("gel des identités de la réforme (D-04, D-08)", () => {
     it("gèle siret, vatOnDebits effectif et routingAddress vendeur", async () => {
       const orgId = await seedOrg("NORMAL");

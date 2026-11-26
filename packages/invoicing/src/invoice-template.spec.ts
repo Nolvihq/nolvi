@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { computeVatTotals, type InvoiceDto } from "@kessel/shared";
 import { formatLegalId, renderInvoiceHtml } from "./invoice-template";
-import { toInvoicePdfInput } from "./invoice-pdf.service";
+import { InvoicePdfService, toInvoicePdfInput } from "./invoice-pdf.service";
 
 // invoice-pdf.service importe @kessel/proposals -> @kessel/db, qui exige DATABASE_URL à l'import (aucune connexion).
 vi.hoisted(() => {
@@ -344,5 +344,120 @@ describe("PDF facture : langue figée à l'émission (I18N-01)", () => {
     expect(out).toContain("Émise le 5 juillet 2026");
     expect(out).toContain("TVA non applicable, art. 293 B du CGI");
     expect(out).toContain("2 400,00 €");
+  });
+});
+
+describe("PDF facture : variantes anglaises (avoir, acompte, solde) et PDF absent du stockage", () => {
+  const collectedAt = "2026-03-15T10:00:00.000Z";
+  const reference = { number: "FA-2026-0001", issuedAt: "2026-03-15" };
+  const normalize = (d: InvoiceDto): string => html(d).replace(/[  ]/g, " ");
+  const enSeller = { name: "Kessel Ltd", vatNumber: "FR12912345678", country: "FR", siret: "55210055400005", locale: "en" };
+  const en = (overrides: Partial<InvoiceDto> = {}): InvoiceDto => dto({ sellerSnapshot: enSeller, ...overrides });
+
+  const deposit = (gapCents = 0, overrides: Partial<InvoiceDto> = {}): InvoiceDto =>
+    en({
+      depositPaymentId: "pay-1",
+      depositSnapshot: { collectedAt, collectedCents: 10000, gapCents },
+      priorInvoiceRefs: [],
+      ...overrides,
+    });
+
+  const balance = (refs = [reference]): InvoiceDto =>
+    en({
+      priorInvoiceRefs: refs,
+      lines: [
+        { id: "l1", sourceType: "BUDGET", description: "Project", quantity: "1", unitPrice: "1000", vatRate: "0.2000", position: 0 },
+        { id: "l2", sourceType: "DEPOSIT", description: "Deposit deduction", quantity: "-1", unitPrice: "83.33", vatRate: "0.2000", position: 1 },
+      ],
+    } as unknown as Partial<InvoiceDto>);
+
+  it("avoir anglais : titre Credit note, échéance en anglais", () => {
+    const out = normalize(en({ docType: "CREDIT_NOTE", invoiceNumber: "AV-2026-0001" }));
+    expect(out).toContain('<h1 class="doc-title">Credit note</h1>');
+    expect(out).toContain("Due date:");
+    expect(out).not.toContain("Avoir");
+  });
+
+  it("facture d'acompte anglaise : titre, date d'encaissement, net à payer, note d'arrondi", () => {
+    const out = normalize(deposit(1));
+    expect(out).toContain('<h1 class="doc-title">Deposit invoice</h1>');
+    expect(out).toContain("Deposit paid on 15 March 2026");
+    expect(out).not.toContain("Due date");
+    expect(out).toContain("Net payable");
+    expect(out).toContain("€0.00");
+    expect(out.indexOf("Net payable")).toBeGreaterThan(out.indexOf("Total incl. VAT"));
+    expect(out).toContain(
+      "Difference of €0.01 between the invoice total incl. VAT and the amount received (€100.00): rounding of the total excl. VAT and of VAT.",
+    );
+    for (const french of ["Acompte", "Net à payer", "Écart", "arrondi du HT"]) expect(out).not.toContain(french);
+  });
+
+  it("facture d'acompte anglaise sans écart : aucune note d'arrondi", () => {
+    expect(normalize(deposit(0))).not.toContain("Difference of");
+  });
+
+  it("encaissement à 23 h 30 UTC un 31 décembre : jour Paris, mois en anglais", () => {
+    const out = normalize(
+      deposit(0, { depositSnapshot: { collectedAt: "2026-12-31T23:30:00.000Z", collectedCents: 10000, gapCents: 0 } }),
+    );
+    expect(out).toContain("Deposit paid on 1 January 2027");
+  });
+
+  it("solde anglais : références d'acompte datées en anglais, échéance conservée", () => {
+    const out = normalize(balance([reference, { number: "FA-2026-0002", issuedAt: "2026-04-02" }]));
+    expect(out).toContain("Deposit invoices: FA-2026-0001 dated 15 March 2026, FA-2026-0002 dated 2 April 2026");
+    expect(out).toContain("Due date:");
+    expect(out).not.toContain("Net payable");
+    expect(out).toContain('<h1 class="doc-title">Invoice</h1>');
+  });
+
+  it("solde anglais : un numéro d'acompte contenant du HTML reste échappé", () => {
+    const out = html(balance([{ number: "<img src=x onerror=1>", issuedAt: "2026-03-15" }]));
+    expect(out).toContain("&lt;img src=x onerror=1&gt;");
+    expect(out).not.toContain("<img src=x");
+  });
+
+  describe("getOrRender", () => {
+    const render = async (invoice: InvoiceDto): Promise<string> => {
+      let rendered = "";
+      const pdf = {
+        renderHtmlPdf: vi.fn(async (htmlDoc: string) => {
+          rendered = htmlDoc;
+          return Buffer.from("%PDF");
+        }),
+      };
+      const storage = {
+        getInvoicePdf: vi.fn(async () => {
+          throw new Error("NoSuchKey");
+        }),
+        putInvoicePdf: vi.fn(async () => "key"),
+      };
+      const service = new InvoicePdfService(pdf as never, storage as never);
+      await service.getOrRender("org-1", invoice);
+      expect(storage.putInvoicePdf).toHaveBeenCalledOnce();
+      return rendered;
+    };
+
+    it("objet absent : re-rendu dans la langue figée du snapshot", async () => {
+      const out = await render(en());
+      expect(out).toContain('<html lang="en">');
+      expect(out).toContain('<h1 class="doc-title">Invoice</h1>');
+    });
+
+    it("objet absent, snapshot sans langue : re-rendu en français", async () => {
+      const out = await render(dto());
+      expect(out).toContain('<html lang="fr">');
+      expect(out).toContain('<h1 class="doc-title">Facture</h1>');
+    });
+
+    it("objet présent : renvoyé tel quel, jamais re-rendu", async () => {
+      const stored = Buffer.from("%PDF-stocké");
+      const pdf = { renderHtmlPdf: vi.fn() };
+      const storage = { getInvoicePdf: vi.fn(async () => stored), putInvoicePdf: vi.fn() };
+      const service = new InvoicePdfService(pdf as never, storage as never);
+      await expect(service.getOrRender("org-1", en())).resolves.toBe(stored);
+      expect(pdf.renderHtmlPdf).not.toHaveBeenCalled();
+      expect(storage.putInvoicePdf).not.toHaveBeenCalled();
+    });
   });
 });
