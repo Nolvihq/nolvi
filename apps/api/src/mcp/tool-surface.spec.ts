@@ -35,7 +35,8 @@ const WRITE_TOOLS = new Set<string>([
 ]);
 const READ_TOOLS = REVIEWED_TOOLS.filter((name) => !WRITE_TOOLS.has(name));
 // Mots d'action interdits dans un nom ou une description d'outil : émettre, envoyer, signer, supprimer, annuler,
-// transmettre à une plateforme agréée restent dans Kessel (D-11).
+// transmettre à une plateforme agréée restent dans Kessel (D-11). Vérifiés dans les deux langues (I18N-01, D-24) :
+// les mots anglais comme mots entiers avec leurs formes (issued, sending, deleted...), les verbes français en sous-chaîne.
 const FORBIDDEN_WORDS = [
   "issue",
   "send",
@@ -49,6 +50,25 @@ const FORBIDDEN_WORDS = [
   "supprimer",
   "transmettre",
 ];
+const FRENCH_FORBIDDEN = ["émettre", "envoyer", "signer", "supprimer", "transmettre"];
+const ENGLISH_FORBIDDEN = FORBIDDEN_WORDS.filter((word) => !FRENCH_FORBIDDEN.includes(word));
+
+// « issue » reconnaît issue, issues, issued, issuing ; « cancel » reconnaît canceled, cancelling, etc.
+function englishForm(word: string): RegExp {
+  const stem = word.replace(/e$/, "");
+  return new RegExp(`\\b${stem}(?:e|es|d|ed|s|ing|led|ling|ted|ting)?\\b`, "i");
+}
+
+// Texte français : tous les mots en sous-chaîne, comme avant l'anglais. Texte anglais : mots entiers (« designed » ne
+// contient pas « sign »), plus les verbes français en sous-chaîne.
+function forbiddenIn(text: string, locale: "fr" | "en"): string[] {
+  const lower = text.toLowerCase();
+  if (locale === "fr") return FORBIDDEN_WORDS.filter((word) => lower.includes(word));
+  return [
+    ...FRENCH_FORBIDDEN.filter((word) => lower.includes(word)),
+    ...ENGLISH_FORBIDDEN.filter((word) => englishForm(word).test(text)),
+  ];
+}
 const READ_ONLY_MESSAGE =
   "Cette connexion est en lecture seule. Reconnectez l'assistant sans cocher « Lecture seule » pour créer des brouillons.";
 
@@ -74,11 +94,21 @@ function undescribedProperties(node: SchemaNode, path: string): string[] {
   return [...own, ...items];
 }
 
+// Toutes les descriptions d'entrée, y compris imbriquées, pour vérifier qu'aucune clé de catalogue n'est servie telle quelle.
+function describedTexts(node: SchemaNode): string[] {
+  const own = Object.values(node.properties ?? {}).flatMap((child) => [
+    ...(child.description ? [child.description] : []),
+    ...describedTexts(child),
+  ]);
+  return [...own, ...(node.items ? describedTexts(node.items) : [])];
+}
+
 describe("surface d'outils MCP figée (MCP-03, D-11)", () => {
   let app: TestApp;
   let owner: SignedUp;
   let orgId: string;
   let fullKey: string;
+  let englishKey: string;
   let viewerKey: string;
 
   async function listTools(key: string): Promise<ToolListing[]> {
@@ -94,6 +124,12 @@ describe("surface d'outils MCP figée (MCP-03, D-11)", () => {
     const viewer = await signup(app, "ts-viewer");
     await addMember(app, owner.cookie, orgId, viewer.userId, "viewer");
     viewerKey = (await createMcpApiKey(app, orgId, viewer.userId)).key;
+
+    // Organisation anglophone : le serveur est construit avec la langue de l'organisation (I18N-01, D-24).
+    const ownerEn = await signup(app, "ts-owner-en");
+    const orgEn = await createTestOrg(app, ownerEn.cookie, "TsOrgEn");
+    await app.basePrisma.organization.update({ where: { id: orgEn }, data: { defaultLocale: "en" } });
+    englishKey = (await createMcpApiKey(app, orgEn, ownerEn.userId)).key;
   });
 
   afterAll(async () => {
@@ -106,10 +142,40 @@ describe("surface d'outils MCP figée (MCP-03, D-11)", () => {
     expect(names).toEqual([...REVIEWED_TOOLS]);
   });
 
-  it("aucun nom ni description ne propose d'émettre, envoyer, signer, supprimer, annuler ou transmettre", async () => {
-    for (const tool of await listTools(fullKey)) {
-      const text = `${tool.name} ${tool.description ?? ""}`.toLowerCase();
-      for (const word of FORBIDDEN_WORDS) expect(text, `${tool.name} contient « ${word} »`).not.toContain(word);
+  it.each([
+    ["fr", () => fullKey],
+    ["en", () => englishKey],
+  ] as const)(
+    "aucun nom ni description (%s) ne propose d'émettre, envoyer, signer, supprimer, annuler ou transmettre",
+    async (locale, key) => {
+      const tools = await listTools(key());
+      expect(tools).toHaveLength(17);
+      for (const tool of tools) {
+        const found = forbiddenIn(`${tool.name} ${tool.description ?? ""}`, locale);
+        expect(found, `${tool.name} (${locale}) contient un mot d'action interdit`).toEqual([]);
+      }
+    },
+  );
+
+  it("le garde-fou détecte bien les mots d'action dans les deux langues, formes comprises", () => {
+    expect(forbiddenIn("Lists drafts. It can send an invoice.", "en")).toEqual(["send"]);
+    expect(forbiddenIn("Issued invoices, sending and deleting are refused.", "en")).toEqual(["issue", "send", "delete"]);
+    expect(forbiddenIn("Cancelled and transmitted documents.", "en")).toEqual(["cancel", "transmit"]);
+    expect(forbiddenIn("A signed project and a designed grid.", "en")).toEqual(["sign"]);
+    expect(forbiddenIn("Peut envoyer et signer.", "en")).toEqual(["envoyer", "signer"]);
+    expect(forbiddenIn("Peut envoyer et émettre.", "fr")).toEqual(["émettre", "envoyer"]);
+  });
+
+  it("organisation anglophone : tous les textes sont en anglais, aucune clé de catalogue ne fuit, les noms ne changent pas", async () => {
+    const english = await listTools(englishKey);
+    const french = await listTools(fullKey);
+    expect(english.map((tool) => tool.name).sort()).toEqual([...REVIEWED_TOOLS]);
+    for (const tool of english) {
+      const sibling = french.find((candidate) => candidate.name === tool.name);
+      expect(tool.description, tool.name).not.toBe(sibling?.description);
+      expect(tool.description, tool.name).not.toMatch(/^mcp./);
+      expect(undescribedProperties(tool.inputSchema, tool.name)).toEqual([]);
+      for (const text of describedTexts(tool.inputSchema)) expect(text, tool.name).not.toMatch(/^mcp.|^[a-z_]+(.[a-z_]+)+$/);
     }
   });
 
