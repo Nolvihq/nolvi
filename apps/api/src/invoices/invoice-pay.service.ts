@@ -128,24 +128,37 @@ export class InvoicePayService {
   // Une facture n'est payable que si elle est une facture (pas un avoir), ISSUED, non avoirée.
   private assertPayable(invoice: InvoiceRow, hasCreditNote: boolean): void {
     if (invoice.docType === "CREDIT_NOTE") {
-      throw new BadRequestException("Lien de paiement indisponible pour un avoir.");
+      throw new BadRequestException({
+        message: "Lien de paiement indisponible pour un avoir.",
+        i18nKey: "api.pay_link.credit_note_unavailable",
+      });
     }
     if (invoice.status !== "ISSUED") {
-      throw new BadRequestException(
-        "Lien de paiement disponible uniquement sur une facture émise.",
-      );
+      throw new BadRequestException({
+        message: "Lien de paiement disponible uniquement sur une facture émise.",
+        i18nKey: "api.pay_link.invoice_not_issued",
+      });
     }
     // D-17 : une facture annulée par un avoir n'est plus payable.
     if (hasCreditNote) {
-      throw new BadRequestException("Facture annulée par un avoir : paiement impossible.");
+      throw new BadRequestException({
+        message: "Facture annulée par un avoir : paiement impossible.",
+        i18nKey: "api.pay_link.cancelled_by_credit_note",
+      });
     }
     if (invoice.ttcTotal == null) {
-      throw new BadRequestException("Facture sans total TTC : émission incomplète.");
+      throw new BadRequestException({
+        message: "Facture sans total TTC : émission incomplète.",
+        i18nKey: "api.pay_link.no_total",
+      });
     }
     // D-11 / Pitfall 6 : facture nette nulle (acomptes déjà versés) -> rien à régler ; Stripe refuse < 0,50 €.
     // Le règlement passe alors par « marquer payée » (D-13).
     if (new Decimal(invoice.ttcTotal.toString()).lte(0)) {
-      throw new BadRequestException("Rien à régler : les acomptes déjà versés couvrent cette facture.");
+      throw new BadRequestException({
+        message: "Rien à régler : les acomptes déjà versés couvrent cette facture.",
+        i18nKey: "api.pay_link.nothing_to_pay",
+      });
     }
   }
 
@@ -190,7 +203,10 @@ export class InvoicePayService {
       where: { id },
     })) as unknown as InvoiceRow | null;
     if (!invoice) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     const early = await forOrg(orgId).invoice.findFirst({ where: { correctedInvoiceId: id } });
     this.assertPayable(invoice, early != null);
@@ -202,14 +218,20 @@ export class InvoicePayService {
           WHERE "id" = ${id} AND "orgId" = ${orgId}
           FOR UPDATE`;
         if (locked.length === 0) {
-          throw new NotFoundException("Facture introuvable dans l'organisation.");
+          throw new NotFoundException({
+            message: "Facture introuvable dans l'organisation.",
+            i18nKey: "api.invoices.not_found",
+          });
         }
         // Re-contrôle sous verrou : un avoir a pu être commité entre le pré-contrôle et le verrou.
         const current = (await tx.invoice.findFirst({
           where: { id, orgId },
         })) as unknown as InvoiceRow | null;
         if (!current) {
-          throw new NotFoundException("Facture introuvable dans l'organisation.");
+          throw new NotFoundException({
+            message: "Facture introuvable dans l'organisation.",
+            i18nKey: "api.invoices.not_found",
+          });
         }
         const creditNote = await tx.invoice.findFirst({ where: { correctedInvoiceId: id, orgId } });
         this.assertPayable(current, creditNote != null);
@@ -269,7 +291,10 @@ export class InvoicePayService {
       this.logger.warn(
         `Révocation du lien de la facture ${invoiceId} impossible (code ${stripeErrorCode(error)})`,
       );
-      throw new ConflictException(LINK_REVOKE_CONFLICT_MESSAGE);
+      throw new ConflictException({
+        message: LINK_REVOKE_CONFLICT_MESSAGE,
+        i18nKey: "api.pay_link.revoke_in_progress",
+      });
     }
     await tx.payment.updateMany({
       where: { id: link.id, status: "PENDING" },
@@ -422,7 +447,10 @@ export class InvoicePayService {
         WHERE "id" = ${invoiceId} AND "orgId" = ${orgId}
         FOR UPDATE`;
       if (locked.length === 0) {
-        throw new NotFoundException("Facture introuvable dans l'organisation.");
+        throw new NotFoundException({
+          message: "Facture introuvable dans l'organisation.",
+          i18nKey: "api.invoices.not_found",
+        });
       }
 
       const invoice = await tx.invoice.findFirst({
@@ -430,23 +458,35 @@ export class InvoicePayService {
         select: { docType: true, status: true, issuedAt: true },
       });
       if (!invoice) {
-        throw new NotFoundException("Facture introuvable dans l'organisation.");
+        throw new NotFoundException({
+          message: "Facture introuvable dans l'organisation.",
+          i18nKey: "api.invoices.not_found",
+        });
       }
       if (invoice.docType === "CREDIT_NOTE") {
-        throw new BadRequestException("Un avoir ne peut pas être marqué payé.");
+        throw new BadRequestException({
+          message: "Un avoir ne peut pas être marqué payé.",
+          i18nKey: "api.pay_link.credit_note_not_payable",
+        });
       }
       if (invoice.status === "PAID") {
-        throw new ConflictException("Facture déjà payée.");
+        throw new ConflictException({ message: "Facture déjà payée.", i18nKey: "api.invoices.already_paid" });
       }
       if (invoice.status !== "ISSUED" || !invoice.issuedAt) {
-        throw new BadRequestException("Seule une facture émise peut être marquée payée.");
+        throw new BadRequestException({
+          message: "Seule une facture émise peut être marquée payée.",
+          i18nKey: "api.invoices.only_issued_markable_paid",
+        });
       }
       const creditNote = await tx.invoice.findFirst({
         where: { correctedInvoiceId: invoiceId, orgId },
         select: { id: true },
       });
       if (creditNote) {
-        throw new ConflictException("Facture annulée par un avoir.");
+        throw new ConflictException({
+          message: "Facture annulée par un avoir.",
+          i18nKey: "api.invoices.cancelled_by_credit_note",
+        });
       }
       // D-21 : re-contrôle DB seule sous verrou (aucun appel réseau). Couvre « webhook commité » (Payment PAID)
       // et « nouveau Payment PENDING créé » (createPayLink) entre le pré-contrôle et le verrou.
@@ -458,24 +498,36 @@ export class InvoicePayService {
         select: { id: true },
       });
       if (paidPayment) {
-        throw new ConflictException(CARD_PAYMENT_RECEIVED_MESSAGE);
+        throw new ConflictException({
+          message: CARD_PAYMENT_RECEIVED_MESSAGE,
+          i18nKey: "api.pay_link.card_payment_received",
+        });
       }
       const pendingNow = await tx.payment.findMany({
         where: { invoiceId, orgId, status: "PENDING" },
         select: { id: true },
       });
       if (pendingNow.some((payment) => !checkedPendingIds.has(payment.id))) {
-        throw new ConflictException(CARD_PAYMENT_UNVERIFIED_MESSAGE);
+        throw new ConflictException({
+          message: CARD_PAYMENT_UNVERIFIED_MESSAGE,
+          i18nKey: "api.pay_link.card_payment_unverified",
+        });
       }
 
       const now = new Date();
       const today = parisToday(now);
       const day = input.paidAt ? input.paidAt.slice(0, 10) : today;
       if (day > today) {
-        throw new BadRequestException("La date de paiement ne peut pas être dans le futur.");
+        throw new BadRequestException({
+          message: "La date de paiement ne peut pas être dans le futur.",
+          i18nKey: "api.pay_link.paid_date_future",
+        });
       }
       if (day < parisToday(invoice.issuedAt)) {
-        throw new BadRequestException("La date de paiement ne peut pas précéder l'émission de la facture.");
+        throw new BadRequestException({
+          message: "La date de paiement ne peut pas précéder l'émission de la facture.",
+          i18nKey: "api.pay_link.paid_date_before_issue",
+        });
       }
 
       const updated = await this.transitionToPaid(
@@ -486,7 +538,7 @@ export class InvoicePayService {
         input.method,
       );
       if (updated === 0) {
-        throw new ConflictException("Facture déjà payée.");
+        throw new ConflictException({ message: "Facture déjà payée.", i18nKey: "api.invoices.already_paid" });
       }
     });
   }
@@ -517,7 +569,10 @@ export class InvoicePayService {
       select: { id: true, status: true, stripePaymentIntentId: true },
     });
     if (payments.some((payment) => payment.status === "PAID")) {
-      throw new ConflictException(CARD_PAYMENT_RECEIVED_MESSAGE);
+      throw new ConflictException({
+        message: CARD_PAYMENT_RECEIVED_MESSAGE,
+        i18nKey: "api.pay_link.card_payment_received",
+      });
     }
     for (const payment of payments) {
       let status: string | undefined;
@@ -532,10 +587,16 @@ export class InvoicePayService {
         this.logger.warn(
           `Vérification du paiement par carte de la facture ${invoiceId} impossible (code ${stripeErrorCode(error)}) : marquage manuel refusé`,
         );
-        throw new ConflictException(CARD_PAYMENT_UNVERIFIED_MESSAGE);
+        throw new ConflictException({
+          message: CARD_PAYMENT_UNVERIFIED_MESSAGE,
+          i18nKey: "api.pay_link.card_payment_unverified",
+        });
       }
       if (status !== undefined && CAPTURED_PAYMENT_INTENT_STATUSES.has(status)) {
-        throw new ConflictException(CARD_PAYMENT_IN_PROGRESS_MESSAGE);
+        throw new ConflictException({
+          message: CARD_PAYMENT_IN_PROGRESS_MESSAGE,
+          i18nKey: "api.pay_link.card_payment_in_progress",
+        });
       }
     }
     return new Set(payments.filter((payment) => payment.status === "PENDING").map((payment) => payment.id));

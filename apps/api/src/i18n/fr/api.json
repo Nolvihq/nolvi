@@ -1,1 +1,29 @@
-{}
+{
+  "pay_link": {
+    "credit_note_unavailable": "Lien de paiement indisponible pour un avoir.",
+    "invoice_not_issued": "Lien de paiement disponible uniquement sur une facture émise.",
+    "cancelled_by_credit_note": "Facture annulée par un avoir : paiement impossible.",
+    "no_total": "Facture sans total TTC : émission incomplète.",
+    "nothing_to_pay": "Rien à régler : les acomptes déjà versés couvrent cette facture.",
+    "revoke_in_progress": "Un paiement est en cours sur ce lien. Réessayez dans quelques minutes.",
+    "credit_note_not_payable": "Un avoir ne peut pas être marqué payé.",
+    "card_payment_received": "Un paiement par carte a déjà été reçu pour cette facture.",
+    "card_payment_unverified": "Paiement par carte à vérifier : marquage manuel impossible pour le moment.",
+    "card_payment_in_progress": "Un paiement par carte est en cours ou reçu pour cette facture : à vérifier avant de la marquer payée.",
+    "paid_date_future": "La date de paiement ne peut pas être dans le futur.",
+    "paid_date_before_issue": "La date de paiement ne peut pas précéder l'émission de la facture."
+  },
+  "invoices": {
+    "not_found": "Facture introuvable dans l'organisation.",
+    "already_paid": "Facture déjà payée.",
+    "only_issued_markable_paid": "Seule une facture émise peut être marquée payée.",
+    "cancelled_by_credit_note": "Facture annulée par un avoir.",
+    "reminder_not_overdue": "Relance possible uniquement sur une facture émise en retard.",
+    "facturx_unavailable": "PDF Factur-X indisponible pour cette facture.",
+    "facturx_only_issued": "Factur-X possible uniquement sur une facture émise."
+  },
+  "legal": {
+    "client_not_found": "Client introuvable dans l'organisation.",
+    "identity_incomplete": "Identité légale incomplète : émission impossible."
+  }
+}

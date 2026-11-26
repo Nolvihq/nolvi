@@ -1,1 +1,29 @@
-{}
+{
+  "pay_link": {
+    "credit_note_unavailable": "A payment link is not available for a credit note.",
+    "invoice_not_issued": "A payment link is only available on an issued invoice.",
+    "cancelled_by_credit_note": "This invoice is cancelled by a credit note, so it cannot be paid.",
+    "no_total": "This invoice has no total including VAT because its issue is incomplete.",
+    "nothing_to_pay": "Nothing to pay: the deposits already paid cover this invoice.",
+    "revoke_in_progress": "A payment is in progress on this link. Try again in a few minutes.",
+    "credit_note_not_payable": "A credit note cannot be marked as paid.",
+    "card_payment_received": "A card payment has already been received for this invoice.",
+    "card_payment_unverified": "The card payment needs checking, so marking the invoice as paid is not possible for now.",
+    "card_payment_in_progress": "A card payment is in progress or received for this invoice. Check it before marking the invoice as paid.",
+    "paid_date_future": "The payment date cannot be in the future.",
+    "paid_date_before_issue": "The payment date cannot be earlier than the invoice issue date."
+  },
+  "invoices": {
+    "not_found": "Invoice not found in the organisation.",
+    "already_paid": "This invoice is already paid.",
+    "only_issued_markable_paid": "Only an issued invoice can be marked as paid.",
+    "cancelled_by_credit_note": "This invoice is cancelled by a credit note.",
+    "reminder_not_overdue": "A reminder is only possible on an issued invoice that is overdue.",
+    "facturx_unavailable": "The Factur-X PDF is not available for this invoice.",
+    "facturx_only_issued": "Factur-X is only possible on an issued invoice."
+  },
+  "legal": {
+    "client_not_found": "Client not found in the organisation.",
+    "identity_incomplete": "The legal identity is incomplete, so issuing is not possible."
+  }
+}

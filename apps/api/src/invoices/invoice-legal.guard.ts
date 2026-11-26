@@ -24,7 +24,10 @@ export class InvoiceLegalGuard {
       where: { id: invoiceId },
     })) as InvoiceLegalRow | null;
     if (!invoice) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     if (invoice.status !== "DRAFT") return;
 
@@ -42,7 +45,7 @@ export class InvoiceLegalGuard {
 
     const missing = computeLegalChecklist(org, client, { operationCategory: invoice.operationCategory });
     if (missing.length > 0) {
-      throw new BadRequestException(legalIdentityIncompleteBody(missing));
+      throw new BadRequestException({ ...legalIdentityIncompleteBody(missing), i18nKey: "api.legal.identity_incomplete" });
     }
   }
 
@@ -51,7 +54,10 @@ export class InvoiceLegalGuard {
     if (typeof clientOrgId !== "string" || clientOrgId === "") return;
     const client = await forOrg(orgId).clientOrg.findFirst({ where: { id: clientOrgId } });
     if (!client) {
-      throw new NotFoundException("Client introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Client introuvable dans l'organisation.",
+        i18nKey: "api.legal.client_not_found",
+      });
     }
   }
 }
