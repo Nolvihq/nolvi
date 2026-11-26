@@ -63,7 +63,7 @@ describe("entities/invoice/status en anglais", () => {
     expect(INVOICE_STATUS_META.PAID.label).toBe("Paid");
     await i18n.changeLanguage("fr");
     expect(INVOICE_STATUS_META.PAID.label).toBe("Payée");
-    expect(INVOICE_TOOLTIP.legalIncomplete).toBe("Complétez l'identité légale avant d'émettre.");
+    expect(INVOICE_TOOLTIP.legalIncomplete).toBe("Complétez les informations de la facture avant d'émettre.");
     expect(legalItemLabel({ scope: "buyer", field: "siret" })).toBe("SIRET du client (14 chiffres, entité publique)");
   });
 });

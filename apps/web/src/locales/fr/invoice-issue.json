@@ -9,7 +9,7 @@
     "confirm": "Émettre la facture",
     "confirm_pending": "Émission…",
     "toast": {
-      "legal_missing": "Informations légales manquantes. Complétez-les puis réessayez.",
+      "legal_missing": "Informations manquantes ou invalides. Corrigez-les puis réessayez.",
       "owner_only": "Seul le propriétaire peut émettre une facture.",
       "generic_error": "Impossible d'émettre la facture. Réessayez.",
       "deposit_pending": "Un acompte du projet est encore en brouillon. Émettez-le d'abord.",

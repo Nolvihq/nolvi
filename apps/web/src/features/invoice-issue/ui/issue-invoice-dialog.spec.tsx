@@ -1,9 +1,21 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
 import type { InvoiceLineDto } from "@kessel/shared";
-import type { UndeductedDeposits } from "@/entities/invoice/model";
-import { DepositPendingAlert, DepositRateFallbackNote, UndeductedDepositsAlert } from "./issue-invoice-dialog";
+import { i18n } from "@/shared/i18n";
+import { ApiError } from "@/shared/api/client";
+import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
+import { INVOICES_KEY } from "@/entities/invoice/api";
+import { LEGAL_CHECKLIST_ID, legalMissingFromError, type UndeductedDeposits } from "@/entities/invoice/model";
+import { ORG_SETTINGS_KEY } from "@/entities/legal/api";
+import {
+  DepositPendingAlert,
+  DepositRateFallbackNote,
+  UndeductedDepositsAlert,
+  focusLegalChecklist,
+  invalidateAfterLegalRefusal,
+} from "./issue-invoice-dialog";
 
 // Rendu HTML statique : états des blocs du dialogue d'émission. Les interactions (clic, PATCH en échec) sont
 // jouées dans un vrai navigateur par l'UAT 03-4.
@@ -116,5 +128,49 @@ describe("DepositRateFallbackNote", () => {
 
     expect(html).toContain("au taux de 20 % et 10 %");
     expect(html).not.toContain("5,5");
+  });
+});
+
+describe("refus d'émission du serveur (D-06, T-07-52)", () => {
+  it("le texte du toast est celui de l'UI-SPEC S1", () => {
+    expect(i18n.t("invoice-issue:issue.toast.legal_missing")).toBe(
+      "Informations manquantes ou invalides. Corrigez-les puis réessayez.",
+    );
+  });
+
+  it("un 400 LEGAL_IDENTITY_INCOMPLETE porte la liste serveur avec kind et group", () => {
+    const error = new ApiError(400, {
+      code: "LEGAL_IDENTITY_INCOMPLETE",
+      missing: [{ scope: "invoice", field: "dueDate", kind: "invalid", group: "transmission" }],
+    });
+
+    expect(legalMissingFromError(error)).toEqual([
+      { scope: "invoice", field: "dueDate", kind: "invalid", group: "transmission" },
+    ]);
+  });
+
+  it("invalide la facture, l'identité vendeur et les clients", () => {
+    const queryClient = new QueryClient();
+    const spy = vi.spyOn(queryClient, "invalidateQueries");
+
+    invalidateAfterLegalRefusal(queryClient);
+
+    const keys = spy.mock.calls.map(([filters]) => filters?.queryKey);
+    expect(keys).toEqual([INVOICES_KEY, ORG_SETTINGS_KEY, CLIENT_ORGS_KEY]);
+  });
+
+  it("donne le focus au titre de la checklist et le fait défiler", () => {
+    const heading = { focus: vi.fn(), scrollIntoView: vi.fn() };
+    const getElementById = vi.fn(() => heading as unknown as HTMLElement);
+
+    focusLegalChecklist({ getElementById });
+
+    expect(getElementById).toHaveBeenCalledWith(LEGAL_CHECKLIST_ID);
+    expect(heading.focus).toHaveBeenCalledTimes(1);
+    expect(heading.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+  });
+
+  it("ne plante pas quand la checklist n'est pas affichée", () => {
+    expect(() => focusLegalChecklist({ getElementById: () => null })).not.toThrow();
   });
 });

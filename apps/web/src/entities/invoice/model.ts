@@ -516,6 +516,9 @@ export function legalMissingFromError(error: unknown): MissingLegalField[] | nul
   return items;
 }
 
+/** Id du titre de la checklist « Avant d'émettre » : cible du focus après un refus d'émission du serveur (D-06). */
+export const LEGAL_CHECKLIST_ID = "legal-checklist-title";
+
 /** Cibles de focus d'un item invoice : ensemble fermé, le web n'ajoute jamais d'item (D-06). */
 export type FocusTarget = "category" | "dueDate" | "lines";
 

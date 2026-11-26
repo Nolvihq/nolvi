@@ -1,13 +1,14 @@
 import { useTranslation } from "react-i18next";
 import { i18n } from "@/shared/i18n";
 import { cn } from "@/shared/lib/utils";
-import { groupChecklist } from "@/entities/invoice/model";
+import { groupChecklist, LEGAL_CHECKLIST_ID } from "@/entities/invoice/model";
 import { LegalMissingList, type LegalMissingListProps } from "@/widgets/legal-missing-list/ui/legal-missing-list";
 
 // Carte de pré-émission (D-08, B-05) : encadré « Avant d'émettre » autour de la liste des manques légaux.
 // La liste elle-même vit dans le widget legal-missing-list (réutilisée par le dialogue d'avoir et l'éditeur de proposition).
 
-export const LEGAL_CHECKLIST_ID = "legal-checklist-title";
+// L'id vit dans l'entité (une seule source) : le dialogue d'émission y renvoie le focus après un refus serveur.
+export { LEGAL_CHECKLIST_ID };
 
 interface LegalChecklistProps extends Omit<LegalMissingListProps, "onAttachClient"> {
   onAttachClient: () => void;

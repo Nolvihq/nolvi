@@ -9,7 +9,7 @@
     "confirm": "Issue the invoice",
     "confirm_pending": "Issuing…",
     "toast": {
-      "legal_missing": "Legal information is missing. Complete it, then try again.",
+      "legal_missing": "Missing or invalid information. Fix it, then try again.",
       "owner_only": "Only the owner can issue an invoice.",
       "generic_error": "Could not issue the invoice. Try again.",
       "deposit_pending": "A deposit for the project is still a draft. Issue it first.",

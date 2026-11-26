@@ -1,5 +1,5 @@
-import { useState, type MouseEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState, type MouseEvent } from "react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -24,6 +24,7 @@ import {
   depositDraftIdFromError,
   isBalanceInvoice,
   isDepositDeductionLine,
+  LEGAL_CHECKLIST_ID,
   mutationErrorMessage,
   undeductedDepositCopy,
   undeductedDepositLabel,
@@ -48,6 +49,21 @@ const DEPOSIT_AVAILABLE_UNSELECTED_CODE = "DEPOSIT_AVAILABLE_UNSELECTED";
 const DEPOSIT_UNAVAILABLE_CODE = "DEPOSIT_UNAVAILABLE";
 const PERCENT_FACTOR = 100;
 const MAX_RATE_FRACTION_DIGITS = 2;
+
+// Refus d'émission 400 : le serveur fait foi (D-06), on relit la facture, l'identité vendeur et les clients
+// pour que la checklist se recalcule sur des données fraîches (T-07-52).
+export function invalidateAfterLegalRefusal(queryClient: QueryClient): void {
+  queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+  queryClient.invalidateQueries({ queryKey: ORG_SETTINGS_KEY });
+  queryClient.invalidateQueries({ queryKey: CLIENT_ORGS_KEY });
+}
+
+// Après la fermeture du dialogue : le focus va au titre de la checklist (UI-SPEC S1), pas au bouton déclencheur.
+export function focusLegalChecklist(doc: Pick<Document, "getElementById"> = document): void {
+  const heading = doc.getElementById(LEGAL_CHECKLIST_ID);
+  heading?.focus();
+  heading?.scrollIntoView?.({ block: "center" });
+}
 
 interface IssueInvoiceDialogProps {
   invoice: Pick<InvoiceDetailDto, "id" | "clientName" | "isDeposit" | "docType" | "lines" | "depositSnapshot">;
@@ -167,6 +183,7 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
   const { mutate: updateInvoice, isPending: isDeducting } = useUpdateInvoice(invoice.id);
   const [depositPendingId, setDepositPendingId] = useState<string | null>(null);
   const [undeducted, setUndeducted] = useState<UndeductedDeposits | null>(null);
+  const focusChecklistOnClose = useRef(false);
   const isBusy = isPending || isDeducting;
   const isDeposit = invoice.isDeposit && invoice.docType === "INVOICE";
   const hasDeductions = invoice.lines.some((line) => isDepositDeductionLine(line, invoice.docType));
@@ -241,15 +258,20 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
           onOpenChange(false);
           return;
         }
-        const message =
-          code === LEGAL_INCOMPLETE_CODE
-            ? t("invoice-issue:issue.toast.legal_missing")
-            : mutationErrorMessage(
-                error,
-                { [HTTP_FORBIDDEN]: t("invoice-issue:issue.toast.owner_only") },
-                t("invoice-issue:issue.toast.generic_error"),
-              );
-        toast.error(message);
+        if (code === LEGAL_INCOMPLETE_CODE) {
+          toast.error(t("invoice-issue:issue.toast.legal_missing"));
+          invalidateAfterLegalRefusal(queryClient);
+          focusChecklistOnClose.current = true;
+          onOpenChange(false);
+          return;
+        }
+        toast.error(
+          mutationErrorMessage(
+            error,
+            { [HTTP_FORBIDDEN]: t("invoice-issue:issue.toast.owner_only") },
+            t("invoice-issue:issue.toast.generic_error"),
+          ),
+        );
         queryClient.invalidateQueries({ queryKey: ORG_SETTINGS_KEY });
         queryClient.invalidateQueries({ queryKey: CLIENT_ORGS_KEY });
         onOpenChange(false);
@@ -259,7 +281,14 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
 
   return (
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        onCloseAutoFocus={(event) => {
+          if (!focusChecklistOnClose.current) return;
+          focusChecklistOnClose.current = false;
+          event.preventDefault();
+          focusLegalChecklist();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>
             {isDeposit ? t("invoice-issue:issue.title_deposit") : t("invoice-issue:issue.title_default")}

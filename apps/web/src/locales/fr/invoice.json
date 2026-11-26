@@ -19,7 +19,7 @@
   },
   "tooltip": {
     "owner_only": "Réservé au propriétaire de l'organisation.",
-    "legal_incomplete": "Complétez l'identité légale avant d'émettre.",
+    "legal_incomplete": "Complétez les informations de la facture avant d'émettre.",
     "credit_note_exists": "Un avoir existe déjà pour cette facture."
   },
   "legal_field": {

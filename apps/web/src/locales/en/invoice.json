@@ -19,7 +19,7 @@
   },
   "tooltip": {
     "owner_only": "Restricted to the organisation owner.",
-    "legal_incomplete": "Complete the legal identity before issuing.",
+    "legal_incomplete": "Complete the invoice information before issuing.",
     "credit_note_exists": "A credit note already exists for this invoice."
   },
   "legal_field": {
