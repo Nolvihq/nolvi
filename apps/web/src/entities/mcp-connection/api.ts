@@ -7,6 +7,7 @@ import type {
   McpSettingsDto,
 } from "@kessel/shared";
 import { ApiError, api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 
 // Couche data du consentement OAuth (couche `entities`). La requête de /consent est signée par le serveur
@@ -56,11 +57,11 @@ const HTTP_NOT_FOUND = 404;
 export function handleRevokeError(error: unknown, queryClient: QueryClient, onGone?: () => void): void {
   void queryClient.invalidateQueries({ queryKey: MCP_CONNECTIONS_KEY });
   if (error instanceof ApiError && error.status === HTTP_NOT_FOUND) {
-    toast.info("Connexion déjà révoquée.");
+    toast.info(i18n.t("consent:connection.already_revoked"));
     onGone?.();
     return;
   }
-  toast.error("Impossible de révoquer la connexion. Réessayez.");
+  toast.error(i18n.t("consent:errors.revoke_failed"));
 }
 
 export function useRevokeMcpConnection(onSuccess?: () => void) {
@@ -69,7 +70,7 @@ export function useRevokeMcpConnection(onSuccess?: () => void) {
     mutationFn: (id: string) => api.del<void>(`/settings/mcp-connections/${id}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: MCP_CONNECTIONS_KEY });
-      toast.success("Connexion révoquée.");
+      toast.success(i18n.t("consent:connection.revoked"));
       onSuccess?.();
     },
     onError: (error) => handleRevokeError(error, queryClient, onSuccess),
@@ -90,15 +91,13 @@ export function useUpdateMcpSettings() {
     onSuccess: (dto, enabled) => {
       queryClient.setQueryData(MCP_SETTINGS_KEY, dto);
       toast.success(
-        enabled
-          ? "Assistants connectés activés pour votre organisation."
-          : "Assistants connectés désactivés pour votre organisation.",
+        enabled ? i18n.t("consent:connection.settings_enabled") : i18n.t("consent:connection.settings_disabled"),
       );
     },
     // Échec : retour à la valeur serveur.
     onError: () => {
       void queryClient.invalidateQueries({ queryKey: MCP_SETTINGS_KEY });
-      toast.error("Impossible de modifier le réglage. Réessayez.");
+      toast.error(i18n.t("consent:errors.settings_failed"));
     },
   });
 }

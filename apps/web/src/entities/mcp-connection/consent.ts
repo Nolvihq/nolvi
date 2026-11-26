@@ -1,5 +1,6 @@
 import { MCP_ERROR_CODE, sanitizeUntrustedText } from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 
 // Logique pure du consentement OAuth (MCP-04, D-01, D-02, D-03, D-11). Elle met en forme ce que l'API renvoie :
 // aucun rôle, aucune portée ni aucune organisation n'est calculé ici, l'API reste l'autorité.
@@ -7,7 +8,10 @@ import { ApiError } from "@/shared/api/client";
 const CLIENT_NAME_MAX_CHARS = 60;
 const FORBIDDEN_REDIRECT_PROTOCOLS: readonly string[] = ["javascript:", "data:", "vbscript:", "file:", "blob:"];
 
-export const UNKNOWN_CLIENT_NAME = "Une application inconnue";
+/** Nom de repli d'une application sans nom lisible, dans la langue active. */
+export function unknownClientName(): string {
+  return i18n.t("consent:client.unknown");
+}
 
 export type ConsentRole = "owner" | "member" | "viewer";
 
@@ -18,34 +22,33 @@ export interface ConsentRights {
   forcedReason: string | null;
 }
 
-const OWNER_READ_RIGHT = "Lire les propositions, projets, factures, temps et la rentabilité de l'organisation.";
-const OTHER_READ_RIGHT = "Lire les propositions, projets et factures, ainsi que vos propres saisies de temps.";
-const WRITE_RIGHTS: readonly string[] = [
-  "Préparer des brouillons : propositions, saisies de temps, factures.",
-  "Modifier ces brouillons tant qu'ils ne sont ni envoyés, ni signés, ni émis.",
-  "Générer une proposition avec l'IA de Kessel, si elle est activée pour l'organisation (décompté de votre quota IA).",
-];
+function writeRights(): string[] {
+  return [
+    i18n.t("consent:scopes.write.drafts"),
+    i18n.t("consent:scopes.write.edit"),
+    i18n.t("consent:scopes.write.ai"),
+  ];
+}
+
+// Tableau dont chaque case est lue à l'appel (getter) : la liste suit la langue active sans changer de nom ni de forme.
+function lazyList(...resolvers: Array<() => string>): readonly string[] {
+  return Object.defineProperties(
+    [] as string[],
+    Object.fromEntries(resolvers.map((resolve, index) => [index, { enumerable: true, get: resolve }])),
+  );
+}
 
 // Limites toujours affichées (D-11), quelle que soit la case « Lecture seule ».
-export const NEVER_RIGHTS: readonly string[] = [
-  "Émettre, envoyer, signer, supprimer ni transmettre un document à une plateforme agréée : ces actions restent dans Kessel.",
-  "Accéder à une autre organisation que celle-ci.",
-  "Aller au-delà de vos propres droits.",
-];
-
-const VIEWER_REASON = "Votre rôle de lecteur ne permet que la lecture.";
-const READ_ONLY_REQUEST_REASON = "L'application demande uniquement la lecture.";
-
-const ROLE_LABEL: Readonly<Record<ConsentRole, string>> = {
-  owner: "Propriétaire",
-  member: "Membre",
-  viewer: "Lecteur",
-};
+export const NEVER_RIGHTS: readonly string[] = lazyList(
+  () => i18n.t("consent:scopes.never.issue"),
+  () => i18n.t("consent:scopes.never.other_org"),
+  () => i18n.t("consent:scopes.never.beyond_rights"),
+);
 
 /** Nom déclaré par l'application, jamais vérifié : texte brut assaini, borné à 60 caractères. */
 export function displayClientName(raw: string): string {
   const text = sanitizeUntrustedText(raw, CLIENT_NAME_MAX_CHARS).text.trim();
-  return text === "" ? UNKNOWN_CLIENT_NAME : text;
+  return text === "" ? unknownClientName() : text;
 }
 
 /** Hôte (avec port) de l'URL de retour : la seule information de confiance de l'écran. Null si illisible ou sans hôte. */
@@ -59,7 +62,14 @@ export function redirectHost(redirectUri: string): string | null {
 }
 
 export function roleLabel(role: ConsentRole): string {
-  return ROLE_LABEL[role];
+  switch (role) {
+    case "owner":
+      return i18n.t("consent:roles.owner");
+    case "member":
+      return i18n.t("consent:roles.member");
+    case "viewer":
+      return i18n.t("consent:roles.viewer");
+  }
 }
 
 /** Garde de défense avant `window.location.assign` : jamais de schéma exécutable ni d'adresse relative. */
@@ -72,11 +82,16 @@ export function isSafeRedirectUrl(url: string): boolean {
 }
 
 export function consentRights(role: ConsentRole, requestedWrite: boolean): ConsentRights {
-  const forcedReason = role === "viewer" ? VIEWER_REASON : requestedWrite ? null : READ_ONLY_REQUEST_REASON;
+  const forcedReason =
+    role === "viewer"
+      ? i18n.t("consent:scopes.viewer_reason")
+      : requestedWrite
+        ? null
+        : i18n.t("consent:scopes.read_only_request_reason");
   const readOnlyForced = forcedReason !== null;
   return {
-    readRight: role === "owner" ? OWNER_READ_RIGHT : OTHER_READ_RIGHT,
-    writeRights: readOnlyForced ? [] : [...WRITE_RIGHTS],
+    readRight: role === "owner" ? i18n.t("consent:scopes.read_owner") : i18n.t("consent:scopes.read_other"),
+    writeRights: readOnlyForced ? [] : writeRights(),
     readOnlyForced,
     forcedReason,
   };

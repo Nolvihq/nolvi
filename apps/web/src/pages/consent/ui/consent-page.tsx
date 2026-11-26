@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useLocation } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Ban, Eye, Loader2, PenLine, type LucideIcon } from "lucide-react";
 import type { McpConsentContextDto } from "@kessel/shared";
 import { useConsentContext, useConsentDecision } from "@/entities/mcp-connection/api";
@@ -35,25 +36,6 @@ const HOME_PATH = "/";
 const ONBOARDING_PATH = "/onboarding";
 const REDIRECT_FALLBACK_MS = 2000;
 
-const FRAMED_MESSAGE = "Cet écran ne peut pas s'afficher dans une page intégrée. Ouvrez Kessel dans un onglet du navigateur.";
-const LOAD_ERROR_HEADING = "Impossible de charger la demande.";
-const UNKNOWN_ERROR_BODY = "Une erreur est survenue. Réessayez.";
-const SUBMIT_ERROR_MESSAGE = "Impossible d'enregistrer votre choix. Réessayez.";
-const INVALID_TITLE = "Demande d'autorisation invalide ou expirée.";
-const INVALID_BODY = "Retournez dans votre assistant et relancez la connexion à Kessel.";
-const NO_ORG_TITLE = "Aucune organisation disponible";
-const NO_ORG_BODY =
-  "Terminez la configuration de votre compte dans Kessel, puis relancez la connexion depuis votre assistant.";
-const DISABLED_TITLE = "Connexions d'assistants désactivées";
-const DISABLED_BODY_MEMBER =
-  "Le propriétaire de l'organisation a désactivé les connexions d'assistants IA. Demandez-lui de les réactiver.";
-const DISABLED_BODY_OWNER =
-  "Vous avez désactivé les connexions d'assistants IA pour cette organisation. Réactivez-les dans Assistants connectés, puis relancez la connexion depuis votre assistant.";
-const ACCEPTED_TITLE = "Connexion autorisée";
-const ACCEPTED_BODY = "Vous pouvez fermer cet onglet et revenir à votre assistant.";
-const REFUSED_TITLE = "Connexion refusée";
-const REFUSED_BODY = "Vous pouvez fermer cet onglet.";
-
 export type ConsentState =
   | "loading"
   | "network-error"
@@ -86,10 +68,11 @@ export interface ConsentScreenProps {
 }
 
 function ConsentSkeleton() {
+  const { t } = useTranslation();
   return (
     <div aria-busy="true" className="flex flex-col gap-4">
       <span className="sr-only" role="status">
-        Chargement de la demande…
+        {t("consent:page.loading")}
       </span>
       <Skeleton className="h-6 w-3/4" />
       <Skeleton className="h-4 w-full" />
@@ -161,34 +144,35 @@ interface ConsentFormProps {
 }
 
 function ConsentForm({ context, state, readOnly, onReadOnlyChange, onDecide, headingRef }: ConsentFormProps) {
+  const { t } = useTranslation();
   const rights = consentRights(context.role, context.requestedWrite);
   const isReadOnly = rights.readOnlyForced || readOnly;
   const isBusy = state === "submitting";
   const host = redirectHost(context.redirectUri);
-  const helpText = rights.forcedReason ?? "L'assistant pourra consulter vos données, sans rien créer ni modifier.";
+  const helpText = rights.forcedReason ?? t("consent:page.read_only_help");
 
   return (
     <>
       <h1 ref={headingRef} tabIndex={-1} className={TITLE_CLASS}>
-        Autoriser {displayClientName(context.clientName)} à accéder à Kessel ?
+        {t("consent:page.title", { name: displayClientName(context.clientName) })}
       </h1>
-      <p className="mt-1 text-xs text-slate-500">Nom déclaré par l'application, non vérifié par Kessel.</p>
+      <p className="mt-1 text-xs text-slate-500">{t("consent:page.declared_name")}</p>
 
       <dl className="mt-6 flex flex-col gap-2">
-        <DefinitionRow term="Retour vers">
+        <DefinitionRow term={t("consent:page.return_to")}>
           <span className="break-all font-mono text-xs">{host ?? context.redirectUri}</span>
         </DefinitionRow>
-        <DefinitionRow term="Organisation">{context.orgName}</DefinitionRow>
-        <DefinitionRow term="Votre rôle">{roleLabel(context.role)}</DefinitionRow>
+        <DefinitionRow term={t("consent:page.organisation")}>{context.orgName}</DefinitionRow>
+        <DefinitionRow term={t("consent:page.your_role")}>{roleLabel(context.role)}</DefinitionRow>
       </dl>
 
-      <h2 className="mt-6 text-sm font-semibold text-slate-900">Cet assistant pourra</h2>
+      <h2 className="mt-6 text-sm font-semibold text-slate-900">{t("consent:page.can_heading")}</h2>
       <ul aria-live="polite" className="mt-2 flex flex-col gap-2">
         <RightRow icon={Eye} text={rights.readRight} />
         {!isReadOnly && rights.writeRights.map((text) => <RightRow key={text} icon={PenLine} text={text} />)}
       </ul>
 
-      <h2 className="mt-6 text-sm font-semibold text-slate-900">Cet assistant ne pourra jamais</h2>
+      <h2 className="mt-6 text-sm font-semibold text-slate-900">{t("consent:page.never_heading")}</h2>
       <ul className="mt-2 flex flex-col gap-2">
         {NEVER_RIGHTS.map((text) => (
           <RightRow key={text} icon={Ban} text={text} />
@@ -205,7 +189,7 @@ function ConsentForm({ context, state, readOnly, onReadOnlyChange, onDecide, hea
           aria-describedby="consent-read-only-help"
         />
         <div className="flex flex-col gap-1">
-          <Label htmlFor="consent-read-only">Lecture seule</Label>
+          <Label htmlFor="consent-read-only">{t("consent:page.read_only")}</Label>
           <p id="consent-read-only-help" className="text-xs text-slate-500">
             {helpText}
           </p>
@@ -213,25 +197,25 @@ function ConsentForm({ context, state, readOnly, onReadOnlyChange, onDecide, hea
       </div>
 
       <p className="mt-6 text-xs text-slate-500">
-        Vous pourrez révoquer cet accès à tout moment dans{" "}
+        {t("consent:page.revoke_before")}{" "}
         <a href={SETTINGS_ASSISTANTS_PATH} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
-          Assistants connectés
+          {t("consent:page.revoke_link")}
         </a>
         .
       </p>
 
       {state === "submit-error" && (
         <p role="alert" className="mt-6 rounded-md bg-red-50 px-3 py-2 text-xs text-red-600">
-          {SUBMIT_ERROR_MESSAGE}
+          {t("consent:page.submit_error")}
         </p>
       )}
 
       <div className={ACTIONS_CLASS}>
         <Button type="button" variant="outline" className={BUTTON_CLASS} disabled={isBusy} onClick={() => onDecide(false)}>
-          Refuser
+          {t("consent:page.refuse")}
         </Button>
         <Button type="button" className={BUTTON_CLASS} disabled={isBusy} aria-busy={isBusy} onClick={() => onDecide(true)}>
-          {isBusy ? "Autorisation…" : "Autoriser"}
+          {isBusy ? t("consent:page.allowing") : t("consent:page.allow")}
         </Button>
       </div>
     </>
@@ -239,28 +223,34 @@ function ConsentForm({ context, state, readOnly, onReadOnlyChange, onDecide, hea
 }
 
 function RedirectingNotice({ context, headingRef }: Pick<ConsentFormProps, "context" | "headingRef">) {
+  const { t } = useTranslation();
   const host = redirectHost(context.redirectUri) ?? context.redirectUri;
   return (
     <div role="status" className="flex items-center gap-2">
       <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-500" aria-hidden="true" />
       <h1 ref={headingRef} tabIndex={-1} className="break-words text-sm text-slate-900 outline-none">
-        Retour vers <span className="break-all font-mono text-xs">{host}</span>…
+        {t("consent:page.return_to")} <span className="break-all font-mono text-xs">{host}</span>…
       </h1>
     </div>
   );
 }
 
 function DisabledScreen({ context, onDecide, headingRef }: Pick<ConsentFormProps, "context" | "onDecide" | "headingRef">) {
+  const { t } = useTranslation();
   const isOwner = context.role === "owner";
   return (
-    <MessageScreen title={DISABLED_TITLE} body={isOwner ? DISABLED_BODY_OWNER : DISABLED_BODY_MEMBER} headingRef={headingRef}>
+    <MessageScreen
+      title={t("consent:page.disabled_title")}
+      body={isOwner ? t("consent:page.disabled_body_owner") : t("consent:page.disabled_body_member")}
+      headingRef={headingRef}
+    >
       {isOwner && (
         <a href={SETTINGS_ASSISTANTS_PATH} className={`${LINK_CLASS} inline-flex min-h-10 items-center justify-center text-sm`}>
-          Ouvrir les réglages
+          {t("consent:page.open_settings")}
         </a>
       )}
       <Button type="button" variant="outline" className={BUTTON_CLASS} onClick={() => onDecide(false)}>
-        Refuser
+        {t("consent:page.refuse")}
       </Button>
     </MessageScreen>
   );
@@ -268,35 +258,36 @@ function DisabledScreen({ context, onDecide, headingRef }: Pick<ConsentFormProps
 
 function ScreenBody(props: ConsentScreenProps) {
   const { state, context, onDecide, onRetry, onNavigate, headingRef } = props;
+  const { t } = useTranslation();
   const navigate = (path: string) => () => onNavigate?.(path);
 
   switch (state) {
     case "loading":
       return <ConsentSkeleton />;
     case "network-error":
-      return <PageError heading={LOAD_ERROR_HEADING} onRetry={() => onRetry?.()} />;
+      return <PageError heading={t("consent:page.load_error_heading")} onRetry={() => onRetry?.()} />;
     case "unknown-error":
-      return <PageError heading={LOAD_ERROR_HEADING} body={UNKNOWN_ERROR_BODY} onRetry={() => onRetry?.()} />;
+      return <PageError heading={t("consent:page.load_error_heading")} body={t("consent:page.unknown_error_body")} onRetry={() => onRetry?.()} />;
     case "invalid":
       return (
-        <MessageScreen title={INVALID_TITLE} body={INVALID_BODY} headingRef={headingRef}>
+        <MessageScreen title={t("consent:page.invalid_title")} body={t("consent:page.invalid_body")} headingRef={headingRef}>
           <Button type="button" variant="outline" className={BUTTON_CLASS} onClick={navigate(HOME_PATH)}>
-            Ouvrir Kessel
+            {t("consent:page.open_kessel")}
           </Button>
         </MessageScreen>
       );
     case "no-org":
       return (
-        <MessageScreen title={NO_ORG_TITLE} body={NO_ORG_BODY} headingRef={headingRef}>
+        <MessageScreen title={t("consent:page.no_org_title")} body={t("consent:page.no_org_body")} headingRef={headingRef}>
           <Button type="button" variant="outline" className={BUTTON_CLASS} onClick={navigate(ONBOARDING_PATH)}>
-            Terminer la configuration
+            {t("consent:page.no_org_cta")}
           </Button>
         </MessageScreen>
       );
     case "done-accepted":
-      return <MessageScreen title={ACCEPTED_TITLE} body={ACCEPTED_BODY} headingRef={headingRef} />;
+      return <MessageScreen title={t("consent:page.accepted_title")} body={t("consent:page.accepted_body")} headingRef={headingRef} />;
     case "done-refused":
-      return <MessageScreen title={REFUSED_TITLE} body={REFUSED_BODY} headingRef={headingRef} />;
+      return <MessageScreen title={t("consent:page.refused_title")} body={t("consent:page.refused_body")} headingRef={headingRef} />;
     case "disabled":
       return context && <DisabledScreen context={context} onDecide={onDecide} headingRef={headingRef} />;
     case "redirecting":
@@ -309,11 +300,12 @@ function ScreenBody(props: ConsentScreenProps) {
 }
 
 export function ConsentScreen(props: ConsentScreenProps) {
+  const { t } = useTranslation();
   // Anti-hameçonnage : dans un cadre intégré, aucun bouton d'autorisation n'est rendu, quel que soit l'état.
   if (props.isFramed) {
     return (
       <AuthCard size="lg">
-        <MessageScreen title={FRAMED_MESSAGE} headingRef={props.headingRef} />
+        <MessageScreen title={t("consent:page.framed")} headingRef={props.headingRef} />
       </AuthCard>
     );
   }
