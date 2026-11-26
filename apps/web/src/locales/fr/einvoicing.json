@@ -111,7 +111,8 @@
     "failed_file": "Fichier non prêt",
     "failed_altered": "Fichier altéré",
     "failed_replaced": "Suivi arrêté",
-    "not_applicable": "Non concernée"
+    "not_applicable": "Non concernée",
+    "public_manual": "À déposer sur Chorus Pro"
   },
   "lifecycle": {
     "deposited": "Déposée",
@@ -180,6 +181,9 @@
       "retry_ok": "Renvoi de la notification programmé.",
       "retry_error": "Impossible de programmer le renvoi de la notification. Réessayez."
     }
+  },
+  "public": {
+    "link": "Ouvrir Chorus Pro"
   },
   "not_applicable": {
     "private_buyer": "Le client est un particulier : cette facture n'est pas transmise par Kessel.",

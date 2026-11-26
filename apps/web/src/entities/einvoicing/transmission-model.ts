@@ -100,6 +100,9 @@ const FAILED_BADGES: Record<string, TransmissionBadge> = {
   CONNECTION_REPLACED: { labelKey: "einvoicing:status.failed_replaced", hue: "attention" },
 };
 
+const PUBLIC_ENTITY_REASON = "PUBLIC_ENTITY";
+const PUBLIC_MANUAL_BADGE: TransmissionBadge = { labelKey: "einvoicing:status.public_manual", hue: "attention" };
+
 const UNKNOWN_BADGE: TransmissionBadge = { labelKey: UNKNOWN_KEY, hue: "neutral" };
 
 // Table fermée statut vers pastille (S4a). Un refus synchrone de la PA (PRECHECK) n'est jamais « Rejetée ».
@@ -125,7 +128,10 @@ export function transmissionBadge(dto: InvoiceTransmissionBadgeDto): Transmissio
     case "FAILED":
       return has(FAILED_BADGES, dto.reasonCode) ? (FAILED_BADGES[dto.reasonCode] as TransmissionBadge) : UNKNOWN_BADGE;
     case "NOT_APPLICABLE":
-      return { labelKey: "einvoicing:status.not_applicable", hue: "neutral" };
+      // Client public (D-14) : seul cas sans objet où l'utilisateur doit agir (déposer sur Chorus Pro), donc ambre.
+      return dto.reasonCode === PUBLIC_ENTITY_REASON
+        ? PUBLIC_MANUAL_BADGE
+        : { labelKey: "einvoicing:status.not_applicable", hue: "neutral" };
     default:
       return UNKNOWN_BADGE;
   }

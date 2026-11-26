@@ -251,13 +251,33 @@ describe("TransmissionCardView : envoi bloqué, hors périmètre, cycle de vie",
     ["PUBLIC_ENTITY", "Le client est une entité publique"],
     ["CORRECTS_REJECTED_OR_REFUSED", "Cet avoir annule une facture rejetée ou refusée"],
     ["CORRECTS_UNACCEPTED", "Cet avoir annule une facture que la plateforme"],
-  ] as const)("NOT_APPLICABLE %s : Non concernée et sa phrase, ni panneau ni historique", (reasonCode, sentence) => {
+  ] as const)("NOT_APPLICABLE %s : sa pastille et sa phrase, ni panneau ni historique", (reasonCode, sentence) => {
     const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode }));
 
-    expect(html).toContain("Non concernée");
+    expect(html).toContain(reasonCode === "PUBLIC_ENTITY" ? "À déposer sur Chorus Pro" : "Non concernée");
     expect(html).toContain(sentence);
     expect(html).not.toContain("role=");
     expect(html).not.toContain("Historique");
+  });
+
+  it("NOT_APPLICABLE PUBLIC_ENTITY : badge ambre, message et lien Chorus Pro sécurisé (D-14)", () => {
+    const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode: "PUBLIC_ENTITY" }));
+
+    expect(html).toContain("À déposer sur Chorus Pro");
+    expect(html).toContain("bg-amber-100");
+    expect(html).toContain("Kessel ne transmet pas cette facture. Déposez-la vous-même sur Chorus Pro.");
+    expect(html).toContain('href="https://portail.chorus-pro.gouv.fr"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain("Ouvrir Chorus Pro");
+  });
+
+  it("NOT_APPLICABLE autre raison : badge neutre, aucun lien Chorus Pro", () => {
+    const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode: "FOREIGN_BUYER" }));
+
+    expect(html).toContain("Non concernée");
+    expect(html).not.toContain("chorus-pro");
+    expect(html).not.toContain("Ouvrir Chorus Pro");
   });
 
   it("DEPOSITED 212 : Encaissée et note de cycle de vie", () => {

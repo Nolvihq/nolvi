@@ -74,6 +74,14 @@ describe("transmissionBadge : table S4a exhaustive", () => {
       "attention",
     ],
     ["NOT_APPLICABLE", { status: "NOT_APPLICABLE", reasonCode: "PRIVATE_BUYER" }, "einvoicing:status.not_applicable", "neutral"],
+    [
+      "NOT_APPLICABLE client public",
+      { status: "NOT_APPLICABLE", reasonCode: "PUBLIC_ENTITY" },
+      "einvoicing:status.public_manual",
+      "attention",
+    ],
+    ["NOT_APPLICABLE FOREIGN_BUYER", { status: "NOT_APPLICABLE", reasonCode: "FOREIGN_BUYER" }, "einvoicing:status.not_applicable", "neutral"],
+    ["NOT_APPLICABLE sans raison", { status: "NOT_APPLICABLE" }, "einvoicing:status.not_applicable", "neutral"],
     ["FAILED sans raison connue", { status: "FAILED" }, "einvoicing:lifecycle.unknown", "neutral"],
   ];
 

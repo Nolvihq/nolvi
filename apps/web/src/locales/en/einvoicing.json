@@ -111,7 +111,8 @@
     "failed_file": "File not ready",
     "failed_altered": "File altered",
     "failed_replaced": "Tracking stopped",
-    "not_applicable": "Not applicable"
+    "not_applicable": "Not applicable",
+    "public_manual": "To file on Chorus Pro"
   },
   "lifecycle": {
     "deposited": "Submitted",
@@ -180,6 +181,9 @@
       "retry_ok": "Notice scheduled to be sent again.",
       "retry_error": "Could not schedule the notice again. Try again."
     }
+  },
+  "public": {
+    "link": "Open Chorus Pro"
   },
   "not_applicable": {
     "private_buyer": "The client is a private individual: this invoice is not sent by Kessel.",

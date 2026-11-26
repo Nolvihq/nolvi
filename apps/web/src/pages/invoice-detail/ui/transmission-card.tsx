@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { AlertCircle, AlertTriangle, ChevronDown, FileMinus, RotateCw } from "lucide-react";
+import { AlertCircle, AlertTriangle, ChevronDown, ExternalLink, FileMinus, RotateCw } from "lucide-react";
 import type {
   ClientOrgDto,
   InvoiceCollectionDto,
@@ -39,6 +39,7 @@ const LINK_CLASS = "text-slate-900 underline underline-offset-2";
 const PANEL_BASE = "mt-3 rounded-md border p-3 text-sm";
 const PANEL_RED = `${PANEL_BASE} border-red-200 bg-red-50 text-red-700`;
 const PANEL_AMBER = `${PANEL_BASE} border-amber-300 bg-amber-50 text-amber-700`;
+const CHORUS_PRO_URL = "https://portail.chorus-pro.gouv.fr";
 const HASH_TOKEN = "[[HASH]]";
 
 const NOT_APPLICABLE_KEYS: Record<string, string> = {
@@ -429,6 +430,20 @@ export function TransmissionCardView({
       )}
 
       {notApplicableKey !== undefined && <p className="mt-3 text-sm text-slate-600">{t(notApplicableKey)}</p>}
+
+      {status === "NOT_APPLICABLE" && transmission.reasonCode === "PUBLIC_ENTITY" && (
+        <p className="mt-2 text-sm">
+          <a
+            href={CHORUS_PRO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex items-center gap-1 ${LINK_CLASS}`}
+          >
+            {t("einvoicing:public.link")}
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </a>
+        </p>
+      )}
 
       {status === "PENDING" && transmission.connectionBlocked && <BlockedPanel isOwner={isOwner} />}
 
