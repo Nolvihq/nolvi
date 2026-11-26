@@ -1,1 +1,23 @@
-{}
+{
+  "invoicing": {
+    "deposit_refs_invalid": "Références d'acompte invalides.",
+    "no_project_no_deposit": "Une facture sans projet ne peut reprendre aucun acompte.",
+    "project_not_found": "Projet introuvable dans l'organisation.",
+    "organization_not_found": "Organisation introuvable.",
+    "not_found": "Facture introuvable dans l'organisation.",
+    "immutable": "Facture émise : immuable.",
+    "line_vat_rate_normal_only": "Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.",
+    "deposit_unavailable": "Un acompte sélectionné n'est plus disponible.",
+    "deposit_rate_invalid": "Taux de l'acompte invalide.",
+    "deposit_draft_locked": "Brouillon d'acompte verrouillé.",
+    "operation_category_required": "La catégorie d'opération ne peut pas être vide.",
+    "delivery_address_incomplete": "L'adresse de livraison doit comporter rue, code postal, ville et pays.",
+    "no_project_no_time": "Une facture sans projet ne peut contenir aucune saisie de temps.",
+    "entries_not_in_project": "Certaines saisies n'appartiennent pas au projet de la facture.",
+    "budget_already_billed": "Le budget du projet est déjà facturé.",
+    "deposit_line_rate_locked": "Le taux d'une ligne de reprise d'acompte n'est pas modifiable.",
+    "deposit_deduction_rate_locked": "Le taux d'une ligne de déduction d'acompte n'est pas modifiable.",
+    "budget_lines_rate_locked": "Le taux des lignes budget est verrouillé : des acomptes déduits en dépendent.",
+    "only_draft_deletable": "Seule une facture brouillon peut être supprimée."
+  }
+}

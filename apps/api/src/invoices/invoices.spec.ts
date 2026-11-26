@@ -163,6 +163,35 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect(res.status).toBe(403);
   });
 
+  // I18N-01 : la garde d'immuabilité vient de @kessel/invoicing (clé domain.invoicing.immutable), traduite par le filtre de l'API.
+  describe("refus d'immuabilité traduit (I18N-01)", () => {
+    async function patchIssued(headers: Record<string, string>): Promise<Response> {
+      const draft = await createDraft(ownerCookie);
+      expect((await issue(ownerCookie, draft.id)).status).toBe(201);
+      return fetch(`${app.baseUrl}/api/invoices/${draft.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: ownerCookie, ...headers },
+        body: JSON.stringify({ dueDate: "2027-01-01T00:00:00.000Z" }),
+      });
+    }
+
+    it("Accept-Language en : message anglais, même statut 403, sans clé dans le corps", async () => {
+      const res = await patchIssued({ "accept-language": "en" });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        statusCode: 403,
+        error: "Forbidden",
+        message: "Issued invoice: it can no longer be changed.",
+      });
+    });
+
+    it("sans langue : message français inchangé, même statut 403", async () => {
+      const res = await patchIssued({});
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ statusCode: 403, error: "Forbidden", message: "Facture émise : immuable." });
+    });
+  });
+
   it("INV-05 (T-02-22) : DELETE sur une facture ISSUED -> 403", async () => {
     const draft = await createDraft(ownerCookie);
     const issued = await issue(ownerCookie, draft.id);

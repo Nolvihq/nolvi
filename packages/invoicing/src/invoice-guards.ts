@@ -8,6 +8,6 @@ import { ForbiddenException } from "@nestjs/common";
 // facture existe bien dans l'org, mais l'opération est illégale sur son état courant.
 export function assertDraft(inv: { status: string }): void {
   if (inv.status !== "DRAFT") {
-    throw new ForbiddenException("Facture émise : immuable.");
+    throw new ForbiddenException({ message: "Facture émise : immuable.", i18nKey: "domain.invoicing.immutable" });
   }
 }

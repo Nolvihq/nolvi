@@ -176,10 +176,16 @@ export class InvoicingService {
     void userId;
     const depositRefs = normalizeDepositRefs(input.depositRefs);
     if (depositRefs === null) {
-      throw new BadRequestException("Références d'acompte invalides.");
+      throw new BadRequestException({
+        message: "Références d'acompte invalides.",
+        i18nKey: "domain.invoicing.deposit_refs_invalid",
+      });
     }
     if (depositRefs.length > 0 && !input.projectId) {
-      throw new BadRequestException("Une facture sans projet ne peut reprendre aucun acompte.");
+      throw new BadRequestException({
+        message: "Une facture sans projet ne peut reprendre aucun acompte.",
+        i18nKey: "domain.invoicing.no_project_no_deposit",
+      });
     }
     return forOrg(orgId).$transaction(async (tx) => {
       // 1. Validation d'appartenance projet (findFirst scopé forOrg -> 404 si cross-org / inexistant).
@@ -189,7 +195,10 @@ export class InvoicingService {
           where: { id: input.projectId },
         })) as { budgetSnapshot: unknown } | null;
         if (!project) {
-          throw new NotFoundException("Projet introuvable dans l'organisation.");
+          throw new NotFoundException({
+            message: "Projet introuvable dans l'organisation.",
+            i18nKey: "domain.invoicing.project_not_found",
+          });
         }
       }
 
@@ -217,7 +226,10 @@ export class InvoicingService {
         select: { vatRegime: true, defaultVatRate: true, defaultOperationCategory: true },
       });
       if (!org) {
-        throw new NotFoundException("Organisation introuvable.");
+        throw new NotFoundException({
+          message: "Organisation introuvable.",
+          i18nKey: "domain.invoicing.organization_not_found",
+        });
       }
       const orgDefaultRate = org.defaultVatRate.toString();
 
@@ -350,7 +362,10 @@ export class InvoicingService {
   async updateDraft(orgId: string, id: string, patch: UpdateInvoicePatch): Promise<InvoiceDto> {
     const existing = await forOrg(orgId).invoice.findFirst({ where: { id } });
     if (!existing) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "domain.invoicing.not_found",
+      });
     }
     assertDraft(existing as { status: string });
     this.assertDepositDraftEditable(
@@ -367,7 +382,7 @@ export class InvoicingService {
         WHERE "id" = ${id} AND "orgId" = ${orgId} AND "status" = 'DRAFT'
         FOR UPDATE`;
       if (locked.length === 0) {
-        throw new ForbiddenException("Facture émise : immuable.");
+        throw new ForbiddenException({ message: "Facture émise : immuable.", i18nKey: "domain.invoicing.immutable" });
       }
 
       // CR-03 / D-20 : invariant A4/D-08 (taux 0 hors régime NORMAL) tenu côté serveur, y compris pour un brouillon
@@ -380,10 +395,18 @@ export class InvoicingService {
           where: { id: orgId },
           select: { vatRegime: true, defaultVatRate: true },
         });
-        if (!org) throw new NotFoundException("Organisation introuvable.");
+        if (!org) {
+          throw new NotFoundException({
+            message: "Organisation introuvable.",
+            i18nKey: "domain.invoicing.organization_not_found",
+          });
+        }
       }
       if (patch.lineVatRates?.length && org && org.vatRegime !== "NORMAL") {
-        throw new BadRequestException("Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.");
+        throw new BadRequestException({
+          message: "Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.",
+          i18nKey: "domain.invoicing.line_vat_rate_normal_only",
+        });
       }
 
       // CR-01 : verrou des acomptes AVANT toute lecture de disponibilité (C-06), puis refus unique. La disponibilité
@@ -427,7 +450,12 @@ export class InvoicingService {
           where: { invoiceId: id },
         })) as { position: number }[];
         let position = remaining.reduce((max, l) => Math.max(max, l.position), -1) + 1;
-        if (!org) throw new NotFoundException("Organisation introuvable.");
+        if (!org) {
+          throw new NotFoundException({
+            message: "Organisation introuvable.",
+            i18nKey: "domain.invoicing.organization_not_found",
+          });
+        }
         const freeLines = patch.freeLines.map((fl) => ({
           invoiceId: id,
           sourceType: InvoiceSource.FREE,
@@ -462,10 +490,16 @@ export class InvoicingService {
     if (raw === undefined) return undefined;
     const refs = normalizeDepositRefs(raw);
     if (refs === null) {
-      throw new BadRequestException("Références d'acompte invalides.");
+      throw new BadRequestException({
+        message: "Références d'acompte invalides.",
+        i18nKey: "domain.invoicing.deposit_refs_invalid",
+      });
     }
     if (refs.length > 0 && !projectId) {
-      throw new BadRequestException("Une facture sans projet ne peut reprendre aucun acompte.");
+      throw new BadRequestException({
+        message: "Une facture sans projet ne peut reprendre aucun acompte.",
+        i18nKey: "domain.invoicing.no_project_no_deposit",
+      });
     }
     return refs;
   }
@@ -488,6 +522,7 @@ export class InvoicingService {
     if (refs.some((ref) => !available.has(`${ref.kind}:${ref.id}`))) {
       throw new ConflictException({
         message: "Un acompte sélectionné n'est plus disponible.",
+        i18nKey: "domain.invoicing.deposit_unavailable",
         code: INVOICE_ERROR_CODE.DEPOSIT_UNAVAILABLE,
       });
     }
@@ -519,7 +554,8 @@ export class InvoicingService {
     id: string,
     rates: InvoiceLineVatRateInput[],
   ): Promise<void> {
-    const invalid = (): BadRequestException => new BadRequestException(DEPOSIT_RATE_INVALID);
+    const invalid = (): BadRequestException =>
+      new BadRequestException({ message: DEPOSIT_RATE_INVALID, i18nKey: "domain.invoicing.deposit_rate_invalid" });
     const [entry] = rates;
     if (rates.length !== 1 || !DEPOSIT_RATE_CHOICES.includes(entry.vatRate)) throw invalid();
 
@@ -572,6 +608,7 @@ export class InvoicingService {
   private depositDraftLocked(): ForbiddenException {
     return new ForbiddenException({
       message: "Brouillon d'acompte verrouillé.",
+      i18nKey: "domain.invoicing.deposit_draft_locked",
       code: INVOICE_ERROR_CODE.DEPOSIT_DRAFT_LOCKED,
     });
   }
@@ -588,7 +625,10 @@ export class InvoicingService {
       return {};
     }
     if ((patch.operationCategory as unknown) === null) {
-      throw new BadRequestException("La catégorie d'opération ne peut pas être vide.");
+      throw new BadRequestException({
+        message: "La catégorie d'opération ne peut pas être vide.",
+        i18nKey: "domain.invoicing.operation_category_required",
+      });
     }
     const address = patch.deliveryAddress === undefined || patch.deliveryAddress === null
       ? null
@@ -617,7 +657,10 @@ export class InvoicingService {
     const { street, postalCode, city, country } = source;
     for (const value of [street, postalCode, city, country]) {
       if (typeof value !== "string" || value.trim() === "") {
-        throw new BadRequestException("L'adresse de livraison doit comporter rue, code postal, ville et pays.");
+        throw new BadRequestException({
+          message: "L'adresse de livraison doit comporter rue, code postal, ville et pays.",
+          i18nKey: "domain.invoicing.delivery_address_incomplete",
+        });
       }
     }
     return { street, postalCode, city, country } as DeliveryAddress;
@@ -632,14 +675,20 @@ export class InvoicingService {
     timeEntryIds: string[],
   ): Promise<void> {
     if (!projectId) {
-      throw new BadRequestException("Une facture sans projet ne peut contenir aucune saisie de temps.");
+      throw new BadRequestException({
+        message: "Une facture sans projet ne peut contenir aucune saisie de temps.",
+        i18nKey: "domain.invoicing.no_project_no_time",
+      });
     }
     const entries = await tx.timeEntry.findMany({
       where: { id: { in: timeEntryIds } },
       select: { id: true, projectId: true },
     });
     if (entries.some((e) => e.projectId !== projectId)) {
-      throw new BadRequestException("Certaines saisies n'appartiennent pas au projet de la facture.");
+      throw new BadRequestException({
+        message: "Certaines saisies n'appartiennent pas au projet de la facture.",
+        i18nKey: "domain.invoicing.entries_not_in_project",
+      });
     }
   }
 
@@ -663,6 +712,7 @@ export class InvoicingService {
     if (existing) {
       throw new ConflictException({
         message: "Le budget du projet est déjà facturé.",
+        i18nKey: "domain.invoicing.budget_already_billed",
         code: INVOICE_ERROR_CODE.BUDGET_ALREADY_BILLED,
         invoiceId: existing.id,
       });
@@ -683,20 +733,29 @@ export class InvoicingService {
       select: { id: true, sourceType: true, quantity: true },
     });
     if (targeted.some((l) => l.sourceType === InvoiceSource.DEPOSIT)) {
-      throw new BadRequestException("Le taux d'une ligne de reprise d'acompte n'est pas modifiable.");
+      throw new BadRequestException({
+        message: "Le taux d'une ligne de reprise d'acompte n'est pas modifiable.",
+        i18nKey: "domain.invoicing.deposit_line_rate_locked",
+      });
     }
     const isDeduction = (l: { sourceType: string; quantity: { toString(): string } }): boolean =>
       l.sourceType === InvoiceSource.BUDGET && new Decimal(l.quantity.toString()).lt(0);
 
     if (targeted.some(isDeduction)) {
-      throw new BadRequestException("Le taux d'une ligne de déduction d'acompte n'est pas modifiable.");
+      throw new BadRequestException({
+        message: "Le taux d'une ligne de déduction d'acompte n'est pas modifiable.",
+        i18nKey: "domain.invoicing.deposit_deduction_rate_locked",
+      });
     }
     if (targeted.some((l) => l.sourceType === InvoiceSource.BUDGET)) {
       const deductions = await tx.invoiceLine.count({
         where: { invoiceId, sourceType: InvoiceSource.BUDGET, quantity: { lt: 0 } },
       });
       if (deductions > 0) {
-        throw new BadRequestException("Le taux des lignes budget est verrouillé : des acomptes déduits en dépendent.");
+        throw new BadRequestException({
+          message: "Le taux des lignes budget est verrouillé : des acomptes déduits en dépendent.",
+          i18nKey: "domain.invoicing.budget_lines_rate_locked",
+        });
       }
     }
 
@@ -730,7 +789,10 @@ export class InvoicingService {
     await forOrg(orgId).$transaction(async (tx) => {
       const existing = await tx.invoice.findFirst({ where: { id } });
       if (!existing) {
-        throw new NotFoundException("Facture introuvable dans l'organisation.");
+        throw new NotFoundException({
+          message: "Facture introuvable dans l'organisation.",
+          i18nKey: "domain.invoicing.not_found",
+        });
       }
       assertDraft(existing as { status: string });
       if ((existing as { depositPaymentId: string | null }).depositPaymentId != null) {
@@ -743,7 +805,10 @@ export class InvoicingService {
       });
       const res = await tx.invoice.deleteMany({ where: { id, status: InvoiceStatus.DRAFT } });
       if (res.count === 0) {
-        throw new ForbiddenException("Seule une facture brouillon peut être supprimée.");
+        throw new ForbiddenException({
+          message: "Seule une facture brouillon peut être supprimée.",
+          i18nKey: "domain.invoicing.only_draft_deletable",
+        });
       }
     });
   }

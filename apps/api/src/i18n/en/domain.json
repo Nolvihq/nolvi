@@ -1,1 +1,23 @@
-{}
+{
+  "invoicing": {
+    "deposit_refs_invalid": "Invalid deposit references.",
+    "no_project_no_deposit": "An invoice without a project cannot carry over any deposit.",
+    "project_not_found": "Project not found in the organisation.",
+    "organization_not_found": "Organisation not found.",
+    "not_found": "Invoice not found in the organisation.",
+    "immutable": "Issued invoice: it can no longer be changed.",
+    "line_vat_rate_normal_only": "The VAT rate per line can only be changed under the standard VAT regime.",
+    "deposit_unavailable": "A selected deposit is no longer available.",
+    "deposit_rate_invalid": "Invalid deposit rate.",
+    "deposit_draft_locked": "Deposit draft locked.",
+    "operation_category_required": "The operation category cannot be empty.",
+    "delivery_address_incomplete": "The delivery address must include street, postal code, city and country.",
+    "no_project_no_time": "An invoice without a project cannot contain any time entry.",
+    "entries_not_in_project": "Some time entries do not belong to the project of the invoice.",
+    "budget_already_billed": "The project budget has already been invoiced.",
+    "deposit_line_rate_locked": "The rate of a deposit carry-over line cannot be changed.",
+    "deposit_deduction_rate_locked": "The rate of a deposit deduction line cannot be changed.",
+    "budget_lines_rate_locked": "The rate of the budget lines is locked: deducted deposits depend on them.",
+    "only_draft_deletable": "Only a draft invoice can be deleted."
+  }
+}
