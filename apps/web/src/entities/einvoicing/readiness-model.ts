@@ -121,3 +121,37 @@ export function invoicesBlockState(invoices: EInvoicingReadinessDto["invoices"])
 export function clientsBlockState(clients: EInvoicingReadinessDto["clients"]): Exclude<BlockState, "info"> {
   return clients.frenchWithoutSiren > 0 ? "todo" : "done";
 }
+
+export interface CompactTodoItem {
+  id: "legal" | "connection" | "invoices" | "clients";
+  // Clé du catalogue ; les clés à nombre sont données sans suffixe, i18next choisit `_one` ou `_other` avec `count`.
+  textKey: string;
+  count: number | null;
+}
+
+// Pas de phrase dédiée pour « dernier test échoué » sur la carte d'accueil : la connexion est à rétablir, comme refusée.
+function connectionTodoKey(connection: EInvoicingReadinessDto["connection"]): string {
+  if (connection.state === "none") return "einvoicing:dashboard.todo.connection_none";
+  if (connection.state === "connected" && connection.env === "sandbox") return "einvoicing:dashboard.todo.connection_sandbox";
+  return "einvoicing:dashboard.todo.connection_blocked";
+}
+
+// Lignes ouvertes de la carte d'accueil (S3), dans l'ordre identité, connexion, factures, clients. Les lignes
+// terminées n'y figurent pas ; une facture en erreur est un rejet, un refus ou un envoi manqué.
+export function compactTodoItems(dto: EInvoicingReadinessDto): CompactTodoItem[] {
+  const items: CompactTodoItem[] = [];
+  if (dto.legal.state === "todo") {
+    items.push({ id: "legal", textKey: "einvoicing:dashboard.todo.legal", count: dto.legal.missing.length });
+  }
+  if (!dto.connection.ready) {
+    items.push({ id: "connection", textKey: connectionTodoKey(dto.connection), count: null });
+  }
+  const failedInvoices = dto.invoices.counts.rejected + dto.invoices.counts.failed;
+  if (failedInvoices > 0) {
+    items.push({ id: "invoices", textKey: "einvoicing:dashboard.todo.invoices", count: failedInvoices });
+  }
+  if (dto.clients.frenchWithoutSiren > 0) {
+    items.push({ id: "clients", textKey: "einvoicing:dashboard.todo.clients", count: dto.clients.frenchWithoutSiren });
+  }
+  return items;
+}

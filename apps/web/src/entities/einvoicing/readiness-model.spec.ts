@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EInvoicingReadinessDto } from "@kessel/shared";
 import {
   clientsBlockState,
+  compactTodoItems,
   connectionBlockView,
   countdownView,
   daysUntilDeadline,
@@ -152,5 +153,51 @@ describe("providerLabel", () => {
   it("nom de marque de SUPER PDP, y compris sans ligne de connexion", () => {
     expect(providerLabel("SUPER_PDP")).toBe("SUPER PDP");
     expect(providerLabel(null)).toBe("SUPER PDP");
+  });
+});
+
+describe("compactTodoItems : lignes ouvertes de la carte d'accueil", () => {
+  const dto = (overrides: Partial<EInvoicingReadinessDto> = {}): EInvoicingReadinessDto => ({
+    overall: "ready",
+    legal: { state: "done", missing: [] },
+    connection: connection(),
+    invoices: invoices(),
+    clients: { frenchWithoutSiren: 0, publicEntities: 0 },
+    ...overrides,
+  });
+
+  it("tout est fait : aucune ligne", () => {
+    expect(compactTodoItems(dto())).toEqual([]);
+  });
+
+  it("garde l'ordre identité, connexion, factures, clients avec les nombres", () => {
+    const items = compactTodoItems(
+      dto({
+        legal: { state: "todo", missing: [{ scope: "seller", field: "siret", kind: "missing" }] },
+        connection: connection({ state: "none", env: null, ready: false }),
+        invoices: invoices({ rejected: 2, failed: 1, collected: 4 }, 7),
+        clients: { frenchWithoutSiren: 3, publicEntities: 1 },
+      }),
+    );
+
+    expect(items.map((item) => [item.id, item.textKey, item.count])).toEqual([
+      ["legal", "einvoicing:dashboard.todo.legal", 1],
+      ["connection", "einvoicing:dashboard.todo.connection_none", null],
+      ["invoices", "einvoicing:dashboard.todo.invoices", 3],
+      ["clients", "einvoicing:dashboard.todo.clients", 3],
+    ]);
+  });
+
+  it("connexion refusée ou dernier test échoué : à rétablir ; bac à sable : phrase du bac à sable", () => {
+    const key = (overrides: Partial<Connection>) =>
+      compactTodoItems(dto({ connection: connection({ ready: false, ...overrides }) }))[0]?.textKey;
+
+    expect(key({ state: "blocked" })).toBe("einvoicing:dashboard.todo.connection_blocked");
+    expect(key({ lastTestOk: false })).toBe("einvoicing:dashboard.todo.connection_blocked");
+    expect(key({ env: "sandbox" })).toBe("einvoicing:dashboard.todo.connection_sandbox");
+  });
+
+  it("des factures seulement rejetées ou non envoyées comptent, pas les factures en cours", () => {
+    expect(compactTodoItems(dto({ invoices: invoices({ waiting: 5, tracked: 2 }, 7) }))).toEqual([]);
   });
 });

@@ -244,5 +244,20 @@
       "public_help": "Their invoices are to be filed on Chorus Pro.",
       "link": "View organisations"
     }
+  },
+  "dashboard": {
+    "ready_line": "Ready for {{date}}.",
+    "link": "See the details",
+    "todo": {
+      "legal_one": "Legal identity incomplete: {{count}} item to complete",
+      "legal_other": "Legal identity incomplete: {{count}} items to complete",
+      "connection_none": "No platform connected.",
+      "connection_blocked": "The connection to your platform needs to be restored.",
+      "connection_sandbox": "The platform is connected in sandbox mode.",
+      "invoices_one": "{{count}} invoice with a sending error",
+      "invoices_other": "{{count}} invoices with a sending error",
+      "clients_one": "{{count}} French client without a SIREN",
+      "clients_other": "{{count}} French clients without a SIREN"
+    }
   }
 }

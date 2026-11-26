@@ -15,6 +15,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import { ContactDialog } from "@/features/create-contact/ui/contact-dialog";
 import { CsvImportDialog } from "@/features/csv-import/ui/csv-import-dialog";
+import { EInvoicingReadinessCard } from "@/widgets/einvoicing-readiness-card/ui/einvoicing-readiness-card";
 import { FirstRunChecklist } from "@/widgets/first-run-checklist/ui/first-run-checklist";
 import { EM_DASH } from "@/shared/lib/format";
 import { useContacts } from "@/entities/contact/api";
@@ -57,6 +58,7 @@ export function ContactsPage() {
       </header>
 
       <FirstRunChecklist />
+      <EInvoicingReadinessCard />
 
       <TableContainer>
         {isPending ? (

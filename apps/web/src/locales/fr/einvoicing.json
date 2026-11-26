@@ -244,5 +244,20 @@
       "public_help": "Leurs factures sont à déposer sur Chorus Pro.",
       "link": "Voir les organisations"
     }
+  },
+  "dashboard": {
+    "ready_line": "Prêt pour le {{date}}.",
+    "link": "Voir le détail",
+    "todo": {
+      "legal_one": "Identité légale incomplète : {{count}} information à compléter",
+      "legal_other": "Identité légale incomplète : {{count}} informations à compléter",
+      "connection_none": "Aucune plateforme connectée.",
+      "connection_blocked": "La connexion à votre plateforme doit être rétablie.",
+      "connection_sandbox": "La plateforme est connectée en bac à sable.",
+      "invoices_one": "{{count}} facture en erreur de transmission",
+      "invoices_other": "{{count}} factures en erreur de transmission",
+      "clients_one": "{{count}} client français sans SIREN",
+      "clients_other": "{{count}} clients français sans SIREN"
+    }
   }
 }
