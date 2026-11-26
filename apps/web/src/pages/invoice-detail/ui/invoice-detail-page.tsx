@@ -13,10 +13,12 @@ import {
   canCorrectDepositRate,
   computeLegalChecklist,
   deriveInvoiceDisplayStatus,
+  focusTargetId,
   invoiceActionFlags,
   invoiceTitle,
   isFullyCoveredByDeposits,
   roundingGapNote,
+  type FocusTarget,
   type InvoiceActionFlags,
 } from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
@@ -147,8 +149,8 @@ export function InvoiceDetailPage() {
   const statusMeta = INVOICE_STATUS_META[deriveInvoiceDisplayStatus(invoice)];
   const rateEditable = canCorrectDepositRate(invoice, role, legal?.vatRegime ?? null);
 
-  const onFocusCategory = () => {
-    const el = document.getElementById("invoice-operation-category");
+  const onFocusTarget = (target: FocusTarget) => {
+    const el = document.getElementById(focusTargetId(target));
     el?.focus();
     el?.scrollIntoView({ block: "center" });
   };
@@ -206,7 +208,7 @@ export function InvoiceDetailPage() {
           isOwner={isOwner}
           client={client}
           onAttachClient={() => setAttachOpen(true)}
-          onFocusCategory={onFocusCategory}
+          onFocusTarget={onFocusTarget}
         />
       )}
       {isDraft && !legalReady && <Skeleton className="mb-6 h-24 w-full" />}

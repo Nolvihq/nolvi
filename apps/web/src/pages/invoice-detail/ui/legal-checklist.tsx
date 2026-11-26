@@ -18,7 +18,7 @@ function summaryText(count: number): string {
     : i18n.t("invoice-detail:legal_checklist.summary", { count });
 }
 
-export function LegalChecklist({ missing, isOwner, client, onAttachClient, onFocusCategory }: LegalChecklistProps) {
+export function LegalChecklist({ missing, isOwner, client, onAttachClient, onFocusTarget }: LegalChecklistProps) {
   const { t } = useTranslation();
   const complete = missing.length === 0;
 
@@ -47,7 +47,7 @@ export function LegalChecklist({ missing, isOwner, client, onAttachClient, onFoc
             isOwner={isOwner}
             client={client}
             onAttachClient={onAttachClient}
-            onFocusCategory={onFocusCategory}
+            onFocusTarget={onFocusTarget}
           />
         </>
       )}

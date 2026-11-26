@@ -506,6 +506,29 @@ export function legalMissingFromError(error: unknown): MissingLegalField[] | nul
   return items;
 }
 
+/** Cibles de focus d'un item invoice : ensemble fermé, le web n'ajoute jamais d'item (D-06). */
+export type FocusTarget = "category" | "dueDate" | "lines";
+
+const FOCUS_TARGET_ID: Record<FocusTarget, string> = {
+  category: "invoice-operation-category",
+  dueDate: "draft-due-date",
+  lines: "draft-lines",
+};
+
+/** Id de l'élément du brouillon à focaliser pour une cible. */
+export function focusTargetId(target: FocusTarget): string {
+  return FOCUS_TARGET_ID[target];
+}
+
+/** Cible de correction d'un item de portée facture ; null pour tout autre item (vendeur, acheteur). */
+export function focusTargetFor(item: MissingLegalField): FocusTarget | null {
+  if (item.scope !== "invoice") return null;
+  if (item.field === "operationCategory") return "category";
+  if (item.field === "dueDate") return "dueDate";
+  if (item.field === "lines") return "lines";
+  return null;
+}
+
 export interface DeliveryAddressDraft {
   street: string;
   postalCode: string;

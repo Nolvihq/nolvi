@@ -37,7 +37,9 @@
     "complete_in_legal": "Compléter dans Identité légale",
     "edit_client": "Modifier le client",
     "choose_client": "Choisir un client",
-    "choose_category": "Choisir la catégorie"
+    "choose_category": "Choisir la catégorie",
+    "fix_due_date": "Renseigner l'échéance",
+    "fix_lines": "Modifier les lignes"
   },
   "pages": {
     "title_cgu": "Conditions d'utilisation",

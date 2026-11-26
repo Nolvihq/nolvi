@@ -37,7 +37,9 @@
     "complete_in_legal": "Complete in Legal identity",
     "edit_client": "Edit the client",
     "choose_client": "Choose a client",
-    "choose_category": "Choose the category"
+    "choose_category": "Choose the category",
+    "fix_due_date": "Set the due date",
+    "fix_lines": "Edit the lines"
   },
   "pages": {
     "title_cgu": "Terms of use",

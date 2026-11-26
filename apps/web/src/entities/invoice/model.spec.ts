@@ -16,6 +16,8 @@ import {
   deliveryAddressErrors,
   EMPTY_DELIVERY_ADDRESS,
   isDeliverySectionVisible,
+  focusTargetFor,
+  focusTargetId,
   legalMissingFromError,
   toDeliveryAddressPayload,
   undeductedDepositCopy,
@@ -423,6 +425,21 @@ describe("toDeliveryAddressPayload", () => {
       city: "Marseille",
       country: "FR",
     });
+  });
+});
+
+describe("focusTargetId / focusTargetFor (D-09)", () => {
+  it("associe chaque cible à l'id de l'élément du brouillon", () => {
+    expect(focusTargetId("category")).toBe("invoice-operation-category");
+    expect(focusTargetId("dueDate")).toBe("draft-due-date");
+    expect(focusTargetId("lines")).toBe("draft-lines");
+  });
+  it("une cible pour les items de portée facture, null pour vendeur et acheteur", () => {
+    expect(focusTargetFor({ scope: "invoice", field: "dueDate" })).toBe("dueDate");
+    expect(focusTargetFor({ scope: "invoice", field: "operationCategory" })).toBe("category");
+    expect(focusTargetFor({ scope: "invoice", field: "lines" })).toBe("lines");
+    expect(focusTargetFor({ scope: "seller", field: "siret" })).toBeNull();
+    expect(focusTargetFor({ scope: "buyer", field: "siren" })).toBeNull();
   });
 });
 
