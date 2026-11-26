@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { AlertTriangle, ChevronLeft, X } from "lucide-react";
 import { ApiError } from "@/shared/api/client";
@@ -44,16 +45,15 @@ interface IgnoredNoticeProps {
 }
 
 function IgnoredNotice({ count, onDismiss }: IgnoredNoticeProps) {
+  const { t } = useTranslation();
   return (
     <div
       role="status"
       className="mb-6 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
     >
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-      <p className="flex-1">
-        {count} saisie(s) sélectionnée(s) étaient déjà facturées et n'ont pas été ajoutées à ce brouillon.
-      </p>
-      <button type="button" aria-label="Fermer" className="shrink-0" onClick={onDismiss}>
+      <p className="flex-1">{t("invoice-detail:page.ignored", { count })}</p>
+      <button type="button" aria-label={t("common:actions.close")} className="shrink-0" onClick={onDismiss}>
         <X className="h-4 w-4" />
       </button>
     </div>
@@ -61,15 +61,17 @@ function IgnoredNotice({ count, onDismiss }: IgnoredNoticeProps) {
 }
 
 function BackLink() {
+  const { t } = useTranslation();
   return (
     <Link to="/invoices" className="mb-4 inline-flex items-center text-sm text-slate-500 hover:text-slate-900">
       <ChevronLeft className="h-4 w-4" />
-      Factures
+      {t("invoice-detail:page.back")}
     </Link>
   );
 }
 
 export function InvoiceDetailPage() {
+  const { t } = useTranslation();
   const { id = "" } = useParams<{ id: string }>();
   const location = useLocation();
   const { data: invoice, isPending, error, refetch } = useInvoice(id);
@@ -102,10 +104,10 @@ export function InvoiceDetailPage() {
   if (error instanceof ApiError && error.status === 404) {
     return (
       <div className="flex flex-col items-center gap-3 py-12 text-center">
-        <p className="text-sm font-semibold text-slate-900">Facture introuvable</p>
-        <p className="text-sm text-slate-500">Elle a peut-être été supprimée.</p>
+        <p className="text-sm font-semibold text-slate-900">{t("invoice-detail:page.not_found_title")}</p>
+        <p className="text-sm text-slate-500">{t("invoice-detail:page.not_found_body")}</p>
         <Link to="/invoices" className="text-sm text-slate-900 underline-offset-2 hover:underline">
-          Retour aux factures
+          {t("invoice-detail:page.not_found_back")}
         </Link>
       </div>
     );
@@ -115,8 +117,8 @@ export function InvoiceDetailPage() {
     return (
       <PageError
         onRetry={() => refetch()}
-        heading="Impossible de charger la facture."
-        retryLabel="Réessayer le chargement"
+        heading={t("invoice-detail:page.load_error")}
+        retryLabel={t("invoice-detail:page.retry_load")}
       />
     );
   }
@@ -180,7 +182,7 @@ export function InvoiceDetailPage() {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{invoiceTitle(invoice)}</h1>
           <div className="flex items-center gap-2">
             <Badge className={statusMeta.badge}>{statusMeta.label}</Badge>
-            {isDeposit && <Badge className={DEPOSIT_BADGE_CLASS}>Acompte</Badge>}
+            {isDeposit && <Badge className={DEPOSIT_BADGE_CLASS}>{t("invoice-detail:page.deposit_badge")}</Badge>}
           </div>
         </div>
         <InvoiceActions invoice={invoice} flags={flags} client={client} isOwner={isOwner} />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { InvoiceDetailDto, OperationCategory } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -21,20 +22,17 @@ import {
   deliveryAddressErrors,
   deliveryAddressFromInvoice,
   isDeliverySectionVisible,
-  OPERATION_CATEGORY_LABEL,
   toDeliveryAddressPayload,
   type DeliveryAddressDraft,
 } from "@/entities/invoice/model";
 import { FreeLinesEditor } from "@/features/invoice-free-lines/ui/free-lines-editor";
+import { OPERATION_CATEGORIES, operationCategoryLabel } from "../lib/operation-category";
 
 // Édition d'un brouillon (D-02) : échéance + lignes libres. Les lignes BUDGET/TIME restent en
 // lecture seule dans la table. Les totaux ne sont jamais calculés ici (D-04) : ils viennent du serveur.
 
-const SAVE_OK = "Brouillon enregistré.";
-const SAVE_ERROR = "Impossible d'enregistrer le brouillon. Réessayez.";
 const DATE_LENGTH = 10; // YYYY-MM-DD
 const DEFAULT_CATEGORY: OperationCategory = "SERVICES";
-const CATEGORIES = Object.keys(OPERATION_CATEGORY_LABEL) as OperationCategory[];
 export const OPERATION_CATEGORY_SELECT_ID = "invoice-operation-category";
 
 interface DraftEditorProps {
@@ -49,6 +47,7 @@ function toDateInput(iso: string | null): string {
 }
 
 export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftEditorProps) {
+  const { t } = useTranslation();
   const updateInvoice = useUpdateInvoice(invoice.id);
   const [dueDate, setDueDate] = useState(() => toDateInput(invoice.dueDate));
   const [lines, setLines] = useState<FreeLineDraft[]>(() => freeLineDraftsFromInvoice(invoice.lines));
@@ -120,20 +119,20 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
         onSuccess: (saved) => {
           setDueDate(toDateInput(saved.dueDate));
           setLines(freeLineDraftsFromInvoice(saved.lines));
-          toast.success(SAVE_OK);
+          toast.success(t("invoice-detail:draft.saved"));
         },
-        onError: () => toast.error(SAVE_ERROR),
+        onError: () => toast.error(t("invoice-detail:draft.save_error")),
       },
     );
   };
 
   return (
     <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4" aria-busy={updateInvoice.isPending}>
-      <h2 className="mb-3 text-base font-semibold text-slate-900">Modifier le brouillon</h2>
+      <h2 className="mb-3 text-base font-semibold text-slate-900">{t("invoice-detail:draft.title")}</h2>
 
       <div className="mb-4 flex flex-col">
         <Label htmlFor={OPERATION_CATEGORY_SELECT_ID} className="mb-1.5">
-          Catégorie d'opération
+          {t("invoice-detail:draft.category_label")}
         </Label>
         <Select
           value={category}
@@ -148,27 +147,27 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {CATEGORIES.map((value) => (
+            {OPERATION_CATEGORIES.map((value) => (
               <SelectItem key={value} value={value}>
-                {OPERATION_CATEGORY_LABEL[value]}
+                {operationCategoryLabel(value)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <p id="operation-category-help" className="mt-1 text-xs text-slate-500">
-          Figée à l'émission. Un avoir reprend la catégorie de la facture d'origine.
+          {t("invoice-detail:draft.category_help")}
         </p>
       </div>
 
       {isDeliverySectionVisible(category) && (
         <fieldset className="mb-4 flex flex-col gap-3" disabled={updateInvoice.isPending}>
-          <legend className="text-sm font-semibold text-slate-900">Adresse de livraison</legend>
+          <legend className="text-sm font-semibold text-slate-900">{t("invoice-detail:draft.delivery_legend")}</legend>
           <p className="text-xs text-slate-500">
-            Facultatif. À renseigner si les biens sont livrés à une adresse différente de celle du client.
+            {t("invoice-detail:draft.delivery_help")}
           </p>
           <div className="flex flex-col">
             <Label htmlFor="delivery-street" className="mb-1.5">
-              Rue
+              {t("invoice-detail:draft.street")}
             </Label>
             <Input
               id="delivery-street"
@@ -181,7 +180,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col">
               <Label htmlFor="delivery-postal-code" className="mb-1.5">
-                Code postal
+                {t("invoice-detail:draft.postal_code")}
               </Label>
               <Input
                 id="delivery-postal-code"
@@ -193,7 +192,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
             </div>
             <div className="flex flex-col">
               <Label htmlFor="delivery-city" className="mb-1.5">
-                Ville
+                {t("invoice-detail:draft.city")}
               </Label>
               <Input
                 id="delivery-city"
@@ -211,7 +210,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
           )}
           <div className="flex flex-col">
             <Label htmlFor="delivery-country" className="mb-1.5">
-              Pays
+              {t("invoice-detail:draft.country")}
             </Label>
             <Select value={delivery.country} onValueChange={(value) => setDelivery({ ...delivery, country: value })}>
               <SelectTrigger
@@ -241,7 +240,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
 
       <div className="mb-4 flex w-56 flex-col">
         <Label htmlFor="draft-due-date" className="mb-1.5">
-          Échéance
+          {t("invoice-detail:draft.due_date")}
         </Label>
         <Input
           id="draft-due-date"
@@ -263,7 +262,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked }: DraftE
 
       <div className="mt-4">
         <Button variant="outline" disabled={!isDirty || updateInvoice.isPending} onClick={handleSave}>
-          {updateInvoice.isPending ? "Enregistrement…" : "Enregistrer les modifications"}
+          {updateInvoice.isPending ? t("invoice-detail:draft.saving") : t("invoice-detail:draft.save")}
         </Button>
       </div>
     </section>

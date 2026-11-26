@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { InvoiceDocType, InvoiceLineDto, InvoiceStatus } from "@kessel/shared";
 import { EM_DASH, formatEur } from "@/shared/lib/format-eur";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
@@ -43,13 +44,6 @@ interface InvoiceLinesTableProps {
 }
 
 const NUM_CELL = "text-right tabular-nums";
-const PENDING_TOTALS_NOTE = "Les totaux HT, TVA et TTC sont calculés par le serveur à l'émission.";
-const NON_NORMAL_REGIME_HELP = "Le régime de TVA de l'organisation impose un taux de 0 %.";
-const BUDGET_LOCKED_HELP = "Taux des lignes budget verrouillé : des acomptes déduits en dépendent.";
-const DEPOSIT_RECOMPUTED_HELP = "Les acomptes déduits sont recalculés à chaque modification du brouillon.";
-const FULLY_COVERED_NOTE = "Entièrement couvert par les acomptes déduits.";
-const ALL_TIME_LABEL = "Appliquer à toutes les lignes de temps";
-const ALL_TIME_PLACEHOLDER = "Choisir un taux";
 const MIN_TIME_LINES_FOR_BULK = 2;
 const NORMAL_REGIME = "NORMAL";
 const HELP_CLASS = "mt-2 text-xs text-slate-500";
@@ -86,12 +80,13 @@ function VatSelect({ ariaLabel, current, disabled = false, onChange }: VatSelect
 }
 
 function AllTimeVatSelect({ onChange }: { onChange: (rate: number) => void }) {
+  const { t } = useTranslation();
   return (
     <div className="mb-3 flex items-center gap-2">
-      <span className="text-sm text-slate-500">{ALL_TIME_LABEL}</span>
+      <span className="text-sm text-slate-500">{t("invoice-detail:lines.all_time_label")}</span>
       <Select value="" onValueChange={(value) => onChange(Number(value))}>
-        <SelectTrigger aria-label={ALL_TIME_LABEL} className="h-9 w-40">
-          <SelectValue placeholder={ALL_TIME_PLACEHOLDER} />
+        <SelectTrigger aria-label={t("invoice-detail:lines.all_time_label")} className="h-9 w-40">
+          <SelectValue placeholder={t("invoice-detail:lines.all_time_placeholder")} />
         </SelectTrigger>
         <SelectContent>
           {VAT_RATE_OPTIONS.map((option) => (
@@ -113,6 +108,7 @@ export function InvoiceLinesTable({
   fullyCovered = false,
   roundingNote = null,
 }: InvoiceLinesTableProps) {
+  const { t } = useTranslation();
   const sorted = [...lines].sort((a, b) => a.position - b.position);
   const hasTotals = totals.htTotal !== null;
   const show = (value: string | null) => (hasTotals ? formatEur(value) : EM_DASH);
@@ -132,7 +128,7 @@ export function InvoiceLinesTable({
 
   const renderVat = (line: InvoiceLineDto) => {
     if (!edit || !isRateEditable(line)) return formatVatRate(line.vatRate);
-    const label = `TVA de la ligne « ${line.description} »`;
+    const label = t("invoice-detail:lines.line_vat_label", { description: line.description });
     if (!isNormalRegime) {
       return <VatSelect ariaLabel={label} current={0} disabled onChange={() => undefined} />;
     }
@@ -147,18 +143,18 @@ export function InvoiceLinesTable({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead scope="col">Description</TableHead>
+              <TableHead scope="col">{t("invoice-detail:lines.description")}</TableHead>
               <TableHead scope="col" className={`w-24 ${NUM_CELL}`}>
-                Qté
+                {t("invoice-detail:lines.quantity")}
               </TableHead>
               <TableHead scope="col" className={`w-28 ${NUM_CELL}`}>
-                PU HT
+                {t("invoice-detail:lines.unit_price")}
               </TableHead>
               <TableHead scope="col" className={`${edit ? "w-28" : "w-20"} ${NUM_CELL}`}>
-                TVA
+                {t("invoice-detail:lines.vat")}
               </TableHead>
               <TableHead scope="col" className={`w-32 ${NUM_CELL}`}>
-                Total HT
+                {t("invoice-detail:lines.total_ht")}
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -178,25 +174,25 @@ export function InvoiceLinesTable({
           </TableBody>
         </Table>
       </TableContainer>
-      {showNonNormalHelp && <p className={HELP_CLASS}>{NON_NORMAL_REGIME_HELP}</p>}
-      {showBudgetLockedHelp && <p className={HELP_CLASS}>{BUDGET_LOCKED_HELP}</p>}
-      {showRecomputedHelp && <p className={HELP_CLASS}>{DEPOSIT_RECOMPUTED_HELP}</p>}
+      {showNonNormalHelp && <p className={HELP_CLASS}>{t("invoice-detail:lines.non_normal_regime_help")}</p>}
+      {showBudgetLockedHelp && <p className={HELP_CLASS}>{t("invoice-detail:lines.budget_locked_help")}</p>}
+      {showRecomputedHelp && <p className={HELP_CLASS}>{t("invoice-detail:lines.deposit_recomputed_help")}</p>}
 
       <dl className="ml-auto mt-4 w-72 text-sm">
         <div className="flex justify-between py-1">
-          <dt className="text-slate-500">Total HT</dt>
+          <dt className="text-slate-500">{t("invoice-detail:lines.total_ht")}</dt>
           <dd className="tabular-nums text-slate-900">{show(totals.htTotal)}</dd>
         </div>
         <div className="flex justify-between py-1">
-          <dt className="text-slate-500">TVA</dt>
+          <dt className="text-slate-500">{t("invoice-detail:lines.vat")}</dt>
           <dd className="tabular-nums text-slate-900">{show(totals.vatTotal)}</dd>
         </div>
         <div className="mt-1 flex justify-between border-t border-slate-200 pt-2">
-          <dt className="font-semibold text-slate-900">Total TTC</dt>
+          <dt className="font-semibold text-slate-900">{t("invoice-detail:lines.total_ttc")}</dt>
           <dd className="font-semibold tabular-nums text-slate-900">{show(totals.ttcTotal)}</dd>
         </div>
-        {fullyCovered && <p className="mt-2 text-xs text-slate-500">{FULLY_COVERED_NOTE}</p>}
-        {!hasTotals && <p className="mt-2 text-xs text-slate-500">{PENDING_TOTALS_NOTE}</p>}
+        {fullyCovered && <p className="mt-2 text-xs text-slate-500">{t("invoice-detail:lines.fully_covered")}</p>}
+        {!hasTotals && <p className="mt-2 text-xs text-slate-500">{t("invoice-detail:lines.pending_totals")}</p>}
       </dl>
       {roundingNote && <p className="mt-2 text-right text-xs text-slate-500">{roundingNote}</p>}
     </div>
