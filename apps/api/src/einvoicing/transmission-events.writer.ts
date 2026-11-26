@@ -1,6 +1,14 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@kessel/db";
-import { applyEvents, boundPaReason, type LifecycleCode, type PaEvent, type PaEventKind, type TransmissionCoarseStatus } from "@kessel/einvoicing";
+import {
+  applyEvents,
+  boundPaReason,
+  isTerminalTransmissionStatus,
+  type LifecycleCode,
+  type PaEvent,
+  type PaEventKind,
+  type TransmissionCoarseStatus,
+} from "@kessel/einvoicing";
 
 // TransmissionEventsWriter : écriture idempotente de l'historique d'une transmission et du statut qui en dérive.
 // Partagé par l'envoi (06-05, événements renvoyés à l'acceptation ou retrouvés après une réponse perdue) et par le
@@ -23,6 +31,12 @@ export interface TransmissionRef {
   orgId: string;
   transmissionId: string;
 }
+
+const EVENT_KIND_TO_PA_KIND: Partial<Record<InvoiceTransmissionEventKind, PaEventKind>> = {
+  PA_LIFECYCLE: "LIFECYCLE",
+  PA_REJECTED: "PLATFORM_REJECTED",
+  PA_OTHER: "OTHER",
+};
 
 const PA_KIND_TO_EVENT_KIND: Record<PaEventKind, InvoiceTransmissionEventKind> = {
   LIFECYCLE: "PA_LIFECYCLE",
@@ -56,11 +70,15 @@ export class TransmissionEventsWriter {
     });
   }
 
-  // Insère les événements de la PA encore inconnus (unique transmissionId + paEventId), puis replie applyEvents sur ces
-  // seuls événements neufs : rejouer un ancien événement ne fait jamais reculer le code de cycle de vie.
+  // Insère les événements de la PA encore inconnus (unique transmissionId + paEventId), puis replie applyEvents sur
+  // TOUT l'historique stocké (trié par identifiant PA) : un événement ancien arrivé en retard ne fait jamais reculer le
+  // code de cycle de vie. La ligne est verrouillée (FOR UPDATE) pour sérialiser deux rédacteurs concurrents (relevé,
+  // rattrapage, envoi), et l'écriture est conditionnée au statut lu : un état terminal n'est jamais écrasé.
   async applyPaEvents(tx: Prisma.TransactionClient, ref: TransmissionRef, events: PaEvent[]): Promise<void> {
     if (events.length === 0) return;
     const { orgId, transmissionId } = ref;
+
+    await tx.$queryRaw`SELECT "id" FROM "InvoiceTransmission" WHERE "id" = ${transmissionId} AND "orgId" = ${orgId} FOR UPDATE`;
 
     const known = await tx.invoiceTransmissionEvent.findMany({
       where: { orgId, transmissionId, paEventId: { in: events.map((event) => event.paEventId) } },
@@ -92,20 +110,38 @@ export class TransmissionEventsWriter {
     });
     if (!current) return;
 
-    const next = applyEvents(
-      { status: current.status as TransmissionCoarseStatus, lifecycleCode: current.lifecycleCode as LifecycleCode | null },
-      fresh,
-    );
+    const history = await tx.invoiceTransmissionEvent.findMany({
+      where: { orgId, transmissionId, paEventId: { not: null } },
+      select: { kind: true, paEventId: true, lifecycleCode: true, rawCode: true },
+    });
+    const storedEvents: PaEvent[] = history.flatMap((row) => {
+      const kind = EVENT_KIND_TO_PA_KIND[row.kind];
+      if (kind === undefined || row.paEventId === null) return [];
+      return [
+        {
+          kind,
+          paEventId: row.paEventId,
+          lifecycleCode: row.lifecycleCode as LifecycleCode | null,
+          rawCode: row.rawCode ?? "",
+          paInvoiceId: "",
+          occurredAt: "",
+          reason: null,
+        },
+      ];
+    });
+    const currentStatus = current.status as TransmissionCoarseStatus;
+    const next = applyEvents({ status: currentStatus, lifecycleCode: current.lifecycleCode as LifecycleCode | null }, storedEvents);
     const lastReason = [...fresh].reverse().find((event) => bearsReason(event) && boundPaReason(event.reason) !== null);
     const lastOccurredAt = fresh.map((event) => parseOccurredAt(event.occurredAt)).reduce((a, b) => (a > b ? a : b));
 
     await tx.invoiceTransmission.updateMany({
-      where: { id: transmissionId, orgId },
+      // Comparaison-échange sur le statut lu : un statut terminal posé entre-temps (échec d'envoi, remplacement de compte) est conservé.
+      where: { id: transmissionId, orgId, status: currentStatus },
       data: {
         status: next.status,
         lifecycleCode: next.lifecycleCode,
         lastEventAt: lastOccurredAt,
-        ...(lastReason ? { paReason: boundPaReason(lastReason.reason) } : {}),
+        ...(lastReason && !isTerminalTransmissionStatus(currentStatus) ? { paReason: boundPaReason(lastReason.reason) } : {}),
       },
     });
   }

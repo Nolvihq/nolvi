@@ -3,6 +3,7 @@ import { FakePaAdapter, fakeLifecycleEvents, type PaEvent } from "@kessel/einvoi
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
+import { TransmissionEventsWriter } from "./transmission-events.writer";
 
 // e2e du relevé des événements de la plateforme agréée (EINV-03, D-06, D-09) : Postgres réel, faux adaptateur du
 // harnais, aucun appel réseau. Le cron est arrêté dans les apps de test : les specs appellent job.run() ou le service.
@@ -402,6 +403,23 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
 
       fake.push(...lifecycle(sub.paInvoiceId, ["200"]));
       await service().pollOrg(sub.org.orgId, new Date());
+      expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "REJECTED", lifecycleCode: "213" });
+    });
+
+    it("événement ancien arrivé en retard : le code de cycle de vie ne recule pas, un état terminal n'est pas écrasé", async () => {
+      const sub = await submitted();
+      const [deposited, late, accepted, after] = lifecycle(sub.paInvoiceId, ["200", "201", "205", "207"]);
+      fake.push(deposited, accepted);
+      await service().pollOrg(sub.org.orgId, new Date());
+      expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "DEPOSITED", lifecycleCode: "205" });
+
+      const writer = app._nestApp.get(TransmissionEventsWriter) as TransmissionEventsWriter;
+      const ref = { orgId: sub.org.orgId, transmissionId: sub.transmissionId };
+      await app.basePrisma.$transaction((tx) => writer.applyPaEvents(tx, ref, [late]));
+      expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "DEPOSITED", lifecycleCode: "205" });
+
+      await app.basePrisma.invoiceTransmission.update({ where: { id: sub.transmissionId }, data: { status: "REJECTED", lifecycleCode: "213" } });
+      await app.basePrisma.$transaction((tx) => writer.applyPaEvents(tx, ref, [after]));
       expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "REJECTED", lifecycleCode: "213" });
     });
 
