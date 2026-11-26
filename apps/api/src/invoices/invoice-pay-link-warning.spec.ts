@@ -1,6 +1,7 @@
 import { Logger } from "@nestjs/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PaymentService, StripeLike } from "@kessel/payments";
+import type { CollectionNoticeService } from "../einvoicing/collection-notice.service";
 
 // PROD-02 : avertissement de repli émis une seule fois à la construction du service (un par boot).
 // Fichier séparé de invoice-pay-link.spec.ts : l'import de @kessel/db exige DATABASE_URL et le module serait
@@ -12,6 +13,7 @@ const SECRET_B = "rotated-payment-link-secret-32-chars-minimum";
 describe("avertissement de repli PAYMENT_LINK_SECRET", () => {
   const fakePayments = {} as unknown as PaymentService;
   const fakeStripe = {} as unknown as StripeLike;
+  const fakeCollection = {} as unknown as CollectionNoticeService;
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -28,7 +30,7 @@ describe("avertissement de repli PAYMENT_LINK_SECRET", () => {
     vi.stubEnv("BETTER_AUTH_SECRET", SECRET_A);
     vi.stubEnv("PAYMENT_LINK_SECRET", "");
     const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
-    new InvoicePayService(fakePayments, fakeStripe);
+    new InvoicePayService(fakePayments, fakeStripe, fakeCollection);
     const matching = warn.mock.calls.filter((call) => String(call[0]).includes("PAYMENT_LINK_SECRET absent"));
     expect(matching).toHaveLength(1);
   });
@@ -38,7 +40,7 @@ describe("avertissement de repli PAYMENT_LINK_SECRET", () => {
     vi.stubEnv("BETTER_AUTH_SECRET", SECRET_A);
     vi.stubEnv("PAYMENT_LINK_SECRET", SECRET_B);
     const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
-    new InvoicePayService(fakePayments, fakeStripe);
+    new InvoicePayService(fakePayments, fakeStripe, fakeCollection);
     expect(warn).not.toHaveBeenCalled();
   });
 });

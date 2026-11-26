@@ -1,6 +1,7 @@
 import type { Provider, Type } from "@nestjs/common";
 import { PA_PORT, SuperPdpAdapter } from "@kessel/einvoicing";
 import { INVOICE_ISSUED_HOOK } from "@kessel/invoicing";
+import { CollectionNoticeService } from "./collection-notice.service";
 import { EInvoiceConnectionController } from "./einvoice-connection.controller";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
 import { EInvoicingReadinessController } from "./readiness.controller";
@@ -39,6 +40,8 @@ export const EINVOICING_PROVIDERS: Provider[] = [
   TransmissionRulesService,
   // État de préparation « prêt pour le 1er septembre 2027 », calculé à la demande (07-07, D-11).
   EInvoicingReadinessService,
+  // Notice d'encaissement (212) créée dans la transaction du paiement, plus son rattrapage (07-09, D-01).
+  CollectionNoticeService,
   // Adaptateur réel en production ; bootTestApp surcharge toujours PA_PORT par le faux : aucun appel réel en test (D-03).
   { provide: PA_PORT, useFactory: () => new SuperPdpAdapter() },
 ];

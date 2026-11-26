@@ -21,6 +21,7 @@ import {
   type StripeLike,
   isPayablePaymentIntent,
 } from "@kessel/payments";
+import { CollectionNoticeService } from "../einvoicing/collection-notice.service";
 import {
   buildKeyring,
   currentSecret,
@@ -108,6 +109,7 @@ export class InvoicePayService {
   constructor(
     @Inject(PaymentService) private readonly payments: PaymentService,
     @Inject(STRIPE_CLIENT) private readonly stripe: StripeLike,
+    @Inject(CollectionNoticeService) private readonly collection: CollectionNoticeService,
   ) {
     // PROD-02 : repli sur le secret legacy signalé une seule fois par boot (service singleton).
     const warning = legacyFallbackWarning(buildKeyring(process.env));
@@ -556,6 +558,9 @@ export class InvoicePayService {
       where: { id: invoiceId, orgId, status: "ISSUED" },
       data: { status: "PAID", paidAt, paymentMethod },
     });
+    // EINV-04 (D-01) : la notice d'encaissement (212) naît dans la même transaction que le passage PAYÉ, sans appel
+    // réseau. Un rejeu (count 0) ne recrée rien ; l'insertion est de toute façon ON CONFLICT DO NOTHING.
+    if (result.count > 0) await this.collection.onPaid(tx, orgId, invoiceId);
     return result.count;
   }
 
