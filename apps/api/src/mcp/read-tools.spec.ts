@@ -426,6 +426,30 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
       expect(instructions).not.toContain("données");
     });
 
+    it("les écritures anglaises : refus de domaine relayé, validation et aucune modification en anglais, comme en français", async () => {
+      const noProject = { timeEntryIds: ["00000000-0000-4000-8000-000000000001"] };
+      const refusedEn = await mcpCallTool(app, keyEn, "create_invoice_draft", noProject);
+      expect(refusedEn.isError).toBe(true);
+      expect(refusedEn.text).toBe("An invoice without a project cannot contain any time entry.");
+      const refusedFr = await mcpCallTool(app, keyA, "create_invoice_draft", noProject);
+      expect(refusedFr.text).toBe("Une facture sans projet ne peut contenir aucune saisie de temps.");
+
+      const invalid = await mcpCallTool(app, keyEn, "create_invoice_draft", { dueDate: "demain" });
+      expect(invalid.isError).toBe(true);
+      expect(invalid.text).toBe("Invalid parameters: dueDate.");
+
+      const nothing = await mcpCallTool(app, keyEn, "update_proposal_draft", {
+        proposalId: "00000000-0000-4000-8000-000000000002",
+      });
+      expect(nothing.text).toBe("No change requested: provide title, sections or lines.");
+
+      const unknown = await mcpCallTool(app, keyEn, "update_proposal_draft", {
+        proposalId: "00000000-0000-4000-8000-000000000002",
+        title: "Titre",
+      });
+      expect(unknown.text).toBe("Item not found.");
+    });
+
     it("une organisation française garde les textes français", async () => {
       const list = await mcpRpc(app, keyA, "tools/list");
       const tools = (list.result?.tools ?? []) as Array<{ name: string; description?: string }>;
