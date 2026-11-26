@@ -136,3 +136,8 @@ export interface InvoiceTransmissionDetailDto extends InvoiceTransmissionBadgeDt
   canRetry: boolean;
   events: InvoiceTransmissionEventDto[];
 }
+
+// Réponse de GET api/einvoicing/invoices/:invoiceId/transmission : null tant que la facture n'a pas de transmission.
+export interface InvoiceTransmissionLookupDto {
+  transmission: InvoiceTransmissionDetailDto | null;
+}

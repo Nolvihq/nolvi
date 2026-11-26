@@ -7,6 +7,9 @@ import { TransmissionController } from "./transmission.controller";
 import { TransmissionDispatchJob } from "./transmission-dispatch.job";
 import { TransmissionDispatchService } from "./transmission-dispatch.service";
 import { TransmissionEventsWriter } from "./transmission-events.writer";
+import { TransmissionPollJob } from "./transmission-poll.job";
+import { TransmissionPollService } from "./transmission-poll.service";
+import { TransmissionReadService } from "./transmission-read.service";
 import { TransmissionOutboxService } from "./transmission-outbox.service";
 import { TransmissionReconcileJob } from "./transmission-reconcile.job";
 
@@ -25,6 +28,10 @@ export const EINVOICING_PROVIDERS: Provider[] = [
   TransmissionEventsWriter,
   TransmissionDispatchService,
   TransmissionDispatchJob,
+  // Relevé des événements de la PA toutes les 2 minutes (06-06) et lectures pour le web.
+  TransmissionPollService,
+  TransmissionPollJob,
+  TransmissionReadService,
   // Adaptateur réel en production ; bootTestApp surcharge toujours PA_PORT par le faux : aucun appel réel en test (D-03).
   { provide: PA_PORT, useFactory: () => new SuperPdpAdapter() },
 ];

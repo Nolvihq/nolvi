@@ -1,0 +1,153 @@
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import { describeError } from "@kessel/auth";
+import { basePrisma } from "@kessel/db";
+import { PA_PORT, type PaCredentials, type PaEvent, type PaEventPage, type PaFetchResult, type PaPort } from "@kessel/einvoicing";
+import { EInvoiceConnectionService } from "./einvoice-connection.service";
+import { TransmissionEventsWriter } from "./transmission-events.writer";
+
+// TransmissionPollService : relevé des événements de la plateforme agréée (EINV-03, D-06, D-09).
+//
+// basePrisma revu ici (AGENTS.md : « un nouvel usage du client brut demande une revue ») : la liste des connexions
+// ACTIVE est inter-org (lecture du cron, aucune donnée de facture) ; chaque page est ensuite écrite dans UNE transaction
+// non scopée avec orgId explicite dans chaque where et chaque data. Les autres lectures passent par forOrg.
+//
+// La PA n'est pas une machine à états : tous ses événements sont stockés, le statut dérive de applyEvents (rédacteur
+// partagé avec l'envoi, 06-05) et ne régresse jamais. Réponse de la PA non fiable : identifiants rapprochés par
+// (orgId, paInvoiceId) seulement, journaux limités à describeError.
+
+export const MAX_POLL_PAGES = 10;
+export const POLL_PAGE_SIZE = 1000;
+
+// Statuts rapprochés d'un événement : les lignes d'un ancien compte sont passées FAILED CONNECTION_REPLACED (06-04)
+// et ne sont plus suivies.
+const POLLED_STATUSES = ["SUBMITTED", "DEPOSITED"] as const;
+
+// Compte de la PA remplacé pendant le passage : la page en cours est annulée, le curseur n'est pas réécrit.
+class AccountChangedError extends Error {}
+
+@Injectable()
+export class TransmissionPollService {
+  private readonly logger = new Logger(TransmissionPollService.name);
+
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(
+    @Inject(PA_PORT) private readonly pa: PaPort,
+    @Inject(EInvoiceConnectionService) private readonly connections: EInvoiceConnectionService,
+    @Inject(TransmissionEventsWriter) private readonly events: TransmissionEventsWriter,
+  ) {}
+
+  // Relève chaque connexion ACTIVE. Une erreur d'une org est journalisée sans arrêter les autres.
+  async pollAll(now: Date): Promise<number> {
+    const active = await basePrisma.eInvoiceConnection.findMany({ where: { status: "ACTIVE" }, select: { orgId: true } });
+    let applied = 0;
+    for (const { orgId } of active) {
+      try {
+        applied += await this.pollOrg(orgId, now);
+      } catch (error: unknown) {
+        this.logError("Relevé des événements d'une org en échec", error);
+      }
+    }
+    return applied;
+  }
+
+  // Relevé par curseur puis rattrapage par facture. Identifiants, env, SIREN et curseur viennent d'UNE lecture : jamais
+  // les identifiants de l'ancien compte avec le curseur du nouveau. Retourne le nombre d'événements rattachés.
+  async pollOrg(orgId: string, _now: Date): Promise<number> {
+    const active = await this.connections.loadActiveConnection(orgId);
+    if (!active) return 0;
+    const { creds, env, companySiren } = active;
+
+    let cursor = active.lastEventId === null ? null : active.lastEventId.toString();
+    let applied = 0;
+
+    for (let pageNumber = 0; pageNumber < MAX_POLL_PAGES; pageNumber += 1) {
+      const result = await this.listPage(creds, cursor);
+      if (result.kind === "AUTH_FAILED") {
+        await this.connections.markBlocked(orgId, "INVALID_CREDENTIALS");
+        return applied;
+      }
+      if (result.kind === "RETRYABLE") break;
+
+      const page = result.value;
+      // Page vide ou curseur inchangé : une PA qui annonce « encore » sans données ne fait jamais boucler.
+      if (page.events.length === 0 || page.lastCursor === null || page.lastCursor === cursor) break;
+
+      try {
+        applied += await this.applyPage(orgId, { env, companySiren, cursor }, page);
+      } catch (error: unknown) {
+        if (error instanceof AccountChangedError) return applied;
+        throw error;
+      }
+      cursor = page.lastCursor;
+      if (!page.hasMore) break;
+    }
+
+    return applied;
+  }
+
+  // Une page : événements rattachés aux transmissions suivies de l'org, puis curseur, dans la même transaction (Pitfall 6).
+  // Le curseur est écrit par comparaison-échange sur (lastEventId, env, SIREN) lus au début du passage : zéro ligne
+  // touchée signifie que le compte a changé, la page entière est annulée.
+  private async applyPage(
+    orgId: string,
+    scope: { env: string; companySiren: string; cursor: string | null },
+    page: PaEventPage,
+  ): Promise<number> {
+    const lastCursor = page.lastCursor;
+    if (lastCursor === null) return 0;
+
+    return basePrisma.$transaction(async (tx) => {
+      const byPaInvoice = groupByPaInvoice(page.events);
+      const tracked = await tx.invoiceTransmission.findMany({
+        where: { orgId, status: { in: [...POLLED_STATUSES] }, paInvoiceId: { in: [...byPaInvoice.keys()] } },
+        select: { id: true, paInvoiceId: true },
+      });
+
+      let applied = 0;
+      for (const transmission of tracked) {
+        const events = transmission.paInvoiceId === null ? undefined : byPaInvoice.get(transmission.paInvoiceId);
+        if (!events) continue;
+        await this.events.applyPaEvents(tx, { orgId, transmissionId: transmission.id }, events);
+        applied += events.length;
+      }
+
+      const { count } = await tx.eInvoiceConnection.updateMany({
+        where: {
+          orgId,
+          lastEventId: scope.cursor === null ? null : BigInt(scope.cursor),
+          env: scope.env,
+          companySiren: scope.companySiren,
+        },
+        data: { lastEventId: BigInt(lastCursor) },
+      });
+      if (count !== 1) throw new AccountChangedError();
+      return applied;
+    });
+  }
+
+  // Un adaptateur qui lève (hors résultat codé) devient RETRYABLE ; le message d'origine n'est jamais relayé.
+  private async listPage(creds: PaCredentials, cursor: string | null): Promise<PaFetchResult<PaEventPage>> {
+    try {
+      return await this.pa.listEvents(creds, { afterCursor: cursor, limit: POLL_PAGE_SIZE });
+    } catch (error: unknown) {
+      this.logError("Relevé des événements de la PA en erreur", error);
+      return { kind: "RETRYABLE", code: "ADAPTER_ERROR" };
+    }
+  }
+
+  // Journal : nom et code seulement, jamais d'identifiants ni de corps de réponse de la PA.
+  private logError(context: string, error: unknown): void {
+    const { name, code } = describeError(error);
+    this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
+  }
+}
+
+function groupByPaInvoice(events: PaEvent[]): Map<string, PaEvent[]> {
+  const grouped = new Map<string, PaEvent[]>();
+  for (const event of events) {
+    const bucket = grouped.get(event.paInvoiceId);
+    if (bucket) bucket.push(event);
+    else grouped.set(event.paInvoiceId, [event]);
+  }
+  return grouped;
+}
