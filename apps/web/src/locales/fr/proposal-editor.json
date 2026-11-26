@@ -1,1 +1,24 @@
-{}
+{
+  "quote": {
+    "title": "Devis",
+    "add_line": "Ajouter une ligne",
+    "from_grid": "Depuis la grille de tarifs",
+    "free_line": "Ligne libre",
+    "free_line_description": "Nouvelle ligne",
+    "empty": "Aucune ligne. Ajoutez une prestation pour chiffrer.",
+    "total": "Total",
+    "move_up": "Monter",
+    "move_down": "Descendre",
+    "description_placeholder": "Description",
+    "remove_line": "Supprimer la ligne",
+    "review_badge": "À vérifier",
+    "review_hint": "Prix proposé par un assistant, absent de votre grille tarifaire.",
+    "review_check": "Marquer la ligne comme vérifiée",
+    "review_notice_one": "{{count}} ligne à vérifier : prix proposé par un assistant, hors de votre grille tarifaire.",
+    "review_notice_other": "{{count}} lignes à vérifier : prix proposés par un assistant, hors de votre grille tarifaire.",
+    "picker_service": "Prestation",
+    "picker_placeholder": "Choisir une prestation",
+    "picker_cancel": "Annuler",
+    "picker_add": "Ajouter"
+  }
+}

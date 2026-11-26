@@ -1,1 +1,24 @@
-{}
+{
+  "quote": {
+    "title": "Quote",
+    "add_line": "Add a line",
+    "from_grid": "From the price list",
+    "free_line": "Custom line",
+    "free_line_description": "New line",
+    "empty": "No lines yet. Add a service to price the quote.",
+    "total": "Total",
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "description_placeholder": "Description",
+    "remove_line": "Delete line",
+    "review_badge": "Needs review",
+    "review_hint": "Price suggested by an assistant, not in your price list.",
+    "review_check": "Mark line as reviewed",
+    "review_notice_one": "{{count}} line to review: price suggested by an assistant, outside your price list.",
+    "review_notice_other": "{{count}} lines to review: prices suggested by an assistant, outside your price list.",
+    "picker_service": "Service",
+    "picker_placeholder": "Choose a service",
+    "picker_cancel": "Cancel",
+    "picker_add": "Add"
+  }
+}

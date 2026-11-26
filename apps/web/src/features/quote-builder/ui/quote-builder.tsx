@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { i18n } from "@/shared/i18n";
 import { AlertTriangle, Check, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
@@ -46,16 +48,12 @@ import { formatEur, formatGrandTotal, formatLineTotal } from "../lib/totals";
 // Marqueur « à vérifier » (D-07, UI-SPEC S6) : pastille + bouton Check sur les lignes hors grille, notice de
 // décompte au-dessus du tableau. Interne et non bloquant : il ne conditionne ni l'envoi, ni le PDF, ni la signature.
 
-const REVIEW_BADGE_HINT = "Prix proposé par un assistant, absent de votre grille tarifaire.";
-const REVIEW_CHECK_LABEL = "Marquer la ligne comme vérifiée";
-
-const FREE_LINE_DESCRIPTION = "Nouvelle ligne"; // description @IsNotEmpty serveur : une ligne libre démarre avec un libellé.
-
 interface QuoteBuilderProps {
   proposal: Proposal;
 }
 
 export function QuoteBuilder({ proposal }: QuoteBuilderProps) {
+  const { t } = useTranslation();
   const lines = proposal.lines;
   const addLine = useAddQuoteLine(proposal.id);
   const reorder = useReorderQuoteLines(proposal.id);
@@ -64,7 +62,8 @@ export function QuoteBuilder({ proposal }: QuoteBuilderProps) {
 
   const addFreeLine = () => {
     addLine.mutate({
-      description: FREE_LINE_DESCRIPTION,
+      // description @IsNotEmpty serveur : une ligne libre démarre avec un libellé (dans la langue active).
+      description: i18n.t("proposal-editor:quote.free_line_description"),
       quantity: 1,
       unitPrice: 0,
       position: lines.length,
@@ -96,18 +95,18 @@ export function QuoteBuilder({ proposal }: QuoteBuilderProps) {
   return (
     <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
       <div className="flex h-10 items-center justify-between border-b border-slate-200 px-4">
-        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Devis</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t("proposal-editor:quote.title")}</span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm">
-              Ajouter une ligne
+              {t("proposal-editor:quote.add_line")}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setPickerOpen(true)}>
-              Depuis la grille de tarifs
+              {t("proposal-editor:quote.from_grid")}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={addFreeLine}>Ligne libre</DropdownMenuItem>
+            <DropdownMenuItem onSelect={addFreeLine}>{t("proposal-editor:quote.free_line")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -126,7 +125,7 @@ export function QuoteBuilder({ proposal }: QuoteBuilderProps) {
 
       {lines.length === 0 ? (
         <div className="py-12 text-center text-sm text-slate-500">
-          Aucune ligne. Ajoutez une prestation pour chiffrer.
+          {t("proposal-editor:quote.empty")}
         </div>
       ) : (
         <div>
@@ -145,7 +144,7 @@ export function QuoteBuilder({ proposal }: QuoteBuilderProps) {
       )}
 
       <div className="flex h-12 items-center justify-between border-t-2 border-slate-200 bg-slate-50 px-4">
-        <span className="text-sm font-semibold text-slate-900">Total</span>
+        <span className="text-sm font-semibold text-slate-900">{t("proposal-editor:quote.total")}</span>
         <span className="text-base font-semibold tabular-nums text-slate-900">
           {/* Autorité serveur (grandTotal decimal.js) quand dispo ; optimiste si l'édition n'a pas
               encore été persistée (le cache est mis à jour avec la réponse serveur après chaque mutation). */}
@@ -181,6 +180,7 @@ function QuoteLineRow({
   onMoveUp,
   onMoveDown,
 }: QuoteLineRowProps) {
+  const { t } = useTranslation();
   const update = useUpdateQuoteLine(proposalId);
   const remove = useDeleteQuoteLine(proposalId);
 
@@ -219,7 +219,7 @@ function QuoteLineRow({
           type="button"
           onClick={onMoveUp}
           disabled={isFirst}
-          aria-label="Monter"
+          aria-label={t("proposal-editor:quote.move_up")}
           className="text-slate-400 hover:text-slate-700 disabled:opacity-30"
         >
           <ChevronUp className="h-3 w-3" />
@@ -228,7 +228,7 @@ function QuoteLineRow({
           type="button"
           onClick={onMoveDown}
           disabled={isLast}
-          aria-label="Descendre"
+          aria-label={t("proposal-editor:quote.move_down")}
           className="text-slate-400 hover:text-slate-700 disabled:opacity-30"
         >
           <ChevronDown className="h-3 w-3" />
@@ -240,7 +240,7 @@ function QuoteLineRow({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           onBlur={commitDescription}
-          placeholder="Description"
+          placeholder={t("proposal-editor:quote.description_placeholder")}
           className="h-9 min-w-32 flex-1 basis-32 border-0 px-1 focus-visible:ring-1"
         />
         {line.needsReview && (
@@ -269,7 +269,7 @@ function QuoteLineRow({
       <button
         type="button"
         onClick={() => remove.mutate(line.id)}
-        aria-label="Supprimer la ligne"
+        aria-label={t("proposal-editor:quote.remove_line")}
         className="text-slate-400 hover:text-red-600"
       >
         <Trash2 className="h-4 w-4" />
@@ -287,26 +287,29 @@ interface ReviewMarkerProps {
 // Pastille ambre « À vérifier » (tooltip + sr-only) et bouton icône Check. Le bouton est désactivé pendant
 // la mutation (pas de double clic) ; la pastille reste affichée jusqu'à la réponse serveur.
 function ReviewMarker({ lineId, pending, onMarkReviewed }: ReviewMarkerProps) {
+  const { t } = useTranslation();
+  const reviewBadgeHint = t("proposal-editor:quote.review_hint");
+  const reviewCheckLabel = t("proposal-editor:quote.review_check");
   const hintId = `review-hint-${lineId}`;
   return (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
           <Badge className="shrink-0 bg-amber-100 text-amber-700" tabIndex={0} aria-describedby={hintId}>
-            À vérifier
+            {t("proposal-editor:quote.review_badge")}
           </Badge>
         </TooltipTrigger>
-        <TooltipContent>{REVIEW_BADGE_HINT}</TooltipContent>
+        <TooltipContent>{reviewBadgeHint}</TooltipContent>
       </Tooltip>
       <span id={hintId} className="sr-only">
-        {REVIEW_BADGE_HINT}
+        {reviewBadgeHint}
       </span>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             type="button"
             variant="ghost"
-            aria-label={REVIEW_CHECK_LABEL}
+            aria-label={reviewCheckLabel}
             disabled={pending}
             onClick={onMarkReviewed}
             className="h-6 w-6 shrink-0 p-0"
@@ -314,7 +317,7 @@ function ReviewMarker({ lineId, pending, onMarkReviewed }: ReviewMarkerProps) {
             <Check className="h-4 w-4" aria-hidden="true" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{REVIEW_CHECK_LABEL}</TooltipContent>
+        <TooltipContent>{reviewCheckLabel}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );
@@ -328,6 +331,7 @@ interface PricingPickerProps {
 }
 
 function PricingPicker({ open, onOpenChange, onPick }: PricingPickerProps) {
+  const { t } = useTranslation();
   const { data: items } = usePricingItems();
   const [selectedId, setSelectedId] = useState("");
 
@@ -341,15 +345,15 @@ function PricingPicker({ open, onOpenChange, onPick }: PricingPickerProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Depuis la grille de tarifs</DialogTitle>
+          <DialogTitle>{t("proposal-editor:quote.from_grid")}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col">
           <Label htmlFor="pricing-item" className="mb-1.5">
-            Prestation
+            {t("proposal-editor:quote.picker_service")}
           </Label>
           <Select value={selectedId || undefined} onValueChange={setSelectedId}>
             <SelectTrigger id="pricing-item">
-              <SelectValue placeholder="Choisir une prestation" />
+              <SelectValue placeholder={t("proposal-editor:quote.picker_placeholder")} />
             </SelectTrigger>
             <SelectContent>
               {(items ?? []).map((item) => (
@@ -362,10 +366,10 @@ function PricingPicker({ open, onOpenChange, onPick }: PricingPickerProps) {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Annuler
+            {t("proposal-editor:quote.picker_cancel")}
           </Button>
           <Button onClick={confirm} disabled={selectedId === ""} className={cn()}>
-            Ajouter
+            {t("proposal-editor:quote.picker_add")}
           </Button>
         </DialogFooter>
       </DialogContent>
