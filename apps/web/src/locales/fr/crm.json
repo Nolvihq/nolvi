@@ -117,5 +117,27 @@
     "client_org": "Organisation cliente",
     "none": "(Aucune)",
     "create": "Créer"
+  },
+  "activity": {
+    "types": {
+      "note": "Note",
+      "call": "Appel",
+      "email": "Email",
+      "meeting": "Réunion"
+    },
+    "heading": "Activité",
+    "add": "Ajouter une activité",
+    "type_label": "Type",
+    "note_label": "Note",
+    "placeholder": "Décrivez l'activité…",
+    "errors": {
+      "content_required": "Le contenu est requis",
+      "content_max": "Limité à 5000 caractères"
+    },
+    "toast": {
+      "save_failed": "Impossible d'enregistrer l'activité. Réessayez."
+    },
+    "load_error": "Impossible de charger les activités.",
+    "empty": "Aucune activité pour l'instant. Ajoutez une note ou un appel."
   }
 }

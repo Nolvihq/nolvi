@@ -117,5 +117,27 @@
     "client_org": "Client organisation",
     "none": "(None)",
     "create": "Create"
+  },
+  "activity": {
+    "types": {
+      "note": "Note",
+      "call": "Call",
+      "email": "Email",
+      "meeting": "Meeting"
+    },
+    "heading": "Activity",
+    "add": "Add an activity",
+    "type_label": "Type",
+    "note_label": "Note",
+    "placeholder": "Describe the activity…",
+    "errors": {
+      "content_required": "The content is required",
+      "content_max": "Limited to 5000 characters"
+    },
+    "toast": {
+      "save_failed": "Could not save the activity. Try again."
+    },
+    "load_error": "Could not load the activities.",
+    "empty": "No activities yet. Add a note or a call."
   }
 }

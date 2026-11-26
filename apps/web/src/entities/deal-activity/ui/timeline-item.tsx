@@ -1,5 +1,6 @@
 import { Calendar, Mail, MessageSquare, Phone } from "lucide-react";
 import type { DealActivityDto } from "@/entities/deal-activity/model";
+import { formatDateTime } from "@/shared/lib/format";
 
 // TimelineItem — entrée de la timeline d'activité d'un deal (CRM-08, UI-SPEC).
 // Icône dans cercle h-8 w-8 bg-slate-100, couleur slate-500.
@@ -8,14 +9,6 @@ import type { DealActivityDto } from "@/entities/deal-activity/model";
 //   CALL    → Phone
 //   EMAIL   → Mail
 //   MEETING → Calendar
-
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 function ActivityIcon({ type }: { type: DealActivityDto["type"] }) {
   const cls = "h-4 w-4 text-slate-500";
@@ -47,7 +40,7 @@ export function TimelineItem({ activity }: TimelineItemProps) {
       <div className="min-w-0 flex-1">
         <p className="text-sm text-slate-700 whitespace-pre-wrap break-words">{activity.content}</p>
         <p className="mt-0.5 text-xs text-slate-400">
-          {dateFormatter.format(new Date(activity.createdAt))}
+          {formatDateTime(activity.createdAt)}
         </p>
       </div>
     </div>

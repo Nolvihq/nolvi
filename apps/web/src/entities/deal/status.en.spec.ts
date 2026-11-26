@@ -2,6 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { contactFormSchema } from "@/entities/contact/model";
+import { activityFormSchema, activityTypeLabel } from "@/entities/deal-activity/model";
+import { TimelineItem } from "@/entities/deal-activity/ui/timeline-item";
 import { i18n } from "@/shared/i18n";
 import { dealFormSchema, markLostFormSchema } from "./model";
 import { DEAL_STATUS_META } from "./status";
@@ -65,6 +67,21 @@ describe("entities/deal en anglais", () => {
     expect(messages).toEqual(expect.arrayContaining(["The name is required", "Enter a valid email address"]));
   });
 
+  it("rend les types, les messages et la date d'une activité en anglais", () => {
+    expect(activityTypeLabel("CALL")).toBe("Call");
+    expect(activityTypeLabel("MEETING")).toBe("Meeting");
+    const result = activityFormSchema.safeParse({ type: "NOTE", content: "" });
+    expect(result.success ? [] : result.error.issues.map((issue) => issue.message)).toEqual([
+      "The content is required",
+    ]);
+    const html = renderToStaticMarkup(
+      createElement(TimelineItem, {
+        activity: { id: "a1", dealId: "d1", type: "NOTE", content: "Appel client", createdAt: "2026-11-25T13:32:00Z" },
+      }),
+    );
+    expect(html).toContain("25/11/2026, 14:32");
+  });
+
   it("revient au français après restauration de la langue", async () => {
     await i18n.changeLanguage("fr");
     expect(DEAL_STATUS_META.PROPOSAL_SENT.label).toBe("Proposition envoyée");
@@ -75,5 +92,6 @@ describe("entities/deal en anglais", () => {
     expect(contact.success ? [] : contact.error.issues.map((issue) => issue.message)).toContain("Le nom est requis");
     const card = renderToStaticMarkup(createElement(DealCard, { deal: DEAL }));
     expect(card).toMatch(/1\s234,50\s€/);
+    expect(activityTypeLabel("MEETING")).toBe("Réunion");
   });
 });
