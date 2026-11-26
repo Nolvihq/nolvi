@@ -26,10 +26,15 @@ export interface GenerateProposalWonExample {
   lines: GenerateProposalWonLine[];
 }
 
+export type ProposalLocale = "fr" | "en";
+
 export interface GenerateProposalInput {
   brief: string;
   pricing: GenerateProposalPricingItem[];
   wonExamples: GenerateProposalWonExample[];
+  // Langue de rédaction de la proposition (langue de l'organisation, I18N-01). Absente = français : le prompt
+  // reste alors celui d'avant, donc aucun fournisseur n'est modifié.
+  locale?: ProposalLocale;
 }
 
 // === Sortie de génération ===

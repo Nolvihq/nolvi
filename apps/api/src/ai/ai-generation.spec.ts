@@ -11,6 +11,8 @@ import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/
 const CREATE_ORG = "/api/auth/organization/create";
 const NEUTRAL_503 = "Génération IA indisponible.";
 const MALFORMED_MESSAGE = "Le modèle n'a pas rendu une proposition exploitable. Réessayez ou rédigez à la main.";
+const NEUTRAL_503_EN = "AI generation is unavailable.";
+const MALFORMED_MESSAGE_EN = "The model did not return a usable proposal. Try again or write it by hand.";
 const BRIEF = "Brief confidentiel : refonte du site de Dupont SARL.";
 const ENV_KEYS = ["QUOTA_AI_PER_MONTH", "AI_PROVIDER"] as const;
 const RESULT_EVENT = "ai.generate.result";
@@ -36,12 +38,14 @@ describe("e2e AiGenerationService : unité rendue sur sortie inexploitable, 502 
   let app: TestApp;
   let behavior: Behavior = async () => OUTPUT;
   let generatorCalls = 0;
+  let lastInput: GenerateProposalInput | undefined;
   let ai: typeof import("@kessel/ai");
   let quotas: typeof import("../quotas/usage.service");
 
   const generator: ProposalGenerator = {
-    async generate(_input: GenerateProposalInput, onProviderResponse?: () => void): Promise<GeneratedProposal> {
+    async generate(input: GenerateProposalInput, onProviderResponse?: () => void): Promise<GeneratedProposal> {
       generatorCalls += 1;
+      lastInput = input;
       return behavior(onProviderResponse);
     },
   };
@@ -67,8 +71,12 @@ describe("e2e AiGenerationService : unité rendue sur sortie inexploitable, 502 
     return { user, orgId: org.id, dealId: deal.id };
   }
 
-  const generate = (t: Tenant, dealId: string = t.dealId) =>
-    post(t.user.cookie, "/api/proposals/generate", { dealId, brief: BRIEF });
+  const generate = (t: Tenant, dealId: string = t.dealId, language?: string) =>
+    fetch(`${app.baseUrl}/api/proposals/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: t.user.cookie, ...(language ? { "accept-language": language } : {}) },
+      body: JSON.stringify({ dealId, brief: BRIEF }),
+    });
 
   async function unitsUsed(t: Tenant): Promise<number> {
     const rows = await app.basePrisma.usageCounter.findMany({ where: { orgId: t.orgId, kind: "AI" } });
@@ -244,6 +252,44 @@ describe("e2e AiGenerationService : unité rendue sur sortie inexploitable, 502 
     expect(((await res.json()) as { code: string }).code).toBe("QUOTA_EXCEEDED");
     expect(generatorCalls).toBe(callsBefore);
     expect(await unitsUsed(t)).toBe(1);
+  });
+
+  describe("langue de l'organisation et des refus (I18N-01)", () => {
+    it("(h) une organisation anglophone envoie locale en au générateur, une organisation française envoie fr", async () => {
+      const english = await freshTenant("gen-locale-en");
+      await app.basePrisma.organization.update({ where: { id: english.orgId }, data: { defaultLocale: "en" } });
+      const french = await freshTenant("gen-locale-fr");
+      behavior = async () => OUTPUT;
+
+      expect((await generate(english)).status).toBe(201);
+      expect(lastInput?.locale).toBe("en");
+      expect((await generate(french)).status).toBe(201);
+      expect(lastInput?.locale).toBe("fr");
+    });
+
+    it("(i) le refus 502 et le refus 503 sont servis en anglais pour une requête en anglais, en français sinon", async () => {
+      const t = await freshTenant("gen-refusals-en");
+      behavior = async (onProviderResponse) => {
+        onProviderResponse?.();
+        throw new ai.MalformedModelOutputError([{ path: "", code: "invalid_json" }]);
+      };
+      const malformed = await generate(t, t.dealId, "en-GB");
+      expect(malformed.status).toBe(502);
+      expect(((await malformed.json()) as { message: string }).message).toBe(MALFORMED_MESSAGE_EN);
+
+      behavior = async () => {
+        throw new ai.AiProviderError(500);
+      };
+      const unavailable = await generate(t, t.dealId, "en");
+      expect(unavailable.status).toBe(503);
+      expect(((await unavailable.json()) as { code: string; message: string })).toMatchObject({
+        code: "AI_PROVIDER_UNAVAILABLE",
+        message: NEUTRAL_503_EN,
+      });
+
+      const french = await generate(t, t.dealId, "fr-FR");
+      expect(((await french.json()) as { message: string }).message).toBe(NEUTRAL_503);
+    });
   });
 
   describe("journal ai.generate.result (métadonnées seulement)", () => {

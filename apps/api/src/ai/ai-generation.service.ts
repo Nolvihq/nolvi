@@ -6,16 +6,19 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { forOrg } from "@kessel/db";
 import { AiProposalService, AiProviderError, AiUnavailableError, MalformedModelOutputError } from "@kessel/ai";
 import { ACCOUNT_ERROR_CODE, type ProposalDto } from "@kessel/shared";
+import { toApiLocale } from "../i18n/locale";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { OrgAiService } from "../org-ai/org-ai.service";
 import { QuotaExceededException, UsageService } from "../quotas/usage.service";
 
-// D-16, texte verbatim : sortie du modèle inexploitable après le réessai.
+// D-16, texte verbatim : sortie du modèle inexploitable après le réessai. Le texte français reste le repli ;
+// la réponse est traduite par la clé `ai.malformed_output` dans la langue de la requête.
 export const MALFORMED_OUTPUT_MESSAGE =
   "Le modèle n'a pas rendu une proposition exploitable. Réessayez ou rédigez à la main.";
-// D-12 : message neutre, jamais de fournisseur ni de variable d'environnement.
+// D-12 : message neutre, jamais de fournisseur ni de variable d'environnement. Clé `ai.unavailable`.
 const UNAVAILABLE_MESSAGE = "Génération IA indisponible.";
 
 export interface GenerateRequest {
@@ -75,9 +78,17 @@ export class AiGenerationService {
 
     let providerResponses = 0;
     try {
-      const proposal = await this.ai.generateForDeal(orgId, req.dealId, req.templateId, req.brief, () => {
-        providerResponses += 1;
-      });
+      const locale = await this.orgLocale(orgId);
+      const proposal = await this.ai.generateForDeal(
+        orgId,
+        req.dealId,
+        req.templateId,
+        req.brief,
+        () => {
+          providerResponses += 1;
+        },
+        locale,
+      );
       this.logResult(context, "ok", {
         providerResponses,
         unitConsumed: true,
@@ -94,6 +105,12 @@ export class AiGenerationService {
       this.logResult(context, this.outcomeOf(error), { ...NO_FIGURES, providerResponses, unitConsumed: unitStillHeld });
       throw this.toHttpError(error);
     }
+  }
+
+  // Langue de rédaction : defaultLocale de l'organisation (I18N-01), seule donnée ajoutée au prompt (T-06-154).
+  private async orgLocale(orgId: string): Promise<"fr" | "en"> {
+    const org = await forOrg(orgId).organization.findUnique({ where: { id: orgId }, select: { defaultLocale: true } });
+    return toApiLocale(org?.defaultLocale);
   }
 
   // Un échec du remboursement (base indisponible) ne doit ni remplacer l'erreur d'origine ni empêcher le journal :
@@ -115,6 +132,7 @@ export class AiGenerationService {
       throw new ServiceUnavailableException({
         code: ACCOUNT_ERROR_CODE.AI_NOT_CONFIGURED,
         message: UNAVAILABLE_MESSAGE,
+        i18nKey: "ai.unavailable",
       });
     }
     try {
@@ -144,12 +162,14 @@ export class AiGenerationService {
       return new BadGatewayException({
         code: ACCOUNT_ERROR_CODE.MODEL_OUTPUT_MALFORMED,
         message: MALFORMED_OUTPUT_MESSAGE,
+        i18nKey: "ai.malformed_output",
       });
     }
     if (error instanceof AiUnavailableError || error instanceof AiProviderError) {
       return new ServiceUnavailableException({
         code: ACCOUNT_ERROR_CODE.AI_PROVIDER_UNAVAILABLE,
         message: UNAVAILABLE_MESSAGE,
+        i18nKey: "ai.unavailable",
       });
     }
     return error;

@@ -87,6 +87,7 @@ export class LegalDocumentsService {
     } catch (err) {
       const code = (err as { code?: unknown }).code;
       this.logger.warn(`Texte légal indisponible : ${document} (${typeof code === "string" ? code : "UNKNOWN"})`);
+      // i18n-ignore: la page publique lit le code d'erreur ; le corps reste celui d'avant (ni statusCode ni error)
       throw new ServiceUnavailableException({
         code: ACCOUNT_ERROR_CODE.LEGAL_DOCUMENT_UNAVAILABLE,
         message: "Texte indisponible.",

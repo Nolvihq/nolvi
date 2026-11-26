@@ -160,3 +160,43 @@ describe("jsonShapeInstruction", () => {
     }
   });
 });
+
+describe("buildPrompt : langue de rédaction (I18N-01)", () => {
+  const input: GenerateProposalInput = { brief: "Un brief.", pricing, wonExamples: [wonExample] };
+
+  it("en anglais, ajoute la consigne de rédiger la proposition en anglais", () => {
+    const { system } = buildPrompt({ ...input, locale: "en" });
+
+    expect(system).toContain("## Answer language");
+    expect(system).toContain("Write all the text of the proposal in English");
+    expect(system).toContain("copy the item name exactly as given, without translating it");
+  });
+
+  it("en français ou sans langue, le prompt est celui d'avant, sans consigne ajoutée", () => {
+    const without = buildPrompt(input);
+    const french = buildPrompt({ ...input, locale: "fr" });
+
+    expect(french).toEqual(without);
+    expect(without.system).not.toContain("Answer language");
+    expect(without.system.startsWith("Tu génères des propositions commerciales")).toBe(true);
+  });
+
+  it("la consigne anglaise ne change ni le brief ni la grille ni l'historique gagné", () => {
+    const french = buildPrompt(input);
+    const english = buildPrompt({ ...input, locale: "en" });
+
+    expect(english.user).toBe(french.user);
+    expect(english.system).toContain("Jour de conseil");
+    expect(english.system).toContain("refonte du site corporate");
+    const gridSection = "\n\n## Grille de tarifs";
+    const [rules, rest] = french.system.split(gridSection);
+    expect(english.system.startsWith(rules)).toBe(true);
+    expect(english.system.endsWith(`${gridSection}${rest}`)).toBe(true);
+  });
+
+  it("n'ajoute aucun fournisseur ni modèle au prompt", () => {
+    const { system } = buildPrompt({ ...input, locale: "en" });
+
+    expect(system).not.toMatch(/claude|gpt|gemini|llama|mistral/i);
+  });
+});

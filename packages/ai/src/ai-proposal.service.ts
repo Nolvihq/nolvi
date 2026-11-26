@@ -6,6 +6,7 @@ import {
   PROPOSAL_GENERATOR,
   type GenerateProposalPricingItem,
   type GenerateProposalWonExample,
+  type ProposalLocale,
   type ProposalGenerator,
 } from "./proposal-generator";
 import { sectionsToProseMirror } from "./body-doc";
@@ -76,6 +77,7 @@ export class AiProposalService {
     _templateId: string | null | undefined,
     brief: string,
     onProviderResponse?: () => void,
+    locale?: ProposalLocale,
   ): Promise<ProposalDto> {
     const pricing = await this.readPricing(orgId);
     const wonExamples = await this.readResolvedOutcomes(orgId);
@@ -83,7 +85,7 @@ export class AiProposalService {
     // Frontière LLM (fakée en test). AiUnavailableError remonte -> 503 côté controller.
     // Le generator signale lui-même la réponse (avant de la valider) ; l'appel ci-dessous couvre un
     // generator qui ne le fait pas (idempotent côté appelant).
-    const out = await this.generator.generate({ brief, pricing, wonExamples }, onProviderResponse);
+    const out = await this.generator.generate({ brief, pricing, wonExamples, ...(locale ? { locale } : {}) }, onProviderResponse);
     onProviderResponse?.();
 
     const bodyJson = sectionsToProseMirror(out.bodySections);
