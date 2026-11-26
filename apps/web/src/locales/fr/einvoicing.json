@@ -185,5 +185,27 @@
     "show_earlier_one": "Afficher l'événement précédent",
     "show_earlier_other": "Afficher les {{count}} événements précédents",
     "hide_earlier": "Masquer les événements précédents"
+  },
+  "readiness": {
+    "title": "Prêt pour le {{date}}",
+    "intro": "Ce que Kessel a vérifié pour que vous puissiez émettre et transmettre vos factures électroniques à cette date.",
+    "overall": {
+      "ready": "Prêt",
+      "todo": "À compléter"
+    },
+    "state": {
+      "done": "Fait",
+      "todo": "À faire",
+      "info": "Information"
+    },
+    "legal": {
+      "title": "Identité légale",
+      "ok": "Identité légale complète.",
+      "todo_one": "{{count}} information à compléter : {{labels}}",
+      "todo_other": "{{count}} informations à compléter : {{labels}}"
+    },
+    "load_error": {
+      "heading": "Impossible de charger le tableau de préparation."
+    }
   }
 }

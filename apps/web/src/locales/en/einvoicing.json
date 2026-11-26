@@ -185,5 +185,27 @@
     "show_earlier_one": "Show the earlier event",
     "show_earlier_other": "Show the {{count}} earlier events",
     "hide_earlier": "Hide earlier events"
+  },
+  "readiness": {
+    "title": "Ready for {{date}}",
+    "intro": "What Kessel has checked so that you can issue and send e-invoices by that date.",
+    "overall": {
+      "ready": "Ready",
+      "todo": "To do"
+    },
+    "state": {
+      "done": "Done",
+      "todo": "To do",
+      "info": "Information"
+    },
+    "legal": {
+      "title": "Legal identity",
+      "ok": "Legal identity complete.",
+      "todo_one": "{{count}} item to complete: {{labels}}",
+      "todo_other": "{{count}} items to complete: {{labels}}"
+    },
+    "load_error": {
+      "heading": "Could not load the readiness overview."
+    }
   }
 }

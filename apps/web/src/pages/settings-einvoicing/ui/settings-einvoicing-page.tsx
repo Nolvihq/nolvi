@@ -34,6 +34,7 @@ import {
   formatSiren,
   type ConnectionCardError,
 } from "@/entities/einvoicing/connection-model";
+import { ReadinessSection } from "./readiness-section";
 
 // SettingsEinvoicingPage : page /settings/einvoicing (06-UI-SPEC S1 et S1a, EINV-01, D-12).
 // Réservée à l'owner : un autre rôle voit ForbiddenCard, sans requête de lecture (A-11). Le serveur reste
@@ -44,6 +45,8 @@ import {
 const PROVIDER_NAME = "SUPER PDP"; // texte fixe tant qu'aucun second adaptateur n'existe (A-15)
 const PROVIDER_URL = "https://www.superpdp.tech";
 const LEGAL_IDENTITY_PATH = "/settings/legal";
+// Ancre de la carte de connexion : cible des liens en page de l'état de préparation (07-UI-SPEC S2).
+const CONNECTION_ANCHOR_ID = "einvoicing-connection";
 const CLIENT_ID_FIELD = "einvoicing-client-id";
 const CLIENT_SECRET_FIELD = "einvoicing-client-secret";
 const CLIENT_ID_MAX_LENGTH = 200;
@@ -349,7 +352,10 @@ export function ConnectionCard(props: ConnectionCardProps) {
     ) : null;
 
   return (
-    <section className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">
+    <section
+      id={CONNECTION_ANCHOR_ID}
+      className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6"
+    >
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-slate-900">{t("einvoicing:connection.title")}</h2>
         <StatusPill state={state} />
@@ -502,7 +508,12 @@ export function SettingsEinvoicingPage() {
         />
       );
     }
-    return <ConnectionBody />;
+    return (
+      <>
+        <ReadinessSection />
+        <ConnectionBody />
+      </>
+    );
   }
 
   return (
