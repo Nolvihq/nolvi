@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { toast } from "@/shared/ui/sonner";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -47,29 +49,20 @@ import {
 const STEP_COUNT = 3;
 type Step = 1 | 2 | 3;
 
-const SAVE_ERROR = "Impossible d'enregistrer. Réessayez.";
-const READY_TOAST = "Votre espace est prêt.";
-const NAME_REQUIRED = "Saisissez le nom de votre organisation.";
 // Le serveur refuse plus de 120 points de code ; maxLength borne en unités UTF-16 (strictement plus sûr).
 const ORG_NAME_MAX_LENGTH = 120;
-const SAVE_LABEL = "Enregistrer et continuer";
-const FINISH_LABEL = "Enregistrer et terminer";
-const PENDING_LABEL = "Enregistrement…";
 
-const STEP_COPY: Record<Step, { title: string; help: string }> = {
-  1: {
-    title: "Comment s'appelle votre organisation ?",
-    help: "Il apparaît sur vos propositions et vos factures. Vous pourrez le modifier plus tard.",
-  },
-  2: {
-    title: "Vos informations légales",
-    help: "Elles sont obligatoires pour émettre une facture. Vous pouvez les compléter plus tard depuis la checklist.",
-  },
-  3: {
-    title: "Votre logo et votre couleur",
-    help: "Ils personnalisent le portail de vos clients. Vous pourrez les changer à tout moment dans Branding.",
-  },
-};
+// Titre et aide de chaque écran, résolus à l'appel dans la langue active.
+function stepCopy(step: Step, t: TFunction): { title: string; help: string } {
+  switch (step) {
+    case 1:
+      return { title: t("onboarding:wizard.steps.name.title"), help: t("onboarding:wizard.steps.name.help") };
+    case 2:
+      return { title: t("onboarding:wizard.steps.legal.title"), help: t("onboarding:wizard.steps.legal.help") };
+    case 3:
+      return { title: t("onboarding:wizard.steps.branding.title"), help: t("onboarding:wizard.steps.branding.help") };
+  }
+}
 
 interface StepFooterProps {
   primaryLabel: string;
@@ -82,22 +75,23 @@ interface StepFooterProps {
 // Boutons de pied : Retour et Passer à gauche, bouton principal à droite ; empilés (principal en haut)
 // sous 480 px.
 function StepFooter({ primaryLabel, isPending, primaryDisabled, onBack, onSkip }: StepFooterProps) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col-reverse gap-2 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between">
       <div className="flex flex-col gap-2 min-[480px]:flex-row">
         {onBack && (
           <Button type="button" variant="ghost" onClick={onBack} disabled={isPending}>
-            Retour
+            {t("onboarding:wizard.back")}
           </Button>
         )}
         {onSkip && (
           <Button type="button" variant="ghost" onClick={onSkip} disabled={isPending}>
-            Passer cette étape
+            {t("onboarding:wizard.skip")}
           </Button>
         )}
       </div>
       <Button type="submit" disabled={primaryDisabled || isPending} aria-busy={isPending}>
-        {isPending ? PENDING_LABEL : primaryLabel}
+        {isPending ? t("onboarding:wizard.pending") : primaryLabel}
       </Button>
     </div>
   );
@@ -109,11 +103,12 @@ interface NameStepProps {
 }
 
 function NameStep({ savedName, onSaved }: NameStepProps) {
+  const { t } = useTranslation();
   const { mutate: updateName, isPending } = useUpdateOrgName();
   const [name, setName] = useState(() => initialOrgName(savedName));
   const [touched, setTouched] = useState(false);
   const isEmpty = name.trim() === "";
-  const error = touched && isEmpty ? NAME_REQUIRED : undefined;
+  const error = touched && isEmpty ? t("onboarding:wizard.name_required") : undefined;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -122,13 +117,13 @@ function NameStep({ savedName, onSaved }: NameStepProps) {
       document.getElementById("onboarding-name")?.focus();
       return;
     }
-    updateName(name.trim(), { onSuccess: onSaved, onError: () => toast.error(SAVE_ERROR) });
+    updateName(name.trim(), { onSuccess: onSaved, onError: () => toast.error(t("onboarding:wizard.save_error")) });
   }
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Label htmlFor="onboarding-name">Nom de l'organisation</Label>
+        <Label htmlFor="onboarding-name">{t("onboarding:wizard.org_name_label")}</Label>
         <Input
           id="onboarding-name"
           value={name}
@@ -142,7 +137,7 @@ function NameStep({ savedName, onSaved }: NameStepProps) {
         />
         <FieldError id="onboarding-name-error" message={error} />
       </div>
-      <StepFooter primaryLabel={SAVE_LABEL} isPending={isPending} primaryDisabled={isEmpty} />
+      <StepFooter primaryLabel={t("onboarding:wizard.save_continue")} isPending={isPending} primaryDisabled={isEmpty} />
     </form>
   );
 }
@@ -155,6 +150,7 @@ interface LegalStepProps {
 }
 
 function LegalStep({ settings, onSaved, onBack, onSkip }: LegalStepProps) {
+  const { t } = useTranslation();
   const { mutate: patchSettings, isPending } = usePatchOrgSettings();
   const [initial] = useState(() => legalStepInitial(settings));
   const [values, setValues] = useState<LegalStepValues>(initial);
@@ -179,7 +175,7 @@ function LegalStep({ settings, onSaved, onBack, onSkip }: LegalStepProps) {
       onSaved();
       return;
     }
-    patchSettings(patch, { onSuccess: onSaved, onError: () => toast.error(SAVE_ERROR) });
+    patchSettings(patch, { onSuccess: onSaved, onError: () => toast.error(t("onboarding:wizard.save_error")) });
   }
 
   return (
@@ -198,7 +194,7 @@ function LegalStep({ settings, onSaved, onBack, onSkip }: LegalStepProps) {
         onChange={(value) => setField("defaultOperationCategory", value)}
         disabled={isPending}
       />
-      <StepFooter primaryLabel={SAVE_LABEL} isPending={isPending} onBack={onBack} onSkip={onSkip} />
+      <StepFooter primaryLabel={t("onboarding:wizard.save_continue")} isPending={isPending} onBack={onBack} onSkip={onSkip} />
     </form>
   );
 }
@@ -210,6 +206,7 @@ interface BrandingStepProps {
 }
 
 function BrandingStep({ settings, onBack, onDone }: BrandingStepProps) {
+  const { t } = useTranslation();
   const { mutateAsync: patchSettings } = usePatchOrgSettings();
   const { mutateAsync: completeOnboarding } = useCompleteOnboarding();
   const [initial] = useState(() => brandingStepInitial(settings));
@@ -223,10 +220,10 @@ function BrandingStep({ settings, onBack, onDone }: BrandingStepProps) {
     try {
       if (Object.keys(patch).length > 0) await patchSettings(patch);
       await completeOnboarding();
-      toast.success(READY_TOAST);
+      toast.success(t("onboarding:wizard.ready_toast"));
       onDone();
     } catch {
-      toast.error(SAVE_ERROR);
+      toast.error(t("onboarding:wizard.save_error"));
     } finally {
       setIsBusy(false);
     }
@@ -248,7 +245,7 @@ function BrandingStep({ settings, onBack, onDone }: BrandingStepProps) {
         disabled={isBusy}
       />
       <StepFooter
-        primaryLabel={FINISH_LABEL}
+        primaryLabel={t("onboarding:wizard.save_finish")}
         isPending={isBusy}
         primaryDisabled={colorError !== null}
         onBack={onBack}
@@ -263,18 +260,18 @@ interface ProgressProps {
 }
 
 function Progress({ step }: ProgressProps) {
+  const { t } = useTranslation();
+  const progressText = t("onboarding:wizard.progress_step", { step, total: STEP_COUNT });
   return (
     <div className="mb-6 flex flex-col gap-2">
-      <p className="text-xs text-slate-500">
-        Étape {step} sur {STEP_COUNT}
-      </p>
+      <p className="text-xs text-slate-500">{progressText}</p>
       <div
         role="progressbar"
-        aria-label="Progression de l'assistant"
+        aria-label={t("onboarding:wizard.progress_label")}
         aria-valuemin={1}
         aria-valuemax={STEP_COUNT}
         aria-valuenow={step}
-        aria-valuetext={`Étape ${step} sur ${STEP_COUNT}`}
+        aria-valuetext={progressText}
         className="flex gap-1"
       >
         {([1, 2, 3] as const).map((n) => (
@@ -303,6 +300,7 @@ interface WizardProps {
 }
 
 function Wizard({ orgName, headingRef }: WizardProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const signOut = useSignOut();
   const settings = useOnboardingSettings();
@@ -314,7 +312,7 @@ function Wizard({ orgName, headingRef }: WizardProps) {
     headingRef.current?.focus();
   }, [step, headingRef]);
 
-  const copy = STEP_COPY[step];
+  const copy = stepCopy(step, t);
 
   return (
     <AuthCard size="lg">
@@ -347,7 +345,7 @@ function Wizard({ orgName, headingRef }: WizardProps) {
         onClick={() => void signOut().then(() => window.location.replace("/login"))}
         className="mt-6 inline-flex min-h-6 items-center text-xs text-slate-500 underline underline-offset-2"
       >
-        Se déconnecter
+        {t("onboarding:wizard.sign_out")}
       </button>
     </AuthCard>
   );

@@ -45,5 +45,33 @@
       "ai_model_untested": "Modèle non testé.",
       "public_url_local": "L'URL publique de l'instance pointe vers localhost : les liens des emails ne fonctionneront pas depuis une autre machine."
     }
+  },
+  "wizard": {
+    "save_error": "Impossible d'enregistrer. Réessayez.",
+    "ready_toast": "Votre espace est prêt.",
+    "name_required": "Saisissez le nom de votre organisation.",
+    "save_continue": "Enregistrer et continuer",
+    "save_finish": "Enregistrer et terminer",
+    "pending": "Enregistrement…",
+    "back": "Retour",
+    "skip": "Passer cette étape",
+    "org_name_label": "Nom de l'organisation",
+    "progress_step": "Étape {{step}} sur {{total}}",
+    "progress_label": "Progression de l'assistant",
+    "sign_out": "Se déconnecter",
+    "steps": {
+      "name": {
+        "title": "Comment s'appelle votre organisation ?",
+        "help": "Il apparaît sur vos propositions et vos factures. Vous pourrez le modifier plus tard."
+      },
+      "legal": {
+        "title": "Vos informations légales",
+        "help": "Elles sont obligatoires pour émettre une facture. Vous pouvez les compléter plus tard depuis la checklist."
+      },
+      "branding": {
+        "title": "Votre logo et votre couleur",
+        "help": "Ils personnalisent le portail de vos clients. Vous pourrez les changer à tout moment dans Branding."
+      }
+    }
   }
 }

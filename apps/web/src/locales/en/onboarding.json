@@ -45,5 +45,33 @@
       "ai_model_untested": "Model not tested.",
       "public_url_local": "The public URL of the instance points to localhost: the links in emails will not work from another machine."
     }
+  },
+  "wizard": {
+    "save_error": "Could not save. Try again.",
+    "ready_toast": "Your workspace is ready.",
+    "name_required": "Enter the name of your organisation.",
+    "save_continue": "Save and continue",
+    "save_finish": "Save and finish",
+    "pending": "Saving…",
+    "back": "Back",
+    "skip": "Skip this step",
+    "org_name_label": "Organisation name",
+    "progress_step": "Step {{step}} of {{total}}",
+    "progress_label": "Setup progress",
+    "sign_out": "Sign out",
+    "steps": {
+      "name": {
+        "title": "What is your organisation called?",
+        "help": "It appears on your proposals and invoices. You can change it later."
+      },
+      "legal": {
+        "title": "Your legal information",
+        "help": "It is required to issue an invoice. You can complete it later from the checklist."
+      },
+      "branding": {
+        "title": "Your logo and colour",
+        "help": "They customise your clients' portal. You can change them at any time in Branding."
+      }
+    }
   }
 }
