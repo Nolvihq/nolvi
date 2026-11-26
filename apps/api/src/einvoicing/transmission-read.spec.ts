@@ -1,0 +1,240 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FakePaAdapter } from "@kessel/einvoicing";
+import { bootTestApp } from "../test-app";
+import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
+import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
+
+// e2e des lectures de transmission (EINV-03, D-11, D-12) : détail d'une facture et résumé de la liste. Postgres réel,
+// faux adaptateur du harnais, aucun appel réseau. Les états sont posés par basePrisma (le relevé est couvert ailleurs).
+
+const KEYRING = `k1:${"ab".repeat(32)}`;
+const CREATE_ORG = "/api/auth/organization/create";
+const CONNECTION = "/api/einvoicing/connection";
+const FREE_LINES = [
+  { sourceType: "FREE", description: "Conseil", quantity: "2", unitPrice: "50", vatRate: 0.2, position: 0 },
+];
+const PA_INVOICE_ID = "pa-read-secret-id";
+const SHA256 = "a".repeat(64);
+
+interface TestOrg {
+  orgId: string;
+  cookie: string;
+}
+
+interface Issued {
+  invoiceId: string;
+  transmissionId: string;
+}
+
+interface DetailBody {
+  transmission: {
+    id: string;
+    invoiceId: string;
+    status: string;
+    lifecycleCode: string | null;
+    reasonCode: string | null;
+    paReason: string | null;
+    canRetry: boolean;
+    connectionBlocked: boolean;
+    frozenSha256: string | null;
+    events: { id: string; kind: string; lifecycleCode: string | null; reason: string | null; occurredAt: string }[];
+  } | null;
+}
+
+describe("lecture de la transmission d'une facture (real Postgres, faux adaptateur)", () => {
+  let app: TestApp;
+  let orgA: TestOrg;
+  let orgB: TestOrg;
+  let memberCookie: string;
+  const fake = new FakePaAdapter({ connection: { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN } });
+
+  const post = (cookie: string, path: string, body?: unknown): Promise<Response> =>
+    fetch(`${app.baseUrl}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const get = (cookie: string, path: string): Promise<Response> => fetch(`${app.baseUrl}${path}`, { headers: { cookie } });
+  const detailPath = (invoiceId: string): string => `/api/einvoicing/invoices/${invoiceId}/transmission`;
+
+  async function newOrg(label: string): Promise<TestOrg> {
+    const owner = await signup(app, label);
+    const res = await post(owner.cookie, CREATE_ORG, {
+      name: label,
+      slug: `${label.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    });
+    expect([200, 201]).toContain(res.status);
+    const orgId = ((await res.json()) as { id: string }).id;
+    await setActive(app, owner.cookie, orgId);
+    await seedIssuableIdentity(app, orgId);
+    return { orgId, cookie: owner.cookie };
+  }
+
+  async function connect(org: TestOrg): Promise<void> {
+    const res = await fetch(`${app.baseUrl}${CONNECTION}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: org.cookie },
+      body: JSON.stringify({ clientId: "client-read", clientSecret: "secret-read" }),
+    });
+    expect(res.status).toBe(200);
+  }
+
+  async function draftOf(org: TestOrg): Promise<string> {
+    const draft = await post(org.cookie, "/api/invoices", {
+      dueDate: "2035-01-01T00:00:00.000Z",
+      freeLines: FREE_LINES,
+      clientOrgId: await createIssuableClient(app, org.orgId),
+    });
+    expect(draft.status).toBe(201);
+    return ((await draft.json()) as { id: string }).id;
+  }
+
+  // Facture émise sur une org connectée : une transmission PENDING.
+  async function issued(org: TestOrg): Promise<Issued> {
+    const invoiceId = await draftOf(org);
+    expect((await post(org.cookie, `/api/invoices/${invoiceId}/issue`)).status).toBe(201);
+    const transmission = await app.basePrisma.invoiceTransmission.findUniqueOrThrow({ where: { invoiceId } });
+    return { invoiceId, transmissionId: transmission.id };
+  }
+
+  const detailOf = async (cookie: string, invoiceId: string): Promise<DetailBody> => {
+    const res = await get(cookie, detailPath(invoiceId));
+    expect(res.status).toBe(200);
+    return (await res.json()) as DetailBody;
+  };
+
+  const setConnectionStatus = (orgId: string, status: "ACTIVE" | "BLOCKED" | "DISCONNECTED") =>
+    app.basePrisma.eInvoiceConnection.update({ where: { orgId }, data: { status } });
+
+  beforeAll(async () => {
+    app = await bootTestApp({ env: { EINVOICE_CREDENTIALS_KEYS: KEYRING }, paPort: fake, disableThrottle: true });
+    orgA = await newOrg("ReadA");
+    await connect(orgA);
+    orgB = await newOrg("ReadB");
+    await connect(orgB);
+    const member = await signup(app, "ReadMember");
+    await addMember(app, orgA.cookie, orgA.orgId, member.userId, "member");
+    await setActive(app, member.cookie, orgA.orgId);
+    memberCookie = member.cookie;
+  });
+
+  afterAll(async () => {
+    await app?.stop();
+  });
+
+  describe("détail d'une transmission", () => {
+    it("FAILED PRECHECK sans identifiant PA : renvoi permis, jamais présenté comme rejeté", async () => {
+      const { invoiceId, transmissionId } = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "FAILED", reasonCode: "PRECHECK" },
+      });
+
+      const { transmission } = await detailOf(orgA.cookie, invoiceId);
+
+      expect(transmission).toMatchObject({ id: transmissionId, invoiceId, status: "FAILED", reasonCode: "PRECHECK", canRetry: true });
+      expect(transmission?.status).not.toBe("REJECTED");
+    });
+
+    it("DEPOSITED : dernier code, pas de renvoi", async () => {
+      const { invoiceId, transmissionId } = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "DEPOSITED", lifecycleCode: "200", paInvoiceId: PA_INVOICE_ID },
+      });
+
+      const { transmission } = await detailOf(orgA.cookie, invoiceId);
+
+      expect(transmission).toMatchObject({ status: "DEPOSITED", lifecycleCode: "200", canRetry: false });
+    });
+
+    it("FAILED CONNECTION_REPLACED avec identifiant PA : raison conservée, pas de renvoi", async () => {
+      const { invoiceId, transmissionId } = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "FAILED", reasonCode: "CONNECTION_REPLACED", paInvoiceId: PA_INVOICE_ID },
+      });
+
+      const { transmission } = await detailOf(orgA.cookie, invoiceId);
+
+      expect(transmission).toMatchObject({ status: "FAILED", reasonCode: "CONNECTION_REPLACED", canRetry: false });
+    });
+
+    it("empreinte du fichier figé et motif de la PA présents", async () => {
+      const { invoiceId, transmissionId } = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "REJECTED", lifecycleCode: "213", frozenSha256: SHA256, paReason: "Numéro de TVA invalide" },
+      });
+
+      const { transmission } = await detailOf(orgA.cookie, invoiceId);
+
+      expect(transmission).toMatchObject({ frozenSha256: SHA256, paReason: "Numéro de TVA invalide", status: "REJECTED" });
+    });
+
+    it("connexion BLOCKED : connectionBlocked vrai", async () => {
+      const { invoiceId } = await issued(orgB);
+      await setConnectionStatus(orgB.orgId, "BLOCKED");
+      try {
+        const { transmission } = await detailOf(orgB.cookie, invoiceId);
+        expect(transmission?.connectionBlocked).toBe(true);
+      } finally {
+        await setConnectionStatus(orgB.orgId, "ACTIVE");
+      }
+      expect((await detailOf(orgB.cookie, invoiceId)).transmission?.connectionBlocked).toBe(false);
+    });
+
+    it("historique du plus récent au plus ancien, sans code brut ni identifiant PA", async () => {
+      const { invoiceId, transmissionId } = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "DEPOSITED", lifecycleCode: "200", paInvoiceId: PA_INVOICE_ID },
+      });
+      const base = Date.now();
+      await app.basePrisma.invoiceTransmissionEvent.createMany({
+        data: [
+          { orgId: orgA.orgId, transmissionId, kind: "PA_LIFECYCLE", paEventId: "9001", lifecycleCode: "200", rawCode: "fr:200", occurredAt: new Date(base + 1000) },
+          { orgId: orgA.orgId, transmissionId, kind: "PA_OTHER", paEventId: "9002", lifecycleCode: null, rawCode: "fr:220", occurredAt: new Date(base + 2000) },
+        ],
+      });
+
+      const res = await get(orgA.cookie, detailPath(invoiceId));
+      const raw = await res.text();
+      const { transmission } = JSON.parse(raw) as DetailBody;
+
+      expect(transmission?.events.slice(0, 2).map((event) => event.kind)).toEqual(["PA_OTHER", "PA_LIFECYCLE"]);
+      const times = (transmission?.events ?? []).map((event) => new Date(event.occurredAt).getTime());
+      expect(times).toEqual([...times].sort((a, b) => b - a));
+      for (const forbidden of ["rawCode", "credentialsCipher", "paInvoiceId", PA_INVOICE_ID, "fr:220"]) {
+        expect(raw).not.toContain(forbidden);
+      }
+    });
+
+    it("facture sans transmission : { transmission: null }", async () => {
+      const invoiceId = await draftOf(orgA);
+      expect(await detailOf(orgA.cookie, invoiceId)).toEqual({ transmission: null });
+    });
+
+    it("facture de l'org B demandée par l'org A : 404", async () => {
+      const { invoiceId } = await issued(orgB);
+      expect((await get(orgA.cookie, detailPath(invoiceId))).status).toBe(404);
+      expect((await get(orgB.cookie, detailPath(invoiceId))).status).toBe(200);
+    });
+
+    it("identifiant qui n'est pas un UUID : 404", async () => {
+      expect((await get(orgA.cookie, detailPath("pas-un-uuid"))).status).toBe(404);
+    });
+
+    it("un membre (non owner) lit le détail : 200", async () => {
+      const { invoiceId } = await issued(orgA);
+      const res = await get(memberCookie, detailPath(invoiceId));
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as DetailBody).transmission?.invoiceId).toBe(invoiceId);
+    });
+
+    it("sans session : refusé", async () => {
+      const res = await fetch(`${app.baseUrl}${detailPath("00000000-0000-4000-8000-000000000000")}`);
+      expect([401, 403]).toContain(res.status);
+    });
+  });
+});

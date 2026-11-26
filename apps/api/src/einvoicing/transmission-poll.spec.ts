@@ -42,13 +42,16 @@ interface DetailBody {
 }
 
 type JobModule = typeof import("./transmission-poll.job");
+type DispatchJobModule = typeof import("./transmission-dispatch.job");
 type PollModule = typeof import("./transmission-poll.service");
 
 describe("relevé des événements de la plateforme agréée (real Postgres, faux adaptateur)", () => {
   let app: TestApp;
   let jobModule: JobModule;
   let pollModule: PollModule;
+  let dispatchJobModule: DispatchJobModule;
   let sharedOrg: TestOrg;
+  let otherOrg: TestOrg;
   let nextPaEventId = 1000;
   let nextPaInvoice = 1;
   const fake = new FakePaAdapter({ connection: { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN } });
@@ -62,6 +65,8 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
   const get = (cookie: string, path: string): Promise<Response> => fetch(`${app.baseUrl}${path}`, { headers: { cookie } });
 
   const job = () => app._nestApp.get(jobModule.TransmissionPollJob) as InstanceType<JobModule["TransmissionPollJob"]>;
+  const dispatchJob = () =>
+    app._nestApp.get(dispatchJobModule.TransmissionDispatchJob) as InstanceType<DispatchJobModule["TransmissionDispatchJob"]>;
   const service = () =>
     app._nestApp.get(pollModule.TransmissionPollService) as InstanceType<PollModule["TransmissionPollService"]>;
 
@@ -139,16 +144,24 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
     app = await bootTestApp({ env: { EINVOICE_CREDENTIALS_KEYS: KEYRING }, paPort: fake, disableThrottle: true });
     jobModule = await import("./transmission-poll.job");
     pollModule = await import("./transmission-poll.service");
+    dispatchJobModule = await import("./transmission-dispatch.job");
     sharedOrg = await newOrg("PollShared");
     await connect(sharedOrg);
+    otherOrg = await newOrg("PollOther");
+    await connect(otherOrg);
   });
 
   afterAll(async () => {
     await app?.stop();
   });
 
-  beforeEach(() => {
+  // Chaque cas part d'un état propre : les lignes SUBMITTED des cas précédents ne sont plus relues par le rattrapage.
+  beforeEach(async () => {
     fake.calls.listEvents.length = 0;
+    await app.basePrisma.invoiceTransmission.updateMany({
+      where: { status: "SUBMITTED" },
+      data: { status: "FAILED", reasonCode: "PRECHECK", paInvoiceId: null },
+    });
   });
 
   afterEach(() => {
@@ -168,6 +181,301 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
     expect(await cursorOf(sub.org.orgId)).toBe(BigInt(events[0].paEventId));
     expect((await rowOf(sub.transmissionId)).status).toBe("DEPOSITED");
   });
+
+  const eventsOf = (transmissionId: string) =>
+    app.basePrisma.invoiceTransmissionEvent.findMany({ where: { transmissionId, paEventId: { not: null } } });
+  const setConnection = (orgId: string, data: Record<string, unknown>) =>
+    app.basePrisma.eInvoiceConnection.update({ where: { orgId }, data });
+
+  describe("pages, idempotence, factures inconnues", () => {
+    it("2 500 événements : trois pages, curseur sur le dernier, relecture sans doublon et depuis le curseur", async () => {
+      const sub = await submitted();
+      const start = await cursorOf(sub.org.orgId);
+      const before = lifecycle("unknown-bulk", Array(1200).fill("200"));
+      const real = lifecycle(sub.paInvoiceId, ["200"]);
+      const after = lifecycle("unknown-bulk", Array(1299).fill("200"));
+      fake.push(...before, ...real, ...after);
+      const first = Number(before[0].paEventId);
+      const last = after[after.length - 1].paEventId;
+
+      await service().pollOrg(sub.org.orgId, new Date());
+
+      expect(fake.calls.listEvents).toEqual([
+        start === null ? null : start.toString(),
+        String(first + 999),
+        String(first + 1999),
+      ]);
+      expect(await cursorOf(sub.org.orgId)).toBe(BigInt(last));
+      expect(await eventsOf(sub.transmissionId)).toHaveLength(1);
+
+      fake.calls.listEvents.length = 0;
+      await service().pollOrg(sub.org.orgId, new Date());
+      expect(fake.calls.listEvents).toEqual([last]);
+      await service().pollAll(new Date());
+      expect(await eventsOf(sub.transmissionId)).toHaveLength(1);
+      expect((await rowOf(sub.transmissionId)).status).toBe("DEPOSITED");
+    });
+
+    it("facture inconnue de Kessel : rien de créé, curseur avancé", async () => {
+      const sub = await submitted();
+      const events = lifecycle("pa-inconnue-autre-outil", ["200", "205"]);
+      fake.push(...events);
+
+      await service().pollOrg(sub.org.orgId, new Date());
+
+      expect(await cursorOf(sub.org.orgId)).toBe(BigInt(events[1].paEventId));
+      expect(await eventsOf(sub.transmissionId)).toHaveLength(0);
+      expect((await rowOf(sub.transmissionId)).status).toBe("SUBMITTED");
+    });
+
+    it("page vide avec has_more vrai : une seule lecture, pas de boucle", async () => {
+      const cursor = String(await cursorOf(sharedOrg.orgId));
+      const spy = vi
+        .spyOn(fake, "listEvents")
+        .mockResolvedValue({ kind: "OK", value: { events: [], lastCursor: cursor, hasMore: true } });
+
+      await service().pollOrg(sharedOrg.orgId, new Date());
+
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it("PA qui annonce des pages sans fin : au plus MAX_POLL_PAGES lectures par passage", async () => {
+      const base = nextPaEventId;
+      nextPaEventId += pollModule.MAX_POLL_PAGES + 10;
+      let call = 0;
+      const spy = vi.spyOn(fake, "listEvents").mockImplementation(async () => {
+        call += 1;
+        const id = String(base + call);
+        const [event] = fakeLifecycleEvents("pa-sans-fin", ["200"], base + call);
+        return { kind: "OK", value: { events: [event], lastCursor: id, hasMore: true } };
+      });
+
+      await service().pollOrg(sharedOrg.orgId, new Date());
+
+      expect(spy).toHaveBeenCalledTimes(pollModule.MAX_POLL_PAGES);
+      expect(await cursorOf(sharedOrg.orgId)).toBe(BigInt(base + pollModule.MAX_POLL_PAGES));
+    });
+  });
+
+  describe("portée du compte", () => {
+    it("transmission CONNECTION_REPLACED : événement ni stocké ni appliqué, curseur avancé", async () => {
+      const sub = await submitted();
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: sub.transmissionId },
+        data: { status: "FAILED", reasonCode: "CONNECTION_REPLACED" },
+      });
+      const events = lifecycle(sub.paInvoiceId, ["200"]);
+      fake.push(...events);
+
+      await service().pollOrg(sub.org.orgId, new Date());
+
+      expect(await eventsOf(sub.transmissionId)).toHaveLength(0);
+      expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "FAILED", reasonCode: "CONNECTION_REPLACED" });
+      expect(await cursorOf(sub.org.orgId)).toBe(BigInt(events[0].paEventId));
+    });
+
+    it("remplacement de compte pendant le passage : la page est annulée, l'ancien curseur n'est pas réécrit", async () => {
+      const sub = await submitted();
+      const previous = await cursorOf(sub.org.orgId);
+      fake.push(...lifecycle(sub.paInvoiceId, ["200"]));
+      const original = fake.listEvents.bind(fake);
+      vi.spyOn(fake, "listEvents").mockImplementation(async (creds, query) => {
+        const result = await original(creds, query);
+        await setConnection(sub.org.orgId, { env: "production", lastEventId: null });
+        return result;
+      });
+
+      await service().pollOrg(sub.org.orgId, new Date());
+
+      expect(await cursorOf(sub.org.orgId)).toBeNull();
+      expect(await eventsOf(sub.transmissionId)).toHaveLength(0);
+      expect((await rowOf(sub.transmissionId)).status).toBe("SUBMITTED");
+      await setConnection(sub.org.orgId, { env: "sandbox", lastEventId: previous });
+    });
+
+    it("un événement portant l'identifiant PA d'une autre org ne touche jamais sa transmission", async () => {
+      const mine = await submitted();
+      const theirs = await submitted({ org: otherOrg });
+      fake.push(...lifecycle(theirs.paInvoiceId, ["200"]));
+
+      await service().pollOrg(mine.org.orgId, new Date());
+
+      expect((await rowOf(theirs.transmissionId)).status).toBe("SUBMITTED");
+      expect(await eventsOf(theirs.transmissionId)).toHaveLength(0);
+    });
+  });
+
+  describe("rattrapage par facture", () => {
+    const minutesAgo = (minutes: number): Date => new Date(Date.now() - minutes * MINUTE_MS);
+
+    it("événement manqué (identifiant sous le curseur) : relu par identifiant PA, stocké une seule fois", async () => {
+      const sub = await submitted({ submitStartedAt: minutesAgo(40) });
+      const old = fakeLifecycleEvents(sub.paInvoiceId, ["200"], 5 + nextPaInvoice);
+      fake.push(...old);
+      expect(BigInt(old[0].paEventId)).toBeLessThan((await cursorOf(sub.org.orgId)) ?? 0n);
+
+      await job().run();
+      await job().run();
+
+      expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "DEPOSITED", lifecycleCode: "200" });
+      expect(await eventsOf(sub.transmissionId)).toHaveLength(1);
+    });
+
+    it("borné : 20 lignes par passage, marqueur à 6 h, lignes récentes et déposées jamais relues", async () => {
+      const due: Submitted[] = [];
+      for (let index = 0; index < 25; index += 1) due.push(await submitted({ submitStartedAt: minutesAgo(40) }));
+      const recent = await submitted({ submitStartedAt: minutesAgo(10) });
+      const deposited = await submitted({ submitStartedAt: minutesAgo(40), status: "DEPOSITED" });
+      const spy = vi.spyOn(fake, "listInvoiceEvents");
+      const now = new Date();
+
+      await service().pollOrg(sharedOrg.orgId, now);
+      expect(spy).toHaveBeenCalledTimes(pollModule.BACKFILL_BATCH);
+      const marked = await app.basePrisma.invoiceTransmission.findMany({
+        where: { id: { in: due.map((row) => row.transmissionId) }, nextAttemptAt: { not: null } },
+      });
+      expect(marked).toHaveLength(pollModule.BACKFILL_BATCH);
+      for (const row of marked) {
+        expect(row.nextAttemptAt?.getTime()).toBe(now.getTime() + pollModule.BACKFILL_RECHECK_MS);
+      }
+
+      spy.mockClear();
+      await service().pollOrg(sharedOrg.orgId, now);
+      expect(spy).toHaveBeenCalledTimes(5);
+      const read = spy.mock.calls.map((call) => call[1]);
+      expect(read).not.toContain(recent.paInvoiceId);
+      expect(read).not.toContain(deposited.paInvoiceId);
+    });
+
+    it("identifiants refusés au rattrapage : connexion BLOCKED, rattrapage arrêté", async () => {
+      await submitted({ submitStartedAt: minutesAgo(40) });
+      await submitted({ submitStartedAt: minutesAgo(41) });
+      const spy = vi.spyOn(fake, "listInvoiceEvents").mockResolvedValue({ kind: "AUTH_FAILED" });
+
+      await service().pollOrg(sharedOrg.orgId, new Date());
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      const connection = await app.basePrisma.eInvoiceConnection.findUniqueOrThrow({ where: { orgId: sharedOrg.orgId } });
+      expect(connection.status).toBe("BLOCKED");
+      await setConnection(sharedOrg.orgId, { status: "ACTIVE" });
+    });
+
+    it("erreur réessayable au rattrapage : arrêt, marqueur intact", async () => {
+      const first = await submitted({ submitStartedAt: minutesAgo(40) });
+      await submitted({ submitStartedAt: minutesAgo(41) });
+      const spy = vi.spyOn(fake, "listInvoiceEvents").mockResolvedValue({ kind: "RETRYABLE", code: "UNAVAILABLE" });
+
+      await service().pollOrg(sharedOrg.orgId, new Date());
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect((await rowOf(first.transmissionId)).nextAttemptAt).toBeNull();
+    });
+
+    it("le marqueur ne déclenche aucun envoi : une ligne SUBMITTED à nextAttemptAt échu n'est pas réclamée", async () => {
+      const sub = await submitted({ submitStartedAt: minutesAgo(5) });
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: sub.transmissionId },
+        data: { nextAttemptAt: minutesAgo(1) },
+      });
+      fake.calls.submit.length = 0;
+
+      await dispatchJob().run();
+
+      expect(fake.calls.submit).toHaveLength(0);
+      expect((await rowOf(sub.transmissionId)).status).toBe("SUBMITTED");
+    });
+  });
+
+  describe("issues de la PA", () => {
+    it("200 puis 213 avec motif : REJECTED, motif borné à 500, un 200 tardif ne change rien", async () => {
+      const sub = await submitted();
+      const [deposited, rejected] = lifecycle(sub.paInvoiceId, ["200", "213"]);
+      fake.push(deposited, { ...rejected, reason: `  ${"é".repeat(600)}  ` });
+      await service().pollOrg(sub.org.orgId, new Date());
+
+      const row = await rowOf(sub.transmissionId);
+      expect(row).toMatchObject({ status: "REJECTED", lifecycleCode: "213" });
+      expect(Array.from(row.paReason ?? "")).toHaveLength(500);
+
+      fake.push(...lifecycle(sub.paInvoiceId, ["200"]));
+      await service().pollOrg(sub.org.orgId, new Date());
+      expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "REJECTED", lifecycleCode: "213" });
+    });
+
+    it("200, 205, 210 : REFUSED", async () => {
+      const sub = await submitted();
+      fake.push(...lifecycle(sub.paInvoiceId, ["200", "205", "210"]));
+      await service().pollOrg(sub.org.orgId, new Date());
+      expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "REFUSED", lifecycleCode: "210" });
+    });
+
+    it("rejet de plateforme après acceptation : REJECTED", async () => {
+      const sub = await submitted();
+      fake.push(...lifecycle(sub.paInvoiceId, ["200", "PLATFORM_REJECTED"]));
+      await service().pollOrg(sub.org.orgId, new Date());
+      expect((await rowOf(sub.transmissionId)).status).toBe("REJECTED");
+    });
+
+    it("code de bord fr:220 : stocké tel quel comme autre événement, statut inchangé", async () => {
+      const sub = await submitted();
+      const [event] = lifecycle(sub.paInvoiceId, ["200"]);
+      fake.push({ ...event, kind: "OTHER", lifecycleCode: null, rawCode: "fr:220" });
+      await service().pollOrg(sub.org.orgId, new Date());
+
+      const stored = await eventsOf(sub.transmissionId);
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({ kind: "PA_OTHER", rawCode: "fr:220", lifecycleCode: null });
+      expect((await rowOf(sub.transmissionId)).status).toBe("SUBMITTED");
+    });
+  });
+
+  describe("erreurs et connexions", () => {
+    it("identifiants refusés au relevé : connexion BLOCKED, curseur inchangé", async () => {
+      const before = await cursorOf(sharedOrg.orgId);
+      vi.spyOn(fake, "listEvents").mockResolvedValue({ kind: "AUTH_FAILED" });
+
+      await service().pollOrg(sharedOrg.orgId, new Date());
+
+      const connection = await app.basePrisma.eInvoiceConnection.findUniqueOrThrow({ where: { orgId: sharedOrg.orgId } });
+      expect(connection.status).toBe("BLOCKED");
+      expect(connection.lastEventId).toBe(before);
+      await setConnection(sharedOrg.orgId, { status: "ACTIVE" });
+    });
+
+    it("erreur réessayable : curseur inchangé, les autres orgs sont relevées au même passage", async () => {
+      const mine = await submitted();
+      const theirs = await submitted({ org: otherOrg });
+      fake.push(...lifecycle(mine.paInvoiceId, ["200"]), ...lifecycle(theirs.paInvoiceId, ["200"]));
+      const cursors = [await cursorOf(mine.org.orgId), await cursorOf(theirs.org.orgId)];
+      vi.spyOn(fake, "listEvents").mockResolvedValueOnce({ kind: "RETRYABLE", code: "UNAVAILABLE" });
+
+      await service().pollAll(new Date());
+
+      const statuses = [(await rowOf(mine.transmissionId)).status, (await rowOf(theirs.transmissionId)).status];
+      expect(statuses.filter((status) => status === "DEPOSITED")).toHaveLength(1);
+      const after = [await cursorOf(mine.org.orgId), await cursorOf(theirs.org.orgId)];
+      expect(after.filter((cursor, index) => cursor === cursors[index])).toHaveLength(1);
+
+      vi.restoreAllMocks();
+      await service().pollAll(new Date());
+      expect((await rowOf(mine.transmissionId)).status).toBe("DEPOSITED");
+      expect((await rowOf(theirs.transmissionId)).status).toBe("DEPOSITED");
+    });
+
+    it.each(["BLOCKED", "DISCONNECTED"] as const)("connexion %s : jamais relevée", async (status) => {
+      const theirs = await submitted({ org: otherOrg });
+      fake.push(...lifecycle(theirs.paInvoiceId, ["200"]));
+      const before = await cursorOf(otherOrg.orgId);
+      await setConnection(otherOrg.orgId, { status });
+
+      await service().pollAll(new Date());
+      await service().pollOrg(otherOrg.orgId, new Date());
+
+      expect((await rowOf(theirs.transmissionId)).status).toBe("SUBMITTED");
+      expect(await cursorOf(otherOrg.orgId)).toBe(before);
+      await setConnection(otherOrg.orgId, { status: "ACTIVE" });
+      await service().pollOrg(otherOrg.orgId, new Date());
+    });
+  });
 });
 
-export { MINUTE_MS };
