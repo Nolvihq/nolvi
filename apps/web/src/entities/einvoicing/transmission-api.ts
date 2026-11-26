@@ -6,7 +6,8 @@ import { INVOICES_KEY } from "@/entities/invoice/keys";
 import { refetchIntervalMs } from "./transmission-model";
 
 // Couche data de la transmission d'une facture (EINV-03, EINV-05, D-12).
-// GET /api/einvoicing/invoices/:invoiceId/transmission, POST /api/einvoicing/transmissions/:id/retry (owner).
+// GET /api/einvoicing/invoices/:invoiceId/transmission, POST /api/einvoicing/transmissions/:id/retry (owner),
+// et le renvoi de la notification d'encaissement (owner).
 
 export const EINVOICE_TRANSMISSION_KEY = "einvoicing-transmission";
 
@@ -21,7 +22,8 @@ export function useInvoiceTransmission(invoiceId: string, enabled: boolean) {
     queryKey: transmissionKey(invoiceId),
     queryFn: () => api.get<InvoiceTransmissionLookupDto>(`/einvoicing/invoices/${invoiceId}/transmission`),
     enabled,
-    refetchInterval: (query) => refetchIntervalMs([query.state.data?.transmission]),
+    refetchInterval: (query) =>
+      refetchIntervalMs([query.state.data?.transmission], [query.state.data?.transmission?.collection?.state]),
     refetchIntervalInBackground: false,
   });
 }
@@ -37,6 +39,16 @@ export function useRetryTransmission(invoiceId: string) {
         qc.invalidateQueries({ queryKey: INVOICES_KEY }),
       ]);
     },
+  });
+}
+
+// Renvoi de la notification d'encaissement par l'owner (403 autre rôle, 409 hors état renvoyable, 404 autre organisation).
+// Aucun changement optimiste : la fiche est relue à la fin de la mutation, réussie ou non.
+export function useResendCollection(invoiceId: string) {
+  const qc = useQueryClient();
+  return useMutation<void, Error, string>({
+    mutationFn: (transmissionId) => api.post<void>(`/einvoicing/transmissions/${transmissionId}/collection/retry`),
+    onSettled: () => qc.invalidateQueries({ queryKey: transmissionKey(invoiceId) }),
   });
 }
 

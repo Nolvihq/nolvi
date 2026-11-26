@@ -62,6 +62,8 @@ function render(tr: InvoiceTransmissionDetailDto, overrides: Partial<Transmissio
         onCorrect={noop}
         onRetry={noop}
         retryPending={false}
+        onResendCollection={noop}
+        resendCollectionPending={false}
         {...overrides}
       />
     </MemoryRouter>,
@@ -349,6 +351,40 @@ describe("TransmissionCardView : notification d'encaissement (S4, D-05)", () => 
 
     expect(html).toContain('role="alert"');
     expect(html).toContain("La facture reste payée dans Kessel.");
+  });
+
+  describe("renvoi de la notification (A-10)", () => {
+    const failed = (canResend: boolean) => deposited({ state: "FAILED", nextAttemptAt: null, canResend });
+
+    it("owner et canResend : bouton outline Renvoyer la notification, actif", () => {
+      const html = render(failed(true));
+
+      expect(html).toContain("Renvoyer la notification");
+      expect(html).toContain("<button");
+      expect(html).not.toContain('disabled=""');
+      expect(html).toContain('aria-busy="false"');
+    });
+
+    it("membre : pas de bouton", () => {
+      expect(render(failed(true), { isOwner: false })).not.toContain("Renvoyer la notification");
+    });
+
+    it("canResend faux : pas de bouton", () => {
+      expect(render(failed(false))).not.toContain("Renvoyer la notification");
+    });
+
+    it("en cours : bouton désactivé avec aria-busy", () => {
+      const html = render(failed(true), { resendCollectionPending: true });
+
+      expect(html).toContain('disabled=""');
+      expect(html).toContain('aria-busy="true"');
+    });
+
+    it("hors FAILED : jamais de bouton, même si le serveur répond canResend", () => {
+      const html = render(deposited({ state: "RETRYING", nextAttemptAt: "2026-11-27T10:00:00.000Z", canResend: true }));
+
+      expect(html).not.toContain("Renvoyer la notification");
+    });
   });
 
   it("CONFIRMED : aucun bloc, badge Encaissée et note mise à jour", () => {

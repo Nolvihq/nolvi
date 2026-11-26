@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { AlertCircle, AlertTriangle, ChevronDown, FileMinus } from "lucide-react";
+import { AlertCircle, AlertTriangle, ChevronDown, FileMinus, RotateCw } from "lucide-react";
 import type {
   ClientOrgDto,
   InvoiceCollectionDto,
@@ -14,7 +14,7 @@ import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { formatDateTime } from "@/shared/lib/format";
-import { useInvoiceTransmission, useRetryTransmission } from "@/entities/einvoicing/transmission-api";
+import { useInvoiceTransmission, useResendCollection, useRetryTransmission } from "@/entities/einvoicing/transmission-api";
 import {
   TRANSMISSION_HUE_CLASS,
   collectionPanel,
@@ -276,7 +276,19 @@ function FailedPanel({ transmission, invoice, isOwner, onRetry, retryPending }: 
 
 // Bloc de la notification d'encaissement (S4). L'état vient du serveur. Le panneau rouge est un composant à part :
 // son rôle `alert` n'existe qu'au premier rendu, donc à son apparition, jamais à un rafraîchissement de 30 s.
-function CollectionFailedPanel({ text }: { text: string }) {
+interface CollectionActionProps {
+  isOwner: boolean;
+  onResend: () => void;
+  resendPending: boolean;
+}
+
+interface CollectionFailedPanelProps extends CollectionActionProps {
+  text: string;
+  canResend: boolean;
+}
+
+function CollectionFailedPanel({ text, canResend, isOwner, onResend, resendPending }: CollectionFailedPanelProps) {
+  const { t } = useTranslation();
   const [firstRender, setFirstRender] = useState(true);
   useEffect(() => setFirstRender(false), []);
   return (
@@ -285,11 +297,23 @@ function CollectionFailedPanel({ text }: { text: string }) {
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
         <p>{text}</p>
       </div>
+      {isOwner && canResend && (
+        <div className="mt-3">
+          <Button variant="outline" disabled={resendPending} aria-busy={resendPending} onClick={onResend}>
+            <RotateCw className="h-4 w-4" />
+            {t("einvoicing:collection.action.retry")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
-function CollectionBlock({ collection }: { collection: InvoiceCollectionDto }) {
+interface CollectionBlockProps extends CollectionActionProps {
+  collection: InvoiceCollectionDto;
+}
+
+function CollectionBlock({ collection, isOwner, onResend, resendPending }: CollectionBlockProps) {
   const { t } = useTranslation();
   const panel = collectionPanel(collection);
   if (panel === null) return null;
@@ -307,7 +331,15 @@ function CollectionBlock({ collection }: { collection: InvoiceCollectionDto }) {
       </div>
     );
   }
-  return <CollectionFailedPanel text={text} />;
+  return (
+    <CollectionFailedPanel
+      text={text}
+      canResend={collection.canResend}
+      isOwner={isOwner}
+      onResend={onResend}
+      resendPending={resendPending}
+    />
+  );
 }
 
 function BlockedPanel({ isOwner }: { isOwner: boolean }) {
@@ -340,6 +372,8 @@ export interface TransmissionCardViewProps {
   onCorrect: () => void;
   onRetry: () => void;
   retryPending: boolean;
+  onResendCollection: () => void;
+  resendCollectionPending: boolean;
 }
 
 export function TransmissionCardView({
@@ -350,6 +384,8 @@ export function TransmissionCardView({
   onCorrect,
   onRetry,
   retryPending,
+  onResendCollection,
+  resendCollectionPending,
 }: TransmissionCardViewProps) {
   const { t } = useTranslation();
   const badge = transmissionBadge(transmission);
@@ -383,7 +419,14 @@ export function TransmissionCardView({
         </div>
       )}
 
-      {transmission.collection !== null && <CollectionBlock collection={transmission.collection} />}
+      {transmission.collection !== null && (
+        <CollectionBlock
+          collection={transmission.collection}
+          isOwner={isOwner}
+          onResend={onResendCollection}
+          resendPending={resendCollectionPending}
+        />
+      )}
 
       {notApplicableKey !== undefined && <p className="mt-3 text-sm text-slate-600">{t(notApplicableKey)}</p>}
 
@@ -421,6 +464,7 @@ export function TransmissionCard({ invoice, flags, isOwner, client }: Transmissi
   const isDraft = invoice.status === "DRAFT";
   const { data } = useInvoiceTransmission(invoice.id, !isDraft);
   const retry = useRetryTransmission(invoice.id);
+  const resendCollection = useResendCollection(invoice.id);
   const transmission = data?.transmission ?? null;
 
   if (isDraft || transmission === null) return null;
@@ -429,6 +473,12 @@ export function TransmissionCard({ invoice, flags, isOwner, client }: Transmissi
     retry.mutate(transmission.id, {
       onSuccess: () => toast.success(t("einvoicing:toast.retry_ok")),
       onError: () => toast.error(t("einvoicing:toast.retry_error")),
+    });
+
+  const onResendCollection = () =>
+    resendCollection.mutate(transmission.id, {
+      onSuccess: () => toast.success(t("einvoicing:collection.toast.retry_ok")),
+      onError: () => toast.error(t("einvoicing:collection.toast.retry_error")),
     });
 
   return (
@@ -441,6 +491,8 @@ export function TransmissionCard({ invoice, flags, isOwner, client }: Transmissi
         onCorrect={() => setCreditNoteOpen(true)}
         onRetry={onRetry}
         retryPending={retry.isPending}
+        onResendCollection={onResendCollection}
+        resendCollectionPending={resendCollection.isPending}
       />
       {flags.creditNoteEnabled && (
         <CreditNoteDialog

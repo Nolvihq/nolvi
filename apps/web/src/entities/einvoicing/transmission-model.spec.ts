@@ -118,6 +118,23 @@ describe("refetchIntervalMs : lignes mêlées", () => {
   });
 });
 
+describe("refetchIntervalMs : notification d'encaissement (S4)", () => {
+  const done = [dto({ status: "REJECTED" })];
+
+  it.each(["WAITING_DEPOSIT", "QUEUED", "SENT", "RETRYING"] as const)("%s garde le rafraîchissement à 30 s", (state) => {
+    expect(refetchIntervalMs(done, [state])).toBe(30_000);
+  });
+
+  it.each(["FAILED", "CONFIRMED"] as const)("%s est terminal pour une transmission terminale", (state) => {
+    expect(refetchIntervalMs(done, [state])).toBe(false);
+  });
+
+  it("aucun état d'encaissement : comportement inchangé", () => {
+    expect(refetchIntervalMs(done, [null, undefined])).toBe(false);
+    expect(refetchIntervalMs(done)).toBe(false);
+  });
+});
+
 describe("splitTimeline", () => {
   it("7 événements, plafond 5 : 5 visibles et 2 masqués", () => {
     const { visible, hidden } = splitTimeline([1, 2, 3, 4, 5, 6, 7], 5);

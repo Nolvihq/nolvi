@@ -136,10 +136,23 @@ export function isTerminal(status: InvoiceTransmissionStatus): boolean {
   return status === "REJECTED" || status === "REFUSED" || status === "FAILED" || status === "NOT_APPLICABLE";
 }
 
-// 30 s tant qu'au moins une transmission affichée est non terminale, sinon pas de rafraîchissement (S6).
-export function refetchIntervalMs(rows: readonly (InvoiceTransmissionBadgeDto | null | undefined)[]): number | false {
+// États d'encaissement qui vont encore changer tout seuls (S4) : FAILED et CONFIRMED sont terminaux ici.
+const ACTIVE_COLLECTION_STATES: ReadonlySet<CollectionNoticeState> = new Set([
+  "WAITING_DEPOSIT",
+  "QUEUED",
+  "SENT",
+  "RETRYING",
+]);
+
+// 30 s tant qu'au moins une transmission affichée est non terminale ou qu'une notification d'encaissement est en
+// vol, sinon pas de rafraîchissement (S4, S6).
+export function refetchIntervalMs(
+  rows: readonly (InvoiceTransmissionBadgeDto | null | undefined)[],
+  collectionStates: readonly (CollectionNoticeState | null | undefined)[] = [],
+): number | false {
   const pending = rows.some((row) => row !== null && row !== undefined && !isTerminal(row.status));
-  return pending ? REFETCH_INTERVAL_MS : false;
+  const collecting = collectionStates.some((state) => state !== null && state !== undefined && ACTIVE_COLLECTION_STATES.has(state));
+  return pending || collecting ? REFETCH_INTERVAL_MS : false;
 }
 
 export type CollectionTone = "line" | "amber" | "red";
