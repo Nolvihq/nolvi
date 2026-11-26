@@ -68,6 +68,12 @@ describe("classifyTransmissionScope", () => {
     });
   });
 
+  it("avoir d'une facture en échec jamais acceptée : CORRECTS_UNACCEPTED", () => {
+    expect(
+      classifyTransmissionScope({ buyer: FRENCH_BUYER, correctsRejectedOrRefused: false, correctsUnaccepted: true }),
+    ).toEqual({ inScope: false, reason: "CORRECTS_UNACCEPTED" });
+  });
+
   it("le périmètre d'abord : acheteur étranger d'un avoir de facture rejetée reste FOREIGN_BUYER", () => {
     const buyer = { ...FRENCH_BUYER, country: "BE" };
     expect(classifyTransmissionScope({ buyer, correctsRejectedOrRefused: true })).toEqual({

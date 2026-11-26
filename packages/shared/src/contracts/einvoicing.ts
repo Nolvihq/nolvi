@@ -75,7 +75,8 @@ export type TransmissionNotApplicableReason =
   | "PRIVATE_BUYER"
   | "FOREIGN_BUYER"
   | "PUBLIC_ENTITY"
-  | "CORRECTS_REJECTED_OR_REFUSED";
+  | "CORRECTS_REJECTED_OR_REFUSED"
+  | "CORRECTS_UNACCEPTED";
 
 // Codes de cycle de vie de la réforme (DGFiP), de "200" à "213".
 export const TRANSMISSION_LIFECYCLE_CODES = [

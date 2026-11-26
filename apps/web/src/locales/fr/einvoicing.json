@@ -167,7 +167,8 @@
     "private_buyer": "Le client est un particulier : cette facture n'est pas transmise par Kessel.",
     "foreign_buyer": "Le client est établi hors de France : cette facture n'est pas transmise par Kessel.",
     "public_entity": "Le client est une entité publique : la transmission aux entités publiques n'est pas encore prise en charge.",
-    "corrects_rejected": "Cet avoir annule une facture rejetée ou refusée : il reste interne et n'est pas transmis."
+    "corrects_rejected": "Cet avoir annule une facture rejetée ou refusée : il reste interne et n'est pas transmis.",
+    "corrects_unaccepted": "Cet avoir annule une facture que la plateforme n'a jamais acceptée : il reste interne et n'est pas transmis."
   },
   "timeline": {
     "title": "Historique",

@@ -3,6 +3,7 @@ import { describeError } from "@kessel/auth";
 import { basePrisma, type Prisma } from "@kessel/db";
 import { toInvoiceDto, type InvoiceIssuedHook, type IssueInvoiceRow } from "@kessel/invoicing";
 import { InvoiceDocType, InvoiceStatus, type InvoiceDto } from "@kessel/shared";
+import { CONNECTION_REPLACED_EVENT_REASON } from "./einvoice-connection.service";
 import { classifyTransmissionScope, type TransmissionScopeBuyer } from "./transmission-scope";
 
 // TransmissionOutboxService : corps du crochet d'émission (INVOICE_ISSUED_HOOK) et rattrapage (EINV-02, D-07).
@@ -38,6 +39,17 @@ function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === PRISMA_UNIQUE_VIOLATION;
 }
 
+// FAILED que la PA n'a jamais acceptée. CONNECTION_REPLACED est exclu : l'envoi a pu aboutir sur l'ancien compte
+// (identifiant PA inconnu de Kessel), l'avoir reste alors transmis.
+function isNeverAccepted(original: { status: string; paInvoiceId: string | null; reasonCode: string | null } | null): boolean {
+  return (
+    original !== null &&
+    original.status === "FAILED" &&
+    original.paInvoiceId === null &&
+    original.reasonCode !== CONNECTION_REPLACED_EVENT_REASON
+  );
+}
+
 @Injectable()
 export class TransmissionOutboxService implements InvoiceIssuedHook {
   private readonly logger = new Logger(TransmissionOutboxService.name);
@@ -49,9 +61,11 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
     });
     if (!connection) return;
 
+    const original = await this.originalTransmission(tx, dto);
     const scope = classifyTransmissionScope({
       buyer: readBuyer(dto.buyerSnapshot),
-      correctsRejectedOrRefused: await this.correctsRejectedOrRefused(tx, dto),
+      correctsRejectedOrRefused: original?.status === "REJECTED" || original?.status === "REFUSED",
+      correctsUnaccepted: isNeverAccepted(original),
     });
 
     if (!scope.inScope) {
@@ -83,42 +97,61 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
     let created = 0;
     for (const { orgId, activatedAt } of connections) {
       if (activatedAt === null) continue;
-      const missing = await basePrisma.invoice.findMany({
-        where: {
-          orgId,
-          status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PAID] },
-          issuedAt: { gte: activatedAt },
-          transmission: null,
-        },
-        include: { lines: true },
-        orderBy: { issuedAt: "asc" },
-        take: RECONCILE_PAGE_SIZE,
-      });
-      for (const row of missing) {
-        const dto = toInvoiceDto(row as unknown as IssueInvoiceRow);
-        try {
-          // Une seule ligne par transaction : la violation d'unicité n'abîme que la facture concernée.
-          await basePrisma.$transaction((tx) => this.onIssued(tx, dto));
-          created += 1;
-        } catch (error: unknown) {
-          // Course avec le crochet ou un autre passage : la ligne existe déjà (unique invoiceId), facture sautée.
-          if (isUniqueViolation(error)) continue;
-          const { name, code } = describeError(error);
-          this.logger.error(`Rattrapage de transmission en échec (${code ? `${name} ${code}` : name})`);
-        }
+      try {
+        created += await this.reconcileOrg(orgId, activatedAt);
+      } catch (error: unknown) {
+        // Une org en échec n'arrête jamais le rattrapage des suivantes.
+        this.logError("Rattrapage de transmission d'une org en échec", error);
       }
     }
     return created;
   }
 
-  // A-22 : un avoir dont la facture d'origine est REJECTED ou REFUSED n'est pas transmis (l'origine n'a jamais été
-  // acceptée par la PA, l'avoir n'aurait rien à corriger). Toute autre issue de l'origine : transmission normale.
-  private async correctsRejectedOrRefused(tx: Prisma.TransactionClient, dto: InvoiceDto): Promise<boolean> {
-    if (dto.docType !== InvoiceDocType.CREDIT_NOTE || dto.correctedInvoiceId === null) return false;
-    const original = await tx.invoiceTransmission.findFirst({
-      where: { orgId: dto.orgId, invoiceId: dto.correctedInvoiceId },
-      select: { status: true },
+  private async reconcileOrg(orgId: string, activatedAt: Date): Promise<number> {
+    const missing = await basePrisma.invoice.findMany({
+      where: {
+        orgId,
+        status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PAID] },
+        issuedAt: { gte: activatedAt },
+        transmission: null,
+      },
+      include: { lines: true },
+      orderBy: { issuedAt: "asc" },
+      take: RECONCILE_PAGE_SIZE,
     });
-    return original?.status === "REJECTED" || original?.status === "REFUSED";
+    let created = 0;
+    for (const row of missing) {
+      try {
+        // Le mapping est DANS le try : une ligne illisible est sautée et journalisée, jamais bloquante pour les autres.
+        const dto = toInvoiceDto(row as unknown as IssueInvoiceRow);
+        // Une seule ligne par transaction : la violation d'unicité n'abîme que la facture concernée.
+        await basePrisma.$transaction((tx) => this.onIssued(tx, dto));
+        created += 1;
+      } catch (error: unknown) {
+        // Course avec le crochet ou un autre passage : la ligne existe déjà (unique invoiceId), facture sautée.
+        if (isUniqueViolation(error)) continue;
+        this.logError("Rattrapage de transmission en échec", error);
+      }
+    }
+    return created;
+  }
+
+  private logError(context: string, error: unknown): void {
+    const { name, code } = describeError(error);
+    this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
+  }
+
+  // A-22 : un avoir dont la facture d'origine n'a jamais été acceptée par la PA n'est pas transmis (il n'aurait rien à
+  // corriger chez l'acheteur) : origine REJECTED ou REFUSED, ou FAILED sans identifiant PA (pré-contrôle refusé,
+  // essais épuisés, fichier non prêt). Toute autre issue de l'origine : transmission normale.
+  private async originalTransmission(
+    tx: Prisma.TransactionClient,
+    dto: InvoiceDto,
+  ): Promise<{ status: string; paInvoiceId: string | null; reasonCode: string | null } | null> {
+    if (dto.docType !== InvoiceDocType.CREDIT_NOTE || dto.correctedInvoiceId === null) return null;
+    return tx.invoiceTransmission.findFirst({
+      where: { orgId: dto.orgId, invoiceId: dto.correctedInvoiceId },
+      select: { status: true, paInvoiceId: true, reasonCode: true },
+    });
   }
 }

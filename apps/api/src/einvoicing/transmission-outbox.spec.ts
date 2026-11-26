@@ -1,6 +1,7 @@
 import pg from "pg";
 import Stripe from "stripe";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Logger } from "@nestjs/common";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { InvoiceDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
@@ -8,6 +9,19 @@ import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e de l'outbox de transmission (EINV-02, D-07, D-08) : Postgres réel, aucun mock, aucun appel réseau.
 // Prouve que l'émission crée la ligne de transmission dans la même transaction que l'allocation du numéro.
+
+// Identifiants dont le mapping DTO échoue (ligne illisible simulée) : vide par défaut, le vrai toInvoiceDto est délégué.
+const poisoned = vi.hoisted(() => new Set<string>());
+vi.mock("@kessel/invoicing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@kessel/invoicing")>();
+  return {
+    ...actual,
+    toInvoiceDto: (row: Parameters<typeof actual.toInvoiceDto>[0]) => {
+      if (poisoned.has(row.id)) throw new TypeError("ligne illisible simulée");
+      return actual.toInvoiceDto(row);
+    },
+  };
+});
 
 const WEBHOOK_SECRET = "whsec_test_secret_kessel_outbox";
 /** SIRET valide Luhn (SIREN 732829320) pour un client public. */
@@ -282,6 +296,47 @@ describe("outbox de transmission : naissance à l'émission (real Postgres)", ()
     },
   );
 
+  it.each([
+    ["RETRIES_EXHAUSTED", null],
+    ["PRECHECK", null],
+    ["FILE_NOT_READY", null],
+  ] as const)(
+    "avoir d'une facture FAILED %s jamais acceptée par la PA : NOT_APPLICABLE CORRECTS_UNACCEPTED",
+    async (reasonCode) => {
+      const org = await newOrg("OutboxFailed");
+      await connect(org.orgId);
+      const invoiceId = await issuedInvoice(org, await createIssuableClient(app, org.orgId));
+      await app.basePrisma.invoiceTransmission.update({
+        where: { invoiceId },
+        data: { status: "FAILED", reasonCode, paInvoiceId: null },
+      });
+
+      const creditId = await creditNote(org, invoiceId);
+
+      const row = await transmissionOf(creditId);
+      expect(row).toMatchObject({ status: "NOT_APPLICABLE", reasonCode: "CORRECTS_UNACCEPTED", nextAttemptAt: null });
+      expect(row?.events).toEqual([]);
+    },
+  );
+
+  it("avoir d'une facture FAILED CONNECTION_REPLACED ou FAILED avec un identifiant PA : transmis (l'envoi a pu aboutir)", async () => {
+    const org = await newOrg("OutboxFailedKept");
+    await connect(org.orgId);
+    const replaced = await issuedInvoice(org, await createIssuableClient(app, org.orgId));
+    await app.basePrisma.invoiceTransmission.update({
+      where: { invoiceId: replaced },
+      data: { status: "FAILED", reasonCode: "CONNECTION_REPLACED", paInvoiceId: null },
+    });
+    const accepted = await issuedInvoice(org, await createIssuableClient(app, org.orgId));
+    await app.basePrisma.invoiceTransmission.update({
+      where: { invoiceId: accepted },
+      data: { status: "FAILED", reasonCode: "RETRIES_EXHAUSTED", paInvoiceId: "pa-9" },
+    });
+
+    expect(await transmissionOf(await creditNote(org, replaced))).toMatchObject({ status: "PENDING" });
+    expect(await transmissionOf(await creditNote(org, accepted))).toMatchObject({ status: "PENDING" });
+  });
+
   it("avoir d'une facture dont la transmission est DEPOSITED : transmis normalement", async () => {
     const org = await newOrg("OutboxDep");
     await connect(org.orgId);
@@ -339,6 +394,28 @@ describe("rattrapage des transmissions manquantes", () => {
       expect(counts.reduce((a, b) => a + b, 0)).toBe(1);
       expect(await transmissionsOf(org.orgId)).toHaveLength(1);
       expect((await transmissionOf(invoiceId))?.events).toHaveLength(1);
+    });
+
+    it("une ligne illisible est sautée et journalisée : les autres factures et les autres orgs sont rattrapées", async () => {
+      const bad = await orphanInvoice("ReconcileBad", new Date(Date.now() - 60_000));
+      const good = await orphanInvoice("ReconcileGood", new Date(Date.now() - 60_000));
+      poisoned.add(bad.invoiceId);
+      const logged = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+
+      let count: number;
+      try {
+        count = await outbox().reconcile(new Date());
+      } finally {
+        poisoned.clear();
+      }
+
+      expect(count).toBe(1);
+      expect(await transmissionOf(bad.invoiceId)).toBeNull();
+      expect(await transmissionOf(good.invoiceId)).toMatchObject({ status: "PENDING" });
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("Rattrapage de transmission en échec"));
+      logged.mockRestore();
+      expect(await outbox().reconcile(new Date())).toBe(1);
+      expect(await transmissionOf(bad.invoiceId)).toMatchObject({ status: "PENDING" });
     });
 
     it("le cron est planifié toutes les 10 minutes en Europe/Paris et cède au verrou einvoice-reconcile tenu ailleurs", async () => {

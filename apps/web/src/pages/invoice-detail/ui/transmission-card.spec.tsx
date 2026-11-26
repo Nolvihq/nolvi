@@ -238,6 +238,7 @@ describe("TransmissionCardView : envoi bloqué, hors périmètre, cycle de vie",
     ["FOREIGN_BUYER", "Le client est établi hors de France"],
     ["PUBLIC_ENTITY", "Le client est une entité publique"],
     ["CORRECTS_REJECTED_OR_REFUSED", "Cet avoir annule une facture rejetée ou refusée"],
+    ["CORRECTS_UNACCEPTED", "Cet avoir annule une facture que la plateforme"],
   ] as const)("NOT_APPLICABLE %s : Non concernée et sa phrase, ni panneau ni historique", (reasonCode, sentence) => {
     const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode }));
 

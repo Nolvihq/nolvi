@@ -44,6 +44,7 @@ const NOT_APPLICABLE_KEYS: Record<string, string> = {
   FOREIGN_BUYER: "einvoicing:not_applicable.foreign_buyer",
   PUBLIC_ENTITY: "einvoicing:not_applicable.public_entity",
   CORRECTS_REJECTED_OR_REFUSED: "einvoicing:not_applicable.corrects_rejected",
+  CORRECTS_UNACCEPTED: "einvoicing:not_applicable.corrects_unaccepted",
 };
 
 const FAILED_BODY_KEYS: Record<string, string> = {

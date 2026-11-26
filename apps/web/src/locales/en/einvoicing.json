@@ -167,7 +167,8 @@
     "private_buyer": "The client is a private individual: this invoice is not sent by Kessel.",
     "foreign_buyer": "The client is based outside France: this invoice is not sent by Kessel.",
     "public_entity": "The client is a public body: sending to public bodies is not supported yet.",
-    "corrects_rejected": "This credit note cancels a rejected or refused invoice: it stays internal and is not sent."
+    "corrects_rejected": "This credit note cancels a rejected or refused invoice: it stays internal and is not sent.",
+    "corrects_unaccepted": "This credit note cancels an invoice that the platform never accepted: it stays internal and is not sent."
   },
   "timeline": {
     "title": "History",
