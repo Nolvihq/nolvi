@@ -2,7 +2,14 @@ import { createHash } from "node:crypto";
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { describeError } from "@kessel/auth";
 import { basePrisma, forOrg, type Prisma } from "@kessel/db";
-import { PA_PORT, type PaCredentials, type PaEvent, type PaPort, type PaSubmitResult } from "@kessel/einvoicing";
+import {
+  PA_PORT,
+  type PaCredentials,
+  type PaEvent,
+  type PaPort,
+  type PaProcessingRule,
+  type PaSubmitResult,
+} from "@kessel/einvoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
 import { EINVOICE_ERROR_CODE, RETRY_NOT_ALLOWED_REASON, type EInvoiceErrorBody, type InvoiceDto } from "@kessel/shared";
 import { InvoiceFinalizationService } from "../invoices/invoice-finalization.service";
@@ -199,7 +206,7 @@ export class TransmissionDispatchService {
     const bytes = await this.prepareFile(row, transmission, invoice, now);
     if (!bytes) return;
 
-    await this.send(row, transmission, creds, bytes, now);
+    await this.send(row, transmission, creds, bytes, processingRuleOf(invoice), now);
   }
 
   // true : la ligne a été traitée (adoptée, reprogrammée ou bloquée) ; false : la PA ne connaît pas ce document, on envoie.
@@ -390,6 +397,7 @@ export class TransmissionDispatchService {
     transmission: TransmissionRow,
     creds: PaCredentials,
     bytes: Buffer,
+    processingRule: PaProcessingRule,
     now: Date,
   ): Promise<void> {
     const attempts = transmission.attempts + 1;
@@ -402,7 +410,7 @@ export class TransmissionDispatchService {
 
     let result: PaSubmitResult;
     try {
-      result = await this.pa.submit(creds, { bytes, externalId: transmission.id });
+      result = await this.pa.submit(creds, { bytes, externalId: transmission.id, processingRule });
     } catch (error: unknown) {
       // Réponse perdue ou erreur réseau : l'envoi a pu aboutir, l'essai suivant cherche par external_id d'abord.
       this.logAdapterError("Envoi à la PA en erreur", error);
@@ -504,6 +512,15 @@ function retryError(
   reason?: EInvoiceErrorBody["reason"],
 ): ConflictException {
   return new ConflictException({ code, message, i18nKey, ...(reason ? { reason } : {}) });
+}
+
+// Régime de traitement envoyé à la PA (D-14, T-07-38) : lu sur l'instantané acheteur figé à l'émission, jamais sur le
+// client vivant (modifiable). Un acheteur public n'arrive jusqu'ici que si la PA déclarait le B2G à l'émission.
+function processingRuleOf(invoice: InvoiceDto): PaProcessingRule {
+  const snapshot = invoice.buyerSnapshot;
+  const isPublic =
+    snapshot !== null && typeof snapshot === "object" && (snapshot as Record<string, unknown>).isPublicEntity === true;
+  return isPublic ? "B2G" : "B2B";
 }
 
 function sha256Of(bytes: Buffer): string {

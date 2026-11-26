@@ -17,6 +17,8 @@ const FREE_LINES = [
 const FACTURX_BYTES = Buffer.from("%PDF-1.7 factur-x de test, premiere version");
 const REGENERATED_BYTES = Buffer.from("%PDF-1.7 factur-x regenere par l'envoi");
 const MINUTE_MS = 60_000;
+/** SIRET valide Luhn (SIREN 732829320) pour un client public. */
+const PUBLIC_SIRET = "73282932000009";
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
@@ -99,12 +101,18 @@ describe("envoi des transmissions à la plateforme agréée (real Postgres, faux
 
   // Facture émise sur une org connectée : une transmission PENDING. facturxStatus reste ce que l'émission a produit
   // (le service Factur-X est absent en test) ; `facturx` le force ensuite.
-  async function queued(options: { facturx?: "DONE" | "PENDING" | "FAILED"; org?: TestOrg } = {}): Promise<Queued> {
+  async function queued(
+    options: { facturx?: "DONE" | "PENDING" | "FAILED"; org?: TestOrg; publicBuyer?: boolean } = {},
+  ): Promise<Queued> {
     const org = options.org ?? sharedOrg;
     const draft = await post(org.cookie, "/api/invoices", {
       dueDate: "2035-01-01T00:00:00.000Z",
       freeLines: FREE_LINES,
-      clientOrgId: await createIssuableClient(app, org.orgId),
+      clientOrgId: await createIssuableClient(
+        app,
+        org.orgId,
+        options.publicBuyer ? { isPublicEntity: true, siren: PUBLIC_SIRET } : {},
+      ),
     });
     expect(draft.status).toBe(201);
     const invoiceId = ((await draft.json()) as { id: string }).id;
@@ -143,6 +151,7 @@ describe("envoi des transmissions à la plateforme agréée (real Postgres, faux
     fake.calls.submit.length = 0;
     fake.calls.findSubmitted.length = 0;
     fake.setSubmitResults([]);
+    fake.setCapabilities({ b2g: false });
   });
 
   afterEach(() => {
@@ -168,6 +177,41 @@ describe("envoi des transmissions à la plateforme agréée (real Postgres, faux
     expect(row.submitStartedAt).not.toBeNull();
     expect(await eventKindsOf(transmissionId)).toEqual(["QUEUED", "FILE_FROZEN", "SENT"]);
     expect((await storage().getTransmittedPdf(row.frozenKey ?? "")).equals(FACTURX_BYTES)).toBe(true);
+  });
+
+  describe("régime de traitement (D-14)", () => {
+    it("une facture d'un acheteur privé part avec processingRule B2B", async () => {
+      await queued();
+
+      await job().run();
+
+      expect(fake.calls.submit).toHaveLength(1);
+      expect(fake.calls.submit[0].processingRule).toBe("B2B");
+    });
+
+    it("la PA déclare le B2G : la facture d'un acheteur public part avec processingRule B2G", async () => {
+      fake.setCapabilities({ b2g: true });
+      const { transmissionId } = await queued({ publicBuyer: true });
+
+      await job().run();
+
+      expect(fake.calls.submit).toHaveLength(1);
+      expect(fake.calls.submit[0].processingRule).toBe("B2G");
+      expect((await rowOf(transmissionId)).status).toBe("SUBMITTED");
+    });
+
+    it("le régime suit l'instantané figé : un client devenu public après l'émission part toujours en B2B", async () => {
+      const { invoiceId } = await queued();
+      const invoice = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      await app.basePrisma.clientOrg.updateMany({
+        where: { id: invoice.clientOrgId ?? "" },
+        data: { isPublicEntity: true },
+      });
+
+      await job().run();
+
+      expect(fake.calls.submit[0].processingRule).toBe("B2B");
+    });
   });
 
   describe("porte Factur-X", () => {
