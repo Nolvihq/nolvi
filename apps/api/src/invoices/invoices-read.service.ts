@@ -3,6 +3,7 @@ import { db, forOrg } from "@kessel/db";
 import Decimal from "decimal.js";
 import { sql } from "kysely";
 import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
+import { TransmissionReadService } from "../einvoicing/transmission-read.service";
 import {
   InvoiceDocType,
   InvoiceStatus,
@@ -57,6 +58,11 @@ type ListRow = {
   hasCreditNote: boolean;
   hasBudgetLines: boolean;
   depositPaymentId: string | null;
+  // Résumé de transmission PA (jointure gauche) : tous nuls si la facture n'a pas de transmission.
+  transmissionStatus: string | null;
+  transmissionLifecycleCode: string | null;
+  transmissionReasonCode: string | null;
+  connectionStatus: string | null;
 };
 
 type BillableTimeRow = {
@@ -117,6 +123,11 @@ export class InvoicesReadService {
       .leftJoin("Project", (j) =>
         j.onRef("Project.id", "=", "Invoice.projectId").onRef("Project.orgId", "=", "Invoice.orgId"),
       )
+      // v1.3 P6 : résumé de transmission, jointures à égalité d'orgId (une transmission par facture, une connexion par org).
+      .leftJoin("InvoiceTransmission", (j) =>
+        j.onRef("InvoiceTransmission.invoiceId", "=", "Invoice.id").onRef("InvoiceTransmission.orgId", "=", "Invoice.orgId"),
+      )
+      .leftJoin("EInvoiceConnection", (j) => j.onRef("EInvoiceConnection.orgId", "=", "Invoice.orgId"))
       .where("Invoice.orgId", "=", orgId) // ISOLATION org (T-02-01) — WHERE orgId manuel (lecture Kysely)
       .select([
         "Invoice.id",
@@ -141,6 +152,10 @@ export class InvoicesReadService {
         "Project.title as projectTitle",
         "Invoice.correctedInvoiceId",
         "Invoice.depositPaymentId",
+        "InvoiceTransmission.status as transmissionStatus",
+        "InvoiceTransmission.lifecycleCode as transmissionLifecycleCode",
+        "InvoiceTransmission.reasonCode as transmissionReasonCode",
+        "EInvoiceConnection.status as connectionStatus",
         hasCreditNoteExpr.as("hasCreditNote"),
         hasBudgetLinesExpr.as("hasBudgetLines"),
         overdueExpr.as("overdue"),
@@ -361,6 +376,17 @@ export class InvoicesReadService {
       hasCreditNote: r.hasCreditNote === true,
       hasBudgetLines: r.hasBudgetLines === true,
       isDeposit: r.depositPaymentId != null,
+      transmission:
+        r.transmissionStatus == null
+          ? null
+          : TransmissionReadService.toBadge(
+              {
+                status: r.transmissionStatus,
+                lifecycleCode: r.transmissionLifecycleCode,
+                reasonCode: r.transmissionReasonCode,
+              },
+              r.connectionStatus,
+            ),
     };
   }
 }
