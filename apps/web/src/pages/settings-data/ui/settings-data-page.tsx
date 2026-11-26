@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
 import { ForbiddenCard, PageError, SkeletonForm } from "@/shared/ui/page-states";
@@ -13,6 +14,7 @@ import { RgpdExportCard } from "./rgpd-export-card";
 // Réservée à l'owner : un autre rôle voit ForbiddenCard, sans requête ni contrôle (le serveur refuse en 403).
 
 function DataBody() {
+  const { t } = useTranslation();
   const { data, isPending, isError, refetch } = useOrgExports();
   const { hash } = useLocation();
   const isReady = data !== undefined;
@@ -25,7 +27,7 @@ function DataBody() {
   }, [isReady, hash]);
 
   if (isPending) return <SkeletonForm fields={3} />;
-  if (isError) return <PageError onRetry={() => void refetch()} heading="Impossible de charger les exports." />;
+  if (isError) return <PageError onRetry={() => void refetch()} heading={t("settings-data:page.load_error")} />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -37,6 +39,7 @@ function DataBody() {
 }
 
 export function SettingsDataPage() {
+  const { t } = useTranslation();
   const { isOwner, isLoading } = useIsOwner();
 
   function renderBody() {
@@ -48,9 +51,9 @@ export function SettingsDataPage() {
   return (
     <div>
       <header className="mb-8">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Données &amp; RGPD</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("settings-data:page.title")}</h1>
         <p className="mt-1 max-w-xl text-sm text-slate-500">
-          Exportez vos données, programmez l'export de vos factures ou supprimez votre organisation.
+          {t("settings-data:page.intro")}
         </p>
       </header>
       {renderBody()}

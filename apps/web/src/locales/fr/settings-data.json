@@ -56,5 +56,66 @@
     "requested_on": "Demandé le {{date}}",
     "available_until": "Disponible jusqu'au {{date}}",
     "download_aria": "Télécharger l'export demandé le {{date}}"
+  },
+  "monthly": {
+    "title": "Export mensuel des factures",
+    "body": "Le 1er du mois, vous recevez par email une archive ZIP des factures, avoirs et factures d'acompte émis le mois précédent (PDF et Factur-X). Si l'archive est trop volumineuse, l'email contient un lien de téléchargement à la place de la pièce jointe.",
+    "switch_label": "Recevoir l'export chaque mois",
+    "archive_notice": "Conservez ces archives chez vous : Kessel n'est pas votre archive légale.",
+    "switch_help_recipient": "Envoyé à {{recipient}}. {{notice}}",
+    "rerun_label": "Relancer un mois passé",
+    "rerun_button": "Relancer l'export",
+    "rerun_pending": "Relance…",
+    "rerun_while_disabled": "Vous pouvez relancer un mois passé même quand l'export mensuel est désactivé.",
+    "no_month_available": "Aucun mois disponible",
+    "empty": "Aucun export mensuel pour l'instant. Le premier part à la prochaine échéance mensuelle.",
+    "unknown_month": "Mois inconnu",
+    "download_aria": "Télécharger l'archive {{period}}",
+    "rerun_toast": "Export {{period}} relancé. Vous le recevrez par email.",
+    "enabled_toast": "Export mensuel activé.",
+    "disabled_toast": "Export mensuel désactivé."
+  },
+  "page": {
+    "title": "Données & RGPD",
+    "intro": "Exportez vos données, programmez l'export de vos factures ou supprimez votre organisation.",
+    "load_error": "Impossible de charger les exports."
+  },
+  "delete": {
+    "title": "Supprimer l'organisation",
+    "body": "Votre compte, votre organisation, toutes vos données et tous vos fichiers sont supprimés immédiatement. Les autres membres perdent l'accès. Kessel n'est pas votre archive légale : conservez vos factures vous-même.",
+    "open": "Supprimer l'organisation…",
+    "dialog": {
+      "title": "Supprimer {{name}} ?",
+      "intro": "Cette action est définitive : votre compte, votre organisation, vos données et vos fichiers sont supprimés immédiatement.",
+      "done": "Fait : ",
+      "todo": "À faire : ",
+      "export_todo": "Téléchargez d'abord l'export complet de votre organisation.",
+      "export_pending": "Export en préparation…",
+      "export_downloaded_on": "Export téléchargé le {{date}}.",
+      "export_downloaded": "Export téléchargé.",
+      "prepare": "Préparer l'export",
+      "download": "Télécharger l'export",
+      "refresh_hint": "Une fois le téléchargement terminé, actualisez l'état.",
+      "refresh": "Actualiser l'état",
+      "refreshing": "Actualisation…",
+      "keep_invoices": "Je conserve mes factures moi-même.",
+      "password": "Votre mot de passe",
+      "name_label": "Tapez le nom de l'organisation pour confirmer : {{name}}",
+      "keep": "Conserver l'organisation",
+      "confirm": "Supprimer définitivement",
+      "deleting": "Suppression…"
+    },
+    "errors": {
+      "generic": "La suppression a échoué. Réessayez.",
+      "invalid_password": "Mot de passe incorrect.",
+      "export_not_downloaded": "Téléchargez d'abord l'export complet.",
+      "other_owners": "Suppression impossible : cette organisation a plusieurs propriétaires. Contactez l'administrateur de l'instance.",
+      "owns_other_org": "Suppression impossible : votre compte possède une autre organisation. Contactez l'administrateur de l'instance.",
+      "export_in_progress": "Un export est en préparation. Attendez qu'il soit prêt, puis téléchargez-le.",
+      "name_mismatch": "Le nom saisi ne correspond pas à celui de l'organisation.",
+      "keep_invoices_required": "Cochez d'abord la case de conservation de vos factures.",
+      "too_many_attempts": "Trop de tentatives. Patientez environ 15 minutes avant de réessayer.",
+      "unavailable": "Le serveur est momentanément indisponible. Patientez quelques minutes avant de réessayer."
+    }
   }
 }

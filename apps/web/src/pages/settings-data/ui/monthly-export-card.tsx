@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
 import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
@@ -24,25 +25,10 @@ import { ExportDownloadLink, ExportIssue, ExportStatusBadge } from "./export-row
 
 const SWITCH_ID = "export-mensuel-enabled";
 const SELECT_ID = "export-mensuel-period";
-const TITLE = "Export mensuel des factures";
-const BODY =
-  "Le 1er du mois, vous recevez par email une archive ZIP des factures, avoirs et factures d'acompte émis le mois précédent (PDF et Factur-X). Si l'archive est trop volumineuse, l'email contient un lien de téléchargement à la place de la pièce jointe.";
-const SWITCH_LABEL = "Recevoir l'export chaque mois";
-const ARCHIVE_NOTICE = "Conservez ces archives chez vous : Kessel n'est pas votre archive légale.";
-const NO_SMTP_NOTICE = "L'export mensuel nécessite l'envoi d'emails, non configuré sur cette instance.";
-const RERUN_LABEL = "Relancer un mois passé";
-const RERUN_BUTTON = "Relancer l'export";
-const RERUN_PENDING = "Relance…";
-const RERUN_WHILE_DISABLED = "Vous pouvez relancer un mois passé même quand l'export mensuel est désactivé.";
-const EMPTY_STATE = "Aucun export mensuel pour l'instant. Le premier part à la prochaine échéance mensuelle.";
-
-function switchHelp(recipient: string | null): string {
-  return recipient ? `Envoyé à ${recipient}. ${ARCHIVE_NOTICE}` : ARCHIVE_NOTICE;
-}
-
 function HistoryRow({ dto }: { dto: OrgExportDto }) {
+  const { t } = useTranslation();
   const view = exportStatusView(dto, "monthly");
-  const label = dto.period ? periodLabel(dto.period) : "Mois inconnu";
+  const label = dto.period ? periodLabel(dto.period) : t("settings-data:monthly.unknown_month");
 
   return (
     <li className="flex flex-col gap-1 border-t border-slate-200 py-3 first:border-t-0">
@@ -51,7 +37,7 @@ function HistoryRow({ dto }: { dto: OrgExportDto }) {
         <ExportStatusBadge view={view} />
         {view.canDownload && (
           <span className="sm:ml-auto">
-            <ExportDownloadLink id={dto.id} label={`Télécharger l'archive ${withDe(label)}`} />
+            <ExportDownloadLink id={dto.id} label={t("settings-data:monthly.download_aria", { period: withDe(label) })} />
           </span>
         )}
       </div>
@@ -61,6 +47,7 @@ function HistoryRow({ dto }: { dto: OrgExportDto }) {
 }
 
 function RerunBlock({ list }: { list: OrgExportListDto }) {
+  const { t } = useTranslation();
   const { monthly } = list;
   const { mutate: rerun, isPending } = useRerunMonthlyExport();
   const [selected, setSelected] = useState<string | null>(null);
@@ -72,19 +59,19 @@ function RerunBlock({ list }: { list: OrgExportListDto }) {
   function handleRerun() {
     if (period === null) return;
     rerun(period, {
-      onSuccess: () => toast.success(`Export ${withDe(periodLabel(period))} relancé. Vous le recevrez par email.`),
+      onSuccess: () => toast.success(t("settings-data:monthly.rerun_toast", { period: withDe(periodLabel(period)) })),
       onError: (error) => toast.error(rerunErrorMessage(error)),
     });
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={SELECT_ID}>{RERUN_LABEL}</Label>
+      <Label htmlFor={SELECT_ID}>{t("settings-data:monthly.rerun_label")}</Label>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="sm:w-56">
           <Select value={period ?? ""} onValueChange={setSelected} disabled={!monthly.available || period === null}>
             <SelectTrigger id={SELECT_ID}>
-              <SelectValue placeholder="Aucun mois disponible" />
+              <SelectValue placeholder={t("settings-data:monthly.no_month_available")} />
             </SelectTrigger>
             <SelectContent>
               {monthly.periods.map((value) => (
@@ -96,29 +83,33 @@ function RerunBlock({ list }: { list: OrgExportListDto }) {
           </Select>
         </div>
         <Button variant="outline" onClick={handleRerun} disabled={!canRerun}>
-          {isPending ? RERUN_PENDING : RERUN_BUTTON}
+          {isPending ? t("settings-data:monthly.rerun_pending") : t("settings-data:monthly.rerun_button")}
         </Button>
       </div>
-      {monthly.available && !monthly.enabled && <p className="text-xs text-slate-500">{RERUN_WHILE_DISABLED}</p>}
+      {monthly.available && !monthly.enabled && (
+        <p className="text-xs text-slate-500">{t("settings-data:monthly.rerun_while_disabled")}</p>
+      )}
     </div>
   );
 }
 
 export function MonthlyExportCard({ list }: { list: OrgExportListDto }) {
+  const { t } = useTranslation();
   const { monthly } = list;
+  const archiveNotice = t("settings-data:monthly.archive_notice");
   const { mutate: setEnabled, isPending } = useSetMonthlyExport();
 
   function handleChange(checked: boolean) {
     setEnabled(checked, {
-      onSuccess: () => toast.success(checked ? "Export mensuel activé." : "Export mensuel désactivé."),
+      onSuccess: () => toast.success(checked ? t("settings-data:monthly.enabled_toast") : t("settings-data:monthly.disabled_toast")),
       onError: (error) => toast.error(setMonthlyErrorMessage(error)),
     });
   }
 
   return (
     <section id="export-mensuel" className="flex max-w-3xl scroll-mt-20 flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">
-      <h2 className="text-base font-semibold text-slate-900">{TITLE}</h2>
-      <p className="text-sm text-slate-600">{BODY}</p>
+      <h2 className="text-base font-semibold text-slate-900">{t("settings-data:monthly.title")}</h2>
+      <p className="text-sm text-slate-600">{t("settings-data:monthly.body")}</p>
 
       {!monthly.available && (
         <p
@@ -126,7 +117,7 @@ export function MonthlyExportCard({ list }: { list: OrgExportListDto }) {
           className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{NO_SMTP_NOTICE}</span>
+          <span>{t("settings-data:exports.errors.smtp")}</span>
         </p>
       )}
 
@@ -139,10 +130,12 @@ export function MonthlyExportCard({ list }: { list: OrgExportListDto }) {
             disabled={!monthly.available || isPending}
             aria-describedby={`${SWITCH_ID}-help`}
           />
-          <Label htmlFor={SWITCH_ID}>{SWITCH_LABEL}</Label>
+          <Label htmlFor={SWITCH_ID}>{t("settings-data:monthly.switch_label")}</Label>
         </div>
         <p id={`${SWITCH_ID}-help`} className="break-words text-xs text-slate-500">
-          {switchHelp(monthly.recipient)}
+          {monthly.recipient
+            ? t("settings-data:monthly.switch_help_recipient", { recipient: monthly.recipient, notice: archiveNotice })
+            : archiveNotice}
         </p>
       </div>
 
@@ -155,7 +148,7 @@ export function MonthlyExportCard({ list }: { list: OrgExportListDto }) {
           ))}
         </ul>
       ) : (
-        monthly.enabled && <p className="border-t border-slate-200 pt-4 text-sm text-slate-500">{EMPTY_STATE}</p>
+        monthly.enabled && <p className="border-t border-slate-200 pt-4 text-sm text-slate-500">{t("settings-data:monthly.empty")}</p>
       )}
     </section>
   );

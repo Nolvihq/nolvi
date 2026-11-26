@@ -56,5 +56,66 @@
     "requested_on": "Requested on {{date}}",
     "available_until": "Available until {{date}}",
     "download_aria": "Download the export requested on {{date}}"
+  },
+  "monthly": {
+    "title": "Monthly invoice export",
+    "body": "On the 1st of the month, you receive by email a ZIP archive of the invoices, credit notes and deposit invoices issued the previous month (PDF and Factur-X). If the archive is too large, the email contains a download link instead of the attachment.",
+    "switch_label": "Receive the export every month",
+    "archive_notice": "Keep these archives yourself: Kessel is not your legal archive.",
+    "switch_help_recipient": "Sent to {{recipient}}. {{notice}}",
+    "rerun_label": "Run a past month again",
+    "rerun_button": "Run the export again",
+    "rerun_pending": "Running again…",
+    "rerun_while_disabled": "You can run a past month again even when the monthly export is turned off.",
+    "no_month_available": "No month available",
+    "empty": "No monthly export yet. The first one goes out at the next monthly run.",
+    "unknown_month": "Unknown month",
+    "download_aria": "Download the archive {{period}}",
+    "rerun_toast": "Export {{period}} started again. You will receive it by email.",
+    "enabled_toast": "Monthly export turned on.",
+    "disabled_toast": "Monthly export turned off."
+  },
+  "page": {
+    "title": "Data & GDPR",
+    "intro": "Export your data, schedule the export of your invoices or delete your organisation.",
+    "load_error": "Could not load the exports."
+  },
+  "delete": {
+    "title": "Delete the organisation",
+    "body": "Your account, your organisation, all your data and all your files are deleted immediately. Other members lose access. Kessel is not your legal archive: keep your own copy of your invoices.",
+    "open": "Delete the organisation…",
+    "dialog": {
+      "title": "Delete {{name}}?",
+      "intro": "This action is permanent: your account, your organisation, your data and your files are deleted immediately.",
+      "done": "Done: ",
+      "todo": "To do: ",
+      "export_todo": "Download the full export of your organisation first.",
+      "export_pending": "Preparing export…",
+      "export_downloaded_on": "Export downloaded on {{date}}.",
+      "export_downloaded": "Export downloaded.",
+      "prepare": "Prepare the export",
+      "download": "Download the export",
+      "refresh_hint": "Once the download is finished, refresh the status.",
+      "refresh": "Refresh the status",
+      "refreshing": "Refreshing…",
+      "keep_invoices": "I keep my own copy of my invoices.",
+      "password": "Your password",
+      "name_label": "Type the organisation name to confirm: {{name}}",
+      "keep": "Keep the organisation",
+      "confirm": "Delete permanently",
+      "deleting": "Deleting…"
+    },
+    "errors": {
+      "generic": "The deletion failed. Try again.",
+      "invalid_password": "Incorrect password.",
+      "export_not_downloaded": "Download the full export first.",
+      "other_owners": "Deletion is not possible: this organisation has several owners. Contact the instance administrator.",
+      "owns_other_org": "Deletion is not possible: your account owns another organisation. Contact the instance administrator.",
+      "export_in_progress": "An export is being prepared. Wait until it is ready, then download it.",
+      "name_mismatch": "The name you typed does not match the organisation name.",
+      "keep_invoices_required": "Tick the box confirming that you keep your invoices first.",
+      "too_many_attempts": "Too many attempts. Wait about 15 minutes before trying again.",
+      "unavailable": "The server is temporarily unavailable. Wait a few minutes before trying again."
+    }
   }
 }

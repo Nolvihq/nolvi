@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import type { OrgExportListDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
@@ -29,21 +30,6 @@ import {
 
 const LOGIN_AFTER_DELETION = "/login?deleted=1";
 
-const INTRO =
-  "Cette action est définitive : votre compte, votre organisation, vos données et vos fichiers sont supprimés immédiatement.";
-const EXPORT_TODO = "Téléchargez d'abord l'export complet de votre organisation.";
-const EXPORT_PENDING = "Export en préparation…";
-const PREPARE_LABEL = "Préparer l'export";
-const DOWNLOAD_LABEL = "Télécharger l'export";
-const REFRESH_HINT = "Une fois le téléchargement terminé, actualisez l'état.";
-const REFRESH_LABEL = "Actualiser l'état";
-const REFRESHING_LABEL = "Actualisation…";
-const KEEP_INVOICES_LABEL = "Je conserve mes factures moi-même.";
-const PASSWORD_LABEL = "Votre mot de passe";
-const KEEP_LABEL = "Conserver l'organisation";
-const DELETE_LABEL = "Supprimer définitivement";
-const DELETING_LABEL = "Suppression…";
-
 // Lien authentifié par cookie, stylé comme `Button` `outline` `sm` (`buttonVariants` n'est pas exporté).
 const DOWNLOAD_LINK_CLASS = cn(
   "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900",
@@ -52,6 +38,7 @@ const DOWNLOAD_LINK_CLASS = cn(
 
 // Une ligne de prérequis : icône ET texte d'état (la couleur ne porte jamais seule le sens).
 function Prerequisite({ met, children }: { met: boolean; children: ReactNode }) {
+  const { t } = useTranslation();
   const Icon = met ? CheckCircle2 : Circle;
   return (
     <div className="flex items-start gap-2">
@@ -59,7 +46,7 @@ function Prerequisite({ met, children }: { met: boolean; children: ReactNode }) 
         className={cn("mt-0.5 h-4 w-4 shrink-0", met ? "text-green-600" : "text-slate-400")}
         aria-hidden="true"
       />
-      <span className="sr-only">{met ? "Fait : " : "À faire : "}</span>
+      <span className="sr-only">{met ? t("settings-data:delete.dialog.done") : t("settings-data:delete.dialog.todo")}</span>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
@@ -71,6 +58,7 @@ interface ExportLineProps {
 }
 
 function ExportLine({ view, busy }: ExportLineProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { mutate: requestExport, isPending: isRequesting } = useRequestExport();
   const [downloadStarted, setDownloadStarted] = useState(false);
@@ -93,7 +81,9 @@ function ExportLine({ view, busy }: ExportLineProps) {
   if (view.state === "downloaded") {
     return (
       <p className="text-sm text-slate-900">
-        {view.downloadedOn ? `Export téléchargé le ${view.downloadedOn}.` : "Export téléchargé."}
+        {view.downloadedOn
+          ? t("settings-data:delete.dialog.export_downloaded_on", { date: view.downloadedOn })
+          : t("settings-data:delete.dialog.export_downloaded")}
       </p>
     );
   }
@@ -102,14 +92,14 @@ function ExportLine({ view, busy }: ExportLineProps) {
     return (
       <p className="flex items-center gap-2 text-sm text-slate-700">
         <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-        <span>{EXPORT_PENDING}</span>
+        <span>{t("settings-data:delete.dialog.export_pending")}</span>
       </p>
     );
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm text-slate-900">{EXPORT_TODO}</p>
+      <p className="text-sm text-slate-900">{t("settings-data:delete.dialog.export_todo")}</p>
       <div className="flex flex-wrap items-center gap-2">
         {view.state === "ready" && view.downloadId ? (
           <a
@@ -118,20 +108,20 @@ function ExportLine({ view, busy }: ExportLineProps) {
             className={DOWNLOAD_LINK_CLASS}
             onClick={() => setDownloadStarted(true)}
           >
-            {DOWNLOAD_LABEL}
+            {t("settings-data:delete.dialog.download")}
           </a>
         ) : (
           <Button type="button" variant="outline" size="sm" onClick={handleRequest} disabled={busy}>
-            {PREPARE_LABEL}
+            {t("settings-data:delete.dialog.prepare")}
           </Button>
         )}
         {downloadStarted && (
           <Button type="button" variant="outline" size="sm" onClick={handleRefresh} disabled={busy || isRefreshing}>
-            {isRefreshing ? REFRESHING_LABEL : REFRESH_LABEL}
+            {isRefreshing ? t("settings-data:delete.dialog.refreshing") : t("settings-data:delete.dialog.refresh")}
           </Button>
         )}
       </div>
-      {downloadStarted && <p className="text-xs text-slate-500">{REFRESH_HINT}</p>}
+      {downloadStarted && <p className="text-xs text-slate-500">{t("settings-data:delete.dialog.refresh_hint")}</p>}
     </div>
   );
 }
@@ -145,11 +135,12 @@ interface PasswordFieldProps {
 }
 
 function PasswordField({ value, onChange, disabled, error, inputRef }: PasswordFieldProps) {
+  const { t } = useTranslation();
   const errorId = useId();
   return (
     <Prerequisite met={value.length > 0}>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="delete-org-password">{PASSWORD_LABEL}</Label>
+        <Label htmlFor="delete-org-password">{t("settings-data:delete.dialog.password")}</Label>
         <Input
           id="delete-org-password"
           ref={inputRef}
@@ -180,11 +171,12 @@ interface NameFieldProps {
 }
 
 function NameField({ value, onChange, disabled, orgName }: NameFieldProps) {
+  const { t } = useTranslation();
   return (
     <Prerequisite met={orgName.length > 0 && value === orgName}>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="delete-org-name" className="break-words">
-          Tapez le nom de l'organisation pour confirmer : {orgName}
+          {t("settings-data:delete.dialog.name_label", { name: orgName })}
         </Label>
         <Input
           id="delete-org-name"
@@ -209,6 +201,7 @@ interface DeleteOrgDialogProps {
 }
 
 export function DeleteOrgDialog({ open, onOpenChange, orgName, list, trigger }: DeleteOrgDialogProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const signOut = useSignOut();
   const { mutate: deleteOrg, isPending, reset: resetDeletion } = useDeleteOrg();
@@ -295,9 +288,9 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list, trigger }: 
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent aria-describedby={introId} onEscapeKeyDown={preventWhileBusy} onInteractOutside={preventWhileBusy}>
         <DialogHeader>
-          <DialogTitle className="break-words">Supprimer {orgName} ?</DialogTitle>
+          <DialogTitle className="break-words">{t("settings-data:delete.dialog.title", { name: orgName })}</DialogTitle>
           <p id={introId} className="text-sm text-slate-600">
-            {INTRO}
+            {t("settings-data:delete.dialog.intro")}
           </p>
         </DialogHeader>
 
@@ -315,7 +308,7 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list, trigger }: 
                 disabled={busy}
               />
               <Label htmlFor="delete-org-keep-invoices" className="font-normal">
-                {KEEP_INVOICES_LABEL}
+                {t("settings-data:delete.dialog.keep_invoices")}
               </Label>
             </div>
           </Prerequisite>
@@ -337,7 +330,7 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list, trigger }: 
 
           <DialogFooter className="mt-2">
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={busy}>
-              {KEEP_LABEL}
+              {t("settings-data:delete.dialog.keep")}
             </Button>
             <Button
               type="submit"
@@ -345,7 +338,7 @@ export function DeleteOrgDialog({ open, onOpenChange, orgName, list, trigger }: 
               disabled={!canDelete}
               aria-describedby={generalError ? alertId : undefined}
             >
-              {busy ? DELETING_LABEL : DELETE_LABEL}
+              {busy ? t("settings-data:delete.dialog.deleting") : t("settings-data:delete.dialog.confirm")}
             </Button>
           </DialogFooter>
         </form>
