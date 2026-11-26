@@ -28,16 +28,18 @@ export function defaultDueDate(now: Date): Date {
 }
 
 /**
- * WR-01 : le préremplissage date de la création du brouillon. Émis plus de 30 jours après, il serait antérieur à
- * l'émission (facture aussitôt en retard). Une échéance qui vaut encore exactement le préremplissage de la création
- * et qui est passée n'a jamais été touchée par l'owner : elle est recalculée sur le jour d'émission. Une valeur
- * saisie (différente du préremplissage) n'est jamais modifiée. Renvoie la nouvelle échéance, ou null si inchangée.
+ * WR-01 : le préremplissage date de la création du brouillon, or D-16 le veut à « jour d'émission + 30 jours ».
+ * Une échéance qui vaut encore exactement le préremplissage de la création n'a jamais été touchée par l'owner :
+ * elle suit le jour d'émission dès que celui-ci est plus tardif (sinon la facture naît avec un délai inférieur
+ * aux 30 jours supplétifs, voire déjà en retard). Une valeur saisie (différente du préremplissage) n'est jamais
+ * modifiée. Renvoie la nouvelle échéance, ou null si inchangée. Source unique de l'émission, de la garde API,
+ * de la checklist web et de l'aide du formulaire de brouillon.
  */
 export function refreshStalePrefilledDueDate(createdAt: Date, dueDate: Date | null, now: Date): Date | null {
-  if (dueDate === null || Number.isNaN(createdAt.getTime())) return null;
-  const today = new Date(`${parisToday(now)}T00:00:00.000Z`);
+  if (dueDate === null || Number.isNaN(createdAt.getTime()) || Number.isNaN(dueDate.getTime())) return null;
   const isUntouchedPrefill = dueDate.getTime() === defaultDueDate(createdAt).getTime();
-  return isUntouchedPrefill && dueDate.getTime() < today.getTime() ? defaultDueDate(now) : null;
+  const refreshed = defaultDueDate(now);
+  return isUntouchedPrefill && refreshed.getTime() > dueDate.getTime() ? refreshed : null;
 }
 
 export type LegalScope = "seller" | "buyer" | "invoice";

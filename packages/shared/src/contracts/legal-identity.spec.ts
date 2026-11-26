@@ -461,8 +461,24 @@ describe("échéance préremplie périmée (D-16, WR-01)", () => {
     expect(refreshStalePrefilledDueDate(created, stale, issuedAt)?.toISOString()).toBe("2026-04-19T00:00:00.000Z");
   });
 
-  it("un préremplissage encore dans le futur est conservé", () => {
-    expect(refreshStalePrefilledDueDate(created, defaultDueDate(created), new Date("2026-02-01T09:00:00.000Z"))).toBeNull();
+  it("un préremplissage intact encore dans le futur suit aussi le jour d'émission (délai de 30 jours complet)", () => {
+    // Émis 25 jours après la création : sans recalcul, il resterait 5 jours d'échéance.
+    const issuedLater = new Date("2026-02-04T09:00:00.000Z");
+    expect(refreshStalePrefilledDueDate(created, defaultDueDate(created), issuedLater)?.toISOString()).toBe(
+      "2026-03-06T00:00:00.000Z",
+    );
+    // Dernier jour avant l'expiration du préremplissage (29 jours après la création).
+    expect(
+      refreshStalePrefilledDueDate(created, defaultDueDate(created), new Date("2026-02-08T09:00:00.000Z"))?.toISOString(),
+    ).toBe("2026-03-10T00:00:00.000Z");
+  });
+
+  it("émis le jour de la création, le préremplissage est conservé (null)", () => {
+    expect(refreshStalePrefilledDueDate(created, defaultDueDate(created), new Date("2026-01-10T20:00:00.000Z"))).toBeNull();
+  });
+
+  it("une échéance saisie dans le futur (différente du préremplissage) n'est jamais modifiée", () => {
+    expect(refreshStalePrefilledDueDate(created, new Date("2026-06-30T00:00:00.000Z"), issuedAt)).toBeNull();
   });
 
   it("une échéance saisie (différente du préremplissage) n'est jamais modifiée, même passée", () => {

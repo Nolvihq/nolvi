@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import type { ClientOrgDto, InvoiceDetailDto, OperationCategory } from "@kessel/shared";
+import {
+  refreshStalePrefilledDueDate,
+  type ClientOrgDto,
+  type InvoiceDetailDto,
+  type OperationCategory,
+} from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -22,6 +27,7 @@ import {
 import {
   deliveryAddressErrors,
   deliveryAddressFromInvoice,
+  formatDateParis,
   isDeliverySectionVisible,
   toDeliveryAddressPayload,
   type DeliveryAddressDraft,
@@ -112,6 +118,12 @@ export function DraftEditor({
     isDeliverySectionVisible(category) &&
     (["street", "postalCode", "city", "country"] as const).some((k) => delivery[k] !== savedDelivery[k]);
   const isPublicClient = client?.isPublicEntity === true;
+  // WR-01 : tant que l'owner ne touche pas au préremplissage, l'émission le recalcule sur le jour d'émission (même
+  // règle partagée que la garde API et la checklist) : on montre la date qui sera figée, pas seulement celle stockée.
+  const issueDueDate =
+    invoice.dueDate !== null && dueDate === toDateInput(invoice.dueDate)
+      ? refreshStalePrefilledDueDate(new Date(invoice.createdAt), new Date(invoice.dueDate), new Date())
+      : null;
   const isDirty =
     dueDate !== toDateInput(invoice.dueDate) ||
     isCommitmentDirty(isPublicClient, commitment, invoice.commitmentNumber) ||
@@ -279,13 +291,18 @@ export function DraftEditor({
           value={dueDate}
           required={dueDateRequired}
           aria-required={dueDateRequired ? "true" : undefined}
-          aria-describedby="draft-due-date-help"
+          aria-describedby={issueDueDate ? "draft-due-date-help draft-due-date-refresh" : "draft-due-date-help"}
           disabled={updateInvoice.isPending}
           onChange={(e) => setDueDate(e.target.value)}
         />
         <p id="draft-due-date-help" className="mt-1 text-xs text-slate-500">
           {dueDateHelp(t, dueDateRequired, isDeposit)}
         </p>
+        {issueDueDate && (
+          <p id="draft-due-date-refresh" className="mt-1 text-xs text-slate-500">
+            {t("invoice-detail:draft.due_date_refresh", { date: formatDateParis(issueDueDate.toISOString()) })}
+          </p>
+        )}
       </div>
 
       {isPublicClient && (

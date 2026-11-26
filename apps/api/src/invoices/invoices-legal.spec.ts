@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
-import { parisToday } from "@kessel/shared";
+import { defaultDueDate, parisToday } from "@kessel/shared";
 import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e garde légale d'émission (D-05, D-08, D-09) + client même org (T-6-05) — Postgres RÉEL, aucun mock.
@@ -377,6 +377,22 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
       expect(res.status).toBe(201);
       const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id } });
       expect(row.dueDate?.getTime()).toBeGreaterThan(Date.now());
+    });
+
+    it("WR-01 : préremplissage D-16 intact émis 25 jours après la création -> échéance = jour d'émission + 30 jours", async () => {
+      const org = await orgWithConnection("tx-due-prefill-25", true);
+      const id = await draft(org.cookie, await createIssuableClient(app, org.orgId));
+      const created = new Date(Date.now() - 25 * 24 * 3600 * 1000);
+      await app.basePrisma.invoice.update({
+        where: { id },
+        data: { createdAt: created, dueDate: defaultDueDate(created) },
+      });
+
+      const res = await issue(org.cookie, id);
+
+      expect(res.status).toBe(201);
+      const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id } });
+      expect(row.dueDate?.toISOString()).toBe(defaultDueDate(new Date()).toISOString());
     });
 
     it("sans connexion, le même SIREN au contrôle invalide s'émet", async () => {

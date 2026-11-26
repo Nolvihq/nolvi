@@ -704,6 +704,28 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       expect(typed.dueDate).toBe("2026-01-20T00:00:00.000Z");
     });
 
+    it("WR-01 : un préremplissage D-16 intact émis 25 jours après la création retrouve ses 30 jours complets", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const id = await seedDraft(orgId, [line("100.00")]);
+      // Créé le 1er mars 2026 (préremplissage 31 mars), émis le 26 mars : sans recalcul, 5 jours d'échéance seulement.
+      await basePrisma.invoice.update({
+        where: { id },
+        data: { createdAt: new Date("2026-03-01T09:00:00.000Z"), dueDate: new Date("2026-03-31T00:00:00.000Z") },
+      });
+      const sameDayId = await seedDraft(orgId, [line("100.00")]);
+      const sameDay = new Date("2026-03-26T09:00:00.000Z");
+      await basePrisma.invoice.update({
+        where: { id: sameDayId },
+        data: { createdAt: sameDay, dueDate: new Date("2026-04-25T00:00:00.000Z") },
+      });
+
+      const issued = await issue.issueInvoice(orgId, id, sameDay);
+      const unchanged = await issue.issueInvoice(orgId, sameDayId, sameDay);
+
+      expect(issued.dueDate).toBe("2026-04-25T00:00:00.000Z");
+      expect(unchanged.dueDate).toBe("2026-04-25T00:00:00.000Z");
+    });
+
     it("D-11 : net 0 SANS ligne négative -> ISSUED (comportement inchangé)", async () => {
       const orgId = await seedOrg("NORMAL");
       const draftId = await seedDraft(orgId, [line("0.00")]);

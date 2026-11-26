@@ -70,7 +70,7 @@ describe("DraftEditor, aide de l'échéance (D-16)", () => {
     expect(input).toContain('aria-required="true"');
     expect(input).toContain('aria-describedby="draft-due-date-help"');
     expect(html).toContain(
-      "Obligatoire pour émettre. Préremplie à 30 jours après la création du brouillon, modifiable.",
+      "Obligatoire pour émettre. Préremplie à 30 jours, recalculée à l&#x27;émission tant que vous ne la modifiez pas.",
     );
   });
 
@@ -92,6 +92,36 @@ describe("DraftEditor, aide de l'échéance (D-16)", () => {
 
   it("l'éditeur ne modifie pas la valeur : un brouillon sans échéance reste vide", () => {
     expect(dueDateInput(render(true))).toContain('value=""');
+  });
+});
+
+describe("DraftEditor, échéance retenue à l'émission (D-16, WR-01)", () => {
+  // Créé il y a 10 jours avec son préremplissage (+30 jours) : un préremplissage intact suit le jour d'émission.
+  const created = new Date(Date.now() - 10 * 24 * 3600 * 1000);
+  const prefill = new Date(`${created.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  prefill.setUTCDate(prefill.getUTCDate() + 30);
+  const untouched = {
+    ...INVOICE,
+    createdAt: created.toISOString(),
+    dueDate: prefill.toISOString(),
+  } as unknown as InvoiceDetailDto;
+
+  it("préremplissage intact : la date qui sera figée est annoncée, liée à l'échéance", () => {
+    const html = render(true, false, null, untouched);
+
+    expect(html).toContain('id="draft-due-date-refresh"');
+    expect(html).toContain("Si vous émettez aujourd&#x27;hui, l&#x27;échéance sera le");
+    expect(dueDateInput(html)).toContain('aria-describedby="draft-due-date-help draft-due-date-refresh"');
+  });
+
+  it("échéance saisie (différente du préremplissage) : aucune annonce", () => {
+    const typed = { ...untouched, dueDate: "2099-01-01T00:00:00.000Z" } as unknown as InvoiceDetailDto;
+
+    expect(render(true, false, null, typed)).not.toContain("draft-due-date-refresh");
+  });
+
+  it("sans échéance : aucune annonce", () => {
+    expect(render(true)).not.toContain("draft-due-date-refresh");
   });
 });
 
