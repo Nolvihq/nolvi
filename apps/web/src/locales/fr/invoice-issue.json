@@ -1,1 +1,39 @@
-{}
+{
+  "issue": {
+    "title_deposit": "Émettre cette facture d'acompte ?",
+    "title_default": "Émettre cette facture ?",
+    "description": "Un numéro définitif sera attribué et la facture ne pourra plus être modifiée. La seule correction possible sera un avoir.",
+    "deposit_note": "Elle sera marquée Payée à l'émission, à la date d'encaissement, et envoyée par email au contact du deal, PDF joint.",
+    "deductions_note": "Les acomptes déduits sont soustraits de la facture. Si le net à payer est de 0 €, elle est marquée Payée dès l'émission, sans lien de paiement ni relance.",
+    "cancel": "Ne pas émettre",
+    "confirm": "Émettre la facture",
+    "confirm_pending": "Émission…",
+    "toast": {
+      "legal_missing": "Informations légales manquantes. Complétez-les puis réessayez.",
+      "owner_only": "Seul le propriétaire peut émettre une facture.",
+      "generic_error": "Impossible d'émettre la facture. Réessayez.",
+      "deposit_pending": "Un acompte du projet est encore en brouillon. Émettez-le d'abord.",
+      "undeducted_fallback": "Un acompte du projet n'est pas déduit de ce solde. Rechargez la page et réessayez.",
+      "deduct_unavailable": "Un acompte sélectionné n'est plus disponible. Relancez l'émission pour obtenir la liste à jour.",
+      "deduct_error": "Impossible de déduire l'acompte. Réessayez.",
+      "issued_numbered": "Facture {{number}} émise.",
+      "issued": "Facture émise."
+    },
+    "deposit_pending": {
+      "title": "Un acompte du projet attend sa facture.",
+      "balance": "Émettez d'abord la facture d'acompte. Vous la déduirez ensuite de ce solde avant de l'émettre.",
+      "other": "Émettez d'abord la facture d'acompte, puis émettez celle-ci.",
+      "link": "Voir le brouillon d'acompte"
+    },
+    "rate_fallback": {
+      "title": "Taux de TVA à vérifier.",
+      "body": "Le budget du projet est illisible : la TVA de cet acompte a été calculée au taux de {{rates}}. Vérifiez-le avant d'émettre, une facture émise ne se corrige que par un avoir.",
+      "rate": "{{rate}} %",
+      "join": " et "
+    },
+    "undeducted": {
+      "deduct": "Déduire de cette facture",
+      "deducting": "Déduction…"
+    }
+  }
+}

@@ -1,1 +1,39 @@
-{}
+{
+  "issue": {
+    "title_deposit": "Issue this deposit invoice?",
+    "title_default": "Issue this invoice?",
+    "description": "A final number will be assigned and the invoice can no longer be edited. The only possible correction will be a credit note.",
+    "deposit_note": "It will be marked as paid on issue, on the date the payment was collected, and emailed to the deal contact with the PDF attached.",
+    "deductions_note": "Deducted deposits are subtracted from the invoice. If the net amount to pay is €0, it is marked as paid on issue, with no payment link and no reminders.",
+    "cancel": "Do not issue",
+    "confirm": "Issue the invoice",
+    "confirm_pending": "Issuing…",
+    "toast": {
+      "legal_missing": "Legal information is missing. Complete it, then try again.",
+      "owner_only": "Only the owner can issue an invoice.",
+      "generic_error": "Could not issue the invoice. Try again.",
+      "deposit_pending": "A deposit for the project is still a draft. Issue it first.",
+      "undeducted_fallback": "A deposit for the project has not been deducted from this balance. Reload the page and try again.",
+      "deduct_unavailable": "A selected deposit is no longer available. Start the issue again to get the up-to-date list.",
+      "deduct_error": "Could not deduct the deposit. Try again.",
+      "issued_numbered": "Invoice {{number}} issued.",
+      "issued": "Invoice issued."
+    },
+    "deposit_pending": {
+      "title": "A project deposit is waiting for its invoice.",
+      "balance": "Issue the deposit invoice first. You will then deduct it from this balance before issuing it.",
+      "other": "Issue the deposit invoice first, then issue this one.",
+      "link": "View the deposit draft"
+    },
+    "rate_fallback": {
+      "title": "VAT rate to check.",
+      "body": "The project budget could not be read: the VAT on this deposit was calculated at {{rates}}. Check it before issuing, as an issued invoice can only be corrected with a credit note.",
+      "rate": "{{rate}}%",
+      "join": " and "
+    },
+    "undeducted": {
+      "deduct": "Deduct from this invoice",
+      "deducting": "Deducting…"
+    }
+  }
+}

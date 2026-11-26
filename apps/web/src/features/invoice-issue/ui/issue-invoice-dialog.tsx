@@ -2,7 +2,8 @@ import { useState, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { AlertTriangle } from "lucide-react";
-import { formatVatRatePercent, InvoiceSource, type InvoiceDetailDto } from "@kessel/shared";
+import { useTranslation } from "react-i18next";
+import { InvoiceSource, type InvoiceDetailDto } from "@kessel/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,6 +16,7 @@ import {
 } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
+import { formatNumber } from "@/shared/lib/format";
 import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
 import { INVOICES_KEY, useIssueInvoice, useUpdateInvoice } from "@/entities/invoice/api";
 import {
@@ -44,22 +46,8 @@ const LEGAL_INCOMPLETE_CODE = "LEGAL_IDENTITY_INCOMPLETE";
 const DEPOSIT_DRAFT_PENDING_CODE = "DEPOSIT_DRAFT_PENDING";
 const DEPOSIT_AVAILABLE_UNSELECTED_CODE = "DEPOSIT_AVAILABLE_UNSELECTED";
 const DEPOSIT_UNAVAILABLE_CODE = "DEPOSIT_UNAVAILABLE";
-
-const LEGAL_MISSING_TOAST = "Informations légales manquantes. Complétez-les puis réessayez.";
-const OWNER_ONLY_TOAST = "Seul le propriétaire peut émettre une facture.";
-const GENERIC_ERROR_TOAST = "Impossible d'émettre la facture. Réessayez.";
-const DEPOSIT_PENDING_FALLBACK_TOAST = "Un acompte du projet est encore en brouillon. Émettez-le d'abord.";
-const UNDEDUCTED_FALLBACK_TOAST =
-  "Un acompte du projet n'est pas déduit de ce solde. Rechargez la page et réessayez.";
-const DEDUCT_UNAVAILABLE_TOAST =
-  "Un acompte sélectionné n'est plus disponible. Relancez l'émission pour obtenir la liste à jour.";
-const DEDUCT_ERROR_TOAST = "Impossible de déduire l'acompte. Réessayez.";
-const DEPOSIT_TITLE ="Émettre cette facture d'acompte ?";
-const DEFAULT_TITLE = "Émettre cette facture ?";
-const DEPOSIT_ISSUE_NOTE =
-  "Elle sera marquée Payée à l'émission, à la date d'encaissement, et envoyée par email au contact du deal, PDF joint.";
-const DEDUCTIONS_ISSUE_NOTE =
-  "Les acomptes déduits sont soustraits de la facture. Si le net à payer est de 0 €, elle est marquée Payée dès l'émission, sans lien de paiement ni relance.";
+const PERCENT_FACTOR = 100;
+const MAX_RATE_FRACTION_DIGITS = 2;
 
 interface IssueInvoiceDialogProps {
   invoice: Pick<InvoiceDetailDto, "id" | "clientName" | "isDeposit" | "docType" | "lines" | "depositSnapshot">;
@@ -73,26 +61,24 @@ export interface DepositPendingAlertProps {
   onNavigate: () => void;
 }
 
-const DEPOSIT_PENDING_BALANCE_SENTENCE =
-  "Émettez d'abord la facture d'acompte. Vous la déduirez ensuite de ce solde avant de l'émettre.";
-// Facture de temps ou libre : émettre sans déduire reste permis (D-09).
-const DEPOSIT_PENDING_SENTENCE = "Émettez d'abord la facture d'acompte, puis émettez celle-ci.";
-
 // D-22 : refus d'émission du solde tant qu'un acompte du projet attend sa facture ; même construction que le refus légal d'avoir.
 export function DepositPendingAlert({ depositInvoiceId, isBalance, onNavigate }: DepositPendingAlertProps) {
+  const { t } = useTranslation();
   return (
     <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="flex-1">
-          <p className="text-sm font-semibold">Un acompte du projet attend sa facture.</p>
-          <p className="mt-1 text-xs">{isBalance ? DEPOSIT_PENDING_BALANCE_SENTENCE : DEPOSIT_PENDING_SENTENCE}</p>
+          <p className="text-sm font-semibold">{t("invoice-issue:issue.deposit_pending.title")}</p>
+          <p className="mt-1 text-xs">
+            {isBalance ? t("invoice-issue:issue.deposit_pending.balance") : t("invoice-issue:issue.deposit_pending.other")}
+          </p>
           <Link
             to={`/invoices/${depositInvoiceId}`}
             onClick={onNavigate}
             className="mt-2 inline-block text-xs text-slate-900 underline underline-offset-2"
           >
-            Voir le brouillon d'acompte
+            {t("invoice-issue:issue.deposit_pending.link")}
           </Link>
         </div>
       </div>
@@ -104,25 +90,27 @@ export interface DepositRateFallbackNoteProps {
   lines: readonly Pick<InvoiceDetailDto["lines"][number], "sourceType" | "vatRate">[];
 }
 
-const RATE_FALLBACK_TITLE = "Taux de TVA à vérifier.";
-
 // G-03-10 : le budget du projet était illisible, la TVA de l'acompte a été calculée au taux par défaut de l'organisation.
 // L'owner le vérifie avant de numéroter (D-05, D-07) : une facture émise ne se corrige que par un avoir.
 export function DepositRateFallbackNote({ lines }: DepositRateFallbackNoteProps) {
+  const { t } = useTranslation();
   const rates = [
     ...new Set(lines.filter((line) => line.sourceType === InvoiceSource.DEPOSIT).map((line) => Number(line.vatRate))),
   ]
-    .map((rate) => `${formatVatRatePercent(rate)} %`)
-    .join(" et ");
+    .map((rate) =>
+      t("invoice-issue:issue.rate_fallback.rate", {
+        rate: formatNumber(rate * PERCENT_FACTOR, { maximumFractionDigits: MAX_RATE_FRACTION_DIGITS }),
+      }),
+    )
+    .join(t("invoice-issue:issue.rate_fallback.join"));
   return (
     <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{RATE_FALLBACK_TITLE}</p>
+          <p className="text-sm font-semibold">{t("invoice-issue:issue.rate_fallback.title")}</p>
           <p className="mt-1 text-xs">
-            Le budget du projet est illisible : la TVA de cet acompte a été calculée au taux de {rates}. Vérifiez-le
-            avant d'émettre, une facture émise ne se corrige que par un avoir.
+            {t("invoice-issue:issue.rate_fallback.body", { rates })}
           </p>
         </div>
       </div>
@@ -139,6 +127,7 @@ export interface UndeductedDepositsAlertProps {
 
 // CR-01 : refus d'émission d'un solde qui laisse de côté un acompte disponible ; même construction que D-22.
 export function UndeductedDepositsAlert({ undeducted, isDeducting, disabled, onDeduct }: UndeductedDepositsAlertProps) {
+  const { t } = useTranslation();
   const copy = undeductedDepositCopy(undeducted.entries.length);
   return (
     <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
@@ -163,7 +152,7 @@ export function UndeductedDepositsAlert({ undeducted, isDeducting, disabled, onD
             aria-busy={isDeducting}
             onClick={onDeduct}
           >
-            {isDeducting ? "Déduction…" : "Déduire de cette facture"}
+            {isDeducting ? t("invoice-issue:issue.undeducted.deducting") : t("invoice-issue:issue.undeducted.deduct")}
           </Button>
         </div>
       </div>
@@ -172,6 +161,7 @@ export function UndeductedDepositsAlert({ undeducted, isDeducting, disabled, onD
 }
 
 export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoiceDialogProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { mutate, isPending } = useIssueInvoice();
   const { mutate: updateInvoice, isPending: isDeducting } = useUpdateInvoice(invoice.id);
@@ -202,13 +192,13 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
         },
         onError: (error) => {
           if (apiErrorCode(error) === DEPOSIT_UNAVAILABLE_CODE) {
-            toast.error(DEDUCT_UNAVAILABLE_TOAST);
+            toast.error(t("invoice-issue:issue.toast.deduct_unavailable"));
             queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
             setUndeducted(null);
             onOpenChange(false);
             return;
           }
-          toast.error(DEDUCT_ERROR_TOAST);
+          toast.error(t("invoice-issue:issue.toast.deduct_error"));
         },
       },
     );
@@ -222,7 +212,11 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
     setUndeducted(null);
     mutate(invoice.id, {
       onSuccess: (issued) => {
-        toast.success(issued.invoiceNumber ? `Facture ${issued.invoiceNumber} émise.` : "Facture émise.");
+        toast.success(
+          issued.invoiceNumber
+            ? t("invoice-issue:issue.toast.issued_numbered", { number: issued.invoiceNumber })
+            : t("invoice-issue:issue.toast.issued"),
+        );
         onOpenChange(false);
       },
       onError: (error) => {
@@ -233,7 +227,7 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
             setDepositPendingId(depositId);
             return;
           }
-          toast.error(DEPOSIT_PENDING_FALLBACK_TOAST);
+          toast.error(t("invoice-issue:issue.toast.deposit_pending"));
           onOpenChange(false);
           return;
         }
@@ -243,14 +237,18 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
             setUndeducted(result);
             return;
           }
-          toast.error(UNDEDUCTED_FALLBACK_TOAST);
+          toast.error(t("invoice-issue:issue.toast.undeducted_fallback"));
           onOpenChange(false);
           return;
         }
         const message =
           code === LEGAL_INCOMPLETE_CODE
-            ? LEGAL_MISSING_TOAST
-            : mutationErrorMessage(error, { [HTTP_FORBIDDEN]: OWNER_ONLY_TOAST }, GENERIC_ERROR_TOAST);
+            ? t("invoice-issue:issue.toast.legal_missing")
+            : mutationErrorMessage(
+                error,
+                { [HTTP_FORBIDDEN]: t("invoice-issue:issue.toast.owner_only") },
+                t("invoice-issue:issue.toast.generic_error"),
+              );
         toast.error(message);
         queryClient.invalidateQueries({ queryKey: ORG_SETTINGS_KEY });
         queryClient.invalidateQueries({ queryKey: CLIENT_ORGS_KEY });
@@ -263,14 +261,13 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{isDeposit ? DEPOSIT_TITLE : DEFAULT_TITLE}</AlertDialogTitle>
-          <AlertDialogDescription>
-            Un numéro définitif sera attribué et la facture ne pourra plus être modifiée. La seule correction
-            possible sera un avoir.
-          </AlertDialogDescription>
+          <AlertDialogTitle>
+            {isDeposit ? t("invoice-issue:issue.title_deposit") : t("invoice-issue:issue.title_default")}
+          </AlertDialogTitle>
+          <AlertDialogDescription>{t("invoice-issue:issue.description")}</AlertDialogDescription>
           {invoice.clientName && <p className="text-xs text-slate-500">{invoice.clientName}</p>}
-          {isDeposit && <p className="text-xs text-slate-500">{DEPOSIT_ISSUE_NOTE}</p>}
-          {hasDeductions && <p className="text-xs text-slate-500">{DEDUCTIONS_ISSUE_NOTE}</p>}
+          {isDeposit && <p className="text-xs text-slate-500">{t("invoice-issue:issue.deposit_note")}</p>}
+          {hasDeductions && <p className="text-xs text-slate-500">{t("invoice-issue:issue.deductions_note")}</p>}
         </AlertDialogHeader>
         {isDeposit && invoice.depositSnapshot?.rateFallback === true && (
           <DepositRateFallbackNote lines={invoice.lines} />
@@ -293,12 +290,12 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button variant="outline" disabled={isBusy}>
-              Ne pas émettre
+              {t("invoice-issue:issue.cancel")}
             </Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild onClick={handleIssue}>
             <Button disabled={isBusy} aria-busy={isPending}>
-              {isPending ? "Émission…" : "Émettre la facture"}
+              {isPending ? t("invoice-issue:issue.confirm_pending") : t("invoice-issue:issue.confirm")}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>
