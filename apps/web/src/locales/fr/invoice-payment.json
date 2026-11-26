@@ -1,1 +1,40 @@
-{}
+{
+  "send": {
+    "recipient": {
+      "label": "Destinataire",
+      "placeholder": "client@exemple.fr",
+      "help": "Choisissez un contact du client ou saisissez une adresse.",
+      "help_empty": "Aucun contact enregistré pour ce client : saisissez une adresse.",
+      "invalid": "Saisissez une adresse email valide."
+    },
+    "locale_label": "Langue de l'email",
+    "cancel": "Ne pas envoyer",
+    "pending": "Envoi…",
+    "buttons": {
+      "send": "Envoyer par email",
+      "remind": "Relancer le client",
+      "remind_tooltip": "Envoie un email au client avec le lien de paiement."
+    },
+    "invoice": {
+      "title": "Envoyer la facture {{number}} par email",
+      "description_paid": "Le client recevra la facture en PDF.",
+      "description_unpaid": "Le client recevra la facture en PDF et un lien de paiement valable 30 jours.",
+      "summary_paid": "Pièces jointes : {{number}}.pdf (Factur-X si disponible).",
+      "summary_unpaid": "Pièces jointes : {{number}}.pdf (Factur-X si disponible). Lien de paiement inclus.",
+      "submit": "Envoyer l'email"
+    },
+    "reminder": {
+      "title": "Relancer le client pour la facture {{number}}",
+      "description": "Le client recevra un rappel avec un lien de paiement valable 30 jours.",
+      "summary": "Le lien de paiement est inclus ; le PDF n'est pas joint.",
+      "submit": "Envoyer la relance"
+    },
+    "toast": {
+      "pdf_too_large": "Le PDF dépasse 10 Mo : copiez le lien de paiement et envoyez la facture manuellement.",
+      "invoice_error": "Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.",
+      "reminder_error": "Impossible d'envoyer la relance. Réessayez.",
+      "invoice_sent": "Facture {{number}} envoyée à {{email}}.",
+      "reminder_sent": "Relance envoyée à {{email}}."
+    }
+  }
+}

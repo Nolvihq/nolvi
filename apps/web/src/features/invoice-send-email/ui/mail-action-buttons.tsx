@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Mail } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { InvoiceDetailDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
@@ -11,8 +12,6 @@ import type { SendMode } from "../model";
 
 // Boutons « Envoyer par email » et « Relancer le client » (UI-SPEC Surface 2). Désactivés sans SMTP ou
 // pendant le chargement du statut (fail-closed, D-07) ; la raison est dite en Tooltip et en sr-only.
-
-const REMINDER_TOOLTIP = "Envoie un email au client avec le lien de paiement.";
 
 interface MailActionButtonsProps {
   invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "clientOrgId">;
@@ -66,6 +65,7 @@ function MailButton({ id, label, disabled, activeTooltip, onClick }: MailButtonP
 }
 
 export function MailActionButtons({ invoice, flags, orgLocale }: MailActionButtonsProps) {
+  const { t } = useTranslation();
   const mailStatus = useMailStatus();
   const [mode, setMode] = useState<SendMode | null>(null);
   const disabled = isMailActionDisabled(mailStatus);
@@ -77,7 +77,7 @@ export function MailActionButtons({ invoice, flags, orgLocale }: MailActionButto
       {flags.canSendEmail && (
         <MailButton
           id="send-email-disabled-reason"
-          label="Envoyer par email"
+          label={t("invoice-payment:send.buttons.send")}
           disabled={disabled}
           onClick={() => setMode("invoice")}
         />
@@ -85,9 +85,9 @@ export function MailActionButtons({ invoice, flags, orgLocale }: MailActionButto
       {flags.canSendReminderEmail && (
         <MailButton
           id="send-reminder-disabled-reason"
-          label="Relancer le client"
+          label={t("invoice-payment:send.buttons.remind")}
           disabled={disabled}
-          activeTooltip={REMINDER_TOOLTIP}
+          activeTooltip={t("invoice-payment:send.buttons.remind_tooltip")}
           onClick={() => setMode("reminder")}
         />
       )}

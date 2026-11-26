@@ -1,5 +1,6 @@
 import type { ContactDto } from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { isValidEmail, type MailLocale } from "@/entities/mail/model";
 
 // Logique pure du dialog d'envoi (D-06.2/D-06.3, C-06, C-07). Copies de 01-UI-SPEC.md.
@@ -9,18 +10,21 @@ const HTTP_PAYLOAD_TOO_LARGE = 413;
 
 export type SendMode = "invoice" | "reminder";
 
-export const RECIPIENT_INVALID_MESSAGE = "Saisissez une adresse email valide.";
-export const PDF_TOO_LARGE_TOAST =
-  "Le PDF dépasse 10 Mo : copiez le lien de paiement et envoyez la facture manuellement.";
-export const INVOICE_SEND_ERROR_TOAST = "Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.";
-export const REMINDER_SEND_ERROR_TOAST = "Impossible d'envoyer la relance. Réessayez.";
-
-export const RECIPIENT_HELP = "Choisissez un contact du client ou saisissez une adresse.";
-export const RECIPIENT_HELP_EMPTY = "Aucun contact enregistré pour ce client : saisissez une adresse.";
-
+// Libellés résolus à l'appel : une constante de module resterait figée dans la langue du chargement.
+// Chaque langue d'envoi porte son nom écrit dans sa propre langue (catalogue `common`).
 export const LOCALE_OPTIONS: ReadonlyArray<{ value: MailLocale; label: string }> = [
-  { value: "fr", label: "Français" },
-  { value: "en", label: "English" },
+  {
+    value: "fr",
+    get label() {
+      return i18n.t("common:language.fr_name");
+    },
+  },
+  {
+    value: "en",
+    get label() {
+      return i18n.t("common:language.en_name");
+    },
+  },
 ];
 
 export interface SendForm {
@@ -48,20 +52,24 @@ export function initialRecipient(options: readonly string[]): string {
 }
 
 export function validateSendForm(form: SendForm): SendFormErrors {
-  return isValidEmail(form.to) ? {} : { to: RECIPIENT_INVALID_MESSAGE };
+  return isValidEmail(form.to) ? {} : { to: i18n.t("invoice-payment:send.recipient.invalid") };
 }
 
 export function sendErrorMessage(error: unknown, mode: SendMode): string {
-  if (error instanceof ApiError && error.status === HTTP_PAYLOAD_TOO_LARGE) return PDF_TOO_LARGE_TOAST;
-  return mode === "invoice" ? INVOICE_SEND_ERROR_TOAST : REMINDER_SEND_ERROR_TOAST;
+  if (error instanceof ApiError && error.status === HTTP_PAYLOAD_TOO_LARGE) {
+    return i18n.t("invoice-payment:send.toast.pdf_too_large");
+  }
+  return mode === "invoice"
+    ? i18n.t("invoice-payment:send.toast.invoice_error")
+    : i18n.t("invoice-payment:send.toast.reminder_error");
 }
 
 export function invoiceSentToast(number: string, email: string): string {
-  return `Facture ${number} envoyée à ${email}.`;
+  return i18n.t("invoice-payment:send.toast.invoice_sent", { number, email });
 }
 
 export function reminderSentToast(email: string): string {
-  return `Relance envoyée à ${email}.`;
+  return i18n.t("invoice-payment:send.toast.reminder_sent", { email });
 }
 
 export interface SendDialogCopy {
@@ -75,24 +83,25 @@ export interface SendDialogCopy {
 /** `paid` = aucun lien de paiement dans l'email (facture payée). */
 export function sendDialogCopy(mode: SendMode, invoice: { number: string; paid: boolean }): SendDialogCopy {
   const { number, paid } = invoice;
-  const attachments = `Pièces jointes : ${number}.pdf (Factur-X si disponible).`;
-  const summary = paid ? attachments : `${attachments} Lien de paiement inclus.`;
+  const pending = i18n.t("invoice-payment:send.pending");
   if (mode === "reminder") {
     return {
-      title: `Relancer le client pour la facture ${number}`,
-      description: "Le client recevra un rappel avec un lien de paiement valable 30 jours.",
-      summary: "Le lien de paiement est inclus ; le PDF n'est pas joint.",
-      submit: "Envoyer la relance",
-      pending: "Envoi…",
+      title: i18n.t("invoice-payment:send.reminder.title", { number }),
+      description: i18n.t("invoice-payment:send.reminder.description"),
+      summary: i18n.t("invoice-payment:send.reminder.summary"),
+      submit: i18n.t("invoice-payment:send.reminder.submit"),
+      pending,
     };
   }
   return {
-    title: `Envoyer la facture ${number} par email`,
+    title: i18n.t("invoice-payment:send.invoice.title", { number }),
     description: paid
-      ? "Le client recevra la facture en PDF."
-      : "Le client recevra la facture en PDF et un lien de paiement valable 30 jours.",
-    summary,
-    submit: "Envoyer l'email",
-    pending: "Envoi…",
+      ? i18n.t("invoice-payment:send.invoice.description_paid")
+      : i18n.t("invoice-payment:send.invoice.description_unpaid"),
+    summary: paid
+      ? i18n.t("invoice-payment:send.invoice.summary_paid", { number })
+      : i18n.t("invoice-payment:send.invoice.summary_unpaid", { number }),
+    submit: i18n.t("invoice-payment:send.invoice.submit"),
+    pending,
   };
 }

@@ -1,1 +1,40 @@
-{}
+{
+  "send": {
+    "recipient": {
+      "label": "Recipient",
+      "placeholder": "client@example.com",
+      "help": "Choose one of the client's contacts or enter an address.",
+      "help_empty": "No contact is saved for this client. Enter an address.",
+      "invalid": "Enter a valid email address."
+    },
+    "locale_label": "Email language",
+    "cancel": "Do not send",
+    "pending": "Sending…",
+    "buttons": {
+      "send": "Send by email",
+      "remind": "Remind the client",
+      "remind_tooltip": "Sends an email to the client with the payment link."
+    },
+    "invoice": {
+      "title": "Send invoice {{number}} by email",
+      "description_paid": "The client will receive the invoice as a PDF.",
+      "description_unpaid": "The client will receive the invoice as a PDF and a payment link valid for 30 days.",
+      "summary_paid": "Attachments: {{number}}.pdf (Factur-X if available).",
+      "summary_unpaid": "Attachments: {{number}}.pdf (Factur-X if available). Payment link included.",
+      "submit": "Send the email"
+    },
+    "reminder": {
+      "title": "Send a reminder to the client for invoice {{number}}",
+      "description": "The client will receive a reminder with a payment link valid for 30 days.",
+      "summary": "The payment link is included. The PDF is not attached.",
+      "submit": "Send the reminder"
+    },
+    "toast": {
+      "pdf_too_large": "The PDF is larger than 10 MB. Copy the payment link and send the invoice manually.",
+      "invoice_error": "Could not send the email. Check the SMTP configuration or try again.",
+      "reminder_error": "Could not send the reminder. Try again.",
+      "invoice_sent": "Invoice {{number}} sent to {{email}}.",
+      "reminder_sent": "Reminder sent to {{email}}."
+    }
+  }
+}
