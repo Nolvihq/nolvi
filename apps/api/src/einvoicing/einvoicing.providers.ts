@@ -12,6 +12,7 @@ import { TransmissionPollService } from "./transmission-poll.service";
 import { TransmissionReadService } from "./transmission-read.service";
 import { TransmissionOutboxService } from "./transmission-outbox.service";
 import { TransmissionReconcileJob } from "./transmission-reconcile.job";
+import { TransmissionRulesService } from "./transmission-rules.service";
 
 // Tableaux DI de la facturation électronique (v1.3 phase 6, piste A). Pas de module Nest dédié : comme
 // DATA_EXPORTS_*, StorageService et les services de facture sont des providers plats d'AppModule.
@@ -32,6 +33,8 @@ export const EINVOICING_PROVIDERS: Provider[] = [
   TransmissionPollService,
   TransmissionPollJob,
   TransmissionReadService,
+  // Drapeaux calculés côté serveur pour le détail de facture et la garde d'émission (07-06, D-08, D-14).
+  TransmissionRulesService,
   // Adaptateur réel en production ; bootTestApp surcharge toujours PA_PORT par le faux : aucun appel réel en test (D-03).
   { provide: PA_PORT, useFactory: () => new SuperPdpAdapter() },
 ];

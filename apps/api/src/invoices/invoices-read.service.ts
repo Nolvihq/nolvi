@@ -1,9 +1,11 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { db, forOrg } from "@kessel/db";
 import Decimal from "decimal.js";
 import { sql } from "kysely";
 import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
 import { TransmissionReadService } from "../einvoicing/transmission-read.service";
+import { TransmissionRulesService } from "../einvoicing/transmission-rules.service";
+import { isDueDateRequired } from "./draft-issuance-facts";
 import {
   InvoiceDocType,
   InvoiceStatus,
@@ -91,6 +93,9 @@ const overdueExpr = sql<boolean>`coalesce("Invoice"."status" = 'ISSUED'
 
 @Injectable()
 export class InvoicesReadService {
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(@Inject(TransmissionRulesService) private readonly transmissionRules: TransmissionRulesService) {}
+
   // INV-10 : la facture est-elle en retard maintenant (même règle que le filtre de liste) ? Org explicite.
   async isOverdue(orgId: string, id: string): Promise<boolean> {
     const row = await db
@@ -194,7 +199,7 @@ export class InvoicesReadService {
       base.clientOrgId
         ? db
             .selectFrom("ClientOrg")
-            .select("name")
+            .select(["name", "country", "isPublicEntity"])
             .where("id", "=", base.clientOrgId)
             .where("orgId", "=", orgId)
             .executeTakeFirst()
@@ -233,6 +238,12 @@ export class InvoicesReadService {
       this.listCitedBy(orgId, id),
     ]);
 
+    const flags = await this.transmissionRules.flagsFor(
+      orgId,
+      client ? { country: client.country ?? null, isPublicEntity: client.isPublicEntity === true } : null,
+    );
+    const dueDateRequired = await this.isDueDateRequiredFor(orgId, base);
+
     const isDeposit = base.depositPaymentId != null;
     const snapshot: DepositSnapshot | null = isDeposit ? base.depositSnapshot : null;
 
@@ -245,6 +256,9 @@ export class InvoicesReadService {
       creditNoteNumber: creditNote?.invoiceNumber ?? null,
       paymentMethod: (paid?.paymentMethod ?? null) as InvoicePaymentMethod | null,
       isDeposit,
+      transmissionRulesApply: flags.transmissionRulesApply,
+      dueDateRequired,
+      publicRoutingMode: flags.publicRoutingMode,
       collectedAt: snapshot?.collectedAt ?? null,
       collectedAmountTtc: snapshot
         ? new Decimal(snapshot.collectedCents).div(CENTS_PER_UNIT).toFixed(AMOUNT_DECIMALS)
@@ -256,6 +270,14 @@ export class InvoicesReadService {
           ? null
           : { status: base.depositEmailStatus as DepositEmailStatus, at: base.depositEmailAt },
     };
+  }
+
+  // D-16 : échéance exigée seulement sur un brouillon de facture ; un avoir ou un document émis n'a plus à la saisir.
+  // Même fonction que la garde d'émission (exemptions acompte et net nul décidées une seule fois côté serveur).
+  private async isDueDateRequiredFor(orgId: string, base: InvoiceDto): Promise<boolean> {
+    if (base.status !== InvoiceStatus.DRAFT || base.docType !== InvoiceDocType.INVOICE) return false;
+    const org = await forOrg(orgId).organization.findUnique({ where: { id: orgId }, select: { vatRegime: true } });
+    return isDueDateRequired(base, (org?.vatRegime ?? "NORMAL") as "FRANCHISE" | "NORMAL" | "INTRACOM");
   }
 
   // D-20 : factures qui reprennent cet acompte tant que la reprise est ACTIVE (INVOICE DRAFT/ISSUED/PAID sans avoir),

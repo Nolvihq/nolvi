@@ -334,6 +334,9 @@ export interface InvoiceListItemDto {
   transmission?: InvoiceTransmissionBadgeDto | null; // v1.3 P6 : résumé de transmission PA, rempli par 06-06
 }
 
+/** D-14 : routage d'une facture à un client public ; manuel tant que la PA ne prend pas le B2G. */
+export type PublicRoutingMode = "manual" | "via_pa";
+
 /** Détail d'une facture : DTO complet + libellés résolus et avoir lié. */
 export interface InvoiceDetailDto extends InvoiceDto {
   clientName: string | null;
@@ -343,6 +346,10 @@ export interface InvoiceDetailDto extends InvoiceDto {
   creditNoteNumber: string | null;
   paymentMethod: InvoicePaymentMethod | null; // D-13 ; NULL = Stripe ou historique
   isDeposit: boolean;
+  // 07-06 : calculés par le serveur (un membre ne lit pas la connexion PA), jamais dérivés par le web (D-08, D-14).
+  transmissionRulesApply: boolean; // les règles de transmission s'appliquent à cette facture
+  dueDateRequired: boolean; // échéance exigée à l'émission (D-16), faux hors brouillon et pour un avoir
+  publicRoutingMode: PublicRoutingMode | null; // null pour un client privé ou sans client
   collectedAt: string | null; // ISO, acompte seulement (depositSnapshot)
   collectedAmountTtc: string | null; // "1200.00", acompte seulement
   roundingGapCents: number | null; // D-23 : non nul seulement si l'écart est non nul
