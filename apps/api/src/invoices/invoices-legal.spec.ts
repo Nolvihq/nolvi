@@ -195,6 +195,25 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     expect(row.invoiceNumber).toBeNull();
   });
 
+  it("D-16 : brouillon d'acompte sans échéance -> pas refusé pour l'échéance", async () => {
+    const clientId = await createIssuableClient(app, orgId);
+    const id = await draft(ownerCookie, clientId);
+    const payment = await app.basePrisma.payment.create({
+      data: {
+        orgId,
+        stripePaymentIntentId: `pi_legal_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        kind: "DEPOSIT",
+        status: "PAID",
+        amountCents: 12000,
+      },
+    });
+    await app.basePrisma.invoice.update({ where: { id }, data: { dueDate: null, depositPaymentId: payment.id } });
+    const res = await issue(ownerCookie, id);
+    const body = (await res.json()) as MissingBody;
+    expect(body.missing ?? []).not.toContainEqual(expect.objectContaining({ field: "dueDate" }));
+    expect(res.status).toBe(201);
+  });
+
   it("org complète + client BE sans siren -> 201", async () => {
     const clientId = await createIssuableClient(app, orgId, { country: "BE", siren: null });
     const res = await issue(ownerCookie, await draft(ownerCookie, clientId));

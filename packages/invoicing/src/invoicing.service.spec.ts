@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
+import { parisToday } from "@kessel/shared";
 
 // Test d'INTÉGRATION du service de facturation (INV-01/02/03/05, TIME-07) — real Postgres via
 // Testcontainers, AUCUN mock. Prouve les invariants critiques du write-path facturation :
@@ -181,6 +182,23 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       const id = await seedEntry(ORG_A, projectAId, { description: "Atelier" });
       const inv = await service.createDraft(ORG_A, "user-A", { projectId: projectAId, timeEntryIds: [id] });
       expect(inv.lines.find((l) => l.timeEntryId === id)?.description).toBe("Atelier");
+    });
+
+    it("sans échéance saisie : jour de Paris + 30 jours à minuit UTC (D-16, L441-10)", async () => {
+      const inv = await service.createDraft(ORG_A, "user-A", {
+        freeLines: [{ sourceType: "FREE", description: "Forfait", quantity: "1", unitPrice: "10.00", vatRate: 0.2, position: 0 }],
+      });
+      const expected = new Date(`${parisToday(new Date())}T00:00:00.000Z`);
+      expected.setUTCDate(expected.getUTCDate() + 30);
+      expect(inv.dueDate).toBe(expected.toISOString());
+    });
+
+    it("avec échéance saisie : la date est conservée telle quelle (D-16)", async () => {
+      const inv = await service.createDraft(ORG_A, "user-A", {
+        dueDate: "2027-01-15",
+        freeLines: [{ sourceType: "FREE", description: "Forfait", quantity: "1", unitPrice: "10.00", vatRate: 0.2, position: 0 }],
+      });
+      expect(inv.dueDate).toBe("2027-01-15T00:00:00.000Z");
     });
 
     it("free: ajoute les lignes libres verbatim en sourceType FREE", async () => {
