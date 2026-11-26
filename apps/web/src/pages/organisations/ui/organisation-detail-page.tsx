@@ -125,7 +125,7 @@ function LegalValue({ value }: { value: string | null | undefined }) {
 
 // Bloc lecture identité légale. Badge « Incomplet » si une donnée acheteur requise à
 // l'émission manque (le vendeur est ignoré ici : `scope === "buyer"` uniquement).
-function LegalInfoCard({ clientOrg }: { clientOrg: ClientOrgDto }) {
+export function LegalInfoCard({ clientOrg }: { clientOrg: ClientOrgDto }) {
   const { t } = useTranslation();
   const isIncomplete = computeLegalChecklist(null, clientOrg).some((m) => m.scope === "buyer");
   const cityLine = [clientOrg.postalCode?.trim(), clientOrg.city?.trim()].filter(Boolean).join(" ");
@@ -166,6 +166,12 @@ function LegalInfoCard({ clientOrg }: { clientOrg: ClientOrgDto }) {
             <LegalValue value={clientOrg.country} />
           </dd>
         </div>
+        {clientOrg.isPublicEntity && clientOrg.serviceCode?.trim() && (
+          <div className="min-w-0">
+            <dt className="text-xs text-slate-500">{t("organisations:detail.legal.service_code")}</dt>
+            <dd className="mt-0.5 font-mono text-xs break-all text-slate-900">{clientOrg.serviceCode.trim()}</dd>
+          </div>
+        )}
       </dl>
     </section>
   );
