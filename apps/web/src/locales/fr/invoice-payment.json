@@ -36,5 +36,65 @@
       "invoice_sent": "Facture {{number}} envoyée à {{email}}.",
       "reminder_sent": "Relance envoyée à {{email}}."
     }
+  },
+  "mark_paid": {
+    "title_numbered": "Marquer {{number}} comme payée ?",
+    "title_default": "Marquer cette facture comme payée ?",
+    "description": "Enregistrez un règlement reçu en dehors de Stripe. Cette action est irréversible : la facture passera à « Payée » et ne pourra pas revenir à « Émise ».",
+    "date_label": "Date de paiement",
+    "method_label": "Moyen de paiement",
+    "method_placeholder": "Choisir un moyen",
+    "method": {
+      "transfer": "Virement",
+      "check": "Chèque",
+      "other": "Autre"
+    },
+    "link_notice": "Si un lien de paiement a déjà été envoyé au client, il sera désactivé.",
+    "cancel": "Ne pas marquer comme payée",
+    "confirm": "Marquer comme payée",
+    "confirm_pending": "Enregistrement…",
+    "paid_on": "Payée le {{date}}",
+    "paid_on_method": "Payée le {{date}} · {{method}}",
+    "validation": {
+      "date_required": "Date de paiement requise.",
+      "date_future": "La date de paiement ne peut pas être dans le futur.",
+      "date_before_issue": "La date de paiement ne peut pas précéder la date d'émission.",
+      "method_required": "Choisissez un moyen de paiement."
+    },
+    "toast": {
+      "success_numbered": "Facture {{number}} marquée comme payée.",
+      "success": "Facture marquée comme payée.",
+      "owner_only": "Seul le propriétaire peut marquer une facture comme payée.",
+      "conflict": "Cette facture ne peut plus être marquée comme payée (avoir existant ou déjà payée).",
+      "invalid_date": "Date de paiement invalide.",
+      "generic_error": "Impossible d'enregistrer le paiement. Réessayez."
+    }
+  },
+  "pay_link": {
+    "title": "Lien de paiement",
+    "description": "Envoyez ce lien à votre client. Il pourra régler la facture {{number}} par carte.",
+    "creating": "Création du lien",
+    "input_label": "Lien de paiement",
+    "close": "Fermer sans copier",
+    "copy": "Copier le lien",
+    "copied": "Lien copié",
+    "valid_until": "Valable jusqu'au {{date}}.",
+    "expires_soon": "Expire bientôt : valable jusqu'au {{date}}.",
+    "regenerate": {
+      "trigger": "Régénérer le lien",
+      "title": "Régénérer le lien de paiement ?",
+      "body": "L'ancien lien sera désactivé immédiatement : si vous l'avez déjà envoyé, votre client verra « Ce lien a expiré ». Un nouveau lien, valable 30 jours, sera créé.",
+      "confirm": "Régénérer le lien",
+      "pending": "Régénération…",
+      "cancel": "Conserver le lien actuel"
+    },
+    "toast": {
+      "regenerated": "Nouveau lien créé. L'ancien lien est désactivé.",
+      "conflict": "Un paiement est en cours sur ce lien. Réessayez dans quelques minutes.",
+      "generic_error": "Impossible de régénérer le lien. Réessayez.",
+      "create_error": "Impossible de créer le lien de paiement. Réessayez.",
+      "copied": "Lien copié dans le presse-papiers.",
+      "copy_failed": "Copie impossible. Sélectionnez le lien et copiez-le manuellement."
+    }
   }
 }

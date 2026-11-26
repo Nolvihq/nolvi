@@ -36,5 +36,65 @@
       "invoice_sent": "Invoice {{number}} sent to {{email}}.",
       "reminder_sent": "Reminder sent to {{email}}."
     }
+  },
+  "mark_paid": {
+    "title_numbered": "Mark {{number}} as paid?",
+    "title_default": "Mark this invoice as paid?",
+    "description": "Record a payment received outside Stripe. This cannot be undone: the invoice will move to “Paid” and cannot go back to “Issued”.",
+    "date_label": "Payment date",
+    "method_label": "Payment method",
+    "method_placeholder": "Choose a method",
+    "method": {
+      "transfer": "Bank transfer",
+      "check": "Cheque",
+      "other": "Other"
+    },
+    "link_notice": "If a payment link has already been sent to the client, it will be disabled.",
+    "cancel": "Do not mark as paid",
+    "confirm": "Mark as paid",
+    "confirm_pending": "Saving…",
+    "paid_on": "Paid on {{date}}",
+    "paid_on_method": "Paid on {{date}} · {{method}}",
+    "validation": {
+      "date_required": "The payment date is required.",
+      "date_future": "The payment date cannot be in the future.",
+      "date_before_issue": "The payment date cannot be before the issue date.",
+      "method_required": "Choose a payment method."
+    },
+    "toast": {
+      "success_numbered": "Invoice {{number}} marked as paid.",
+      "success": "Invoice marked as paid.",
+      "owner_only": "Only the owner can mark an invoice as paid.",
+      "conflict": "This invoice can no longer be marked as paid: it has a credit note or is already paid.",
+      "invalid_date": "The payment date is not valid. Check it and try again.",
+      "generic_error": "Could not record the payment. Try again."
+    }
+  },
+  "pay_link": {
+    "title": "Payment link",
+    "description": "Send this link to your client. They can pay invoice {{number}} by card.",
+    "creating": "Creating the link",
+    "input_label": "Payment link",
+    "close": "Close without copying",
+    "copy": "Copy the link",
+    "copied": "Link copied",
+    "valid_until": "Valid until {{date}}.",
+    "expires_soon": "Expires soon: valid until {{date}}.",
+    "regenerate": {
+      "trigger": "Regenerate the link",
+      "title": "Regenerate the payment link?",
+      "body": "The old link will be disabled immediately. If you already sent it, your client will see “This link has expired”. A new link, valid for 30 days, will be created.",
+      "confirm": "Regenerate the link",
+      "pending": "Regenerating…",
+      "cancel": "Keep the current link"
+    },
+    "toast": {
+      "regenerated": "New link created. The old link is disabled.",
+      "conflict": "A payment is in progress on this link. Try again in a few minutes.",
+      "generic_error": "Could not regenerate the link. Try again.",
+      "create_error": "Could not create the payment link. Try again.",
+      "copied": "Link copied to the clipboard.",
+      "copy_failed": "Could not copy. Select the link and copy it manually."
+    }
   }
 }

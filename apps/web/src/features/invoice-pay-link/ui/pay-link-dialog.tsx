@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { AlertTriangle, Check, Copy, RefreshCw } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { InvoiceDetailDto, InvoicePayLinkDto } from "@kessel/shared";
 import {
   AlertDialog,
@@ -18,27 +19,13 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { toast } from "@/shared/ui/sonner";
 import { useCreatePayLink, useRegeneratePayLink } from "@/entities/invoice/api";
-import {
-  REGENERATE_CONFIRM_ACTION,
-  REGENERATE_CONFIRM_BODY,
-  REGENERATE_CONFIRM_CANCEL,
-  REGENERATE_CONFIRM_PENDING,
-  REGENERATE_CONFIRM_TITLE,
-  REGENERATE_SUCCESS_TOAST,
-  REGENERATE_TRIGGER_LABEL,
-  expiryMessage,
-  regenerateErrorMessage,
-} from "../model";
+import { expiryMessage, regenerateErrorMessage } from "../model";
 
 // Lien de paiement public copiable (D-10). Le serveur renvoie le même token à chaque ouverture (D-20) :
 // on peut donc rappeler la création sans risque. Le token n'est jamais loggé (T-6-47).
 
 const COPIED_FEEDBACK_MS = 2000;
 const DESCRIPTION_ID = "pay-link-description";
-
-const COPY_SUCCESS_TOAST = "Lien copié dans le presse-papiers.";
-const COPY_FAILURE_TOAST = "Copie impossible. Sélectionnez le lien et copiez-le manuellement.";
-const CREATE_ERROR_TOAST = "Impossible de créer le lien de paiement. Réessayez.";
 
 interface PayLinkDialogProps {
   invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status">;
@@ -47,6 +34,7 @@ interface PayLinkDialogProps {
 }
 
 export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProps) {
+  const { t } = useTranslation();
   const { mutate, data, isPending, reset } = useCreatePayLink();
   const { mutate: regenerate, isPending: isRegenerating } = useRegeneratePayLink();
   const [copied, setCopied] = useState(false);
@@ -59,7 +47,7 @@ export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProp
     if (!open) return;
     mutate(invoice.id, {
       onError: () => {
-        toast.error(CREATE_ERROR_TOAST);
+        toast.error(t("invoice-payment:pay_link.toast.create_error"));
         onOpenChange(false);
       },
     });
@@ -92,7 +80,7 @@ export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProp
         setRegeneratedLink(next);
         setCopied(false);
         setConfirmOpen(false);
-        toast.success(REGENERATE_SUCCESS_TOAST);
+        toast.success(t("invoice-payment:pay_link.toast.regenerated"));
         setTimeout(() => inputRef.current?.focus(), 0);
       },
       onError: (error) => {
@@ -106,13 +94,13 @@ export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProp
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
-      toast.success(COPY_SUCCESS_TOAST);
+      toast.success(t("invoice-payment:pay_link.toast.copied"));
       setCopied(true);
       if (copiedTimer.current) clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
     } catch {
       inputRef.current?.select();
-      toast.error(COPY_FAILURE_TOAST);
+      toast.error(t("invoice-payment:pay_link.toast.copy_failed"));
     }
   };
 
@@ -120,19 +108,19 @@ export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProp
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md" aria-describedby={DESCRIPTION_ID}>
         <DialogHeader>
-          <DialogTitle>Lien de paiement</DialogTitle>
+          <DialogTitle>{t("invoice-payment:pay_link.title")}</DialogTitle>
           <p id={DESCRIPTION_ID} className="text-sm text-slate-600">
-            Envoyez ce lien à votre client. Il pourra régler la facture {invoice.invoiceNumber ?? ""} par carte.
+            {t("invoice-payment:pay_link.description", { number: invoice.invoiceNumber ?? "" })}
           </p>
         </DialogHeader>
         {isPending || !url ? (
-          <Skeleton className="h-9 w-full" role="status" aria-label="Création du lien" />
+          <Skeleton className="h-9 w-full" role="status" aria-label={t("invoice-payment:pay_link.creating")} />
         ) : (
           <Input
             ref={inputRef}
             readOnly
             value={url}
-            aria-label="Lien de paiement"
+            aria-label={t("invoice-payment:pay_link.input_label")}
             className="font-mono text-xs"
             onFocus={(event) => event.currentTarget.select()}
           />
@@ -152,35 +140,37 @@ export function PayLinkDialog({ invoice, open, onOpenChange }: PayLinkDialogProp
         )}
         <DialogFooter className="flex-wrap gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Fermer sans copier
+            {t("invoice-payment:pay_link.close")}
           </Button>
           {canRegenerate && (
             <Button variant="outline" disabled={!url} onClick={() => setConfirmOpen(true)}>
               <RefreshCw className="h-4 w-4" />
-              {REGENERATE_TRIGGER_LABEL}
+              {t("invoice-payment:pay_link.regenerate.trigger")}
             </Button>
           )}
           <Button disabled={!url} onClick={handleCopy}>
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            {copied ? "Lien copié" : "Copier le lien"}
+            {copied ? t("invoice-payment:pay_link.copied") : t("invoice-payment:pay_link.copy")}
           </Button>
         </DialogFooter>
       </DialogContent>
       <AlertDialog open={confirmOpen} onOpenChange={(next) => !isRegenerating && setConfirmOpen(next)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{REGENERATE_CONFIRM_TITLE}</AlertDialogTitle>
-            <AlertDialogDescription>{REGENERATE_CONFIRM_BODY}</AlertDialogDescription>
+            <AlertDialogTitle>{t("invoice-payment:pay_link.regenerate.title")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("invoice-payment:pay_link.regenerate.body")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
               <Button variant="outline" disabled={isRegenerating}>
-                {REGENERATE_CONFIRM_CANCEL}
+                {t("invoice-payment:pay_link.regenerate.cancel")}
               </Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild onClick={handleRegenerate}>
               <Button disabled={isRegenerating} aria-busy={isRegenerating}>
-                {isRegenerating ? REGENERATE_CONFIRM_PENDING : REGENERATE_CONFIRM_ACTION}
+                {isRegenerating
+                  ? t("invoice-payment:pay_link.regenerate.pending")
+                  : t("invoice-payment:pay_link.regenerate.confirm")}
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>
