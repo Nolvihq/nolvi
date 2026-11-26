@@ -36,6 +36,7 @@ import { InvoiceActions } from "./invoice-actions";
 import { InvoiceMeta } from "./invoice-header";
 import { InvoiceLinesTable } from "./invoice-lines-table";
 import { LegalChecklist } from "./legal-checklist";
+import { PublicBuyerNotice } from "./public-buyer-notice";
 import { TransmissionCard } from "./transmission-card";
 
 // Page /invoices/:id (D-04) : tout le cycle de vie se pilote ici. Émission / suppression : checklist légale
@@ -224,6 +225,8 @@ export function InvoiceDetailPage() {
       {isDraft && isDeposit && <DepositLockNotice collectedAt={invoice.collectedAt} rateEditable={rateEditable} />}
       {rateEditable && <DepositRateEditor invoiceId={invoice.id} lines={invoice.lines} />}
       {isDeposit && !isDraft && <DeliveryNotice autoEmail={invoice.autoEmail} />}
+
+      {isDraft && <PublicBuyerNotice mode={invoice.publicRoutingMode} />}
 
       {isDraft && legalReady && (
         <LegalChecklist

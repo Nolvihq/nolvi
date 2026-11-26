@@ -183,6 +183,14 @@
     }
   },
   "public": {
+    "notice": {
+      "title": "Client public : à déposer sur Chorus Pro",
+      "body_manual": "Kessel n'envoie pas cette facture à votre client. Émettez-la, téléchargez le Factur-X, puis déposez-la vous-même sur Chorus Pro. Le code service et le numéro d'engagement sont repris dans le fichier.",
+      "body_via_pa": "Kessel transmet cette facture à Chorus Pro par l'intermédiaire de votre plateforme."
+    },
+    "service_code": "Code service",
+    "commitment": "Numéro d'engagement",
+    "not_set": "Non renseigné",
     "link": "Ouvrir Chorus Pro"
   },
   "not_applicable": {

@@ -183,6 +183,14 @@
     }
   },
   "public": {
+    "notice": {
+      "title": "Public body client: to be filed on Chorus Pro",
+      "body_manual": "Kessel does not send this invoice to your client. Issue it, download the Factur-X file, then file it yourself on Chorus Pro. The service code and the commitment number are included in the file.",
+      "body_via_pa": "Kessel sends this invoice to Chorus Pro through your platform."
+    },
+    "service_code": "Service code",
+    "commitment": "Commitment number",
+    "not_set": "Not set",
     "link": "Open Chorus Pro"
   },
   "not_applicable": {
