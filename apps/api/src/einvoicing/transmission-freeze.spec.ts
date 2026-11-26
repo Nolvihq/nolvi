@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FAKE_LOST_RESPONSE,
   FakePaAdapter,
@@ -53,11 +53,13 @@ interface Queued {
 
 type DispatchModule = typeof import("./transmission-dispatch.service");
 type StorageModule = typeof import("@kessel/proposals");
+type InvoicingModule = typeof import("@kessel/invoicing");
 
 describe("fichier figé et renvoi par l'owner (real Postgres, faux adaptateur)", () => {
   let app: TestApp;
   let dispatchModule: DispatchModule;
   let storageModule: StorageModule;
+  let invoicingModule: InvoicingModule;
   let owner: TestOrg;
   const fake = new ScriptedPa({ connection: { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN } });
 
@@ -117,6 +119,7 @@ describe("fichier figé et renvoi par l'owner (real Postgres, faux adaptateur)",
     app = await bootTestApp({ env: { EINVOICE_CREDENTIALS_KEYS: KEYRING }, paPort: fake, disableThrottle: true });
     dispatchModule = await import("./transmission-dispatch.service");
     storageModule = await import("@kessel/proposals");
+    invoicingModule = await import("@kessel/invoicing");
     owner = await newOrg("FreezeOwner");
     await connect(owner);
   });
@@ -136,7 +139,35 @@ describe("fichier figé et renvoi par l'owner (real Postgres, faux adaptateur)",
     fake.lookupOverride = null;
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   describe("octets figés", () => {
+    it("WR-08 : un gel survenu pendant la génération refuse la régénération (409) et facturx.pdf garde les octets figés", async () => {
+      const { transmissionId, invoiceId } = await queued();
+      const facturx = app._nestApp.get(invoicingModule.FacturxClientService) as InstanceType<
+        InvoicingModule["FacturxClientService"]
+      >;
+      // Le contrôle « non figé » est passé ; le gel s'engage pendant l'appel au service Factur-X.
+      vi.spyOn(facturx, "generateFacturx").mockImplementation(async () => {
+        await app.basePrisma.invoiceTransmission.update({
+          where: { id: transmissionId },
+          data: { frozenKey: "frozen-key", frozenSha256: sha256(ORIGINAL_BYTES) },
+        });
+        return REGENERATED_BYTES;
+      });
+
+      const res = await call(owner.cookie, "POST", `/api/invoices/${invoiceId}/facturx/regenerate`);
+
+      expect(res.status).toBe(409);
+      expect(await errorCode(res)).toBe("TRANSMISSION_FROZEN");
+      const stored = await (
+        app._nestApp.get(storageModule.StorageService) as unknown as { getFacturxPdf(key: string): Promise<Buffer> }
+      ).getFacturxPdf(`invoices/${owner.orgId}/${invoiceId}/facturx.pdf`);
+      expect(stored.equals(ORIGINAL_BYTES)).toBe(true);
+    });
+
     it("un nouvel essai renvoie exactement les octets figés, même si facturx.pdf a été régénéré entre-temps", async () => {
       const { transmissionId, invoiceId } = await queued();
       await service().dispatchDue(new Date());

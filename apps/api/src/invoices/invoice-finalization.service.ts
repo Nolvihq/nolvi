@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { basePrisma, forOrg } from "@kessel/db";
 import {
   FacturxClientService,
   InvoiceIssueService,
@@ -19,6 +19,14 @@ const FACTURX_ERROR_SERVICE = "Service Factur-X indisponible ou génération ref
 const FACTURX_ERROR_STORAGE = "Stockage du PDF Factur-X ou mise à jour du statut impossible";
 
 type FacturxOutcome = { status: "DONE" | "FAILED"; error: string | null };
+
+function frozenError(): ConflictException {
+  return new ConflictException({
+    code: EINVOICE_ERROR_CODE.TRANSMISSION_FROZEN,
+    message: "Le fichier de cette facture a été figé à sa transmission à la plateforme : il ne peut plus être régénéré.",
+    i18nKey: "api.einvoicing.transmission_frozen",
+  });
+}
 
 // Finalisation d'un document émis : émission + PDF + Factur-X. Extrait du contrôleur pour que la
 // facturation récurrente (phase 5) et l'envoi PA (phase 6) réutilisent le même chemin. Le contrôleur ne
@@ -61,6 +69,25 @@ export class InvoiceFinalizationService {
     return { ...dto, facturxStatus: outcome.status, facturxError: outcome.error };
   }
 
+  // basePrisma revu ici (AGENTS.md : « un nouvel usage du client brut demande une revue ») : l'écriture de facturx.pdf
+  // prend le verrou de la ligne de transmission de CETTE facture (orgId explicite dans le SQL), le même que le gel du
+  // fichier transmis (transmission-dispatch.service, freeze). Sans lui, une régénération qui a passé le contrôle « non
+  // figé » pouvait écraser facturx.pdf APRÈS que le gel en a copié les octets : la PA aurait eu la version A et le
+  // téléchargement la version B (EINV-05).
+  private async storeFacturxUnlessFrozen(orgId: string, invoiceId: string, pdf: Buffer): Promise<void> {
+    await basePrisma.$transaction(
+      async (tx) => {
+        const rows = await tx.$queryRaw<{ frozenKey: string | null }[]>`SELECT "frozenKey" FROM "InvoiceTransmission"
+          WHERE "invoiceId" = ${invoiceId} AND "orgId" = ${orgId}
+          FOR UPDATE`;
+        if (rows[0]?.frozenKey != null) throw frozenError();
+        await this.storage.putFacturxPdf(orgId, invoiceId, pdf);
+      },
+      { timeout: 30_000, maxWait: 5_000 },
+    );
+    await this.invoicesRead.setFacturxStatus(orgId, invoiceId, "DONE", null);
+  }
+
   // FX-03 (OQ-5) : (re)génère le Factur-X d'un document déjà émis (régénération, avoir). Ne lève jamais, sauf fichier
   // figé par une transmission à la plateforme agréée : 409 (EINV-05). Les appels internes (avoir neuf, porte Factur-X
   // de l'envoi) portent un document dont la transmission n'est pas figée et ne sont donc pas concernés.
@@ -69,18 +96,12 @@ export class InvoiceFinalizationService {
       where: { invoiceId: invoice.id, frozenKey: { not: null } },
       select: { id: true },
     });
-    if (frozen) {
-      throw new ConflictException({
-        code: EINVOICE_ERROR_CODE.TRANSMISSION_FROZEN,
-        message: "Le fichier de cette facture a été figé à sa transmission à la plateforme : il ne peut plus être régénéré.",
-        i18nKey: "api.einvoicing.transmission_frozen",
-      });
-    }
+    if (frozen) throw frozenError();
     const outcome = await this.generateFacturx(orgId, invoice);
     return { ...invoice, facturxStatus: outcome.status, facturxError: outcome.error };
   }
 
-  // FX-03 : génération Factur-X best-effort. Ne lève JAMAIS : service Python KO / payload refusé / MinIO
+  // FX-03 : génération Factur-X best-effort. Ne lève JAMAIS (seule exception : 409 si le fichier a été figé pendant la génération) : service Python KO / payload refusé / MinIO
   // ou update KO -> FAILED, la facture reste ISSUED. Une régénération échouée ne dégrade pas un artefact
   // déjà DONE (snapshots figés -> le facturx.pdf stocké reste valable). Retourne le statut résultant et,
   // en cas d'échec, la raison lisible persistée dans Invoice.facturxError (D-GAP-03) : chaîne fixe ou
@@ -108,9 +129,10 @@ export class InvoiceFinalizationService {
     if (!pdf) return this.markFacturxFailed(orgId, dto, FACTURX_ERROR_SERVICE);
 
     try {
-      await this.storage.putFacturxPdf(orgId, dto.id, pdf);
-      await this.invoicesRead.setFacturxStatus(orgId, dto.id, "DONE", null);
+      await this.storeFacturxUnlessFrozen(orgId, dto.id, pdf);
     } catch (err: unknown) {
+      // Gel survenu pendant la génération : le fichier transmis fait foi, la régénération est refusée (409).
+      if (err instanceof ConflictException) throw err;
       this.logger.warn(
         `Factur-X facture ${dto.id} : échec de stockage (${err instanceof Error ? err.message : "unknown"})`,
       );

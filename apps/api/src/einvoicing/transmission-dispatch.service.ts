@@ -338,25 +338,37 @@ export class TransmissionDispatchService {
     return false;
   }
 
-  // Copie les octets du Factur-X sous la clé propre de la transmission et enregistre leur empreinte (D-10). L'écriture
-  // est conditionnée au bail ET à frozenKey nul : un seul gel par transmission.
+  // Copie les octets du Factur-X sous la clé propre de la transmission et enregistre leur empreinte (D-10), en UNE
+  // transaction qui tient le verrou de la ligne : la régénération du Factur-X (invoice-finalization) prend le même verrou
+  // pour écrire facturx.pdf, donc la copie figée est toujours celle que la facture télécharge. Le verrou est pris par une
+  // écriture conditionnée au bail ET à frozenKey nul : un seul gel par transmission, et un travailleur qui a perdu son
+  // bail n'écrit jamais d'objet (zéro ligne = rien n'est copié). La lecture d'une autre instance reste bloquée jusqu'au
+  // commit (la réclamation saute les lignes verrouillées).
   private async freeze(
     row: ClaimedRow,
     transmission: TransmissionRow,
     now: Date,
   ): Promise<{ key: string; sha256: string } | null> {
-    const source = await this.storage.getFacturxPdf(facturxPdfKey(row.orgId, transmission.invoiceId));
-    const sha256 = sha256Of(source);
-    const key = await this.storage.putTransmittedPdf(row.orgId, transmission.invoiceId, transmission.id, source);
-    const done = await this.transition(
-      row,
-      { frozenKey: key, frozenSha256: sha256 },
+    return basePrisma.$transaction(
       async (tx) => {
+        const locked = await tx.invoiceTransmission.updateMany({
+          where: { id: row.id, orgId: row.orgId, lockedUntil: row.lockedUntil, frozenKey: null },
+          data: { lockedUntil: row.lockedUntil },
+        });
+        if (locked.count !== 1) return null;
+
+        const source = await this.storage.getFacturxPdf(facturxPdfKey(row.orgId, transmission.invoiceId));
+        const sha256 = sha256Of(source);
+        const key = await this.storage.putTransmittedPdf(row.orgId, transmission.invoiceId, transmission.id, source);
+        await tx.invoiceTransmission.updateMany({
+          where: { id: row.id, orgId: row.orgId },
+          data: { frozenKey: key, frozenSha256: sha256 },
+        });
         await this.events.appendKesselEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "FILE_FROZEN", at: now });
+        return { key, sha256 };
       },
-      { frozenKey: null },
+      { timeout: 30_000, maxWait: 5_000 },
     );
-    return done ? { key, sha256 } : null;
   }
 
   // SUBMITTING et heure de début AVANT l'appel ; submitStartedAt garde sa première valeur (la recherche par external_id
