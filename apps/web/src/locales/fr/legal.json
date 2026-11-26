@@ -11,7 +11,8 @@
     "country_code": "Code pays à 2 lettres (ex. FR).",
     "name_required": "Nom requis.",
     "contact_email_invalid": "Saisissez une adresse email valide.",
-    "contact_email_missing_hint": "Renseignez un email de contact : il apparaît sur la page de lien expiré et sert d'adresse de réponse aux emails."
+    "contact_email_missing_hint": "Renseignez un email de contact : il apparaît sur la page de lien expiré et sert d'adresse de réponse aux emails.",
+    "siren_mismatch": "Ce SIRET a un SIREN différent de celui de la plateforme agréée connectée. Déconnectez d'abord la plateforme dans les réglages de facturation électronique, puis modifiez le SIRET."
   },
   "fields": {
     "siret_label": "SIRET",

@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { i18n } from "@/shared/i18n";
-import { isFrenchLegalCountry, isValidRoutingAddress, isValidSirenSiret, type OperationCategory } from "@kessel/shared";
+import {
+  EINVOICE_ERROR_CODE,
+  isFrenchLegalCountry,
+  isValidRoutingAddress,
+  isValidSirenSiret,
+  type OperationCategory,
+} from "@kessel/shared";
 
 // Validation de l'identité légale côté web (UX uniquement, T-6-14) : le DTO serveur re-valide
 // (Transform de nettoyage + IsSirenSiret). Messages exacts de l'UI-SPEC phase 6.
@@ -63,6 +69,15 @@ export function contactEmailInvalidMessage(): string {
 export function contactEmailMissingHint(): string {
   return i18n.t("legal:errors.contact_email_missing_hint");
 }
+// Refus 409 SIREN_MISMATCH du PATCH /orgs/me/settings : un SIRET d'un autre SIREN que celui de la connexion à la
+// plateforme agréée. Retourne le message traduit (langue active à l'appel), ou null pour toute autre erreur.
+export function sirenMismatchMessage(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) return null;
+  const { status, body } = error as { status?: unknown; body?: unknown };
+  if (status !== 409 || typeof body !== "object" || body === null) return null;
+  return (body as { code?: unknown }).code === EINVOICE_ERROR_CODE.SIREN_MISMATCH ? i18n.t("legal:errors.siren_mismatch") : null;
+}
+
 const CONTACT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function isValidContactEmail(raw: string): boolean {

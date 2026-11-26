@@ -31,6 +31,7 @@ import {
   isLegacySiren,
   isValidContactEmail,
   normalizeSiren,
+  sirenMismatchMessage,
   toSellerSettingsPatch,
   validateSellerLegalForm,
   type SellerLegalForm,
@@ -157,7 +158,16 @@ function LegalForm({ initial }: LegalFormProps) {
     const patch = toSellerSettingsPatch(normalizeValues(values), initial.siret ?? null);
     update({ ...patch, vatOnDebits: canToggleDebits && patch.vatOnDebits, contactEmail: contactEmail.trim() }, {
       onSuccess: () => toast.success(t("settings-legal:page.toast_saved")),
-      onError: () => toast.error(t("settings-legal:page.toast_error")),
+      onError: (error) => {
+        // 409 SIREN_MISMATCH : la raison est liée au champ SIRET, affichée sous le champ (et non un toast générique).
+        const mismatch = sirenMismatchMessage(error);
+        if (mismatch === null) {
+          toast.error(t("settings-legal:page.toast_error"));
+          return;
+        }
+        setErrors((prev) => ({ ...prev, siret: mismatch }));
+        document.getElementById(LEGAL_FIELD_IDS.siret)?.focus();
+      },
     });
   }
 

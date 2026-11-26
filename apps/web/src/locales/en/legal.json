@@ -11,7 +11,8 @@
     "country_code": "2-letter country code (for example FR).",
     "name_required": "Name required.",
     "contact_email_invalid": "Enter a valid email address.",
-    "contact_email_missing_hint": "Enter a contact email: it appears on the expired link page and serves as the reply address for emails."
+    "contact_email_missing_hint": "Enter a contact email: it appears on the expired link page and serves as the reply address for emails.",
+    "siren_mismatch": "This SIRET has a different SIREN from the connected approved platform. Disconnect the platform in the e-invoicing settings first, then change the SIRET."
   },
   "fields": {
     "siret_label": "SIRET (14 digits)",

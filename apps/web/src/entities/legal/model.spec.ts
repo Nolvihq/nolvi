@@ -7,6 +7,7 @@ import {
   isValidContactEmail,
   issuableClientErrors,
   normalizeSiren,
+  sirenMismatchMessage,
   toClientOrgPatch,
   toNonOwnerClientOrgPatch,
   toSellerSettingsPatch,
@@ -336,5 +337,24 @@ describe("contactEmailMissingHint", () => {
     expect(contactEmailMissingHint()).toBe(
       "Renseignez un email de contact : il apparaît sur la page de lien expiré et sert d'adresse de réponse aux emails.",
     );
+  });
+});
+
+describe("sirenMismatchMessage", () => {
+  it("409 SIREN_MISMATCH : message français lié au SIRET", () => {
+    const message = sirenMismatchMessage({ status: 409, body: { code: "SIREN_MISMATCH", paSiren: "552100554", orgSiren: "732829320" } });
+
+    expect(message).toContain("SIREN différent de celui de la plateforme agréée");
+    expect(message).not.toContain("—");
+  });
+
+  it.each([
+    ["autre code 409", { status: 409, body: { code: "OTHER" } }],
+    ["autre statut", { status: 400, body: { code: "SIREN_MISMATCH" } }],
+    ["sans corps", { status: 409 }],
+    ["pas une erreur d'API", new Error("boom")],
+    ["null", null],
+  ])("autre erreur (%s) : null, toast générique", (_label, error) => {
+    expect(sirenMismatchMessage(error)).toBeNull();
   });
 });

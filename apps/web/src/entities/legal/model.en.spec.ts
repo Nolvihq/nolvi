@@ -7,6 +7,7 @@ import {
   issuableClientErrors,
   operationCategoryLabel,
   requiredMessage,
+  sirenMismatchMessage,
   validateClientSiren,
   validateSellerLegalForm,
   validateSellerSiret,
@@ -89,11 +90,20 @@ describe("entities/legal/model en anglais", () => {
     expect(operationCategoryLabel("MIXED")).toBe("Goods and services");
   });
 
+  it("renvoie le refus SIREN_MISMATCH en anglais", () => {
+    const body = { code: "SIREN_MISMATCH", paSiren: "552100554", orgSiren: "732829320" };
+
+    expect(sirenMismatchMessage({ status: 409, body })).toBe(
+      "This SIRET has a different SIREN from the connected approved platform. Disconnect the platform in the e-invoicing settings first, then change the SIRET.",
+    );
+  });
+
   it("n'emploie aucune lettre accentuée française dans les messages", () => {
     const all = [
       requiredMessage(),
       contactEmailInvalidMessage(),
       contactEmailMissingHint(),
+      sirenMismatchMessage({ status: 409, body: { code: "SIREN_MISMATCH" } }),
       validateSellerSiret(""),
       validateClientSiren("1"),
       operationCategoryLabel("MIXED"),
