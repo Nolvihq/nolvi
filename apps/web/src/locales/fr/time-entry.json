@@ -1,1 +1,17 @@
-{}
+{
+  "status": {
+    "draft": "Brouillon",
+    "submitted": "Soumis",
+    "approved": "Approuvé",
+    "rejected": "Rejeté",
+    "invoiced": "Facturé",
+    "draft_invoice": "En brouillon"
+  },
+  "lock": {
+    "submitted": "Verrouillée : en attente d'approbation.",
+    "approved": "Verrouillée : saisie approuvée.",
+    "invoiced": "Verrouillée : saisie facturée.",
+    "draft_invoice": "Incluse dans un brouillon de facture. Verrouillée jusqu'à la suppression du brouillon.",
+    "rejected": "Rejetée : modifiez la saisie pour la repasser en brouillon."
+  }
+}

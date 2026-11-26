@@ -1,1 +1,17 @@
-{}
+{
+  "status": {
+    "draft": "Draft",
+    "submitted": "Submitted",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "invoiced": "Invoiced",
+    "draft_invoice": "In draft invoice"
+  },
+  "lock": {
+    "submitted": "Locked: awaiting approval.",
+    "approved": "Locked: entry approved.",
+    "invoiced": "Locked: entry invoiced.",
+    "draft_invoice": "Included in a draft invoice. Locked until the draft is deleted.",
+    "rejected": "Rejected: edit the entry to return it to draft."
+  }
+}

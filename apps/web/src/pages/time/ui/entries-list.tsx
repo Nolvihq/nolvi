@@ -34,7 +34,7 @@ import {
   type TimeEntriesParams,
 } from "@/entities/time-entry/api";
 import { billingBadge, canActOnList, isEditableEntry, lockReason } from "@/entities/time-entry/model";
-import { LOCK_TOOLTIPS, REJECTED_TOOLTIP, TIME_ENTRY_STATUS_META } from "@/entities/time-entry/status";
+import { LOCK_TOOLTIPS, rejectedTooltip, TIME_ENTRY_STATUS_META } from "@/entities/time-entry/status";
 import { EM_DASH, formatDateFr } from "@/entities/profitability/model";
 import { EditEntryDialog } from "./edit-entry-dialog";
 
@@ -227,7 +227,7 @@ function StatusBadge({ entry }: { entry: TimeEntryViewDto }) {
       <TooltipTrigger asChild>
         <span className="cursor-help">{badge}</span>
       </TooltipTrigger>
-      <TooltipContent>{REJECTED_TOOLTIP}</TooltipContent>
+      <TooltipContent>{rejectedTooltip()}</TooltipContent>
     </Tooltip>
   );
 }
