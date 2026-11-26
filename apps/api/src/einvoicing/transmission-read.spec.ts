@@ -37,6 +37,7 @@ interface DetailBody {
     canRetry: boolean;
     connectionBlocked: boolean;
     frozenSha256: string | null;
+    collection: { state: string; nextAttemptAt: string | null; canResend: boolean } | null;
     events: { id: string; kind: string; lifecycleCode: string | null; reason: string | null; occurredAt: string }[];
   } | null;
 }
@@ -340,6 +341,84 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
       expect(raw).not.toContain(PA_INVOICE_ID);
       expect(raw).not.toContain(SHA256);
       expect(JSON.parse(raw).find((item: ListItem) => item.id === invoiceId).transmission).not.toHaveProperty("paInvoiceId");
+    });
+  });
+
+  // Bloc d'encaissement dérivé côté serveur (D-05, UI-SPEC S4) : chaque état du tableau, posé par basePrisma.
+  describe("état d'encaissement du détail", () => {
+    const NEXT_ATTEMPT = new Date("2035-06-01T10:00:00.000Z");
+    const AMOUNTS = [{ vatRatePercent: "20", amount: "120.00" }];
+
+    interface NoticeSeed {
+      transmission?: "SUBMITTED" | "DEPOSITED" | "REJECTED";
+      notice?: {
+        status: "QUEUED" | "SENDING" | "SENT" | "FAILED" | "NOT_DUE";
+        attempts?: number;
+        lastErrorCode?: string | null;
+        nextAttemptAt?: Date | null;
+      };
+    }
+
+    async function seeded(seed: NoticeSeed): Promise<string> {
+      const { invoiceId, transmissionId } = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: seed.transmission ?? "DEPOSITED", paInvoiceId: PA_INVOICE_ID },
+      });
+      if (seed.notice) {
+        await app.basePrisma.invoiceCollectionNotice.create({
+          data: {
+            orgId: orgA.orgId,
+            invoiceId,
+            transmissionId,
+            status: seed.notice.status,
+            attempts: seed.notice.attempts ?? 0,
+            lastErrorCode: seed.notice.lastErrorCode ?? null,
+            nextAttemptAt: seed.notice.nextAttemptAt ?? null,
+            reportedData: seed.notice.status === "NOT_DUE" ? [] : AMOUNTS,
+            paidOn: "2026-11-26",
+          },
+        });
+      }
+      return invoiceId;
+    }
+
+    const collectionOf = async (invoiceId: string) => (await detailOf(orgA.cookie, invoiceId)).transmission?.collection;
+
+    it.each([
+      ["QUEUED sur une transmission SUBMITTED : WAITING_DEPOSIT", { transmission: "SUBMITTED", notice: { status: "QUEUED" } }, { state: "WAITING_DEPOSIT", nextAttemptAt: null, canResend: false }],
+      ["QUEUED sans essai sur DEPOSITED : QUEUED", { notice: { status: "QUEUED" } }, { state: "QUEUED", nextAttemptAt: null, canResend: false }],
+      [
+        "QUEUED après 2 essais en erreur 503 : RETRYING avec l'heure du prochain essai",
+        { notice: { status: "QUEUED", attempts: 2, lastErrorCode: "503", nextAttemptAt: NEXT_ATTEMPT } },
+        { state: "RETRYING", nextAttemptAt: NEXT_ATTEMPT.toISOString(), canResend: false },
+      ],
+      ["SENDING sans essai : QUEUED", { notice: { status: "SENDING" } }, { state: "QUEUED", nextAttemptAt: null, canResend: false }],
+      ["SENT : SENT", { notice: { status: "SENT" } }, { state: "SENT", nextAttemptAt: null, canResend: false }],
+      [
+        "FAILED RETRIES_EXHAUSTED sur DEPOSITED : FAILED renvoyable",
+        { notice: { status: "FAILED", attempts: 8, lastErrorCode: "RETRIES_EXHAUSTED" } },
+        { state: "FAILED", nextAttemptAt: null, canResend: true },
+      ],
+      [
+        "FAILED NEGATIVE_RATE_SPLIT : FAILED non renvoyable",
+        { notice: { status: "FAILED", lastErrorCode: "NEGATIVE_RATE_SPLIT" } },
+        { state: "FAILED", nextAttemptAt: null, canResend: false },
+      ],
+    ] as [string, NoticeSeed, object][])("%s", async (_label, seed, expected) => {
+      const invoiceId = await seeded(seed);
+
+      expect(await collectionOf(invoiceId)).toEqual(expected);
+    });
+
+    it.each([
+      ["NOT_DUE : aucun bloc", { notice: { status: "NOT_DUE", lastErrorCode: "GOODS" } }],
+      ["facture sans notice : aucun bloc", {}],
+      ["transmission REJECTED avec notice : aucun bloc", { transmission: "REJECTED", notice: { status: "QUEUED" } }],
+    ] as [string, NoticeSeed][])("%s", async (_label, seed) => {
+      const invoiceId = await seeded(seed);
+
+      expect(await collectionOf(invoiceId)).toBeNull();
     });
   });
 });
