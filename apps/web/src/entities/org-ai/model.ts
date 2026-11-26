@@ -1,25 +1,17 @@
 import { ACCOUNT_ERROR_CODE, type OrgAiSettingsDto, type QuotaExceededBody } from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
+import { formatDateLong } from "@/shared/lib/format";
 
 // Libellés de quota et état des points d'entrée IA (04-UI-SPEC Surface 6, D-11, D-26).
 // Le web ne calcule jamais un quota ni une date de remise à zéro : il met en forme `usage` et `resetAt` de l'API.
 
-const PARIS_TIME_ZONE = "Europe/Paris";
 const PERCENT_MAX = 100;
 
-const resetDateFormat = new Intl.DateTimeFormat("fr-FR", {
-  timeZone: PARIS_TIME_ZONE,
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
-
-/** « 1er décembre 2026 » : date de remise à zéro en heure de Paris, « 1er » pour le premier jour. */
+/** Date de remise à zéro en heure de Paris (« 1er décembre 2026 » en français, « 1 December 2026 » en anglais), « 1er » pour le premier jour. */
 export function formatResetDate(iso: string): string {
-  const parts = resetDateFormat.formatToParts(new Date(iso));
-  const pick = (type: Intl.DateTimeFormatPartTypes): string => parts.find((p) => p.type === type)?.value ?? "";
-  const day = pick("day") === "1" ? "1er" : pick("day");
-  return `${day} ${pick("month")} ${pick("year")}`;
+  const long = formatDateLong(iso);
+  return long.startsWith("1 ") ? i18n.t("settings-ai:quota.reset_date_first", { rest: long.slice(2) }) : long;
 }
 
 export interface QuotaLine {
@@ -67,11 +59,11 @@ export interface QuotaInfo {
 }
 
 export function aiQuotaMessage({ used, limit, resetAt }: QuotaInfo): string {
-  return `Quota IA du mois atteint (${used}/${limit}), remis à zéro le ${formatResetDate(resetAt)}. Vous pouvez toujours rédiger la proposition à la main.`;
+  return i18n.t("settings-ai:quota.ai_message", { used, limit, date: formatResetDate(resetAt) });
 }
 
 export function pdfQuotaMessage({ used, limit, resetAt }: QuotaInfo): string {
-  return `Quota de PDF du mois atteint (${used}/${limit}), remis à zéro le ${formatResetDate(resetAt)}.`;
+  return i18n.t("settings-ai:quota.pdf_message", { used, limit, date: formatResetDate(resetAt) });
 }
 
 function errorBodyCode(error: unknown): { status: number; body: Record<string, unknown> } | null {
@@ -96,12 +88,10 @@ export function quotaExceededBody(error: unknown): Omit<QuotaExceededBody, "mess
   return { code, kind, used, limit, resetAt };
 }
 
-const PDF_EXPORT_FAILED_MESSAGE = "Impossible de générer le PDF. Réessayez.";
-
 /** Message du toast d'échec d'export PDF de proposition : quota de PDF atteint (D-11) ou message générique. */
 export function pdfExportErrorMessage(error: unknown): string {
   const quota = quotaExceededBody(error);
-  return quota?.kind === "PDF" ? pdfQuotaMessage(quota) : PDF_EXPORT_FAILED_MESSAGE;
+  return quota?.kind === "PDF" ? pdfQuotaMessage(quota) : i18n.t("settings-ai:quota.pdf_export_failed");
 }
 
 /** `AI_DISABLED_FOR_ORG` (HTTP 403) : l'IA a été coupée pour l'org alors que l'état local l'ignorait. */
@@ -115,15 +105,17 @@ export interface ModelStatusBadge {
   className: string;
 }
 
-const MODEL_BADGES: Record<NonNullable<OrgAiSettingsDto["modelStatus"]>, ModelStatusBadge> = {
-  tested: { label: "Testé par le projet", className: "bg-green-100 text-green-700" },
+const MODEL_BADGE_CLASSES: Record<NonNullable<OrgAiSettingsDto["modelStatus"]>, string> = {
+  tested: "bg-green-100 text-green-700",
   // Étiquette factuelle et neutre : « non testé » n'est ni un avertissement ni une erreur (D-14).
-  untested: { label: "Non testé", className: "bg-slate-100 text-slate-700" },
+  untested: "bg-slate-100 text-slate-700",
 };
 
 /** Pastille du statut de modèle (D-14, D-15). Pilotée uniquement par `modelStatus` de l'API : jamais déduite d'un nom. */
 export function modelStatusBadge(status: OrgAiSettingsDto["modelStatus"]): ModelStatusBadge | null {
-  return status === null ? null : MODEL_BADGES[status];
+  if (status === null) return null;
+  const label = status === "tested" ? i18n.t("settings-ai:model_badge.tested") : i18n.t("settings-ai:model_badge.untested");
+  return { label, className: MODEL_BADGE_CLASSES[status] };
 }
 
 /** Notice « non testé » de la page IA & quotas : IA configurée et modèle non testé uniquement. */

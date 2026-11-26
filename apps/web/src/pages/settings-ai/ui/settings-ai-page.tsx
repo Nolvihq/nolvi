@@ -1,4 +1,5 @@
 import { AlertTriangle, Info } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { OrgAiSettingsDto } from "@kessel/shared";
 import { toast } from "@/shared/ui/sonner";
 import { Badge } from "@/shared/ui/badge";
@@ -21,18 +22,6 @@ import {
 // Le web lit `usage` et `resetAt` de l'API : il ne calcule jamais un quota.
 
 const SWITCH_ID = "org-ai-enabled";
-const SWITCH_LABEL = "Activer l'IA pour mon organisation";
-const SWITCH_HELP =
-  "Quand l'IA est désactivée, les boutons de génération restent visibles mais inactifs, et l'API refuse toute génération.";
-const SWITCH_MEMBER_HELP = "Ce réglage est géré par le propriétaire de l'organisation.";
-const NOT_CONFIGURED_OWNER =
-  "L'IA n'est pas configurée sur cette instance. Renseignez le fournisseur, le modèle et la clé dans la configuration de l'API.";
-const NOT_CONFIGURED_MEMBER = "L'IA n'est pas disponible sur cette instance.";
-const NOT_PROVIDED = "Non renseigné";
-const UNTESTED_NOTICE =
-  "Ce modèle ne figure pas dans la liste des modèles validés par le projet. Il peut fonctionner, mais la qualité des propositions n'est pas vérifiée : relisez-les avant envoi.";
-const USAGE_NOTE =
-  "Le quota ne bloque jamais l'émission d'une facture, son PDF, Factur-X ni les avoirs. Les liens envoyés à vos clients restent ouverts.";
 
 function DefinitionRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -44,6 +33,7 @@ function DefinitionRow({ label, children }: { label: string; children: React.Rea
 }
 
 export function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsDto; isOwner: boolean }) {
+  const { t } = useTranslation();
   const { mutate: update, isPending } = useUpdateOrgAi();
   const canToggle = isOwner && settings.configured;
   const badge = modelStatusBadge(settings.modelStatus);
@@ -51,14 +41,14 @@ export function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsD
   function handleChange(checked: boolean) {
     update(checked, {
       onSuccess: () =>
-        toast.success(checked ? "IA activée pour votre organisation." : "IA désactivée pour votre organisation."),
-      onError: () => toast.error("Impossible de modifier le réglage. Réessayez."),
+        toast.success(checked ? t("settings-ai:generation.enabled_toast") : t("settings-ai:generation.disabled_toast")),
+      onError: () => toast.error(t("settings-ai:generation.update_error")),
     });
   }
 
   return (
     <section className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">
-      <h2 className="text-base font-semibold text-slate-900">Génération par IA</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("settings-ai:generation.title")}</h2>
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-3">
@@ -69,39 +59,45 @@ export function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsD
             disabled={!canToggle || isPending}
             aria-describedby={`${SWITCH_ID}-help`}
           />
-          <Label htmlFor={SWITCH_ID}>{SWITCH_LABEL}</Label>
+          <Label htmlFor={SWITCH_ID}>{t("settings-ai:generation.switch_label")}</Label>
         </div>
         <p id={`${SWITCH_ID}-help`} className="text-xs text-slate-500">
-          {isOwner ? SWITCH_HELP : SWITCH_MEMBER_HELP}
+          {isOwner ? t("settings-ai:generation.switch_help_owner") : t("settings-ai:generation.switch_help_member")}
         </p>
       </div>
 
       {!settings.configured && (
         <p role="status" className="flex items-start gap-2 text-xs text-amber-700">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{isOwner ? NOT_CONFIGURED_OWNER : NOT_CONFIGURED_MEMBER}</span>
+          <span>
+            {isOwner ? t("settings-ai:generation.not_configured_owner") : t("settings-ai:generation.not_configured_member")}
+          </span>
         </p>
       )}
 
       <dl className="flex flex-col gap-2">
-        <DefinitionRow label="Fournisseur">{settings.provider ?? NOT_PROVIDED}</DefinitionRow>
-        <DefinitionRow label="Modèle">
+        <DefinitionRow label={t("settings-ai:generation.provider")}>
+          {settings.provider ?? t("settings-ai:generation.not_provided")}
+        </DefinitionRow>
+        <DefinitionRow label={t("settings-ai:generation.model")}>
           <div className="flex flex-wrap items-center gap-2">
             {settings.model === null ? (
-              NOT_PROVIDED
+              t("settings-ai:generation.not_provided")
             ) : (
               <span className="min-w-0 break-words font-mono text-xs">{settings.model}</span>
             )}
             {settings.configured && badge && <Badge className={badge.className}>{badge.label}</Badge>}
           </div>
         </DefinitionRow>
-        <DefinitionRow label="Traitement">{settings.region ?? NOT_PROVIDED}</DefinitionRow>
+        <DefinitionRow label={t("settings-ai:generation.processing")}>
+          {settings.region ?? t("settings-ai:generation.not_provided")}
+        </DefinitionRow>
       </dl>
 
       {shouldShowUntestedNotice(settings) && (
         <p role="status" className="flex items-start gap-2 text-xs text-slate-600">
           <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{UNTESTED_NOTICE}</span>
+          <span>{t("settings-ai:generation.untested_notice")}</span>
         </p>
       )}
 
@@ -111,7 +107,7 @@ export function GenerationCard({ settings, isOwner }: { settings: OrgAiSettingsD
         rel="noopener noreferrer"
         className="inline-flex min-h-6 items-center self-start text-sm text-slate-900 underline underline-offset-2"
       >
-        Voir la liste des sous-traitants
+        {t("settings-ai:generation.subprocessors_link")}
       </a>
     </section>
   );
@@ -125,6 +121,7 @@ interface QuotaRowProps {
 }
 
 function QuotaRow({ label, line, isReachedShown }: QuotaRowProps) {
+  const { t } = useTranslation();
   const view = quotaLineView(line);
 
   if (view.kind === "unlimited") {
@@ -132,7 +129,7 @@ function QuotaRow({ label, line, isReachedShown }: QuotaRowProps) {
       <div className="flex flex-col gap-1">
         <div className="flex items-baseline justify-between gap-3 text-sm">
           <span className="text-slate-600">{label}</span>
-          <span className="font-semibold tabular-nums text-slate-900">{view.used} ce mois-ci · illimité</span>
+          <span className="font-semibold tabular-nums text-slate-900">{t("settings-ai:usage.unlimited", { used: view.used })}</span>
         </div>
       </div>
     );
@@ -162,7 +159,7 @@ function QuotaRow({ label, line, isReachedShown }: QuotaRowProps) {
       {view.reached && isReachedShown && (
         <p className="flex items-center gap-1 text-xs text-amber-700">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Quota atteint.</span>
+          <span>{t("settings-ai:usage.reached")}</span>
         </p>
       )}
     </div>
@@ -172,26 +169,28 @@ function QuotaRow({ label, line, isReachedShown }: QuotaRowProps) {
 // IA non configurée : la génération est indisponible de toute façon (notice de la carte IA), le quota IA
 // atteint n'est donc pas signalé. Le quota PDF ne dépend pas de l'IA et reste signalé.
 export function UsageCard({ settings }: { settings: OrgAiSettingsDto }) {
+  const { t } = useTranslation();
   const { usage } = settings;
   return (
     <section className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">
-      <h2 className="text-base font-semibold text-slate-900">Utilisation du mois</h2>
-      <QuotaRow label="Générations IA" line={usage.ai} isReachedShown={settings.configured} />
-      <QuotaRow label="Propositions en PDF" line={usage.pdf} isReachedShown />
-      <p className="text-xs text-slate-500">Remis à zéro le {formatResetDate(usage.resetAt)}.</p>
-      <p className="text-xs text-slate-500">{USAGE_NOTE}</p>
+      <h2 className="text-base font-semibold text-slate-900">{t("settings-ai:usage.title")}</h2>
+      <QuotaRow label={t("settings-ai:usage.ai_label")} line={usage.ai} isReachedShown={settings.configured} />
+      <QuotaRow label={t("settings-ai:usage.pdf_label")} line={usage.pdf} isReachedShown />
+      <p className="text-xs text-slate-500">{t("settings-ai:usage.reset_note", { date: formatResetDate(usage.resetAt) })}</p>
+      <p className="text-xs text-slate-500">{t("settings-ai:usage.quota_note")}</p>
     </section>
   );
 }
 
 export function SettingsAiPage() {
+  const { t } = useTranslation();
   const { isOwner } = useIsOwner();
   const { data, isPending, isError, refetch } = useOrgAi();
 
   function renderBody() {
     if (isPending) return <SkeletonForm fields={3} />;
     if (isError) {
-      return <PageError onRetry={() => void refetch()} heading="Impossible de charger les réglages." />;
+      return <PageError onRetry={() => void refetch()} heading={t("settings-ai:page.load_error")} />;
     }
     return (
       <div className="flex flex-col gap-6">
@@ -204,9 +203,9 @@ export function SettingsAiPage() {
   return (
     <div>
       <header className="mb-8">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">IA &amp; quotas</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("settings-ai:page.title")}</h1>
         <p className="mt-1 max-w-xl text-sm text-slate-500">
-          Réglez l'usage de l'IA pour votre organisation et suivez vos quotas du mois.
+          {t("settings-ai:page.intro")}
         </p>
       </header>
       {renderBody()}
