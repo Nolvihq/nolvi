@@ -95,6 +95,10 @@ const FR_FIELDS: FieldLabels = {
   city: "Adresse du client : ville",
   country: "Adresse du client : pays",
   client: "Aucun client rattaché. Rattachez un client avant d'émettre.",
+  vatNumber: "Numéro de TVA de votre organisation",
+  routingAddress: "Adresse de routage (SIREN suivi d'au plus deux suffixes)",
+  dueDate: "Date d'échéance de la facture",
+  lines: "Au moins une ligne de facture",
 };
 
 const EN_FIELDS: FieldLabels = {
@@ -111,6 +115,10 @@ const EN_FIELDS: FieldLabels = {
   city: "Client address: city",
   country: "Client address: country",
   client: "No client attached. Attach a client before issuing.",
+  vatNumber: "VAT number of your organisation",
+  routingAddress: "Routing address (SIREN followed by at most two suffixes)",
+  dueDate: "Invoice due date",
+  lines: "At least one invoice line",
 };
 
 const FR: MailMessages = {

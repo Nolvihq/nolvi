@@ -11,10 +11,10 @@ const BOOT_TIMEOUT_MS = 180_000;
 const CHECKLIST = "/api/orgs/me/checklist";
 const STEP_ORDER = ["legalIdentity", "firstClient", "firstProposalSent", "firstInvoiceIssued"];
 const NEW_ORG_MISSING = [
-  { scope: "seller", field: "siret" },
-  { scope: "seller", field: "legalStreet" },
-  { scope: "seller", field: "legalPostalCode" },
-  { scope: "seller", field: "legalCity" },
+  { scope: "seller", field: "siret", kind: "missing", group: "legal" },
+  { scope: "seller", field: "legalStreet", kind: "missing", group: "legal" },
+  { scope: "seller", field: "legalPostalCode", kind: "missing", group: "legal" },
+  { scope: "seller", field: "legalCity", kind: "missing", group: "legal" },
 ];
 const DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Offre." }] }] };
 
@@ -106,8 +106,8 @@ describe("e2e GET /api/orgs/me/checklist (ONB-06 — real PG)", () => {
 
     expect(checklist.steps.legalIdentity.done).toBe(false);
     expect(checklist.steps.legalIdentity.missing).toEqual([
-      { scope: "seller", field: "siret" },
-      { scope: "seller", field: "legalPostalCode" },
+      { scope: "seller", field: "siret", kind: "missing", group: "legal" },
+      { scope: "seller", field: "legalPostalCode", kind: "missing", group: "legal" },
     ]);
     expect(checklist.doneCount).toBe(0);
   });

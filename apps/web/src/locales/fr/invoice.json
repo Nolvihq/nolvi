@@ -35,7 +35,11 @@
     "postal_code": "Adresse du client : code postal",
     "city": "Adresse du client : ville",
     "country": "Adresse du client : pays",
-    "client": "Aucun client rattaché. Rattachez un client avant d'émettre."
+    "client": "Aucun client rattaché. Rattachez un client avant d'émettre.",
+    "vat_number": "Numéro de TVA de votre organisation",
+    "routing_address": "Adresse de routage (SIREN suivi d'au plus deux suffixes)",
+    "due_date": "Date d'échéance de la facture",
+    "lines": "Au moins une ligne de facture"
   },
   "title": {
     "draft_deposit": "Brouillon de facture d'acompte",

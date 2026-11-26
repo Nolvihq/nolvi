@@ -127,6 +127,18 @@ export const LEGAL_FIELD_LABEL: Record<LegalField, string> = {
   get client() {
     return i18n.t("invoice:legal_field.client");
   },
+  get vatNumber() {
+    return i18n.t("invoice:legal_field.vat_number");
+  },
+  get routingAddress() {
+    return i18n.t("invoice:legal_field.routing_address");
+  },
+  get dueDate() {
+    return i18n.t("invoice:legal_field.due_date");
+  },
+  get lines() {
+    return i18n.t("invoice:legal_field.lines");
+  },
 };
 
 // Le champ `siret` existe côté vendeur ET acheteur : le libellé dépend du scope.

@@ -217,8 +217,10 @@ export class DepositInvoiceService {
     }
     const { org, clientOrgId, client } = ctx;
     // Fonction pure : ne lève pas, un manque mène à D-02 et non à une erreur (C-01).
+    // P7 : la ligne org entière porte vatRegime ; le numéro de TVA vendeur n'est pas une condition d'émission
+    // de l'acompte : vatRegime neutralisé pour garder la liste d'avant la phase.
     const missing = computeLegalChecklist(
-      org as unknown as SellerLegalIdentity,
+      { ...(org as unknown as SellerLegalIdentity), vatRegime: null },
       client as unknown as BuyerLegalIdentity | null,
       { operationCategory: org.defaultOperationCategory },
     );

@@ -90,7 +90,7 @@ describe("e2e /api/proposals/:id/deposit-readiness (real Postgres)", () => {
 
     expect(body.depositPlanned).toBe(true);
     expect(body.clientOrgId).toBe(sc.clientOrgId);
-    expect(body.missing).toContainEqual({ scope: "seller", field: "siret" });
+    expect(body.missing).toContainEqual({ scope: "seller", field: "siret", kind: "missing", group: "legal" });
   });
 
   it("depositPercent 0 sur la proposition : aucun acompte prévu, même si l'org en a un par défaut", async () => {
@@ -113,7 +113,7 @@ describe("e2e /api/proposals/:id/deposit-readiness (real Postgres)", () => {
     const body = await readinessBody(sc);
 
     expect(body.clientOrgId).toBeNull();
-    expect(body.missing).toEqual([{ scope: "buyer", field: "client" }]);
+    expect(body.missing).toEqual([{ scope: "buyer", field: "client", kind: "missing", group: "legal" }]);
   });
 
   it("client incomplet : les champs d'adresse de l'acheteur sont listés", async () => {
@@ -122,8 +122,8 @@ describe("e2e /api/proposals/:id/deposit-readiness (real Postgres)", () => {
 
     const { missing } = await readinessBody(sc);
 
-    expect(missing).toContainEqual({ scope: "buyer", field: "street" });
-    expect(missing).toContainEqual({ scope: "buyer", field: "siren" });
+    expect(missing).toContainEqual({ scope: "buyer", field: "street", kind: "missing", group: "legal" });
+    expect(missing).toContainEqual({ scope: "buyer", field: "siren", kind: "missing", group: "legal" });
     expect(missing.every((m) => m.scope === "buyer")).toBe(true);
   });
 
@@ -151,7 +151,7 @@ describe("e2e /api/proposals/:id/deposit-readiness (real Postgres)", () => {
 
     const { missing } = await readinessBody(a);
 
-    expect(missing).toEqual([{ scope: "buyer", field: "client" }]);
+    expect(missing).toEqual([{ scope: "buyer", field: "client", kind: "missing", group: "legal" }]);
   });
 
   it("lecture ouverte à un membre, refusée sans session", async () => {

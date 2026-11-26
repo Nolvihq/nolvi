@@ -132,8 +132,10 @@ export class CreditNoteService {
             where: { id: original.clientOrgId, orgId },
           })) as unknown as ClientIdentity | null)
         : null;
+      // P7 : la ligne org entière porte vatRegime ; le numéro de TVA vendeur est une règle d'émission de la
+      // facture (déjà contrôlée à son émission), pas de l'avoir : vatRegime neutralisé pour garder la liste d'avant.
       const missing = computeLegalChecklist(
-        org as SellerLegalIdentity,
+        { ...(org as SellerLegalIdentity), vatRegime: null },
         client as BuyerLegalIdentity | null,
       );
       if (missing.length > 0) {

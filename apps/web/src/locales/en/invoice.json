@@ -35,7 +35,11 @@
     "postal_code": "Client address: postal code",
     "city": "Client address: city",
     "country": "Client address: country",
-    "client": "No client attached. Attach a client before issuing."
+    "client": "No client attached. Attach a client before issuing.",
+    "vat_number": "VAT number of your organisation",
+    "routing_address": "Routing address (SIREN followed by at most two suffixes)",
+    "due_date": "Invoice due date",
+    "lines": "At least one invoice line"
   },
   "title": {
     "draft_deposit": "Draft deposit invoice",

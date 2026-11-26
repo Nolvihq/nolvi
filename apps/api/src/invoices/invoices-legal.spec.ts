@@ -103,6 +103,8 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
       ["siret", "legalStreet", "legalPostalCode", "legalCity"].map((field) => ({
         scope: "seller",
         field,
+        kind: "missing",
+        group: "legal",
       })),
     );
   });
@@ -112,7 +114,7 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
     expect(res.status).toBe(400);
     const body = (await res.json()) as MissingBody;
-    expect(body.missing).toEqual([{ scope: "buyer", field: "siren" }]);
+    expect(body.missing).toEqual([{ scope: "buyer", field: "siren", kind: "missing", group: "legal" }]);
   });
 
   it("D-02 : org avec ancien SIREN 9 chiffres -> 400 seller.siret", async () => {
@@ -124,7 +126,7 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     const res = await issue(legacyOrg.cookie, await draft(legacyOrg.cookie, clientId));
     expect(res.status).toBe(400);
     const body = (await res.json()) as MissingBody;
-    expect(body.missing).toEqual([{ scope: "seller", field: "siret" }]);
+    expect(body.missing).toEqual([{ scope: "seller", field: "siret", kind: "missing", group: "legal" }]);
   });
 
   it("D-04 : client public avec SIREN 9 chiffres -> 400 buyer.siret", async () => {
@@ -132,7 +134,7 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     const res = await issue(ownerCookie, await draft(ownerCookie, clientId));
     expect(res.status).toBe(400);
     const body = (await res.json()) as MissingBody;
-    expect(body.missing).toEqual([{ scope: "buyer", field: "siret" }]);
+    expect(body.missing).toEqual([{ scope: "buyer", field: "siret", kind: "missing", group: "legal" }]);
   });
 
   it("D-04 : client public avec SIRET 14 chiffres -> 201", async () => {
@@ -154,7 +156,7 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     const res = await issue(ownerCookie, id);
     expect(res.status).toBe(400);
     const body = (await res.json()) as MissingBody;
-    expect(body.missing).toEqual([{ scope: "invoice", field: "operationCategory" }]);
+    expect(body.missing).toEqual([{ scope: "invoice", field: "operationCategory", kind: "missing", group: "legal" }]);
   });
 
   it("org complète + client BE sans siren -> 201", async () => {
@@ -167,7 +169,7 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     const res = await issue(ownerCookie, await draft(ownerCookie));
     expect(res.status).toBe(400);
     const body = (await res.json()) as MissingBody;
-    expect(body.missing).toEqual([{ scope: "buyer", field: "client" }]);
+    expect(body.missing).toEqual([{ scope: "buyer", field: "client", kind: "missing", group: "legal" }]);
   });
 
   it("org complète + client complet -> 201 FA-YYYY-NNNN", async () => {
