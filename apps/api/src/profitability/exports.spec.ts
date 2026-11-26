@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { I18nService } from "nestjs-i18n";
 import { bootTestApp } from "../test-app";
 
 // Test d'INTÉGRATION des exports CSV comptables (PROFIT-04, D-15/D-16/D-18) — Postgres RÉEL, tables Better
@@ -13,6 +14,8 @@ const SET_ACTIVE = "/api/auth/organization/set-active";
 
 const INVOICE_HEADER = "Numéro;Type;Date d'émission;Client;Montant HT;TVA;TTC;Statut;Facture corrigée";
 const TIME_HEADER = "Date;Membre;Projet;Tâche;Durée (h);Taux horaire;Montant;Facturable;Statut facturation";
+const INVOICE_HEADER_EN = "Number;Type;Issue date;Client;Amount excl. VAT;VAT;Total incl. VAT;Status;Corrected invoice";
+const TIME_HEADER_EN = "Date;Member;Project;Task;Duration (h);Hourly rate;Amount;Billable;Billing status";
 
 const APRIL = { from: "2026-04-01", to: "2026-04-30" };
 const MARCH = { from: "2026-03-01", to: "2026-03-31" };
@@ -193,7 +196,7 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
   beforeAll(async () => {
     app = await bootTestApp();
     const { ExportsService } = await import("./exports.service");
-    service = new ExportsService();
+    service = new ExportsService(app._nestApp.get(I18nService));
 
     alice = await signup(app.baseUrl, "exp-alice", "Alice Martin");
     orgA = await createOrg(app.baseUrl, alice.cookie, "ExpOrgA");
@@ -426,6 +429,52 @@ describe("ExportsService: exports CSV comptables (real Postgres)", () => {
       expect(a).not.toContain("Projet B");
       const b = decode(await service.exportTimeEntries(orgB, MARCH));
       expect(b).toEqual([TIME_HEADER, "15/03/2026;Alice Martin;Projet B;;2,00;80,00;160,00;Oui;Non facturé"]);
+    });
+  });
+
+  describe("langue (I18N-01, A-B26)", () => {
+    it("factures en anglais : en-têtes et statuts anglais, montants et dates inchangés", async () => {
+      const lines = decode(await service.exportInvoices(orgA, APRIL, "en"));
+      expect(lines).toEqual([
+        INVOICE_HEADER_EN,
+        'FA-2026-0001;FA;01/04/2026;"ACME; SAS";1234,50;246,90;1481,40;Issued;',
+        'AV-2026-0001;AV;05/04/2026;"ACME; SAS";-120,00;-24,00;-144,00;Issued;FA-2026-0001',
+        `FA-2026-0003;FA;10/04/2026;"'=HYPERLINK(""http://x"")";50,00;10,00;60,00;Issued;`,
+        "FA-2026-0004;FA;12/04/2026;;10,00;2,00;12,00;Issued;",
+      ]);
+      expect(decode(await service.exportInvoices(orgA, MARCH, "en"))).toEqual([
+        INVOICE_HEADER_EN,
+        "FA-2026-0002;FA;10/03/2026;Beta;100,00;20,00;120,00;Paid;",
+      ]);
+    });
+
+    it("saisies de temps en anglais : en-têtes, Yes/No et statuts de facturation anglais", async () => {
+      const lines = decode(await service.exportTimeEntries(orgA, MARCH, "en"));
+      expect(lines[0]).toBe(TIME_HEADER_EN);
+      expect(lines[0].split(";")).toHaveLength(9);
+      expect(lines[1]).toBe("15/03/2026;Alice Martin;Refonte site;Maquettes;1,50;80,00;120,00;Yes;Not invoiced");
+      expect(lines).toContain("16/03/2026;Alice Martin;Refonte site;;0,50;80,00;40,00;Yes;Invoiced");
+      expect(lines).toContain("17/03/2026;Alice Martin;Refonte site;'@SUM(A1);1,00;80,00;80,00;No;Not invoiced");
+    });
+
+    it("sans langue précisée, le français reste celui d'avant", async () => {
+      expect(decode(await service.exportInvoices(orgA, MARCH))[0]).toBe(INVOICE_HEADER);
+      expect(decode(await service.exportTimeEntries(orgA, MARCH))[0]).toBe(TIME_HEADER);
+    });
+
+    it("téléchargement web : la langue de la requête choisit les en-têtes", async () => {
+      const download = async (path: string, language?: string): Promise<string> => {
+        const res = await fetch(`${app.baseUrl}/api/profitability/exports/${path}?from=2026-03-01&to=2026-03-31`, {
+          headers: { cookie: alice.cookie, ...(language ? { "accept-language": language } : {}) },
+        });
+        expect(res.status).toBe(200);
+        return decode(Buffer.from(await res.arrayBuffer()))[0];
+      };
+
+      expect(await download("invoices.csv", "en-GB,en;q=0.8")).toBe(INVOICE_HEADER_EN);
+      expect(await download("time-entries.csv", "en")).toBe(TIME_HEADER_EN);
+      expect(await download("invoices.csv", "fr-FR")).toBe(INVOICE_HEADER);
+      expect(await download("time-entries.csv")).toBe(TIME_HEADER);
     });
   });
 });

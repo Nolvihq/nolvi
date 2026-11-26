@@ -1,6 +1,7 @@
 import { ConflictException, GoneException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import type { Readable } from "node:stream";
 import { sql, type RawBuilder, type Transaction } from "kysely";
+import { I18nService } from "nestjs-i18n";
 import { basePrisma, db, forOrg, type DB } from "@kessel/db";
 import { describeError } from "@kessel/auth";
 import { InvoicePdfService } from "@kessel/invoicing";
@@ -19,7 +20,7 @@ import { MAILER, type MailerPort } from "../mail/mailer.port";
 import { renderOrgExportReadyEmail } from "../mail/templates/export-templates";
 import { resolveMailLocale, type MailLocale } from "../mail/templates/mail-helpers";
 import { addOrgDocuments, type MissingDocument } from "./export-documents";
-import { EXPORT_MANIFEST, type IncludedExportModel } from "./export-manifest";
+import { EXPORT_MANIFEST, excludedModelReasons, type IncludedExportModel } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
 import {
   EXPORT_STALE_AFTER_MS,
@@ -138,6 +139,7 @@ export class OrgExportService {
     @Inject(InvoicePdfService) private readonly invoicePdf: InvoicePdfService,
     @Inject(ProposalsService) private readonly proposals: ProposalsService,
     @Inject(MAILER) private readonly mailer: MailerPort,
+    @Inject(I18nService) private readonly i18n: I18nService,
   ) {}
 
   async requestRgpd(orgId: string, userId: string): Promise<OrgExportDto> {
@@ -458,7 +460,10 @@ export class OrgExportService {
       proposals: this.proposals,
     });
     const files = [...dataFiles, ...documents.files];
-    await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, documents.missing, new Date()));
+    // Raisons d'exclusion du manifeste dans la langue de l'organisation, défaut de l'archive asynchrone (A-B26).
+    const lang = await this.orgMailLocale(orgId);
+    const excludedModels = excludedModelReasons((key) => String(this.i18n.translate(key, { lang })));
+    await addJsonValueEntry(zip, "manifest.json", buildManifest(orgId, files, excludedModels, documents.missing, new Date()));
     endZip(zip);
     await upload;
   }
@@ -534,10 +539,13 @@ export function precedingMonths(latest: string, count: number): string[] {
   });
 }
 
-function buildManifest(orgId: string, files: string[], missing: MissingDocument[], generatedAt: Date) {
-  const excludedModels = Object.entries(EXPORT_MANIFEST).flatMap(([model, entry]) =>
-    entry.include ? [] : [{ model, reason: entry.reason }],
-  );
+function buildManifest(
+  orgId: string,
+  files: string[],
+  excludedModels: { model: string; reason: string }[],
+  missing: MissingDocument[],
+  generatedAt: Date,
+) {
   return { generatedAt: generatedAt.toISOString(), orgId, files: [...files, "manifest.json"], excludedModels, missing };
 }
 

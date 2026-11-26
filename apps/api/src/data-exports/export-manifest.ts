@@ -21,7 +21,8 @@ export interface IncludedExportModel {
 
 export interface ExcludedExportModel {
   include: false;
-  reason: string;
+  /** Clé du catalogue `exports.json` qui porte la raison, dans la langue de l'organisation (I18N-01). */
+  reasonKey: string;
 }
 
 export type ExportManifestEntry = IncludedExportModel | ExcludedExportModel;
@@ -35,8 +36,15 @@ function viaParent(file: string, parentTable: string, fk: string, omit: string[]
   return { include: true, file, scope: { kind: "parent", parentTable, fk }, omit };
 }
 
-function excluded(reason: string): ExcludedExportModel {
-  return { include: false, reason };
+function excluded(model: string): ExcludedExportModel {
+  return { include: false, reasonKey: `exports.manifest.excluded.${model}` };
+}
+
+/** Modèles exclus de l'archive avec leur raison traduite par `translate` (clé de catalogue vers texte). */
+export function excludedModelReasons(translate: (key: string) => string): { model: string; reason: string }[] {
+  return Object.entries(EXPORT_MANIFEST).flatMap(([model, entry]) =>
+    entry.include ? [] : [{ model, reason: translate(entry.reasonKey) }],
+  );
 }
 
 export const EXPORT_MANIFEST: Record<string, ExportManifestEntry> = {
@@ -75,8 +83,8 @@ export const EXPORT_MANIFEST: Record<string, ExportManifestEntry> = {
   // Clé de stockage interne de la copie figée omise (précédent PortalFile.objectKey).
   InvoiceTransmission: ofOrg("invoice-transmissions", ["frozenKey"]),
   InvoiceTransmissionEvent: ofOrg("invoice-transmission-events"),
-  InstanceState: excluded("État technique de l'instance (marqueurs de reprise), sans lien avec une organisation."),
-  LegalAcceptance: excluded("Donnée du compte utilisateur (acceptation des textes), pas de l'organisation."),
-  OrgExport: excluded("Métadonnées des exports eux-mêmes ; l'archive n'est pas son propre contenu."),
-  ProcessedStripeEvent: excluded("Journal technique d'idempotence des webhooks Stripe, global, sans lien d'organisation."),
+  InstanceState: excluded("InstanceState"),
+  LegalAcceptance: excluded("LegalAcceptance"),
+  OrgExport: excluded("OrgExport"),
+  ProcessedStripeEvent: excluded("ProcessedStripeEvent"),
 };

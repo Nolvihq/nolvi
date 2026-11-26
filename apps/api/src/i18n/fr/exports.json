@@ -1,1 +1,47 @@
-{}
+{
+  "csv": {
+    "invoice": {
+      "number": "Numéro",
+      "type": "Type",
+      "issue_date": "Date d'émission",
+      "client": "Client",
+      "amount_excl_vat": "Montant HT",
+      "vat": "TVA",
+      "total_incl_vat": "TTC",
+      "status": "Statut",
+      "corrected_invoice": "Facture corrigée"
+    },
+    "time": {
+      "date": "Date",
+      "member": "Membre",
+      "project": "Projet",
+      "task": "Tâche",
+      "duration_hours": "Durée (h)",
+      "hourly_rate": "Taux horaire",
+      "amount": "Montant",
+      "billable": "Facturable",
+      "billing_status": "Statut facturation"
+    },
+    "yes": "Oui",
+    "no": "Non"
+  },
+  "status": {
+    "invoice": {
+      "ISSUED": "Émise",
+      "PAID": "Payée"
+    },
+    "billing": {
+      "invoiced": "Facturé",
+      "draft": "En brouillon",
+      "not_invoiced": "Non facturé"
+    }
+  },
+  "manifest": {
+    "excluded": {
+      "InstanceState": "État technique de l'instance (marqueurs de reprise), sans lien avec une organisation.",
+      "LegalAcceptance": "Donnée du compte utilisateur (acceptation des textes), pas de l'organisation.",
+      "OrgExport": "Métadonnées des exports eux-mêmes ; l'archive n'est pas son propre contenu.",
+      "ProcessedStripeEvent": "Journal technique d'idempotence des webhooks Stripe, global, sans lien d'organisation."
+    }
+  }
+}

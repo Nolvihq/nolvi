@@ -220,6 +220,11 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
     expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="kessel-export-\d{4}-\d{2}-\d{2}\.zip"$/);
     const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
     expect(Object.keys(files)).toEqual(expect.arrayContaining(["manifest.json", "members.json", "contacts.json"]));
+    const manifest = JSON.parse(strFromU8(files["manifest.json"])) as { excludedModels: { model: string; reason: string }[] };
+    expect(manifest.excludedModels).toContainEqual({
+      model: "OrgExport",
+      reason: "Métadonnées des exports eux-mêmes ; l'archive n'est pas son propre contenu.",
+    });
     const members = JSON.parse(strFromU8(files["members.json"])) as { email: string; role: string }[];
     expect(members).toHaveLength(2);
     expect(members).toEqual(

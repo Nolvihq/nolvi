@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { EXPORT_MANIFEST } from "./export-manifest";
+import { EXPORT_MANIFEST, excludedModelReasons } from "./export-manifest";
 
 // Le manifeste classe chaque modèle de schema.prisma : inclus (avec son périmètre) ou exclu (avec la raison).
 // Un modèle ajouté plus tard sans entrée fait échouer cette suite. Les noms sont lus dans le schéma par
@@ -9,6 +9,17 @@ import { EXPORT_MANIFEST } from "./export-manifest";
 
 const SCHEMA = resolve(__dirname, "../../../../packages/shared/db/prisma/schema.prisma");
 const SENSITIVE_COLUMN = /hash|secret|token|password/i;
+const CATALOGUES = resolve(__dirname, "../i18n");
+
+// Résout une clé « exports.a.b » dans le catalogue de la langue, sans nestjs-i18n (lecture de fichier seulement).
+function catalogueTranslator(lang: "fr" | "en"): (key: string) => string {
+  const json = JSON.parse(readFileSync(resolve(CATALOGUES, lang, "exports.json"), "utf8")) as Record<string, unknown>;
+  return (key) => {
+    const path = key.replace(/^exports\./, "").split(".");
+    const found = path.reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], json);
+    return typeof found === "string" ? found : key;
+  };
+}
 
 interface SchemaField {
   name: string;
@@ -51,12 +62,26 @@ describe("manifeste d'export RGPD", () => {
     expect(unknown).toEqual([]);
   });
 
-  it("donne une raison non vide à chaque exclusion", () => {
-    const withoutReason = Object.entries(EXPORT_MANIFEST).filter(
-      ([, entry]) => !entry.include && entry.reason.trim() === "",
-    );
+  it.each(["fr", "en"] as const)("donne une raison non vide à chaque exclusion, en %s", (lang) => {
+    const reasons = excludedModelReasons(catalogueTranslator(lang));
+    const withoutReason = reasons.filter(({ reason }) => reason.trim() === "" || reason.startsWith("exports."));
 
+    expect(reasons.length).toBeGreaterThan(0);
     expect(withoutReason).toEqual([]);
+  });
+
+  it("garde la raison française d'avant et donne une raison anglaise distincte", () => {
+    const french = excludedModelReasons(catalogueTranslator("fr"));
+    const english = excludedModelReasons(catalogueTranslator("en"));
+
+    expect(french.find(({ model }) => model === "OrgExport")?.reason).toBe(
+      "Métadonnées des exports eux-mêmes ; l'archive n'est pas son propre contenu.",
+    );
+    expect(english.find(({ model }) => model === "OrgExport")?.reason).toBe(
+      "Metadata of the exports themselves; the archive is not its own content.",
+    );
+    expect(english.map(({ reason }) => reason)).not.toEqual(french.map(({ reason }) => reason));
+    expect(english.map(({ model }) => model)).toEqual(french.map(({ model }) => model));
   });
 
   it("retire de chaque modèle inclus toute colonne hash, secret, token ou password", () => {
