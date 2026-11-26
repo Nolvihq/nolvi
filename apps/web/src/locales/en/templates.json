@@ -1,1 +1,48 @@
-{}
+{
+  "page": {
+    "title": "Templates",
+    "new": "New template",
+    "creating": "Creating…",
+    "default_name": "New template",
+    "col_name": "Name",
+    "col_modified": "Modified on",
+    "col_actions": "Actions",
+    "actions_label": "Actions"
+  },
+  "row": {
+    "use": "Use this template",
+    "rename": "Rename"
+  },
+  "delete": {
+    "title": "Delete this template?",
+    "body": "This action cannot be undone.",
+    "pending": "Deleting…"
+  },
+  "use_dialog": {
+    "title": "Use this template",
+    "deal_label": "Deal",
+    "deal_placeholder": "Select a deal",
+    "deal_required": "Select a deal",
+    "title_label": "Proposal title",
+    "title_required": "The title is required",
+    "submit": "Create the proposal"
+  },
+  "rename_dialog": {
+    "title": "Rename the template",
+    "name_label": "Name",
+    "name_required": "The name is required"
+  },
+  "empty": {
+    "title": "No templates yet",
+    "body": "Create a template to reuse your standard proposals.",
+    "cta": "New template"
+  },
+  "toast": {
+    "created": "Template created",
+    "updated": "Template updated",
+    "deleted": "Template deleted",
+    "proposal_created": "Proposal created from the template",
+    "save_error": "Could not save. Try again.",
+    "delete_error": "Could not delete. Try again."
+  }
+}

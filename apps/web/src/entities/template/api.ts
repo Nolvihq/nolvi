@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
+import { i18n } from "@/shared/i18n";
 import type { ProposalDto } from "@kessel/shared";
 import { EMPTY_BODY_JSON, type Template } from "./model";
 
 // Couche data de l'entité Template (couche `entities`). Hooks TanStack Query consommant /api/templates
 // via le client typé (credentials:include). Contrat : mutate -> invalidateQueries(["templates"]) ->
-// refetch + toast FR ; onError -> toast.
+// refetch + toast (langue active) ; onError -> toast.
 //
 // useCreateFromTemplate appelle POST /api/proposals/from-template {templateId, dealId, title} : le
 // serveur copie le bodyJson (anti-tampering, le web ne l'envoie jamais) et renvoie la ProposalDto créée.
@@ -52,10 +53,10 @@ export function useCreateTemplate(onSuccess?: (template: Template) => void) {
       api.post<Template>("/templates", { name, bodyJson: EMPTY_BODY_JSON }),
     onSuccess: (template) => {
       queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY });
-      toast.success("Template créé");
+      toast.success(i18n.t("templates:toast.created"));
       onSuccess?.(template);
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("templates:toast.save_error")),
   });
 }
 
@@ -65,10 +66,10 @@ export function useUpdateTemplate(id: string, onSuccess?: () => void) {
     mutationFn: (name: string) => api.patch<Template>(`/templates/${id}`, { name }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY });
-      toast.success("Template mis à jour");
+      toast.success(i18n.t("templates:toast.updated"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("templates:toast.save_error")),
   });
 }
 
@@ -78,10 +79,10 @@ export function useDeleteTemplate(onSuccess?: () => void) {
     mutationFn: (id: string) => api.del<void>(`/templates/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY });
-      toast.success("Template supprimé");
+      toast.success(i18n.t("templates:toast.deleted"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de la suppression. Réessayez."),
+    onError: () => toast.error(i18n.t("templates:toast.delete_error")),
   });
 }
 
@@ -100,9 +101,9 @@ export function useCreateFromTemplate(onSuccess?: (proposal: ProposalDto) => voi
       api.post<ProposalDto>("/proposals/from-template", vars),
     onSuccess: (proposal) => {
       queryClient.invalidateQueries({ queryKey: ["proposals"] });
-      toast.success("Proposition créée depuis le template");
+      toast.success(i18n.t("templates:toast.proposal_created"));
       onSuccess?.(proposal);
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("templates:toast.save_error")),
   });
 }

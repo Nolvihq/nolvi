@@ -1,1 +1,48 @@
-{}
+{
+  "page": {
+    "title": "Templates",
+    "new": "Nouveau template",
+    "creating": "Création…",
+    "default_name": "Nouveau template",
+    "col_name": "Nom",
+    "col_modified": "Modifié le",
+    "col_actions": "Actions",
+    "actions_label": "Actions"
+  },
+  "row": {
+    "use": "Utiliser ce template",
+    "rename": "Renommer"
+  },
+  "delete": {
+    "title": "Supprimer ce template ?",
+    "body": "Cette action est irréversible.",
+    "pending": "Suppression…"
+  },
+  "use_dialog": {
+    "title": "Utiliser ce template",
+    "deal_label": "Deal",
+    "deal_placeholder": "Sélectionner un deal",
+    "deal_required": "Sélectionnez un deal",
+    "title_label": "Titre de la proposition",
+    "title_required": "Le titre est requis",
+    "submit": "Créer la proposition"
+  },
+  "rename_dialog": {
+    "title": "Renommer le template",
+    "name_label": "Nom",
+    "name_required": "Le nom est requis"
+  },
+  "empty": {
+    "title": "Aucun template",
+    "body": "Créez un template pour réutiliser vos propositions types.",
+    "cta": "Nouveau template"
+  },
+  "toast": {
+    "created": "Template créé",
+    "updated": "Template mis à jour",
+    "deleted": "Template supprimé",
+    "proposal_created": "Proposition créée depuis le template",
+    "save_error": "Échec de l'enregistrement. Réessayez.",
+    "delete_error": "Échec de la suppression. Réessayez."
+  }
+}

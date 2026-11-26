@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { LayoutTemplate, MoreHorizontal } from "lucide-react";
 import {
   Table,
@@ -46,6 +47,8 @@ import { Label } from "@/shared/ui/label";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
+import { i18n } from "@/shared/i18n";
+import { formatDate } from "@/shared/lib/format";
 import {
   useTemplates,
   useCreateTemplate,
@@ -65,13 +68,8 @@ import { useDeals } from "@/entities/deal/api";
 
 const SKELETON_ROWS = 5;
 
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
 export function TemplatesPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: templates, isPending, isError, refetch } = useTemplates();
 
@@ -89,12 +87,14 @@ export function TemplatesPage() {
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Templates</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+          {t("templates:page.title")}
+        </h1>
         <Button
-          onClick={() => createTemplate.mutate("Nouveau template")}
+          onClick={() => createTemplate.mutate(i18n.t("templates:page.default_name"))}
           disabled={createTemplate.isPending}
         >
-          {createTemplate.isPending ? "Création…" : "Nouveau template"}
+          {createTemplate.isPending ? t("templates:page.creating") : t("templates:page.new")}
         </Button>
       </header>
 
@@ -105,16 +105,16 @@ export function TemplatesPage() {
           <PageError onRetry={() => refetch()} />
         ) : templates.length === 0 ? (
           <EmptyState
-            onCreate={() => createTemplate.mutate("Nouveau template")}
+            onCreate={() => createTemplate.mutate(i18n.t("templates:page.default_name"))}
             disabled={createTemplate.isPending}
           />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Nom</TableHead>
-                <TableHead>Modifié le</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t("templates:page.col_name")}</TableHead>
+                <TableHead>{t("templates:page.col_modified")}</TableHead>
+                <TableHead className="text-right">{t("templates:page.col_actions")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -126,7 +126,7 @@ export function TemplatesPage() {
                 >
                   <TableCell className="font-medium">{template.name}</TableCell>
                   <TableCell className="text-slate-500">
-                    {dateFormatter.format(new Date(template.updatedAt))}
+                    {formatDate(template.updatedAt)}
                   </TableCell>
                   <TableCell
                     className="text-right"
@@ -138,26 +138,26 @@ export function TemplatesPage() {
                         size="sm"
                         onClick={() => setUseDialogTemplate(template)}
                       >
-                        Utiliser ce template
+                        {t("templates:row.use")}
                       </Button>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button
                             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-900"
-                            aria-label="Actions"
+                            aria-label={t("templates:page.actions_label")}
                           >
                             <MoreHorizontal className="h-4 w-4" />
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onSelect={() => setRenameTemplate(template)}>
-                            Renommer
+                            {t("templates:row.rename")}
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             destructive
                             onSelect={() => setPendingDelete(template)}
                           >
-                            Supprimer
+                            {t("common:actions.delete")}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -190,13 +190,13 @@ export function TemplatesPage() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Supprimer ce template ?</AlertDialogTitle>
-            <AlertDialogDescription>Cette action est irréversible.</AlertDialogDescription>
+            <AlertDialogTitle>{t("templates:delete.title")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("templates:delete.body")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
               <Button variant="outline" disabled={deleteTemplate.isPending}>
-                Annuler
+                {t("common:actions.cancel")}
               </Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild>
@@ -208,7 +208,7 @@ export function TemplatesPage() {
                   if (pendingDelete) deleteTemplate.mutate(pendingDelete.id);
                 }}
               >
-                {deleteTemplate.isPending ? "Suppression…" : "Supprimer"}
+                {deleteTemplate.isPending ? t("templates:delete.pending") : t("common:actions.delete")}
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -228,6 +228,7 @@ interface UseTemplateDialogProps {
 }
 
 function UseTemplateDialog({ template, onOpenChange, onCreated }: UseTemplateDialogProps) {
+  const { t } = useTranslation();
   const open = template != null;
   const { data: deals } = useDeals();
   const [dealId, setDealId] = useState("");
@@ -257,20 +258,20 @@ function UseTemplateDialog({ template, onOpenChange, onCreated }: UseTemplateDia
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Utiliser ce template</DialogTitle>
+          <DialogTitle>{t("templates:use_dialog.title")}</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           <div className="flex flex-col">
             <Label htmlFor="deal" className="mb-1.5">
-              Deal
+              {t("templates:use_dialog.deal_label")}
             </Label>
             <Select value={dealId || undefined} onValueChange={setDealId}>
               <SelectTrigger
                 id="deal"
                 className={cn(touched && dealMissing && "border-red-400")}
               >
-                <SelectValue placeholder="Sélectionner un deal" />
+                <SelectValue placeholder={t("templates:use_dialog.deal_placeholder")} />
               </SelectTrigger>
               <SelectContent>
                 {(deals ?? []).map((deal) => (
@@ -281,13 +282,13 @@ function UseTemplateDialog({ template, onOpenChange, onCreated }: UseTemplateDia
               </SelectContent>
             </Select>
             {touched && dealMissing && (
-              <p className="mt-1 text-xs text-red-600">Sélectionnez un deal</p>
+              <p className="mt-1 text-xs text-red-600">{t("templates:use_dialog.deal_required")}</p>
             )}
           </div>
 
           <div className="flex flex-col">
             <Label htmlFor="title" className="mb-1.5">
-              Titre de la proposition
+              {t("templates:use_dialog.title_label")}
             </Label>
             <Input
               id="title"
@@ -296,7 +297,7 @@ function UseTemplateDialog({ template, onOpenChange, onCreated }: UseTemplateDia
               className={cn(touched && titleMissing && "border-red-400")}
             />
             {touched && titleMissing && (
-              <p className="mt-1 text-xs text-red-600">Le titre est requis</p>
+              <p className="mt-1 text-xs text-red-600">{t("templates:use_dialog.title_required")}</p>
             )}
           </div>
         </div>
@@ -308,10 +309,10 @@ function UseTemplateDialog({ template, onOpenChange, onCreated }: UseTemplateDia
             onClick={() => onOpenChange(false)}
             disabled={createFromTemplate.isPending}
           >
-            Annuler
+            {t("common:actions.cancel")}
           </Button>
           <Button type="button" onClick={submit} disabled={createFromTemplate.isPending}>
-            {createFromTemplate.isPending ? "Création…" : "Créer la proposition"}
+            {createFromTemplate.isPending ? t("templates:page.creating") : t("templates:use_dialog.submit")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -326,6 +327,7 @@ interface RenameTemplateDialogProps {
 }
 
 function RenameTemplateDialog({ template, onOpenChange }: RenameTemplateDialogProps) {
+  const { t } = useTranslation();
   const open = template != null;
   const [name, setName] = useState("");
   const [touched, setTouched] = useState(false);
@@ -350,12 +352,12 @@ function RenameTemplateDialog({ template, onOpenChange }: RenameTemplateDialogPr
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Renommer le template</DialogTitle>
+          <DialogTitle>{t("templates:rename_dialog.title")}</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col">
           <Label htmlFor="template-name" className="mb-1.5">
-            Nom
+            {t("templates:rename_dialog.name_label")}
           </Label>
           <Input
             id="template-name"
@@ -365,7 +367,7 @@ function RenameTemplateDialog({ template, onOpenChange }: RenameTemplateDialogPr
             autoFocus
           />
           {touched && nameMissing && (
-            <p className="mt-1 text-xs text-red-600">Le nom est requis</p>
+            <p className="mt-1 text-xs text-red-600">{t("templates:rename_dialog.name_required")}</p>
           )}
         </div>
 
@@ -376,10 +378,10 @@ function RenameTemplateDialog({ template, onOpenChange }: RenameTemplateDialogPr
             onClick={() => onOpenChange(false)}
             disabled={updateTemplate.isPending}
           >
-            Annuler
+            {t("common:actions.cancel")}
           </Button>
           <Button type="button" onClick={submit} disabled={updateTemplate.isPending}>
-            {updateTemplate.isPending ? "Enregistrement…" : "Enregistrer"}
+            {updateTemplate.isPending ? t("common:actions.saving") : t("common:actions.save")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -405,15 +407,16 @@ function LoadingState() {
 }
 
 function EmptyState({ onCreate, disabled }: { onCreate: () => void; disabled: boolean }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <LayoutTemplate className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">Aucun template</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("templates:empty.title")}</h2>
       <p className="max-w-sm text-sm text-slate-500">
-        Créez un template pour réutiliser vos propositions types.
+        {t("templates:empty.body")}
       </p>
       <Button onClick={onCreate} disabled={disabled} className="mt-1">
-        Nouveau template
+        {t("templates:empty.cta")}
       </Button>
     </div>
   );
