@@ -360,6 +360,54 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
       expect((await getRow(other)).env).toBe("sandbox");
     });
 
+    it("M3 : PENDING et SUBMITTING dont l'envoi a commencé passent FAILED CONNECTION_REPLACED sans renvoi possible, les autres restent", async () => {
+      const org = await connected("EnvoiAmbigu");
+      const ids = await seedTransmissions(org);
+      const startedAt = new Date();
+      // DEPOSITED -> PENDING avec envoi commencé, PENDING -> SUBMITTING avec envoi commencé (réponse perdue possible).
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: ids.DEPOSITED },
+        data: { status: "PENDING", paInvoiceId: null, submitStartedAt: startedAt, nextAttemptAt: startedAt },
+      });
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: ids.PENDING },
+        data: { status: "SUBMITTING", submitStartedAt: startedAt, nextAttemptAt: startedAt },
+      });
+      // REJECTED -> PENDING jamais envoyé (submitStartedAt nul) : son premier envoi part vers le nouveau compte.
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: ids.REJECTED },
+        data: { status: "PENDING", paInvoiceId: null, submitStartedAt: null, nextAttemptAt: startedAt },
+      });
+
+      pa.result = { ok: true, env: "production", companySiren: ISSUABLE_SIREN };
+      expect((await put(org)).status).toBe(200);
+
+      for (const id of [ids.DEPOSITED, ids.PENDING]) {
+        const after = await transmission(id);
+        expect(after.status).toBe("FAILED");
+        expect(after.reasonCode).toBe("CONNECTION_REPLACED");
+        expect(after.paInvoiceId).toBeNull();
+        expect(after.nextAttemptAt).toBeNull();
+        expect(after.lockedUntil).toBeNull();
+        const events = await app.basePrisma.invoiceTransmissionEvent.findMany({ where: { transmissionId: id, kind: "FAILED" } });
+        expect(events).toHaveLength(1);
+        expect(events[0].reason).toBe("CONNECTION_REPLACED");
+
+        // Jamais renvoyée : ni le détail ne l'offre, ni la route de renvoi ne l'accepte.
+        const detail = (await (await call(org.cookie, "GET", `/api/einvoicing/invoices/${after.invoiceId}/transmission`)).json()) as {
+          transmission: { canRetry: boolean };
+        };
+        expect(detail.transmission.canRetry).toBe(false);
+        const retry = await call(org.cookie, "POST", `/api/einvoicing/transmissions/${id}/retry`);
+        expect(retry.status).toBe(409);
+        expect(await retry.json()).toMatchObject({ code: "RETRY_NOT_ALLOWED" });
+        expect((await transmission(id)).status).toBe("FAILED");
+      }
+      const untouched = await transmission(ids.REJECTED);
+      expect(untouched.status).toBe("PENDING");
+      expect(untouched.reasonCode).toBeNull();
+    });
+
     it("Même compte : curseur conservé, aucune transmission ne change, l'activation d'origine est gardée", async () => {
       const org = await connected("MemeCompte");
       const ids = await seedTransmissions(org);

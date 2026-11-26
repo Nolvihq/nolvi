@@ -16,7 +16,7 @@ import {
   MAX_SUBMIT_ATTEMPTS,
   nextAttemptDelayMs,
 } from "./transmission-backoff";
-import { EInvoiceConnectionService } from "./einvoice-connection.service";
+import { CONNECTION_REPLACED_EVENT_REASON, EInvoiceConnectionService } from "./einvoice-connection.service";
 import { TransmissionEventsWriter } from "./transmission-events.writer";
 
 // TransmissionDispatchService : envoi des documents en file à la plateforme agréée (EINV-02, EINV-05, D-09, D-10).
@@ -76,7 +76,12 @@ export class TransmissionDispatchService {
   async requestRetry(orgId: string, transmissionId: string): Promise<void> {
     const transmission = await this.loadTransmission(orgId, transmissionId);
     if (!transmission) throw new NotFoundException("Transmission introuvable dans l'organisation.");
-    if (transmission.status !== "FAILED" || transmission.paInvoiceId !== null) {
+    // CONNECTION_REPLACED : l'envoi a pu aboutir sur l'ancien compte, jamais de renvoi (doublon possible, pas d'idempotence).
+    if (
+      transmission.status !== "FAILED" ||
+      transmission.paInvoiceId !== null ||
+      transmission.reasonCode === CONNECTION_REPLACED_EVENT_REASON
+    ) {
       throw retryError(EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED, "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.");
     }
     if (transmission.reasonCode === "FILE_NOT_READY" && transmission.frozenKey === null) {
@@ -90,7 +95,14 @@ export class TransmissionDispatchService {
     await basePrisma.$transaction(async (tx) => {
       // Conditionnée à l'état lu : un double clic ou une reprise concurrente ne rejoue pas le renvoi.
       const { count } = await tx.invoiceTransmission.updateMany({
-        where: { id: transmissionId, orgId, status: "FAILED", paInvoiceId: null },
+        where: {
+          id: transmissionId,
+          orgId,
+          status: "FAILED",
+          paInvoiceId: null,
+          // OR explicite : « not » seul écarterait aussi les reasonCode nuls (NULL <> x n'est pas vrai en SQL).
+          OR: [{ reasonCode: null }, { reasonCode: { not: CONNECTION_REPLACED_EVENT_REASON } }],
+        },
         data: {
           status: "PENDING",
           attempts: 0,

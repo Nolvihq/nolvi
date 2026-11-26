@@ -9,7 +9,7 @@ import {
   type HttpException,
 } from "@nestjs/common";
 import { describeError } from "@kessel/auth";
-import { basePrisma, forOrg } from "@kessel/db";
+import { basePrisma, forOrg, type Prisma } from "@kessel/db";
 import { PA_PORT, type PaConnectionTestResult, type PaCredentials, type PaPort } from "@kessel/einvoicing";
 import {
   deriveSiren,
@@ -42,6 +42,11 @@ export const CONNECTION_REPLACED_EVENT_REASON = "CONNECTION_REPLACED";
 
 // Transmissions suivies sur l'ancien compte de la PA : non terminales et déjà acceptées par la PA.
 const TRACKED_TRANSMISSION_STATUSES = ["SUBMITTED", "DEPOSITED"] as const;
+
+// Transmissions en cours d'envoi dont un appel à la PA a déjà été lancé (submitStartedAt non nul, pas d'identifiant PA) :
+// l'envoi a pu aboutir sur l'ancien compte avec une réponse perdue. Les chercher chez le nouveau compte puis les renvoyer
+// créerait un doublon (la PA n'offre aucune idempotence, D-09) : elles passent aussi FAILED CONNECTION_REPLACED.
+const AMBIGUOUS_IN_FLIGHT_STATUSES = ["PENDING", "SUBMITTING"] as const;
 
 type ConnectionErrorCode = Extract<
   EInvoiceErrorCode,
@@ -267,8 +272,10 @@ export class EInvoiceConnectionService {
 
   // Upsert + changement de compte en UNE transaction. Compte différent de celui enregistré : curseur remis à zéro et
   // transmissions suivies (SUBMITTED, DEPOSITED) passées FAILED CONNECTION_REPLACED, paInvoiceId conservé (06-05 refuse
-  // alors le renvoi d'un fichier que la PA a accepté, D-11). PENDING et SUBMITTING ne bougent pas : l'envoi suivant
-  // interroge le nouveau compte. Les statuts terminaux ne bougent pas.
+  // alors le renvoi d'un fichier que la PA a accepté, D-11). Même sort pour PENDING et SUBMITTING dont l'envoi a déjà
+  // commencé (submitStartedAt non nul) : jamais renvoyées vers le nouveau compte. PENDING et SUBMITTING qui n'ont jamais
+  // appelé la PA (submitStartedAt nul) ne bougent pas : leur premier envoi part vers le nouveau compte. Les statuts
+  // terminaux ne bougent pas.
   private async persistConnection(
     orgId: string,
     next: { cipher: string; keyId: string; env: string; companySiren: string },
@@ -305,14 +312,18 @@ export class EInvoiceConnectionService {
       });
       if (sameAccount) return;
 
-      const tracked = await tx.invoiceTransmission.findMany({
-        where: { orgId, status: { in: [...TRACKED_TRANSMISSION_STATUSES] } },
-        select: { id: true },
-      });
+      const replaceable: Prisma.InvoiceTransmissionWhereInput = {
+        orgId,
+        OR: [
+          { status: { in: [...TRACKED_TRANSMISSION_STATUSES] } },
+          { status: { in: [...AMBIGUOUS_IN_FLIGHT_STATUSES] }, submitStartedAt: { not: null }, paInvoiceId: null },
+        ],
+      };
+      const tracked = await tx.invoiceTransmission.findMany({ where: replaceable, select: { id: true } });
       if (tracked.length === 0) return;
       const ids = tracked.map((row) => row.id);
       await tx.invoiceTransmission.updateMany({
-        where: { orgId, id: { in: ids }, status: { in: [...TRACKED_TRANSMISSION_STATUSES] } },
+        where: { AND: [replaceable, { id: { in: ids } }] },
         data: {
           status: "FAILED",
           reasonCode: CONNECTION_REPLACED_EVENT_REASON,

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
+import { CONNECTION_REPLACED_EVENT_REASON } from "./einvoice-connection.service";
 import {
   TRANSMISSION_LIFECYCLE_CODES,
   type InvoiceTransmissionBadgeDto,
@@ -71,7 +72,11 @@ export class TransmissionReadService {
       paReason: transmission.paReason,
       lastEventAt: transmission.lastEventAt?.toISOString() ?? null,
       // Renvoi permis : la PA n'a jamais accepté le fichier (D-11) ; sinon la correction passe par un avoir.
-      canRetry: transmission.status === "FAILED" && transmission.paInvoiceId === null,
+      // CONNECTION_REPLACED : l'envoi a pu aboutir sur l'ancien compte, jamais de renvoi.
+      canRetry:
+        transmission.status === "FAILED" &&
+        transmission.paInvoiceId === null &&
+        transmission.reasonCode !== CONNECTION_REPLACED_EVENT_REASON,
       events: events.map(
         (event): InvoiceTransmissionEventDto => ({
           id: event.id,
