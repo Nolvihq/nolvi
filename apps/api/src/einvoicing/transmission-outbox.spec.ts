@@ -296,11 +296,7 @@ describe("outbox de transmission : naissance à l'émission (real Postgres)", ()
     },
   );
 
-  it.each([
-    ["RETRIES_EXHAUSTED", null],
-    ["PRECHECK", null],
-    ["FILE_NOT_READY", null],
-  ] as const)(
+  it.each(["RETRIES_EXHAUSTED", "PRECHECK", "FILE_NOT_READY"] as const)(
     "avoir d'une facture FAILED %s jamais acceptée par la PA : NOT_APPLICABLE CORRECTS_UNACCEPTED",
     async (reasonCode) => {
       const org = await newOrg("OutboxFailed");
