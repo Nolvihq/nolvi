@@ -191,9 +191,21 @@ export const InvoiceTransmissionEventKind = {
     RETRIED: "RETRIED",
     PA_LIFECYCLE: "PA_LIFECYCLE",
     PA_REJECTED: "PA_REJECTED",
-    PA_OTHER: "PA_OTHER"
+    PA_OTHER: "PA_OTHER",
+    COLLECTION_QUEUED: "COLLECTION_QUEUED",
+    COLLECTION_SENT: "COLLECTION_SENT",
+    COLLECTION_RETRYING: "COLLECTION_RETRYING",
+    COLLECTION_FAILED: "COLLECTION_FAILED"
 } as const;
 export type InvoiceTransmissionEventKind = (typeof InvoiceTransmissionEventKind)[keyof typeof InvoiceTransmissionEventKind];
+export const InvoiceCollectionNoticeStatus = {
+    QUEUED: "QUEUED",
+    SENDING: "SENDING",
+    SENT: "SENT",
+    FAILED: "FAILED",
+    NOT_DUE: "NOT_DUE"
+} as const;
+export type InvoiceCollectionNoticeStatus = (typeof InvoiceCollectionNoticeStatus)[keyof typeof InvoiceCollectionNoticeStatus];
 export type ApiKey = {
     id: string;
     orgId: string;
@@ -215,6 +227,7 @@ export type ClientOrg = {
     city: string | null;
     isPublicEntity: Generated<boolean>;
     routingAddress: string | null;
+    serviceCode: string | null;
     createdAt: Generated<Timestamp>;
 };
 export type Contact = {
@@ -302,6 +315,7 @@ export type Invoice = {
     depositEmailStatus: DepositEmailStatus | null;
     depositEmailAt: Timestamp | null;
     issuedBeforeDepositCutover: Generated<boolean>;
+    commitmentNumber: string | null;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
@@ -324,6 +338,24 @@ export type InvoiceLine = {
     position: number;
     depositInvoiceId: string | null;
     depositPaymentId: string | null;
+};
+export type InvoiceCollectionNotice = {
+    id: string;
+    orgId: string;
+    invoiceId: string;
+    transmissionId: string;
+    status: InvoiceCollectionNoticeStatus;
+    reportedData: unknown;
+    paidOn: string;
+    currency: Generated<string>;
+    attempts: Generated<number>;
+    nextAttemptAt: Timestamp | null;
+    lockedUntil: Timestamp | null;
+    sendStartedAt: Timestamp | null;
+    paEventId: string | null;
+    lastErrorCode: string | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
 };
 export type InvoiceTransmission = {
     id: string;
@@ -649,6 +681,7 @@ export type DB = {
     EInvoiceConnection: EInvoiceConnection;
     InstanceState: InstanceState;
     Invoice: Invoice;
+    InvoiceCollectionNotice: InvoiceCollectionNotice;
     InvoiceCounter: InvoiceCounter;
     InvoiceLine: InvoiceLine;
     InvoiceTransmission: InvoiceTransmission;

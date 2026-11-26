@@ -66,6 +66,8 @@ const SCOPED_MODELS = new Set<string>([
   "EInvoiceConnection",
   "InvoiceTransmission",
   "InvoiceTransmissionEvent",
+  // v1.3 phase 7 — orgId direct (outbox de la notification d'encaissement 212)
+  "InvoiceCollectionNotice",
   // LegalAcceptance et InstanceState sont VOLONTAIREMENT ABSENTS de ce Set (v1.3 Phase 4) : ils n'ont PAS de colonne orgId
   // (LegalAcceptance est rattachée à un userId sans clé étrangère, InstanceState est un état d'instance). Les y ajouter
   // injecterait un orgId fantôme dans le where/data et casserait les requêtes.

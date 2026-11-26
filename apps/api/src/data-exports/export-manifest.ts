@@ -83,6 +83,8 @@ export const EXPORT_MANIFEST: Record<string, ExportManifestEntry> = {
   // Clé de stockage interne de la copie figée omise (précédent PortalFile.objectKey).
   InvoiceTransmission: ofOrg("invoice-transmissions", ["frozenKey"]),
   InvoiceTransmissionEvent: ofOrg("invoice-transmission-events"),
+  // v1.3 phase 7 : outbox de la notification d'encaissement (212), aucune colonne secrète.
+  InvoiceCollectionNotice: ofOrg("invoice-collection-notices"),
   InstanceState: excluded("InstanceState"),
   LegalAcceptance: excluded("LegalAcceptance"),
   OrgExport: excluded("OrgExport"),

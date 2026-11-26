@@ -98,6 +98,8 @@ model Organization {
   eInvoiceConnection        EInvoiceConnection?
   invoiceTransmissions      InvoiceTransmission[]
   invoiceTransmissionEvents InvoiceTransmissionEvent[]
+  // v1.3 Phase 7 — relation inverse de la notification d'encaissement (SCOPED_MODELS orgId direct)
+  invoiceCollectionNotices  InvoiceCollectionNotice[]
 
   @@map("organization")
 }
@@ -614,6 +616,9 @@ model Invoice {
   depositPayment     Payment?       @relation("DepositInvoice", fields: [depositPaymentId], references: [id], onDelete: Restrict)
   depositReprises    InvoiceLine[]  @relation("LineDepositInvoice")
   transmission       InvoiceTransmission? // v1.3 P6 : transmission à la PA (au plus une par facture)
+  // v1.3 P7 (D-15, EINV-08) : n° d'engagement Chorus Pro, modifiable sur un brouillon, figé par l'immuabilité après émission
+  commitmentNumber   String?
+  collectionNotice   InvoiceCollectionNotice? // v1.3 P7 : notification d'encaissement (212) de cette facture
 
   @@unique([orgId, invoiceNumber])
   @@index([orgId])
@@ -828,6 +833,7 @@ model ClientOrg {
   city       String?
   isPublicEntity Boolean @default(false) // v1.3 P2 D-04 : entité publique => SIRET 14 chiffres exigé
   routingAddress String? // v1.3 P2 D-10 : surcharge facultative de l'adresse de routage (BT-49)
+  serviceCode    String? // v1.3 P7 D-15 : code service Chorus Pro, valeur par défaut des factures du client (EINV-08)
   createdAt DateTime  @default(now())
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   contacts  Contact[]
@@ -1097,6 +1103,7 @@ model InvoiceTransmission {
   org             Organization               @relation(fields: [orgId], references: [id], onDelete: Cascade)
   invoice         Invoice                    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   events          InvoiceTransmissionEvent[]
+  collectionNotice InvoiceCollectionNotice? // v1.3 P7 : notification d'encaissement (212) de cette transmission
 
   @@index([orgId, status])
   @@index([status, nextAttemptAt])
@@ -1112,6 +1119,11 @@ enum InvoiceTransmissionEventKind {
   PA_LIFECYCLE
   PA_REJECTED
   PA_OTHER
+  // v1.3 P7 : événements propres à Kessel de la notification d'encaissement (jamais affichés avec une ligne de détail)
+  COLLECTION_QUEUED
+  COLLECTION_SENT
+  COLLECTION_RETRYING
+  COLLECTION_FAILED
 }
 
 // InvoiceTransmissionEvent : historique en ajout seul d'une transmission. Porte son propre orgId
@@ -1133,4 +1145,45 @@ model InvoiceTransmissionEvent {
 
   @@unique([transmissionId, paEventId])
   @@index([orgId, transmissionId, occurredAt])
+}
+
+enum InvoiceCollectionNoticeStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+  NOT_DUE
+}
+
+// InvoiceCollectionNotice : ligne d'outbox de la notification d'encaissement (statut 212) poussée à la PA
+// quand une facture transmise est payée (v1.3 phase 7, EINV-04, D-01). Table séparée de InvoiceTransmission
+// (ajout à côté, pas de généralisation) : nextAttemptAt / lockedUntil de la transmission servent déjà au
+// verrou d'envoi et au marqueur de rattrapage du relevé, et invoiceId y reste unique.
+// SCOPED_MODELS orgId direct. transmissionId @unique et invoiceId @unique : garde d'idempotence en base du
+// push (une seule notification par transmission et par facture, même sous deux paiements concurrents).
+// reportedData : tableau figé [{ vatRatePercent, amount }] ([] pour NOT_DUE). lastErrorCode porte la raison
+// de non-exigibilité (NOT_DUE) ou le code de refus / RETRIES_EXHAUSTED / NEGATIVE_RATE_SPLIT (FAILED).
+model InvoiceCollectionNotice {
+  id             String                        @id @default(uuid())
+  orgId          String
+  invoiceId      String                        @unique
+  transmissionId String                        @unique
+  status         InvoiceCollectionNoticeStatus
+  reportedData   Json
+  paidOn         String
+  currency       String                        @default("EUR")
+  attempts       Int                           @default(0)
+  nextAttemptAt  DateTime?
+  lockedUntil    DateTime?
+  sendStartedAt  DateTime?
+  paEventId      String?
+  lastErrorCode  String?
+  createdAt      DateTime                      @default(now())
+  updatedAt      DateTime                      @updatedAt
+  org            Organization                  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice        Invoice                       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  transmission   InvoiceTransmission           @relation(fields: [transmissionId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status])
+  @@index([status, nextAttemptAt])
 }
