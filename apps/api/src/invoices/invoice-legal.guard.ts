@@ -6,11 +6,17 @@ import {
   type BuyerLegalIdentity,
   type SellerLegalIdentity,
 } from "@kessel/shared";
+import { isDueDateRequired } from "./draft-issuance-facts";
+
+type VatRegime = "FRANCHISE" | "NORMAL" | "INTRACOM";
 
 interface InvoiceLegalRow {
   status: string;
   clientOrgId: string | null;
   operationCategory: string | null;
+  depositPaymentId: string | null;
+  dueDate: Date | null;
+  lines: { quantity: { toString(): string }; unitPrice: { toString(): string }; vatRate: { toString(): string } }[];
 }
 
 // Garde légale d'émission (D-08/D-09) + appartenance du client à l'org (Pitfall 6). Service appelé par le
@@ -22,6 +28,7 @@ export class InvoiceLegalGuard {
   async assertIssuable(orgId: string, invoiceId: string): Promise<void> {
     const invoice = (await forOrg(orgId).invoice.findFirst({
       where: { id: invoiceId },
+      include: { lines: true },
     })) as InvoiceLegalRow | null;
     if (!invoice) {
       throw new NotFoundException({
@@ -33,7 +40,16 @@ export class InvoiceLegalGuard {
 
     const org = (await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
-      select: { siret: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true },
+      select: {
+        siret: true,
+        legalStreet: true,
+        legalPostalCode: true,
+        legalCity: true,
+        legalCountry: true,
+        vatRegime: true,
+        vatNumber: true,
+        routingAddress: true,
+      },
     })) as SellerLegalIdentity | null;
 
     // Client relu UNIQUEMENT via forOrg : un client d'une autre org est invisible = « pas de client ».
@@ -43,7 +59,13 @@ export class InvoiceLegalGuard {
         })) as BuyerLegalIdentity | null)
       : null;
 
-    const missing = computeLegalChecklist(org, client, { operationCategory: invoice.operationCategory });
+    // Tout vient de lignes lues en base : le navigateur n'apporte aucune entrée de règle (T-07-12).
+    const missing = computeLegalChecklist(org, client, {
+      operationCategory: invoice.operationCategory,
+      lineCount: invoice.lines.length,
+      dueDate: invoice.dueDate?.toISOString() ?? null,
+      requireDueDate: isDueDateRequired(invoice, (org?.vatRegime as VatRegime | null | undefined) ?? "NORMAL"),
+    });
     if (missing.length > 0) {
       throw new BadRequestException({ ...legalIdentityIncompleteBody(missing), i18nKey: "api.legal.identity_incomplete" });
     }

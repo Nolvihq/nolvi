@@ -20,6 +20,7 @@ export { assertDraft } from "./invoice-guards";
 export {
   InvoiceIssueService,
   buildIssuanceData,
+  isFullyCoveredByDeductions,
   toInvoiceDto,
   type OrgIdentity,
   type ClientIdentity,

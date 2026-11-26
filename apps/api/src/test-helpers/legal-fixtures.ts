@@ -9,6 +9,9 @@ export const ISSUABLE_SIREN = "552100554";
 /** SIRET valide Luhn (SIREN 552100554) pour l'identité vendeur (D-01). */
 export const ISSUABLE_SIRET = "55210055400005";
 
+/** Numéro de TVA français valide de ISSUABLE_SIREN. */
+export const ISSUABLE_VAT_NUMBER = "FR96552100554";
+
 /** Complète l'identité légale vendeur de l'org pour que l'émission soit autorisée (D-08). */
 export async function seedIssuableIdentity(app: TestApp, orgId: string): Promise<void> {
   await app.basePrisma.organization.update({
@@ -19,6 +22,8 @@ export async function seedIssuableIdentity(app: TestApp, orgId: string): Promise
       legalPostalCode: "75002",
       legalCity: "Paris",
       legalCountry: "FR",
+      // TVA intracommunautaire valide du SIREN : clé (12 + 3 x (552100554 mod 97)) mod 97 = 96. Exigée sous régime NORMAL.
+      vatNumber: ISSUABLE_VAT_NUMBER,
     },
   });
 }

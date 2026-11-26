@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
+import { parisToday } from "@kessel/shared";
 import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e garde légale d'émission (D-05, D-08, D-09) + client même org (T-6-05) — Postgres RÉEL, aucun mock.
@@ -99,8 +100,9 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as MissingBody;
     expect(body.code).toBe("LEGAL_IDENTITY_INCOMPLETE");
+    // Org fraîche = régime NORMAL sans numéro de TVA : R5 s'ajoute aux champs d'adresse vides.
     expect(body.missing).toEqual(
-      ["siret", "legalStreet", "legalPostalCode", "legalCity"].map((field) => ({
+      ["siret", "legalStreet", "legalPostalCode", "legalCity", "vatNumber"].map((field) => ({
         scope: "seller",
         field,
         kind: "missing",
@@ -126,7 +128,8 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     const res = await issue(legacyOrg.cookie, await draft(legacyOrg.cookie, clientId));
     expect(res.status).toBe(400);
     const body = (await res.json()) as MissingBody;
-    expect(body.missing).toEqual([{ scope: "seller", field: "siret", kind: "missing", group: "legal" }]);
+    // Un SIRET présent mais pas à 14 chiffres est « invalide », plus « manquant » (R1, plan 07-01).
+    expect(body.missing).toEqual([{ scope: "seller", field: "siret", kind: "invalid", group: "legal" }]);
   });
 
   it("D-04 : client public avec SIREN 9 chiffres -> 400 buyer.siret", async () => {
@@ -157,6 +160,39 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as MissingBody;
     expect(body.missing).toEqual([{ scope: "invoice", field: "operationCategory", kind: "missing", group: "legal" }]);
+  });
+
+  it("D-16 : brouillon créé sans échéance -> jour de Paris + 30 jours, valeur saisie conservée", async () => {
+    const res = await post(ownerCookie, "/api/invoices", { freeLines: FREE_LINES });
+    expect(res.status).toBe(201);
+    const id = ((await res.json()) as { id: string }).id;
+    const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id } });
+    const expected = new Date(`${parisToday(new Date())}T00:00:00.000Z`);
+    expected.setUTCDate(expected.getUTCDate() + 30);
+    expect(row.dueDate?.toISOString()).toBe(expected.toISOString());
+
+    const explicit = await draft(ownerCookie);
+    const explicitRow = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: explicit } });
+    expect(explicitRow.dueDate?.toISOString()).toBe("2035-01-01T00:00:00.000Z");
+  });
+
+  it("D-16 : échéance vidée sur le brouillon -> 400 invoice.dueDate, facture toujours DRAFT sans numéro", async () => {
+    const clientId = await createIssuableClient(app, orgId);
+    const id = await draft(ownerCookie, clientId);
+    const patch = await fetch(`${app.baseUrl}/api/invoices/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify({ dueDate: null }),
+    });
+    expect(patch.status).toBe(200);
+    const res = await issue(ownerCookie, id);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as MissingBody;
+    expect(body.code).toBe("LEGAL_IDENTITY_INCOMPLETE");
+    expect(body.missing).toEqual([{ scope: "invoice", field: "dueDate", kind: "missing", group: "legal" }]);
+    const row = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id } });
+    expect(row.status).toBe("DRAFT");
+    expect(row.invoiceNumber).toBeNull();
   });
 
   it("org complète + client BE sans siren -> 201", async () => {
