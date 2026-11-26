@@ -230,6 +230,32 @@ describe("toFacturxPayload", () => {
     expect(p.buyer).toMatchObject({ country: "FR", siren: null, street: null });
   });
 
+  describe("langue du document (D-23)", () => {
+    const sellerWith = (extra: Record<string, unknown>) => ({
+      name: "Kessel SAS",
+      country: "FR",
+      vatRegime: "NORMAL",
+      siren: "912345678",
+      ...extra,
+    });
+
+    it("snapshot figé en anglais -> locale en, normalisée", () => {
+      for (const value of ["en", "EN", "en-GB"]) {
+        const dto = issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", {
+          sellerSnapshot: sellerWith({ locale: value }),
+        });
+        expect(toFacturxPayload(dto).locale).toBe("en");
+      }
+    });
+
+    it("locale absente, inconnue ou non textuelle -> fr", () => {
+      for (const extra of [{}, { locale: "de" }, { locale: null }, { locale: 3 }]) {
+        const dto = issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", { sellerSnapshot: sellerWith(extra) });
+        expect(toFacturxPayload(dto).locale).toBe("fr");
+      }
+    });
+  });
+
   it("buyer null conservé tel quel (Python le refusera en 422)", () => {
     const p = toFacturxPayload(issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", { buyerSnapshot: null }));
     expect(p.buyer).toBeNull();

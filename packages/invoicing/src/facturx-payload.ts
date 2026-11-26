@@ -45,7 +45,11 @@ export interface FacturxLine {
   lineTotal: string;
 }
 
+// Langue du texte visible du PDF (D-23) ; le XML, lui, ne varie jamais avec elle.
+export type DocumentLocale = "fr" | "en";
+
 export interface FacturxPayload {
+  locale: DocumentLocale;
   invoiceNumber: string;
   issuedAt: string; // YYYY-MM-DD, jour calendaire Europe/Paris
   docType: InvoiceDto["docType"];
@@ -108,6 +112,13 @@ function parisDate(iso: string): string {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date(iso));
+}
+
+// Langue figée à l'émission dans `sellerSnapshot.locale` (06-40) ; absente des snapshots antérieurs, donc fr.
+// Normalisée (`en`, `en-GB`, `EN` -> en) : toute autre valeur donne fr, jamais une erreur.
+export function readDocumentLocale(snapshot: unknown): DocumentLocale {
+  const raw = typeof snapshot === "object" && snapshot !== null ? (snapshot as Record<string, unknown>).locale : null;
+  return typeof raw === "string" && raw.trim().toLowerCase().split("-")[0] === "en" ? "en" : "fr";
 }
 
 interface LineForTotal {
@@ -203,6 +214,7 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
   const paidDeposit = billingRole === "DEPOSIT_PAID" && depositSnapshot != null ? depositSnapshot : null;
 
   return {
+    locale: readDocumentLocale(dto.sellerSnapshot),
     invoiceNumber: dto.invoiceNumber,
     issuedAt: parisDate(dto.issuedAt),
     docType: dto.docType,

@@ -1,8 +1,9 @@
+{%- set L = LABELS[locale] %}
 {%- set is_paid_deposit = billingRole == "DEPOSIT_PAID" and deposit %}
 {%- set is_balance = billingRole == "FINAL_AFTER_DEPOSIT" and docType == "INVOICE" %}
-{%- set document_title = "Avoir" if docType == "CREDIT_NOTE" else (DEPOSIT_INVOICE_TITLE if is_paid_deposit else "Facture") -%}
+{%- set document_title = L.credit_note_title if docType == "CREDIT_NOTE" else (L.deposit_invoice_title if is_paid_deposit else L.invoice_title) -%}
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ locale }}">
   <head>
     <meta charset="utf-8" />
     <title>{{ document_title }} {{ invoiceNumber }}</title>
@@ -32,26 +33,26 @@
   <body>
     <h1>{{ document_title }} {{ invoiceNumber }}</h1>
     <p class="muted">
-      Date d'émission : {{ issuedAt | fr_date }}
-      {% if is_paid_deposit %}&middot; {{ DEPOSIT_PAID_ON_LABEL }} {{ deposit.collectedAt | fr_date }}{% elif dueDate %}&middot; Échéance : {{ dueDate | fr_date }}{% endif %}
-      &middot; Devise : {{ currency }}
-      {% if operationCategory %}&middot; Nature de l'opération : {{ OPERATION_CATEGORY_PDF_LABEL[operationCategory] }}{% endif %}
+      {{ L.issued_on }} {{ issuedAt | doc_date(locale) }}
+      {% if is_paid_deposit %}&middot; {{ L.deposit_paid_on }} {{ deposit.collectedAt | doc_date(locale) }}{% elif dueDate %}&middot; {{ L.due_on }} {{ dueDate | doc_date(locale) }}{% endif %}
+      &middot; {{ L.currency }} {{ currency }}
+      {% if operationCategory %}&middot; {{ L.operation_nature }} {{ L.operation_category[operationCategory] }}{% endif %}
     </p>
     {% if is_balance and priorInvoices %}
-    <p class="muted">{{ DEPOSIT_REFERENCES_LABEL }} : {% for prior in priorInvoices %}{{ prior.number }} du {{ prior.issuedAt | fr_date }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    <p class="muted">{{ L.deposit_references }}{{ L.references_separator }} {% for prior in priorInvoices %}{{ prior.number }} {{ L.prior_dated }} {{ prior.issuedAt | doc_date(locale) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
     {% endif %}
 
     <div class="parties">
       <div class="party">
-        <h2>Vendeur</h2>
+        <h2>{{ L.seller }}</h2>
         {{ seller.name }}<br />
         {% if seller.siren %}SIREN {{ seller.siren | legal_id }}{% if seller.siret %} &middot; SIRET {{ seller.siret | legal_id }}{% endif %}<br />{% endif %}
-        {% if seller.vatNumber %}TVA {{ seller.vatNumber }}<br />{% endif %}
+        {% if seller.vatNumber %}{{ L.vat_number }} {{ seller.vatNumber }}<br />{% endif %}
         {% if seller.legalStreet %}{{ seller.legalStreet }}<br />{% endif %}
         {{ seller.legalPostalCode or "" }} {{ seller.legalCity or "" }} ({{ seller.legalCountry }})
       </div>
       <div class="party">
-        <h2>Acheteur</h2>
+        <h2>{{ L.buyer }}</h2>
         {% if buyer %}
         {{ buyer.name }}<br />
         {% if buyer.siren %}SIREN {{ buyer.siren | legal_id }}<br />{% endif %}
@@ -62,7 +63,7 @@
       </div>
       {% if deliveryAddress %}
       <div class="party">
-        <h2>Adresse de livraison</h2>
+        <h2>{{ L.delivery_address }}</h2>
         {{ deliveryAddress.street }}<br />
         {{ deliveryAddress.postalCode }} {{ deliveryAddress.city }} ({{ deliveryAddress.country }})
       </div>
@@ -72,11 +73,11 @@
     <table>
       <thead>
         <tr>
-          <th>Description</th>
-          <th class="num">Qté</th>
-          <th class="num">PU HT</th>
-          <th class="num">TVA %</th>
-          <th class="num">Total HT</th>
+          <th>{{ L.description }}</th>
+          <th class="num">{{ L.quantity }}</th>
+          <th class="num">{{ L.unit_price }}</th>
+          <th class="num">{{ L.line_vat_rate }}</th>
+          <th class="num">{{ L.line_total }}</th>
         </tr>
       </thead>
       <tbody>
@@ -95,7 +96,7 @@
     {% if vatSnapshot.tva %}
     <table class="vat">
       <thead>
-        <tr><th class="num">Taux TVA</th><th class="num">Base HT</th><th class="num">Montant TVA</th></tr>
+        <tr><th class="num">{{ L.vat_rate }}</th><th class="num">{{ L.vat_base }}</th><th class="num">{{ L.vat_amount }}</th></tr>
       </thead>
       <tbody>
         {% for group in vatSnapshot.tva %}
@@ -110,18 +111,18 @@
     {% endif %}
 
     <table class="totals">
-      <tr><td>Total HT</td><td class="num">{{ htTotal }} {{ currency }}</td></tr>
-      <tr><td>TVA</td><td class="num">{{ vatTotal }} {{ currency }}</td></tr>
-      <tr class="grand"><td>Total TTC</td><td class="num">{{ ttcTotal }} {{ currency }}</td></tr>
+      <tr><td>{{ L.total_ht }}</td><td class="num">{{ htTotal }} {{ currency }}</td></tr>
+      <tr><td>{{ L.total_vat }}</td><td class="num">{{ vatTotal }} {{ currency }}</td></tr>
+      <tr class="grand"><td>{{ L.total_ttc }}</td><td class="num">{{ ttcTotal }} {{ currency }}</td></tr>
       {% if is_paid_deposit %}
-      <tr><td>{{ DEPOSIT_NET_DUE_LABEL }}</td><td class="num">{{ duePayableAmount }} {{ currency }}</td></tr>
+      <tr><td>{{ L.deposit_net_due }}</td><td class="num">{{ duePayableAmount }} {{ currency }}</td></tr>
       {% endif %}
     </table>
     {% if is_paid_deposit and deposit.gapAmount != "0.00" %}
-    <p class="muted">Écart de {{ deposit.gapAmount }} {{ currency }} entre le TTC de la facture et le montant encaissé ({{ deposit.collectedAmount }} {{ currency }}) : {{ DEPOSIT_GAP_NOTE_SUFFIX }}</p>
+    <p class="muted">{{ L.deposit_gap_note.format(gap=deposit.gapAmount, currency=currency, collected=deposit.collectedAmount, suffix=L.deposit_gap_suffix) }}</p>
     {% endif %}
     {% if vatOnDebitsApplies %}
-    <p class="muted">{{ VAT_ON_DEBITS_MENTION }}</p>
+    <p class="muted">{{ L.vat_on_debits }}</p>
     {% endif %}
     {% if vatSnapshot.legalMention %}
     <p class="muted">{{ vatSnapshot.legalMention }}</p>

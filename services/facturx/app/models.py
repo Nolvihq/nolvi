@@ -252,6 +252,8 @@ class InvoicePayload(BaseModel):
 
     model_config = _FROZEN
 
+    # Visible-text language of the PDF only (D-23): frozen at issuance by the TS side, never read by the XML builder.
+    locale: Literal["fr", "en"] = "fr"
     invoiceNumber: XmlText  # BT-1
     issuedAt: str  # BT-2, normalised to YYYYMMDD (format 102)
     docType: Literal["INVOICE", "CREDIT_NOTE"]  # BT-3 (380 / 381)

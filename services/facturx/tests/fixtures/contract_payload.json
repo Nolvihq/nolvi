@@ -33,6 +33,7 @@
       "vatRate": 20.0
     }
   ],
+  "locale": "fr",
   "operationCategory": "MIXED",
   "paidAmount": null,
   "priorInvoices": [],

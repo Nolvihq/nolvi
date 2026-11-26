@@ -130,14 +130,15 @@ def test_standard_invoice_keeps_title_and_due_date(make_payload: Any) -> None:
     assert "Échéance : 04/08/2026" in html
 
 
-def test_deposit_labels_are_exposed_as_template_globals() -> None:
+def test_french_deposit_labels_are_exposed_in_the_label_table() -> None:
     from app.render import _jinja
 
-    assert _jinja.globals["DEPOSIT_INVOICE_TITLE"] == "Facture d'acompte"
-    assert _jinja.globals["DEPOSIT_PAID_ON_LABEL"] == "Acompte versé le"
-    assert _jinja.globals["DEPOSIT_NET_DUE_LABEL"] == "Net à payer"
-    assert _jinja.globals["DEPOSIT_REFERENCES_LABEL"] == "Factures d'acompte"
-    assert _jinja.globals["DEPOSIT_GAP_NOTE_SUFFIX"] == "arrondi du HT et de la TVA."
+    labels = _jinja.globals["LABELS"]["fr"]
+    assert labels["deposit_invoice_title"] == "Facture d'acompte"
+    assert labels["deposit_paid_on"] == "Acompte versé le"
+    assert labels["deposit_net_due"] == "Net à payer"
+    assert labels["deposit_references"] == "Factures d'acompte"
+    assert labels["deposit_gap_suffix"] == "arrondi du HT et de la TVA."
 
 
 def test_deposit_reference_numbers_are_html_escaped(make_payload: Any) -> None:
