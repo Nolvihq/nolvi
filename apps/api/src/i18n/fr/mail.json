@@ -1,0 +1,10 @@
+{
+  "smtp_not_configured": "SMTP non configuré",
+  "org_not_found": "Organisation introuvable",
+  "send_failed": "Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.",
+  "reminder_send_failed": "Impossible d'envoyer la relance. Réessayez.",
+  "invoice_not_found": "Facture introuvable dans l'organisation.",
+  "invoice_not_sendable": "Envoi possible uniquement sur une facture émise.",
+  "reminder_not_overdue": "Relance possible uniquement sur une facture émise en retard.",
+  "attachment_too_large": "Le PDF dépasse 10 Mo : copiez le lien de paiement et envoyez la facture manuellement."
+}

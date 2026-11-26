@@ -40,16 +40,19 @@ export interface SendInvoiceEmailOptions {
 }
 
 const CENTS_PER_EURO = 100;
-const SMTP_NOT_CONFIGURED = "SMTP non configuré";
-const NOT_FOUND_MESSAGE = "Facture introuvable dans l'organisation.";
-const NOT_SENDABLE_MESSAGE = "Envoi possible uniquement sur une facture émise.";
-const NOT_OVERDUE_MESSAGE = "Relance possible uniquement sur une facture émise en retard.";
-const ATTACHMENT_TOO_LARGE_MESSAGE =
-  "Le PDF dépasse 10 Mo : copiez le lien de paiement et envoyez la facture manuellement.";
-const SEND_FAILED: Record<InvoiceEmailKind, string> = {
-  invoice: "Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.",
-  reminder: "Impossible d'envoyer la relance. Réessayez.",
-};
+
+// Refus utilisateur : message français conservé, clé du catalogue mail.json traduite par le filtre de bord (I18N-01).
+function sendFailedException(kind: InvoiceEmailKind): BadGatewayException {
+  return kind === "invoice"
+    ? new BadGatewayException({
+        message: "Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.",
+        i18nKey: "mail.send_failed",
+      })
+    : new BadGatewayException({
+        message: "Impossible d'envoyer la relance. Réessayez.",
+        i18nKey: "mail.reminder_send_failed",
+      });
+}
 
 interface OrgMailContext {
   name: string;
@@ -109,7 +112,7 @@ export class InvoiceEmailService {
         meta: { kind: opts.kind, resourceId: invoiceId },
       });
     } catch (err) {
-      if (err instanceof MailerError) throw new BadGatewayException(SEND_FAILED[opts.kind]);
+      if (err instanceof MailerError) throw sendFailedException(opts.kind);
       throw err;
     }
 
@@ -170,16 +173,25 @@ export class InvoiceEmailService {
   }
 
   private async assertSendable(orgId: string, invoiceId: string, kind: InvoiceEmailKind): Promise<InvoiceDto> {
-    if (!this.mailer.configured) throw new ConflictException(SMTP_NOT_CONFIGURED);
+    if (!this.mailer.configured) throw new ConflictException({ message: "SMTP non configuré", i18nKey: "mail.smtp_not_configured" });
     const invoice = await this.invoicesRead.getForOrg(orgId, invoiceId);
-    if (!invoice) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    if (!invoice) throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "mail.invoice_not_found",
+      });
     if (invoice.docType === "CREDIT_NOTE" || (invoice.status !== "ISSUED" && invoice.status !== "PAID")) {
-      throw new BadRequestException(NOT_SENDABLE_MESSAGE);
+      throw new BadRequestException({
+        message: "Envoi possible uniquement sur une facture émise.",
+        i18nKey: "mail.invoice_not_sendable",
+      });
     }
     if (kind === "reminder") {
       // WR-01 / WR-02 : même définition du retard que la liste et que la relance record-only.
       const overdue = await this.invoicesRead.isOverdue(orgId, invoiceId);
-      if (invoice.status !== "ISSUED" || !overdue) throw new BadRequestException(NOT_OVERDUE_MESSAGE);
+      if (invoice.status !== "ISSUED" || !overdue) throw new BadRequestException({
+          message: "Relance possible uniquement sur une facture émise en retard.",
+          i18nKey: "mail.reminder_not_overdue",
+        });
     }
     return invoice;
   }
@@ -206,7 +218,10 @@ export class InvoiceEmailService {
       }
     }
     content ??= await this.invoicePdf.getOrRender(orgId, invoice);
-    if (content.length > MAX_ATTACHMENT_BYTES) throw new PayloadTooLargeException(ATTACHMENT_TOO_LARGE_MESSAGE);
+    if (content.length > MAX_ATTACHMENT_BYTES) throw new PayloadTooLargeException({
+        message: "Le PDF dépasse 10 Mo : copiez le lien de paiement et envoyez la facture manuellement.",
+        i18nKey: "mail.attachment_too_large",
+      });
     // T-01-51 : nom de fichier assaini.
     const safeName = (invoice.invoiceNumber ?? invoice.id).replace(/[^A-Za-z0-9_-]/g, "-");
     return { filename: `${safeName}.pdf`, content, contentType: "application/pdf" };
@@ -217,7 +232,7 @@ export class InvoiceEmailService {
       where: { id: orgId },
       select: { name: true, logo: true, brandColor: true, defaultLocale: true },
     });
-    if (!org) throw new NotFoundException("Organisation introuvable");
+    if (!org) throw new NotFoundException({ message: "Organisation introuvable", i18nKey: "mail.org_not_found" });
     return {
       name: org.name,
       defaultLocale: org.defaultLocale,

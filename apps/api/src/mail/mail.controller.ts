@@ -43,13 +43,15 @@ export class MailController {
     @Body() dto: SendTestEmailDto,
   ): Promise<{ sent: true; to: string }> {
     const orgId = requireOrg(session);
-    if (!this.mailer.configured) throw new ConflictException("SMTP non configuré");
+    if (!this.mailer.configured) {
+      throw new ConflictException({ message: "SMTP non configuré", i18nKey: "mail.smtp_not_configured" });
+    }
 
     const org = await basePrisma.organization.findUnique({
       where: { id: orgId },
       select: { name: true, logo: true, brandColor: true, defaultLocale: true, contactEmail: true },
     });
-    if (!org) throw new NotFoundException("Organisation introuvable");
+    if (!org) throw new NotFoundException({ message: "Organisation introuvable", i18nKey: "mail.org_not_found" });
 
     const to = dto.to ?? session.user.email;
     const rendered = renderTestEmail(
@@ -66,7 +68,10 @@ export class MailController {
       });
     } catch (err) {
       if (err instanceof MailerError) {
-        throw new BadGatewayException("Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.");
+        throw new BadGatewayException({
+          message: "Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.",
+          i18nKey: "mail.send_failed",
+        });
       }
       throw err;
     }

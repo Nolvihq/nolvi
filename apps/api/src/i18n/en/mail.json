@@ -1,0 +1,10 @@
+{
+  "smtp_not_configured": "SMTP is not configured.",
+  "org_not_found": "Organisation not found.",
+  "send_failed": "Sending failed. Check the SMTP configuration or try again.",
+  "reminder_send_failed": "The reminder could not be sent. Try again.",
+  "invoice_not_found": "Invoice not found in the organisation.",
+  "invoice_not_sendable": "Only an issued invoice can be sent.",
+  "reminder_not_overdue": "A reminder is only possible on an issued invoice that is overdue.",
+  "attachment_too_large": "The PDF is larger than 10 MB: copy the payment link and send the invoice manually."
+}

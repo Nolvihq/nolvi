@@ -34,7 +34,7 @@ describe("copyI18nCatalogues", () => {
 
     for (const lang of ["fr", "en"]) {
       const expected = await jsonFiles(join(sourceRoot, lang));
-      expect(expected).toEqual(["api.json", "common.json", "domain.json", "exports.json", "mcp.json", "onboarding.json"]);
+      expect(expected).toEqual(["api.json", "common.json", "domain.json", "exports.json", "mail.json", "mcp.json", "onboarding.json"]);
       expect(await jsonFiles(join(outDir, lang))).toEqual(expected);
       for (const file of expected) {
         const original = await readFile(join(sourceRoot, lang, file));
