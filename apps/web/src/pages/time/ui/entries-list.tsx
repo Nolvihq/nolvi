@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Clock, Lock, Pencil, Send, Trash2 } from "lucide-react";
 import { formatDuration, TimeEntryStatus, type TimeEntryViewDto } from "@kessel/shared";
 import {
@@ -35,7 +36,7 @@ import {
 } from "@/entities/time-entry/api";
 import { billingBadge, canActOnList, isEditableEntry, lockReason } from "@/entities/time-entry/model";
 import { LOCK_TOOLTIPS, rejectedTooltip, TIME_ENTRY_STATUS_META } from "@/entities/time-entry/status";
-import { EM_DASH, formatDateFr } from "@/entities/profitability/model";
+import { EM_DASH, formatDate } from "@/shared/lib/format";
 import { EditEntryDialog } from "./edit-entry-dialog";
 
 // Onglet « Liste » (TIME-05, D-04, 05-UI-SPEC Surface 6) : saisies de la semaine affichée.
@@ -54,6 +55,7 @@ interface EntriesListProps {
 }
 
 export function EntriesList({ params, readOnly }: EntriesListProps) {
+  const { t } = useTranslation();
   const { data, isPending, isError, isPlaceholderData, refetch } = useTimeEntries(params);
   const { isViewer } = useActiveRole();
   const [editing, setEditing] = useState<TimeEntryViewDto | null>(null);
@@ -71,8 +73,8 @@ export function EntriesList({ params, readOnly }: EntriesListProps) {
         ) : isError ? (
           <PageError
             onRetry={() => refetch()}
-            heading="Impossible de charger le temps."
-            retryLabel="Réessayer le chargement"
+            heading={t("time:grid.load_error")}
+            retryLabel={t("time:grid.retry_load")}
           />
         ) : data.length === 0 ? (
           <EmptyState />
@@ -81,12 +83,12 @@ export function EntriesList({ params, readOnly }: EntriesListProps) {
             <Table aria-busy={isPlaceholderData}>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Projet / tâche</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead className="text-right">Durée</TableHead>
-                  <TableHead>Facturable</TableHead>
-                  <TableHead>Statut</TableHead>
+                  <TableHead>{t("time:entries.col.date")}</TableHead>
+                  <TableHead>{t("time:grid.project_task")}</TableHead>
+                  <TableHead>{t("time:entries.col.description")}</TableHead>
+                  <TableHead className="text-right">{t("time:entries.col.duration")}</TableHead>
+                  <TableHead>{t("time:entries.col.billable")}</TableHead>
+                  <TableHead>{t("time:entries.col.status")}</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
@@ -125,19 +127,21 @@ export function EntriesList({ params, readOnly }: EntriesListProps) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Supprimer cette saisie ?</AlertDialogTitle>
+            <AlertDialogTitle>{t("time:popover.delete_title")}</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingDelete
-                ? `${formatDuration(pendingDelete.durationMinutes)} sur « ${pendingDelete.projectTitle} » le ${formatDateFr(
-                    pendingDelete.date.slice(0, YMD_LENGTH),
-                  )} seront supprimées définitivement.`
+                ? t("time:popover.delete_description", {
+                    duration: formatDuration(pendingDelete.durationMinutes),
+                    project: pendingDelete.projectTitle,
+                    date: formatDate(pendingDelete.date.slice(0, YMD_LENGTH)),
+                  })
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
               <Button variant="outline" disabled={deleteEntry.isPending}>
-                Conserver la saisie
+                {t("time:popover.keep")}
               </Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild>
@@ -150,7 +154,7 @@ export function EntriesList({ params, readOnly }: EntriesListProps) {
                   deleteEntry.mutate(pendingDelete.id, { onSuccess: () => setPendingDelete(null) });
                 }}
               >
-                Supprimer la saisie
+                {t("time:popover.delete_confirm")}
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -171,13 +175,14 @@ interface EntryRowProps {
 }
 
 function EntryRow({ entry, canAct, readOnly, submitting, onEdit, onSubmit, onDelete }: EntryRowProps) {
+  const { t } = useTranslation();
   const description = entry.description?.trim() ? entry.description : null;
   return (
     <TableRow className="h-11">
-      <TableCell className="tabular-nums">{formatDateFr(entry.date.slice(0, YMD_LENGTH))}</TableCell>
+      <TableCell className="tabular-nums">{formatDate(entry.date.slice(0, YMD_LENGTH))}</TableCell>
       <TableCell>
         <p className="text-sm font-semibold text-slate-900">{entry.projectTitle}</p>
-        <p className="text-xs text-slate-500">{entry.taskTitle ?? "Sans tâche"}</p>
+        <p className="text-xs text-slate-500">{entry.taskTitle ?? t("time:grid.no_task")}</p>
       </TableCell>
       <TableCell>
         {description ? (
@@ -189,7 +194,7 @@ function EntryRow({ entry, canAct, readOnly, submitting, onEdit, onSubmit, onDel
       <TableCell className="text-right font-semibold tabular-nums">
         {formatDuration(entry.durationMinutes)}
       </TableCell>
-      <TableCell>{entry.billable ? "Oui" : "Non"}</TableCell>
+      <TableCell>{entry.billable ? t("time:entries.yes") : t("time:entries.no")}</TableCell>
       <TableCell>
         <StatusBadge entry={entry} />
       </TableCell>
@@ -233,6 +238,7 @@ function StatusBadge({ entry }: { entry: TimeEntryViewDto }) {
 }
 
 function RowActions({ entry, canAct, readOnly, submitting, onEdit, onSubmit, onDelete }: EntryRowProps) {
+  const { t } = useTranslation();
   if (isEditableEntry(entry)) {
     if (!canAct) return null;
     return (
@@ -241,7 +247,7 @@ function RowActions({ entry, canAct, readOnly, submitting, onEdit, onSubmit, onD
           variant="ghost"
           size="sm"
           className={ACTION_BUTTON_CLASS}
-          aria-label="Modifier la saisie"
+          aria-label={t("time:entries.edit")}
           onClick={() => onEdit(entry)}
         >
           <Pencil className="h-4 w-4" />
@@ -251,7 +257,7 @@ function RowActions({ entry, canAct, readOnly, submitting, onEdit, onSubmit, onD
             variant="ghost"
             size="sm"
             className={ACTION_BUTTON_CLASS}
-            aria-label="Soumettre la saisie"
+            aria-label={t("time:entries.submit")}
             disabled={submitting}
             onClick={() => onSubmit(entry.id)}
           >
@@ -262,7 +268,7 @@ function RowActions({ entry, canAct, readOnly, submitting, onEdit, onSubmit, onD
           variant="ghost"
           size="sm"
           className={ACTION_BUTTON_CLASS}
-          aria-label="Supprimer la saisie"
+          aria-label={t("time:entries.delete")}
           onClick={() => onDelete(entry)}
         >
           <Trash2 className="h-4 w-4" />
@@ -291,13 +297,12 @@ function RowActions({ entry, canAct, readOnly, submitting, onEdit, onSubmit, onD
 }
 
 function EmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center">
       <Clock className="h-10 w-10 text-slate-300" />
-      <p className="text-sm font-semibold text-slate-900">Aucune saisie cette semaine</p>
-      <p className="text-sm text-slate-500">
-        Démarrez un chrono ou saisissez votre temps dans la grille.
-      </p>
+      <p className="text-sm font-semibold text-slate-900">{t("time:grid.empty_title")}</p>
+      <p className="text-sm text-slate-500">{t("time:entries.empty_body")}</p>
     </div>
   );
 }

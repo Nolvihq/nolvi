@@ -63,5 +63,59 @@
       "save": "Enregistrer la saisie",
       "remove": "Retirer la saisie"
     }
+  },
+  "edit": {
+    "title": "Modifier la saisie",
+    "date": "Date",
+    "duration": "Durée",
+    "description": "Description (facultatif)",
+    "billable": "Facturable",
+    "close": "Fermer sans enregistrer",
+    "saving": "Enregistrement…",
+    "save": "Enregistrer la saisie",
+    "date_invalid": "Date invalide.",
+    "description_max": "La description ne peut pas dépasser 2000 caractères."
+  },
+  "entries": {
+    "col": {
+      "date": "Date",
+      "description": "Description",
+      "duration": "Durée",
+      "billable": "Facturable",
+      "status": "Statut"
+    },
+    "yes": "Oui",
+    "no": "Non",
+    "edit": "Modifier la saisie",
+    "submit": "Soumettre la saisie",
+    "delete": "Supprimer la saisie",
+    "empty_body": "Démarrez un chrono ou saisissez votre temps dans la grille."
+  },
+  "approvals": {
+    "load_error": "Impossible de charger les saisies à approuver.",
+    "select_all": "Tout sélectionner",
+    "col_member": "Membre",
+    "approve": "Approuver",
+    "reject": "Rejeter",
+    "select_entry": "Sélectionner la saisie de {{member}} du {{date}}",
+    "approve_entry": "Approuver la saisie de {{member}} du {{date}}",
+    "reject_entry": "Rejeter la saisie de {{member}} du {{date}}",
+    "limit": "Les {{limit}} saisies les plus anciennes sont affichées.",
+    "selected_one": "{{count}} saisie sélectionnée",
+    "selected_other": "{{count}} saisies sélectionnées",
+    "reject_selection": "Rejeter la sélection",
+    "approve_selection": "Approuver la sélection",
+    "reject_title_one": "Rejeter {{count}} saisie ?",
+    "reject_title_other": "Rejeter {{count}} saisies ?",
+    "reject_body": "Les auteurs pourront les corriger puis les soumettre à nouveau.",
+    "keep_pending": "Garder en attente",
+    "empty_title": "Rien à approuver",
+    "empty_body": "Les saisies soumises par l'équipe apparaissent ici.",
+    "approved_one": "{{count}} saisie approuvée.",
+    "approved_other": "{{count}} saisies approuvées.",
+    "rejected_one": "{{count}} saisie rejetée.",
+    "rejected_other": "{{count}} saisies rejetées.",
+    "failed_one": "Impossible de traiter {{count}} saisie. Réessayez.",
+    "failed_other": "Impossible de traiter {{count}} saisies. Réessayez."
   }
 }

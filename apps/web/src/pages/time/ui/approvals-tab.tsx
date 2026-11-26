@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, X } from "lucide-react";
 import { formatDuration, type TimeEntryViewDto } from "@kessel/shared";
 import {
@@ -32,7 +33,7 @@ import {
   useInvalidateTimeEntries,
 } from "@/entities/time-entry/api";
 import { BATCH_CONCURRENCY, runInBatches } from "@/entities/time-entry/model";
-import { EM_DASH, formatDateFr } from "@/entities/profitability/model";
+import { EM_DASH, formatDate } from "@/shared/lib/format";
 
 // Onglet « À approuver » (TIME-05, D-14, 05-UI-SPEC Surface 7). Rendu uniquement pour un owner confirmé ;
 // le serveur reste l'autorité (assertOwner sur la file, l'approbation et le rejet).
@@ -51,17 +52,8 @@ const DECISION_WORKERS: Record<Decision, (id: string) => Promise<unknown>> = {
   reject: rejectTimeEntry,
 };
 
-function pluralSaisie(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function successMessage(decision: Decision, count: number): string {
-  return decision === "approve"
-    ? `${pluralSaisie(count, "saisie approuvée", "saisies approuvées")}.`
-    : `${pluralSaisie(count, "saisie rejetée", "saisies rejetées")}.`;
-}
-
 export function ApprovalsTab() {
+  const { t } = useTranslation();
   const { data, isPending, isError, refetch } = useApprovals(true);
   const invalidate = useInvalidateTimeEntries();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -91,10 +83,10 @@ export function ApprovalsTab() {
     try {
       const { ok, failed } = await runInBatches(ids, DECISION_WORKERS[decision], BATCH_CONCURRENCY);
       await invalidate();
-      if (ok.length > 0) toast.success(successMessage(decision, ok.length));
-      if (failed.length > 0) {
-        toast.error(`Impossible de traiter ${pluralSaisie(failed.length, "saisie", "saisies")}. Réessayez.`);
+      if (ok.length > 0) {
+        toast.success(t(decision === "approve" ? "time:approvals.approved" : "time:approvals.rejected", { count: ok.length }));
       }
+      if (failed.length > 0) toast.error(t("time:approvals.failed", { count: failed.length }));
       const done = new Set(ok);
       setSelected(new Set(selectedIds.filter((id) => !done.has(id))));
     } finally {
@@ -110,8 +102,8 @@ export function ApprovalsTab() {
         ) : isError ? (
           <PageError
             onRetry={() => refetch()}
-            heading="Impossible de charger les saisies à approuver."
-            retryLabel="Réessayer le chargement"
+            heading={t("time:approvals.load_error")}
+            retryLabel={t("time:grid.retry_load")}
           />
         ) : entries.length === 0 ? (
           <EmptyState />
@@ -121,18 +113,18 @@ export function ApprovalsTab() {
               <TableRow>
                 <TableHead className="w-10">
                   <Checkbox
-                    aria-label="Tout sélectionner"
+                    aria-label={t("time:approvals.select_all")}
                     checked={allSelected}
                     disabled={busy}
                     onCheckedChange={toggleAll}
                   />
                 </TableHead>
-                <TableHead>Membre</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Projet / tâche</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead className="text-right">Durée</TableHead>
-                <TableHead>Facturable</TableHead>
+                <TableHead>{t("time:approvals.col_member")}</TableHead>
+                <TableHead>{t("time:entries.col.date")}</TableHead>
+                <TableHead>{t("time:grid.project_task")}</TableHead>
+                <TableHead>{t("time:entries.col.description")}</TableHead>
+                <TableHead className="text-right">{t("time:entries.col.duration")}</TableHead>
+                <TableHead>{t("time:entries.col.billable")}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -153,7 +145,7 @@ export function ApprovalsTab() {
       </TableContainer>
 
       {entries.length >= APPROVALS_LIMIT && (
-        <p className="mt-4 text-xs text-slate-500">Les 200 saisies les plus anciennes sont affichées.</p>
+        <p className="mt-4 text-xs text-slate-500">{t("time:approvals.limit", { limit: APPROVALS_LIMIT })}</p>
       )}
 
       {selectedIds.length > 0 && (
@@ -187,14 +179,15 @@ interface ApprovalRowProps {
 }
 
 function ApprovalRow({ entry, checked, busy, onToggle, onDecide }: ApprovalRowProps) {
-  const date = formatDateFr(entry.date.slice(0, YMD_LENGTH));
+  const { t } = useTranslation();
+  const date = formatDate(entry.date.slice(0, YMD_LENGTH));
   const member = entry.userName ?? entry.userEmail ?? EM_DASH;
   const description = entry.description?.trim() ? entry.description : null;
   return (
     <TableRow className="h-11" data-state={checked ? "selected" : undefined}>
       <TableCell>
         <Checkbox
-          aria-label={`Sélectionner la saisie de ${member} du ${date}`}
+          aria-label={t("time:approvals.select_entry", { member, date })}
           checked={checked}
           disabled={busy}
           onCheckedChange={onToggle}
@@ -207,7 +200,7 @@ function ApprovalRow({ entry, checked, busy, onToggle, onDecide }: ApprovalRowPr
       <TableCell className="tabular-nums">{date}</TableCell>
       <TableCell>
         <p className="text-sm font-semibold text-slate-900">{entry.projectTitle}</p>
-        <p className="text-xs text-slate-500">{entry.taskTitle ?? "Sans tâche"}</p>
+        <p className="text-xs text-slate-500">{entry.taskTitle ?? t("time:grid.no_task")}</p>
       </TableCell>
       <TableCell>
         {description ? (
@@ -219,30 +212,30 @@ function ApprovalRow({ entry, checked, busy, onToggle, onDecide }: ApprovalRowPr
       <TableCell className="text-right font-semibold tabular-nums">
         {formatDuration(entry.durationMinutes)}
       </TableCell>
-      <TableCell>{entry.billable ? "Oui" : "Non"}</TableCell>
+      <TableCell>{entry.billable ? t("time:entries.yes") : t("time:entries.no")}</TableCell>
       <TableCell className="text-right">
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
             size="sm"
             className={ACTION_BUTTON_CLASS}
-            aria-label={`Approuver la saisie de ${member} du ${date}`}
+            aria-label={t("time:approvals.approve_entry", { member, date })}
             disabled={busy}
             onClick={() => onDecide("approve")}
           >
             <Check className="h-4 w-4" />
-            Approuver
+            {t("time:approvals.approve")}
           </Button>
           <Button
             variant="ghost"
             size="sm"
             className={ACTION_BUTTON_CLASS}
-            aria-label={`Rejeter la saisie de ${member} du ${date}`}
+            aria-label={t("time:approvals.reject_entry", { member, date })}
             disabled={busy}
             onClick={() => onDecide("reject")}
           >
             <X className="h-4 w-4" />
-            Rejeter
+            {t("time:approvals.reject")}
           </Button>
         </div>
       </TableCell>
@@ -258,20 +251,19 @@ interface BatchBarProps {
 }
 
 function BatchBar({ count, busy, onApprove, onReject }: BatchBarProps) {
+  const { t } = useTranslation();
   return (
     <div
       className="sticky bottom-0 flex items-center justify-between border-t border-slate-200 bg-white px-4 py-2"
       aria-busy={busy}
     >
-      <p className="text-sm text-slate-700">
-        {pluralSaisie(count, "saisie sélectionnée", "saisies sélectionnées")}
-      </p>
+      <p className="text-sm text-slate-700">{t("time:approvals.selected", { count })}</p>
       <div className="flex gap-2">
         <Button variant="outline" disabled={busy} onClick={onReject}>
-          Rejeter la sélection
+          {t("time:approvals.reject_selection")}
         </Button>
         <Button disabled={busy} onClick={onApprove}>
-          Approuver la sélection
+          {t("time:approvals.approve_selection")}
         </Button>
       </div>
     </div>
@@ -286,18 +278,17 @@ interface RejectDialogProps {
 }
 
 function RejectDialog({ open, count, onOpenChange, onConfirm }: RejectDialogProps) {
+  const { t } = useTranslation();
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Rejeter {pluralSaisie(count, "saisie", "saisies")} ?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Les auteurs pourront les corriger puis les soumettre à nouveau.
-          </AlertDialogDescription>
+          <AlertDialogTitle>{t("time:approvals.reject_title", { count })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("time:approvals.reject_body")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="outline">Garder en attente</Button>
+            <Button variant="outline">{t("time:approvals.keep_pending")}</Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild>
             <Button
@@ -307,7 +298,7 @@ function RejectDialog({ open, count, onOpenChange, onConfirm }: RejectDialogProp
                 onConfirm();
               }}
             >
-              Rejeter la sélection
+              {t("time:approvals.reject_selection")}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -317,11 +308,12 @@ function RejectDialog({ open, count, onOpenChange, onConfirm }: RejectDialogProp
 }
 
 function EmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center">
       <Check className="h-10 w-10 text-slate-300" />
-      <p className="text-sm font-semibold text-slate-900">Rien à approuver</p>
-      <p className="text-sm text-slate-500">Les saisies soumises par l'équipe apparaissent ici.</p>
+      <p className="text-sm font-semibold text-slate-900">{t("time:approvals.empty_title")}</p>
+      <p className="text-sm text-slate-500">{t("time:approvals.empty_body")}</p>
     </div>
   );
 }

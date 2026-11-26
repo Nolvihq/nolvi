@@ -63,5 +63,59 @@
       "save": "Save the entry",
       "remove": "Remove the entry"
     }
+  },
+  "edit": {
+    "title": "Edit the entry",
+    "date": "Date",
+    "duration": "Duration",
+    "description": "Description (optional)",
+    "billable": "Billable",
+    "close": "Close without saving",
+    "saving": "Saving…",
+    "save": "Save the entry",
+    "date_invalid": "Invalid date.",
+    "description_max": "The description cannot exceed 2000 characters."
+  },
+  "entries": {
+    "col": {
+      "date": "Date",
+      "description": "Description",
+      "duration": "Duration",
+      "billable": "Billable",
+      "status": "Status"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "edit": "Edit the entry",
+    "submit": "Submit the entry",
+    "delete": "Delete the entry",
+    "empty_body": "Start a timer or enter your time in the grid."
+  },
+  "approvals": {
+    "load_error": "Could not load the entries to approve.",
+    "select_all": "Select all",
+    "col_member": "Member",
+    "approve": "Approve",
+    "reject": "Reject",
+    "select_entry": "Select the entry from {{member}} on {{date}}",
+    "approve_entry": "Approve the entry from {{member}} on {{date}}",
+    "reject_entry": "Reject the entry from {{member}} on {{date}}",
+    "limit": "The {{limit}} oldest entries are shown.",
+    "selected_one": "{{count}} entry selected",
+    "selected_other": "{{count}} entries selected",
+    "reject_selection": "Reject the selection",
+    "approve_selection": "Approve the selection",
+    "reject_title_one": "Reject {{count}} entry?",
+    "reject_title_other": "Reject {{count}} entries?",
+    "reject_body": "The authors can correct them, then submit them again.",
+    "keep_pending": "Keep pending",
+    "empty_title": "Nothing to approve",
+    "empty_body": "Entries submitted by the team appear here.",
+    "approved_one": "{{count}} entry approved.",
+    "approved_other": "{{count}} entries approved.",
+    "rejected_one": "{{count}} entry rejected.",
+    "rejected_other": "{{count}} entries rejected.",
+    "failed_one": "Could not process {{count}} entry. Try again.",
+    "failed_other": "Could not process {{count}} entries. Try again."
   }
 }

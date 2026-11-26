@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -16,21 +17,21 @@ import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Textarea } from "@/shared/ui/textarea";
 import { cn } from "@/shared/lib/utils";
+import { i18n } from "@/shared/i18n";
 import { useUpdateTimeEntry } from "@/entities/time-entry/api";
 import { DURATION_MESSAGES } from "@/entities/time-entry/model";
 
 // Dialog « Modifier la saisie » (TIME-05, D-08, D-09, D-12). Durée saisie en texte libre (1:30, 1h30, 1,5),
 // parsée par `parseDuration` de @kessel/shared ; les bornes serveur (1..1440) restent l'autorité (T-05-42).
 // Une saisie REJECTED repasse en brouillon côté serveur à l'enregistrement.
+// Messages zod : fonctions évaluées au parse, pour suivre la langue active.
 
 const YMD_LENGTH = 10;
 const DESCRIPTION_MAX = 2000;
-const DATE_MESSAGE = "Date invalide.";
-const DESCRIPTION_MESSAGE = "La description ne peut pas dépasser 2000 caractères.";
 const YMD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const editEntrySchema = z.object({
-  date: z.string().regex(YMD_PATTERN, DATE_MESSAGE),
+  date: z.string().regex(YMD_PATTERN, { error: () => i18n.t("time:edit.date_invalid") }),
   duration: z.string().superRefine((value, ctx) => {
     const minutes = parseDuration(value);
     if (minutes === null) {
@@ -40,7 +41,7 @@ const editEntrySchema = z.object({
     const check = validateMinutes(minutes);
     if (check !== "ok") ctx.addIssue({ code: "custom", message: DURATION_MESSAGES[check] });
   }),
-  description: z.string().max(DESCRIPTION_MAX, DESCRIPTION_MESSAGE),
+  description: z.string().max(DESCRIPTION_MAX, { error: () => i18n.t("time:edit.description_max") }),
   billable: z.boolean(),
 });
 
@@ -62,6 +63,7 @@ interface EditEntryDialogProps {
 }
 
 export function EditEntryDialog({ entry, open, onOpenChange }: EditEntryDialogProps) {
+  const { t } = useTranslation();
   const {
     register,
     control,
@@ -99,13 +101,13 @@ export function EditEntryDialog({ entry, open, onOpenChange }: EditEntryDialogPr
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Modifier la saisie</DialogTitle>
+          <DialogTitle>{t("time:edit.title")}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col">
             <Label htmlFor="edit-entry-date" className="mb-1.5">
-              Date
+              {t("time:edit.date")}
             </Label>
             <Input
               id="edit-entry-date"
@@ -118,7 +120,7 @@ export function EditEntryDialog({ entry, open, onOpenChange }: EditEntryDialogPr
 
           <div className="flex flex-col">
             <Label htmlFor="edit-entry-duration" className="mb-1.5">
-              Durée
+              {t("time:edit.duration")}
             </Label>
             <Input
               id="edit-entry-duration"
@@ -132,7 +134,7 @@ export function EditEntryDialog({ entry, open, onOpenChange }: EditEntryDialogPr
 
           <div className="flex flex-col">
             <Label htmlFor="edit-entry-description" className="mb-1.5">
-              Description (facultatif)
+              {t("time:edit.description")}
             </Label>
             <Textarea
               id="edit-entry-description"
@@ -157,15 +159,15 @@ export function EditEntryDialog({ entry, open, onOpenChange }: EditEntryDialogPr
                 />
               )}
             />
-            <Label htmlFor="edit-entry-billable">Facturable</Label>
+            <Label htmlFor="edit-entry-billable">{t("time:edit.billable")}</Label>
           </div>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={updateEntry.isPending}>
-              Fermer sans enregistrer
+              {t("time:edit.close")}
             </Button>
             <Button type="submit" disabled={updateEntry.isPending}>
-              {updateEntry.isPending ? "Enregistrement…" : "Enregistrer la saisie"}
+              {updateEntry.isPending ? t("time:edit.saving") : t("time:edit.save")}
             </Button>
           </DialogFooter>
         </form>
