@@ -1,5 +1,8 @@
 import type { Provider, Type } from "@nestjs/common";
+import { PA_PORT, SuperPdpAdapter } from "@kessel/einvoicing";
 import { INVOICE_ISSUED_HOOK } from "@kessel/invoicing";
+import { EInvoiceConnectionController } from "./einvoice-connection.controller";
+import { EInvoiceConnectionService } from "./einvoice-connection.service";
 import { TransmissionOutboxService } from "./transmission-outbox.service";
 import { TransmissionReconcileJob } from "./transmission-reconcile.job";
 
@@ -13,5 +16,8 @@ export const EINVOICING_PROVIDERS: Provider[] = [
   TransmissionReconcileJob,
   // Le domaine invoicing appelle ce jeton dans sa transaction d'émission (@Optional : nul sans cette liaison).
   { provide: INVOICE_ISSUED_HOOK, useExisting: TransmissionOutboxService },
+  EInvoiceConnectionService,
+  // Adaptateur réel en production ; bootTestApp surcharge toujours PA_PORT par le faux : aucun appel réel en test (D-03).
+  { provide: PA_PORT, useFactory: () => new SuperPdpAdapter() },
 ];
-export const EINVOICING_CONTROLLERS: Type<unknown>[] = [];
+export const EINVOICING_CONTROLLERS: Type<unknown>[] = [EInvoiceConnectionController];

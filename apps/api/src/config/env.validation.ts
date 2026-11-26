@@ -64,6 +64,16 @@ export const envValidationSchema = Joi.object({
     "any.required": "WEBHOOK_ENCRYPTION_KEY is required — 64 hex chars (32 bytes)",
     "string.length": "WEBHOOK_ENCRYPTION_KEY must be exactly 64 hex characters",
   }),
+  // v1.3 phase 6 : trousseau de chiffrement des identifiants de plateforme agréée, `kid:<64 hex>,kid:<64 hex>`
+  // (la première entrée est la clé courante). Facultatif : vide = absent, la connexion répond alors NOT_CONFIGURED.
+  EINVOICE_CREDENTIALS_KEYS: Joi.string()
+    .empty("")
+    .pattern(/^[A-Za-z0-9_-]{1,32}:[0-9a-fA-F]{64}(,[A-Za-z0-9_-]{1,32}:[0-9a-fA-F]{64})*$/)
+    .optional()
+    .messages({
+      "string.pattern.base":
+        "EINVOICE_CREDENTIALS_KEYS doit suivre le format kid:<64 caractères hexadécimaux>,kid:<64 caractères hexadécimaux>",
+    }),
   API_RATE_LIMIT_PER_MIN: Joi.number().integer().min(1).default(100),
   // v1.3 phase 4 : mode d'inscription (D-01) et versions des textes légaux. Vide = valeur par défaut.
   SIGNUP_MODE: Joi.string().empty("").valid("closed", "open").default("closed").messages({
