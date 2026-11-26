@@ -8,7 +8,7 @@ import {
   type PaCredentials,
   type PaPort,
 } from "@kessel/einvoicing";
-import { CLAIM_BATCH, CLAIM_LEASE_MS, FILE_RECHECK_MS } from "./transmission-backoff";
+import { CLAIM_BATCH, CLAIM_LEASE_MS, FILE_RECHECK_MS, MAX_SUBMIT_ATTEMPTS, nextAttemptDelayMs } from "./transmission-backoff";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
 import { TransmissionEventsWriter } from "./transmission-events.writer";
 
@@ -27,6 +27,10 @@ import { TransmissionEventsWriter } from "./transmission-events.writer";
 
 // Marge avant sendStartedAt pour reconnaître un 212 enregistré par un essai ambigu (écart d'horloge PA / Kessel).
 export const COLLECTION_ADOPT_MARGIN_MS = 300_000;
+
+// Longueur maximale d'un code de refus de la PA conservé (donnée tierce : bornée avant toute persistance).
+const MAX_REFUSAL_CODE_LENGTH = 64;
+const ADAPTER_ERROR_CODE = "ADAPTER_ERROR";
 
 // Ligne réclamée : lockedUntil est le jeton de bail, relu de la base (jamais recalculé côté JS).
 interface ClaimedRow {
@@ -144,7 +148,7 @@ export class CollectionDispatchService {
     } catch (error: unknown) {
       // Réponse perdue ou erreur réseau : l'envoi a pu aboutir, l'essai suivant cherche le 212 chez la PA d'abord.
       this.logError("Envoi d'une notice d'encaissement à la PA en erreur", error);
-      await this.release(row);
+      await this.scheduleRetry(row, notice.attempts + 1, ADAPTER_ERROR_CODE, now);
       return;
     }
 
@@ -152,10 +156,61 @@ export class CollectionDispatchService {
       case "ACCEPTED":
         await this.markSent(row, result.paEventId, now);
         return;
-      default:
-        await this.release(row);
+      case "REFUSED":
+        // Refus définitif de la PA : jamais renvoyé, l'owner voit l'échec.
+        await this.fail(row, boundRefusalCode(result.code), {}, now);
+        return;
+      case "AUTH_FAILED":
+        await this.blockForAuth(row);
+        return;
+      case "RETRYABLE":
+        await this.scheduleRetry(row, notice.attempts + 1, boundRefusalCode(result.code), now);
         return;
     }
+  }
+
+  // Identifiants refusés : la connexion passe BLOCKED (l'owner la rétablit) et la notice repart en file sans qu'un essai
+  // soit compté. La réclamation ne la reprend qu'une fois la connexion de nouveau ACTIVE.
+  private async blockForAuth(row: ClaimedRow): Promise<void> {
+    await this.connections.markBlocked(row.orgId, "INVALID_CREDENTIALS");
+    await this.transition(row, { status: "QUEUED", lockedUntil: null });
+  }
+
+  // Essai réessayable : palier croissant et événement COLLECTION_RETRYING, puis FAILED RETRIES_EXHAUSTED au 8e essai.
+  private async scheduleRetry(row: ClaimedRow, attempts: number, code: string, now: Date): Promise<void> {
+    if (attempts >= MAX_SUBMIT_ATTEMPTS) {
+      await this.fail(row, "RETRIES_EXHAUSTED", { attempts }, now);
+      return;
+    }
+    await this.transition(
+      row,
+      {
+        status: "QUEUED",
+        attempts,
+        lastErrorCode: code,
+        lockedUntil: null,
+        nextAttemptAt: new Date(now.getTime() + nextAttemptDelayMs(attempts)),
+      },
+      async (tx) => {
+        await this.collectionEvent(tx, row, "COLLECTION_RETRYING", now, code);
+      },
+    );
+  }
+
+  // État d'échec visible : code machine en base et dans l'événement COLLECTION_FAILED (le web le traduit).
+  private async fail(
+    row: ClaimedRow,
+    code: string,
+    extra: Prisma.InvoiceCollectionNoticeUpdateManyMutationInput,
+    now: Date,
+  ): Promise<void> {
+    await this.transition(
+      row,
+      { ...extra, status: "FAILED", lastErrorCode: code, lockedUntil: null, nextAttemptAt: null },
+      async (tx) => {
+        await this.collectionEvent(tx, row, "COLLECTION_FAILED", now, code);
+      },
+    );
   }
 
   private async markSent(row: ClaimedRow, paEventId: string | null, now: Date): Promise<void> {
@@ -216,4 +271,9 @@ export class CollectionDispatchService {
     const { name, code } = describeError(error);
     this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
   }
+}
+
+function boundRefusalCode(code: string): string {
+  const bounded = Array.from(code.trim()).slice(0, MAX_REFUSAL_CODE_LENGTH).join("");
+  return bounded === "" ? "REFUSED" : bounded;
 }

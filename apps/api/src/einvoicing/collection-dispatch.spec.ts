@@ -19,6 +19,8 @@ const AMOUNTS = [
   { vatRatePercent: "5.5", amount: "10.55" },
 ];
 const PAID_ON = "2026-11-20";
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
 const LONG_AGO = new Date("2026-01-01T00:00:00.000Z");
 
 interface TestOrg {
@@ -35,10 +37,12 @@ interface Seeded {
 }
 
 type JobModule = typeof import("./collection-dispatch.job");
+type ServiceModule = typeof import("./collection-dispatch.service");
 
 describe("envoi des notices d'encaissement à la plateforme agréée (real Postgres, faux adaptateur)", () => {
   let app: TestApp;
   let jobModule: JobModule;
+  let serviceModule: ServiceModule;
   let sharedOrg: TestOrg;
   let nextPaInvoiceId = 5000;
   const fake = new FakePaAdapter({ connection: { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN } });
@@ -51,6 +55,10 @@ describe("envoi des notices d'encaissement à la plateforme agréée (real Postg
     });
 
   const job = () => app._nestApp.get(jobModule.CollectionDispatchJob) as InstanceType<JobModule["CollectionDispatchJob"]>;
+  const service = () =>
+    app._nestApp.get(serviceModule.CollectionDispatchService) as InstanceType<ServiceModule["CollectionDispatchService"]>;
+  // Instant simulé : le service prend l'heure en paramètre, aucune attente réelle.
+  const inMinutes = (minutes: number): Date => new Date(Date.now() + minutes * MINUTE_MS);
   const noticeOf = (id: string) => app.basePrisma.invoiceCollectionNotice.findUniqueOrThrow({ where: { id } });
   const eventKindsOf = async (transmissionId: string) =>
     (
@@ -118,6 +126,7 @@ describe("envoi des notices d'encaissement à la plateforme agréée (real Postg
   beforeAll(async () => {
     app = await bootTestApp({ env: { EINVOICE_CREDENTIALS_KEYS: KEYRING }, paPort: fake, disableThrottle: true });
     jobModule = await import("./collection-dispatch.job");
+    serviceModule = await import("./collection-dispatch.service");
     sharedOrg = await newOrg("CollectionShared");
     await connect(sharedOrg);
   });
@@ -149,5 +158,112 @@ describe("envoi des notices d'encaissement à la plateforme agréée (real Postg
     expect(row.lockedUntil).toBeNull();
     expect(row.sendStartedAt).not.toBeNull();
     expect(await eventKindsOf(transmissionId)).toEqual(["COLLECTION_SENT"]);
+  });
+
+  describe("éligibilité de la réclamation", () => {
+    it("une transmission SUBMITTED (pas DEPOSITED) n'est pas réclamée", async () => {
+      const { noticeId } = await seeded({ transmission: "SUBMITTED" });
+
+      expect(await service().dispatchDue(inMinutes(1))).toBe(0);
+
+      expect(fake.calls.sendCollection).toHaveLength(0);
+      expect((await noticeOf(noticeId)).status).toBe("QUEUED");
+    });
+
+    it("une connexion BLOCKED n'est pas réclamée, puis l'est une fois ACTIVE", async () => {
+      const org = await newOrg("CollectionBlocked");
+      await connect(org);
+      const { noticeId } = await seeded({ org });
+      await app.basePrisma.eInvoiceConnection.update({ where: { orgId: org.orgId }, data: { status: "BLOCKED" } });
+
+      expect(await service().dispatchDue(inMinutes(1))).toBe(0);
+      expect(fake.calls.sendCollection).toHaveLength(0);
+
+      await app.basePrisma.eInvoiceConnection.update({ where: { orgId: org.orgId }, data: { status: "ACTIVE" } });
+      expect(await service().dispatchDue(inMinutes(1))).toBe(1);
+      expect((await noticeOf(noticeId)).status).toBe("SENT");
+    });
+
+    it("une notice dont nextAttemptAt est dans le futur n'est pas réclamée", async () => {
+      const { noticeId } = await seeded({ nextAttemptAt: inMinutes(30) });
+
+      expect(await service().dispatchDue(inMinutes(1))).toBe(0);
+
+      expect(fake.calls.sendCollection).toHaveLength(0);
+      expect((await noticeOf(noticeId)).status).toBe("QUEUED");
+    });
+
+    it("deux dispatchDue concurrents ne réclament la notice qu'une fois", async () => {
+      const { noticeId } = await seeded();
+      const now = inMinutes(1);
+
+      const counts = await Promise.all([service().dispatchDue(now), service().dispatchDue(now)]);
+
+      expect(counts[0] + counts[1]).toBe(1);
+      expect(fake.calls.sendCollection).toHaveLength(1);
+      expect((await noticeOf(noticeId)).status).toBe("SENT");
+    });
+  });
+
+  describe("issues de l'appel à la PA", () => {
+    it("RETRYABLE : QUEUED, un essai, reprise dans une minute, événement COLLECTION_RETRYING", async () => {
+      const { noticeId, transmissionId } = await seeded();
+      fake.setCollectionResults([{ kind: "RETRYABLE", code: "HTTP_503" }]);
+      const now = inMinutes(1);
+
+      await service().dispatchDue(now);
+
+      const row = await noticeOf(noticeId);
+      expect(row).toMatchObject({ status: "QUEUED", attempts: 1, lastErrorCode: "HTTP_503", lockedUntil: null });
+      expect(row.nextAttemptAt?.getTime()).toBe(now.getTime() + MINUTE_MS);
+      expect(await eventKindsOf(transmissionId)).toEqual(["COLLECTION_RETRYING"]);
+    });
+
+    it("huit passes RETRYABLE : FAILED RETRIES_EXHAUSTED avec COLLECTION_FAILED", async () => {
+      const { noticeId, transmissionId } = await seeded();
+      fake.setCollectionResults(Array.from({ length: 8 }, () => ({ kind: "RETRYABLE" as const, code: "HTTP_503" })));
+      const base = Date.now();
+
+      for (let pass = 1; pass <= 8; pass += 1) {
+        await service().dispatchDue(new Date(base + pass * 2 * DAY_MS));
+      }
+
+      const row = await noticeOf(noticeId);
+      expect(row).toMatchObject({ status: "FAILED", lastErrorCode: "RETRIES_EXHAUSTED", attempts: 8, nextAttemptAt: null });
+      expect(fake.calls.sendCollection).toHaveLength(8);
+      const kinds = await eventKindsOf(transmissionId);
+      expect(kinds.filter((kind) => kind === "COLLECTION_RETRYING")).toHaveLength(7);
+      expect(kinds[kinds.length - 1]).toBe("COLLECTION_FAILED");
+    });
+
+    it("REFUSED : FAILED avec le code de la PA, jamais renvoyé", async () => {
+      const { noticeId, transmissionId } = await seeded();
+      fake.setCollectionResults([{ kind: "REFUSED", code: "HTTP_422" }]);
+
+      await service().dispatchDue(inMinutes(1));
+      await service().dispatchDue(inMinutes(60));
+
+      const row = await noticeOf(noticeId);
+      expect(row).toMatchObject({ status: "FAILED", lastErrorCode: "HTTP_422", lockedUntil: null, nextAttemptAt: null });
+      expect(fake.calls.sendCollection).toHaveLength(1);
+      expect(await eventKindsOf(transmissionId)).toEqual(["COLLECTION_FAILED"]);
+    });
+
+    it("AUTH_FAILED : la connexion passe BLOCKED et la notice reste QUEUED, essai non compté", async () => {
+      const org = await newOrg("CollectionAuth");
+      await connect(org);
+      const { noticeId } = await seeded({ org });
+      fake.setCollectionResults([{ kind: "AUTH_FAILED" }]);
+
+      await service().dispatchDue(inMinutes(1));
+
+      const row = await noticeOf(noticeId);
+      expect(row).toMatchObject({ status: "QUEUED", attempts: 0, lockedUntil: null });
+      const connection = await app.basePrisma.eInvoiceConnection.findUniqueOrThrow({ where: { orgId: org.orgId } });
+      expect(connection.status).toBe("BLOCKED");
+
+      expect(await service().dispatchDue(inMinutes(5))).toBe(0);
+      expect(fake.calls.sendCollection).toHaveLength(1);
+    });
   });
 });
