@@ -1,0 +1,87 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import type { InvoiceDetailDto } from "@kessel/shared";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { i18n } from "@/shared/i18n";
+import { InvoiceMeta } from "./invoice-header";
+
+// Carte méta du détail facture : libellés et textes dérivés dans la langue active.
+
+const NOW = new Date("2026-12-10T10:00:00.000Z");
+
+const INVOICE = {
+  id: "inv-1",
+  docType: "INVOICE",
+  status: "ISSUED",
+  isDeposit: false,
+  clientOrgId: null,
+  clientName: null,
+  projectId: null,
+  projectTitle: null,
+  issuedAt: "2026-11-25T09:00:00.000Z",
+  dueDate: "2026-12-05T00:00:00.000Z",
+  paidAt: null,
+  paymentMethod: null,
+  reminderCount: 2,
+  lastReminderAt: "2026-12-08T09:00:00.000Z",
+  autoEmail: null,
+  operationCategory: "GOODS",
+  deliveryAddress: null,
+  citedBy: [],
+  correctedInvoiceId: "inv-0",
+  correctedInvoiceNumber: "F-2026-0001",
+  creditNoteId: null,
+  creditNoteNumber: null,
+  netToPayTtc: "100.00",
+  ttcTotal: "100.00",
+  collectedAmountTtc: null,
+  depositsDeducted: [],
+  lines: [],
+} as unknown as InvoiceDetailDto;
+
+function render(): string {
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <InvoiceMeta invoice={INVOICE} now={NOW} />
+    </MemoryRouter>,
+  );
+}
+
+describe("InvoiceMeta en anglais", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+  afterEach(async () => {
+    await i18n.changeLanguage("fr");
+  });
+
+  it("affiche les libellés et les textes dérivés en anglais", () => {
+    const html = render();
+
+    expect(html).toContain("Client");
+    expect(html).toContain("Project");
+    expect(html).toContain("Issue date");
+    expect(html).toContain("Due date");
+    expect(html).toContain("No client");
+    expect(html).toContain("Category");
+    expect(html).toContain("Delivery of goods");
+    expect(html).toContain("5 days overdue");
+    expect(html).toContain("2 reminders · last on 08/12/2026");
+    expect(html).toContain("Original invoice:");
+    expect(html).not.toContain("Échéance");
+    expect(html).not.toContain("relance");
+  });
+
+  it("revient au français après restauration de la langue", async () => {
+    await i18n.changeLanguage("fr");
+    const html = render();
+
+    expect(html).toContain("Date d&#x27;émission");
+    expect(html).toContain("Échéance");
+    expect(html).toContain("Aucun client");
+    expect(html).toContain("Livraison de biens");
+    expect(html).toContain("5 jour(s) de retard");
+    expect(html).toContain("2 relance(s) · dernière le 08/12/2026");
+    expect(html).toContain("Facture d&#x27;origine :");
+  });
+});

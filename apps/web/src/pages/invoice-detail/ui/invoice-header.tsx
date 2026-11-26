@@ -1,35 +1,37 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { InvoiceDetailDto } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
+import { EM_DASH } from "@/shared/lib/format-eur";
 import { Badge } from "@/shared/ui/badge";
 import {
   daysOverdue,
   deriveInvoiceDisplayStatus,
   formatDateParis,
   isFullyCoveredByDeposits,
-  OPERATION_CATEGORY_LABEL,
 } from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
 import { paidNoticeText } from "@/features/invoice-mark-paid/model";
+import { operationCategoryLabel } from "../lib/operation-category";
 
 // Carte méta du détail facture (D-04) : client, projet, dates, relances, liens avoir <-> origine.
 
-const EMPTY = "—";
+const EMPTY = EM_DASH;
 const LINK_CLASS = "text-slate-900 underline-offset-2 hover:underline";
 
+// Textes résolus à l'appel dans la langue active (jamais au chargement du module).
 function reminderText(count: number, lastReminderAt: string | null): string {
-  if (count === 0 || lastReminderAt === null) return "Aucune relance enregistrée.";
-  return `${count} relance(s) · dernière le ${formatDateParis(lastReminderAt)}`;
+  if (count === 0 || lastReminderAt === null) return i18n.t("invoice-detail:header.reminders_none");
+  return i18n.t("invoice-detail:header.reminders_summary", { count, date: formatDateParis(lastReminderAt) });
 }
-
-const COVERED_SUFFIX = "Couverte par les acomptes";
-const NOT_DEDUCTED_TEXT = "Pas encore déduit sur une facture.";
-const DRAFT_LABEL = "Brouillon";
 
 // D-11 : le suffixe de moyen de paiement est nul quand les acomptes couvrent tout le net.
 function paidText(invoice: InvoiceDetailDto): string {
-  if (!invoice.paidAt) return "Payée";
-  if (isFullyCoveredByDeposits(invoice)) return `Payée le ${formatDateParis(invoice.paidAt)} · ${COVERED_SUFFIX}`;
+  if (!invoice.paidAt) return i18n.t("invoice:status.paid");
+  if (isFullyCoveredByDeposits(invoice)) {
+    return i18n.t("invoice-detail:header.paid_covered", { date: formatDateParis(invoice.paidAt) });
+  }
   return paidNoticeText(invoice.paidAt, invoice.paymentMethod);
 }
 
@@ -50,6 +52,7 @@ interface InvoiceMetaProps {
 }
 
 export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) {
+  const { t } = useTranslation();
   const display = deriveInvoiceDisplayStatus(invoice, now);
   const overdueDays = display === "OVERDUE" && invoice.dueDate ? daysOverdue(invoice.dueDate, now) : 0;
   // D-01, D-20 : un acompte émis dit où il est déduit ; un brouillon qui le reprend figure sous « Brouillon ».
@@ -60,28 +63,28 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
   return (
     <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4">
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Field label="Client">
+        <Field label={t("invoice-detail:header.client")}>
           {invoice.clientOrgId ? (
             <Link to={`/organisations/${invoice.clientOrgId}`} className={`text-sm ${LINK_CLASS}`}>
               {invoice.clientName ?? EMPTY}
             </Link>
           ) : (
             <div className="flex flex-col gap-0.5">
-              <span className="text-sm text-amber-700">Aucun client</span>
+              <span className="text-sm text-amber-700">{t("invoice-detail:header.no_client")}</span>
               {onAttachClient && (
                 <button
                   type="button"
                   className="self-start text-xs text-slate-900 underline underline-offset-2 hover:no-underline"
                   onClick={onAttachClient}
                 >
-                  Choisir un client
+                  {t("invoice-detail:header.choose_client")}
                 </button>
               )}
             </div>
           )}
         </Field>
 
-        <Field label="Projet">
+        <Field label={t("invoice-detail:header.project")}>
           {invoice.projectId ? (
             <Link to={`/projects/${invoice.projectId}`} className={`text-sm ${LINK_CLASS}`}>
               {invoice.projectTitle ?? EMPTY}
@@ -91,18 +94,20 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
           )}
         </Field>
 
-        <Field label="Date d'émission">
+        <Field label={t("invoice-detail:header.issue_date")}>
           <span className="text-sm text-slate-900">{invoice.issuedAt ? formatDateParis(invoice.issuedAt) : EMPTY}</span>
         </Field>
 
-        <Field label="Échéance">
+        <Field label={t("invoice-detail:header.due_date")}>
           <div className="flex items-center gap-2">
             <span className="text-sm text-slate-900">{invoice.dueDate ? formatDateParis(invoice.dueDate) : EMPTY}</span>
             {display === "OVERDUE" && (
               <Badge className={INVOICE_STATUS_META.OVERDUE.badge}>{INVOICE_STATUS_META.OVERDUE.label}</Badge>
             )}
           </div>
-          {overdueDays > 0 && <span className="text-xs text-red-600">{overdueDays} jour(s) de retard</span>}
+          {overdueDays > 0 && (
+            <span className="text-xs text-red-600">{t("invoice-detail:header.days_late", { count: overdueDays })}</span>
+          )}
           {display === "PAID" && (
             <span className="text-xs text-green-700">
               {paidText(invoice)}
@@ -110,7 +115,9 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
           )}
           {invoice.autoEmail?.status === "SENT" && (
             <span className="text-xs text-slate-500">
-              {invoice.autoEmail.at ? `Envoyée par email le ${formatDateParis(invoice.autoEmail.at)}` : "Envoyée par email"}
+              {invoice.autoEmail.at
+                ? t("invoice-detail:header.sent_by_email_on", { date: formatDateParis(invoice.autoEmail.at) })
+                : t("invoice-detail:header.sent_by_email")}
             </span>
           )}
           {showReminders && (
@@ -122,12 +129,12 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
       {display !== "DRAFT" && (invoice.operationCategory || invoice.deliveryAddress) && (
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           {invoice.operationCategory && (
-            <Field label="Catégorie">
-              <span className="text-sm text-slate-900">{OPERATION_CATEGORY_LABEL[invoice.operationCategory]}</span>
+            <Field label={t("invoice-detail:header.category")}>
+              <span className="text-sm text-slate-900">{operationCategoryLabel(invoice.operationCategory)}</span>
             </Field>
           )}
           {invoice.deliveryAddress && (
-            <Field label="Livraison">
+            <Field label={t("invoice-detail:header.delivery")}>
               <span className="text-sm text-slate-900">
                 {invoice.deliveryAddress.street}, {invoice.deliveryAddress.postalCode} {invoice.deliveryAddress.city},{" "}
                 {invoice.deliveryAddress.country}
@@ -140,15 +147,15 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
       {showDeductedOn && (
         <p className="mt-4 text-sm text-slate-700">
           {invoice.citedBy.length === 0 ? (
-            NOT_DEDUCTED_TEXT
+            t("invoice-detail:header.not_deducted")
           ) : (
             <>
-              Déduit sur :{" "}
+              {t("invoice-detail:header.deducted_on")}{" "}
               {invoice.citedBy.map((cited, index) => (
                 <span key={cited.id}>
                   {index > 0 && ", "}
                   <Link to={`/invoices/${cited.id}`} className={LINK_CLASS}>
-                    {cited.invoiceNumber ?? DRAFT_LABEL}
+                    {cited.invoiceNumber ?? t("invoice:status.draft")}
                   </Link>
                 </span>
               ))}
@@ -158,7 +165,7 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
       )}
       {invoice.correctedInvoiceId && (
         <p className="mt-4 text-sm text-slate-700">
-          Facture d'origine :{" "}
+          {t("invoice-detail:header.original_invoice")}{" "}
           <Link to={`/invoices/${invoice.correctedInvoiceId}`} className={LINK_CLASS}>
             {invoice.correctedInvoiceNumber ?? EMPTY}
           </Link>
@@ -166,7 +173,7 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
       )}
       {invoice.creditNoteId && (
         <p className="mt-4 text-sm text-slate-700">
-          Avoir :{" "}
+          {t("invoice-detail:header.credit_note")}{" "}
           <Link to={`/invoices/${invoice.creditNoteId}`} className={LINK_CLASS}>
             {invoice.creditNoteNumber ?? EMPTY}
           </Link>

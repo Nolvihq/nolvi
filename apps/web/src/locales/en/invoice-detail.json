@@ -1,1 +1,29 @@
-{}
+{
+  "header": {
+    "client": "Client",
+    "project": "Project",
+    "issue_date": "Issue date",
+    "due_date": "Due date",
+    "no_client": "No client",
+    "choose_client": "Choose a client",
+    "category": "Category",
+    "delivery": "Delivery",
+    "deducted_on": "Deducted on:",
+    "original_invoice": "Original invoice:",
+    "credit_note": "Credit note:",
+    "days_late_one": "{{count}} day overdue",
+    "days_late_other": "{{count}} days overdue",
+    "reminders_none": "No reminder recorded.",
+    "reminders_summary_one": "{{count}} reminder · last on {{date}}",
+    "reminders_summary_other": "{{count}} reminders · last on {{date}}",
+    "paid_covered": "Paid on {{date}} · Covered by deposits",
+    "not_deducted": "Not yet deducted from an invoice.",
+    "sent_by_email_on": "Sent by email on {{date}}",
+    "sent_by_email": "Sent by email"
+  },
+  "category": {
+    "services": "Services",
+    "goods": "Delivery of goods",
+    "mixed": "Goods and services"
+  }
+}

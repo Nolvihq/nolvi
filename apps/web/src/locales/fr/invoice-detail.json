@@ -1,1 +1,29 @@
-{}
+{
+  "header": {
+    "client": "Client",
+    "project": "Projet",
+    "issue_date": "Date d'émission",
+    "due_date": "Échéance",
+    "no_client": "Aucun client",
+    "choose_client": "Choisir un client",
+    "category": "Catégorie",
+    "delivery": "Livraison",
+    "deducted_on": "Déduit sur :",
+    "original_invoice": "Facture d'origine :",
+    "credit_note": "Avoir :",
+    "days_late_one": "{{count}} jour(s) de retard",
+    "days_late_other": "{{count}} jour(s) de retard",
+    "reminders_none": "Aucune relance enregistrée.",
+    "reminders_summary_one": "{{count}} relance(s) · dernière le {{date}}",
+    "reminders_summary_other": "{{count}} relance(s) · dernière le {{date}}",
+    "paid_covered": "Payée le {{date}} · Couverte par les acomptes",
+    "not_deducted": "Pas encore déduit sur une facture.",
+    "sent_by_email_on": "Envoyée par email le {{date}}",
+    "sent_by_email": "Envoyée par email"
+  },
+  "category": {
+    "services": "Prestation de services",
+    "goods": "Livraison de biens",
+    "mixed": "Biens et services"
+  }
+}
