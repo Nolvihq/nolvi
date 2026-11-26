@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ClientOrgDto, InvoiceDetailDto } from "@kessel/shared";
+import { defaultDueDate, type ClientOrgDto, type InvoiceDetailDto } from "@kessel/shared";
 import { describe, expect, it } from "vitest";
 import { DraftEditor } from "./draft-editor";
 
@@ -98,8 +98,8 @@ describe("DraftEditor, aide de l'échéance (D-16)", () => {
 describe("DraftEditor, échéance retenue à l'émission (D-16, WR-01)", () => {
   // Créé il y a 10 jours avec son préremplissage (+30 jours) : un préremplissage intact suit le jour d'émission.
   const created = new Date(Date.now() - 10 * 24 * 3600 * 1000);
-  const prefill = new Date(`${created.toISOString().slice(0, 10)}T00:00:00.000Z`);
-  prefill.setUTCDate(prefill.getUTCDate() + 30);
+  // Même règle que la production (jour de Paris), sinon la fixture diverge entre minuit UTC et minuit Paris.
+  const prefill = defaultDueDate(created);
   const untouched = {
     ...INVOICE,
     createdAt: created.toISOString(),
