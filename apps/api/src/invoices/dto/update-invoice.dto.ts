@@ -23,9 +23,11 @@ import { DEPOSIT_REFS_MAX, DepositRefDto, InvoiceLineInputDto } from "./create-i
 
 // D-15 : longueur max du numéro d'engagement Chorus Pro.
 export const INVOICE_COMMITMENT_MAX_LENGTH = 100;
-// Refuse les caractères de contrôle C0 et DEL (même règle que le code service du client, 07-13).
+// Refuse les caractères de contrôle C0, DEL et les non-caractères U+FFFE / U+FFFF, que le validateur XmlText de
+// Factur-X (services/facturx/app/models.py, _XML_INVALID_CHARS) rejette : une valeur acceptée ici ferait échouer
+// définitivement le Factur-X (WR-05). Même règle que le code service du client.
 // eslint-disable-next-line no-control-regex
-const COMMITMENT_NO_CONTROL_CHARS = /^[^\u0000-\u001F\u007F]*$/;
+const COMMITMENT_NO_CONTROL_CHARS = /^[^\u0000-\u001F\u007F\uFFFE\uFFFF]*$/;
 
 const VAT_RATE_MIN = 0;
 const VAT_RATE_MAX = 1;

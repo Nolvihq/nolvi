@@ -600,7 +600,7 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     const draft = await createDraft(ownerCookie);
     expect((await patchInvoice(draft.id, { commitmentNumber: "EJ-1" })).status).toBe(200);
     expect((await patchInvoice(draft.id, { commitmentNumber: "a".repeat(100) })).status).toBe(200);
-    for (const bad of ["a".repeat(101), "EJ\u0000-1", "EJ\n1", 42]) {
+    for (const bad of ["a".repeat(101), "EJ\u0000-1", "EJ\n1", "EJ\uFFFE1", "EJ\uFFFF1", 42]) {
       expect((await patchInvoice(draft.id, { commitmentNumber: bad })).status).toBe(400);
     }
     const after = (await getJson<{ commitmentNumber: string }>(ownerCookie, `/api/invoices/${draft.id}`)).body;

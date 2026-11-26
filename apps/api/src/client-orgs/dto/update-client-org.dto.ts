@@ -5,9 +5,11 @@ import { IsSirenSiret } from "../../shared/is-siren-siret";
 
 // D-15 : longueur max du code service Chorus Pro.
 export const CLIENT_SERVICE_CODE_MAX_LENGTH = 100;
-// Refuse les caractères de contrôle C0 et DEL (même règle que le validateur XmlText de Factur-X).
+// Refuse les caractères de contrôle C0, DEL et les non-caractères U+FFFE / U+FFFF, comme le validateur XmlText de
+// Factur-X (services/facturx/app/models.py, _XML_INVALID_CHARS) : sinon le code service figé à l'émission ferait
+// échouer définitivement le Factur-X (WR-05).
 // eslint-disable-next-line no-control-regex
-const SERVICE_CODE_NO_CONTROL_CHARS = /^[^\u0000-\u001F\u007F]*$/;
+const SERVICE_CODE_NO_CONTROL_CHARS = /^[^\u0000-\u001F\u007F\uFFFE\uFFFF]*$/;
 
 // DTO de mise à jour d'une organisation cliente (CRM-05 / FX-04). Tous les champs optionnels.
 // siren : les espaces/séparateurs sont STRIPPÉS avant validation (@Transform) — l'utilisateur peut

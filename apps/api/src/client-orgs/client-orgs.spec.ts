@@ -484,7 +484,7 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
 
   it("D-15 : serviceCode avec caractère de contrôle (C0 ou DEL) -> 400, rien écrit", async () => {
     const { id } = await createClientOrg(cookieA, "Buyer D15 Control");
-    for (const serviceCode of ["A\u0001B", "A\u0000B", "A\nB", "A\u007FB"]) {
+    for (const serviceCode of ["A\u0001B", "A\u0000B", "A\nB", "A\u007FB", "A\uFFFEB", "A\uFFFFB"]) {
       expect((await patchClientOrg(cookieA, id, { serviceCode })).status, JSON.stringify(serviceCode)).toBe(400);
     }
     const row = (await app.basePrisma.clientOrg.findUnique({ where: { id } })) as Record<string, unknown>;
