@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 from facturx import xml_check_schematron, xml_check_xsd
 from lxml import etree
 
@@ -163,3 +164,37 @@ def test_credit_note_passes_xsd_and_base_schematron(make_payload: Any) -> None:
 
 def test_credit_note_passes_fr_ctc_schematron(make_payload: Any) -> None:
     assert xml_check_schematron(_xml(make_payload("avoir_services")), check_option="fr-ctc") is True
+
+
+# Sondes des règles de pré-validation de 07-01 (D-07) : chaque règle reflète un vrai rejet des validateurs.
+# Données synthétiques de conftest uniquement, jamais de point de validation distant.
+def test_probe_r4_invoice_without_line_is_rejected_by_the_model(make_payload: Any) -> None:
+    """R4 : une facture sans ligne échoue dès le modèle pydantic (lines: min_length=1)."""
+    with pytest.raises(ValidationError, match="lines"):
+        InvoicePayload(**{**make_payload("services"), "lines": []})
+
+
+def test_probe_r5_normal_seller_without_vat_number_fails_base_schematron(make_payload: Any) -> None:
+    """R5 : vendeur NORMAL sans numéro de TVA, ligne en catégorie S, rejet BR-S-02 du schematron de base."""
+    payload = make_payload("services")
+    payload["seller"] = {**payload["seller"], "vatNumber": None}
+    with pytest.raises(Exception, match="BR-S-02"):
+        xml_check_schematron(_xml(payload), check_option="base")
+
+
+def test_probe_r9_due_date_before_issue_date_fails_fr_ctc_schematron(make_payload: Any) -> None:
+    """R9 : échéance antérieure à l'émission, rejet BR-FR-CO-07 du schematron français."""
+    payload = make_payload("services")
+    assert payload["issuedAt"] > "2026-07-01"
+    payload["dueDate"] = "2026-07-01T00:00:00.000Z"
+    with pytest.raises(Exception, match="BR-FR-CO-07"):
+        xml_check_schematron(_xml(payload), check_option="fr-ctc")
+
+
+@pytest.mark.parametrize("check_option", ["base", "fr-ctc"])
+def test_probe_r8_missing_due_date_passes_both_schematrons(make_payload: Any, check_option: str) -> None:
+    """R8 : l'échéance absente ne fait échouer aucun validateur, donc règle légale et non règle PA."""
+    payload = make_payload("services")
+    payload["dueDate"] = None
+    assert xml_check_schematron(_xml(payload), check_option=check_option) is True
+
