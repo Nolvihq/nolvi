@@ -81,6 +81,7 @@ L'image de l'API est désormais basée sur `node:22-slim` (au lieu de `node:20-s
 | `AI_PROVIDER` | vide | IA désactivée. Valeurs : `anthropic`, `bedrock`, `openai-compatible` (voir « IA : fournisseur déclaré ») |
 | `AI_BASE_URL`, `AI_API_KEY`, `AI_AWS_REGION` | vide | Requis selon le fournisseur déclaré |
 | `APP_ORIGIN` | `http://localhost` | Origine publique de l'application |
+| `EINVOICE_CREDENTIALS_KEYS` | vide | Trousseau `kid:<64 hex>,kid:<64 hex>` qui chiffre les identifiants de plateforme agréée. Sans lui, la connexion à une plateforme agréée répond « non configurée » ; l'API démarre quand même |
 
 ## IA : fournisseur déclaré (AI_PROVIDER)
 
@@ -122,6 +123,14 @@ Changer `AI_PROVIDER`, le modèle ou une clé exige un redémarrage de l'API : l
 Les liens déjà envoyés restent valides : ils sont vérifiés par empreinte et rattachés à leur kid.
 
 Ne faites pas tourner `BETTER_AUTH_SECRET` tant que des liens hérités (kid `legacy`) doivent encore être réaffichés : il faudrait alors les régénérer.
+
+## Rotation de la clé des identifiants de plateforme agréée
+
+1. Générez une nouvelle clé : `node -e "console.log('k2:'+require('crypto').randomBytes(32).toString('hex'))"`.
+2. Placez-la EN TÊTE de `EINVOICE_CREDENTIALS_KEYS` et gardez l'ancienne à la suite : `k2:<nouvelle>,k1:<ancienne>`.
+3. Redémarrez l'API.
+
+Les identifiants déjà enregistrés restent lisibles, car chaque connexion garde l'identifiant de la clé qui l'a chiffrée. Les nouvelles connexions utilisent la clé de tête. Retirez l'ancienne clé seulement quand plus aucune connexion ne l'utilise, ou faites reconnecter la plateforme depuis les réglages.
 
 ## Liens de paiement existants
 
