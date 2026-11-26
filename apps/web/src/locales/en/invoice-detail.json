@@ -84,5 +84,45 @@
     "load_error": "Could not load the invoice.",
     "retry_load": "Try loading again",
     "deposit_badge": "Deposit"
-  }
+  },
+  "facturx": {
+    "regenerated": "Factur-X file regenerated.",
+    "regenerate_error": "Could not regenerate the Factur-X file. Try again.",
+    "generating": "Generation in progress.",
+    "failed": "Generation failed. Issuing the invoice is not affected.",
+    "regenerate": "Regenerate the Factur-X file",
+    "error": {
+      "service": "The Factur-X service is unavailable or refused the generation (details in the API logs).",
+      "storage": "The Factur-X PDF could not be stored or its status could not be updated.",
+      "payload_not_issued": "Factur-X data refused: the invoice is not issued, frozen snapshots and totals are required.",
+      "payload_deposit_unpaid": "Factur-X data refused: this deposit invoice has no frozen payment date.",
+      "payload_br_co_10": "Factur-X data refused: rule BR-CO-10, the sum of the lines ({{lineSum}}) differs from the frozen total excl. VAT ({{ht}}).",
+      "payload_unknown": "Factur-X data refused by the local check.",
+      "unknown": "The Factur-X file could not be generated."
+    }
+  },
+  "legal_checklist": {
+    "summary_none": "No information to complete",
+    "summary_one": "{{count}} item to complete",
+    "summary_other": "{{count}} items to complete",
+    "title": "Before issuing",
+    "complete": "Legal identity complete. The invoice can be issued.",
+    "incomplete": "Complete this information to be able to issue the invoice:"
+  },
+  "deposit": {
+    "collected_on": "payment collected on {{date}}",
+    "collected": "payment collected",
+    "lock_rate_editable": "Draft locked: the amount comes from the {{collected}}. Only the attached client, the legal identity and the VAT rate (project budget unreadable) can be completed.",
+    "lock": "Draft locked: the amount and the lines come from the {{collected}}. Only the attached client and the legal identity can be completed.",
+    "rate_label": "VAT rate of the deposit",
+    "rate_help": "The project budget is unreadable: choose the VAT rate for this deposit. The amount collected does not change.",
+    "rate_submit": "Correct the rate",
+    "rate_pending": "Correcting…",
+    "rate_success": "Rate corrected. Check the amount excl. VAT, then issue the invoice.",
+    "rate_error": "Could not correct the rate. Try again."
+  },
+  "_i18n_ignore": [
+    "facturx.error.payload_unknown",
+    "facturx.error.unknown"
+  ]
 }

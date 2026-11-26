@@ -84,5 +84,41 @@
     "load_error": "Impossible de charger la facture.",
     "retry_load": "Réessayer le chargement",
     "deposit_badge": "Acompte"
+  },
+  "facturx": {
+    "regenerated": "Factur-X régénéré.",
+    "regenerate_error": "Impossible de régénérer le Factur-X. Réessayez.",
+    "generating": "Génération en cours.",
+    "failed": "La génération a échoué. L'émission de la facture n'est pas affectée.",
+    "regenerate": "Régénérer le Factur-X",
+    "error": {
+      "service": "Service Factur-X indisponible ou génération refusée (détail dans les journaux de l'API)",
+      "storage": "Stockage du PDF Factur-X ou mise à jour du statut impossible",
+      "payload_not_issued": "Payload Factur-X refusé : Facture non émise : snapshots et totaux figés requis pour Factur-X",
+      "payload_deposit_unpaid": "Payload Factur-X refusé : Facture d'acompte sans encaissement figé : date d'encaissement requise pour Factur-X",
+      "payload_br_co_10": "Payload Factur-X refusé : BR-CO-10 : somme des lignes {{lineSum}} != HT figé {{ht}}",
+      "payload_unknown": "Payload Factur-X refusé : {{detail}}",
+      "unknown": "{{raw}}"
+    }
+  },
+  "legal_checklist": {
+    "summary_none": "Aucune information à compléter",
+    "summary_one": "{{count}} information(s) à compléter",
+    "summary_other": "{{count}} information(s) à compléter",
+    "title": "Avant d'émettre",
+    "complete": "Identité légale complète. La facture peut être émise.",
+    "incomplete": "Complétez ces informations pour pouvoir émettre la facture :"
+  },
+  "deposit": {
+    "collected_on": "paiement encaissé le {{date}}",
+    "collected": "paiement encaissé",
+    "lock_rate_editable": "Brouillon verrouillé : le montant vient du {{collected}}. Seuls le client rattaché, l'identité légale et le taux de TVA (budget du projet illisible) se complètent.",
+    "lock": "Brouillon verrouillé : le montant et les lignes viennent du {{collected}}. Seuls le client rattaché et l'identité légale se complètent.",
+    "rate_label": "Taux de TVA de l'acompte",
+    "rate_help": "Le budget du projet est illisible : choisissez le taux de TVA de cet acompte. Le montant encaissé ne change pas.",
+    "rate_submit": "Corriger le taux",
+    "rate_pending": "Correction…",
+    "rate_success": "Taux corrigé. Vérifiez le montant HT, puis émettez la facture.",
+    "rate_error": "Impossible de corriger le taux. Réessayez."
   }
 }

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { i18n } from "@/shared/i18n";
 import { cn } from "@/shared/lib/utils";
 import { LegalMissingList, type LegalMissingListProps } from "@/widgets/legal-missing-list/ui/legal-missing-list";
 
@@ -11,10 +13,13 @@ interface LegalChecklistProps extends Omit<LegalMissingListProps, "onAttachClien
 }
 
 function summaryText(count: number): string {
-  return count === 0 ? "Aucune information à compléter" : `${count} information(s) à compléter`;
+  return count === 0
+    ? i18n.t("invoice-detail:legal_checklist.summary_none")
+    : i18n.t("invoice-detail:legal_checklist.summary", { count });
 }
 
 export function LegalChecklist({ missing, isOwner, client, onAttachClient, onFocusCategory }: LegalChecklistProps) {
+  const { t } = useTranslation();
   const complete = missing.length === 0;
 
   return (
@@ -26,17 +31,17 @@ export function LegalChecklist({ missing, isOwner, client, onAttachClient, onFoc
       )}
     >
       <h2 id={LEGAL_CHECKLIST_ID} className="text-sm font-semibold">
-        Avant d'émettre
+        {t("invoice-detail:legal_checklist.title")}
       </h2>
       <p role="status" aria-live="polite" className="sr-only">
         {summaryText(missing.length)}
       </p>
 
       {complete ? (
-        <p className="mt-1 text-sm">Identité légale complète. La facture peut être émise.</p>
+        <p className="mt-1 text-sm">{t("invoice-detail:legal_checklist.complete")}</p>
       ) : (
         <>
-          <p className="mt-1 text-sm">Complétez ces informations pour pouvoir émettre la facture :</p>
+          <p className="mt-1 text-sm">{t("invoice-detail:legal_checklist.incomplete")}</p>
           <LegalMissingList
             missing={missing}
             isOwner={isOwner}

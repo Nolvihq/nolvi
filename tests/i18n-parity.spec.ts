@@ -120,9 +120,12 @@ describe.each(roots)("parité FR/EN : catalogue %s", (root) => {
     expect(diffs).toEqual([]);
   });
 
-  it("chaque clé garde le même jeu de marqueurs d'interpolation", () => {
+  it("chaque clé garde le même jeu de marqueurs d'interpolation (hors _i18n_ignore)", () => {
+    // Une clé listée dans _i18n_ignore de l'EN est volontairement différente : par exemple le texte français persisté
+    // par l'API (`{{raw}}`) que la version anglaise remplace par une phrase générique sans le montrer.
     const diffs = pairsOf(root).flatMap(({ namespace, fr, en }) =>
       flattenKeys(fr).flatMap((key) => {
+        if (ignoredKeys(en).includes(key)) return [];
         const frValue = valueAt(fr, key);
         const enValue = valueAt(en, key);
         if (typeof frValue !== "string" || typeof enValue !== "string") return [];

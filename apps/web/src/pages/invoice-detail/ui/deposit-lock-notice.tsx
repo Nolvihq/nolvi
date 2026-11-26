@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Lock } from "lucide-react";
 import { formatDateParis } from "@/entities/invoice/model";
 
@@ -12,14 +13,17 @@ interface DepositLockNoticeProps {
 }
 
 export function DepositLockNotice({ collectedAt, rateEditable = false }: DepositLockNoticeProps) {
-  const collected = collectedAt ? `paiement encaissé le ${formatDateParis(collectedAt)}` : "paiement encaissé";
+  const { t } = useTranslation();
+  const collected = collectedAt
+    ? t("invoice-detail:deposit.collected_on", { date: formatDateParis(collectedAt) })
+    : t("invoice-detail:deposit.collected");
   return (
     <div className="mb-6 flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
       <Lock className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
       <p className="flex-1">
         {rateEditable
-          ? `Brouillon verrouillé : le montant vient du ${collected}. Seuls le client rattaché, l'identité légale et le taux de TVA (budget du projet illisible) se complètent.`
-          : `Brouillon verrouillé : le montant et les lignes viennent du ${collected}. Seuls le client rattaché et l'identité légale se complètent.`}
+          ? t("invoice-detail:deposit.lock_rate_editable", { collected })
+          : t("invoice-detail:deposit.lock", { collected })}
       </p>
     </div>
   );

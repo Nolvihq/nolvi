@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { InvoiceDetailDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
@@ -11,13 +12,6 @@ import { VAT_RATE_OPTIONS } from "@/entities/invoice/compose";
 // membre choisit le taux, puis corrige : le serveur recalcule la ligne depuis le montant encaissé (D-23). L'émission
 // reste un clic séparé (D-05).
 
-const FIELD_LABEL = "Taux de TVA de l'acompte";
-const HELP_TEXT =
-  "Le budget du projet est illisible : choisissez le taux de TVA de cet acompte. Le montant encaissé ne change pas.";
-const SUBMIT_LABEL = "Corriger le taux";
-const PENDING_LABEL = "Correction…";
-const SUCCESS_TOAST = "Taux corrigé. Vérifiez le montant HT, puis émettez la facture.";
-const ERROR_TOAST = "Impossible de corriger le taux. Réessayez.";
 const SELECT_ID = "deposit-rate-select";
 
 export interface DepositRateEditorProps {
@@ -26,6 +20,7 @@ export interface DepositRateEditorProps {
 }
 
 export function DepositRateEditor({ invoiceId, lines }: DepositRateEditorProps) {
+  const { t } = useTranslation();
   const depositLine = lines.find((line) => line.sourceType === "DEPOSIT");
   const currentRate = depositLine ? Number(depositLine.vatRate) : null;
   const [rate, setRate] = useState<number | null>(currentRate);
@@ -41,13 +36,16 @@ export function DepositRateEditor({ invoiceId, lines }: DepositRateEditorProps) 
   const onCorrect = () =>
     update.mutate(
       { lineVatRates: [{ lineId: depositLine.id, vatRate: rate }] },
-      { onSuccess: () => toast.success(SUCCESS_TOAST), onError: () => toast.error(ERROR_TOAST) },
+      {
+        onSuccess: () => toast.success(t("invoice-detail:deposit.rate_success")),
+        onError: () => toast.error(t("invoice-detail:deposit.rate_error")),
+      },
     );
 
   return (
     <div className="mb-6 rounded-md border border-slate-200 bg-white p-4">
-      <Label htmlFor={SELECT_ID}>{FIELD_LABEL}</Label>
-      <p className="mt-1 text-xs text-slate-500">{HELP_TEXT}</p>
+      <Label htmlFor={SELECT_ID}>{t("invoice-detail:deposit.rate_label")}</Label>
+      <p className="mt-1 text-xs text-slate-500">{t("invoice-detail:deposit.rate_help")}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Select value={String(rate)} disabled={update.isPending} onValueChange={(value) => setRate(Number(value))}>
           <SelectTrigger id={SELECT_ID} className="h-9 w-28">
@@ -68,7 +66,7 @@ export function DepositRateEditor({ invoiceId, lines }: DepositRateEditorProps) 
           disabled={update.isPending || rate === currentRate}
           onClick={onCorrect}
         >
-          {update.isPending ? PENDING_LABEL : SUBMIT_LABEL}
+          {update.isPending ? t("invoice-detail:deposit.rate_pending") : t("invoice-detail:deposit.rate_submit")}
         </Button>
       </div>
     </div>

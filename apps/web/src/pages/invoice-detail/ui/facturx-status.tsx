@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Download, RefreshCw } from "lucide-react";
 import type { InvoiceDetailDto } from "@kessel/shared";
 import { Badge } from "@/shared/ui/badge";
@@ -6,19 +7,17 @@ import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { downloadInvoiceFile, useRegenerateFacturx } from "@/entities/invoice/api";
 import { FACTURX_STATUS_META } from "@/entities/invoice/status";
+import { facturxErrorMessage } from "../lib/facturx-error";
 
 // Carte Factur-X (INVUI-03). Hors brouillon. La régénération est réservée à l'owner (D-07) :
 // l'UI masque le bouton, le serveur (@OrgRoles owner) reste l'autorité.
-
-const DOWNLOAD_ERROR = "Impossible de télécharger le Factur-X. Réessayez.";
-const REGENERATE_OK = "Factur-X régénéré.";
-const REGENERATE_ERROR = "Impossible de régénérer le Factur-X. Réessayez.";
 
 function metaFor(status: string | null) {
   return status === "DONE" || status === "FAILED" ? FACTURX_STATUS_META[status] : FACTURX_STATUS_META.PENDING;
 }
 
 export function FacturxStatusCard({ invoice, isOwner }: { invoice: InvoiceDetailDto; isOwner: boolean }) {
+  const { t } = useTranslation();
   const [downloading, setDownloading] = useState(false);
   const regenerate = useRegenerateFacturx();
 
@@ -26,13 +25,15 @@ export function FacturxStatusCard({ invoice, isOwner }: { invoice: InvoiceDetail
 
   const status = invoice.facturxStatus;
   const meta = metaFor(status);
+  // Le diagnostic persisté est un texte français de l'API : seule sa clé de catalogue est affichée.
+  const failure = invoice.facturxError ? facturxErrorMessage(invoice.facturxError) : null;
 
   const handleDownload = async () => {
     setDownloading(true);
     try {
       await downloadInvoiceFile(invoice.id, "facturx", invoice.invoiceNumber ?? invoice.id);
     } catch {
-      toast.error(DOWNLOAD_ERROR);
+      toast.error(t("invoice-detail:actions.facturx_error"));
     } finally {
       setDownloading(false);
     }
@@ -40,8 +41,8 @@ export function FacturxStatusCard({ invoice, isOwner }: { invoice: InvoiceDetail
 
   const handleRegenerate = () => {
     regenerate.mutate(invoice.id, {
-      onSuccess: () => toast.success(REGENERATE_OK),
-      onError: () => toast.error(REGENERATE_ERROR),
+      onSuccess: () => toast.success(t("invoice-detail:facturx.regenerated")),
+      onError: () => toast.error(t("invoice-detail:facturx.regenerate_error")),
     });
   };
 
@@ -55,16 +56,16 @@ export function FacturxStatusCard({ invoice, isOwner }: { invoice: InvoiceDetail
       {status === "DONE" && (
         <Button variant="outline" disabled={downloading} aria-busy={downloading} onClick={handleDownload}>
           <Download className="h-4 w-4" />
-          {downloading ? "Téléchargement…" : "Télécharger le Factur-X"}
+          {downloading ? t("invoice-detail:actions.download_pending") : t("invoice-detail:actions.download_facturx")}
         </Button>
       )}
 
-      {status !== "DONE" && status !== "FAILED" && <p className="text-xs text-slate-500">Génération en cours.</p>}
+      {status !== "DONE" && status !== "FAILED" && <p className="text-xs text-slate-500">{t("invoice-detail:facturx.generating")}</p>}
 
       {status === "FAILED" && (
         <div className="rounded-md border border-red-200 bg-red-50 p-3 text-red-700">
-          {invoice.facturxError && <p className="mb-1 font-mono text-xs">{invoice.facturxError}</p>}
-          <p className="text-sm">La génération a échoué. L'émission de la facture n'est pas affectée.</p>
+          {failure && <p className="mb-1 font-mono text-xs">{t(failure.key, failure.values)}</p>}
+          <p className="text-sm">{t("invoice-detail:facturx.failed")}</p>
           {isOwner && (
             <Button
               variant="outline"
@@ -74,7 +75,7 @@ export function FacturxStatusCard({ invoice, isOwner }: { invoice: InvoiceDetail
               onClick={handleRegenerate}
             >
               <RefreshCw className="h-4 w-4" />
-              Régénérer le Factur-X
+              {t("invoice-detail:facturx.regenerate")}
             </Button>
           )}
         </div>
