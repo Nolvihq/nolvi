@@ -257,7 +257,7 @@ export class DeliveryService {
     const row = await this.resolveByToken(token);
     if (!row) return null;
 
-    const { lines, orgName, vatTotals, grandTotal: grand } = await this.buildRenderInput(row);
+    const { lines, orgName, locale, vatTotals, grandTotal: grand } = await this.buildRenderInput(row);
 
     return this.pdf.renderProposalPdf({
       title: row.title,
@@ -266,6 +266,7 @@ export class DeliveryService {
       grandTotal: grand,
       vatTotals,
       org: { name: orgName },
+      locale,
     });
   }
 
@@ -513,7 +514,7 @@ export class DeliveryService {
       throw new NotFoundException();
     }
 
-    const { lines, orgName, vatTotals, grandTotal: grand } = await this.buildRenderInput(row);
+    const { lines, orgName, locale, vatTotals, grandTotal: grand } = await this.buildRenderInput(row);
 
     return this.pdf.renderProposalPdf({
       title: row.title,
@@ -522,6 +523,7 @@ export class DeliveryService {
       grandTotal: grand,
       vatTotals,
       org: { name: orgName },
+      locale,
     });
   }
 
