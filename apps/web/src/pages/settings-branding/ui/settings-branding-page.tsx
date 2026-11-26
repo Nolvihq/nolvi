@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { isValidBrandColor, DEFAULT_BRAND_COLOR } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
@@ -35,6 +36,7 @@ interface BrandingFormProps {
 }
 
 function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingFormProps) {
+  const { t } = useTranslation();
   const { mutate: update, isPending } = useUpdateBranding();
 
   const [logo, setLogo] = useState<string>(initialLogo ?? "");
@@ -51,7 +53,7 @@ function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingForm
     setBrandColor(value);
     // Validation inline : UX seulement, le serveur est l'autorité.
     if (value && !isValidBrandColor(value)) {
-      setColorError("Format invalide. Utilisez un code hexadécimal (ex. #4F46E5).");
+      setColorError(t("settings-branding:branding.form.color_invalid"));
     } else {
       setColorError(null);
     }
@@ -69,13 +71,13 @@ function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingForm
       },
       {
         onSuccess: () => {
-          toast.success("Branding mis à jour.");
+          toast.success(t("settings-branding:branding.form.saved_toast"));
         },
         onError: (err) => {
           if (err.isBrandColorInvalid) {
-            setColorError("Format invalide. Utilisez un code hexadécimal (ex. #4F46E5).");
+            setColorError(t("settings-branding:branding.form.color_invalid"));
           } else {
-            toast.error("Échec de la mise à jour. Réessayez.");
+            toast.error(t("settings-branding:branding.form.update_error"));
           }
         },
       },
@@ -94,7 +96,7 @@ function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingForm
 
       <div>
         <Button type="submit" disabled={isViewer || isPending || !!colorError}>
-          {isPending ? "Enregistrement…" : "Enregistrer le branding"}
+          {isPending ? t("settings-branding:branding.form.saving") : t("settings-branding:branding.form.save")}
         </Button>
       </div>
     </form>
@@ -102,6 +104,7 @@ function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingForm
 }
 
 export function SettingsBrandingPage() {
+  const { t } = useTranslation();
   const { isViewer } = useSessionRole();
   const { data, isPending, isError, refetch } = useOrgSettings();
 
@@ -109,14 +112,14 @@ export function SettingsBrandingPage() {
     <div>
       <header className="mb-8">
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Apparence &amp; Branding
+          {t("settings-branding:branding.page.title")}
         </h1>
       </header>
 
       {isPending ? (
         <SkeletonForm />
       ) : isError ? (
-        <PageError onRetry={() => void refetch()} heading="Impossible de charger les paramètres." />
+        <PageError onRetry={() => void refetch()} heading={t("settings-branding:branding.page.load_error")} />
       ) : (
         <BrandingForm
           initialLogo={data.logo ?? null}

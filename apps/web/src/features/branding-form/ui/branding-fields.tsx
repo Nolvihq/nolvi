@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { DEFAULT_BRAND_COLOR, isValidBrandColor } from "@kessel/shared";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -20,12 +21,13 @@ interface BrandingFieldsProps {
 const HTTPS_URL = /^https:\/\/\S+$/i;
 
 export function BrandingFields({ logo, brandColor, onChange, errors, disabled }: BrandingFieldsProps) {
+  const { t } = useTranslation();
   const colorError = errors.brandColor;
   return (
     <>
       {/* Champ Logo */}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="branding-logo">Logo de l&apos;organisation</Label>
+        <Label htmlFor="branding-logo">{t("settings-branding:branding.fields.logo_label")}</Label>
         <Input
           id="branding-logo"
           type="url"
@@ -36,13 +38,13 @@ export function BrandingFields({ logo, brandColor, onChange, errors, disabled }:
           aria-describedby="branding-logo-helper"
         />
         <p id="branding-logo-helper" className="text-xs text-slate-500">
-          URL de l&apos;image affichée dans l&apos;en-tête du portail client.
+          {t("settings-branding:branding.fields.logo_helper")}
         </p>
         {/* Preview logo si URL non vide */}
         {HTTPS_URL.test(logo) && (
           <img
             src={logo}
-            alt="Aperçu du logo"
+            alt={t("settings-branding:branding.fields.logo_alt")}
             className="h-8 object-contain max-w-[160px] rounded border border-slate-200"
           />
         )}
@@ -50,14 +52,14 @@ export function BrandingFields({ logo, brandColor, onChange, errors, disabled }:
 
       {/* Champ Couleur principale */}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="branding-color-text">Couleur principale</Label>
+        <Label htmlFor="branding-color-text">{t("settings-branding:branding.fields.color_label")}</Label>
         <div className="flex items-center gap-2">
           <input
             type="color"
             value={isValidBrandColor(brandColor) ? brandColor : DEFAULT_BRAND_COLOR}
             onChange={(e) => onChange("brandColor", e.target.value)}
             className="h-10 w-10 rounded border border-slate-200 cursor-pointer p-1"
-            aria-label="Sélecteur de couleur"
+            aria-label={t("settings-branding:branding.fields.picker_aria")}
             disabled={disabled}
           />
           <Input
@@ -67,13 +69,13 @@ export function BrandingFields({ logo, brandColor, onChange, errors, disabled }:
             onChange={(e) => onChange("brandColor", e.target.value)}
             placeholder="#4F46E5"
             className="font-mono max-w-[120px]"
-            aria-label="Couleur en hexadécimal"
+            aria-label={t("settings-branding:branding.fields.hex_aria")}
             disabled={disabled}
             aria-describedby={colorError ? "branding-color-error" : "branding-color-helper"}
           />
         </div>
         <p id="branding-color-helper" className="text-xs text-slate-500">
-          Utilisée pour l&apos;en-tête et les accents du portail client.
+          {t("settings-branding:branding.fields.color_helper")}
         </p>
         {colorError && (
           <p id="branding-color-error" role="alert" className="text-xs text-red-600">

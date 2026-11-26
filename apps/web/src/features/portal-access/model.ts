@@ -1,4 +1,4 @@
-import { MAIL_DISABLED_TOOLTIP } from "@/entities/mail/model";
+import { mailDisabledTooltip } from "@/entities/mail/model";
 import { i18n } from "@/shared/i18n";
 
 // Logique pure du bloc « Accès portail » (UI-SPEC Surface 4). Aucun message ne contient le lien (T-01-73).
@@ -21,7 +21,7 @@ export function portalIssueErrorToast(): string {
 }
 
 export function portalSendDisabledReason(input: { mailDisabled: boolean; contactEmail: string | null }): string | null {
-  if (input.mailDisabled) return MAIL_DISABLED_TOOLTIP;
+  if (input.mailDisabled) return mailDisabledTooltip();
   if (!input.contactEmail || input.contactEmail.trim() === "") return i18n.t("organisations:portal_access.no_email_reason");
   return null;
 }

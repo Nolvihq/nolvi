@@ -6,7 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import type { InvoiceActionFlags } from "@/entities/invoice/model";
 import { useMailStatus } from "@/entities/mail/api";
-import { MAIL_DISABLED_TOOLTIP, isMailActionDisabled } from "@/entities/mail/model";
+import { isMailActionDisabled, mailDisabledTooltip } from "@/entities/mail/model";
 import { SendInvoiceDialog } from "./send-invoice-dialog";
 import type { SendMode } from "../model";
 
@@ -55,10 +55,10 @@ function MailButton({ id, label, disabled, activeTooltip, onClick }: MailButtonP
             {button}
           </span>
         </TooltipTrigger>
-        <TooltipContent>{MAIL_DISABLED_TOOLTIP}</TooltipContent>
+        <TooltipContent>{mailDisabledTooltip()}</TooltipContent>
       </Tooltip>
       <span id={id} className="sr-only">
-        {MAIL_DISABLED_TOOLTIP}
+        {mailDisabledTooltip()}
       </span>
     </TooltipProvider>
   );

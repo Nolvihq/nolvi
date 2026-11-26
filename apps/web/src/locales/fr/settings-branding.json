@@ -1,1 +1,40 @@
-{}
+{
+  "branding": {
+    "page": {
+      "title": "Apparence & Branding",
+      "load_error": "Impossible de charger les paramètres."
+    },
+    "form": {
+      "color_invalid": "Format invalide. Utilisez un code hexadécimal (ex. #4F46E5).",
+      "saved_toast": "Branding mis à jour.",
+      "update_error": "Échec de la mise à jour. Réessayez.",
+      "saving": "Enregistrement…",
+      "save": "Enregistrer le branding"
+    },
+    "fields": {
+      "logo_label": "Logo de l'organisation",
+      "logo_helper": "URL de l'image affichée dans l'en-tête du portail client.",
+      "logo_alt": "Aperçu du logo",
+      "color_label": "Couleur principale",
+      "picker_aria": "Sélecteur de couleur",
+      "hex_aria": "Couleur en hexadécimal",
+      "color_helper": "Utilisée pour l'en-tête et les accents du portail client."
+    }
+  },
+  "mail": {
+    "disabled_reason": "SMTP non configuré",
+    "disabled_tooltip": "SMTP non configuré : l'envoi d'emails est désactivé. Vous pouvez toujours copier le lien."
+  },
+  "test_email": {
+    "title": "Email de test",
+    "body": "Envoyez un email de test pour vérifier la configuration SMTP.",
+    "smtp_missing": "SMTP non configuré. Les emails ne partent pas ; les liens restent copiables. Renseignez les variables SMTP_* du serveur, puis redémarrez l'API.",
+    "generic_error": "Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.",
+    "forbidden": "Seul le propriétaire peut envoyer un email de test.",
+    "sent": "Email de test envoyé à {{to}}.",
+    "invalid_email": "Saisissez une adresse email valide.",
+    "send_to": "Envoyer à",
+    "sending": "Envoi…",
+    "send": "Envoyer un email de test"
+  }
+}
