@@ -20,5 +20,33 @@
     "picker_placeholder": "Choisir une prestation",
     "picker_cancel": "Annuler",
     "picker_add": "Ajouter"
+  },
+  "toolbar": {
+    "heading": "Titre",
+    "subheading": "Sous-titre",
+    "bold": "Gras",
+    "italic": "Italique",
+    "bullet_list": "Liste à puces",
+    "ordered_list": "Liste numérotée",
+    "link": "Lien",
+    "link_remove": "Retirer"
+  },
+  "autosave": {
+    "saving": "Enregistrement…",
+    "error": "Échec, nouvel essai…",
+    "saved": "Enregistré"
+  },
+  "export": {
+    "action": "Exporter PDF",
+    "generating": "Génération…",
+    "file_prefix": "proposition"
+  },
+  "pages": {
+    "untitled_proposal": "Proposition sans titre",
+    "untitled_template": "Template sans titre"
+  },
+  "deposit_readiness": {
+    "title": "Identité légale incomplète : l'acompte ne sera pas facturé automatiquement.",
+    "body": "Le client peut signer et payer l'acompte normalement. Sa facture d'acompte restera en brouillon tant que ces informations manquent :"
   }
 }

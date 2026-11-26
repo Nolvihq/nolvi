@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
 import type { ProposalDepositReadinessDto, ProposalStatus } from "@kessel/shared";
 import { useActiveRole } from "@/shared/lib/use-is-owner";
@@ -8,9 +9,6 @@ import { LegalMissingList } from "@/widgets/legal-missing-list/ui/legal-missing-
 // D-03 : avertissement NON bloquant avant l'envoi d'une proposition (UI-SPEC Surface 2).
 // Il n'agit jamais sur `Envoyer`. Rien pendant le chargement ou en erreur : information d'aide.
 
-const TITLE = "Identité légale incomplète : l'acompte ne sera pas facturé automatiquement.";
-const BODY =
-  "Le client peut signer et payer l'acompte normalement. Sa facture d'acompte restera en brouillon tant que ces informations manquent :";
 const WARNABLE_STATUSES: readonly ProposalStatus[] = ["DRAFT", "SENT"];
 
 /** Readiness à afficher, ou null. Même requête partagée (clé TanStack) entre la notice et la page. */
@@ -33,6 +31,7 @@ export function DepositReadinessNotice({ proposalId, status, titleId }: DepositR
 }
 
 function NoticeBlock({ readiness, titleId }: { readiness: ProposalDepositReadinessDto; titleId: string }) {
+  const { t } = useTranslation();
   const { isOwner } = useActiveRole();
   const { data: clientOrgs } = useClientOrgs();
   const client = readiness.clientOrgId ? (clientOrgs?.find((c) => c.id === readiness.clientOrgId) ?? null) : null;
@@ -42,9 +41,9 @@ function NoticeBlock({ readiness, titleId }: { readiness: ProposalDepositReadine
       <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
       <div className="min-w-0">
         <p id={titleId} className="text-sm font-semibold">
-          {TITLE}
+          {t("proposal-editor:deposit_readiness.title")}
         </p>
-        <p className="mt-1 text-xs">{BODY}</p>
+        <p className="mt-1 text-xs">{t("proposal-editor:deposit_readiness.body")}</p>
         <LegalMissingList missing={readiness.missing} isOwner={isOwner} client={client} />
       </div>
     </div>

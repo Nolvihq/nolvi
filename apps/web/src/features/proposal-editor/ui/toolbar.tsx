@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { Editor } from "@tiptap/react";
 import {
   Bold,
@@ -57,44 +58,45 @@ function ToolButton({ label, icon: Icon, isActive, disabled, onClick }: ToolButt
 }
 
 export function Toolbar({ editor }: ToolbarProps) {
+  const { t } = useTranslation();
   if (!editor) return null;
   return (
     <TooltipProvider delayDuration={300}>
       <div className="sticky top-28 z-10 mx-auto mb-4 flex h-10 max-w-3xl items-center gap-1 rounded-lg border border-slate-200 bg-white px-2">
         <ToolButton
-          label="Titre"
+          label={t("proposal-editor:toolbar.heading")}
           icon={Heading1}
           isActive={editor.isActive("heading", { level: 1 })}
           onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
         />
         <ToolButton
-          label="Sous-titre"
+          label={t("proposal-editor:toolbar.subheading")}
           icon={Heading2}
           isActive={editor.isActive("heading", { level: 2 })}
           onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
         />
         <Separator orientation="vertical" className="mx-1" />
         <ToolButton
-          label="Gras"
+          label={t("proposal-editor:toolbar.bold")}
           icon={Bold}
           isActive={editor.isActive("bold")}
           onClick={() => editor.chain().focus().toggleBold().run()}
         />
         <ToolButton
-          label="Italique"
+          label={t("proposal-editor:toolbar.italic")}
           icon={Italic}
           isActive={editor.isActive("italic")}
           onClick={() => editor.chain().focus().toggleItalic().run()}
         />
         <Separator orientation="vertical" className="mx-1" />
         <ToolButton
-          label="Liste à puces"
+          label={t("proposal-editor:toolbar.bullet_list")}
           icon={List}
           isActive={editor.isActive("bulletList")}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
         />
         <ToolButton
-          label="Liste numérotée"
+          label={t("proposal-editor:toolbar.ordered_list")}
           icon={ListOrdered}
           isActive={editor.isActive("orderedList")}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
@@ -109,6 +111,7 @@ export function Toolbar({ editor }: ToolbarProps) {
 // Affordance Lien : Popover avec Input URL + bouton "Lien" (applique) et "Retirer" (si lien existant).
 // URL vide/invalide => no-op (pas de toast, faible enjeu — 03-UI-SPEC).
 function LinkControl({ editor }: { editor: Editor }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const isActive = editor.isActive("link");
@@ -141,12 +144,12 @@ function LinkControl({ editor }: { editor: Editor }) {
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <Toggle pressed={isActive} aria-label="Lien">
+            <Toggle pressed={isActive} aria-label={t("proposal-editor:toolbar.link")}>
               <LinkIcon className="h-4 w-4" />
             </Toggle>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>Lien</TooltipContent>
+        <TooltipContent>{t("proposal-editor:toolbar.link")}</TooltipContent>
       </Tooltip>
       <PopoverContent>
         <div className="flex flex-col gap-2">
@@ -164,13 +167,13 @@ function LinkControl({ editor }: { editor: Editor }) {
                 onClick={remove}
                 className="text-xs text-slate-500 hover:text-slate-900"
               >
-                Retirer
+                {t("proposal-editor:toolbar.link_remove")}
               </button>
             ) : (
               <span />
             )}
             <Button size="sm" onClick={apply}>
-              Lien
+              {t("proposal-editor:toolbar.link")}
             </Button>
           </div>
         </div>

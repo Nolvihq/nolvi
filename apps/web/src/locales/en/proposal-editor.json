@@ -20,5 +20,33 @@
     "picker_placeholder": "Choose a service",
     "picker_cancel": "Cancel",
     "picker_add": "Add"
+  },
+  "toolbar": {
+    "heading": "Heading",
+    "subheading": "Subheading",
+    "bold": "Bold",
+    "italic": "Italic",
+    "bullet_list": "Bulleted list",
+    "ordered_list": "Numbered list",
+    "link": "Link",
+    "link_remove": "Remove link"
+  },
+  "autosave": {
+    "saving": "Saving…",
+    "error": "Could not save, retrying…",
+    "saved": "Saved"
+  },
+  "export": {
+    "action": "Export PDF",
+    "generating": "Generating…",
+    "file_prefix": "proposal"
+  },
+  "pages": {
+    "untitled_proposal": "Untitled proposal",
+    "untitled_template": "Untitled template"
+  },
+  "deposit_readiness": {
+    "title": "Incomplete legal identity: the deposit will not be invoiced automatically.",
+    "body": "The client can sign and pay the deposit as usual. The deposit invoice stays a draft until this information is complete:"
   }
 }

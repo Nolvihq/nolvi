@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/shared/ui/button";
@@ -30,6 +31,7 @@ export function TemplateEditorPage() {
 }
 
 function LoadedTemplateEditor({ template }: { template: Template }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const mutation = useUpdateTemplateBodySilent(template.id);
   const [state, setState] = useState<AutosaveState>("saved");
@@ -76,12 +78,12 @@ function LoadedTemplateEditor({ template }: { template: Template }) {
           className="flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="h-4 w-4" />
-          Retour
+          {t("common:actions.back")}
         </button>
         <input
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
-          placeholder="Template sans titre"
+          placeholder={t("proposal-editor:pages.untitled_template")}
           className="border-0 bg-transparent px-0 text-xl font-semibold tracking-tight text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
         />
         <div className="ml-auto">
@@ -111,12 +113,13 @@ function TemplateSkeleton() {
 }
 
 function TemplateError({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-center">
-      <p className="text-sm font-semibold text-red-600">Impossible de charger les données.</p>
-      <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
+      <p className="text-sm font-semibold text-red-600">{t("common:states.error.heading")}</p>
+      <p className="text-sm text-slate-500">{t("common:states.error.body")}</p>
       <Button variant="outline" onClick={onRetry}>
-        Réessayer
+        {t("common:states.error.retry")}
       </Button>
     </div>
   );

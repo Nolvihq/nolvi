@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Download } from "lucide-react";
 import { Button } from "@/shared/ui/button";
@@ -42,6 +43,7 @@ export function ProposalEditorPage() {
 }
 
 function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerated: boolean }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const autosave = useAutosave(proposal.id);
   const [title, setTitle] = useState(proposal.title);
@@ -74,12 +76,12 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
           className="flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="h-4 w-4" />
-          Retour
+          {t("common:actions.back")}
         </button>
         <input
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
-          placeholder="Proposition sans titre"
+          placeholder={t("proposal-editor:pages.untitled_proposal")}
           className="min-w-0 flex-1 basis-48 border-0 bg-transparent px-0 text-xl font-semibold tracking-tight text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
         />
         <Badge className={cn(statusMeta.badge)}>{statusMeta.label}</Badge>
@@ -94,7 +96,7 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
           />
           <Button onClick={exportPdf} disabled={isExporting}>
             <Download className="mr-2 h-4 w-4" />
-            {isExporting ? "Génération…" : "Exporter PDF"}
+            {isExporting ? t("proposal-editor:export.generating") : t("proposal-editor:export.action")}
           </Button>
         </div>
       </header>
@@ -131,12 +133,13 @@ function EditorSkeleton() {
 }
 
 function EditorError({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-center">
-      <p className="text-sm font-semibold text-red-600">Impossible de charger les données.</p>
-      <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
+      <p className="text-sm font-semibold text-red-600">{t("common:states.error.heading")}</p>
+      <p className="text-sm text-slate-500">{t("common:states.error.body")}</p>
       <Button variant="outline" onClick={onRetry}>
-        Réessayer
+        {t("common:states.error.retry")}
       </Button>
     </div>
   );
