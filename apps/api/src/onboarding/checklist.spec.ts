@@ -15,6 +15,8 @@ const NEW_ORG_MISSING = [
   { scope: "seller", field: "legalStreet", kind: "missing", group: "legal" },
   { scope: "seller", field: "legalPostalCode", kind: "missing", group: "legal" },
   { scope: "seller", field: "legalCity", kind: "missing", group: "legal" },
+  // Une org neuve est NORMAL sans numéro de TVA (R5, 07-06).
+  { scope: "seller", field: "vatNumber", kind: "missing", group: "legal" },
 ];
 const DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Offre." }] }] };
 
@@ -108,8 +110,53 @@ describe("e2e GET /api/orgs/me/checklist (ONB-06 — real PG)", () => {
     expect(checklist.steps.legalIdentity.missing).toEqual([
       { scope: "seller", field: "siret", kind: "missing", group: "legal" },
       { scope: "seller", field: "legalPostalCode", kind: "missing", group: "legal" },
+      { scope: "seller", field: "vatNumber", kind: "missing", group: "legal" },
     ]);
     expect(checklist.doneCount).toBe(0);
+  });
+
+  describe("numéro de TVA vendeur (R5, 07-06)", () => {
+    const VAT_ITEM = { scope: "seller", field: "vatNumber", kind: "missing", group: "legal" };
+
+    it("org NORMAL sans numéro de TVA : étape d'identité à faire, avec l'item vatNumber", async () => {
+      const user = await signup(app, "chk-vat-missing");
+      const orgId = await orgOf(user);
+      await seedIssuableIdentity(app, orgId);
+      await app.basePrisma.organization.update({ where: { id: orgId }, data: { vatRegime: "NORMAL", vatNumber: null } });
+
+      const { steps } = await readChecklist(user);
+
+      expect(steps.legalIdentity).toEqual({ done: false, missing: [VAT_ITEM] });
+    });
+
+    it("org NORMAL avec numéro de TVA : étape faite", async () => {
+      const user = await signup(app, "chk-vat-present");
+      const orgId = await orgOf(user);
+      await seedIssuableIdentity(app, orgId);
+      await app.basePrisma.organization.update({ where: { id: orgId }, data: { vatRegime: "NORMAL" } });
+
+      expect((await readChecklist(user)).steps.legalIdentity).toEqual({ done: true, missing: [] });
+    });
+
+    it("org FRANCHISE sans numéro de TVA : étape faite", async () => {
+      const user = await signup(app, "chk-vat-franchise");
+      const orgId = await orgOf(user);
+      await seedIssuableIdentity(app, orgId);
+      await app.basePrisma.organization.update({ where: { id: orgId }, data: { vatRegime: "FRANCHISE", vatNumber: null } });
+
+      expect((await readChecklist(user)).steps.legalIdentity).toEqual({ done: true, missing: [] });
+    });
+
+    it("surcharge de routage vendeur sans le SIREN du SIRET en préfixe : item routingAddress invalide", async () => {
+      const user = await signup(app, "chk-routing");
+      const orgId = await orgOf(user);
+      await seedIssuableIdentity(app, orgId);
+      await app.basePrisma.organization.update({ where: { id: orgId }, data: { routingAddress: "999999999" } });
+
+      expect((await readChecklist(user)).steps.legalIdentity.missing).toEqual([
+        { scope: "seller", field: "routingAddress", kind: "invalid", group: "legal" },
+      ]);
+    });
   });
 
   it("un client créé fait la deuxième étape, sans toucher aux autres", async () => {

@@ -43,7 +43,18 @@ export class ChecklistService {
   private async readSeller(orgId: string): Promise<SellerLegalIdentity | null> {
     return forOrg(orgId).organization.findUnique({
       where: { id: orgId },
-      select: { siret: true, legalStreet: true, legalPostalCode: true, legalCity: true, legalCountry: true },
+      // vatRegime, vatNumber et routingAddress alimentent les règles R5 et R6 du vendeur (07-06) : une org NORMAL
+      // existante sans numéro de TVA voit l'étape d'identité légale repasser à « à faire ». C'est voulu (RESEARCH section 5).
+      select: {
+        siret: true,
+        legalStreet: true,
+        legalPostalCode: true,
+        legalCity: true,
+        legalCountry: true,
+        vatRegime: true,
+        vatNumber: true,
+        routingAddress: true,
+      },
     });
   }
 
