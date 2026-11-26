@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   ResendFeedback,
   useResendWithCountdown,
@@ -16,21 +17,23 @@ import { Label } from "@/shared/ui/label";
 const H1_CLASS = "text-xl font-semibold tracking-tight text-slate-900";
 
 function VerifiedCard() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const session = useSession();
   const hasSession = session.data != null;
   return (
     <AuthCard size="sm">
-      <h1 className={H1_CLASS}>Adresse confirmée</h1>
-      <p className="mt-4 text-sm text-slate-900">Votre compte est actif.</p>
+      <h1 className={H1_CLASS}>{t("auth:verify.confirmed_title")}</h1>
+      <p className="mt-4 text-sm text-slate-900">{t("auth:verify.confirmed_body")}</p>
       <Button type="button" className="mt-6 w-full" onClick={() => navigate(hasSession ? "/" : "/login")}>
-        {hasSession ? "Ouvrir Kessel" : "Se connecter"}
+        {hasSession ? t("auth:verify.open_app") : t("auth:verify.sign_in")}
       </Button>
     </AuthCard>
   );
 }
 
 function ExpiredLinkCard() {
+  const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const { send, secondsLeft, isPending, outcome } = useResendWithCountdown(false);
   const isWaiting = secondsLeft > 0;
@@ -44,25 +47,23 @@ function ExpiredLinkCard() {
 
   return (
     <AuthCard size="sm">
-      <h1 className={H1_CLASS}>Lien invalide ou expiré</h1>
-      <p className="mt-4 text-sm text-slate-900">
-        Ce lien de confirmation ne fonctionne plus. Saisissez votre adresse pour en recevoir un nouveau.
-      </p>
+      <h1 className={H1_CLASS}>{t("auth:verify.expired_title")}</h1>
+      <p className="mt-4 text-sm text-slate-900">{t("auth:verify.expired_body")}</p>
       <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">{t("auth:fields.email")}</Label>
           <Input
             id="email"
             type="email"
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="vous@exemple.fr"
+            placeholder={t("auth:fields.email_placeholder")}
             required
           />
         </div>
         <Button type="submit" className="w-full tabular-nums" disabled={isWaiting || isPending}>
-          {isWaiting ? `Renvoyer l'email de confirmation (${secondsLeft} s)` : "Renvoyer l'email de confirmation"}
+          {isWaiting ? t("auth:resend.confirmation_wait", { seconds: secondsLeft }) : t("auth:resend.confirmation")}
         </Button>
         <ResendFeedback outcome={outcome} />
       </form>

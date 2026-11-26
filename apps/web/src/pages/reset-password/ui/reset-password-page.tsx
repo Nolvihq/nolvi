@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import {
   authErrorMessage,
@@ -23,15 +24,14 @@ const H1_CLASS = "text-xl font-semibold tracking-tight text-slate-900";
 const ERROR_ID = "reset-error";
 
 function InvalidLinkCard() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   return (
     <AuthCard size="sm">
-      <h1 className={H1_CLASS}>Lien invalide ou expiré</h1>
-      <p className="mt-4 text-sm text-slate-900">
-        Ce lien de réinitialisation ne fonctionne plus. Demandez-en un nouveau.
-      </p>
+      <h1 className={H1_CLASS}>{t("auth:reset.invalid_title")}</h1>
+      <p className="mt-4 text-sm text-slate-900">{t("auth:reset.invalid_body")}</p>
       <Button type="button" className="mt-6 w-full" onClick={() => navigate("/forgot-password")}>
-        Demander un nouveau lien
+        {t("auth:reset.request_new")}
       </Button>
     </AuthCard>
   );
@@ -43,6 +43,7 @@ interface ResetFormProps {
 }
 
 function ResetForm({ token, onInvalidToken }: ResetFormProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -69,10 +70,10 @@ function ResetForm({ token, onInvalidToken }: ResetFormProps) {
   const describedBy = errorMessage !== null ? ERROR_ID : undefined;
   return (
     <AuthCard size="sm">
-      <h1 className={`${H1_CLASS} mb-6`}>Nouveau mot de passe</h1>
+      <h1 className={`${H1_CLASS} mb-6`}>{t("auth:reset.title")}</h1>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <Label htmlFor="new-password">Nouveau mot de passe</Label>
+          <Label htmlFor="new-password">{t("auth:reset.new_password")}</Label>
           <Input
             id="new-password"
             type="password"
@@ -82,10 +83,10 @@ function ResetForm({ token, onInvalidToken }: ResetFormProps) {
             required
             aria-describedby={describedBy}
           />
-          <p className="text-xs text-slate-500">8 caractères minimum.</p>
+          <p className="text-xs text-slate-500">{t("auth:fields.password_help")}</p>
         </div>
         <div className="flex flex-col gap-1">
-          <Label htmlFor="confirm-password">Confirmer le mot de passe</Label>
+          <Label htmlFor="confirm-password">{t("auth:reset.confirm_password")}</Label>
           <Input
             id="confirm-password"
             type="password"
@@ -102,7 +103,7 @@ function ResetForm({ token, onInvalidToken }: ResetFormProps) {
           </p>
         )}
         <Button type="submit" className="w-full" disabled={reset.isPending}>
-          {reset.isPending ? "Modification…" : "Changer le mot de passe"}
+          {reset.isPending ? t("auth:reset.submitting") : t("auth:reset.submit")}
         </Button>
       </form>
     </AuthCard>
