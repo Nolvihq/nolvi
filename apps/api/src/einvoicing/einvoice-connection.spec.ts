@@ -517,5 +517,32 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
         process.env.EINVOICE_CREDENTIALS_KEYS = saved;
       }
     });
+
+    it("M1 : une clé retirée du trousseau passe la connexion en BLOCKED NOT_CONFIGURED, l'owner la voit, la clé remise la réactive", async () => {
+      const org = await connected("CleRetiree");
+      const saved = process.env.EINVOICE_CREDENTIALS_KEYS;
+      process.env.EINVOICE_CREDENTIALS_KEYS = `k9:${"ef".repeat(32)}`;
+      try {
+        expect(await service().loadActiveConnection(org.orgId)).toBeNull();
+
+        const row = await getRow(org);
+        expect(row.status).toBe("BLOCKED");
+        expect(row.lastTestOk).toBe(false);
+        expect(row.lastTestErrorCode).toBe("NOT_CONFIGURED");
+        // Les identifiants chiffrés restent en base : rien n'est perdu, seule la clé manque.
+        expect(row.credentialsCipher).not.toBeNull();
+        const dto = (await (await call(org.cookie, "GET", CONNECTION)).json()) as { state: string };
+        expect(dto.state).toBe("blocked");
+        // Plus ACTIVE : la réclamation d'envoi et le relevé ne reprennent plus la connexion.
+        expect(await service().loadActiveCredentials(org.orgId)).toBeNull();
+      } finally {
+        process.env.EINVOICE_CREDENTIALS_KEYS = saved;
+      }
+
+      const retest = await call(org.cookie, "POST", `${CONNECTION}/test`);
+      expect(retest.status).toBe(200);
+      expect((await getRow(org)).status).toBe("ACTIVE");
+      expect(await service().loadActiveCredentials(org.orgId)).toEqual({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+    });
   });
 });

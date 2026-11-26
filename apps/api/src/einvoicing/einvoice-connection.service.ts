@@ -220,6 +220,10 @@ export class EInvoiceConnectionService {
       };
     } catch (error: unknown) {
       this.logger.error(`Identifiants PA illisibles pour une org : ${JSON.stringify(describeError(error))}`);
+      // Clé retirée du trousseau ou trousseau absent : sans ce passage en BLOCKED, la connexion resterait ACTIVE et
+      // l'envoi serait reprogrammé sans fin, sans signal pour l'owner. BLOCKED la sort de la réclamation et du relevé,
+      // la page de connexion affiche l'état « à rétablir », et un test réussi (clé remise) la réactive.
+      await this.markBlocked(orgId, "NOT_CONFIGURED");
       return null;
     }
   }
