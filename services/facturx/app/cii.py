@@ -295,8 +295,15 @@ def build_cii_xml(payload: InvoicePayload) -> bytes:
         _line_item(transaction, position, line, payload.vatSnapshot.regime)
 
     agreement = _add(transaction, "ram:ApplicableHeaderTradeAgreement")
+    # Chorus Pro references (D-15), assumption A3: the whole mapping is these two spots; swap here if the
+    # accountant or Chorus Pro says otherwise. BT-10 is the first child of the agreement.
+    if payload.buyerReference:
+        _add(agreement, "ram:BuyerReference", payload.buyerReference)  # BT-10
     _seller_party(agreement, payload.seller, payload.vatSnapshot.regime)
     _buyer_party(agreement, payload.buyer)
+    if payload.orderReference:  # BT-13, right after BuyerTradeParty in the XSD sequence
+        order = _add(agreement, "ram:BuyerOrderReferencedDocument")
+        _add(order, "ram:IssuerAssignedID", payload.orderReference)
 
     # Mandatory in the CII sequence yet forbidden empty (schematron R008): fill with
     # the delivery date (BT-72 = issue date for a service invoice).

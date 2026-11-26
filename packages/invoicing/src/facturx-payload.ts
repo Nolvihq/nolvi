@@ -85,6 +85,11 @@ export interface FacturxPayload {
   paidAmount: string | null; // BT-113, acompte payé seulement (= ttcTotal)
   duePayableAmount: string | null; // BT-115 : "0.00" sur un acompte payé, sinon null (Python reprend le TTC)
   deposit: DepositFacts | null; // faits du PDF d'acompte
+  // Références Chorus Pro (D-15). Hypothèse A3 : code service du client public -> BT-10 (BuyerReference),
+  // numéro d'engagement -> BT-13 (BuyerOrderReferencedDocument). À inverser ici et dans cii.py si le comptable
+  // ou Chorus Pro tranche autrement.
+  buyerReference: string | null;
+  orderReference: string | null;
   lines: FacturxLine[];
   vatSnapshot: VatTotals;
   htTotal: string;
@@ -102,6 +107,12 @@ function money(value: string): string {
 // Chaîne vide -> null : Python refuse les textes vides (XmlText min_length=1).
 function textOrNull(value: string | null | undefined): string | null {
   return value != null && value.trim() !== "" ? value : null;
+}
+
+// Référence saisie par l'utilisateur : espaces retirés, vide -> null (Python refuse les textes vides).
+function trimmedOrNull(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
 }
 
 // Jour calendaire Europe/Paris (date légale française d'une facture), pas le jour UTC.
@@ -260,6 +271,8 @@ export function toFacturxPayload(dto: InvoiceDto): FacturxPayload {
     paidAmount: paidDeposit ? money(dto.ttcTotal) : null,
     duePayableAmount: paidDeposit ? new Decimal(0).toFixed(MONEY_SCALE) : null,
     deposit: paidDeposit ? depositFacts(paidDeposit) : null,
+    buyerReference: trimmedOrNull(buyer?.serviceCode), // BT-10 (hypothèse A3), code figé à l'émission
+    orderReference: trimmedOrNull(dto.commitmentNumber), // BT-13 (hypothèse A3)
     lines: lines.map((l, i) => ({
       description: l.description,
       quantity: new Decimal(l.quantity).toFixed(),

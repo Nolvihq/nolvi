@@ -71,6 +71,7 @@ const dto = {
     name: "Client Exemple SARL",
     siren: "73282932000009",
     isPublicEntity: true,
+    serviceCode: "SERV-01",
     routingAddress: null,
     country: "FR",
     street: "5 Avenue des Champs",
@@ -81,6 +82,7 @@ const dto = {
   vatTotal: "19.99",
   ttcTotal: vat.ttc,
   currency: "EUR",
+  commitmentNumber: "EJ-2026-0042",
   depositPaymentId: null,
   depositSnapshot: null,
   priorInvoiceRefs: [],
@@ -112,7 +114,7 @@ describe("contrat Factur-X TS -> Python", () => {
       expect(payload.buyer[key]).toBe(fx.buyer[key]);
     }
     const root = payload as unknown as Record<string, unknown>;
-    const phase3Keys = ["billingRole", "priorInvoices", "paidAmount", "duePayableAmount", "deposit"];
+    const phase3Keys = ["buyerReference", "orderReference", "billingRole", "priorInvoices", "paidAmount", "duePayableAmount", "deposit"];
     for (const key of ["operationCategory", "deliveryAddress", "vatOnDebitsApplies", ...phase3Keys]) {
       expect(root[key]).toEqual(fixture[key]);
     }

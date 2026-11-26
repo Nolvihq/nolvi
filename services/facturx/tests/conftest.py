@@ -666,6 +666,8 @@ def _payload_contract_reference() -> dict[str, Any]:
     payload["operationCategory"] = "MIXED"
     payload["deliveryAddress"] = copy.deepcopy(_DELIVERY)
     payload["vatOnDebitsApplies"] = True
+    payload["buyerReference"] = "SERV-01"  # BT-10 (D-15)
+    payload["orderReference"] = "EJ-2026-0042"  # BT-13 (D-15)
     return payload
 
 

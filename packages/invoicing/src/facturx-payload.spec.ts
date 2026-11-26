@@ -256,6 +256,40 @@ describe("toFacturxPayload", () => {
     });
   });
 
+  describe("références Chorus Pro (D-15, hypothèse A3)", () => {
+    const buyerWith = (extra: Record<string, unknown>) => ({
+      name: "Mairie",
+      siren: "852147963",
+      country: "FR",
+      ...extra,
+    });
+
+    it("code service figé -> buyerReference (BT-10), engagement -> orderReference (BT-13), espaces retirés", () => {
+      const p = toFacturxPayload(
+        issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", {
+          buyerSnapshot: buyerWith({ serviceCode: "  SERV-01 " }),
+          commitmentNumber: " EJ-2026-0042 ",
+        }),
+      );
+      expect(p.buyerReference).toBe("SERV-01");
+      expect(p.orderReference).toBe("EJ-2026-0042");
+    });
+
+    it("absents, vides ou snapshot ancien sans serviceCode -> null", () => {
+      const none = toFacturxPayload(issuedDto([dtoLine(0, "1", "10", "0.2000")]));
+      expect(none.buyerReference).toBeNull();
+      expect(none.orderReference).toBeNull();
+      const blank = toFacturxPayload(
+        issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", {
+          buyerSnapshot: buyerWith({ serviceCode: "   " }),
+          commitmentNumber: "  ",
+        }),
+      );
+      expect(blank.buyerReference).toBeNull();
+      expect(blank.orderReference).toBeNull();
+    });
+  });
+
   it("buyer null conservé tel quel (Python le refusera en 422)", () => {
     const p = toFacturxPayload(issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", { buyerSnapshot: null }));
     expect(p.buyer).toBeNull();

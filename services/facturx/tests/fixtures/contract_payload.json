@@ -1,5 +1,6 @@
 {
   "billingRole": "STANDARD",
+  "buyerReference": "SERV-01",
   "buyer": {
     "city": "Lyon",
     "country": "FR",
@@ -34,6 +35,7 @@
     }
   ],
   "locale": "fr",
+  "orderReference": "EJ-2026-0042",
   "operationCategory": "MIXED",
   "paidAmount": null,
   "priorInvoices": [],

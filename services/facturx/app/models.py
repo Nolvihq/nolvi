@@ -275,6 +275,9 @@ class InvoicePayload(BaseModel):
     paidAmount: Money | None = None  # BT-113, deposit invoice only (= ttcTotal)
     duePayableAmount: Money | None = None  # BT-115, defaults to ttcTotal
     deposit: DepositFacts | None = None
+    # Chorus Pro references (D-15, assumption A3): service code -> BT-10, commitment number -> BT-13.
+    buyerReference: XmlText | None = None
+    orderReference: XmlText | None = None
 
     @field_validator("issuedAt", "dueDate", mode="before")
     @classmethod
@@ -285,6 +288,11 @@ class InvoicePayload(BaseModel):
     @classmethod
     def _xml_safe(cls, value: str) -> str:
         return _check_xml_text(value)
+
+    @field_validator("buyerReference", "orderReference")
+    @classmethod
+    def _references_xml_safe(cls, value: str | None) -> str | None:
+        return None if value is None else _check_xml_text(value)
 
     @model_validator(mode="after")
     def _totals_match_snapshot(self) -> InvoicePayload:

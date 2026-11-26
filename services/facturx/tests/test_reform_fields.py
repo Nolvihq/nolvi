@@ -166,6 +166,48 @@ def test_credit_note_passes_fr_ctc_schematron(make_payload: Any) -> None:
     assert xml_check_schematron(_xml(make_payload("avoir_services")), check_option="fr-ctc") is True
 
 
+AGREEMENT = "//ram:ApplicableHeaderTradeAgreement"
+BT10 = AGREEMENT + "/ram:BuyerReference"
+BT13 = AGREEMENT + "/ram:BuyerOrderReferencedDocument/ram:IssuerAssignedID"
+
+
+def _chorus_payload(make_payload: Any) -> dict[str, Any]:
+    payload = make_payload("client_public")
+    payload["buyerReference"] = "SERV-01"
+    payload["orderReference"] = "EJ-2026-0042"
+    return payload
+
+
+def test_chorus_references_bt10_and_bt13(make_payload: Any) -> None:
+    root = _build(_chorus_payload(make_payload))
+    assert _text(root, BT10) == "SERV-01"
+    assert _text(root, BT13) == "EJ-2026-0042"
+    tags = _children_tags(root, AGREEMENT)
+    assert tags[0] == "BuyerReference"
+    assert tags.index("BuyerOrderReferencedDocument") == tags.index("BuyerTradeParty") + 1
+
+
+def test_chorus_references_pass_xsd_base_and_fr_ctc(make_payload: Any) -> None:
+    xml = _xml(_chorus_payload(make_payload))
+    assert xml_check_xsd(xml, flavor="factur-x", level="en16931") is True
+    assert xml_check_schematron(xml, check_option="base") is True
+    assert xml_check_schematron(xml, check_option="fr-ctc") is True
+
+
+def test_chorus_references_absent_by_default(make_payload: Any) -> None:
+    root = _build(make_payload("client_public"))
+    assert root.xpath(BT10, namespaces=NS) == []
+    assert root.xpath(AGREEMENT + "/ram:BuyerOrderReferencedDocument", namespaces=NS) == []
+
+
+@pytest.mark.parametrize("field", ["buyerReference", "orderReference"])
+def test_chorus_reference_with_control_character_is_refused(make_payload: Any, field: str) -> None:
+    payload = make_payload("client_public")
+    payload[field] = "EJ-1"
+    with pytest.raises(ValidationError):
+        InvoicePayload(**payload)
+
+
 # Sondes des règles de pré-validation de 07-01 (D-07) : chaque règle reflète un vrai rejet des validateurs.
 # Données synthétiques de conftest uniquement, jamais de point de validation distant.
 def test_probe_r4_invoice_without_line_is_rejected_by_the_model(make_payload: Any) -> None:
