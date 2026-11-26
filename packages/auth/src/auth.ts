@@ -10,7 +10,7 @@ import { retainRequestClones } from "./retain-request-clones";
 import { verifyLinkGuard } from "./verify-link-guard";
 import { createSignupGateHook, type CaptchaCheck } from "./signup-gate";
 import { altchaSecretFromEnv, verifyAltchaPayload } from "./captcha";
-import { authMailer } from "./mail-bridge";
+import { authMailLocaleFromRequest, authMailer } from "./mail-bridge";
 import { describeError } from "./describe-error";
 import { resolveTrustedOrigins } from "./trusted-origins";
 import { oauthPlugins } from "./oauth";
@@ -88,8 +88,8 @@ export const auth = betterAuth({
     requireEmailVerification: smtpConfigured,
     minPasswordLength: 8,
     maxPasswordLength: 128,
-    sendResetPassword: async ({ user, url }) => {
-      void authMailer.sendReset({ to: user.email, url });
+    sendResetPassword: async ({ user, url }, request) => {
+      void authMailer.sendReset({ to: user.email, url, locale: authMailLocaleFromRequest(request) });
     },
     resetPasswordTokenExpiresIn: RESET_LINK_TTL_SECONDS,
     revokeSessionsOnPasswordReset: true,
@@ -98,8 +98,8 @@ export const auth = betterAuth({
     sendOnSignUp: smtpConfigured,
     expiresIn: VERIFICATION_LINK_TTL_SECONDS,
     autoSignInAfterVerification: false,
-    sendVerificationEmail: async ({ user, url }) => {
-      void authMailer.sendVerification({ to: user.email, url });
+    sendVerificationEmail: async ({ user, url }, request) => {
+      void authMailer.sendVerification({ to: user.email, url, locale: authMailLocaleFromRequest(request) });
     },
   },
   // Limite de débit (T-04-19) : active en production seulement, stockage mémoire (instance unique, remise

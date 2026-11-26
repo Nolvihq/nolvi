@@ -64,3 +64,71 @@ describe("renderResetPasswordEmail", () => {
     expect(mail.text).not.toMatch(DURATION);
   });
 });
+
+describe("renderVerifyEmail en anglais", () => {
+  const mail = renderVerifyEmail({ url: VERIFY_URL }, "en");
+
+  it("correspond au snapshot", () => {
+    expect(mail.subject).toMatchSnapshot();
+    expect(mail.html).toMatchSnapshot();
+    expect(mail.text).toMatchSnapshot();
+  });
+
+  it("a un objet anglais sur une seule ligne et un html lang=en", () => {
+    expect(mail.subject).toBe("Confirm your email address");
+    expect(mail.subject).not.toMatch(/[\r\n]/);
+    expect(mail.html).toContain('<html lang="en">');
+  });
+
+  it("porte le bouton unique, le lien et la phrase d'ignorance en anglais, sans français", () => {
+    expect(mail.html).toContain("Confirm my address");
+    expect(mail.html.match(/<a /g)).toHaveLength(1);
+    expect(mail.text).toContain(VERIFY_URL);
+    expect(mail.text).toContain("If you did not create this account, ignore this email.");
+    expect(mail.text).not.toMatch(/Bonjour|Confirmer|ignorez/);
+  });
+
+  it("ne cite aucune durée", () => {
+    expect(mail.text).not.toMatch(DURATION);
+  });
+
+  it("échappe une URL hostile dans le HTML", () => {
+    const hostile = renderVerifyEmail({ url: 'https://kessel.example/x?a=<b>"' }, "en");
+
+    expect(hostile.html).not.toContain("<b>");
+    expect(hostile.html).toContain("&lt;b&gt;");
+  });
+});
+
+describe("renderResetPasswordEmail en anglais", () => {
+  const mail = renderResetPasswordEmail({ url: RESET_URL }, "en");
+
+  it("correspond au snapshot", () => {
+    expect(mail.subject).toMatchSnapshot();
+    expect(mail.html).toMatchSnapshot();
+    expect(mail.text).toMatchSnapshot();
+  });
+
+  it("a un objet anglais sur une seule ligne", () => {
+    expect(mail.subject).toBe("Reset your password");
+    expect(mail.subject).not.toMatch(/[\r\n]/);
+  });
+
+  it("porte le bouton unique vers le lien et la phrase d'ignorance en anglais", () => {
+    expect(mail.html).toContain("Choose a new password");
+    expect(mail.html.match(/<a /g)).toHaveLength(1);
+    expect(mail.text).toContain(RESET_URL);
+    expect(mail.text).toContain("If you did not make this request, ignore this email: your password does not change.");
+  });
+
+  it("ne cite aucune durée", () => {
+    expect(mail.text).not.toMatch(DURATION);
+  });
+});
+
+describe("langue par défaut des emails de compte", () => {
+  it("sans locale, le rendu est identique au rendu français explicite", () => {
+    expect(renderVerifyEmail({ url: VERIFY_URL })).toEqual(renderVerifyEmail({ url: VERIFY_URL }, "fr"));
+    expect(renderResetPasswordEmail({ url: RESET_URL })).toEqual(renderResetPasswordEmail({ url: RESET_URL }, "fr"));
+  });
+});

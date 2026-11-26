@@ -16,6 +16,13 @@ export interface DepositInvoiceBodyArgs {
   collectedAt: string;
 }
 
+export interface AccountLinkMessages {
+  subject: string;
+  body: string;
+  cta: string;
+  ignore: string;
+}
+
 export interface MailMessages {
   greeting: string;
   testSubject: string;
@@ -43,6 +50,27 @@ export interface MailMessages {
   depositRateFallbackCheck: string;
   depositRateFallbackAlso: (rate: string) => string;
   legalFieldLabel: (item: MissingLegalField) => string;
+  verify: AccountLinkMessages;
+  reset: AccountLinkMessages;
+  orgExportReady: {
+    subject: string;
+    body: (expiresOn: string) => string;
+    cta: string;
+    footer: string;
+  };
+  invoicesMonthly: {
+    subject: (periodLabel: string) => string;
+    attachmentBody: (periodLabel: string) => string;
+    linkBody: (periodLabel: string, expiresOn: string) => string;
+    legalReminder: string;
+    cta: string;
+    footer: string;
+  };
+  membershipRemoved: {
+    subject: (orgName: string) => string;
+    body: (orgName: string) => string;
+    footer: string;
+  };
 }
 
 // Libellés des champs d'identité manquants, alignés sur LEGAL_FIELD_LABEL de l'interface web (status.ts).
@@ -122,6 +150,41 @@ const FR: MailMessages = {
   depositRateFallbackAlso: (rate) =>
     `La TVA a aussi été calculée au taux par défaut de votre organisation (${rate} %), car le budget du projet n'a pas pu être lu. Vérifiez ce taux avant d'émettre la facture.`,
   legalFieldLabel: (item) => labelOf(FR_FIELDS, item),
+  verify: {
+    subject: "Confirmez votre adresse email",
+    body: "Bienvenue sur Kessel. Confirmez votre adresse pour activer votre compte.",
+    cta: "Confirmer mon adresse",
+    ignore: "Si vous n'êtes pas à l'origine de cette inscription, ignorez cet email.",
+  },
+  reset: {
+    subject: "Réinitialisez votre mot de passe",
+    body: "Vous avez demandé à choisir un nouveau mot de passe.",
+    cta: "Choisir un nouveau mot de passe",
+    ignore: "Si vous n'êtes pas à l'origine de cette demande, ignorez cet email : votre mot de passe ne change pas.",
+  },
+  orgExportReady: {
+    subject: "Votre export de données est prêt",
+    body: (expiresOn) =>
+      `L'export de votre organisation est prêt. Connectez-vous pour le télécharger avant le ${expiresOn}.`,
+    cta: "Télécharger l'export",
+    footer: "Vous recevez cet email car vous avez demandé l'export des données de votre organisation.",
+  },
+  invoicesMonthly: {
+    subject: (periodLabel) => `Vos factures de ${periodLabel}`,
+    attachmentBody: (periodLabel) =>
+      `Vous trouverez en pièce jointe les factures, avoirs et factures d'acompte émis en ${periodLabel} (PDF et Factur-X). Conservez cette archive : Kessel n'est pas votre archive légale.`,
+    linkBody: (periodLabel, expiresOn) =>
+      `L'archive de vos factures de ${periodLabel} est trop volumineuse pour être jointe. Connectez-vous pour la télécharger avant le ${expiresOn}.`,
+    legalReminder: "Conservez cette archive : Kessel n'est pas votre archive légale.",
+    cta: "Télécharger l'archive",
+    footer: "Vous recevez cet email car l'export mensuel des factures est activé pour votre organisation.",
+  },
+  membershipRemoved: {
+    subject: (orgName) => `Votre accès à ${orgName} a été supprimé`,
+    body: (orgName) =>
+      `L'organisation ${orgName} a été supprimée par son propriétaire. Vous n'y avez plus accès. Votre compte Kessel reste actif.`,
+    footer: "Vous recevez cet email car vous étiez membre de cette organisation.",
+  },
 };
 
 const EN: MailMessages = {
@@ -160,6 +223,41 @@ const EN: MailMessages = {
   depositRateFallbackAlso: (rate) =>
     `VAT was also calculated at your organisation's default rate (${rate}%), because the project budget could not be read. Check this rate before issuing the invoice.`,
   legalFieldLabel: (item) => labelOf(EN_FIELDS, item),
+  verify: {
+    subject: "Confirm your email address",
+    body: "Welcome to Kessel. Confirm your address to activate your account.",
+    cta: "Confirm my address",
+    ignore: "If you did not create this account, ignore this email.",
+  },
+  reset: {
+    subject: "Reset your password",
+    body: "You asked to choose a new password.",
+    cta: "Choose a new password",
+    ignore: "If you did not make this request, ignore this email: your password does not change.",
+  },
+  orgExportReady: {
+    subject: "Your data export is ready",
+    body: (expiresOn) =>
+      `Your organisation's export is ready. Sign in to download it before ${expiresOn}.`,
+    cta: "Download the export",
+    footer: "You are receiving this email because you requested an export of your organisation's data.",
+  },
+  invoicesMonthly: {
+    subject: (periodLabel) => `Your invoices for ${periodLabel}`,
+    attachmentBody: (periodLabel) =>
+      `Attached are the invoices, credit notes and deposit invoices issued in ${periodLabel} (PDF and Factur-X). Keep this archive: Kessel is not your legal archive.`,
+    linkBody: (periodLabel, expiresOn) =>
+      `The archive of your invoices for ${periodLabel} is too large to attach. Sign in to download it before ${expiresOn}.`,
+    legalReminder: "Keep this archive: Kessel is not your legal archive.",
+    cta: "Download the archive",
+    footer: "You are receiving this email because the monthly invoice export is enabled for your organisation.",
+  },
+  membershipRemoved: {
+    subject: (orgName) => `Your access to ${orgName} has been removed`,
+    body: (orgName) =>
+      `The organisation ${orgName} has been deleted by its owner. You no longer have access to it. Your Kessel account stays active.`,
+    footer: "You are receiving this email because you were a member of this organisation.",
+  },
 };
 
 export const MESSAGES: Record<MailLocale, MailMessages> = { fr: FR, en: EN };

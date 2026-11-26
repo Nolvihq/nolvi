@@ -17,8 +17,11 @@ export class AuthMailBridge implements OnModuleInit {
 
   onModuleInit(): void {
     setAuthMailer({
-      sendVerification: ({ to, url }) => this.deliver("verify-email", to, renderVerifyEmail({ url })),
-      sendReset: ({ to, url }) => this.deliver("reset-password", to, renderResetPasswordEmail({ url })),
+      // La langue est celle de la requête d'origine (cookie ou Accept-Language, I18N-01) : français par défaut.
+      sendVerification: ({ to, url, locale }) =>
+        this.deliver("verify-email", to, renderVerifyEmail({ url }, locale ?? "fr")),
+      sendReset: ({ to, url, locale }) =>
+        this.deliver("reset-password", to, renderResetPasswordEmail({ url }, locale ?? "fr")),
     });
   }
 

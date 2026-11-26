@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authMailer, isAuthMailerRegistered, setAuthMailer } from "./mail-bridge";
+import { authMailLocaleFromRequest, authMailer, isAuthMailerRegistered, setAuthMailer } from "./mail-bridge";
 
 const URL_WITH_TOKEN = "https://kessel.example/api/auth/verify-email?token=secret";
 const RECIPIENT = "someone@kessel.example";
@@ -57,5 +57,54 @@ describe("pont mailer d'authentification", () => {
     setAuthMailer({ sendVerification: vi.fn(), sendReset: vi.fn() });
 
     expect(isAuthMailerRegistered()).toBe(true);
+  });
+});
+
+describe("authMailLocaleFromRequest", () => {
+  const request = (headers: Record<string, string>): Request => new Request("https://kessel.example/api/auth", { headers });
+
+  it("renvoie fr sans requête", () => {
+    expect(authMailLocaleFromRequest(undefined)).toBe("fr");
+  });
+
+  it("lit le cookie kessel_lang avant Accept-Language", () => {
+    expect(authMailLocaleFromRequest(request({ cookie: "a=1; kessel_lang=en", "accept-language": "fr-FR" }))).toBe("en");
+    expect(authMailLocaleFromRequest(request({ cookie: "kessel_lang=fr", "accept-language": "en-GB" }))).toBe("fr");
+  });
+
+  it("retombe sur la première balise d'Accept-Language", () => {
+    expect(authMailLocaleFromRequest(request({ "accept-language": "en-GB,fr;q=0.8" }))).toBe("en");
+    expect(authMailLocaleFromRequest(request({ "accept-language": "fr-FR,en;q=0.8" }))).toBe("fr");
+  });
+
+  it("normalise toute valeur inconnue ou hostile en fr", () => {
+    expect(authMailLocaleFromRequest(request({ cookie: "kessel_lang=../../etc/passwd" }))).toBe("fr");
+    expect(authMailLocaleFromRequest(request({ "accept-language": "english" }))).toBe("fr");
+    expect(authMailLocaleFromRequest(request({}))).toBe("fr");
+  });
+});
+
+describe("pont mailer d'authentification : langue", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("transmet la langue au handler enregistré", async () => {
+    const handlers = { sendVerification: vi.fn(), sendReset: vi.fn() };
+    setAuthMailer(handlers);
+
+    await authMailer.sendReset({ to: RECIPIENT, url: URL_WITH_TOKEN, locale: "en" });
+
+    expect(handlers.sendReset).toHaveBeenCalledWith({ to: RECIPIENT, url: URL_WITH_TOKEN, locale: "en" });
+  });
+
+  it("n'écrit ni lien ni destinataire quand l'envoi anglais échoue", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    setAuthMailer({
+      sendVerification: vi.fn(),
+      sendReset: () => Promise.reject(new Error(`SMTP refusé pour ${RECIPIENT} ${URL_WITH_TOKEN}`)),
+    });
+
+    await authMailer.sendReset({ to: RECIPIENT, url: URL_WITH_TOKEN, locale: "en" });
+
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/secret|someone/);
   });
 });
