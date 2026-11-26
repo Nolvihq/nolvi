@@ -1023,3 +1023,31 @@ describe("SuperPdpAdapter.sendCollection : classification des erreurs", () => {
     for (const leak of [CREDS.clientSecret, "tok-secret", PA_MESSAGE]) expect(serialized).not.toContain(leak);
   });
 });
+
+describe("SuperPdpAdapter : capacité B2G et régime de traitement", () => {
+  it("la PA ne traite pas le B2G : capabilities.b2g est faux", () => {
+    expect(new SuperPdpAdapter().capabilities.b2g).toBe(false);
+  });
+
+  it("submit envoie processing_rule=B2G quand le régime est B2G", async () => {
+    const { fetchImpl, requests } = fakeFetch({ [TOKEN_URL]: [tokenOk()], [INVOICES_URL]: [() => json(invoiceBody())] });
+
+    await new SuperPdpAdapter({ fetchImpl }).submit(CREDS, { ...SUBMIT_INPUT, processingRule: "B2G" });
+
+    expect(searchParams(requests[1]).get("processing_rule")).toBe("B2G");
+  });
+
+  it("submit envoie processing_rule=B2B sans régime ou avec B2B", async () => {
+    const absent = fakeFetch({ [TOKEN_URL]: [tokenOk()], [INVOICES_URL]: [() => json(invoiceBody())] });
+    const explicit = fakeFetch({ [TOKEN_URL]: [tokenOk()], [INVOICES_URL]: [() => json(invoiceBody())] });
+
+    await new SuperPdpAdapter({ fetchImpl: absent.fetchImpl }).submit(CREDS, SUBMIT_INPUT);
+    await new SuperPdpAdapter({ fetchImpl: explicit.fetchImpl }).submit(CREDS, {
+      ...SUBMIT_INPUT,
+      processingRule: "B2B",
+    });
+
+    expect(searchParams(absent.requests[1]).get("processing_rule")).toBe("B2B");
+    expect(searchParams(explicit.requests[1]).get("processing_rule")).toBe("B2B");
+  });
+});

@@ -230,3 +230,22 @@ describe("FakePaAdapter (encaissement 212)", () => {
     expect(listed.value).toEqual([]);
   });
 });
+
+describe("FakePaAdapter (capacités et régime de traitement)", () => {
+  it("capabilities.b2g est faux par défaut, réglable par le script et par setCapabilities", () => {
+    expect(new FakePaAdapter().capabilities.b2g).toBe(false);
+    expect(new FakePaAdapter({ capabilities: { b2g: true } }).capabilities.b2g).toBe(true);
+
+    const adapter = new FakePaAdapter();
+    adapter.setCapabilities({ b2g: true });
+    expect(adapter.capabilities.b2g).toBe(true);
+  });
+
+  it("submit enregistre le régime de traitement demandé", async () => {
+    const adapter = new FakePaAdapter();
+
+    await adapter.submit(CREDS, { ...INPUT, processingRule: "B2G" });
+
+    expect(adapter.calls.submit[0].processingRule).toBe("B2G");
+  });
+});
