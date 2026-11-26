@@ -1,6 +1,7 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { MCP_SCOPES } from "@kessel/shared";
+import { authLocaleFromHeaders, authMessage, type AuthLocale } from "./auth-messages.i18n";
 
 // Borne l'enregistrement dynamique anonyme (MCP-04, T-05-19, Pitfall 9). Claude et ChatGPT s'enregistrent sans
 // compte : sans cette garde, n'importe qui créerait un client pointant vers une redirect_uri quelconque et
@@ -66,20 +67,20 @@ export function isAllowedRedirectUri(uri: string, extra: string[]): boolean {
 }
 
 /** Vérifie le corps d'un enregistrement ; null = conforme (la forme du corps reste validée par le plugin). */
-export function validateRegistrationBody(body: unknown, extra: string[]): RegistrationRefusal | null {
+export function validateRegistrationBody(body: unknown, extra: string[], locale: AuthLocale = "fr"): RegistrationRefusal | null {
   if (body === null || typeof body !== "object") return null;
   const { redirect_uris: redirectUris, scope } = body as { redirect_uris?: unknown; scope?: unknown };
 
   if (Array.isArray(redirectUris)) {
     const refused = redirectUris.some((uri) => typeof uri !== "string" || !isAllowedRedirectUri(uri, extra));
     if (refused) {
-      return { error: "invalid_redirect_uri", description: "redirect_uri non autorisée pour l'enregistrement dynamique" };
+      return { error: "invalid_redirect_uri", description: authMessage(locale, "OAUTH_REDIRECT_URI_REFUSED") };
     }
   }
   if (typeof scope === "string") {
     const unknownScope = scope.split(" ").some((item) => item !== "" && !ALLOWED_SCOPES.has(item));
     if (unknownScope) {
-      return { error: "invalid_client_metadata", description: `portées autorisées : ${MCP_SCOPES.join(", ")}` };
+      return { error: "invalid_client_metadata", description: authMessage(locale, "OAUTH_SCOPES_ALLOWED", { scopes: MCP_SCOPES.join(", ") }) };
     }
   }
   return null;
@@ -93,7 +94,8 @@ export const guardOAuthRegistration = {
         matcher: (ctx) => ctx.path === REGISTER_PATH,
         handler: createAuthMiddleware(async (ctx) => {
           // Liste relue à chaque requête : la variable d'env peut être posée après l'import.
-          const refusal = validateRegistrationBody(ctx.body, extraRedirectUris());
+          const locale = authLocaleFromHeaders(ctx.headers ?? ctx.request?.headers);
+          const refusal = validateRegistrationBody(ctx.body, extraRedirectUris(), locale);
           if (refusal) throw new APIError("BAD_REQUEST", { error: refusal.error, error_description: refusal.description });
         }),
       },

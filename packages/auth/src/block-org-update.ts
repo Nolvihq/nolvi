@@ -1,5 +1,6 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { authLocaleFromHeaders, authMessage } from "./auth-messages.i18n";
 
 // Mise à jour d'organisation du plugin `organization` fermée : `/organization/update` modifie nom, slug, logo et
 // metadata sans passer par la validation de `update-org-settings.dto.ts` (nom sans caractère invisible, logo https).
@@ -13,10 +14,9 @@ export const blockOrgUpdate = {
     before: [
       {
         matcher: (ctx) => BLOCKED_PATHS.has(ctx.path ?? ""),
-        handler: createAuthMiddleware(async () => {
-          throw new APIError("FORBIDDEN", {
-            message: "La mise à jour de l'organisation passe par les réglages de l'organisation.",
-          });
+        handler: createAuthMiddleware(async (ctx) => {
+          const locale = authLocaleFromHeaders(ctx.headers ?? ctx.request?.headers);
+          throw new APIError("FORBIDDEN", { message: authMessage(locale, "ORG_UPDATE_UNAVAILABLE") });
         }),
       },
     ],

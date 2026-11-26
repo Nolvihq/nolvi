@@ -87,6 +87,17 @@ describe("validateRegistrationBody", () => {
     expect(validateRegistrationBody({ ...valid, scope: "openid" }, [])).toMatchObject({ error: "invalid_client_metadata" });
   });
 
+  it("refuse en anglais avec le même code quand la langue est en (I18N-01)", () => {
+    expect(validateRegistrationBody({ ...valid, redirect_uris: ["https://evil.test/cb"] }, [], "en")).toEqual({
+      error: "invalid_redirect_uri",
+      description: "redirect_uri not allowed for dynamic registration",
+    });
+    expect(validateRegistrationBody({ ...valid, scope: "openid" }, [], "en")).toEqual({
+      error: "invalid_client_metadata",
+      description: "allowed scopes: kessel:read, kessel:write, offline_access",
+    });
+  });
+
   it("laisse la validation de forme au plugin quand le corps n'est pas un objet ou n'a pas de redirect_uris", () => {
     expect(validateRegistrationBody(undefined, [])).toBeNull();
     expect(validateRegistrationBody({ scope: "kessel:read" }, [])).toBeNull();
@@ -100,5 +111,24 @@ describe("guardOAuthRegistration", () => {
     expect(hook.matcher({ path: "/oauth2/register" } as never)).toBe(true);
     expect(hook.matcher({ path: "/oauth2/token" } as never)).toBe(false);
     expect(hook.matcher({ path: undefined } as never)).toBe(false);
+  });
+
+  it("le hook refuse en anglais avec Accept-Language: en, en français sans en-tête", async () => {
+    const [hook] = guardOAuthRegistration.hooks.before;
+    const body = { redirect_uris: ["https://evil.test/cb"] };
+    const run = (headers?: Headers) =>
+      hook.handler({ path: "/oauth2/register", body, headers, context: {} } as never).then(
+        () => null,
+        (err: { body?: { error?: string; error_description?: string } }) => err.body,
+      );
+
+    expect(await run(new Headers({ "accept-language": "en" }))).toMatchObject({
+      error: "invalid_redirect_uri",
+      error_description: "redirect_uri not allowed for dynamic registration",
+    });
+    expect(await run()).toMatchObject({
+      error: "invalid_redirect_uri",
+      error_description: "redirect_uri non autorisée pour l'enregistrement dynamique",
+    });
   });
 });
