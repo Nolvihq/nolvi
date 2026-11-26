@@ -1,7 +1,13 @@
-// Identité légale requise à l'émission d'une facture (Phase 6 v1.2, D-08/D-09 ; étendue v1.3 P2).
-// Règle pure, source unique API (autorité) + web (checklist). TypeScript pur, sans import (FOUND-05).
+// Identité légale requise à l'émission d'une facture (Phase 6 v1.2, D-08/D-09 ; étendue v1.3 P2 et P7).
+// Règle pure, source unique API (autorité) + web (checklist). TypeScript pur (FOUND-05).
 // FX-03/D-GAP-03 : un Factur-X FAILED pour donnée manquante est définitif, d'où le blocage
 // en amont de l'émission plutôt qu'une correction après coup.
+//
+// Deux groupes d'items (P7, D-06 à D-08) : `legal` (toujours, quand l'appelant fournit l'entrée) et
+// `transmission` (seulement si `options.transmissionRules` est vrai). Chaque item porte aussi un `kind` :
+// `missing` (champ vide) ou `invalid` (champ présent mais rejeté par une PA ou un validateur Factur-X).
+// Contrat opt-in : toute règle nouvelle exige une clé que les appelants historiques ne passent pas,
+// leur liste reste donc identique à celle d'avant la phase.
 
 export type LegalScope = "seller" | "buyer" | "invoice";
 
@@ -17,11 +23,29 @@ export type LegalField =
   | "postalCode"
   | "city"
   | "country"
-  | "operationCategory";
+  | "operationCategory"
+  | "vatNumber"
+  | "routingAddress"
+  | "dueDate"
+  | "lines";
+
+/** `missing` : champ vide. `invalid` : champ présent mais rejeté. Absent = `missing`. */
+export type LegalItemKind = "missing" | "invalid";
+
+/** `legal` : bloque toujours l'émission. `transmission` : seulement si les règles de transmission s'appliquent. Absent = `legal`. */
+export type LegalItemGroup = "legal" | "transmission";
 
 export interface MissingLegalField {
   scope: LegalScope;
   field: LegalField;
+  kind?: LegalItemKind;
+  group?: LegalItemGroup;
+}
+
+export interface LegalChecklistOptions {
+  transmissionRules?: boolean;
+  /** Jour d'émission à Paris, `YYYY-MM-DD`. */
+  today?: string;
 }
 
 export interface SellerLegalIdentity {
@@ -43,6 +67,10 @@ export interface BuyerLegalIdentity {
 
 export interface InvoiceLegalIdentity {
   operationCategory?: string | null;
+  lineCount?: number;
+  dueDate?: string | null;
+  /** Décidé par l'appelant (acompte payé, net à payer nul = faux) : la règle ne l'infère jamais. */
+  requireDueDate?: boolean;
 }
 
 /** Code d'erreur stable du 400 renvoyé par l'API quand l'identité est incomplète. */
@@ -156,45 +184,64 @@ export function legalIdentityIncompleteBody(missing: MissingLegalField[]): Legal
   };
 }
 
+function missingItem(scope: LegalScope, field: LegalField): MissingLegalField {
+  return { scope, field, kind: "missing", group: "legal" };
+}
+
+function sellerItems(org: SellerLegalIdentity | null): MissingLegalField[] {
+  const items: MissingLegalField[] = [];
+  for (const field of SELLER_FIELDS) {
+    const isMissing = field === "siret" ? !hasExactDigits(org?.siret, SIRET_DIGITS) : isBlank(org?.[field]);
+    if (isMissing) items.push(missingItem("seller", field));
+  }
+  return items;
+}
+
+function buyerItems(client: BuyerLegalIdentity | null): MissingLegalField[] {
+  if (client === null) return [missingItem("buyer", "client")];
+
+  const items: MissingLegalField[] = [];
+  for (const field of BUYER_ADDRESS_FIELDS) {
+    if (isBlank(client[field])) items.push(missingItem("buyer", field));
+  }
+
+  // WR-09 : un acheteur français saisi "France" ou "FRA" reste soumis à l'exigence SIREN.
+  if (isFrenchLegalCountry(client.country)) {
+    if (client.isPublicEntity === true) {
+      if (!hasExactDigits(client.siren, SIRET_DIGITS)) items.push(missingItem("buyer", "siret"));
+    } else if (isBlank(client.siren)) {
+      items.push(missingItem("buyer", "siren"));
+    }
+  }
+  return items;
+}
+
+function invoiceItems(invoice: InvoiceLegalIdentity | undefined): MissingLegalField[] {
+  if (invoice === undefined) return [];
+
+  const items: MissingLegalField[] = [];
+  // La clé doit être présente : un brouillon d'acompte ne passe pas la catégorie (U-08).
+  if (Object.prototype.hasOwnProperty.call(invoice, "operationCategory") && isBlank(invoice.operationCategory)) {
+    items.push(missingItem("invoice", "operationCategory"));
+  }
+  // D-16 : l'appelant décide de l'exemption (acompte payé, net nul), jamais cette fonction (Pitfall 8).
+  if (invoice.requireDueDate === true && isBlank(invoice.dueDate)) items.push(missingItem("invoice", "dueDate"));
+  return items;
+}
+
 /**
- * Liste les champs d'identité légale manquants pour émettre une facture.
+ * Liste les champs d'identité légale manquants ou invalides pour émettre une facture.
  * Vendeur : SIRET 14 chiffres + 4 champs d'adresse. Acheteur : 4 champs d'adresse, plus SIREN si FR
- * (SIRET 14 chiffres si entité publique). Facture : catégorie d'opération si `invoice` est fourni.
- * Absence de client : un seul manquant `client`. Ordre : vendeur, acheteur, facture.
+ * (SIRET 14 chiffres si entité publique). Facture : catégorie d'opération si la clé est fournie, échéance
+ * si `requireDueDate`. Absence de client : un seul manquant `client`. Ordre : vendeur, acheteur, facture.
  * La livraison et l'option débits ne sont jamais bloquantes (D-12, D-09).
  */
 export function computeLegalChecklist(
   org: SellerLegalIdentity | null,
   client: BuyerLegalIdentity | null,
   invoice?: InvoiceLegalIdentity,
+  options?: LegalChecklistOptions,
 ): MissingLegalField[] {
-  const missing: MissingLegalField[] = [];
-
-  for (const field of SELLER_FIELDS) {
-    const isMissing = field === "siret" ? !hasExactDigits(org?.siret, SIRET_DIGITS) : isBlank(org?.[field]);
-    if (isMissing) missing.push({ scope: "seller", field });
-  }
-
-  if (client === null) {
-    missing.push({ scope: "buyer", field: "client" });
-  } else {
-    for (const field of BUYER_ADDRESS_FIELDS) {
-      if (isBlank(client[field])) missing.push({ scope: "buyer", field });
-    }
-
-    // WR-09 : un acheteur français saisi "France" ou "FRA" reste soumis à l'exigence SIREN.
-    if (isFrenchLegalCountry(client.country)) {
-      if (client.isPublicEntity === true) {
-        if (!hasExactDigits(client.siren, SIRET_DIGITS)) missing.push({ scope: "buyer", field: "siret" });
-      } else if (isBlank(client.siren)) {
-        missing.push({ scope: "buyer", field: "siren" });
-      }
-    }
-  }
-
-  if (invoice !== undefined && isBlank(invoice.operationCategory)) {
-    missing.push({ scope: "invoice", field: "operationCategory" });
-  }
-
-  return missing;
+  void options;
+  return [...sellerItems(org), ...buyerItems(client), ...invoiceItems(invoice)];
 }
