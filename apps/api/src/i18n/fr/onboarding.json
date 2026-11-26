@@ -1,0 +1,6 @@
+{
+  "terms": {
+    "required": "Acceptez la version en vigueur des conditions d'utilisation pour continuer.",
+    "version_outdated": "La version {version} des textes n'est plus la version en vigueur."
+  }
+}

@@ -65,6 +65,7 @@ export class TermsGuard implements CanActivate {
     if (pending.length > 0) {
       throw new ForbiddenException({
         code: ACCOUNT_ERROR_CODE.TERMS_PENDING,
+        i18nKey: "onboarding.terms.required",
         message: "Acceptez la version en vigueur des conditions d'utilisation pour continuer.",
       });
     }

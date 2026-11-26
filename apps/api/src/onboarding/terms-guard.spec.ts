@@ -86,6 +86,22 @@ describe("e2e TermsGuard : 403 TERMS_PENDING sur les routes à session (RGPD-03 
     expect((await get(CONTACTS, owner.cookie)).status).toBe(200);
   });
 
+  it("le refus TERMS_PENDING est rendu en français par défaut et en anglais avec Accept-Language: en, même code", async () => {
+    await withPendingTerms(async () => {
+      const fr = await get(CONTACTS, owner.cookie);
+      const en = await get(CONTACTS, owner.cookie, { "accept-language": "en" });
+      const frBody = (await fr.json()) as { code?: string; message?: string; i18nKey?: string };
+      const enBody = (await en.json()) as { code?: string; message?: string; i18nKey?: string };
+
+      expect(fr.status).toBe(403);
+      expect(frBody.message).toBe("Acceptez la version en vigueur des conditions d'utilisation pour continuer.");
+      expect(en.status).toBe(403);
+      expect(enBody.code).toBe(ACCOUNT_ERROR_CODE.TERMS_PENDING);
+      expect(enBody.message).toBe("Accept the current version of the terms of use to continue.");
+      expect(enBody).not.toHaveProperty("i18nKey");
+    });
+  });
+
   it("sans session, la réponse reste 401 (le guard passe après l'authentification)", async () => {
     await withPendingTerms(async () => {
       expect((await get(CONTACTS)).status).toBe(401);

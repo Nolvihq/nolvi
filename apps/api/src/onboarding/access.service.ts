@@ -69,6 +69,8 @@ export class AccessService {
       if (version !== current[document]) {
         throw new ConflictException({
           code: ACCOUNT_ERROR_CODE.LEGAL_VERSION_MISMATCH,
+          i18nKey: "onboarding.terms.version_outdated",
+          i18nArgs: { version },
           message: `La version ${version} des textes n'est plus la version en vigueur.`,
         });
       }
