@@ -71,7 +71,19 @@ const ERROR_MESSAGES: Record<ConnectionErrorCode, string> = {
   NOT_CONNECTED: "Aucune connexion à une plateforme agréée.",
 };
 
-type ExceptionClass = new (body: EInvoiceErrorBody) => HttpException;
+// Clés du catalogue API (fr/en) : une clé statique par code, le filtre global traduit `message` selon la langue de la requête.
+const ERROR_KEYS: Record<ConnectionErrorCode, string> = {
+  INVALID_CREDENTIALS: "api.einvoicing.connection.invalid_credentials",
+  SIREN_MISMATCH: "api.einvoicing.connection.siren_mismatch",
+  UNSUPPORTED_COMPANY: "api.einvoicing.connection.unsupported_company",
+  UNAVAILABLE: "api.einvoicing.connection.unavailable",
+  UNKNOWN: "api.einvoicing.connection.unknown",
+  NOT_CONFIGURED: "api.einvoicing.connection.not_configured",
+  ORG_SIREN_MISSING: "api.einvoicing.connection.org_siren_missing",
+  NOT_CONNECTED: "api.einvoicing.connection.not_connected",
+};
+
+type ExceptionClass = new (body: EInvoiceErrorBody & { i18nKey: string }) => HttpException;
 
 const EXCEPTION_BY_CODE: Record<ConnectionErrorCode, ExceptionClass> = {
   INVALID_CREDENTIALS: UnprocessableEntityException,
@@ -85,7 +97,7 @@ const EXCEPTION_BY_CODE: Record<ConnectionErrorCode, ExceptionClass> = {
 };
 
 function einvoiceError(code: ConnectionErrorCode, extra: Pick<EInvoiceErrorBody, "paSiren" | "orgSiren"> = {}): HttpException {
-  return new EXCEPTION_BY_CODE[code]({ code, message: ERROR_MESSAGES[code], ...extra });
+  return new EXCEPTION_BY_CODE[code]({ code, message: ERROR_MESSAGES[code], i18nKey: ERROR_KEYS[code], ...extra });
 }
 
 interface PaAccount {

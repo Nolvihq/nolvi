@@ -89,6 +89,24 @@
     "invoice_not_found": "Facture introuvable dans l'organisation.",
     "retry_not_allowed": "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.",
     "file_not_ready": "Le Factur-X de cette facture n'est pas prêt : régénérez-le avant de renvoyer.",
-    "transmission_frozen": "Le fichier de cette facture a été figé à sa transmission à la plateforme : il ne peut plus être régénéré."
+    "transmission_frozen": "Le fichier de cette facture a été figé à sa transmission à la plateforme : il ne peut plus être régénéré.",
+    "connection": {
+      "invalid_credentials": "Identifiant ou secret refusé par la plateforme agréée.",
+      "siren_mismatch": "Le SIREN de la société de la plateforme agréée ne correspond pas à celui de l'organisation.",
+      "unsupported_company": "Cette société n'est pas prise en charge par la plateforme agréée.",
+      "unavailable": "La plateforme agréée est indisponible, réessayez plus tard.",
+      "unknown": "Réponse inattendue de la plateforme agréée.",
+      "not_configured": "Le chiffrement des identifiants n'est pas configuré sur cette instance.",
+      "org_siren_missing": "Renseignez le SIRET de l'organisation avant de connecter une plateforme agréée.",
+      "not_connected": "Aucune connexion à une plateforme agréée."
+    },
+    "connection_validation": {
+      "client_id_string": "clientId doit être une chaîne",
+      "client_id_empty": "clientId ne peut pas être vide",
+      "client_id_max": "clientId ne doit pas dépasser 200 caractères",
+      "client_secret_string": "clientSecret doit être une chaîne",
+      "client_secret_empty": "clientSecret ne peut pas être vide",
+      "client_secret_max": "clientSecret ne doit pas dépasser 500 caractères"
+    }
   }
 }

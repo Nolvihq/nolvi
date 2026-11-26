@@ -164,6 +164,30 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
       expect(await app.basePrisma.eInvoiceConnection.count({ where: { orgId: org.orgId } })).toBe(0);
     });
 
+    it("IN-01 : le message d'erreur suit la langue de la requête, sans clé ni secret dans le corps", async () => {
+      pa.result = { ok: false, code: "INVALID_CREDENTIALS" };
+      const org = await newOrg("MessageLangue");
+      const request = (language: string | null) =>
+        fetch(`${app.baseUrl}${CONNECTION}`, {
+          method: "PUT",
+          headers: { "content-type": "application/json", cookie: org.cookie, ...(language ? { "accept-language": language } : {}) },
+          body: JSON.stringify({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET }),
+        });
+
+      const en = await (await request("en")).text();
+      const fr = await (await request(null)).text();
+
+      expect(JSON.parse(en)).toMatchObject({
+        code: "INVALID_CREDENTIALS",
+        message: "The approved platform rejected the client identifier or secret.",
+      });
+      expect(JSON.parse(fr)).toMatchObject({ code: "INVALID_CREDENTIALS", message: "Identifiant ou secret refusé par la plateforme agréée." });
+      for (const text of [en, fr]) {
+        expect(text).not.toContain("i18nKey");
+        expect(text).not.toContain(CLIENT_SECRET);
+      }
+    });
+
     it("un SIREN de société différent donne 422 SIREN_MISMATCH avec les deux SIREN", async () => {
       pa.result = { ok: true, env: "sandbox", companySiren: OTHER_SIREN };
       const org = await newOrg("Mismatch");

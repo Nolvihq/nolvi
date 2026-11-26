@@ -7,18 +7,20 @@ const CLIENT_SECRET_MAX_LENGTH = 500;
 // DTO PUT /api/einvoicing/connection : seuls champs qui portent un secret, en écriture seule (D-05).
 // Le ValidationPipe global (whitelist) retire tout autre champ.
 //
-// Messages STATIQUES, volontairement sans i18nValidationMessage : ce dernier recopie la valeur soumise dans le corps
-// du 400 (`key|{"value":...}`), ce qui renverrait le secret client (T-06-512). Aucune valeur ne doit sortir.
+// Messages = CLÉS STATIQUES du catalogue API (api.einvoicing.connection_validation.*), traduites par le pipe i18n dans
+// la langue de la requête. Volontairement sans i18nValidationMessage : ce dernier recopie la valeur soumise dans le
+// message (`key|{"value":...}`), ce qui renverrait le secret client (T-06-512). Aucune valeur ne doit sortir : les
+// entrées du catalogue sont des phrases fixes, sans {value}.
+const KEY_PREFIX = "api.einvoicing.connection_validation";
+
 export class ConnectEInvoiceDto implements ConnectEInvoiceInput {
-  @IsString({ message: "clientId doit être une chaîne" })
-  @IsNotEmpty({ message: "clientId ne peut pas être vide" })
-  @MaxLength(CLIENT_ID_MAX_LENGTH, { message: `clientId ne doit pas dépasser ${CLIENT_ID_MAX_LENGTH} caractères` })
+  @IsString({ message: `${KEY_PREFIX}.client_id_string` })
+  @IsNotEmpty({ message: `${KEY_PREFIX}.client_id_empty` })
+  @MaxLength(CLIENT_ID_MAX_LENGTH, { message: `${KEY_PREFIX}.client_id_max` })
   clientId!: string;
 
-  @IsString({ message: "clientSecret doit être une chaîne" })
-  @IsNotEmpty({ message: "clientSecret ne peut pas être vide" })
-  @MaxLength(CLIENT_SECRET_MAX_LENGTH, {
-    message: `clientSecret ne doit pas dépasser ${CLIENT_SECRET_MAX_LENGTH} caractères`,
-  })
+  @IsString({ message: `${KEY_PREFIX}.client_secret_string` })
+  @IsNotEmpty({ message: `${KEY_PREFIX}.client_secret_empty` })
+  @MaxLength(CLIENT_SECRET_MAX_LENGTH, { message: `${KEY_PREFIX}.client_secret_max` })
   clientSecret!: string;
 }

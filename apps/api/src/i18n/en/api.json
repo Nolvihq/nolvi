@@ -89,6 +89,24 @@
     "invoice_not_found": "Invoice not found in this organisation.",
     "retry_not_allowed": "This transmission cannot be resent: correct it with a credit note.",
     "file_not_ready": "The Factur-X file of this invoice is not ready: regenerate it before resending.",
-    "transmission_frozen": "The file of this invoice was frozen when it was sent to the approved platform, so it can no longer be regenerated."
+    "transmission_frozen": "The file of this invoice was frozen when it was sent to the approved platform, so it can no longer be regenerated.",
+    "connection": {
+      "invalid_credentials": "The approved platform rejected the client identifier or secret.",
+      "siren_mismatch": "The SIREN of the approved platform company does not match the SIREN of the organisation.",
+      "unsupported_company": "This company is not supported by the approved platform.",
+      "unavailable": "The approved platform is unavailable, try again later.",
+      "unknown": "Unexpected response from the approved platform.",
+      "not_configured": "Credential encryption is not configured on this instance.",
+      "org_siren_missing": "Enter the SIRET of the organisation before connecting an approved platform.",
+      "not_connected": "There is no connection to an approved platform."
+    },
+    "connection_validation": {
+      "client_id_string": "clientId must be a string",
+      "client_id_empty": "clientId must not be empty",
+      "client_id_max": "clientId must not exceed 200 characters",
+      "client_secret_string": "clientSecret must be a string",
+      "client_secret_empty": "clientSecret must not be empty",
+      "client_secret_max": "clientSecret must not exceed 500 characters"
+    }
   }
 }
