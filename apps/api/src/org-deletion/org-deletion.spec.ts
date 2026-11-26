@@ -189,6 +189,24 @@ describe("e2e suppression d'organisation (RGPD-02 — real PG)", () => {
     expect(app.fakeMailer.sent.some((mail) => mail.to === owner.email && mail.meta.kind === "membership-removed")).toBe(false);
   });
 
+  it("I18N-01 : l'email d'accès supprimé suit la langue de l'org supprimée (en)", async () => {
+    const { owner, orgId } = await readyOwner("del-members-en");
+    const member = await signUpVerified(app, "del-member-en");
+    await addMember(app, owner.cookie, orgId, member.userId, "member");
+    await app.basePrisma.organization.update({ where: { id: orgId }, data: { defaultLocale: "en" } });
+    app.fakeMailer.reset();
+    const orgName = await orgNameOf(app, orgId);
+
+    const res = await postDeletion(app, owner.cookie, await confirmed(orgId));
+
+    expect(res.status).toBe(204);
+    await vi.waitFor(() => {
+      const removed = app.fakeMailer.sent.filter((mail) => mail.meta.kind === "membership-removed");
+      expect(removed.map((mail) => mail.to)).toEqual([member.email]);
+      expect(removed[0].subject).toBe(`Your access to ${orgName} has been removed`);
+    });
+  });
+
   it("W9-35 : le profil membre et le chrono de l'owner dans une autre org partent avec son compte ; sa saisie de temps et les lignes des autres restent", async () => {
     const { owner, orgId } = await readyOwner("del-w9-35");
     await addMember(app, survivor.cookie, survivorOrgId, owner.userId, "member");

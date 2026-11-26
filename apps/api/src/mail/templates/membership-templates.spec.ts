@@ -36,3 +36,37 @@ describe("renderMembershipRemovedEmail", () => {
     expect(hostile.html).toContain("&lt;b&gt;");
   });
 });
+
+describe("renderMembershipRemovedEmail en anglais", () => {
+  const mail = renderMembershipRemovedEmail({ orgName: "Dupont Agency" }, "en");
+
+  it("correspond au snapshot", () => {
+    expect(mail.subject).toMatchSnapshot();
+    expect(mail.html).toMatchSnapshot();
+    expect(mail.text).toMatchSnapshot();
+  });
+
+  it("a un objet et un corps anglais, sans lien", () => {
+    expect(mail.subject).toBe("Your access to Dupont Agency has been removed");
+    expect(mail.text).toContain(
+      "The organisation Dupont Agency has been deleted by its owner. You no longer have access to it. Your Kessel account stays active.",
+    );
+    expect(mail.html).toContain('<html lang="en">');
+    expect(mail.html).not.toContain("<a ");
+    expect(mail.text).not.toMatch(/https?:\/\//);
+  });
+
+  it("garde l'objet sur une seule ligne et échappe le nom dans le HTML", () => {
+    const hostile = renderMembershipRemovedEmail({ orgName: 'Agency\r\nBcc: x@evil.test <b>"' }, "en");
+
+    expect(hostile.subject).not.toMatch(/[\r\n]/);
+    expect(hostile.html).not.toContain("<b>");
+    expect(hostile.html).toContain("&lt;b&gt;");
+  });
+
+  it("sans locale, le rendu est identique au rendu français explicite", () => {
+    expect(renderMembershipRemovedEmail({ orgName: "Agence Dupont" })).toEqual(
+      renderMembershipRemovedEmail({ orgName: "Agence Dupont" }, "fr"),
+    );
+  });
+});

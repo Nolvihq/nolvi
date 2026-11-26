@@ -91,3 +91,72 @@ describe("renderInvoicesMonthlyLinkEmail", () => {
     }
   });
 });
+
+describe("formatPeriodLabel selon la langue", () => {
+  it("écrit le mois en anglais britannique quand la langue est en", () => {
+    expect(formatPeriodLabel("2026-10", "en")).toBe("October 2026");
+    expect(formatPeriodLabel("2027-01", "en")).toBe("January 2027");
+  });
+
+  it("garde le français pour fr et par défaut", () => {
+    expect(formatPeriodLabel("2026-10", "fr")).toBe("octobre 2026");
+    expect(formatPeriodLabel("2026-10")).toBe("octobre 2026");
+  });
+});
+
+describe("renderInvoicesMonthlyAttachmentEmail en anglais", () => {
+  const mail = renderInvoicesMonthlyAttachmentEmail({ periodLabel: "October 2026" }, "en");
+
+  it("correspond au snapshot", () => {
+    expect(mail.subject).toMatchSnapshot();
+    expect(mail.html).toMatchSnapshot();
+    expect(mail.text).toMatchSnapshot();
+  });
+
+  it("a un objet et un corps anglais, avec le rappel d'archive légale", () => {
+    expect(mail.subject).toBe("Your invoices for October 2026");
+    expect(mail.text).toContain(
+      "Attached are the invoices, credit notes and deposit invoices issued in October 2026 (PDF and Factur-X). Keep this archive: Kessel is not your legal archive.",
+    );
+    expect(mail.html).toContain('<html lang="en">');
+    expect(mail.html).not.toMatch(/<a /);
+  });
+
+  it("échappe une période hostile dans le HTML", () => {
+    const hostile = renderInvoicesMonthlyAttachmentEmail({ periodLabel: "<b>x</b>" }, "en");
+
+    expect(hostile.html).not.toContain("<b>");
+    expect(hostile.html).toContain("&lt;b&gt;");
+  });
+});
+
+describe("renderInvoicesMonthlyLinkEmail en anglais", () => {
+  const mail = renderInvoicesMonthlyLinkEmail(
+    { periodLabel: "October 2026", expiresAt: EXPIRES_AT, url: SETTINGS_URL },
+    "en",
+  );
+
+  it("correspond au snapshot", () => {
+    expect(mail.subject).toMatchSnapshot();
+    expect(mail.html).toMatchSnapshot();
+    expect(mail.text).toMatchSnapshot();
+  });
+
+  it("explique que l'archive est trop volumineuse, avec la date britannique et le rappel d'archive légale", () => {
+    expect(mail.text).toContain(
+      "The archive of your invoices for October 2026 is too large to attach. Sign in to download it before 06/12/2026.",
+    );
+    expect(mail.text).toContain("Keep this archive: Kessel is not your legal archive.");
+    expect(mail.html).toContain("Download the archive");
+    expect(mail.html.match(/<a /g)).toHaveLength(1);
+  });
+
+  it("sans locale, le rendu est identique au rendu français explicite", () => {
+    const data = { periodLabel: "octobre 2026", expiresAt: EXPIRES_AT, url: SETTINGS_URL };
+
+    expect(renderInvoicesMonthlyLinkEmail(data)).toEqual(renderInvoicesMonthlyLinkEmail(data, "fr"));
+    expect(renderInvoicesMonthlyAttachmentEmail({ periodLabel: "octobre 2026" })).toEqual(
+      renderInvoicesMonthlyAttachmentEmail({ periodLabel: "octobre 2026" }, "fr"),
+    );
+  });
+});

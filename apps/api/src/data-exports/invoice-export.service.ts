@@ -285,14 +285,18 @@ export class InvoiceExportService {
 
   private async send(
     recipient: string,
-    args: { exportId: string; period: string; key: string; delivery: "ATTACHMENT" | "LINK"; expiresAt: Date },
+    args: { orgId: string; exportId: string; period: string; key: string; delivery: "ATTACHMENT" | "LINK"; expiresAt: Date },
   ): Promise<void> {
-    const periodLabel = formatPeriodLabel(args.period);
+    const locale = await this.exports.orgMailLocale(args.orgId);
+    const periodLabel = formatPeriodLabel(args.period, locale);
     const base = { to: recipient, meta: { kind: "invoices-monthly", resourceId: args.exportId } } as const;
     if (args.delivery === "LINK") {
       const origin = (process.env.APP_ORIGIN || process.env.BETTER_AUTH_URL || "").replace(/\/+$/, "");
       if (!origin) throw new Error("public origin missing");
-      const mail = renderInvoicesMonthlyLinkEmail({ periodLabel, expiresAt: args.expiresAt, url: `${origin}${SETTINGS_PAGE}` });
+      const mail = renderInvoicesMonthlyLinkEmail(
+        { periodLabel, expiresAt: args.expiresAt, url: `${origin}${SETTINGS_PAGE}` },
+        locale,
+      );
       await this.mailer.send(withContent(base, mail));
       return;
     }
@@ -300,7 +304,7 @@ export class InvoiceExportService {
     // plus gros (remplacé, tronqué à tort) ne doit pas être chargé en entier en mémoire. Dépassement : MAIL_FAILED.
     const content = await readCapped(await this.storage.getExportStream(args.key), this.limits.maxAttachmentBytes);
     if (content === null) throw new Error("archive larger than the attachment limit");
-    const mail = renderInvoicesMonthlyAttachmentEmail({ periodLabel });
+    const mail = renderInvoicesMonthlyAttachmentEmail({ periodLabel }, locale);
     await this.mailer.send({
       ...withContent(base, mail),
       attachments: [{ filename: `kessel-factures-${args.period}.zip`, content, contentType: ZIP_CONTENT_TYPE }],

@@ -254,6 +254,24 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
     );
 
     it(
+      "I18N-01 : l'email mensuel suit la langue de l'org (en) : objet et mois en anglais",
+      async () => {
+        const scenario = await newScenario("inv-en");
+        await issueInvoice(scenario, NOVEMBER_BOUNDARY_UTC);
+        await onlyEnabled(scenario.orgId);
+        await app.basePrisma.organization.update({ where: { id: scenario.orgId }, data: { defaultLocale: "en" } });
+
+        expect(await service.processDue(DECEMBER_FIRST)).toBe(1);
+
+        const [mail] = monthlyMails(scenario);
+        expect(monthlyMails(scenario)).toHaveLength(1);
+        expect(mail.subject).toBe("Your invoices for November 2026");
+        expect(mail.text).toContain("Keep this archive");
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
       "deux passages simultanés donnent une seule ligne et un seul email",
       async () => {
         const scenario = await newScenario("inv-parallel");

@@ -26,6 +26,7 @@ import {
 } from "../data-exports/org-export.service";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { MAILER, type MailerPort } from "../mail/mailer.port";
+import { resolveMailLocale, type MailLocale } from "../mail/templates/mail-helpers";
 import { renderMembershipRemovedEmail } from "../mail/templates/membership-templates";
 import { requireOrg } from "../shared/require-org";
 
@@ -95,7 +96,10 @@ export class OrgDeletionService {
   async deleteOrg(session: UserSession<typeof auth>, input: DeleteOrgInput, headers: Headers): Promise<void> {
     const orgId = requireOrg(session);
     const userId = session.user.id;
-    const org = await sharedPool.query<{ name: string }>(`SELECT "name" FROM "organization" WHERE "id" = $1`, [orgId]);
+    const org = await sharedPool.query<{ name: string; defaultLocale: string }>(
+      `SELECT "name", "defaultLocale" FROM "organization" WHERE "id" = $1`,
+      [orgId],
+    );
     if (org.rows.length === 0) throw orgNotFound();
     const identity: OrgIdentity = { orgId, userId, orgName: org.rows[0].name };
     await assertSoleOwner(sharedPool, orgId, userId);
@@ -105,7 +109,7 @@ export class OrgDeletionService {
     if (!(await this.exports.isDeletionExportReady(orgId))) throw exportNotDownloaded();
     const collected = await this.deleteInTransaction(identity);
     await this.purgeStorage(identity.orgId, collected);
-    this.notifyMembers(identity.orgName, collected.memberEmails);
+    this.notifyMembers(identity.orgName, collected.memberEmails, resolveMailLocale(org.rows[0].defaultLocale));
     await this.rearmInstallCodeIfEmpty();
   }
 
@@ -176,9 +180,9 @@ export class OrgDeletionService {
 
   // Les membres perdent l'accès (D-18) : un email, avec SMTP seulement. Non bloquant et ne lève jamais : un SMTP
   // lent ne retarde pas la réponse, un échec est journalisé par code (jamais l'adresse).
-  private notifyMembers(orgName: string, recipients: string[]): void {
+  private notifyMembers(orgName: string, recipients: string[], locale: MailLocale): void {
     if (recipients.length === 0 || !this.instance.get().smtpConfigured) return;
-    const mail = renderMembershipRemovedEmail({ orgName });
+    const mail = renderMembershipRemovedEmail({ orgName }, locale);
     for (const to of recipients) {
       this.mailer
         .send({ to, subject: mail.subject, text: mail.text, html: mail.html, meta: { kind: "membership-removed" } })

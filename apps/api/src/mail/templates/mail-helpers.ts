@@ -55,7 +55,7 @@ export function ctaBackground(brandColor: string | null | undefined): string {
 
 export { safeLogoUrl };
 
-const INTL_LOCALE: Record<MailLocale, string> = { fr: "fr-FR", en: "en-GB" };
+export const INTL_LOCALE: Record<MailLocale, string> = { fr: "fr-FR", en: "en-GB" };
 
 export function formatMailMoney(cents: number, locale: MailLocale): string {
   return new Intl.NumberFormat(INTL_LOCALE[locale], { style: "currency", currency: "EUR" }).format(cents / 100);

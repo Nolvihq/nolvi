@@ -47,3 +47,39 @@ describe("renderOrgExportReadyEmail", () => {
     expect(mail.html).toContain("Kessel");
   });
 });
+
+describe("renderOrgExportReadyEmail en anglais", () => {
+  const mail = renderOrgExportReadyEmail({ expiresAt: EXPIRES_AT, url: SETTINGS_URL }, "en");
+
+  it("correspond au snapshot", () => {
+    expect(mail.subject).toMatchSnapshot();
+    expect(mail.html).toMatchSnapshot();
+    expect(mail.text).toMatchSnapshot();
+  });
+
+  it("a un objet anglais, la date au format britannique et un html lang=en", () => {
+    expect(mail.subject).toBe("Your data export is ready");
+    expect(mail.text).toContain("Your organisation's export is ready. Sign in to download it before 06/12/2026.");
+    expect(mail.html).toContain('<html lang="en">');
+    expect(mail.text).not.toMatch(/Bonjour|Télécharger|export de votre/);
+  });
+
+  it("porte un seul bouton vers la page authentifiée", () => {
+    expect(mail.html).toContain("Download the export");
+    expect(mail.html.match(/<a /g)).toHaveLength(1);
+    expect(mail.html).toContain(`href="${SETTINGS_URL}"`);
+  });
+
+  it("échappe une URL hostile dans le HTML", () => {
+    const hostile = renderOrgExportReadyEmail({ expiresAt: EXPIRES_AT, url: 'https://kessel.example/x?a=<b>"' }, "en");
+
+    expect(hostile.html).not.toContain("<b>");
+    expect(hostile.html).toContain("&lt;b&gt;");
+  });
+
+  it("sans locale, le rendu est identique au rendu français explicite", () => {
+    expect(renderOrgExportReadyEmail({ expiresAt: EXPIRES_AT, url: SETTINGS_URL })).toEqual(
+      renderOrgExportReadyEmail({ expiresAt: EXPIRES_AT, url: SETTINGS_URL }, "fr"),
+    );
+  });
+});

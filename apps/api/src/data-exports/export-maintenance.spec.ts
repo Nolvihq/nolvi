@@ -145,6 +145,22 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
       }
     });
 
+    it("écrit l'email dans la langue de l'organisation quand defaultLocale vaut en", async () => {
+      await app.basePrisma.organization.update({ where: { id: orgId }, data: { defaultLocale: "en" } });
+      try {
+        const before = readyMails().length;
+        expect((await requestExport()).status).toBe("DONE");
+        await queueIdle();
+
+        const mails = readyMails();
+        expect(mails).toHaveLength(before + 1);
+        expect(mails[before].subject).toBe("Your data export is ready");
+        expect(mails[before].text).toContain("/settings/data");
+      } finally {
+        await app.basePrisma.organization.update({ where: { id: orgId }, data: { defaultLocale: "fr" } });
+      }
+    });
+
     it("n'envoie rien quand le SMTP n'est pas configuré (lu par la configuration d'instance)", async () => {
       const before = readyMails().length;
       const host = process.env.SMTP_HOST;

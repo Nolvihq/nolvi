@@ -17,6 +17,7 @@ import { InstanceConfigService } from "../instance/instance-config.service";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
 import { MAILER, type MailerPort } from "../mail/mailer.port";
 import { renderOrgExportReadyEmail } from "../mail/templates/export-templates";
+import { resolveMailLocale, type MailLocale } from "../mail/templates/mail-helpers";
 import { addOrgDocuments, type MissingDocument } from "./export-documents";
 import { EXPORT_MANIFEST, type IncludedExportModel } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
@@ -302,6 +303,12 @@ export class OrgExportService {
     };
   }
 
+  /** Langue des emails de l'organisation (defaultLocale, I18N-01) ; français si l'org est introuvable. */
+  async orgMailLocale(orgId: string): Promise<MailLocale> {
+    const org = await forOrg(orgId).organization.findUnique({ where: { id: orgId }, select: { defaultLocale: true } });
+    return resolveMailLocale(org?.defaultLocale);
+  }
+
   /** Email du premier owner de l'org par date d'adhésion : destinataire de l'export mensuel (D-20). Null si aucun. */
   async firstOwnerEmail(orgId: string): Promise<string | null> {
     const { rows } = await sql<{ email: string }>`
@@ -341,13 +348,13 @@ export class OrgExportService {
       throw error;
     }
     // Hors du try : l'export est DONE, rien de ce qui suit ne doit retirer l'archive ni changer le statut.
-    if (completion) await this.notifyReady(exportId, completion.expiresAt);
+    if (completion) await this.notifyReady(orgId, exportId, completion.expiresAt);
   }
 
   // Email « export prêt » au demandeur, avec SMTP seulement (lu par la configuration d'instance : le MAILER du
   // harnais se dit toujours configuré). Ne lève jamais et reste borné : un échec ou un SMTP muet n'affecte ni le
   // statut DONE ni la file. Le lien mène à la page authentifiée, jamais à l'archive. Journal : nom et code.
-  private async notifyReady(exportId: string, expiresAt: Date): Promise<void> {
+  private async notifyReady(orgId: string, exportId: string, expiresAt: Date): Promise<void> {
     if (!this.instance.get().smtpConfigured) return;
     const deadline = rejectAfter(this.timing.mailTimeoutMs);
     try {
@@ -358,7 +365,10 @@ export class OrgExportService {
       }
       const recipient = await this.requesterEmail(exportId);
       if (!recipient) return;
-      const mail = renderOrgExportReadyEmail({ expiresAt, url: `${origin}${READY_PAGE}` });
+      const mail = renderOrgExportReadyEmail(
+        { expiresAt, url: `${origin}${READY_PAGE}` },
+        await this.orgMailLocale(orgId),
+      );
       const sending = this.mailer.send({
         to: recipient,
         subject: mail.subject,
