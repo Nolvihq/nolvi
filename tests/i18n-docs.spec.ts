@@ -2,9 +2,10 @@ import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { ROOT, fileExists, isFrenchCandidate, readText } from "./support/i18n-scan";
 
-// Garde de la documentation du dépôt (I18N-01, D-25) : les documents Markdown sont rédigés en anglais.
-// Les citations françaises volontaires (journaux et messages d'exploitation que le code émet encore en français,
-// diagnostics persistés) vont dans un bloc de code ou une marque « i18n-ignore: ».
+// Garde de la documentation du dépôt (I18N-01, D-25) : les documents Markdown et les
+// commentaires des gabarits de configuration sont rédigés en anglais. Les citations françaises volontaires (journaux et
+// messages d'exploitation que le code émet encore en français, diagnostics persistés) vont dans un bloc de code ou une
+// marque « i18n-ignore: ».
 // Lecture du système de fichiers et de git seulement : aucune base, aucun réseau.
 
 // Au-delà de ce nombre de lignes de prose française, le document est considéré comme rédigé en français.
@@ -12,6 +13,9 @@ const MAX_FRENCH_LINES = 3;
 
 // Plancher : le test ne passe pas à vide si le balayage ne trouve plus les documents.
 const MARKDOWN_FLOOR = 20;
+
+// Gabarits de configuration dont les commentaires sont de la documentation d'opérateur (A-B28).
+const CONFIG_TEMPLATES: readonly string[] = [".env.example", "docker-compose.yml", "docker-compose.override.yml", "Caddyfile"];
 
 const EXCLUDED_PREFIXES: readonly string[] = [".planning/", "private/"];
 
@@ -39,6 +43,25 @@ export function findFrenchProse(markdown: string): FrenchLine[] {
     if (inFence || raw.includes("i18n-ignore:")) return;
     const text = prose(raw).replace(/<!--.*?-->/g, " ").trim();
     if (text !== "" && isFrenchCandidate(text)) found.push({ line: index + 1, text: raw.trim() });
+  });
+  return found;
+}
+
+// Texte d'un commentaire (« # ... » seul sur la ligne, ou en fin de ligne après un espace), null sinon.
+export function commentText(line: string): string | null {
+  const trimmed = line.trim();
+  if (trimmed.startsWith("#")) return trimmed.slice(1);
+  const inline = /\s#\s(.*)$/.exec(line);
+  return inline ? inline[1] : null;
+}
+
+// Commentaires français d'un gabarit de configuration.
+export function findFrenchComments(template: string): FrenchLine[] {
+  const found: FrenchLine[] = [];
+  template.split(/\r?\n/).forEach((raw, index) => {
+    if (raw.includes("i18n-ignore:")) return;
+    const comment = commentText(raw);
+    if (comment !== null && isFrenchCandidate(prose(comment).trim())) found.push({ line: index + 1, text: raw.trim() });
   });
   return found;
 }
@@ -81,6 +104,17 @@ describe("findFrenchProse", () => {
   });
 });
 
+describe("findFrenchComments", () => {
+  it("signale un commentaire français, de ligne ou de fin de ligne, et laisse les valeurs", () => {
+    const template = ["# Mot de passe de la base", "POSTGRES_DB=kessel", "port: 80 # écoute HTTP", "# Database password"].join("\n");
+    expect(findFrenchComments(template).map(({ line }) => line)).toEqual([1, 3]);
+  });
+
+  it("ignore la valeur d'une variable : seuls les commentaires comptent", () => {
+    expect(findFrenchComments("PROCESSOR_AI_NAME=Société\n# Declared name")).toEqual([]);
+  });
+});
+
 describe("documentation du dépôt en anglais (I18N-01, D-25)", () => {
   const files = markdownFiles();
 
@@ -100,5 +134,12 @@ describe("documentation du dépôt en anglais (I18N-01, D-25)", () => {
 
   it("n'a aucune ligne de prose française dans UPGRADE.md", () => {
     expect(report("UPGRADE.md", findFrenchProse(readText("UPGRADE.md")))).toEqual([]);
+  });
+});
+
+describe("commentaires des gabarits de configuration en anglais (A-B28)", () => {
+  it.each(CONFIG_TEMPLATES)("%s n'a aucun commentaire français", (path) => {
+    expect(fileExists(path), `${path} manque`).toBe(true);
+    expect(report(path, findFrenchComments(readText(path)))).toEqual([]);
   });
 });

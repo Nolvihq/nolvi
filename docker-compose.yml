@@ -1,6 +1,6 @@
-# Kessel — stack self-host complète (FOUND-04). Un seul `docker compose up` démarre :
-# postgres + redis + minio + api (NestJS) + web (statique) + caddy (reverse-proxy).
-# Toutes les valeurs sensibles via env (.env, non commité) — jamais hardcodées (CLAUDE.md security, T-1-05).
+# Kessel: complete self-hosted stack (FOUND-04). A single `docker compose up` starts:
+# postgres + redis + minio + api (NestJS) + web (static) + caddy (reverse proxy).
+# All sensitive values come from the environment (.env, not committed), never hardcoded (CLAUDE.md security, T-1-05).
 
 services:
   postgres:
@@ -13,7 +13,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      # pg_isready : l'api n'est démarrée qu'une fois Postgres prêt (depends_on service_healthy, T-1-10).
+      # pg_isready: the api starts only once Postgres is ready (depends_on service_healthy, T-1-10).
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
@@ -24,9 +24,9 @@ services:
     restart: unless-stopped
 
   minio:
-    # minio/minio n'est plus publiée sur Docker Hub : image Chainguard épinglée par digest (seul `latest` est gratuit).
+    # minio/minio is no longer published on Docker Hub: Chainguard image pinned by digest (only `latest` is free).
     image: cgr.dev/chainguard/minio@sha256:cff197fef764642223ef9f4444c903d51aee9b544a7be8bc007fef6b7b00d136
-    # L'ancienne image tournait en root : sans ça, un volume miniodata existant n'est pas inscriptible (uid 65532).
+    # The old image ran as root: without this, an existing miniodata volume is not writable (uid 65532).
     user: "0:0"
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -56,41 +56,41 @@ services:
       BETTER_AUTH_URL: ${BETTER_AUTH_URL}
       REDIS_URL: ${REDIS_URL}
       PORT: 3000
-      # MinIO (stockage du PDF signé, DELIV-03) — endpoint = nom du service compose, réseau interne.
-      # ACCESS/SECRET via .env (= ROOT_USER/PASSWORD ou clés dédiées) ; jamais hardcodés (T-5-secret-cfg).
+      # MinIO (signed PDF storage, DELIV-03): endpoint = compose service name, internal network.
+      # ACCESS/SECRET via .env (= ROOT_USER/PASSWORD or dedicated keys); never hardcoded (T-5-secret-cfg).
       MINIO_ENDPOINT: minio
       MINIO_PORT: "9000"
       MINIO_USE_SSL: "false"
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
       MINIO_BUCKET: ${MINIO_BUCKET}
-      # Signature PAdES (DELIV-03) — CHEMIN du .p12 (pas un secret) + passphrase (secret, jamais loggée).
+      # PAdES signature (DELIV-03): PATH of the .p12 (not a secret) + passphrase (secret, never logged).
       SIGNING_P12_PATH: ${SIGNING_P12_PATH}
       SIGNING_P12_PASSPHRASE: ${SIGNING_P12_PASSPHRASE}
-      # Factur-X (FX-03) — réseau interne compose. BEST-EFFORT : facturx n'est volontairement PAS dans
-      # depends_on ci-dessous ; l'api démarre et émet des factures même si ce service est absent (FAILED).
+      # Factur-X (FX-03): internal compose network. BEST-EFFORT: facturx is deliberately NOT in
+      # depends_on below; the api starts and issues invoices even if this service is absent (FAILED).
       FACTURX_URL: http://facturx:8000
-      # Variables déjà exigées par Joi (env.validation.ts) mais jusqu'ici non transmises à l'api : sans elles
-      # un compose vierge ne démarrait pas l'API. Secrets sans défaut : un oubli échoue avec le message Joi.
+      # Variables already required by Joi (env.validation.ts) but until now not passed to the api: without them
+      # a blank compose setup did not start the API. Secrets without a default: an omission fails with the Joi message.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       PORTAL_JWT_SECRET: ${PORTAL_JWT_SECRET}
       WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY}
-      # Trousseau des identifiants de plateforme agréée (facultatif, voir UPGRADE.md)
+      # Keyring for the approved platform credentials (optional, see UPGRADE.md)
       EINVOICE_CREDENTIALS_KEYS: ${EINVOICE_CREDENTIALS_KEYS:-}
       PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:5174}
       API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-100}
       APP_ORIGIN: ${APP_ORIGIN:-}
-      # Redirections OAuth supplémentaires des connecteurs MCP (URI exactes séparées par des virgules, vide par défaut).
+      # Extra OAuth redirects of the MCP connectors (exact URIs separated by commas, empty by default).
       MCP_OAUTH_REDIRECT_URIS: ${MCP_OAUTH_REDIRECT_URIS:-}
-      # IA (propositions) : AI_PROVIDER vide = IA désactivée, sans fournisseur ni modèle par défaut.
+      # AI (proposals): empty AI_PROVIDER = AI disabled, with no default provider or model.
       AI_PROVIDER: ${AI_PROVIDER:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       KESSEL_AI_MODEL: ${KESSEL_AI_MODEL:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_AWS_REGION: ${AI_AWS_REGION:-}
-      # Inscription, onboarding et RGPD (v1.3 phase 4).
+      # Signup, onboarding and GDPR (v1.3 phase 4).
       SIGNUP_MODE: ${SIGNUP_MODE:-closed}
       CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-false}
       QUOTA_AI_PER_MONTH: ${QUOTA_AI_PER_MONTH:-}
@@ -121,8 +121,8 @@ services:
       minio:
         condition: service_started
 
-  # Microservice Factur-X (FX-01..03) : PDF/A-3b + XML EN 16931. Réseau interne uniquement (aucun `ports:`,
-  # T-3-19) — seul l'api l'appelle. Pas de depends_on côté api : un facturx arrêté ne bloque jamais le boot.
+  # Factur-X microservice (FX-01..03): PDF/A-3b + XML EN 16931. Internal network only (no `ports:`,
+  # T-3-19): only the api calls it. No depends_on on the api side: a stopped facturx never blocks boot.
   facturx:
     build:
       context: ./services/facturx
