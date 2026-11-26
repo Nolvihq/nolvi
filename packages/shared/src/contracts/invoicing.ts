@@ -173,6 +173,11 @@ export const DEPOSIT_PAID_ON_LABEL = "Acompte versé le";
 export const DEPOSIT_NET_DUE_LABEL = "Net à payer";
 export const DEPOSIT_REFERENCES_LABEL = "Factures d'acompte";
 export const DEPOSIT_GAP_NOTE_SUFFIX = "arrondi du HT et de la TVA.";
+// Références Chorus Pro (D-15) imprimées dans l'en-tête des deux PDF.
+export const COMMITMENT_NUMBER_LABEL = "Numéro d'engagement :";
+export const SERVICE_CODE_LABEL = "Code service :";
+export const COMMITMENT_NUMBER_LABEL_EN = "Commitment number:";
+export const SERVICE_CODE_LABEL_EN = "Service code:";
 export const DEPOSIT_INVOICE_TITLE_EN = "Deposit invoice";
 export const DEPOSIT_PAID_ON_LABEL_EN = "Deposit paid on";
 export const DEPOSIT_NET_DUE_LABEL_EN = "Net payable";
@@ -193,6 +198,8 @@ export interface PdfLegalLabels {
   depositNetDueLabel: string;
   depositReferencesLabel: string;
   depositGapNoteSuffix: string;
+  commitmentNumberLabel: string;
+  serviceCodeLabel: string;
 }
 
 const PDF_LEGAL_LABELS: Record<PdfLegalLocale, PdfLegalLabels> = {
@@ -207,6 +214,8 @@ const PDF_LEGAL_LABELS: Record<PdfLegalLocale, PdfLegalLabels> = {
     depositNetDueLabel: DEPOSIT_NET_DUE_LABEL,
     depositReferencesLabel: DEPOSIT_REFERENCES_LABEL,
     depositGapNoteSuffix: DEPOSIT_GAP_NOTE_SUFFIX,
+    commitmentNumberLabel: COMMITMENT_NUMBER_LABEL,
+    serviceCodeLabel: SERVICE_CODE_LABEL,
   },
   en: {
     operationCategory: OPERATION_CATEGORY_PDF_LABEL_EN,
@@ -219,6 +228,8 @@ const PDF_LEGAL_LABELS: Record<PdfLegalLocale, PdfLegalLabels> = {
     depositNetDueLabel: DEPOSIT_NET_DUE_LABEL_EN,
     depositReferencesLabel: DEPOSIT_REFERENCES_LABEL_EN,
     depositGapNoteSuffix: DEPOSIT_GAP_NOTE_SUFFIX_EN,
+    commitmentNumberLabel: COMMITMENT_NUMBER_LABEL_EN,
+    serviceCodeLabel: SERVICE_CODE_LABEL_EN,
   },
 };
 

@@ -37,6 +37,8 @@
       {% if is_paid_deposit %}&middot; {{ L.deposit_paid_on }} {{ deposit.collectedAt | doc_date(locale) }}{% elif dueDate %}&middot; {{ L.due_on }} {{ dueDate | doc_date(locale) }}{% endif %}
       &middot; {{ L.currency }} {{ currency }}
       {% if operationCategory %}&middot; {{ L.operation_nature }} {{ L.operation_category[operationCategory] }}{% endif %}
+      {% if orderReference %}&middot; {{ L.commitment_number }} {{ orderReference }}{% endif %}
+      {% if buyerReference %}&middot; {{ L.service_code }} {{ buyerReference }}{% endif %}
     </p>
     {% if is_balance and priorInvoices %}
     <p class="muted">{{ L.deposit_references }}{{ L.references_separator }} {% for prior in priorInvoices %}{{ prior.number }} {{ L.prior_dated }} {{ prior.issuedAt | doc_date(locale) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   computeVatTotals,
+  COMMITMENT_NUMBER_LABEL,
   DEPOSIT_GAP_NOTE_SUFFIX,
   DEPOSIT_INVOICE_TITLE,
   DEPOSIT_NET_DUE_LABEL,
@@ -13,6 +14,7 @@ import {
   OPERATION_CATEGORY_PDF_LABEL,
   pdfLegalLabels,
   RECOVERY_INDEMNITY_MENTION,
+  SERVICE_CODE_LABEL,
   VAT_ON_DEBITS_MENTION,
   type InvoiceDto,
   type PdfLegalLocale,
@@ -134,6 +136,8 @@ describe("contrat Factur-X TS -> Python", () => {
       l.depositNetDueLabel,
       l.depositReferencesLabel,
       l.depositGapNoteSuffix,
+      l.commitmentNumberLabel,
+      l.serviceCodeLabel,
     ];
   };
 
@@ -149,6 +153,8 @@ describe("contrat Factur-X TS -> Python", () => {
       depositNetDueLabel: DEPOSIT_NET_DUE_LABEL,
       depositReferencesLabel: DEPOSIT_REFERENCES_LABEL,
       depositGapNoteSuffix: DEPOSIT_GAP_NOTE_SUFFIX,
+      commitmentNumberLabel: COMMITMENT_NUMBER_LABEL,
+      serviceCodeLabel: SERVICE_CODE_LABEL,
     });
   });
 

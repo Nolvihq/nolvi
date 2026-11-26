@@ -186,3 +186,36 @@ def test_other_invoices_show_payment_mentions(make_payload: Any, fixture_id: str
     for mention in PAYMENT_MENTIONS["fr"]:
         assert mention in html
 
+
+
+CHORUS_LABELS = {
+    "fr": ("Numéro d'engagement :", "Code service :"),
+    "en": ("Commitment number:", "Service code:"),
+}
+
+
+@pytest.mark.parametrize("locale", ["fr", "en"])
+def test_chorus_references_are_printed_in_the_header_in_document_locale(make_payload: Any, locale: str) -> None:
+    payload = {**make_payload("client_public"), "locale": locale}
+    payload.update({"buyerReference": "SERV-01", "orderReference": "EJ-2026-0042"})
+    html = _html(payload)
+    commitment, service = CHORUS_LABELS[locale]
+    assert f"{commitment} EJ-2026-0042" in html
+    assert f"{service} SERV-01" in html
+
+
+@pytest.mark.parametrize("locale", ["fr", "en"])
+def test_chorus_labels_are_absent_without_values(make_payload: Any, locale: str) -> None:
+    html = _html({**make_payload("client_public"), "locale": locale})
+    for label in CHORUS_LABELS[locale]:
+        assert label not in html
+
+
+def test_chorus_references_are_html_escaped(make_payload: Any) -> None:
+    payload = make_payload("client_public")
+    payload.update({"buyerReference": "<b>x</b>", "orderReference": "<i>y</i>"})
+    raw = render_html(InvoicePayload(**payload).model_dump())
+    assert "&lt;b&gt;x&lt;/b&gt;" in raw
+    assert "&lt;i&gt;y&lt;/i&gt;" in raw
+    assert "<b>x</b>" not in raw
+    assert "<i>y</i>" not in raw
