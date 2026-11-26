@@ -94,6 +94,7 @@ const FAILED_BADGES: Record<string, TransmissionBadge> = {
   PRECHECK: { labelKey: "einvoicing:status.failed_precheck", hue: "attention" },
   RETRIES_EXHAUSTED: { labelKey: "einvoicing:status.failed_exhausted", hue: "failure" },
   FILE_NOT_READY: { labelKey: "einvoicing:status.failed_file", hue: "attention" },
+  FILE_ALTERED: { labelKey: "einvoicing:status.failed_altered", hue: "failure" },
   CONNECTION_REPLACED: { labelKey: "einvoicing:status.failed_replaced", hue: "attention" },
 };
 

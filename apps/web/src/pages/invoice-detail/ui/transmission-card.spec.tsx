@@ -199,6 +199,15 @@ describe("TransmissionCardView : échecs et renvoi (A-21)", () => {
     expect(html).not.toContain("Renvoyer");
   });
 
+  it("FILE_ALTERED : Fichier altéré, corps dédié qui renvoie vers l'avoir, aucun Renvoyer", () => {
+    const html = render(transmission({ status: "FAILED", reasonCode: "FILE_ALTERED", canRetry: false }));
+
+    expect(html).toContain("Fichier altéré");
+    expect(html).toContain("ne correspond plus à son empreinte");
+    expect(html).toContain("corrigez-la avec un avoir");
+    expect(html).not.toContain("Renvoyer");
+  });
+
   it("CONNECTION_REPLACED : Suivi arrêté, corps dédié, aucun Renvoyer ni correction par avoir", () => {
     const html = render(transmission({ status: "FAILED", reasonCode: "CONNECTION_REPLACED", canRetry: false }));
 

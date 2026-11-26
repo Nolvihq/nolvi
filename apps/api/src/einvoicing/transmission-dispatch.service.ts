@@ -18,6 +18,7 @@ import {
 } from "./transmission-backoff";
 import { CONNECTION_REPLACED_EVENT_REASON, EInvoiceConnectionService } from "./einvoice-connection.service";
 import { TransmissionEventsWriter } from "./transmission-events.writer";
+import { NON_RETRYABLE_FAILURE_REASONS, isNonRetryableFailureReason } from "./transmission-failure";
 
 // TransmissionDispatchService : envoi des documents en file à la plateforme agréée (EINV-02, EINV-05, D-09, D-10).
 //
@@ -39,6 +40,7 @@ interface ClaimedRow {
 type TransmissionRow = NonNullable<Awaited<ReturnType<TransmissionDispatchService["loadTransmission"]>>>;
 
 const DISPATCHABLE_STATUSES: readonly string[] = ["PENDING", "SUBMITTING"];
+
 
 @Injectable()
 export class TransmissionDispatchService {
@@ -79,11 +81,11 @@ export class TransmissionDispatchService {
       message: "Transmission introuvable dans l'organisation.",
       i18nKey: "api.einvoicing.transmission_not_found",
     });
-    // CONNECTION_REPLACED : l'envoi a pu aboutir sur l'ancien compte, jamais de renvoi (doublon possible, pas d'idempotence).
+    // CONNECTION_REPLACED et FILE_ALTERED : jamais de renvoi (voir NON_RETRYABLE_FAILURE_REASONS).
     if (
       transmission.status !== "FAILED" ||
       transmission.paInvoiceId !== null ||
-      transmission.reasonCode === CONNECTION_REPLACED_EVENT_REASON
+      isNonRetryableFailureReason(transmission.reasonCode)
     ) {
       throw retryError(
         EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED,
@@ -111,8 +113,8 @@ export class TransmissionDispatchService {
           orgId,
           status: "FAILED",
           paInvoiceId: null,
-          // OR explicite : « not » seul écarterait aussi les reasonCode nuls (NULL <> x n'est pas vrai en SQL).
-          OR: [{ reasonCode: null }, { reasonCode: { not: CONNECTION_REPLACED_EVENT_REASON } }],
+          // OR explicite : « notIn » seul écarterait aussi les reasonCode nuls (NULL <> x n'est pas vrai en SQL).
+          OR: [{ reasonCode: null }, { reasonCode: { notIn: [...NON_RETRYABLE_FAILURE_REASONS] } }],
         },
         data: {
           status: "PENDING",
@@ -293,8 +295,9 @@ export class TransmissionDispatchService {
     }
     if (sha256Of(bytes) !== frozenSha256) {
       // Octets différents de ceux enregistrés au gel : on n'envoie jamais ce fichier, l'owner voit l'échec (EINV-05).
+      // FILE_ALTERED (et non FILE_NOT_READY) : un renvoi ne peut pas réussir, la correction passe par un avoir.
       this.logger.error("Copie figée d'une transmission altérée : empreinte différente, envoi refusé");
-      await this.fail(row, "FILE_NOT_READY", {}, now);
+      await this.fail(row, "FILE_ALTERED", {}, now);
       return null;
     }
     return bytes;
@@ -438,7 +441,7 @@ export class TransmissionDispatchService {
   // État d'échec visible : code machine en base et dans l'événement FAILED (le web le traduit, aucune phrase stockée).
   private async fail(
     row: ClaimedRow,
-    reason: "PRECHECK" | "RETRIES_EXHAUSTED" | "FILE_NOT_READY",
+    reason: "PRECHECK" | "RETRIES_EXHAUSTED" | "FILE_NOT_READY" | "FILE_ALTERED",
     extra: Prisma.InvoiceTransmissionUpdateManyMutationInput,
     now: Date,
   ): Promise<void> {

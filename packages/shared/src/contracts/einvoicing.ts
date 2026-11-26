@@ -68,7 +68,12 @@ export const INVOICE_TRANSMISSION_STATUSES = [
 export type InvoiceTransmissionStatus = (typeof INVOICE_TRANSMISSION_STATUSES)[number];
 
 // Raisons d'un échec FAILED (texte libre en base, union ici).
-export type TransmissionFailureReason = "PRECHECK" | "RETRIES_EXHAUSTED" | "FILE_NOT_READY" | "CONNECTION_REPLACED";
+export type TransmissionFailureReason =
+  | "PRECHECK"
+  | "RETRIES_EXHAUSTED"
+  | "FILE_NOT_READY"
+  | "FILE_ALTERED"
+  | "CONNECTION_REPLACED";
 
 // Raisons d'un statut NOT_APPLICABLE.
 export type TransmissionNotApplicableReason =

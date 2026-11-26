@@ -109,6 +109,7 @@
     "failed_precheck": "Non transmise",
     "failed_exhausted": "Échec de l'envoi",
     "failed_file": "Fichier non prêt",
+    "failed_altered": "Fichier altéré",
     "failed_replaced": "Suivi arrêté",
     "not_applicable": "Non concernée"
   },
@@ -151,6 +152,9 @@
   },
   "failed_file": {
     "body": "Le Factur-X de cette facture n'est pas prêt, donc elle n'a pas été envoyée. Régénérez-le dans la carte Factur-X, puis renvoyez."
+  },
+  "failed_altered": {
+    "body": "Le fichier figé de cette facture ne correspond plus à son empreinte, donc elle n'a pas été envoyée. Elle ne peut pas être renvoyée : corrigez-la avec un avoir, puis émettez une nouvelle facture."
   },
   "failed_replaced": {
     "body": "Ce document a été envoyé avec la connexion précédente à la plateforme. Kessel ne suit plus son statut depuis le changement de connexion."

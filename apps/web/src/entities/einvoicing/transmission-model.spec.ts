@@ -63,6 +63,7 @@ describe("transmissionBadge : table S4a exhaustive", () => {
       "failure",
     ],
     ["FAILED FILE_NOT_READY", { status: "FAILED", reasonCode: "FILE_NOT_READY" }, "einvoicing:status.failed_file", "attention"],
+    ["FAILED FILE_ALTERED", { status: "FAILED", reasonCode: "FILE_ALTERED" }, "einvoicing:status.failed_altered", "failure"],
     [
       "FAILED CONNECTION_REPLACED",
       { status: "FAILED", reasonCode: "CONNECTION_REPLACED" },

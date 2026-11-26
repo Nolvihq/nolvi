@@ -51,11 +51,12 @@ const FAILED_BODY_KEYS: Record<string, string> = {
   PRECHECK: "einvoicing:failed_precheck.body",
   RETRIES_EXHAUSTED: "einvoicing:failed_exhausted.body",
   FILE_NOT_READY: "einvoicing:failed_file.body",
+  FILE_ALTERED: "einvoicing:failed_altered.body",
   CONNECTION_REPLACED: "einvoicing:failed_replaced.body",
 };
 
 // L'épuisement des essais est le seul échec rouge ; les autres échecs invitent à agir (ambre).
-const RED_FAILURES = new Set(["RETRIES_EXHAUSTED"]);
+const RED_FAILURES = new Set(["RETRIES_EXHAUSTED", "FILE_ALTERED"]);
 
 // Bouton désactivé expliqué : Tooltip sur un span focusable + texte sr-only relié par aria-describedby (B-04).
 function DisabledWithReason({ reason, children }: { reason: string; children: ReactNode }) {

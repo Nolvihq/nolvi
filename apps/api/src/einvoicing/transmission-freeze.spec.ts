@@ -189,6 +189,37 @@ describe("fichier figé et renvoi par l'owner (real Postgres, faux adaptateur)",
       expect((await rowOf(transmissionId)).frozenKey).toBe(frozen.frozenKey);
     });
 
+    it("WR-09 : une copie figée altérée donne FAILED FILE_ALTERED sans envoi, et le renvoi est refusé (canRetry faux, 409)", async () => {
+      const { transmissionId, invoiceId } = await queued();
+      await service().dispatchDue(new Date());
+      const frozen = await rowOf(transmissionId);
+      expect(frozen.frozenKey).not.toBeNull();
+      // Copie figée altérée dans le stockage, la PA n'a jamais accepté l'envoi : la ligne repart en file.
+      await (
+        app._nestApp.get(storageModule.StorageService) as unknown as {
+          putTransmittedPdf(orgId: string, invoiceId: string, transmissionId: string, pdf: Buffer): Promise<string>;
+        }
+      ).putTransmittedPdf(owner.orgId, invoiceId, transmissionId, REGENERATED_BYTES);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "SUBMITTING", paInvoiceId: null, nextAttemptAt: new Date(Date.now() - MINUTE_MS) },
+      });
+      fake.calls.submit.length = 0;
+
+      await service().dispatchDue(inMinutes(1));
+
+      expect(fake.calls.submit).toHaveLength(0);
+      expect(await rowOf(transmissionId)).toMatchObject({ status: "FAILED", reasonCode: "FILE_ALTERED" });
+      const detail = (await (await call(owner.cookie, "GET", `/api/einvoicing/invoices/${invoiceId}/transmission`)).json()) as {
+        transmission: { canRetry: boolean };
+      };
+      expect(detail.transmission.canRetry).toBe(false);
+      const res = await retry(owner.cookie, transmissionId);
+      expect(res.status).toBe(409);
+      expect(await errorCode(res)).toBe("RETRY_NOT_ALLOWED");
+      expect(await rowOf(transmissionId)).toMatchObject({ status: "FAILED", reasonCode: "FILE_ALTERED" });
+    });
+
     it("POST facturx/regenerate est refusé en 409 TRANSMISSION_FROZEN dès que le fichier est figé", async () => {
       const { invoiceId } = await queued();
       await service().dispatchDue(new Date());

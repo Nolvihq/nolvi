@@ -109,6 +109,7 @@
     "failed_precheck": "Not transmitted",
     "failed_exhausted": "Sending failed",
     "failed_file": "File not ready",
+    "failed_altered": "File altered",
     "failed_replaced": "Tracking stopped",
     "not_applicable": "Not applicable"
   },
@@ -151,6 +152,9 @@
   },
   "failed_file": {
     "body": "The Factur-X file for this invoice is not ready, so it was not sent. Regenerate it in the Factur-X card, then send again."
+  },
+  "failed_altered": {
+    "body": "The frozen file of this invoice no longer matches its fingerprint, so it was not sent. It cannot be resent: correct it with a credit note, then issue a new invoice."
   },
   "failed_replaced": {
     "body": "This document was sent with the previous platform connection. Kessel stopped tracking its status when the connection changed."
