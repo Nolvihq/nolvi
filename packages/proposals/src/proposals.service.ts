@@ -14,7 +14,7 @@ import type {
   UpdateProposalInput,
   VatTotalsDto,
 } from "@kessel/shared";
-import { computeVatTotals } from "@kessel/shared";
+import { computeVatTotals, depositLabelLocale } from "@kessel/shared";
 import { grandTotal, lineTotal } from "./money";
 
 // ProposalsService — logique domaine propositions & tarifs (@kessel/proposals, type:domain scope:proposals).
@@ -203,7 +203,7 @@ export class ProposalsService {
     // (= orgId) la renvoie en pass-through. orgId vient de la session -> l'org existe toujours.
     const org = (await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
-    })) as { name: string } | null;
+    })) as { name: string; defaultLocale?: string | null } | null;
 
     return this.pdf.renderProposalPdf({
       title: proposal.title,
@@ -212,6 +212,8 @@ export class ProposalsService {
       grandTotal: proposal.grandTotal,
       vatTotals: proposal.vatTotals,
       org: { name: org?.name ?? "" },
+      // Langue de l'organisation au moment du rendu (le PDF d'une proposition n'est pas un document figé).
+      locale: depositLabelLocale(org?.defaultLocale),
     });
   }
 

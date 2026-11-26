@@ -118,8 +118,8 @@ function renderQuoteSection(lines: PdfTemplateLine[], grandTotalFormatted: strin
     )
     .join("");
   return `
-    <section class="devis">
-      <div class="devis-label">${labels.quoteSection}</div>
+    <section class="quote">
+      <div class="quote-label">${labels.quoteSection}</div>
       <table>
         <thead>
           <tr>
@@ -170,8 +170,8 @@ export function wrapTemplate(input: PdfTemplateInput): string {
   .body p { margin: 0 0 10px; }
   .body ul, .body ol { margin: 0 0 10px 20px; padding: 0; }
   .body a { color: #2563eb; text-decoration: underline; }
-  .devis { margin-top: 28px; }
-  .devis-label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 10px; color: #64748b; margin-bottom: 8px; }
+  .quote { margin-top: 28px; }
+  .quote-label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 10px; color: #64748b; margin-bottom: 8px; }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   thead th { text-align: left; font-size: 10px; font-weight: 500; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid #e2e8f0; padding: 6px 8px; }
   tbody td { padding: 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
