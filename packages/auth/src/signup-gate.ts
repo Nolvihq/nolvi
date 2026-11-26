@@ -6,6 +6,7 @@ import {
   type SignupErrorCode,
   type SignupMode,
 } from "@kessel/shared";
+import { authLocaleFromHeaders, authMessage, type AuthLocale } from "./auth-messages.i18n";
 import { releaseInstallCodeReservation, verifyAndReserveInstallCode, type InstallCodeCheck } from "./install-code";
 
 // Porte d'inscription (ONB-03, ONB-04, RGPD-03). La décision est une fonction pure ; le hook Better Auth
@@ -28,6 +29,8 @@ export interface SignupGateInput {
   emailDisposable: boolean;
   acceptTerms: unknown;
   passwordLength: number;
+  /** Langue du texte de refus ; absente, français. Le code et le statut ne dépendent pas d'elle. */
+  locale?: AuthLocale;
 }
 
 export type SignupGateCode = SignupErrorCode | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG";
@@ -36,35 +39,41 @@ export type SignupGateDecision =
   | { allowed: true }
   | { allowed: false; status: "FORBIDDEN" | "BAD_REQUEST"; code: SignupGateCode; message: string };
 
-function deny(status: "FORBIDDEN" | "BAD_REQUEST", code: SignupGateCode, message: string): SignupGateDecision {
-  return { allowed: false, status, code, message };
+function deny(
+  status: "FORBIDDEN" | "BAD_REQUEST",
+  code: SignupGateCode,
+  locale: AuthLocale,
+  values?: Record<string, number>,
+): SignupGateDecision {
+  return { allowed: false, status, code, message: authMessage(locale, code, values) };
 }
 
 /** Ordre : mode et premier compte, code, domaine jetable, acceptation, captcha (le plus coûteux en dernier). Jamais de premier compte sans code valide. */
 export function decideSignupGate(input: SignupGateInput): SignupGateDecision {
+  const locale = input.locale ?? "fr";
   if (input.mode === "closed") {
     if (input.userCount > 0) {
-      return deny("FORBIDDEN", SIGNUP_ERROR_CODE.SIGNUP_CLOSED, "Les inscriptions sont fermées sur cette instance.");
+      return deny("FORBIDDEN", SIGNUP_ERROR_CODE.SIGNUP_CLOSED, locale);
     }
     // Longueur contrôlée avant le code : une faute de saisie ne doit pas réserver le code.
     if (input.passwordLength < PASSWORD_MIN_LENGTH) {
-      return deny("BAD_REQUEST", "PASSWORD_TOO_SHORT", `Le mot de passe doit faire au moins ${PASSWORD_MIN_LENGTH} caractères.`);
+      return deny("BAD_REQUEST", "PASSWORD_TOO_SHORT", locale, { min: PASSWORD_MIN_LENGTH });
     }
     if (input.passwordLength > PASSWORD_MAX_LENGTH) {
-      return deny("BAD_REQUEST", "PASSWORD_TOO_LONG", `Le mot de passe ne doit pas dépasser ${PASSWORD_MAX_LENGTH} caractères.`);
+      return deny("BAD_REQUEST", "PASSWORD_TOO_LONG", locale, { max: PASSWORD_MAX_LENGTH });
     }
     if (input.installCodeCheck !== "valid") {
-      return deny("FORBIDDEN", SIGNUP_ERROR_CODE.INSTALL_CODE_INVALID, "Code d'installation invalide.");
+      return deny("FORBIDDEN", SIGNUP_ERROR_CODE.INSTALL_CODE_INVALID, locale);
     }
   }
   if (input.emailDisposable) {
-    return deny("BAD_REQUEST", SIGNUP_ERROR_CODE.DISPOSABLE_EMAIL, "Les adresses email jetables ne sont pas acceptées.");
+    return deny("BAD_REQUEST", SIGNUP_ERROR_CODE.DISPOSABLE_EMAIL, locale);
   }
   if (input.acceptTerms !== true) {
-    return deny("BAD_REQUEST", SIGNUP_ERROR_CODE.TERMS_REQUIRED, "Vous devez accepter les conditions d'utilisation et la politique de confidentialité.");
+    return deny("BAD_REQUEST", SIGNUP_ERROR_CODE.TERMS_REQUIRED, locale);
   }
   if (input.captcha === "invalid") {
-    return deny("FORBIDDEN", SIGNUP_ERROR_CODE.CAPTCHA_INVALID, "Vérification anti-robot invalide.");
+    return deny("FORBIDDEN", SIGNUP_ERROR_CODE.CAPTCHA_INVALID, locale);
   }
   return { allowed: true };
 }
@@ -114,6 +123,7 @@ export function createSignupGateHook(deps: SignupGateDeps) {
         emailDisposable: isDisposableEmail(body.email),
         acceptTerms: body.acceptTerms,
         passwordLength,
+        locale: authLocaleFromHeaders(ctx.headers ?? ctx.request?.headers),
       };
       // Le captcha (PBKDF2) ne se vérifie que pour une requête que les contrôles bon marché laissent passer.
       let decision = decideSignupGate(input);

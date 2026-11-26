@@ -2,6 +2,7 @@
 // L'API enregistre ses handlers au démarrage ; tant qu'aucun n'est enregistré, l'envoi est un no-op qui
 // ne journalise ni lien ni destinataire (D-03 : un lien de vérification ou de réinitialisation est un secret).
 
+import { authLocaleFromHeaders } from "./auth-messages.i18n";
 import { describeError } from "./describe-error";
 
 /** Langue d'un email d'authentification : aucune organisation ni préférence de compte n'existe à ce stade. */
@@ -19,35 +20,12 @@ export interface AuthMailHandlers {
   sendReset(input: AuthMailInput): Promise<void>;
 }
 
-const LANGUAGE_COOKIES = ["kessel_lang", "portal_lang"] as const;
-const ENGLISH_TAG = /^en(-|$)/i;
-
-function cookieFromHeader(header: string, name: string): string | undefined {
-  for (const part of header.split(";")) {
-    const separator = part.indexOf("=");
-    if (separator === -1 || part.slice(0, separator).trim() !== name) continue;
-    const value = part.slice(separator + 1).trim();
-    if (value) return value;
-  }
-  return undefined;
-}
-
 /**
- * Langue de la requête Better Auth : cookie `kessel_lang` (ou `portal_lang`), puis première balise de
- * `Accept-Language`, puis français. Normalisée en fr ou en : aucune valeur d'en-tête ne sert de clé ni de chemin
- * (T-06-140). Même règle que `localeFromRequest` de l'API, que ce package ne peut pas importer.
+ * Langue de la requête Better Auth : même règle que `authLocaleFromHeaders` (cookie, puis `Accept-Language`,
+ * puis français). Normalisée en fr ou en : aucune valeur d'en-tête ne sert de clé ni de chemin (T-06-140).
  */
 export function authMailLocaleFromRequest(request: Request | undefined): AuthMailLocale {
-  if (!request) return "fr";
-  const cookies = request.headers.get("cookie");
-  if (cookies) {
-    for (const name of LANGUAGE_COOKIES) {
-      const value = cookieFromHeader(cookies, name);
-      if (value) return ENGLISH_TAG.test(value) ? "en" : "fr";
-    }
-  }
-  const firstTag = request.headers.get("accept-language")?.split(",")[0]?.split(";")[0]?.trim();
-  return firstTag && ENGLISH_TAG.test(firstTag) ? "en" : "fr";
+  return authLocaleFromHeaders(request?.headers);
 }
 
 const BRIDGE_MISSING_WARNING = "Pont mailer non enregistré : email d'authentification non envoyé.";

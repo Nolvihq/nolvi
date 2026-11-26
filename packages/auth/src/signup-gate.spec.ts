@@ -158,6 +158,51 @@ describe("createSignupGateHook : le captcha passe après les contrôles bon marc
   });
 });
 
+describe("createSignupGateHook : langue du refus (I18N-01)", () => {
+  const BODY = { email: "a@mailinator.com", password: "motdepasse-ok", acceptTerms: true };
+
+  const refusal = async (headers?: Record<string, string>) => {
+    const hook = createSignupGateHook({ countUsers: async () => 2, verifyCaptcha: async () => "valid" });
+    const ctx = { path: "/sign-up/email", body: BODY, headers: headers ? new Headers(headers) : undefined, context: {} };
+    return hook(ctx as never).then(
+      () => null,
+      (err: { status?: string; body?: { code?: string; message?: string } }) => ({ status: err.status, ...err.body }),
+    );
+  };
+
+  it("refuse en anglais avec Accept-Language: en, même code et même statut", async () => {
+    process.env.SIGNUP_MODE = "open";
+
+    const english = await refusal({ "accept-language": "en-GB,en;q=0.9" });
+    const french = await refusal();
+
+    expect(english).toMatchObject({ status: "BAD_REQUEST", code: "DISPOSABLE_EMAIL", message: "Disposable email addresses are not accepted." });
+    expect(french).toMatchObject({ status: "BAD_REQUEST", code: "DISPOSABLE_EMAIL", message: "Les adresses email jetables ne sont pas acceptées." });
+  });
+
+  it("le cookie kessel_lang l'emporte sur Accept-Language", async () => {
+    process.env.SIGNUP_MODE = "open";
+
+    const refused = await refusal({ cookie: "kessel_lang=en", "accept-language": "fr-FR" });
+
+    expect(refused?.message).toBe("Disposable email addresses are not accepted.");
+  });
+
+  it("une langue inconnue retombe en français", async () => {
+    process.env.SIGNUP_MODE = "open";
+
+    const refused = await refusal({ "accept-language": "de-DE" });
+
+    expect(refused?.message).toBe("Les adresses email jetables ne sont pas acceptées.");
+  });
+
+  it("interpole les bornes du mot de passe en anglais", () => {
+    const decision = decideSignupGate({ ...FIRST_CLOSED, passwordLength: 7, locale: "en" });
+
+    expect(decision).toMatchObject({ code: "PASSWORD_TOO_SHORT", message: "The password must be at least 8 characters long." });
+  });
+});
+
 describe("createSignupGateHook : libération de la réservation", () => {
   const ENV_KEYS = ["SIGNUP_MODE"] as const;
   const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
