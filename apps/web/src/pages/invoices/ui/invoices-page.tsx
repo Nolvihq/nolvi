@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Plus, ReceiptText } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { InvoiceListItemDto } from "@kessel/shared";
 import { Badge } from "@/shared/ui/badge";
@@ -15,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/table";
-import { EM_DASH, formatEur } from "@/shared/lib/format-eur";
+import { EM_DASH, formatDate, formatEur } from "@/shared/lib/format";
 import { useActiveRole } from "@/shared/lib/use-is-owner";
 import { useClientOrgs } from "@/entities/client-org/api";
 import { useTransmissionAutoRefresh } from "@/entities/einvoicing/transmission-api";
@@ -34,7 +35,6 @@ import {
 } from "@/entities/invoice/list";
 import { deriveInvoiceDisplayStatus } from "@/entities/invoice/model";
 import { FACTURX_STATUS_META, INVOICE_STATUS_META } from "@/entities/invoice/status";
-import { formatDateFr } from "@/entities/profitability/model";
 import { InvoiceListFilters } from "./invoice-list-filters";
 import { InvoiceNewDialog } from "./invoice-new-dialog";
 import { TransmissionCell, TransmissionHead } from "./transmission-cell";
@@ -48,7 +48,7 @@ const ISO_DAY_LENGTH = 10;
 type SortableKey = Exclude<InvoiceSort["key"], "createdAt">;
 
 function formatDay(iso: string | null): string {
-  return iso === null ? EM_DASH : formatDateFr(iso.slice(0, ISO_DAY_LENGTH));
+  return iso === null ? EM_DASH : formatDate(iso.slice(0, ISO_DAY_LENGTH));
 }
 
 function isFacturxStatus(value: string | null): value is keyof typeof FACTURX_STATUS_META {
@@ -56,6 +56,7 @@ function isFacturxStatus(value: string | null): value is keyof typeof FACTURX_ST
 }
 
 export function InvoicesPage() {
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isViewer } = useActiveRole();
   const { data: invoices, isPending, isError, refetch } = useInvoices();
@@ -88,11 +89,11 @@ export function InvoicesPage() {
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Factures</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("invoice-list:page.title")}</h1>
         {!isViewer && (
           <Button onClick={() => setDialogOpen(true)}>
             <Plus className="mr-1 h-4 w-4" />
-            Nouvelle facture
+            {t("invoice-list:page.new_invoice")}
           </Button>
         )}
       </header>
@@ -104,8 +105,8 @@ export function InvoicesPage() {
           <LoadingState />
         ) : isError ? (
           <PageError
-            heading="Impossible de charger les factures."
-            retryLabel="Réessayer le chargement"
+            heading={t("invoice-list:page.load_error")}
+            retryLabel={t("invoice-list:page.retry_load")}
             onRetry={() => refetch()}
           />
         ) : !hasInvoices ? (
@@ -117,14 +118,14 @@ export function InvoicesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead scope="col">Numéro</TableHead>
-                  <TableHead scope="col">Client</TableHead>
-                  <TableHead scope="col">Projet</TableHead>
-                  <TableHead scope="col">Date d'émission</TableHead>
-                  <SortableHead label="Échéance" sortKey="dueDate" sort={sort} onToggle={toggleSort} />
-                  <SortableHead label="Total TTC" sortKey="ttcTotal" sort={sort} onToggle={toggleSort} alignRight />
-                  <TableHead scope="col">Statut</TableHead>
-                  <TableHead scope="col">Factur-X</TableHead>
+                  <TableHead scope="col">{t("invoice-list:columns.number")}</TableHead>
+                  <TableHead scope="col">{t("invoice-list:columns.client")}</TableHead>
+                  <TableHead scope="col">{t("invoice-list:columns.project")}</TableHead>
+                  <TableHead scope="col">{t("invoice-list:columns.issue_date")}</TableHead>
+                  <SortableHead label={t("invoice-list:columns.due_date")} sortKey="dueDate" sort={sort} onToggle={toggleSort} />
+                  <SortableHead label={t("invoice-list:columns.total_incl_vat")} sortKey="ttcTotal" sort={sort} onToggle={toggleSort} alignRight />
+                  <TableHead scope="col">{t("invoice-list:columns.status")}</TableHead>
+                  <TableHead scope="col">{t("invoice-list:columns.facturx")}</TableHead>
                   {showTransmission && <TransmissionHead />}
                 </TableRow>
               </TableHeader>
@@ -139,12 +140,12 @@ export function InvoicesPage() {
       </TableContainer>
 
       {paged.pageCount > 1 && (
-        <nav className="mt-4 flex items-center justify-end gap-3" aria-label="Pagination">
+        <nav className="mt-4 flex items-center justify-end gap-3" aria-label={t("invoice-list:page.pagination_label")}>
           <Button variant="outline" size="sm" disabled={paged.page <= 1} onClick={() => goToPage(paged.page - 1)}>
-            Précédent
+            {t("invoice-list:page.previous")}
           </Button>
           <span className="text-xs text-slate-500">
-            Page {paged.page} sur {paged.pageCount}
+            {t("invoice-list:page.page_of", { page: paged.page, total: paged.pageCount })}
           </span>
           <Button
             variant="outline"
@@ -152,7 +153,7 @@ export function InvoicesPage() {
             disabled={paged.page >= paged.pageCount}
             onClick={() => goToPage(paged.page + 1)}
           >
-            Suivant
+            {t("invoice-list:page.next")}
           </Button>
         </nav>
       )}
@@ -189,6 +190,7 @@ function SortableHead({ label, sortKey, sort, onToggle, alignRight }: SortableHe
 }
 
 function InvoiceRow({ invoice, showTransmission }: { invoice: InvoiceListItemDto; showTransmission: boolean }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const display = deriveInvoiceDisplayStatus(invoice);
   const statusMeta = INVOICE_STATUS_META[display];
@@ -210,7 +212,7 @@ function InvoiceRow({ invoice, showTransmission }: { invoice: InvoiceListItemDto
             </Link>
           )}
           {invoice.isDeposit && invoice.docType !== "CREDIT_NOTE" && (
-            <Badge className="shrink-0 bg-slate-100 text-slate-700">Acompte</Badge>
+            <Badge className="shrink-0 bg-slate-100 text-slate-700">{t("invoice-list:row.deposit_badge")}</Badge>
           )}
         </div>
       </TableCell>
@@ -243,16 +245,17 @@ function LoadingState() {
 }
 
 function EmptyState({ canCreate, onCreate }: { canCreate: boolean; onCreate: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <ReceiptText className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">Aucune facture</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("invoice-list:empty.title")}</h2>
       <p className="max-w-sm text-sm text-slate-500">
-        Créez une facture à partir du budget d'un projet, du temps approuvé ou de lignes libres.
+        {t("invoice-list:empty.body")}
       </p>
       {canCreate && (
         <Button onClick={onCreate} className="mt-1">
-          Nouvelle facture
+          {t("invoice-list:empty.create")}
         </Button>
       )}
     </div>
@@ -260,12 +263,13 @@ function EmptyState({ canCreate, onCreate }: { canCreate: boolean; onCreate: () 
 }
 
 function FilteredEmptyState({ onReset }: { onReset: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <h2 className="text-base font-semibold text-slate-900">Aucun résultat</h2>
-      <p className="max-w-sm text-sm text-slate-500">Aucune facture ne correspond à ces filtres.</p>
+      <h2 className="text-base font-semibold text-slate-900">{t("invoice-list:filtered_empty.title")}</h2>
+      <p className="max-w-sm text-sm text-slate-500">{t("invoice-list:filtered_empty.body")}</p>
       <Button variant="ghost" onClick={onReset} className="mt-1">
-        Réinitialiser les filtres
+        {t("invoice-list:filtered_empty.reset")}
       </Button>
     </div>
   );
