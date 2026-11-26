@@ -305,6 +305,73 @@ describe("computeLegalChecklist : règles du groupe legal (D-06, D-07)", () => {
   });
 });
 
+describe("computeLegalChecklist : groupe transmission (D-08)", () => {
+  const rules = { transmissionRules: true, today: "2026-12-10" };
+  const due = (dueDate: string, requireDueDate = true) => ({ operationCategory: "SERVICES", requireDueDate, dueDate });
+  const stale = item("invoice", "dueDate", "invalid", "transmission");
+
+  it("R9 : échéance avant le jour d'émission = invalid transmission", () => {
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, due("2026-12-01"), rules)).toEqual([stale]);
+  });
+
+  it("R9 : échéance non requise (acompte), règles désactivées ou today absent = rien", () => {
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, due("2026-12-01", false), rules)).toEqual([]);
+    expect(
+      computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, due("2026-12-01"), { ...rules, transmissionRules: false }),
+    ).toEqual([]);
+    expect(
+      computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, due("2026-12-01"), { transmissionRules: true }),
+    ).toEqual([]);
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, due("2026-12-01"))).toEqual([]);
+  });
+
+  it("R9 : échéance égale au jour d'émission = rien (BR-FR-CO-07)", () => {
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, due("2026-12-10"), rules)).toEqual([]);
+  });
+
+  it("R9 : timestamp ISO comparé sur ses 10 premiers caractères", () => {
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, due("2026-12-01T00:00:00.000Z"), rules)).toEqual([
+      stale,
+    ]);
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, due("2026-12-10T23:59:59.000Z"), rules)).toEqual([]);
+  });
+
+  it("R10 : SIREN acheteur FR non public avec mauvaise clé de contrôle = invalid transmission", () => {
+    const buyer = { ...FULL_FR_BUYER, siren: "552100555" };
+    expect(computeLegalChecklist(FULL_SELLER, buyer, undefined, rules)).toEqual([
+      item("buyer", "siren", "invalid", "transmission"),
+    ]);
+    expect(computeLegalChecklist(FULL_SELLER, buyer, undefined, { transmissionRules: false })).toEqual([]);
+    expect(computeLegalChecklist(FULL_SELLER, buyer)).toEqual([]);
+  });
+
+  it("R10 : acheteur public, étranger, SIREN vide ou valide non signalés en transmission", () => {
+    const publicBuyer = { ...FULL_FR_BUYER, isPublicEntity: true, siren: "73282932000009" };
+    expect(computeLegalChecklist(FULL_SELLER, publicBuyer, undefined, rules)).toEqual([]);
+    expect(
+      computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, country: "BE", siren: "552100555" }, undefined, rules),
+    ).toEqual([]);
+    expect(computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, siren: null }, undefined, rules)).toEqual([
+      item("buyer", "siren"),
+    ]);
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, undefined, rules)).toEqual([]);
+  });
+
+  it("les items transmission viennent après tous les items legal", () => {
+    const missing = computeLegalChecklist(
+      FULL_SELLER,
+      { ...FULL_FR_BUYER, siren: "552100555" },
+      { operationCategory: null, requireDueDate: true, dueDate: "2026-12-01" },
+      rules,
+    );
+    expect(missing).toEqual([
+      item("invoice", "operationCategory"),
+      stale,
+      item("buyer", "siren", "invalid", "transmission"),
+    ]);
+  });
+});
+
 describe("deriveSiren / deriveRoutingAddress (D-01, D-10)", () => {
   it("deriveSiren prend les 9 premiers chiffres", () => {
     expect(deriveSiren("55210055400005")).toBe("552100554");

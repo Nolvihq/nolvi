@@ -1,13 +1,17 @@
 // Identité légale requise à l'émission d'une facture (Phase 6 v1.2, D-08/D-09 ; étendue v1.3 P2 et P7).
-// Règle pure, source unique API (autorité) + web (checklist). TypeScript pur (FOUND-05).
+// Règle pure, source unique API (autorité) + web (checklist). TypeScript pur (FOUND-05) : le seul import est
+// `isValidSirenSiret` du même package, un seul validateur SIREN/SIRET côté front et côté back.
 // FX-03/D-GAP-03 : un Factur-X FAILED pour donnée manquante est définitif, d'où le blocage
 // en amont de l'émission plutôt qu'une correction après coup.
 //
 // Deux groupes d'items (P7, D-06 à D-08) : `legal` (toujours, quand l'appelant fournit l'entrée) et
 // `transmission` (seulement si `options.transmissionRules` est vrai). Chaque item porte aussi un `kind` :
 // `missing` (champ vide) ou `invalid` (champ présent mais rejeté par une PA ou un validateur Factur-X).
-// Contrat opt-in : toute règle nouvelle exige une clé que les appelants historiques ne passent pas,
-// leur liste reste donc identique à celle d'avant la phase.
+// Contrat opt-in : une règle nouvelle porte sur une clé que l'appelant doit fournir (vatRegime, lineCount,
+// requireDueDate, options.transmissionRules). Attention : un appelant qui passe une ligne Prisma entière
+// (avoir, acompte) fournit déjà vatRegime et routingAddress, et est donc contrôlé par ces règles.
+
+import { isValidSirenSiret } from "./timetrack";
 
 export type LegalScope = "seller" | "buyer" | "invoice";
 
@@ -255,12 +259,42 @@ function invoiceItems(invoice: InvoiceLegalIdentity | undefined): MissingLegalFi
   return items;
 }
 
+function transmissionItems(
+  client: BuyerLegalIdentity | null,
+  invoice: InvoiceLegalIdentity | undefined,
+  options: LegalChecklistOptions,
+): MissingLegalField[] {
+  const items: MissingLegalField[] = [];
+  // R9 (BR-FR-CO-07) : le préremplissage D-16 devient périmé sur un brouillon ancien ; comparaison sur le jour.
+  if (
+    invoice?.requireDueDate === true &&
+    !isBlank(invoice.dueDate) &&
+    options.today !== undefined &&
+    invoice.dueDate!.slice(0, 10) < options.today
+  ) {
+    items.push({ scope: "invoice", field: "dueDate", kind: "invalid", group: "transmission" });
+  }
+  // R10 : SIREN/SIRET d'un acheteur français non public (le public est couvert par la règle SIRET 14 chiffres).
+  if (
+    client !== null &&
+    isFrenchLegalCountry(client.country) &&
+    client.isPublicEntity !== true &&
+    !isBlank(client.siren) &&
+    !isValidSirenSiret(digitsOf(client.siren))
+  ) {
+    items.push({ scope: "buyer", field: "siren", kind: "invalid", group: "transmission" });
+  }
+  return items;
+}
+
 /**
  * Liste les champs d'identité légale manquants ou invalides pour émettre une facture.
  * Vendeur : SIRET 14 chiffres + 4 champs d'adresse. Acheteur : 4 champs d'adresse, plus SIREN si FR
  * (SIRET 14 chiffres si entité publique). Facture : catégorie d'opération si la clé est fournie, échéance
  * si `requireDueDate`. Absence de client : un seul manquant `client`. Ordre : vendeur, acheteur, facture.
  * La livraison et l'option débits ne sont jamais bloquantes (D-12, D-09).
+ * Les items du groupe transmission (échéance passée, SIREN acheteur au contrôle invalide) ne sortent que si
+ * `options.transmissionRules` est vrai, après tous les items legal.
  */
 export function computeLegalChecklist(
   org: SellerLegalIdentity | null,
@@ -268,6 +302,7 @@ export function computeLegalChecklist(
   invoice?: InvoiceLegalIdentity,
   options?: LegalChecklistOptions,
 ): MissingLegalField[] {
-  void options;
-  return [...sellerItems(org), ...buyerItems(client), ...invoiceItems(invoice)];
+  const legal = [...sellerItems(org), ...buyerItems(client), ...invoiceItems(invoice)];
+  if (options?.transmissionRules !== true) return legal;
+  return [...legal, ...transmissionItems(client, invoice, options)];
 }
