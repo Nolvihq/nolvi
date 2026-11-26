@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Clock, Plus, X } from "lucide-react";
 import { formatDuration, type WeekBounds } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
@@ -29,7 +30,6 @@ import { isWeekendColumn } from "./grid-layout";
 // l'autorité (403 -> toast + rafraîchissement, géré par les hooks).
 
 const SKELETON_ROWS = 4;
-const DUPLICATE_ROW_MESSAGE = "Cette ligne est déjà dans la grille.";
 
 interface TimeGridProps {
   params: TimeEntriesParams;
@@ -44,6 +44,7 @@ function gridInputs(container: HTMLElement | null, column: string): HTMLElement[
 }
 
 export function TimeGrid({ params, bounds, today, readOnly }: TimeGridProps) {
+  const { t } = useTranslation();
   const { data, isPending, isError, isPlaceholderData, refetch } = useTimeEntries(params);
   const { isViewer } = useActiveRole();
   const locked = readOnly || isViewer;
@@ -101,7 +102,7 @@ export function TimeGrid({ params, bounds, today, readOnly }: TimeGridProps) {
     const duplicate = model.rows.some((row) => row.key === key);
     setDraft({ ...next, duplicate });
     if (duplicate) {
-      toast(DUPLICATE_ROW_MESSAGE);
+      toast(t("time:grid.duplicate_row"));
       focusRow(key);
     }
   };
@@ -113,7 +114,11 @@ export function TimeGrid({ params, bounds, today, readOnly }: TimeGridProps) {
   if (isError) {
     return (
       <TableContainer>
-        <PageError onRetry={() => refetch()} heading="Impossible de charger le temps." retryLabel="Réessayer le chargement" />
+        <PageError
+          onRetry={() => refetch()}
+          heading={t("time:grid.load_error")}
+          retryLabel={t("time:grid.retry_load")}
+        />
       </TableContainer>
     );
   }
@@ -129,13 +134,13 @@ export function TimeGrid({ params, bounds, today, readOnly }: TimeGridProps) {
           <TableHeader>
             <TableRow>
               <TableHead scope="col" className="sticky left-0 z-10 min-w-60 bg-white">
-                Projet / tâche
+                {t("time:grid.project_task")}
               </TableHead>
               {bounds.days.map((day, index) => (
                 <DayHead key={day} day={day} isToday={day === today} isWeekend={isWeekendColumn(index)} />
               ))}
               <TableHead scope="col" className="w-24 text-right">
-                Total
+                {t("time:grid.total")}
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -161,7 +166,7 @@ export function TimeGrid({ params, bounds, today, readOnly }: TimeGridProps) {
                     variant="ghost"
                     size="sm"
                     className="w-9 shrink-0 px-0"
-                    aria-label="Retirer la ligne"
+                    aria-label={t("time:grid.remove_row")}
                     onClick={() => setDraft(null)}
                   >
                     <X className="h-4 w-4" />
@@ -173,7 +178,7 @@ export function TimeGrid({ params, bounds, today, readOnly }: TimeGridProps) {
           <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold">
             <tr>
               <th scope="row" className="sticky left-0 z-10 bg-slate-50 px-4 py-2 text-left text-sm">
-                Total
+                {t("time:grid.total")}
               </th>
               {model.dayTotals.map((minutes, index) => (
                 <TotalCell key={bounds.days[index]} minutes={minutes} className="px-1 text-center" />
@@ -239,11 +244,12 @@ interface GridBodyRowProps {
 }
 
 function GridBodyRow({ row, days, locked, onInvalid, onEnterNext }: GridBodyRowProps) {
+  const { t } = useTranslation();
   return (
     <TableRow className="h-11">
       <th scope="row" className="sticky left-0 z-10 min-w-60 bg-white px-4 py-1 text-left align-middle font-normal">
         <p className="max-w-56 truncate text-sm font-semibold text-slate-900">{row.projectTitle}</p>
-        <p className="max-w-56 truncate text-xs text-slate-500">{row.taskTitle ?? "Sans tâche"}</p>
+        <p className="max-w-56 truncate text-xs text-slate-500">{row.taskTitle ?? t("time:grid.no_task")}</p>
       </th>
       {row.cells.map((entries, index) => (
         <TableCell key={days[index]} className={cn("p-0.5", isWeekendColumn(index) && "bg-slate-50")}>
@@ -286,18 +292,17 @@ function TotalCell({ minutes, className, strong = false }: TotalCellProps) {
 }
 
 function EmptyState({ locked, onAddRow }: { locked: boolean; onAddRow: () => void }) {
+  const { t } = useTranslation();
   return (
     <TableContainer>
       <div className="flex flex-col items-center gap-2 py-12 text-center">
         <Clock className="h-10 w-10 text-slate-300" />
-        <p className="text-sm font-semibold text-slate-900">Aucune saisie cette semaine</p>
-        <p className="text-sm text-slate-500">
-          Ajoutez une ligne pour saisir votre temps, ou démarrez un chrono.
-        </p>
+        <p className="text-sm font-semibold text-slate-900">{t("time:grid.empty_title")}</p>
+        <p className="text-sm text-slate-500">{t("time:grid.empty_body")}</p>
         {!locked && (
           <Button variant="outline" className="mt-1" onClick={onAddRow}>
             <Plus className="mr-1 h-4 w-4" />
-            Ajouter une ligne
+            {t("time:grid.add_row")}
           </Button>
         )}
       </div>

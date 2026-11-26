@@ -16,5 +16,52 @@
     "next": "Semaine suivante",
     "today": "Aujourd'hui",
     "number": "S{{number}}"
+  },
+  "grid": {
+    "load_error": "Impossible de charger le temps.",
+    "retry_load": "Réessayer le chargement",
+    "duplicate_row": "Cette ligne est déjà dans la grille.",
+    "project_task": "Projet / tâche",
+    "total": "Total",
+    "add_row": "Ajouter une ligne",
+    "remove_row": "Retirer la ligne",
+    "no_task": "Sans tâche",
+    "empty_title": "Aucune saisie cette semaine",
+    "empty_body": "Ajoutez une ligne pour saisir votre temps, ou démarrez un chrono."
+  },
+  "cell": {
+    "duration_label": "{{label}} : durée",
+    "open_detail_one": "{{label}} : {{duration}}, {{count}} saisie, ouvrir le détail",
+    "open_detail_other": "{{label}} : {{duration}}, {{count}} saisies, ouvrir le détail",
+    "non_billable": "Non facturable",
+    "non_billable_short": "NF"
+  },
+  "footer": {
+    "draft_note_one": "{{count}} saisie en brouillon cette semaine · {{duration}}",
+    "draft_note_other": "{{count}} saisies en brouillon cette semaine · {{duration}}",
+    "rejected_one": "{{count}} saisie rejetée cette semaine. Modifiez-la pour la repasser en brouillon, puis soumettez-la à nouveau.",
+    "rejected_other": "{{count}} saisies rejetées cette semaine. Modifiez-les pour les repasser en brouillon, puis soumettez à nouveau."
+  },
+  "draft": {
+    "project": "Projet",
+    "task": "Tâche",
+    "no_task": "Aucune tâche"
+  },
+  "popover": {
+    "add_entry": "Ajouter une saisie",
+    "delete_title": "Supprimer cette saisie ?",
+    "delete_description": "{{duration}} sur « {{project}} » le {{date}} seront supprimées définitivement.",
+    "keep": "Conserver la saisie",
+    "delete_confirm": "Supprimer la saisie",
+    "line": {
+      "duration": "Durée",
+      "description": "Description",
+      "billable": "Facturable",
+      "delete": "Supprimer la saisie",
+      "new_duration": "Durée de la nouvelle saisie",
+      "new_description": "Description de la nouvelle saisie",
+      "save": "Enregistrer la saisie",
+      "remove": "Retirer la saisie"
+    }
   }
 }

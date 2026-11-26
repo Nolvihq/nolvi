@@ -16,5 +16,52 @@
     "next": "Next week",
     "today": "Today",
     "number": "W{{number}}"
+  },
+  "grid": {
+    "load_error": "Could not load the time entries.",
+    "retry_load": "Retry loading",
+    "duplicate_row": "This row is already in the grid.",
+    "project_task": "Project / task",
+    "total": "Total",
+    "add_row": "Add a row",
+    "remove_row": "Remove the row",
+    "no_task": "No task",
+    "empty_title": "No entries this week",
+    "empty_body": "Add a row to enter your time, or start a timer."
+  },
+  "cell": {
+    "duration_label": "{{label}}: duration",
+    "open_detail_one": "{{label}}: {{duration}}, {{count}} entry, open the details",
+    "open_detail_other": "{{label}}: {{duration}}, {{count}} entries, open the details",
+    "non_billable": "Non-billable",
+    "non_billable_short": "NB"
+  },
+  "footer": {
+    "draft_note_one": "{{count}} draft entry this week · {{duration}}",
+    "draft_note_other": "{{count}} draft entries this week · {{duration}}",
+    "rejected_one": "{{count}} entry was rejected this week. Edit it to return it to draft, then submit it again.",
+    "rejected_other": "{{count}} entries were rejected this week. Edit them to return them to draft, then submit them again."
+  },
+  "draft": {
+    "project": "Project",
+    "task": "Task",
+    "no_task": "No task"
+  },
+  "popover": {
+    "add_entry": "Add an entry",
+    "delete_title": "Delete this entry?",
+    "delete_description": "{{duration}} logged on “{{project}}” on {{date}} will be permanently deleted.",
+    "keep": "Keep the entry",
+    "delete_confirm": "Delete the entry",
+    "line": {
+      "duration": "Duration",
+      "description": "Description",
+      "billable": "Billable",
+      "delete": "Delete the entry",
+      "new_duration": "Duration of the new entry",
+      "new_description": "Description of the new entry",
+      "save": "Save the entry",
+      "remove": "Remove the entry"
+    }
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Lock } from "lucide-react";
 import { formatDuration, TimeEntryStatus, type TimeEntryViewDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
@@ -70,6 +71,7 @@ function StaticCell({ entries, rejected }: { entries: TimeEntryViewDto[]; reject
 }
 
 function PopoverCell({ row, day, column, entries, readOnly, rejected }: GridCellProps & { rejected: boolean }) {
+  const { t } = useTranslation();
   const total = sumMinutes(entries);
   const allLocked = entries.every((entry) => !isEditableEntry(entry));
   const allNonBillable = entries.every((entry) => !entry.billable);
@@ -83,15 +85,15 @@ function PopoverCell({ row, day, column, entries, readOnly, rejected }: GridCell
         allLocked && "text-slate-500",
         rejected && REJECTED_CLASS,
       )}
-      aria-label={`${cellLabel(row, day)} : ${formatDuration(total)}, ${count} saisie${count > 1 ? "s" : ""}, ouvrir le détail`}
+      aria-label={t("time:cell.open_detail", { label: cellLabel(row, day), duration: formatDuration(total), count })}
       data-grid-col={column}
       data-grid-row={rowKey(row.projectId, row.taskId)}
     >
       <span>{formatDuration(total)}</span>
       {count > 1 && <span className="text-xs text-slate-500">×{count}</span>}
       {allNonBillable && (
-        <span className="text-xs text-slate-500" aria-label="Non facturable">
-          NF
+        <span className="text-xs text-slate-500" aria-label={t("time:cell.non_billable")}>
+          {t("time:cell.non_billable_short")}
         </span>
       )}
       {allLocked && <Lock className="h-3 w-3 text-slate-400" />}
@@ -113,6 +115,7 @@ function EditableCell({
   onInvalid,
   onEnterNext,
 }: EditableCellProps) {
+  const { t } = useTranslation();
   const existing = entries[0];
   const serverText = existing ? formatDuration(existing.durationMinutes) : "";
   const signature = entries.map((entry) => `${entry.id}:${entry.durationMinutes}`).join("|");
@@ -231,7 +234,7 @@ function EditableCell({
       )}
       placeholder={EMPTY_PLACEHOLDER}
       value={draft}
-      aria-label={`${cellLabel(row, day)} : durée`}
+      aria-label={t("time:cell.duration_label", { label: cellLabel(row, day) })}
       aria-invalid={invalid}
       aria-busy={busy}
       disabled={disabled || busy}
