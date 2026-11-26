@@ -43,7 +43,10 @@ export class CrmOverviewService {
       .executeTakeFirst();
 
     if (!contactRow) {
-      throw new NotFoundException("Contact introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Contact introuvable dans l'organisation.",
+        i18nKey: "api.crm.contact_not_found",
+      });
     }
 
     const contact: ContactDto = {
@@ -140,7 +143,10 @@ export class CrmOverviewService {
       .executeTakeFirst();
 
     if (!clientOrgRow) {
-      throw new NotFoundException("ClientOrg introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "ClientOrg introuvable dans l'organisation.",
+        i18nKey: "api.crm.client_not_found_in_org",
+      });
     }
 
     const clientOrg: ClientOrgDto = {

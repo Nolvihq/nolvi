@@ -65,7 +65,10 @@ export class ClientOrgsController {
       dto.country !== undefined;
     if (!touchesLegalField) return;
     if ((await getMemberRole(orgId, userId)) !== "owner") {
-      throw new ForbiddenException("Seul le propriétaire peut modifier les champs légaux du client.");
+      throw new ForbiddenException({
+        message: "Seul le propriétaire peut modifier les champs légaux du client.",
+        i18nKey: "api.crm.legal_fields_owner_only",
+      });
     }
   }
 
@@ -75,7 +78,10 @@ export class ClientOrgsController {
     @Param("id") id: string,
   ): Promise<ClientOrgDto> {
     const result = await this.crm.getClientOrg(requireOrg(session), id);
-    if (!result) throw new NotFoundException("ClientOrg introuvable.");
+    if (!result) throw new NotFoundException({
+      message: "ClientOrg introuvable.",
+      i18nKey: "api.crm.client_not_found",
+    });
     return result;
   }
 

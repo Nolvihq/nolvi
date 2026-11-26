@@ -25,5 +25,43 @@
   "legal": {
     "client_not_found": "Client introuvable dans l'organisation.",
     "identity_incomplete": "Identité légale incomplète : émission impossible."
+  },
+  "crm": {
+    "legal_fields_owner_only": "Seul le propriétaire peut modifier les champs légaux du client.",
+    "client_not_found": "ClientOrg introuvable.",
+    "portal_file_missing": "Aucun fichier reçu ou type MIME non supporté.",
+    "portal_file_too_large": "Fichier trop volumineux (max 25 Mo).",
+    "contact_not_found_in_this_org": "Contact introuvable dans cette organisation.",
+    "contact_not_found": "Contact introuvable dans l'organisation.",
+    "client_not_found_in_org": "ClientOrg introuvable dans l'organisation."
+  },
+  "profitability": {
+    "member_not_found": "Membre introuvable dans l'organisation.",
+    "window_invalid": "Période invalide : dates attendues au format AAAA-MM-JJ.",
+    "window_inverted": "La date de fin doit suivre la date de début.",
+    "window_too_long": "La période ne peut pas dépasser 12 mois."
+  },
+  "projects": {
+    "not_found_in_org": "Projet introuvable dans l'organisation.",
+    "not_found": "Projet introuvable."
+  },
+  "proposals": {
+    "not_found": "Proposition introuvable dans l'organisation.",
+    "org_not_found": "Organisation introuvable."
+  },
+  "public": {
+    "signature_unavailable": "La signature est temporairement indisponible."
+  },
+  "org_ai": {
+    "disabled": "L'IA est désactivée pour cette organisation."
+  },
+  "time": {
+    "read_other_owner_only": "Seul l'owner peut consulter le temps d'un autre membre.",
+    "team_owner_only": "Seul l'owner peut consulter l'équipe.",
+    "approve_reject_owner_only": "Seul l'owner peut approuver ou rejeter une saisie de temps.",
+    "invalid_window": "Période invalide."
+  },
+  "quotas": {
+    "exceeded": "Quota du mois atteint ({limit}/{limit}), remis à zéro le {resetDate}."
   }
 }

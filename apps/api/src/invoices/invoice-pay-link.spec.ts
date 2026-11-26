@@ -285,6 +285,18 @@ describe("e2e liens de paiement — expiration, régénération, rotation (real 
       const [foreignBody, unknownBody] = [await foreign.json(), await unknown.json()];
       expect(foreignBody).toEqual(unknownBody);
       expect((foreignBody as { message: string }).message).toBe("Invoice not found in the organisation.");
+
+      // Français : l'apostrophe traverse le formateur du catalogue sans altération, avec ou sans en-tête.
+      const french = await fetch(`${app.baseUrl}/api/invoices/${randomUUID()}/pay-link`, {
+        method: "POST",
+        headers: { cookie: ownerCookie, "accept-language": "fr-FR,fr;q=0.9" },
+      });
+      expect(french.status).toBe(404);
+      expect(await french.json()).toEqual({
+        statusCode: 404,
+        error: "Not Found",
+        message: "Facture introuvable dans l'organisation.",
+      });
     });
   });
 

@@ -25,5 +25,43 @@
   "legal": {
     "client_not_found": "Client not found in the organisation.",
     "identity_incomplete": "The legal identity is incomplete, so issuing is not possible."
+  },
+  "crm": {
+    "legal_fields_owner_only": "Only the owner can change the legal fields of the client.",
+    "client_not_found": "Client not found.",
+    "portal_file_missing": "No file received, or the file type is not supported.",
+    "portal_file_too_large": "File too large (maximum 25 MB).",
+    "contact_not_found_in_this_org": "Contact not found in this organisation.",
+    "contact_not_found": "Contact not found in the organisation.",
+    "client_not_found_in_org": "Client not found in the organisation."
+  },
+  "profitability": {
+    "member_not_found": "Member not found in the organisation.",
+    "window_invalid": "Invalid period: dates must use the YYYY-MM-DD format.",
+    "window_inverted": "The end date must be after the start date.",
+    "window_too_long": "The period cannot be longer than 12 months."
+  },
+  "projects": {
+    "not_found_in_org": "Project not found in the organisation.",
+    "not_found": "Project not found."
+  },
+  "proposals": {
+    "not_found": "Proposal not found in the organisation.",
+    "org_not_found": "Organisation not found."
+  },
+  "public": {
+    "signature_unavailable": "Signing is temporarily unavailable."
+  },
+  "org_ai": {
+    "disabled": "AI is disabled for this organisation."
+  },
+  "time": {
+    "read_other_owner_only": "Only the owner can view the time of another member.",
+    "team_owner_only": "Only the owner can view the team.",
+    "approve_reject_owner_only": "Only the owner can approve or reject a time entry.",
+    "invalid_window": "Invalid period."
+  },
+  "quotas": {
+    "exceeded": "Monthly quota reached ({limit}/{limit}). It resets on {resetDate}."
   }
 }

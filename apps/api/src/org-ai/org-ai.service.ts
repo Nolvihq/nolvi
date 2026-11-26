@@ -48,6 +48,7 @@ export class OrgAiService {
       throw new ForbiddenException({
         code: ACCOUNT_ERROR_CODE.AI_DISABLED_FOR_ORG,
         message: "L'IA est désactivée pour cette organisation.",
+        i18nKey: "api.org_ai.disabled",
       });
     }
   }

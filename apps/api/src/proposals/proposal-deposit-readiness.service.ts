@@ -23,13 +23,19 @@ type OrgDepositRow = SellerLegalIdentity & { defaultDepositPercent: number };
 export class ProposalDepositReadinessService {
   async get(orgId: string, proposalId: string): Promise<ProposalDepositReadinessDto> {
     // T-6-15 : id non-UUID -> 404 sans requête (Prisma lèverait sinon).
-    if (!isUUID(proposalId)) throw new NotFoundException("Proposition introuvable dans l'organisation.");
+    if (!isUUID(proposalId)) throw new NotFoundException({
+      message: "Proposition introuvable dans l'organisation.",
+      i18nKey: "api.proposals.not_found",
+    });
 
     const proposal = (await forOrg(orgId).proposal.findFirst({
       where: { id: proposalId },
       select: { depositPercent: true, deal: { select: { clientOrgId: true } } },
     })) as ProposalDepositRow | null;
-    if (!proposal) throw new NotFoundException("Proposition introuvable dans l'organisation.");
+    if (!proposal) throw new NotFoundException({
+      message: "Proposition introuvable dans l'organisation.",
+      i18nKey: "api.proposals.not_found",
+    });
 
     const org = (await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
@@ -42,7 +48,10 @@ export class ProposalDepositReadinessService {
         legalCountry: true,
       },
     })) as OrgDepositRow | null;
-    if (!org) throw new NotFoundException("Organisation introuvable.");
+    if (!org) throw new NotFoundException({
+      message: "Organisation introuvable.",
+      i18nKey: "api.proposals.org_not_found",
+    });
 
     const clientOrgId = proposal.deal.clientOrgId;
     const client = clientOrgId

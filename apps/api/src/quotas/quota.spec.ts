@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@kessel/ai";
-import { quotaPeriod, quotaResetAt, type OrgAiSettingsDto, type QuotaExceededBody } from "@kessel/shared";
+import { ORG_TIMEZONE, quotaPeriod, quotaResetAt, type OrgAiSettingsDto, type QuotaExceededBody } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
@@ -138,6 +138,30 @@ describe("e2e quotas IA et PDF (ONB-03 : bornes, atomicité, release, isolation 
     const refused = await pdf(t, proposalId);
     expect(refused.status).toBe(429);
     expect(((await refused.json()) as QuotaExceededBody).kind).toBe("PDF");
+  });
+
+  it("I18N-01 : le message du quota suit la langue de la requête, la date de remise à zéro aussi", async () => {
+    const t = await freshTenant("quota-lang");
+    setQuotas({ ai: "0" });
+    const resetAt = quotaResetAt(quotaPeriod(new Date()));
+    const resetOn = (tag: string) => new Date(resetAt).toLocaleDateString(tag, { timeZone: ORG_TIMEZONE, day: "numeric", month: "long" });
+    const generateWith = (headers: Record<string, string>) =>
+      fetch(`${app.baseUrl}/api/proposals/generate`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: t.user.cookie, ...headers },
+        body: JSON.stringify({ dealId: t.dealId, brief: "Brief du client." }),
+      });
+
+    const english = await generateWith({ "accept-language": "en" });
+    expect(english.status).toBe(429);
+    const englishBody = (await english.json()) as QuotaExceededBody;
+    expect(englishBody).toMatchObject({ code: "QUOTA_EXCEEDED", kind: "AI", used: 0, limit: 0, resetAt });
+    expect(englishBody.message).toBe(`Monthly quota reached (0/0). It resets on ${resetOn("en-GB")}.`);
+    expect(englishBody).not.toHaveProperty("i18nKey");
+    expect(englishBody).not.toHaveProperty("i18nArgs");
+
+    const french = (await (await generateWith({})).json()) as QuotaExceededBody;
+    expect(french.message).toBe(`Quota du mois atteint (0/0), remis à zéro le ${resetOn("fr-FR")}.`);
   });
 
   it("QUOTA_AI_PER_MONTH=0 : la première génération est refusée, compteur à 0", async () => {

@@ -58,7 +58,10 @@ export class ProfitabilityController {
   ): Promise<ProjectProfitabilityDto> {
     const project = await this.profitability.getProject(requireOrg(session), id);
     if (!project) {
-      throw new NotFoundException("Projet introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Projet introuvable dans l'organisation.",
+        i18nKey: "api.projects.not_found_in_org",
+      });
     }
     return project;
   }
