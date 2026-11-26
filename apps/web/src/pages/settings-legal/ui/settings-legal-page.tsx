@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Scale } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { toast } from "@/shared/ui/sonner";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -24,9 +25,9 @@ import {
 import { useOrgLegalIdentity, useUpdateOrgLegalIdentity } from "@/entities/legal/api";
 import type { OrgLegalIdentity } from "@/entities/legal/api";
 import {
-  CONTACT_EMAIL_INVALID_MESSAGE,
-  CONTACT_EMAIL_MISSING_HINT,
   canToggleVatOnDebits,
+  contactEmailInvalidMessage,
+  contactEmailMissingHint,
   isLegacySiren,
   isValidContactEmail,
   normalizeSiren,
@@ -39,17 +40,7 @@ import {
 // Identité légale vendeur (SIRET + adresse + options de la réforme) : owner-only. UX fail-closed
 // (useIsOwner) ; l'autorité reste le serveur (PATCH /orgs/me/settings -> 403 pour un non-owner, DTO).
 
-const VAT_ON_DEBITS_LABEL = "Option pour le paiement de la TVA d'après les débits";
-const VAT_ON_DEBITS_HELP =
-  "La mention figure sur les factures de prestation de services et de biens et services. Elle est figée à l'émission : un changement ne touche pas les factures déjà émises.";
-const VAT_ON_DEBITS_DISABLED_HELP = "Indisponible en franchise en base de TVA.";
-const ROUTING_HELP =
-  "Laissez vide : votre SIREN est utilisé. Renseignez une adresse spécifique déclarée dans l'annuaire, par exemple SIREN_SIRET.";
-
 const CONTACT_EMAIL_ID = "legal-contact-email";
-const CONTACT_EMAIL_HELP =
-  "Affiché aux clients sur les liens expirés et utilisé comme adresse de réponse des emails.";
-const CONTACT_EMAIL_PLACEHOLDER = "contact@votre-agence.fr";
 
 // Ordre de focus au submit (champs validés par validateSellerLegalForm).
 const FIELD_ORDER: readonly (keyof SellerLegalForm)[] = [
@@ -102,6 +93,7 @@ interface LegalFormProps {
 }
 
 function LegalForm({ initial }: LegalFormProps) {
+  const { t } = useTranslation();
   const { mutate: update, isPending } = useUpdateOrgLegalIdentity();
   const baseline = normalizeValues(toFormValues(initial));
 
@@ -152,7 +144,7 @@ function LegalForm({ initial }: LegalFormProps) {
     const found = validateSellerLegalForm(values, initial.siret ?? null);
     setErrors(found);
     const contactInvalid = !isValidContactEmail(contactEmail);
-    setContactEmailError(contactInvalid ? CONTACT_EMAIL_INVALID_MESSAGE : null);
+    setContactEmailError(contactInvalid ? contactEmailInvalidMessage() : null);
     const firstInvalid = FIELD_ORDER.find((field) => found[field]);
     if (firstInvalid) {
       document.getElementById(LEGAL_FIELD_IDS[firstInvalid])?.focus();
@@ -164,8 +156,8 @@ function LegalForm({ initial }: LegalFormProps) {
     }
     const patch = toSellerSettingsPatch(normalizeValues(values), initial.siret ?? null);
     update({ ...patch, vatOnDebits: canToggleDebits && patch.vatOnDebits, contactEmail: contactEmail.trim() }, {
-      onSuccess: () => toast.success("Identité légale enregistrée."),
-      onError: () => toast.error("Impossible d'enregistrer l'identité légale. Réessayez."),
+      onSuccess: () => toast.success(t("settings-legal:page.toast_saved")),
+      onError: () => toast.error(t("settings-legal:page.toast_error")),
     });
   }
 
@@ -206,52 +198,56 @@ function LegalForm({ initial }: LegalFormProps) {
             aria-disabled={!canToggleDebits}
             aria-describedby={`${LEGAL_FIELD_IDS.vatOnDebits}-help`}
           />
-          <Label htmlFor={LEGAL_FIELD_IDS.vatOnDebits}>{VAT_ON_DEBITS_LABEL}</Label>
+          <Label htmlFor={LEGAL_FIELD_IDS.vatOnDebits}>{t("settings-legal:page.vat_on_debits_label")}</Label>
         </div>
         <p id={`${LEGAL_FIELD_IDS.vatOnDebits}-help`} className="text-xs text-slate-500">
-          {canToggleDebits ? VAT_ON_DEBITS_HELP : VAT_ON_DEBITS_DISABLED_HELP}
+          {canToggleDebits
+            ? t("settings-legal:page.vat_on_debits_help")
+            : t("settings-legal:page.vat_on_debits_disabled_help")}
         </p>
       </div>
 
       <LegalTextField
         field="routingAddress"
-        label="Adresse de facturation électronique (facultatif)"
-        help={ROUTING_HELP}
+        label={t("settings-legal:page.routing_label")}
+        help={t("settings-legal:page.routing_help")}
         value={values.routingAddress}
         onChange={(value) => setField("routingAddress", value)}
         onBlur={() => validateField("routingAddress")}
         error={errors.routingAddress}
         disabled={isPending}
         mono
-        placeholder={`${derivedSiren ?? "{SIREN}"}_{suffixe}`}
+        placeholder={t("settings-legal:page.routing_placeholder", {
+          siren: derivedSiren ?? t("settings-legal:page.routing_siren_placeholder"),
+        })}
       />
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={CONTACT_EMAIL_ID}>Email de contact</Label>
+        <Label htmlFor={CONTACT_EMAIL_ID}>{t("settings-legal:page.contact_email_label")}</Label>
         <Input
           id={CONTACT_EMAIL_ID}
           type="email"
           className={cn("h-10", contactEmailError && "border-red-400")}
-          placeholder={CONTACT_EMAIL_PLACEHOLDER}
+          placeholder={t("settings-legal:page.contact_email_placeholder")}
           value={contactEmail}
           onChange={(e) => {
             setContactEmail(e.target.value);
             if (contactEmailError) setContactEmailError(null);
           }}
           onBlur={() =>
-            setContactEmailError(isValidContactEmail(contactEmail) ? null : CONTACT_EMAIL_INVALID_MESSAGE)
+            setContactEmailError(isValidContactEmail(contactEmail) ? null : contactEmailInvalidMessage())
           }
           disabled={isPending}
           aria-invalid={contactEmailError ? "true" : undefined}
           aria-describedby={`${CONTACT_EMAIL_ID}-help${contactEmailError ? ` ${CONTACT_EMAIL_ID}-error` : ""}`}
         />
         <p id={`${CONTACT_EMAIL_ID}-help`} className="text-xs text-slate-500">
-          {CONTACT_EMAIL_HELP}
+          {t("settings-legal:page.contact_email_help")}
         </p>
         {savedContactEmail.trim() === "" && (
           <p role="status" className="flex items-start gap-1 text-xs text-amber-700">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{CONTACT_EMAIL_MISSING_HINT}</span>
+            <span>{contactEmailMissingHint()}</span>
           </p>
         )}
         <FieldError id={`${CONTACT_EMAIL_ID}-error`} message={contactEmailError ?? undefined} />
@@ -259,7 +255,7 @@ function LegalForm({ initial }: LegalFormProps) {
 
       <div>
         <Button type="submit" disabled={!isDirty || isPending} aria-busy={isPending}>
-          {isPending ? "Enregistrement…" : "Enregistrer l'identité légale"}
+          {isPending ? t("settings-legal:page.saving") : t("settings-legal:page.save")}
         </Button>
       </div>
     </form>
@@ -267,6 +263,7 @@ function LegalForm({ initial }: LegalFormProps) {
 }
 
 export function SettingsLegalPage() {
+  const { t } = useTranslation();
   const { isOwner, isLoading: isRoleLoading } = useIsOwner();
   const { data, isPending, isError, refetch } = useOrgLegalIdentity();
 
@@ -279,8 +276,8 @@ export function SettingsLegalPage() {
       return (
         <PageError
           onRetry={() => void refetch()}
-          heading="Impossible de charger l'identité légale."
-          retryLabel="Réessayer le chargement"
+          heading={t("settings-legal:page.load_error_heading")}
+          retryLabel={t("settings-legal:page.retry_load")}
         />
       );
     }
@@ -295,10 +292,9 @@ export function SettingsLegalPage() {
   return (
     <div>
       <header className="mb-8">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Identité légale</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("settings-legal:page.title")}</h1>
         <p className="mt-1 max-w-xl text-sm text-slate-500">
-          Ces informations figurent sur vos factures et dans le fichier Factur-X. Elles sont obligatoires pour
-          émettre une facture.
+          {t("settings-legal:page.intro")}
         </p>
       </header>
       {renderBody()}

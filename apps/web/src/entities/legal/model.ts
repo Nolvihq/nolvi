@@ -1,22 +1,24 @@
 import { z } from "zod";
+import { i18n } from "@/shared/i18n";
 import { isFrenchLegalCountry, isValidRoutingAddress, isValidSirenSiret, type OperationCategory } from "@kessel/shared";
 
 // Validation de l'identité légale côté web (UX uniquement, T-6-14) : le DTO serveur re-valide
 // (Transform de nettoyage + IsSirenSiret). Messages exacts de l'UI-SPEC phase 6.
 
-export const REQUIRED_MESSAGE = "Champ requis.";
+// Messages résolus à l'appel (langue active au moment de la validation), jamais figés à l'import.
+export function requiredMessage(): string {
+  return i18n.t("legal:errors.required");
+}
 
-const SELLER_SIRET_MESSAGE = "Saisissez un SIRET valide de 14 chiffres.";
-const ROUTING_SELLER_MESSAGE =
-  "Adresse invalide : elle doit commencer par votre SIREN, puis des suffixes séparés par « _ » (lettres, chiffres, « . », « - »).";
-const ROUTING_CLIENT_MESSAGE =
-  "Adresse invalide : elle doit commencer par le SIREN du client, puis des suffixes séparés par « _ ».";
-const PUBLIC_SIRET_REQUIRED_MESSAGE = "Un SIRET de 14 chiffres est requis pour une entité publique.";
-const CLIENT_LENGTH_MESSAGE = "Saisissez 9 chiffres (SIREN) ou 14 chiffres (SIRET).";
-const CLIENT_CHECK_MESSAGE = "Numéro invalide : le numéro de contrôle est incorrect.";
-const CLIENT_FR_SIREN_REQUIRED = "SIREN/SIRET requis pour un client français.";
-const COUNTRY_MESSAGE = "Code pays à 2 lettres (ex. FR).";
-const NAME_REQUIRED = "Nom requis.";
+const sellerSiretMessage = (): string => i18n.t("legal:errors.siret_seller");
+const routingSellerMessage = (): string => i18n.t("legal:errors.routing_seller");
+const routingClientMessage = (): string => i18n.t("legal:errors.routing_client");
+const publicSiretRequiredMessage = (): string => i18n.t("legal:errors.public_siret_required");
+const clientLengthMessage = (): string => i18n.t("legal:errors.client_length");
+const clientCheckMessage = (): string => i18n.t("legal:errors.client_check");
+const clientFrSirenRequired = (): string => i18n.t("legal:errors.client_fr_siren_required");
+const countryMessage = (): string => i18n.t("legal:errors.country_code");
+const nameRequired = (): string => i18n.t("legal:errors.name_required");
 const NAME_MAX = 100;
 const SIREN_LENGTH = 9;
 const SIRET_LENGTH = 14;
@@ -30,8 +32,8 @@ export function normalizeSiren(v: string): string {
 /** SIRET vendeur : exactement 14 chiffres + Luhn (le SIREN en est déduit). */
 export function validateSellerSiret(raw: string): string | null {
   const siret = normalizeSiren(raw);
-  if (!/^\d{14}$/.test(siret)) return SELLER_SIRET_MESSAGE;
-  return isValidSirenSiret(siret) ? null : SELLER_SIRET_MESSAGE;
+  if (!/^\d{14}$/.test(siret)) return sellerSiretMessage();
+  return isValidSirenSiret(siret) ? null : sellerSiretMessage();
 }
 
 /** Valeur v1.2 héritée : SIREN à 9 chiffres à compléter en SIRET. */
@@ -49,15 +51,18 @@ export function validateClientSiren(raw: string): string | null {
   const siren = normalizeSiren(raw);
   if (siren === "") return null;
   if (!/^\d+$/.test(siren) || (siren.length !== SIREN_LENGTH && siren.length !== SIRET_LENGTH)) {
-    return CLIENT_LENGTH_MESSAGE;
+    return clientLengthMessage();
   }
-  return isValidSirenSiret(siren) ? null : CLIENT_CHECK_MESSAGE;
+  return isValidSirenSiret(siren) ? null : clientCheckMessage();
 }
 
 // Email de contact d'agence (D-03/D-08) : vide = effacement. Le DTO serveur (IsEmail) reste l'autorité.
-export const CONTACT_EMAIL_INVALID_MESSAGE = "Saisissez une adresse email valide.";
-export const CONTACT_EMAIL_MISSING_HINT =
-  "Renseignez un email de contact : il apparaît sur la page de lien expiré et sert d'adresse de réponse aux emails.";
+export function contactEmailInvalidMessage(): string {
+  return i18n.t("legal:errors.contact_email_invalid");
+}
+export function contactEmailMissingHint(): string {
+  return i18n.t("legal:errors.contact_email_missing_hint");
+}
 const CONTACT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function isValidContactEmail(raw: string): boolean {
@@ -89,14 +94,14 @@ export function validateSellerLegalForm(
   const siretError = isSiretUnchanged(values.siret, savedSiret) ? null : validateSellerSiret(values.siret);
   if (siretError) errors.siret = siretError;
   for (const field of ["legalStreet", "legalPostalCode", "legalCity"] as const) {
-    if (values[field].trim() === "") errors[field] = REQUIRED_MESSAGE;
+    if (values[field].trim() === "") errors[field] = requiredMessage();
   }
   const country = values.legalCountry.trim();
-  if (country === "") errors.legalCountry = REQUIRED_MESSAGE;
-  else if (!COUNTRY_PATTERN.test(country)) errors.legalCountry = COUNTRY_MESSAGE;
+  if (country === "") errors.legalCountry = requiredMessage();
+  else if (!COUNTRY_PATTERN.test(country)) errors.legalCountry = countryMessage();
   const routing = values.routingAddress.trim();
   if (routing !== "" && !isValidRoutingAddress(routing, normalizeSiren(values.siret))) {
-    errors.routingAddress = ROUTING_SELLER_MESSAGE;
+    errors.routingAddress = routingSellerMessage();
   }
   return errors;
 }
@@ -120,9 +125,10 @@ export function toSellerSettingsPatch(
 
 export const clientOrgEditSchema = z
   .object({
-    name: z.string().trim().min(1, NAME_REQUIRED).max(NAME_MAX),
+    // Messages zod : fonction évaluée au moment du parse, pour suivre la langue active.
+    name: z.string().trim().min(1, { error: nameRequired }).max(NAME_MAX),
     siren: z.string().optional(),
-    country: z.string().trim().regex(COUNTRY_PATTERN, COUNTRY_MESSAGE),
+    country: z.string().trim().regex(COUNTRY_PATTERN, { error: countryMessage }),
     street: z.string().trim().optional(),
     postalCode: z.string().trim().optional(),
     city: z.string().trim().optional(),
@@ -134,7 +140,7 @@ export const clientOrgEditSchema = z
     if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["siren"], message });
     const routing = values.routingAddress.trim();
     if (routing !== "" && !isValidRoutingAddress(routing, normalizeSiren(values.siren ?? ""))) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["routingAddress"], message: ROUTING_CLIENT_MESSAGE });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["routingAddress"], message: routingClientMessage() });
     }
   });
 
@@ -156,13 +162,13 @@ export function issuableClientErrors(
 ): Partial<Record<"siren" | "street" | "postalCode" | "city", string>> {
   const errors: Partial<Record<"siren" | "street" | "postalCode" | "city", string>> = {};
   for (const field of ["street", "postalCode", "city"] as const) {
-    if (values[field].trim() === "") errors[field] = REQUIRED_MESSAGE;
+    if (values[field].trim() === "") errors[field] = requiredMessage();
   }
   const isFrench = isFrenchLegalCountry(values.country);
   if (strict && isFrench && values.isPublicEntity && normalizeSiren(values.siren).length !== SIRET_LENGTH) {
-    errors.siren = PUBLIC_SIRET_REQUIRED_MESSAGE;
+    errors.siren = publicSiretRequiredMessage();
   } else if (normalizeSiren(values.siren) === "") {
-    if (isFrench) errors.siren = CLIENT_FR_SIREN_REQUIRED;
+    if (isFrench) errors.siren = clientFrSirenRequired();
   } else {
     const message = validateClientSiren(values.siren);
     if (message) errors.siren = message;
@@ -209,4 +215,11 @@ export function toClientOrgPatch(values: ClientOrgEditValues): ClientOrgPatch {
     isPublicEntity: isFrench && values.isPublicEntity,
     routingAddress: isFrench ? emptyToNull(values.routingAddress) : null,
   };
+}
+
+/** Libellé d'une catégorie d'opération dans la langue active (les libellés de @kessel/shared restent en français). */
+export function operationCategoryLabel(category: OperationCategory): string {
+  if (category === "SERVICES") return i18n.t("legal:operation_category.services");
+  if (category === "GOODS") return i18n.t("legal:operation_category.goods");
+  return i18n.t("legal:operation_category.mixed");
 }

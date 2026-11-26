@@ -1,11 +1,17 @@
 import type { ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { cn } from "@/shared/lib/utils";
 import { EU_COUNTRIES } from "@/shared/lib/countries";
-import { normalizeSiren, validateSellerSiret, type SellerLegalForm } from "@/entities/legal/model";
+import {
+  normalizeSiren,
+  operationCategoryLabel,
+  validateSellerSiret,
+  type SellerLegalForm,
+} from "@/entities/legal/model";
 import { OPERATION_CATEGORY_LABEL, deriveSiren, type OperationCategory } from "@kessel/shared";
 
 // Champs d'identité légale partagés entre /settings/legal et l'assistant d'onboarding (UI-SPEC U-06).
@@ -15,11 +21,6 @@ import { OPERATION_CATEGORY_LABEL, deriveSiren, type OperationCategory } from "@
 export const DEFAULT_COUNTRY = "FR";
 export const DEFAULT_CATEGORY: OperationCategory = "SERVICES";
 const CATEGORY_OPTIONS = Object.keys(OPERATION_CATEGORY_LABEL) as OperationCategory[];
-
-const SIRET_HELP = "14 chiffres. Les espaces sont ignorés. Le SIREN en est déduit automatiquement.";
-const LEGACY_SIREN_WARNING =
-  "Votre SIREN est enregistré sur 9 chiffres. Saisissez le SIRET complet (14 chiffres) pour pouvoir émettre.";
-const CATEGORY_HELP = "Appliquée aux nouveaux brouillons. Modifiable facture par facture jusqu'à l'émission.";
 
 export const LEGAL_FIELD_IDS: Record<keyof SellerLegalForm, string> = {
   siret: "legal-siret",
@@ -123,12 +124,13 @@ interface SiretFieldProps {
 }
 
 export function SiretField({ value, onChange, onBlur, error, legacyWarning, disabled }: SiretFieldProps) {
+  const { t } = useTranslation();
   const derivedSiren = getDerivedSiren(value);
   return (
     <LegalTextField
       field="siret"
-      label="SIRET"
-      help={SIRET_HELP}
+      label={t("legal:fields.siret_label")}
+      help={t("legal:fields.siret_help")}
       value={value}
       onChange={onChange}
       onBlur={onBlur}
@@ -139,12 +141,12 @@ export function SiretField({ value, onChange, onBlur, error, legacyWarning, disa
       below={
         <>
           {derivedSiren && (
-            <p className="font-mono text-xs tabular-nums text-slate-500">SIREN déduit : {derivedSiren}</p>
+            <p className="font-mono text-xs tabular-nums text-slate-500">{t("legal:fields.siren_derived", { siren: derivedSiren })}</p>
           )}
           {legacyWarning && (
             <p role="status" className="flex items-start gap-1 text-xs text-amber-700">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{LEGACY_SIREN_WARNING}</span>
+              <span>{t("legal:fields.legacy_siren_warning")}</span>
             </p>
           )}
         </>
@@ -171,6 +173,7 @@ interface LegalAddressFieldsProps {
 }
 
 export function LegalAddressFields({ values, onChange, onBlur, errors, disabled }: LegalAddressFieldsProps) {
+  const { t } = useTranslation();
   const countryOptions = EU_COUNTRIES.some((c) => c.code === values.legalCountry)
     ? EU_COUNTRIES
     : [...EU_COUNTRIES, { code: values.legalCountry, label: values.legalCountry }];
@@ -179,7 +182,7 @@ export function LegalAddressFields({ values, onChange, onBlur, errors, disabled 
     <>
       <LegalTextField
         field="legalStreet"
-        label="Adresse légale : rue"
+        label={t("legal:fields.street")}
         value={values.legalStreet}
         onChange={(v) => onChange("legalStreet", v)}
         onBlur={() => onBlur?.("legalStreet")}
@@ -188,7 +191,7 @@ export function LegalAddressFields({ values, onChange, onBlur, errors, disabled 
       />
       <LegalTextField
         field="legalPostalCode"
-        label="Code postal"
+        label={t("legal:fields.postal_code")}
         value={values.legalPostalCode}
         onChange={(v) => onChange("legalPostalCode", v)}
         onBlur={() => onBlur?.("legalPostalCode")}
@@ -197,7 +200,7 @@ export function LegalAddressFields({ values, onChange, onBlur, errors, disabled 
       />
       <LegalTextField
         field="legalCity"
-        label="Ville"
+        label={t("legal:fields.city")}
         value={values.legalCity}
         onChange={(v) => onChange("legalCity", v)}
         onBlur={() => onBlur?.("legalCity")}
@@ -206,7 +209,7 @@ export function LegalAddressFields({ values, onChange, onBlur, errors, disabled 
       />
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={LEGAL_FIELD_IDS.legalCountry}>Pays</Label>
+        <Label htmlFor={LEGAL_FIELD_IDS.legalCountry}>{t("legal:fields.country")}</Label>
         <Select
           value={values.legalCountry}
           onValueChange={(value) => onChange("legalCountry", value)}
@@ -235,10 +238,11 @@ interface OperationCategoryFieldProps {
 }
 
 export function OperationCategoryField({ value, onChange, disabled }: OperationCategoryFieldProps) {
+  const { t } = useTranslation();
   const id = LEGAL_FIELD_IDS.defaultOperationCategory;
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>Catégorie d'opération par défaut</Label>
+      <Label htmlFor={id}>{t("legal:fields.category")}</Label>
       <Select value={value} onValueChange={(v) => onChange(v as OperationCategory)} disabled={disabled}>
         <SelectTrigger id={id} className="h-10" aria-describedby={`${id}-help`}>
           <SelectValue />
@@ -246,13 +250,13 @@ export function OperationCategoryField({ value, onChange, disabled }: OperationC
         <SelectContent>
           {CATEGORY_OPTIONS.map((category) => (
             <SelectItem key={category} value={category}>
-              {OPERATION_CATEGORY_LABEL[category]}
+              {operationCategoryLabel(category)}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
       <p id={`${id}-help`} className="text-xs text-slate-500">
-        {CATEGORY_HELP}
+        {t("legal:fields.category_help")}
       </p>
     </div>
   );

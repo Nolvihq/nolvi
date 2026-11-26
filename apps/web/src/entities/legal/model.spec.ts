@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CONTACT_EMAIL_MISSING_HINT,
+  contactEmailMissingHint,
   canToggleVatOnDebits,
   clientOrgEditSchema,
   isLegacySiren,
@@ -331,9 +331,9 @@ describe("isValidContactEmail", () => {
   });
 });
 
-describe("CONTACT_EMAIL_MISSING_HINT", () => {
+describe("contactEmailMissingHint", () => {
   it("reprend la copie de l'UI-SPEC", () => {
-    expect(CONTACT_EMAIL_MISSING_HINT).toBe(
+    expect(contactEmailMissingHint()).toBe(
       "Renseignez un email de contact : il apparaît sur la page de lien expiré et sert d'adresse de réponse aux emails.",
     );
   });

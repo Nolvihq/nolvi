@@ -1,1 +1,22 @@
-{}
+{
+  "page": {
+    "title": "Identité légale",
+    "intro": "Ces informations figurent sur vos factures et dans le fichier Factur-X. Elles sont obligatoires pour émettre une facture.",
+    "vat_on_debits_label": "Option pour le paiement de la TVA d'après les débits",
+    "vat_on_debits_help": "La mention figure sur les factures de prestation de services et de biens et services. Elle est figée à l'émission : un changement ne touche pas les factures déjà émises.",
+    "vat_on_debits_disabled_help": "Indisponible en franchise en base de TVA.",
+    "routing_label": "Adresse de facturation électronique (facultatif)",
+    "routing_help": "Laissez vide : votre SIREN est utilisé. Renseignez une adresse spécifique déclarée dans l'annuaire, par exemple SIREN_SIRET.",
+    "routing_placeholder": "{{siren}}_{suffixe}",
+    "routing_siren_placeholder": "{SIREN}",
+    "contact_email_label": "Email de contact",
+    "contact_email_help": "Affiché aux clients sur les liens expirés et utilisé comme adresse de réponse des emails.",
+    "contact_email_placeholder": "contact@votre-agence.fr",
+    "toast_saved": "Identité légale enregistrée.",
+    "toast_error": "Impossible d'enregistrer l'identité légale. Réessayez.",
+    "saving": "Enregistrement…",
+    "save": "Enregistrer l'identité légale",
+    "load_error_heading": "Impossible de charger l'identité légale.",
+    "retry_load": "Réessayer le chargement"
+  }
+}

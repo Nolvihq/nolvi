@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { ClientOrgDto } from "@kessel/shared";
 import { cn } from "@/shared/lib/utils";
 import { ClientOrgEditDialog } from "@/features/client-org-edit/ui/client-org-edit-dialog";
@@ -13,8 +14,6 @@ import { legalItemLabel } from "@/entities/invoice/status";
 // Widget partagé : page facture (checklist, dialogue d'avoir) et éditeur de proposition (D-03).
 
 const LINK_BUTTON_CLASS = "text-xs text-slate-900 underline underline-offset-2 hover:no-underline";
-const OWNER_HINT = "À compléter par le propriétaire de l'organisation.";
-const NO_CLIENT_HINT = "Aucun client rattaché. Rattachez un client avant d'émettre.";
 
 export interface LegalMissingListProps {
   missing: readonly MissingLegalField[];
@@ -26,10 +25,11 @@ export interface LegalMissingListProps {
 }
 
 function SellerAction({ isOwner }: { isOwner: boolean }) {
-  if (!isOwner) return <span className="text-xs text-slate-500">{OWNER_HINT}</span>;
+  const { t } = useTranslation();
+  if (!isOwner) return <span className="text-xs text-slate-500">{t("legal:missing.owner_hint")}</span>;
   return (
     <Link to="/settings/legal" className={cn(LINK_BUTTON_CLASS, "inline-flex items-center gap-1")}>
-      Compléter dans Identité légale
+      {t("legal:missing.complete_in_legal")}
       <ExternalLink className="h-3 w-3" aria-hidden="true" />
     </Link>
   );
@@ -39,17 +39,19 @@ const CLIENT_LEGAL_FIELDS: readonly string[] = ["siren", "siret"];
 
 // SIREN/SIRET du client : owner-only côté serveur (403 sinon).
 function BuyerAction({ isOwner, onEdit, item }: { isOwner: boolean; onEdit: () => void; item: MissingLegalField }) {
+  const { t } = useTranslation();
   if (!isOwner && CLIENT_LEGAL_FIELDS.includes(item.field)) {
-    return <span className="text-xs text-slate-500">{OWNER_HINT}</span>;
+    return <span className="text-xs text-slate-500">{t("legal:missing.owner_hint")}</span>;
   }
   return (
     <button type="button" className={cn(LINK_BUTTON_CLASS, "self-start")} onClick={onEdit}>
-      Modifier le client
+      {t("legal:missing.edit_client")}
     </button>
   );
 }
 
 export function LegalMissingList({ missing, isOwner, client, onAttachClient, onFocusCategory }: LegalMissingListProps) {
+  const { t } = useTranslation();
   const [editOpen, setEditOpen] = useState(false);
 
   return (
@@ -59,10 +61,10 @@ export function LegalMissingList({ missing, isOwner, client, onAttachClient, onF
           <li key={`${item.scope}-${item.field}`} className="flex flex-col gap-0.5 text-sm text-slate-900">
             {item.scope === "buyer" && item.field === "client" ? (
               <>
-                <span>{NO_CLIENT_HINT}</span>
+                <span>{t("legal:missing.no_client_hint")}</span>
                 {onAttachClient && (
                   <button type="button" className={cn(LINK_BUTTON_CLASS, "self-start")} onClick={onAttachClient}>
-                    Choisir un client
+                    {t("legal:missing.choose_client")}
                   </button>
                 )}
               </>
@@ -72,7 +74,7 @@ export function LegalMissingList({ missing, isOwner, client, onAttachClient, onF
                 {item.scope === "seller" && <SellerAction isOwner={isOwner} />}
                 {item.scope === "invoice" && onFocusCategory && (
                   <button type="button" className={cn(LINK_BUTTON_CLASS, "self-start")} onClick={onFocusCategory}>
-                    Choisir la catégorie
+                    {t("legal:missing.choose_category")}
                   </button>
                 )}
                 {item.scope === "buyer" && (

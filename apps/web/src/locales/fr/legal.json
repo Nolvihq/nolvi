@@ -1,1 +1,41 @@
-{}
+{
+  "errors": {
+    "required": "Champ requis.",
+    "siret_seller": "Saisissez un SIRET valide de 14 chiffres.",
+    "routing_seller": "Adresse invalide : elle doit commencer par votre SIREN, puis des suffixes séparés par « _ » (lettres, chiffres, « . », « - »).",
+    "routing_client": "Adresse invalide : elle doit commencer par le SIREN du client, puis des suffixes séparés par « _ ».",
+    "public_siret_required": "Un SIRET de 14 chiffres est requis pour une entité publique.",
+    "client_length": "Saisissez 9 chiffres (SIREN) ou 14 chiffres (SIRET).",
+    "client_check": "Numéro invalide : le numéro de contrôle est incorrect.",
+    "client_fr_siren_required": "SIREN/SIRET requis pour un client français.",
+    "country_code": "Code pays à 2 lettres (ex. FR).",
+    "name_required": "Nom requis.",
+    "contact_email_invalid": "Saisissez une adresse email valide.",
+    "contact_email_missing_hint": "Renseignez un email de contact : il apparaît sur la page de lien expiré et sert d'adresse de réponse aux emails."
+  },
+  "fields": {
+    "siret_label": "SIRET",
+    "siret_help": "14 chiffres. Les espaces sont ignorés. Le SIREN en est déduit automatiquement.",
+    "siren_derived": "SIREN déduit : {{siren}}",
+    "legacy_siren_warning": "Votre SIREN est enregistré sur 9 chiffres. Saisissez le SIRET complet (14 chiffres) pour pouvoir émettre.",
+    "street": "Adresse légale : rue",
+    "postal_code": "Code postal",
+    "city": "Ville",
+    "country": "Pays",
+    "category": "Catégorie d'opération par défaut",
+    "category_help": "Appliquée aux nouveaux brouillons. Modifiable facture par facture jusqu'à l'émission."
+  },
+  "operation_category": {
+    "services": "Prestation de services",
+    "goods": "Livraison de biens",
+    "mixed": "Biens et services"
+  },
+  "missing": {
+    "owner_hint": "À compléter par le propriétaire de l'organisation.",
+    "no_client_hint": "Aucun client rattaché. Rattachez un client avant d'émettre.",
+    "complete_in_legal": "Compléter dans Identité légale",
+    "edit_client": "Modifier le client",
+    "choose_client": "Choisir un client",
+    "choose_category": "Choisir la catégorie"
+  }
+}

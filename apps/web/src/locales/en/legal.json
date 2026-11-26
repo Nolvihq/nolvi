@@ -1,1 +1,41 @@
-{}
+{
+  "errors": {
+    "required": "Required field.",
+    "siret_seller": "Enter a valid SIRET of 14 digits.",
+    "routing_seller": "Invalid address: it must start with your SIREN, then suffixes separated by “_” (letters, digits, “.”, “-”).",
+    "routing_client": "Invalid address: it must start with the client's SIREN, then suffixes separated by “_”.",
+    "public_siret_required": "A 14-digit SIRET is required for a public entity.",
+    "client_length": "Enter 9 digits (SIREN) or 14 digits (SIRET).",
+    "client_check": "Invalid number: the check digit is incorrect.",
+    "client_fr_siren_required": "SIREN/SIRET required for a French client.",
+    "country_code": "2-letter country code (for example FR).",
+    "name_required": "Name required.",
+    "contact_email_invalid": "Enter a valid email address.",
+    "contact_email_missing_hint": "Enter a contact email: it appears on the expired link page and serves as the reply address for emails."
+  },
+  "fields": {
+    "siret_label": "SIRET (14 digits)",
+    "siret_help": "Spaces are ignored. The SIREN is derived automatically.",
+    "siren_derived": "SIREN (9 digits) derived: {{siren}}",
+    "legacy_siren_warning": "Your SIREN is saved with 9 digits. Enter the full SIRET (14 digits) to be able to issue.",
+    "street": "Legal address: street",
+    "postal_code": "Postal code",
+    "city": "City",
+    "country": "Country",
+    "category": "Default operation category",
+    "category_help": "Applied to new drafts. Editable invoice by invoice until issue."
+  },
+  "operation_category": {
+    "services": "Provision of services",
+    "goods": "Delivery of goods",
+    "mixed": "Goods and services"
+  },
+  "missing": {
+    "owner_hint": "To be completed by the organisation owner.",
+    "no_client_hint": "No client attached. Attach a client before issuing.",
+    "complete_in_legal": "Complete in Legal identity",
+    "edit_client": "Edit the client",
+    "choose_client": "Choose a client",
+    "choose_category": "Choose the category"
+  }
+}
