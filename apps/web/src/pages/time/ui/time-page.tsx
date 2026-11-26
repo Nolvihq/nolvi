@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { Eye } from "lucide-react";
 import { parisToday, weekBounds } from "@kessel/shared";
@@ -40,6 +41,7 @@ function resolveMonday(week: string | null, currentMonday: string): string {
 }
 
 export function TimePage() {
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isOwner } = useIsOwner();
   const { data: session } = useSession();
@@ -61,7 +63,7 @@ export function TimePage() {
 
   const { data: members } = useTeamMembers(isOwner);
   const viewed = members?.find((member) => member.userId === viewedUserId);
-  const viewedName = viewed?.name ?? viewed?.email ?? "ce membre";
+  const viewedName = viewed?.name ?? viewed?.email ?? t("time:page.this_member");
 
   const writeParams = (next: { tab: TabValue; monday: string; member: string | undefined }) => {
     const params = new URLSearchParams();
@@ -86,7 +88,7 @@ export function TimePage() {
   return (
     <div>
       <header className="mb-8">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Temps</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("time:page.title")}</h1>
       </header>
 
       <div className="mb-6">
@@ -96,19 +98,19 @@ export function TimePage() {
       <Tabs value={tab} onValueChange={onTabChange}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <TabsList>
-            <TabsTrigger value="grid">Grille</TabsTrigger>
-            <TabsTrigger value="list">Liste</TabsTrigger>
-            {isOwner && <TabsTrigger value="approvals">À approuver</TabsTrigger>}
+            <TabsTrigger value="grid">{t("time:tabs.grid")}</TabsTrigger>
+            <TabsTrigger value="list">{t("time:tabs.list")}</TabsTrigger>
+            {isOwner && <TabsTrigger value="approvals">{t("time:tabs.approvals")}</TabsTrigger>}
           </TabsList>
           {tab === "approvals" ? null : (
             <div className="flex flex-wrap items-center gap-4">
               {isOwner && (
                 <Select value={viewedUserId ?? OWN_TIME_VALUE} onValueChange={onMemberChange}>
-                  <SelectTrigger className="w-56" aria-label="Membre">
+                  <SelectTrigger className="w-56" aria-label={t("time:page.member_label")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={OWN_TIME_VALUE}>Mon temps</SelectItem>
+                    <SelectItem value={OWN_TIME_VALUE}>{t("time:page.my_time")}</SelectItem>
                     {otherMembers.map((member) => (
                       <SelectItem key={member.userId} value={member.userId}>
                         {member.name ?? member.email ?? member.userId}
@@ -125,7 +127,7 @@ export function TimePage() {
         {readOnly && tab !== "approvals" && (
           <div className="mt-4 flex items-center gap-2 rounded-md bg-slate-100 px-4 py-2 text-xs text-slate-700">
             <Eye className="h-4 w-4" />
-            <p>{`Vous consultez le temps de ${viewedName}. Lecture seule.`}</p>
+            <p>{t("time:page.read_only_notice", { name: viewedName })}</p>
           </div>
         )}
 

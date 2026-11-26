@@ -1,1 +1,20 @@
-{}
+{
+  "page": {
+    "title": "Time",
+    "member_label": "Member",
+    "my_time": "My time",
+    "this_member": "this member",
+    "read_only_notice": "You are viewing the time of {{name}}. Read-only."
+  },
+  "tabs": {
+    "grid": "Grid",
+    "list": "List",
+    "approvals": "To approve"
+  },
+  "week": {
+    "previous": "Previous week",
+    "next": "Next week",
+    "today": "Today",
+    "number": "W{{number}}"
+  }
+}

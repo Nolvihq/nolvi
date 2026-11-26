@@ -1,1 +1,20 @@
-{}
+{
+  "page": {
+    "title": "Temps",
+    "member_label": "Membre",
+    "my_time": "Mon temps",
+    "this_member": "ce membre",
+    "read_only_notice": "Vous consultez le temps de {{name}}. Lecture seule."
+  },
+  "tabs": {
+    "grid": "Grille",
+    "list": "Liste",
+    "approvals": "À approuver"
+  },
+  "week": {
+    "previous": "Semaine précédente",
+    "next": "Semaine suivante",
+    "today": "Aujourd'hui",
+    "number": "S{{number}}"
+  }
+}
