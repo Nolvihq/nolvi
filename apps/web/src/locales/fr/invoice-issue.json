@@ -5,6 +5,7 @@
     "description": "Un numéro définitif sera attribué et la facture ne pourra plus être modifiée. La seule correction possible sera un avoir.",
     "deposit_note": "Elle sera marquée Payée à l'émission, à la date d'encaissement, et envoyée par email au contact du deal, PDF joint.",
     "deductions_note": "Les acomptes déduits sont soustraits de la facture. Si le net à payer est de 0 €, elle est marquée Payée dès l'émission, sans lien de paiement ni relance.",
+    "public_note": "Ce client est une entité publique : après l'émission, vous devrez déposer la facture vous-même sur Chorus Pro.",
     "cancel": "Ne pas émettre",
     "confirm": "Émettre la facture",
     "confirm_pending": "Émission…",

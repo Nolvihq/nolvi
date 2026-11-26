@@ -5,6 +5,7 @@
     "description": "A final number will be assigned and the invoice can no longer be edited. The only possible correction will be a credit note.",
     "deposit_note": "It will be marked as paid on issue, on the date the payment was collected, and emailed to the deal contact with the PDF attached.",
     "deductions_note": "Deducted deposits are subtracted from the invoice. If the net amount to pay is €0, it is marked as paid on issue, with no payment link and no reminders.",
+    "public_note": "This client is a public body: after issuing, you will need to file the invoice yourself on Chorus Pro.",
     "cancel": "Do not issue",
     "confirm": "Issue the invoice",
     "confirm_pending": "Issuing…",

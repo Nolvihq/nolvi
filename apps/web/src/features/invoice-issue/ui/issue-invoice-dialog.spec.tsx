@@ -12,6 +12,7 @@ import { ORG_SETTINGS_KEY } from "@/entities/legal/api";
 import {
   DepositPendingAlert,
   DepositRateFallbackNote,
+  PublicBuyerIssueNote,
   UndeductedDepositsAlert,
   focusLegalChecklist,
   invalidateAfterLegalRefusal,
@@ -128,6 +129,22 @@ describe("DepositRateFallbackNote", () => {
 
     expect(html).toContain("au taux de 20 % et 10 %");
     expect(html).not.toContain("5,5");
+  });
+});
+
+describe("PublicBuyerIssueNote (D-14)", () => {
+  it("mode manual : un paragraphe de rappel, sans bouton", () => {
+    const html = renderToStaticMarkup(<PublicBuyerIssueNote mode="manual" />);
+
+    expect(html).toContain(
+      "Ce client est une entité publique : après l&#x27;émission, vous devrez déposer la facture vous-même sur Chorus Pro.",
+    );
+    expect(html).toContain("text-sm");
+    expect(html).not.toContain("<button");
+  });
+
+  it.each([["via_pa" as const], [null], [undefined]])("mode %s : aucune note", (mode) => {
+    expect(renderToStaticMarkup(<PublicBuyerIssueNote mode={mode} />)).toBe("");
   });
 });
 

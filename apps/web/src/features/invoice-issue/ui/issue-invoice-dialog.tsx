@@ -66,9 +66,18 @@ export function focusLegalChecklist(doc: Pick<Document, "getElementById"> = docu
 }
 
 interface IssueInvoiceDialogProps {
-  invoice: Pick<InvoiceDetailDto, "id" | "clientName" | "isDeposit" | "docType" | "lines" | "depositSnapshot">;
+  invoice: Pick<InvoiceDetailDto, "id" | "clientName" | "isDeposit" | "docType" | "lines" | "depositSnapshot"> &
+    Partial<Pick<InvoiceDetailDto, "publicRoutingMode">>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+}
+
+// D-14 : un client public en mode manuel se dépose à la main sur Chorus Pro. Simple rappel, aucun bouton :
+// l'émission n'est jamais refusée. Le mode vient du serveur (publicRoutingMode), jamais déduit ici.
+export function PublicBuyerIssueNote({ mode }: { mode: InvoiceDetailDto["publicRoutingMode"] | undefined }) {
+  const { t } = useTranslation();
+  if (mode !== "manual") return null;
+  return <p className="text-sm text-slate-700">{t("invoice-issue:issue.public_note")}</p>;
 }
 
 export interface DepositPendingAlertProps {
@@ -297,6 +306,7 @@ export function IssueInvoiceDialog({ invoice, open, onOpenChange }: IssueInvoice
           {invoice.clientName && <p className="text-xs text-slate-500">{invoice.clientName}</p>}
           {isDeposit && <p className="text-xs text-slate-500">{t("invoice-issue:issue.deposit_note")}</p>}
           {hasDeductions && <p className="text-xs text-slate-500">{t("invoice-issue:issue.deductions_note")}</p>}
+          <PublicBuyerIssueNote mode={invoice.publicRoutingMode} />
         </AlertDialogHeader>
         {isDeposit && invoice.depositSnapshot?.rateFallback === true && (
           <DepositRateFallbackNote lines={invoice.lines} />
