@@ -11,6 +11,7 @@ import Decimal from "decimal.js";
 import { basePrisma, type Prisma } from "@kessel/db";
 import {
   INVOICE_ERROR_CODE,
+  LEGAL_IDENTITY_INCOMPLETE_KEY,
   InvoiceDocType,
   InvoiceSeries,
   InvoiceStatus,
@@ -65,7 +66,10 @@ export class CreditNoteService {
         WHERE "id" = ${id} AND "orgId" = ${orgId}
         FOR UPDATE`;
       if (locked.length === 0) {
-        throw new NotFoundException("Facture introuvable dans l'organisation.");
+        throw new NotFoundException({
+          message: "Facture introuvable dans l'organisation.",
+          i18nKey: "domain.invoicing.not_found",
+        });
       }
       // Fetch scopé EXPLICITEMENT par { id, orgId } (forOrg ne scope pas la tx raw — Pitfall 2).
       const original = (await tx.invoice.findFirst({
@@ -73,20 +77,30 @@ export class CreditNoteService {
         include: { lines: true },
       })) as unknown as IssueInvoiceRow | null;
       if (!original) {
-        throw new NotFoundException("Facture introuvable dans l'organisation.");
+        throw new NotFoundException({
+          message: "Facture introuvable dans l'organisation.",
+          i18nKey: "domain.invoicing.not_found",
+        });
       }
       // Seul un document ÉMIS se corrige par avoir (un DRAFT s'édite/se supprime directement).
       if (original.status !== InvoiceStatus.ISSUED && original.status !== InvoiceStatus.PAID) {
-        throw new ForbiddenException("Seule une facture émise peut être corrigée par un avoir.");
+        throw new ForbiddenException({
+          message: "Seule une facture émise peut être corrigée par un avoir.",
+          i18nKey: "domain.credit_note.only_issued",
+        });
       }
       // D-17 : un avoir ne s'annule pas par un avoir, et une facture n'a qu'un seul avoir.
       if (original.docType === InvoiceDocType.CREDIT_NOTE) {
-        throw new ConflictException("Un avoir ne peut pas être annulé par un avoir.");
+        throw new ConflictException({
+          message: "Un avoir ne peut pas être annulé par un avoir.",
+          i18nKey: "domain.credit_note.not_cancellable",
+        });
       }
       const existing = await tx.invoice.findFirst({ where: { correctedInvoiceId: id, orgId } });
       if (existing) {
         throw new ConflictException({
           message: "Un avoir existe déjà pour cette facture.",
+          i18nKey: "domain.credit_note.already_exists",
           code: INVOICE_ERROR_CODE.CREDIT_NOTE_EXISTS,
         });
       }
@@ -108,7 +122,10 @@ export class CreditNoteService {
         where: { id: orgId },
       })) as unknown as OrgIdentity | null;
       if (!org) {
-        throw new NotFoundException("Organisation introuvable.");
+        throw new NotFoundException({
+          message: "Organisation introuvable.",
+          i18nKey: "domain.invoicing.organization_not_found",
+        });
       }
       const client = original.clientOrgId
         ? ((await tx.clientOrg.findFirst({
@@ -120,7 +137,10 @@ export class CreditNoteService {
         client as BuyerLegalIdentity | null,
       );
       if (missing.length > 0) {
-        throw new BadRequestException(legalIdentityIncompleteBody(missing));
+        throw new BadRequestException({
+          ...legalIdentityIncompleteBody(missing),
+          i18nKey: LEGAL_IDENTITY_INCOMPLETE_KEY,
+        });
       }
 
       // Créer l'avoir (DRAFT) avec les lignes miroir à quantité NÉGATÉE. orgId explicite (basePrisma
@@ -221,6 +241,7 @@ export class CreditNoteService {
     const citedBy = new Map(reprises.map((r) => [r.invoice.id, r.invoice]));
     throw new ConflictException({
       message: "Cet acompte est déduit sur une facture.",
+      i18nKey: "domain.credit_note.deposit_cited",
       code: INVOICE_ERROR_CODE.DEPOSIT_CITED,
       citedBy: [...citedBy.values()]
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())

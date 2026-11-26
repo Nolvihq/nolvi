@@ -323,18 +323,27 @@ export class InvoiceIssueService {
       include: { lines: true },
     })) as unknown as IssueInvoiceRow | null;
     if (!inv) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "domain.invoicing.not_found",
+      });
     }
     // Immuabilité (T-02-18) : seule une facture DRAFT est émissible. Déjà ISSUED/PAID -> 403.
     if (inv.status !== InvoiceStatus.DRAFT) {
-      throw new ForbiddenException("Facture déjà émise (immuable).");
+      throw new ForbiddenException({
+        message: "Facture déjà émise (immuable).",
+        i18nKey: "domain.issue.already_issued",
+      });
     }
 
     const org = (await tx.organization.findUnique({
       where: { id: orgId },
     })) as unknown as OrgIdentity | null;
     if (!org) {
-      throw new NotFoundException("Organisation introuvable.");
+      throw new NotFoundException({
+        message: "Organisation introuvable.",
+        i18nKey: "domain.invoicing.organization_not_found",
+      });
     }
 
     const client = inv.clientOrgId
@@ -358,6 +367,7 @@ export class InvoiceIssueService {
       if (pending) {
         throw new ConflictException({
           message: "Un acompte du projet est encore en brouillon.",
+          i18nKey: "domain.issue.deposit_draft_pending",
           code: INVOICE_ERROR_CODE.DEPOSIT_DRAFT_PENDING,
           depositInvoiceId: pending.id,
         });
@@ -391,6 +401,7 @@ export class InvoiceIssueService {
         ).filter((ref) => proposable.has(`${ref.kind}:${ref.id}`));
         throw new ConflictException({
           message: "Un acompte du projet n'est pas déduit de ce solde.",
+          i18nKey: "domain.issue.deposit_available_unselected",
           code: INVOICE_ERROR_CODE.DEPOSIT_AVAILABLE_UNSELECTED,
           undeducted: undeducted.map(({ dto }) => ({
             ref: dto.ref,

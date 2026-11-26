@@ -194,7 +194,10 @@ export class ProposalsService {
   async renderPdf(orgId: string, id: string): Promise<Buffer> {
     const proposal = await this.getProposal(orgId, id);
     if (!proposal) {
-      throw new NotFoundException("Proposition introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Proposition introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.not_found",
+      });
     }
     // Organization n'est PAS dans SCOPED_MODELS (table d'identité) : findUnique par id canonique
     // (= orgId) la renvoie en pass-through. orgId vient de la session -> l'org existe toujours.
@@ -255,7 +258,10 @@ export class ProposalsService {
       where: { id: input.templateId },
     });
     if (!template) {
-      throw new NotFoundException("templateId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "templateId introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.template_id_not_found",
+      });
     }
     await this.assertDealInOrg(orgId, input.dealId);
 
@@ -420,7 +426,10 @@ export class ProposalsService {
     const ownIds = new Set(proposal.lines.map((l) => l.id));
     for (const id of orderedIds) {
       if (!ownIds.has(id)) {
-        throw new NotFoundException("Ligne introuvable dans la proposition.");
+        throw new NotFoundException({
+          message: "Ligne introuvable dans la proposition.",
+          i18nKey: "domain.proposals.line_not_found",
+        });
       }
     }
     // Réécrit les positions selon l'ordre fourni (nested updates via la Proposal scopée).
@@ -538,7 +547,10 @@ export class ProposalsService {
   private async assertDealInOrg(orgId: string, dealId: string): Promise<void> {
     const deal = await forOrg(orgId).deal.findUnique({ where: { id: dealId } });
     if (!deal) {
-      throw new NotFoundException("dealId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "dealId introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.deal_id_not_found",
+      });
     }
   }
 
@@ -548,7 +560,10 @@ export class ProposalsService {
       include: INCLUDE_LINES as never,
     });
     if (!proposal) {
-      throw new NotFoundException("Proposition introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Proposition introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.not_found",
+      });
     }
     return proposal as unknown as ProposalRow;
   }
@@ -556,14 +571,20 @@ export class ProposalsService {
   private async assertTemplateInOrg(orgId: string, templateId: string): Promise<void> {
     const template = await forOrg(orgId).proposalTemplate.findUnique({ where: { id: templateId } });
     if (!template) {
-      throw new NotFoundException("Template introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Template introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.template_not_found",
+      });
     }
   }
 
   private async assertPricingItemInOrg(orgId: string, id: string): Promise<void> {
     const item = await forOrg(orgId).pricingItem.findUnique({ where: { id } });
     if (!item) {
-      throw new NotFoundException("Élément de grille introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Élément de grille introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.grid_item_not_found",
+      });
     }
   }
 
@@ -574,7 +595,10 @@ export class ProposalsService {
   ): Promise<void> {
     const proposal = await this.assertProposalInOrg(orgId, proposalId);
     if (!proposal.lines.some((l) => l.id === lineId)) {
-      throw new NotFoundException("Ligne introuvable dans la proposition.");
+      throw new NotFoundException({
+        message: "Ligne introuvable dans la proposition.",
+        i18nKey: "domain.proposals.line_not_found",
+      });
     }
   }
 }

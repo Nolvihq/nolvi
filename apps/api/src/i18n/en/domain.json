@@ -19,5 +19,41 @@
     "deposit_deduction_rate_locked": "The rate of a deposit deduction line cannot be changed.",
     "budget_lines_rate_locked": "The rate of the budget lines is locked: deducted deposits depend on them.",
     "only_draft_deletable": "Only a draft invoice can be deleted."
+  },
+  "credit_note": {
+    "only_issued": "Only an issued invoice can be corrected by a credit note.",
+    "not_cancellable": "A credit note cannot be cancelled by a credit note.",
+    "already_exists": "A credit note already exists for this invoice.",
+    "deposit_cited": "This deposit is deducted on an invoice."
+  },
+  "issue": {
+    "already_issued": "Invoice already issued: it can no longer be changed.",
+    "deposit_draft_pending": "A deposit of the project is still a draft.",
+    "deposit_available_unselected": "A deposit of the project has not been deducted from this final invoice."
+  },
+  "proposals": {
+    "not_found": "Proposal not found in the organisation.",
+    "template_id_not_found": "templateId not found in the organisation.",
+    "line_not_found": "Line not found in the proposal.",
+    "deal_id_not_found": "dealId not found in the organisation.",
+    "template_not_found": "Template not found in the organisation.",
+    "grid_item_not_found": "Pricing grid item not found in the organisation."
+  },
+  "projects": {
+    "not_found_in_org": "Project not found in the organisation.",
+    "not_found": "Project not found.",
+    "only_active_closable": "Only an ACTIVE project can be closed. The reverse transition is not allowed.",
+    "target_status_not_allowed": "Target status \"{status}\" is not allowed. Accepted values: COMPLETED, CANCELLED.",
+    "task_not_found": "Task not found in the organisation.",
+    "tasks_locked": "The tasks of a completed or cancelled project cannot be changed."
+  },
+  "crm": {
+    "client_org_id_not_found": "clientOrgId not found in the organisation.",
+    "routing_address_siren": "The e-invoicing address must start with the SIREN of the client.",
+    "deal_id_not_found": "dealId not found in the organisation.",
+    "contact_id_not_found": "contactId not found in the organisation."
+  },
+  "legal_identity": {
+    "incomplete": "Incomplete legal identity: issuing is not possible."
   }
 }

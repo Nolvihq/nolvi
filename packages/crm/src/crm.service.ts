@@ -328,7 +328,12 @@ export class CrmService {
       const row = await basePrisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "ClientOrg" WHERE "id" = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
         const current = await tx.clientOrg.findFirst({ where: { id, orgId } });
-        if (!current) throw new NotFoundException("clientOrgId introuvable dans l'organisation.");
+        if (!current) {
+          throw new NotFoundException({
+            message: "clientOrgId introuvable dans l'organisation.",
+            i18nKey: "domain.crm.client_org_id_not_found",
+          });
+        }
         this.assertRoutingAddressMatchesSiren(current, patch);
         return tx.clientOrg.update({ where: { id }, data: data as never });
       });
@@ -351,7 +356,10 @@ export class CrmService {
     const routing = patch.routingAddress !== undefined ? patch.routingAddress : (current?.routingAddress ?? null);
     if (routing === null) return;
     if (!isValidRoutingAddress(routing, patch.siren !== undefined ? patch.siren : (current?.siren ?? null))) {
-      throw new BadRequestException("L'adresse de facturation électronique doit commencer par le SIREN du client.");
+      throw new BadRequestException({
+        message: "L'adresse de facturation électronique doit commencer par le SIREN du client.",
+        i18nKey: "domain.crm.routing_address_siren",
+      });
     }
   }
 
@@ -370,7 +378,10 @@ export class CrmService {
   private async assertClientOrgInOrg(orgId: string, clientOrgId: string): Promise<void> {
     const clientOrg = await forOrg(orgId).clientOrg.findUnique({ where: { id: clientOrgId } });
     if (!clientOrg) {
-      throw new NotFoundException("clientOrgId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "clientOrgId introuvable dans l'organisation.",
+        i18nKey: "domain.crm.client_org_id_not_found",
+      });
     }
   }
 
@@ -435,7 +446,10 @@ export class CrmService {
   private async assertDealInOrg(orgId: string, dealId: string): Promise<void> {
     const deal = await forOrg(orgId).deal.findFirst({ where: { id: dealId } });
     if (!deal) {
-      throw new NotFoundException("dealId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "dealId introuvable dans l'organisation.",
+        i18nKey: "domain.crm.deal_id_not_found",
+      });
     }
   }
 
@@ -516,7 +530,10 @@ export class CrmService {
   private async assertContactInOrg(orgId: string, contactId: string): Promise<void> {
     const contact = await forOrg(orgId).contact.findUnique({ where: { id: contactId } });
     if (!contact) {
-      throw new NotFoundException("contactId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "contactId introuvable dans l'organisation.",
+        i18nKey: "domain.crm.contact_id_not_found",
+      });
     }
   }
 

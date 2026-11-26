@@ -50,6 +50,9 @@ export const LEGAL_IDENTITY_INCOMPLETE = "LEGAL_IDENTITY_INCOMPLETE" as const;
 
 export const LEGAL_IDENTITY_INCOMPLETE_MESSAGE = "Identité légale incomplète : émission impossible.";
 
+/** Clé de catalogue API (domain.json) du même message : posée au site de levée, jamais dans le corps renvoyé. */
+export const LEGAL_IDENTITY_INCOMPLETE_KEY = "domain.legal_identity.incomplete";
+
 export interface LegalIdentityIncompleteBody {
   statusCode: 400;
   error: string;

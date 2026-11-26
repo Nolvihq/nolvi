@@ -133,7 +133,10 @@ export class DeliveryService {
       where: { id },
     })) as { id: string; status: string } | null;
     if (!existing) {
-      throw new NotFoundException("Proposition introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Proposition introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.not_found",
+      });
     }
 
     // Re-send sur une proposition déjà envoyée/signée : ne pas régénérer le token (idempotent).
@@ -164,7 +167,10 @@ export class DeliveryService {
       include: { events: { orderBy: { occurredAt: "asc" } } } as never,
     })) as { events: { id: string; type: string; occurredAt: Date; meta: unknown }[] } | null;
     if (!proposal) {
-      throw new NotFoundException("Proposition introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Proposition introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.not_found",
+      });
     }
     return proposal.events.map((e) => ({
       id: e.id,

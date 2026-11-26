@@ -19,5 +19,41 @@
     "deposit_deduction_rate_locked": "Le taux d'une ligne de déduction d'acompte n'est pas modifiable.",
     "budget_lines_rate_locked": "Le taux des lignes budget est verrouillé : des acomptes déduits en dépendent.",
     "only_draft_deletable": "Seule une facture brouillon peut être supprimée."
+  },
+  "credit_note": {
+    "only_issued": "Seule une facture émise peut être corrigée par un avoir.",
+    "not_cancellable": "Un avoir ne peut pas être annulé par un avoir.",
+    "already_exists": "Un avoir existe déjà pour cette facture.",
+    "deposit_cited": "Cet acompte est déduit sur une facture."
+  },
+  "issue": {
+    "already_issued": "Facture déjà émise (immuable).",
+    "deposit_draft_pending": "Un acompte du projet est encore en brouillon.",
+    "deposit_available_unselected": "Un acompte du projet n'est pas déduit de ce solde."
+  },
+  "proposals": {
+    "not_found": "Proposition introuvable dans l'organisation.",
+    "template_id_not_found": "templateId introuvable dans l'organisation.",
+    "line_not_found": "Ligne introuvable dans la proposition.",
+    "deal_id_not_found": "dealId introuvable dans l'organisation.",
+    "template_not_found": "Template introuvable dans l'organisation.",
+    "grid_item_not_found": "Élément de grille introuvable dans l'organisation."
+  },
+  "projects": {
+    "not_found_in_org": "Projet introuvable dans l'organisation.",
+    "not_found": "Projet introuvable.",
+    "only_active_closable": "Seul un projet ACTIVE peut être fermé. Transition inverse interdite.",
+    "target_status_not_allowed": "Statut cible \"{status}\" non autorisé. Valeurs acceptées : COMPLETED, CANCELLED.",
+    "task_not_found": "Tâche introuvable dans l'organisation.",
+    "tasks_locked": "Les tâches d'un projet terminé ou annulé ne peuvent pas être modifiées."
+  },
+  "crm": {
+    "client_org_id_not_found": "clientOrgId introuvable dans l'organisation.",
+    "routing_address_siren": "L'adresse de facturation électronique doit commencer par le SIREN du client.",
+    "deal_id_not_found": "dealId introuvable dans l'organisation.",
+    "contact_id_not_found": "contactId introuvable dans l'organisation."
+  },
+  "legal_identity": {
+    "incomplete": "Identité légale incomplète : émission impossible."
   }
 }

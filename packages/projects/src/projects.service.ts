@@ -89,7 +89,12 @@ export class ProjectsService {
       .where("id", "=", projectId)
       .select("id")
       .executeTakeFirst();
-    if (!project) throw new NotFoundException("Projet introuvable dans l'organisation.");
+    if (!project) {
+      throw new NotFoundException({
+        message: "Projet introuvable dans l'organisation.",
+        i18nKey: "domain.projects.not_found_in_org",
+      });
+    }
 
     // Task hors SCOPED_MODELS : isolation via le projet parent (Project.orgId).
     // JOIN Project assure que seules les tâches du bon org remontent (T-2-iso tâche).
@@ -109,20 +114,23 @@ export class ProjectsService {
   async updateProjectStatus(orgId: string, id: string, status: ProjectStatus): Promise<ProjectDto> {
     // Charger via forOrg pour garantir l'appartenance org (T-2-iso).
     const project = await forOrg(orgId).project.findFirst({ where: { id } });
-    if (!project) throw new NotFoundException("Projet introuvable.");
+    if (!project) throw new NotFoundException({ message: "Projet introuvable.", i18nKey: "domain.projects.not_found" });
 
     // Garde de transition : seul un projet ACTIVE peut être fermé (T-2-transition).
     if (project.status !== "ACTIVE") {
-      throw new ConflictException(
-        "Seul un projet ACTIVE peut être fermé. Transition inverse interdite.",
-      );
+      throw new ConflictException({
+        message: "Seul un projet ACTIVE peut être fermé. Transition inverse interdite.",
+        i18nKey: "domain.projects.only_active_closable",
+      });
     }
 
     // Cible autorisée : COMPLETED ou CANCELLED uniquement (T-2-transition).
     if (status !== "COMPLETED" && status !== "CANCELLED") {
-      throw new BadRequestException(
-        `Statut cible "${status}" non autorisé. Valeurs acceptées : COMPLETED, CANCELLED.`,
-      );
+      throw new BadRequestException({
+        message: `Statut cible "${status}" non autorisé. Valeurs acceptées : COMPLETED, CANCELLED.`,
+        i18nKey: "domain.projects.target_status_not_allowed",
+        i18nArgs: { status },
+      });
     }
 
     const updated = await forOrg(orgId).project.update({
@@ -152,7 +160,12 @@ export class ProjectsService {
     const rate = new Decimal(hourlyRate);
     const updated = await forOrg(orgId).$transaction(async (tx) => {
       const project = await tx.project.findFirst({ where: { id } });
-      if (!project) throw new NotFoundException("Projet introuvable.");
+      if (!project) {
+        throw new NotFoundException({
+          message: "Projet introuvable.",
+          i18nKey: "domain.projects.not_found",
+        });
+      }
 
       const next = await tx.project.update({ where: { id }, data: { hourlyRate: rate.toFixed(2) } });
       if (rate.gt(0)) {
@@ -186,13 +199,19 @@ export class ProjectsService {
     const project = await forOrg(orgId).project.findFirst({
       where: { tasks: { some: { id: taskId } } } as never,
     });
-    if (!project) throw new NotFoundException("Tâche introuvable dans l'organisation.");
+    if (!project) {
+      throw new NotFoundException({
+        message: "Tâche introuvable dans l'organisation.",
+        i18nKey: "domain.projects.task_not_found",
+      });
+    }
 
     // Une tâche ne peut être modifiée que si le projet est ACTIVE (T-2-status-task).
     if (project.status !== "ACTIVE") {
-      throw new ConflictException(
-        "Les tâches d'un projet terminé ou annulé ne peuvent pas être modifiées.",
-      );
+      throw new ConflictException({
+        message: "Les tâches d'un projet terminé ou annulé ne peuvent pas être modifiées.",
+        i18nKey: "domain.projects.tasks_locked",
+      });
     }
 
     // Écriture via basePrisma (Task hors forOrg — l'appartenance est vérifiée ci-dessus).
