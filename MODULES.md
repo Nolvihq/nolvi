@@ -44,6 +44,7 @@ packages/
   payments/      @kessel/payments                                            type:domain
   portal/        @kessel/portal   boundary marker only                       type:domain
   ai/            @kessel/ai       proposal generation, AI providers          type:domain
+  einvoicing/    @kessel/einvoicing   PA transmission port, SUPER PDP adapter   type:domain  scope:einvoicing
 ```
 
 Dependency rules (`eslint.config.mjs`, rule `@nx/enforce-module-boundaries`):
@@ -154,6 +155,9 @@ envelope of `v1/api-response.ts`.
   stay in the Kessel UI. Tool names and descriptions do not use those verbs.
 - `apps/api/src/mcp/tool-surface.spec.ts` freezes the list of tools. A new tool fails it
   until a reviewer adds the tool to `REVIEWED_TOOLS`.
+
+E-invoicing (connecting a platform, sending, retrying) is a Kessel UI action only, owner-only, and is not
+exposed through `/api/v1` or MCP (checked by `apps/api/src/einvoicing/agent-surface.spec.ts`).
 
 ## AI providers
 
