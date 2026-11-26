@@ -76,6 +76,8 @@ export interface PaEventPage {
   events: PaEvent[];
   lastCursor: string | null;
   hasMore: boolean;
+  // Événements de la page que l'adaptateur n'a pas pu lire (absent si aucun) : l'API les journalise.
+  unreadableEvents?: number;
 }
 
 export interface PaPort {

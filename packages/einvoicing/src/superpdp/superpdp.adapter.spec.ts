@@ -694,6 +694,27 @@ describe("SuperPdpAdapter.listEvents", () => {
     expect(result).toMatchObject({ kind: "OK", value: { lastCursor: "1", hasMore: false } });
   });
 
+  it("un événement illisible ne bloque pas la page : OTHER à identifiant conservé, curseur avancé, compté", async () => {
+    const broken = { ...event(9), created_at: "pas une date" };
+    const noId = { status_code: "fr:200" };
+    const { fetchImpl } = fakeFetch({
+      [TOKEN_URL]: [tokenOk()],
+      [EVENTS_URL]: [() => json({ data: [event(7), broken, noId, event(8, { status_code: "fr:213" })], has_after: false })],
+    });
+
+    const result = await new SuperPdpAdapter({ fetchImpl }).listEvents(CREDS, { afterCursor: "6", limit: 50 });
+
+    expect(result.kind).toBe("OK");
+    if (result.kind !== "OK") return;
+    expect(result.value.lastCursor).toBe("9");
+    expect(result.value.unreadableEvents).toBe(2);
+    expect(result.value.events.map((e) => [e.paEventId, e.kind, e.lifecycleCode, e.rawCode])).toEqual([
+      ["7", "LIFECYCLE", "200", "fr:200"],
+      ["9", "OTHER", null, "kessel:unreadable"],
+      ["8", "LIFECYCLE", "213", "fr:213"],
+    ]);
+  });
+
   it("une page vide garde le curseur d'entrée", async () => {
     const withCursor = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [() => json(eventList([], false))] });
     const withoutCursor = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [() => json(eventList([], false))] });

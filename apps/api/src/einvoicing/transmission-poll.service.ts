@@ -15,8 +15,11 @@ import { TransmissionEventsWriter } from "./transmission-events.writer";
 // partagé avec l'envoi, 06-05) et ne régresse jamais. Réponse de la PA non fiable : identifiants rapprochés par
 // (orgId, paInvoiceId) seulement, journaux limités à describeError.
 
-export const MAX_POLL_PAGES = 10;
-export const POLL_PAGE_SIZE = 1000;
+// Pages courtes : une page s'écrit dans UNE transaction (environ quatre requêtes par transmission suivie), elle doit
+// rester bien en dessous du délai de la transaction. 25 x 200 garde la même capacité de rattrapage par passage.
+export const MAX_POLL_PAGES = 25;
+export const POLL_PAGE_SIZE = 200;
+const PAGE_TX_OPTIONS = { timeout: 30_000, maxWait: 5_000 };
 export const BACKFILL_AFTER_MS = 30 * 60_000;
 export const BACKFILL_RECHECK_MS = 6 * 60 * 60_000;
 export const BACKFILL_BATCH = 20;
@@ -69,9 +72,14 @@ export class TransmissionPollService {
         await this.connections.markBlocked(orgId, "INVALID_CREDENTIALS");
         return applied;
       }
-      if (result.kind === "RETRYABLE") break;
+      if (result.kind === "RETRYABLE") {
+        // Aucun silence : un relevé qui ne progresse plus doit laisser une trace (code machine de la PA seulement).
+        this.logger.warn(`Relevé PA incomplet (${result.code})`);
+        break;
+      }
 
       const page = result.value;
+      if (page.unreadableEvents) this.logger.warn(`Relevé PA : ${page.unreadableEvents} événement(s) illisible(s) ignoré(s)`);
       // Page vide ou curseur inchangé : une PA qui annonce « encore » sans données ne fait jamais boucler.
       if (page.events.length === 0 || page.lastCursor === null || page.lastCursor === cursor) break;
 
@@ -174,7 +182,7 @@ export class TransmissionPollService {
       });
       if (count !== 1) throw new AccountChangedError();
       return applied;
-    });
+    }, PAGE_TX_OPTIONS);
   }
 
   // Un adaptateur qui lève (hors résultat codé) devient RETRYABLE ; le message d'origine n'est jamais relayé.

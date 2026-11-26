@@ -6,7 +6,7 @@ import { z } from "zod";
 // et il peut contenir des données (Pitfall 7).
 
 // Identifiant PA entier (bigint côté PA) : on borne à l'entier sûr de JS.
-const paId = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+export const paId = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
 // Les codes sont des enums côté PA mais des chaînes bornées ici : une valeur future ne doit pas casser la lecture
 // (elle devient un événement OTHER).
@@ -62,8 +62,9 @@ export const invoiceOverviewList = z.object({
   has_after: z.boolean(),
 });
 
-export const eventList = z.object({
-  data: z.array(paEventSchema).max(1000),
+// Enveloppe seule : chaque élément est validé à part par l'adaptateur (un événement illisible ne bloque pas la page).
+export const eventListEnvelope = z.object({
+  data: z.array(z.unknown()).max(1000),
   has_after: z.boolean(),
 });
 

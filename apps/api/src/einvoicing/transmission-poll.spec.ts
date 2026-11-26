@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakePaAdapter, fakeLifecycleEvents, type PaEvent } from "@kessel/einvoicing";
 import { bootTestApp } from "../test-app";
@@ -192,7 +193,7 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
     app.basePrisma.eInvoiceConnection.update({ where: { orgId }, data });
 
   describe("pages, idempotence, factures inconnues", () => {
-    it("2 500 événements : trois pages, curseur sur le dernier, relecture sans doublon et depuis le curseur", async () => {
+    it("2 500 événements : pages de POLL_PAGE_SIZE, curseur sur le dernier, relecture sans doublon et depuis le curseur", async () => {
       const sub = await submitted();
       const start = await cursorOf(sub.org.orgId);
       const before = lifecycle("unknown-bulk", Array(1200).fill("200"));
@@ -201,13 +202,15 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
       fake.push(...before, ...real, ...after);
       const first = Number(before[0].paEventId);
       const last = after[after.length - 1].paEventId;
+      const size = pollModule.POLL_PAGE_SIZE;
+      const pages = Math.ceil(2500 / size);
+      expect(pages).toBeLessThanOrEqual(pollModule.MAX_POLL_PAGES);
 
       await service().pollOrg(sub.org.orgId, new Date());
 
       expect(fake.calls.listEvents).toEqual([
         start === null ? null : start.toString(),
-        String(first + 999),
-        String(first + 1999),
+        ...Array.from({ length: pages - 1 }, (_, index) => String(first + (index + 1) * size - 1)),
       ]);
       expect(await cursorOf(sub.org.orgId)).toBe(BigInt(last));
       expect(await eventsOf(sub.transmissionId)).toHaveLength(1);
@@ -218,6 +221,54 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
       await service().pollAll(new Date());
       expect(await eventsOf(sub.transmissionId)).toHaveLength(1);
       expect((await rowOf(sub.transmissionId)).status).toBe("DEPOSITED");
+    });
+
+    it("une page lente (plus de 5 s dans la transaction) est quand même écrite, le curseur avance", async () => {
+      const sub = await submitted();
+      const events = lifecycle(sub.paInvoiceId, ["200"]);
+      fake.push(...events);
+      const writer = app._nestApp.get(TransmissionEventsWriter) as TransmissionEventsWriter;
+      const original = writer.applyPaEvents.bind(writer);
+      vi.spyOn(writer, "applyPaEvents").mockImplementation(async (tx, ref, page) => {
+        await new Promise((resolve) => setTimeout(resolve, 5_500));
+        await original(tx, ref, page);
+      });
+
+      await service().pollOrg(sub.org.orgId, new Date());
+
+      expect((await rowOf(sub.transmissionId)).status).toBe("DEPOSITED");
+      expect(await cursorOf(sub.org.orgId)).toBe(BigInt(events[0].paEventId));
+    }, 30_000);
+
+    it("événement illisible : l'événement lisible est appliqué, le curseur franchit l'illisible, un avertissement est journalisé", async () => {
+      const sub = await submitted();
+      const [ok] = lifecycle(sub.paInvoiceId, ["200"]);
+      const unreadable: PaEvent = {
+        ...lifecycle(sub.paInvoiceId, ["200"])[0],
+        kind: "OTHER",
+        lifecycleCode: null,
+        rawCode: "kessel:unreadable",
+      };
+      const page = { events: [ok, unreadable], lastCursor: unreadable.paEventId, hasMore: false, unreadableEvents: 1 };
+      vi.spyOn(fake, "listEvents").mockResolvedValueOnce({ kind: "OK", value: page });
+      const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+
+      await service().pollOrg(sub.org.orgId, new Date());
+
+      expect((await rowOf(sub.transmissionId)).status).toBe("DEPOSITED");
+      expect(await cursorOf(sub.org.orgId)).toBe(BigInt(unreadable.paEventId));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("illisible"));
+    });
+
+    it("lecture réessayable : le relevé s'arrête sans bruit sur le curseur mais journalise le code", async () => {
+      const before = await cursorOf(sharedOrg.orgId);
+      vi.spyOn(fake, "listEvents").mockResolvedValueOnce({ kind: "RETRYABLE", code: "MALFORMED" });
+      const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+
+      await service().pollOrg(sharedOrg.orgId, new Date());
+
+      expect(await cursorOf(sharedOrg.orgId)).toBe(before);
+      expect(warn).toHaveBeenCalledWith("Relevé PA incomplet (MALFORMED)");
     });
 
     it("facture inconnue de Kessel : rien de créé, curseur avancé", async () => {

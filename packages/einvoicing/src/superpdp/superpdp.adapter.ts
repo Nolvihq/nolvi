@@ -10,8 +10,8 @@ import type {
   PaSubmitResult,
 } from "../pa-port";
 import type { z } from "zod";
-import { toPaEvent } from "./superpdp-events";
-import { company, eventList, httpKo, invoice, invoiceOverviewList, tokenResponse } from "./superpdp.schemas";
+import { toPaEvent, toTolerantPaEvents } from "./superpdp-events";
+import { company, eventListEnvelope, httpKo, invoice, invoiceOverviewList, tokenResponse } from "./superpdp.schemas";
 
 // URL de base CONSTANTE : jamais une saisie utilisateur (anti-SSRF, T-06-531). Bac à sable et production partagent
 // le même hôte, c'est la clé d'API qui décide (company.env).
@@ -180,21 +180,24 @@ export class SuperPdpAdapter implements PaPort {
     const params = new URLSearchParams({ limit: String(clampLimit(query.limit)) });
     if (query.afterCursor !== null) params.set("starting_after_id", query.afterCursor);
 
-    const result = await this.read(creds, `/v1.beta/invoice_events?${params.toString()}`, eventList);
+    const result = await this.read(creds, `/v1.beta/invoice_events?${params.toString()}`, eventListEnvelope);
     if (result.kind !== "OK") return result;
 
-    const { data, has_after: hasAfter } = result.value;
-    const lastCursor = data.length > 0 ? String(Math.max(...data.map((item) => item.id))) : query.afterCursor;
-    return { kind: "OK", value: { events: data.map(toPaEvent), lastCursor, hasMore: hasAfter } };
+    const { events, maxId, unreadable } = toTolerantPaEvents(result.value.data);
+    const lastCursor = maxId === null ? query.afterCursor : String(maxId);
+    return {
+      kind: "OK",
+      value: { events, lastCursor, hasMore: result.value.has_after, ...(unreadable > 0 ? { unreadableEvents: unreadable } : {}) },
+    };
   }
 
   async listInvoiceEvents(creds: PaCredentials, paInvoiceId: string): Promise<PaFetchResult<PaEvent[]>> {
     if (!DECIMAL_ID_PATTERN.test(paInvoiceId)) throw new Error("identifiant de facture PA invalide");
     const params = new URLSearchParams({ invoice_id: paInvoiceId, limit: String(MAX_EVENTS_PAGE_SIZE) });
 
-    const result = await this.read(creds, `/v1.beta/invoice_events?${params.toString()}`, eventList);
+    const result = await this.read(creds, `/v1.beta/invoice_events?${params.toString()}`, eventListEnvelope);
     if (result.kind !== "OK") return result;
-    return { kind: "OK", value: result.value.data.map(toPaEvent) };
+    return { kind: "OK", value: toTolerantPaEvents(result.value.data).events };
   }
 
   // Lecture GET : tout ce qui n'est pas un 2xx lisible est un échec à réessayer (jamais de décision définitive
