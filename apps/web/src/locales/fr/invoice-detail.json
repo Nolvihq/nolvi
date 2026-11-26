@@ -19,7 +19,9 @@
     "paid_covered": "Payée le {{date}} · Couverte par les acomptes",
     "not_deducted": "Pas encore déduit sur une facture.",
     "sent_by_email_on": "Envoyée par email le {{date}}",
-    "sent_by_email": "Envoyée par email"
+    "sent_by_email": "Envoyée par email",
+    "commitment": "Numéro d'engagement",
+    "service_code": "Code service"
   },
   "category": {
     "services": "Prestation de services",
@@ -74,6 +76,8 @@
     "due_date_help": "Obligatoire pour émettre. Préremplie à 30 jours après la création du brouillon, modifiable.",
     "due_date_help_paid_deposit": "Facultative : cette facture d'acompte est déjà payée.",
     "due_date_help_zero": "Facultative : le net à payer est de 0 €.",
+    "commitment_label": "Numéro d'engagement (facultatif)",
+    "commitment_help": "Numéro de l'engagement juridique de votre client public. Il figure sur la facture.",
     "saving": "Enregistrement…",
     "save": "Enregistrer les modifications"
   },

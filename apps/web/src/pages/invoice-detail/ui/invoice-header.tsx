@@ -13,12 +13,22 @@ import {
 } from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
 import { paidNoticeText } from "@/features/invoice-mark-paid/model";
+import { buyerChorusRefs } from "../lib/chorus-references";
 import { operationCategoryLabel } from "../lib/operation-category";
 
 // Carte méta du détail facture (D-04) : client, projet, dates, relances, liens avoir <-> origine.
 
 const EMPTY = EM_DASH;
 const LINK_CLASS = "text-slate-900 underline-offset-2 hover:underline";
+
+// Valeur Chorus Pro figée (D-15) : police mono, coupure n'importe où pour un code long, jamais éditable.
+function FrozenReference({ label, value }: { label: string; value: string }) {
+  return (
+    <Field label={label}>
+      <span className="min-w-0 break-all font-mono text-xs text-slate-900">{value}</span>
+    </Field>
+  );
+}
 
 // Textes résolus à l'appel dans la langue active (jamais au chargement du module).
 function reminderText(count: number, lastReminderAt: string | null): string {
@@ -58,6 +68,11 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
   // D-01, D-20 : un acompte émis dit où il est déduit ; un brouillon qui le reprend figure sous « Brouillon ».
   const showDeductedOn = invoice.isDeposit && invoice.docType === "INVOICE" && display !== "DRAFT";
   // D-11 : un solde couvert par les acomptes n'a ni lien de paiement ni relance.
+  // D-15 : références Chorus Pro figées à l'émission, visibles seulement pour un client public et si renseignées.
+  const buyer = buyerChorusRefs(invoice.buyerSnapshot);
+  const showChorusRefs = display !== "DRAFT" && buyer.isPublicEntity;
+  const commitmentNumber = showChorusRefs ? invoice.commitmentNumber : null;
+  const serviceCode = showChorusRefs ? buyer.serviceCode : null;
   const showReminders = display !== "DRAFT" && display !== "CREDIT_NOTE" && !isFullyCoveredByDeposits(invoice);
 
   return (
@@ -141,6 +156,15 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
               </span>
             </Field>
           )}
+        </div>
+      )}
+
+      {(commitmentNumber || serviceCode) && (
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {commitmentNumber && (
+            <FrozenReference label={t("invoice-detail:header.commitment")} value={commitmentNumber} />
+          )}
+          {serviceCode && <FrozenReference label={t("invoice-detail:header.service_code")} value={serviceCode} />}
         </div>
       )}
 

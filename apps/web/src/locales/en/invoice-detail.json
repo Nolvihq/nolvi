@@ -19,7 +19,9 @@
     "paid_covered": "Paid on {{date}} · Covered by deposits",
     "not_deducted": "Not yet deducted from an invoice.",
     "sent_by_email_on": "Sent by email on {{date}}",
-    "sent_by_email": "Sent by email"
+    "sent_by_email": "Sent by email",
+    "commitment": "Commitment number",
+    "service_code": "Service code"
   },
   "category": {
     "services": "Services",
@@ -74,6 +76,8 @@
     "due_date_help": "Required to issue. Prefilled at 30 days after the draft was created, editable.",
     "due_date_help_paid_deposit": "Optional: this deposit invoice is already paid.",
     "due_date_help_zero": "Optional: the net payable is €0.",
+    "commitment_label": "Commitment number (optional)",
+    "commitment_help": "Your public client's commitment number. It appears on the invoice.",
     "saving": "Saving…",
     "save": "Save changes"
   },

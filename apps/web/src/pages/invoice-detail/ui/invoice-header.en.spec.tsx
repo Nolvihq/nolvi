@@ -39,10 +39,10 @@ const INVOICE = {
   lines: [],
 } as unknown as InvoiceDetailDto;
 
-function render(): string {
+function render(invoice: InvoiceDetailDto = INVOICE): string {
   return renderToStaticMarkup(
     <MemoryRouter>
-      <InvoiceMeta invoice={INVOICE} now={NOW} />
+      <InvoiceMeta invoice={invoice} now={NOW} />
     </MemoryRouter>,
   );
 }
@@ -83,5 +83,64 @@ describe("InvoiceMeta en anglais", () => {
     expect(html).toContain("5 jour(s) de retard");
     expect(html).toContain("2 relance(s) · dernière le 08/12/2026");
     expect(html).toContain("Facture d&#x27;origine :");
+  });
+});
+
+describe("InvoiceMeta, références Chorus Pro figées (D-15)", () => {
+  const issuedPublic = {
+    ...INVOICE,
+    commitmentNumber: "EJ-2026-01",
+    buyerSnapshot: { name: "Mairie", isPublicEntity: true, serviceCode: "SERV-9" },
+  } as unknown as InvoiceDetailDto;
+
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+  afterEach(async () => {
+    await i18n.changeLanguage("fr");
+  });
+
+  it("facture émise à un client public : n° d'engagement et code service, valeurs en mono", () => {
+    const html = render(issuedPublic);
+
+    expect(html).toContain("Commitment number");
+    expect(html).toContain("Service code");
+    expect(html).toContain(">EJ-2026-01<");
+    expect(html).toContain(">SERV-9<");
+    expect(html).toContain("min-w-0 break-all font-mono text-xs");
+  });
+
+  it("n'affiche que la référence renseignée", () => {
+    const html = render({ ...issuedPublic, commitmentNumber: null } as unknown as InvoiceDetailDto);
+
+    expect(html).not.toContain("Commitment number");
+    expect(html).toContain("Service code");
+  });
+
+  it("client non public : aucune des deux références, même renseignées", () => {
+    const html = render({
+      ...issuedPublic,
+      buyerSnapshot: { name: "Acme", isPublicEntity: false, serviceCode: "SERV-9" },
+    } as unknown as InvoiceDetailDto);
+
+    expect(html).not.toContain("Commitment number");
+    expect(html).not.toContain("Service code");
+  });
+
+  it("aucune valeur : aucun libellé", () => {
+    const html = render({
+      ...issuedPublic,
+      commitmentNumber: null,
+      buyerSnapshot: { isPublicEntity: true },
+    } as unknown as InvoiceDetailDto);
+
+    expect(html).not.toContain("Commitment number");
+    expect(html).not.toContain("Service code");
+  });
+
+  it("un brouillon n'affiche pas les références figées", () => {
+    expect(render({ ...issuedPublic, status: "DRAFT", issuedAt: null } as unknown as InvoiceDetailDto)).not.toContain(
+      "Commitment number",
+    );
   });
 });

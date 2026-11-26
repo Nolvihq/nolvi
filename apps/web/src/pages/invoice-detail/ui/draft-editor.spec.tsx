@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { ClientOrgDto, InvoiceDetailDto } from "@kessel/shared";
 import { describe, expect, it } from "vitest";
 import { DraftEditor } from "./draft-editor";
 
@@ -19,11 +19,20 @@ const INVOICE = {
   lines: [],
 } as unknown as InvoiceDetailDto;
 
-function render(dueDateRequired = true, isDeposit = false): string {
+const PUBLIC_CLIENT = { id: "c-1", isPublicEntity: true, serviceCode: null } as unknown as ClientOrgDto;
+const PRIVATE_CLIENT = { id: "c-2", isPublicEntity: false, serviceCode: null } as unknown as ClientOrgDto;
+
+function render(
+  dueDateRequired = true,
+  isDeposit = false,
+  client: ClientOrgDto | null = null,
+  invoice: InvoiceDetailDto = INVOICE,
+): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
       <DraftEditor
-        invoice={INVOICE}
+        client={client}
+        invoice={invoice}
         vatEdits={{}}
         defaultVat={20}
         vatLocked={false}
@@ -83,5 +92,37 @@ describe("DraftEditor, aide de l'échéance (D-16)", () => {
 
   it("l'éditeur ne modifie pas la valeur : un brouillon sans échéance reste vide", () => {
     expect(dueDateInput(render(true))).toContain('value=""');
+  });
+});
+
+describe("DraftEditor, n° d'engagement Chorus Pro (D-15)", () => {
+  const withCommitment = { ...INVOICE, commitmentNumber: "EJ-2026-01" } as unknown as InvoiceDetailDto;
+
+  function commitmentInput(html: string): string {
+    const match = html.match(/<input[^>]*id="draft-commitment-number"[^>]*>/);
+    expect(match).not.toBeNull();
+    return match![0];
+  }
+
+  it("client public : le champ suit l'échéance, en mono, borné à 100 caractères, aide liée", () => {
+    const html = render(true, false, PUBLIC_CLIENT, withCommitment);
+    const input = commitmentInput(html);
+
+    expect(html.indexOf('id="draft-due-date"')).toBeLessThan(html.indexOf('id="draft-commitment-number"'));
+    expect(input).toContain("font-mono");
+    expect(input).toContain('maxLength="100"');
+    expect(input).toContain('value="EJ-2026-01"');
+    expect(input).toContain('aria-describedby="draft-commitment-number-help"');
+    expect(html).toContain("Numéro d&#x27;engagement (facultatif)");
+    expect(html).toContain("Il figure sur la facture.");
+  });
+
+  it("client public sans n° enregistré : champ vide", () => {
+    expect(commitmentInput(render(true, false, PUBLIC_CLIENT))).toContain('value=""');
+  });
+
+  it("client non public ou absent : aucun champ", () => {
+    expect(render(true, false, PRIVATE_CLIENT, withCommitment)).not.toContain("draft-commitment-number");
+    expect(render(true, false, null, withCommitment)).not.toContain("draft-commitment-number");
   });
 });

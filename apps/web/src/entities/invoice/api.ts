@@ -104,6 +104,8 @@ export interface UpdateInvoiceInput {
   operationCategory?: OperationCategory;
   deliveryAddress?: DeliveryAddress | null;
   depositRefs?: DepositRef[];
+  // N° d'engagement Chorus Pro (D-15) : brouillon seulement, vide = effacement.
+  commitmentNumber?: string | null;
 }
 
 export function useUpdateInvoice(id: string) {

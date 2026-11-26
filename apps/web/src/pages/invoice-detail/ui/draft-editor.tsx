@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import type { InvoiceDetailDto, OperationCategory } from "@kessel/shared";
+import type { ClientOrgDto, InvoiceDetailDto, OperationCategory } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -27,6 +27,7 @@ import {
   type DeliveryAddressDraft,
 } from "@/entities/invoice/model";
 import { FreeLinesEditor } from "@/features/invoice-free-lines/ui/free-lines-editor";
+import { commitmentPatch, isCommitmentDirty } from "../lib/chorus-references";
 import { OPERATION_CATEGORIES, operationCategoryLabel } from "../lib/operation-category";
 
 // Édition d'un brouillon (D-02) : échéance + lignes libres. Les lignes BUDGET/TIME restent en
@@ -34,6 +35,7 @@ import { OPERATION_CATEGORIES, operationCategoryLabel } from "../lib/operation-c
 
 const DATE_LENGTH = 10; // YYYY-MM-DD
 const DEFAULT_CATEGORY: OperationCategory = "SERVICES";
+const COMMITMENT_MAX_LENGTH = 100; // aligné sur INVOICE_COMMITMENT_MAX_LENGTH de l'API (07-14)
 export const OPERATION_CATEGORY_SELECT_ID = "invoice-operation-category";
 export const DRAFT_LINES_ID = "draft-lines";
 
@@ -45,6 +47,8 @@ interface DraftEditorProps {
   // Drapeau serveur (D-16) : le web n'ajoute aucune règle d'exigence ou d'exemption.
   dueDateRequired: boolean;
   isDeposit: boolean;
+  // Client déjà résolu par la page (aucune requête de plus) : décide si les références Chorus Pro s'affichent (D-15).
+  client: ClientOrgDto | null;
 }
 
 // Aide de l'échéance (UI-SPEC S6) : exigée, ou exemptée (acompte payé, net nul). Clés littérales pour les gardes i18n.
@@ -57,10 +61,19 @@ function toDateInput(iso: string | null): string {
   return iso ? iso.slice(0, DATE_LENGTH) : "";
 }
 
-export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked, dueDateRequired, isDeposit }: DraftEditorProps) {
+export function DraftEditor({
+  invoice,
+  vatEdits,
+  defaultVat,
+  vatLocked,
+  dueDateRequired,
+  isDeposit,
+  client,
+}: DraftEditorProps) {
   const { t } = useTranslation();
   const updateInvoice = useUpdateInvoice(invoice.id);
   const [dueDate, setDueDate] = useState(() => toDateInput(invoice.dueDate));
+  const [commitment, setCommitment] = useState(invoice.commitmentNumber ?? "");
   const [lines, setLines] = useState<FreeLineDraft[]>(() => freeLineDraftsFromInvoice(invoice.lines));
   const [errors, setErrors] = useState<Record<string, FreeLineErrors>>({});
   const [category, setCategory] = useState<OperationCategory>(invoice.operationCategory ?? DEFAULT_CATEGORY);
@@ -72,6 +85,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked, dueDateR
   // Resynchronisation sur la réponse serveur (enregistrement, refetch) : l'état initial change aussi.
   useEffect(() => {
     setDueDate(toDateInput(invoice.dueDate));
+    setCommitment(invoice.commitmentNumber ?? "");
     setLines(freeLineDraftsFromInvoice(invoice.lines));
     setErrors({});
     setCategory(invoice.operationCategory ?? DEFAULT_CATEGORY);
@@ -95,8 +109,10 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked, dueDateR
   const deliveryChanged =
     isDeliverySectionVisible(category) &&
     (["street", "postalCode", "city", "country"] as const).some((k) => delivery[k] !== savedDelivery[k]);
+  const isPublicClient = client?.isPublicEntity === true;
   const isDirty =
     dueDate !== toDateInput(invoice.dueDate) ||
+    isCommitmentDirty(isPublicClient, commitment, invoice.commitmentNumber) ||
     !freeLinesEqual(lines, initialLines) ||
     lineVatRates.length > 0 ||
     category !== (invoice.operationCategory ?? DEFAULT_CATEGORY) ||
@@ -121,6 +137,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked, dueDateR
     updateInvoice.mutate(
       {
         dueDate: dueDate ? `${dueDate}T00:00:00.000Z` : null,
+        ...commitmentPatch(isPublicClient, commitment),
         freeLines: toFreeLineInputs(lines),
         operationCategory: category,
         deliveryAddress: toDeliveryAddressPayload(category, delivery),
@@ -129,6 +146,7 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked, dueDateR
       {
         onSuccess: (saved) => {
           setDueDate(toDateInput(saved.dueDate));
+          setCommitment(saved.commitmentNumber ?? "");
           setLines(freeLineDraftsFromInvoice(saved.lines));
           toast.success(t("invoice-detail:draft.saved"));
         },
@@ -267,6 +285,26 @@ export function DraftEditor({ invoice, vatEdits, defaultVat, vatLocked, dueDateR
           {dueDateHelp(t, dueDateRequired, isDeposit)}
         </p>
       </div>
+
+      {isPublicClient && (
+        <div className="mb-4 flex w-full max-w-xs flex-col">
+          <Label htmlFor="draft-commitment-number" className="mb-1.5">
+            {t("invoice-detail:draft.commitment_label")}
+          </Label>
+          <Input
+            id="draft-commitment-number"
+            className="font-mono"
+            maxLength={COMMITMENT_MAX_LENGTH}
+            value={commitment}
+            aria-describedby="draft-commitment-number-help"
+            disabled={updateInvoice.isPending}
+            onChange={(e) => setCommitment(e.target.value)}
+          />
+          <p id="draft-commitment-number-help" className="mt-1 text-xs text-slate-500">
+            {t("invoice-detail:draft.commitment_help")}
+          </p>
+        </div>
+      )}
 
       {/* Cible du bouton « Modifier les lignes » de la checklist (focusTargetId("lines")). */}
       <div id={DRAFT_LINES_ID} tabIndex={-1}>
