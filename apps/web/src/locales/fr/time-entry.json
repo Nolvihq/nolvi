@@ -13,5 +13,84 @@
     "invoiced": "Verrouillée : saisie facturée.",
     "draft_invoice": "Incluse dans un brouillon de facture. Verrouillée jusqu'à la suppression du brouillon.",
     "rejected": "Rejetée : modifiez la saisie pour la repasser en brouillon."
+  },
+  "messages": {
+    "duration_invalid": "Durée invalide. Saisissez par exemple 1:30, 1h30 ou 1,5.",
+    "duration_max": "Une saisie ne peut pas dépasser 24 h.",
+    "duration_min": "La durée doit être d'au moins 1 minute.",
+    "refuse_description": "Cette saisie a une description : supprimez-la depuis le détail de la ligne dans l'onglet Liste."
+  },
+  "week": {
+    "same_month": "Semaine du {{fromDay}} au {{toDay}} {{month}} {{year}}",
+    "cross_month": "Semaine du {{fromDay}} {{fromMonth}} au {{toDay}} {{toMonth}} {{year}}",
+    "cross_year": "Semaine du {{fromDay}} {{fromMonth}} {{fromYear}} au {{toDay}} {{toMonth}} {{toYear}}"
+  },
+  "errors": {
+    "NO_ACTIVE": "Aucun chrono actif.",
+    "ALREADY_STOPPED": "Ce chrono a déjà été arrêté.",
+    "CONCURRENT": "Un autre chrono vient d'être démarré. Rechargez.",
+    "PROJECT_NOT_FOUND": "Projet introuvable dans l'organisation.",
+    "PROJECT_NOT_ACTIVE": "Projet non actif : impossible de démarrer un chrono.",
+    "NOT_FOUND": "Saisie de temps introuvable dans l'organisation.",
+    "NOT_AUTHOR": "Seul l'auteur peut modifier cette saisie.",
+    "LOCKED_STATUS": "Saisie soumise ou approuvée : verrouillée.",
+    "INVOICED": "Saisie facturée : verrouillée (TIME-07).",
+    "TASK_NOT_IN_PROJECT": "Tâche introuvable dans ce projet.",
+    "OWNER_ONLY_READ": "Seul l'owner peut consulter le temps d'un autre membre.",
+    "CONCURRENT_CHANGE": "Saisie modifiée entre-temps. Rechargez la page."
+  },
+  "toasts": {
+    "locked": "Cette saisie est verrouillée et ne peut plus être modifiée.",
+    "save_failed": "Impossible d'enregistrer la saisie. Réessayez.",
+    "deleted": "Saisie supprimée.",
+    "delete_failed": "Impossible de supprimer la saisie. Réessayez.",
+    "submit_failed": "Impossible de soumettre la saisie. Réessayez.",
+    "submit_week_failed": "Impossible de soumettre la semaine. Réessayez.",
+    "submitted_none": "Aucune saisie à soumettre.",
+    "submitted_one": "{{count}} saisie soumise pour approbation.",
+    "submitted_other": "{{count}} saisies soumises pour approbation."
+  },
+  "timer": {
+    "start_failed": "Impossible de démarrer le chrono. Réessayez.",
+    "pause_failed": "Impossible de mettre le chrono en pause. Réessayez.",
+    "resume_failed": "Impossible de reprendre le chrono. Réessayez.",
+    "stop_failed": "Impossible d'arrêter le chrono. Réessayez.",
+    "auto_stopped": "Chrono précédent arrêté : {{duration}} sur {{project}}.",
+    "auto_stopped_truncated": "Chrono précédent arrêté : {{duration}} sur {{project}}. Durée plafonnée à 24 h : vérifiez la saisie.",
+    "unavailable": "Chrono indisponible.",
+    "retry_load": "Réessayer le chargement",
+    "start": "Démarrer un chrono",
+    "saved": "Saisie enregistrée : {{duration}} sur {{project}}.",
+    "saved_truncated": "Saisie enregistrée : {{duration}} sur {{project}}. Durée plafonnée à 24 h : vérifiez la saisie.",
+    "view_entry": "Voir la saisie",
+    "paused": "En pause",
+    "long_badge": "Chrono long",
+    "long_tooltip": "Ce chrono tourne depuis plus de 10 h ou depuis la veille. Vérifiez la durée après l'arrêt.",
+    "resume": "Reprendre",
+    "pause": "Mettre en pause",
+    "stop": "Arrêter le chrono"
+  },
+  "start_form": {
+    "title": "Démarrer un chrono",
+    "project": "Projet",
+    "no_active_projects": "Aucun projet actif.",
+    "see_projects": "Voir les projets",
+    "choose_project": "Choisir un projet",
+    "project_required": "Choisissez un projet.",
+    "task_label": "Tâche (facultatif)",
+    "no_task": "Aucune tâche",
+    "description_label": "Description (facultatif)",
+    "description_placeholder": "Sur quoi travaillez-vous ?",
+    "billable": "Facturable",
+    "stop_and_start": "Arrêter et démarrer ce chrono",
+    "start": "Démarrer le chrono",
+    "running_note": "Un chrono tourne déjà sur « {{project}} ». Le démarrer ici l'arrête et crée sa saisie."
+  },
+  "submit_week": {
+    "button": "Soumettre la semaine",
+    "title": "Soumettre la semaine ?",
+    "confirm_one": "{{count}} saisie, soit {{duration}}, passera en « Soumis ». Elle ne sera plus modifiable sauf si le propriétaire la rejette.",
+    "confirm_other": "{{count}} saisies, soit {{duration}}, passeront en « Soumis ». Elles ne seront plus modifiables sauf si le propriétaire les rejette.",
+    "back": "Revenir à la grille"
   }
 }

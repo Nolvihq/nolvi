@@ -1,10 +1,15 @@
 import {
   parseDuration,
+  TIME_ENTRY_ERRORS,
+  TIMER_ERRORS,
   TimeEntryStatus,
   validateMinutes,
   type TimeEntryViewDto,
   type WeekBounds,
 } from "@kessel/shared";
+import { i18n, toAppLanguage } from "@/shared/i18n";
+import { ApiError } from "@/shared/api/client";
+import { intlLocale } from "@/shared/lib/format";
 import { DRAFT_INVOICE_BADGE, INVOICED_BADGE, TIME_ENTRY_STATUS_META } from "./status";
 
 // Modèle de la grille hebdomadaire (couche `entities`) : regroupement en lignes projet/tâche, classification
@@ -18,17 +23,37 @@ export const DAYS_IN_WEEK = 7;
 export const BATCH_CONCURRENCY = 5;
 
 const YMD_LENGTH = 10;
-const FR_LOCALE = "fr-FR";
 const UTC = "UTC";
 
+// Messages de durée : getters, le texte est résolu à la lecture dans la langue active (I18N-01).
 export const DURATION_MESSAGES = {
-  invalid: "Durée invalide. Saisissez par exemple 1:30, 1h30 ou 1,5.",
-  max: "Une saisie ne peut pas dépasser 24 h.",
-  min: "La durée doit être d'au moins 1 minute.",
+  get invalid() {
+    return i18n.t("time-entry:messages.duration_invalid");
+  },
+  get max() {
+    return i18n.t("time-entry:messages.duration_max");
+  },
+  get min() {
+    return i18n.t("time-entry:messages.duration_min");
+  },
 } as const;
 
+// Référence française figée, lue par model.spec.ts : le texte affiché vient de time-entry:messages.refuse_description,
+// résolu à l'appel dans commitCell (une constante de module resterait figée dans la langue du chargement).
 export const REFUSE_DESCRIPTION_MESSAGE =
-  "Cette saisie a une description : supprimez-la depuis le détail de la ligne dans l'onglet Liste.";
+  "Cette saisie a une description : supprimez-la depuis le détail de la ligne dans l'onglet Liste."; // i18n-ignore: référence FR lue par la spec
+
+const REFUSAL_CODES: ReadonlySet<string> = new Set([...Object.keys(TIME_ENTRY_ERRORS), ...Object.keys(TIMER_ERRORS)]);
+
+// Refus du serveur affiché depuis son code (TIME_ENTRY_ERRORS, TIMER_ERRORS), dans la langue active. Sans code connu
+// dans le corps de l'erreur, null : l'appelant retombe sur le message propre à son action.
+export function refusalMessage(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  const body = error.body;
+  const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
+  if (typeof code !== "string" || !REFUSAL_CODES.has(code)) return null;
+  return i18n.t(`time-entry:errors.${code}`);
+}
 
 export interface GridRowSeed {
   projectId: string;
@@ -95,13 +120,18 @@ export function billingBadge(entry: Pick<TimeEntryViewDto, "status" | "invoiceSt
   return TIME_ENTRY_STATUS_META[entry.status];
 }
 
+function activeLocale(): string {
+  return intlLocale(toAppLanguage(i18n.language));
+}
+
 function compareRows(a: GridRowSeed, b: GridRowSeed): number {
-  const byProject = a.projectTitle.localeCompare(b.projectTitle, "fr");
+  const locale = activeLocale();
+  const byProject = a.projectTitle.localeCompare(b.projectTitle, locale);
   if (byProject !== 0) return byProject;
   // Sans tâche en premier, puis par titre de tâche.
   if (a.taskTitle === null && b.taskTitle !== null) return -1;
   if (a.taskTitle !== null && b.taskTitle === null) return 1;
-  const byTask = (a.taskTitle ?? "").localeCompare(b.taskTitle ?? "", "fr");
+  const byTask = (a.taskTitle ?? "").localeCompare(b.taskTitle ?? "", locale);
   if (byTask !== 0) return byTask;
   return rowKey(a.projectId, a.taskId).localeCompare(rowKey(b.projectId, b.taskId));
 }
@@ -189,7 +219,7 @@ export function commitCell(raw: string, entries: readonly TimeEntryViewDto[]): C
 
   if (minutes === 0) {
     if (existing === undefined) return { kind: "none" };
-    if (hasDescription(existing)) return { kind: "refuse-description", message: REFUSE_DESCRIPTION_MESSAGE };
+    if (hasDescription(existing)) return { kind: "refuse-description", message: i18n.t("time-entry:messages.refuse_description") };
     return { kind: "delete", id: existing.id };
   }
 
@@ -201,7 +231,7 @@ export function commitCell(raw: string, entries: readonly TimeEntryViewDto[]): C
   return { kind: "patch", id: existing.id, minutes };
 }
 
-// === Libellés de semaine et de jour (fr-FR, calculés en UTC sur des dates calendaires) ===
+// === Libellés de semaine et de jour (langue active, calculés en UTC sur des dates calendaires) ===
 
 function utcDate(ymd: string): Date {
   const [year, month, day] = ymd.split("-").map(Number);
@@ -209,7 +239,7 @@ function utcDate(ymd: string): Date {
 }
 
 function formatPart(ymd: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(FR_LOCALE, { ...options, timeZone: UTC }).format(utcDate(ymd));
+  return new Intl.DateTimeFormat(activeLocale(), { ...options, timeZone: UTC }).format(utcDate(ymd));
 }
 
 export function weekLabel(bounds: Pick<WeekBounds, "from" | "to">): string {
@@ -222,16 +252,16 @@ export function weekLabel(bounds: Pick<WeekBounds, "from" | "to">): string {
   if (fromYear !== toYear) {
     const fromMonth = formatPart(from, { month: "short" });
     const toMonth = formatPart(to, { month: "short" });
-    return `Semaine du ${fromDay} ${fromMonth} ${fromYear} au ${toDay} ${toMonth} ${toYear}`;
+    return i18n.t("time-entry:week.cross_year", { fromDay, fromMonth, fromYear, toDay, toMonth, toYear });
   }
   const fromMonthLong = formatPart(from, { month: "long" });
   const toMonthLong = formatPart(to, { month: "long" });
   if (fromMonthLong === toMonthLong) {
-    return `Semaine du ${fromDay} au ${toDay} ${toMonthLong} ${toYear}`;
+    return i18n.t("time-entry:week.same_month", { fromDay, toDay, month: toMonthLong, year: toYear });
   }
   const fromMonth = formatPart(from, { month: "short" });
   const toMonth = formatPart(to, { month: "short" });
-  return `Semaine du ${fromDay} ${fromMonth} au ${toDay} ${toMonth} ${toYear}`;
+  return i18n.t("time-entry:week.cross_month", { fromDay, fromMonth, toDay, toMonth, year: toYear });
 }
 
 export function dayHeader(ymd: string): { short: string; full: string } {
