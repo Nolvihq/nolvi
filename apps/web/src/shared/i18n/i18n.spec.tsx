@@ -24,10 +24,10 @@ describe("registre des catalogues", () => {
     expect(namespacesOnDisk(lang)).toEqual([...NAMESPACES].sort());
   });
 
-  it("réserve le namespace einvoicing vide pour la piste A", () => {
+  it("enregistre le namespace einvoicing, rempli par la piste A (réglages)", () => {
     expect(NAMESPACES).toContain("einvoicing");
-    expect(i18n.getResourceBundle("fr", "einvoicing")).toEqual({});
-    expect(i18n.getResourceBundle("en", "einvoicing")).toEqual({});
+    expect(i18n.getResourceBundle("fr", "einvoicing")).toMatchObject({ nav: { label: "Facturation électronique" } });
+    expect(i18n.getResourceBundle("en", "einvoicing")).toMatchObject({ nav: { label: "E-invoicing" } });
   });
 });
 
