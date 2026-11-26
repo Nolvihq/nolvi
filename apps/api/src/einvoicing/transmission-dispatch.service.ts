@@ -4,7 +4,7 @@ import { describeError } from "@kessel/auth";
 import { basePrisma, forOrg, type Prisma } from "@kessel/db";
 import { PA_PORT, type PaCredentials, type PaEvent, type PaPort, type PaSubmitResult } from "@kessel/einvoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
-import { EINVOICE_ERROR_CODE, type EInvoiceErrorBody, type InvoiceDto } from "@kessel/shared";
+import { EINVOICE_ERROR_CODE, RETRY_NOT_ALLOWED_REASON, type EInvoiceErrorBody, type InvoiceDto } from "@kessel/shared";
 import { InvoiceFinalizationService } from "../invoices/invoice-finalization.service";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
 import {
@@ -18,7 +18,7 @@ import {
 } from "./transmission-backoff";
 import { CONNECTION_REPLACED_EVENT_REASON, EInvoiceConnectionService } from "./einvoice-connection.service";
 import { TransmissionEventsWriter } from "./transmission-events.writer";
-import { NON_RETRYABLE_FAILURE_REASONS, isNonRetryableFailureReason } from "./transmission-failure";
+import { NON_RETRYABLE_FAILURE_REASONS, hasIssuedCreditNote, isNonRetryableFailureReason } from "./transmission-failure";
 
 // TransmissionDispatchService : envoi des documents en file à la plateforme agréée (EINV-02, EINV-05, D-09, D-10).
 //
@@ -91,6 +91,15 @@ export class TransmissionDispatchService {
         EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED,
         "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.",
         "api.einvoicing.retry_not_allowed",
+      );
+    }
+    // Facture déjà créditée : son avoir a été classé CORRECTS_UNACCEPTED (non transmis), l'origine ne repart jamais.
+    if (await hasIssuedCreditNote(orgId, transmission.invoiceId)) {
+      throw retryError(
+        EINVOICE_ERROR_CODE.RETRY_NOT_ALLOWED,
+        "Cette facture est déjà corrigée par un avoir : elle ne peut plus être renvoyée.",
+        "api.einvoicing.retry_credited",
+        RETRY_NOT_ALLOWED_REASON.CREDITED,
       );
     }
     if (transmission.reasonCode === "FILE_NOT_READY" && transmission.frozenKey === null) {
@@ -488,8 +497,13 @@ export class TransmissionDispatchService {
   }
 }
 
-function retryError(code: EInvoiceErrorBody["code"], message: string, i18nKey: string): ConflictException {
-  return new ConflictException({ code, message, i18nKey });
+function retryError(
+  code: EInvoiceErrorBody["code"],
+  message: string,
+  i18nKey: string,
+  reason?: EInvoiceErrorBody["reason"],
+): ConflictException {
+  return new ConflictException({ code, message, i18nKey, ...(reason ? { reason } : {}) });
 }
 
 function sha256Of(bytes: Buffer): string {

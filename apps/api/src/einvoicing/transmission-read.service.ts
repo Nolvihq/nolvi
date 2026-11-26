@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
-import { isNonRetryableFailureReason } from "./transmission-failure";
+import { hasIssuedCreditNote, isNonRetryableFailureReason } from "./transmission-failure";
 import {
   TRANSMISSION_LIFECYCLE_CODES,
   type InvoiceTransmissionBadgeDto,
@@ -64,6 +64,13 @@ export class TransmissionReadService {
       }),
     ]);
 
+    // Facture déjà créditée : pas de renvoi (l'avoir n'a pas été transmis, voir hasIssuedCreditNote).
+    const retryable =
+      transmission.status === "FAILED" &&
+      transmission.paInvoiceId === null &&
+      !isNonRetryableFailureReason(transmission.reasonCode) &&
+      !(await hasIssuedCreditNote(orgId, invoiceId));
+
     return {
       ...TransmissionReadService.toBadge(transmission, connection?.status ?? null),
       id: transmission.id,
@@ -73,10 +80,7 @@ export class TransmissionReadService {
       lastEventAt: transmission.lastEventAt?.toISOString() ?? null,
       // Renvoi permis : la PA n'a jamais accepté le fichier (D-11) ; sinon la correction passe par un avoir.
       // CONNECTION_REPLACED et FILE_ALTERED : jamais de renvoi (transmission-failure).
-      canRetry:
-        transmission.status === "FAILED" &&
-        transmission.paInvoiceId === null &&
-        !isNonRetryableFailureReason(transmission.reasonCode),
+      canRetry: retryable,
       events: events.map(
         (event): InvoiceTransmissionEventDto => ({
           id: event.id,

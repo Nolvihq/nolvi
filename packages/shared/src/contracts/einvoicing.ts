@@ -46,10 +46,15 @@ export const EINVOICE_ERROR_CODE = {
 } as const;
 export type EInvoiceErrorCode = (typeof EINVOICE_ERROR_CODE)[keyof typeof EINVOICE_ERROR_CODE];
 
+// Motif précis d'un RETRY_NOT_ALLOWED : CREDITED = la facture est déjà corrigée par un avoir (jamais renvoyée).
+export const RETRY_NOT_ALLOWED_REASON = { CREDITED: "CREDITED" } as const;
+export type RetryNotAllowedReason = (typeof RETRY_NOT_ALLOWED_REASON)[keyof typeof RETRY_NOT_ALLOWED_REASON];
+
 // Corps d'une erreur e-invoicing ; paSiren et orgSiren servent au message d'écart de SIREN.
 export interface EInvoiceErrorBody {
   code: EInvoiceErrorCode;
   message: string;
+  reason?: RetryNotAllowedReason;
   paSiren?: string;
   orgSiren?: string;
 }

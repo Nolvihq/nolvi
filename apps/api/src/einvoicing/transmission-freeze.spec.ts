@@ -323,6 +323,33 @@ describe("fichier figé et renvoi par l'owner (real Postgres, faux adaptateur)",
       expect(await rowOf(transmissionId)).toMatchObject({ status: "FAILED", reasonCode: "CONNECTION_REPLACED" });
     });
 
+    it.each(["PRECHECK", "RETRIES_EXHAUSTED", "FILE_NOT_READY"] as const)(
+      "H-1 : FAILED %s d'une facture déjà créditée (avoir CORRECTS_UNACCEPTED) : 409 RETRY_NOT_ALLOWED CREDITED, rien ne repart",
+      async (reasonCode) => {
+        const { invoiceId, transmissionId } = await queued();
+        await app.basePrisma.invoiceTransmission.update({
+          where: { id: transmissionId },
+          data: { status: "FAILED", reasonCode, nextAttemptAt: null },
+        });
+        const creditRes = await call(owner.cookie, "POST", `/api/invoices/${invoiceId}/credit-note`);
+        expect(creditRes.status).toBe(201);
+        const creditId = ((await creditRes.json()) as { id: string }).id;
+        expect(await app.basePrisma.invoiceTransmission.findUniqueOrThrow({ where: { invoiceId: creditId } })).toMatchObject({
+          status: "NOT_APPLICABLE",
+          reasonCode: "CORRECTS_UNACCEPTED",
+        });
+        const submitsBefore = fake.calls.submit.length;
+
+        const res = await retry(owner.cookie, transmissionId);
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ code: "RETRY_NOT_ALLOWED", reason: "CREDITED" });
+        expect(await rowOf(transmissionId)).toMatchObject({ status: "FAILED", reasonCode });
+        await service().dispatchDue(inMinutes(1));
+        expect(fake.calls.submit).toHaveLength(submitsBefore);
+      },
+    );
+
     it("statut non FAILED : 409 RETRY_NOT_ALLOWED", async () => {
       const { transmissionId } = await queued();
 

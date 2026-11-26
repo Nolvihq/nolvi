@@ -136,6 +136,19 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
       expect(transmission?.status).not.toBe("REJECTED");
     });
 
+    it("H-1 : FAILED PRECHECK d'une facture déjà créditée : pas de renvoi (canRetry faux)", async () => {
+      const { invoiceId, transmissionId } = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "FAILED", reasonCode: "PRECHECK" },
+      });
+      expect((await detailOf(orgA.cookie, invoiceId)).transmission).toMatchObject({ canRetry: true });
+
+      expect((await post(orgA.cookie, `/api/invoices/${invoiceId}/credit-note`)).status).toBe(201);
+
+      expect((await detailOf(orgA.cookie, invoiceId)).transmission).toMatchObject({ status: "FAILED", canRetry: false });
+    });
+
     it("DEPOSITED : dernier code, pas de renvoi", async () => {
       const { invoiceId, transmissionId } = await issued(orgA);
       await app.basePrisma.invoiceTransmission.update({

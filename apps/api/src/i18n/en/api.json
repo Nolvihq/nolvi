@@ -88,6 +88,7 @@
     "transmission_not_found": "Transmission not found in this organisation.",
     "invoice_not_found": "Invoice not found in this organisation.",
     "retry_not_allowed": "This transmission cannot be resent: correct it with a credit note.",
+    "retry_credited": "This invoice is already corrected by a credit note: it can no longer be resent.",
     "file_not_ready": "The Factur-X file of this invoice is not ready: regenerate it before resending.",
     "transmission_frozen": "The file of this invoice was frozen when it was sent to the approved platform, so it can no longer be regenerated.",
     "connection": {
