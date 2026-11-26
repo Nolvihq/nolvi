@@ -237,4 +237,96 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
       expect([401, 403]).toContain(res.status);
     });
   });
+
+  describe("résumé de transmission sur la liste des factures", () => {
+    interface ListItem {
+      id: string;
+      transmission?: {
+        status: string;
+        lifecycleCode: string | null;
+        reasonCode: string | null;
+        connectionBlocked: boolean;
+      } | null;
+    }
+
+    const listOf = async (cookie: string): Promise<ListItem[]> => {
+      const res = await get(cookie, "/api/invoices");
+      expect(res.status).toBe(200);
+      return (await res.json()) as ListItem[];
+    };
+    const itemOf = async (cookie: string, invoiceId: string): Promise<ListItem | undefined> =>
+      (await listOf(cookie)).find((item) => item.id === invoiceId);
+
+    it("une facture sans transmission porte transmission: null", async () => {
+      const invoiceId = await draftOf(orgA);
+      expect((await itemOf(orgA.cookie, invoiceId))?.transmission).toBeNull();
+    });
+
+    it("PENDING avec connexion ACTIVE : résumé sans code ni raison", async () => {
+      const { invoiceId } = await issued(orgA);
+      expect((await itemOf(orgA.cookie, invoiceId))?.transmission).toEqual({
+        status: "PENDING",
+        lifecycleCode: null,
+        reasonCode: null,
+        connectionBlocked: false,
+      });
+    });
+
+    it("connexion BLOCKED : connectionBlocked vrai, et seulement pour l'org concernée", async () => {
+      const mine = await issued(orgA);
+      const theirs = await issued(orgB);
+      await setConnectionStatus(orgA.orgId, "BLOCKED");
+      try {
+        expect((await itemOf(orgA.cookie, mine.invoiceId))?.transmission?.connectionBlocked).toBe(true);
+        expect((await itemOf(orgB.cookie, theirs.invoiceId))?.transmission?.connectionBlocked).toBe(false);
+      } finally {
+        await setConnectionStatus(orgA.orgId, "ACTIVE");
+      }
+    });
+
+    it("NOT_APPLICABLE porte sa raison, DEPOSITED son dernier code", async () => {
+      const notApplicable = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: notApplicable.transmissionId },
+        data: { status: "NOT_APPLICABLE", reasonCode: "PRIVATE_BUYER" },
+      });
+      const deposited = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: deposited.transmissionId },
+        data: { status: "DEPOSITED", lifecycleCode: "200", paInvoiceId: PA_INVOICE_ID },
+      });
+
+      expect((await itemOf(orgA.cookie, notApplicable.invoiceId))?.transmission).toMatchObject({
+        status: "NOT_APPLICABLE",
+        reasonCode: "PRIVATE_BUYER",
+      });
+      expect((await itemOf(orgA.cookie, deposited.invoiceId))?.transmission).toMatchObject({
+        status: "DEPOSITED",
+        lifecycleCode: "200",
+      });
+    });
+
+    it("la liste d'une org ne montre jamais les factures ni les transmissions d'une autre", async () => {
+      const mine = await issued(orgA);
+      const theirs = await issued(orgB);
+      const idsA = (await listOf(orgA.cookie)).map((item) => item.id);
+      const idsB = (await listOf(orgB.cookie)).map((item) => item.id);
+      expect(idsA).toContain(mine.invoiceId);
+      expect(idsA).not.toContain(theirs.invoiceId);
+      expect(idsB).toContain(theirs.invoiceId);
+      expect(idsB).not.toContain(mine.invoiceId);
+    });
+
+    it("le résumé de la liste ne porte ni identifiant PA ni empreinte", async () => {
+      const { invoiceId, transmissionId } = await issued(orgA);
+      await app.basePrisma.invoiceTransmission.update({
+        where: { id: transmissionId },
+        data: { status: "DEPOSITED", lifecycleCode: "200", paInvoiceId: PA_INVOICE_ID, frozenSha256: SHA256 },
+      });
+      const raw = await (await get(orgA.cookie, "/api/invoices")).text();
+      expect(raw).not.toContain(PA_INVOICE_ID);
+      expect(raw).not.toContain(SHA256);
+      expect(JSON.parse(raw).find((item: ListItem) => item.id === invoiceId).transmission).not.toHaveProperty("paInvoiceId");
+    });
+  });
 });
