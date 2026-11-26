@@ -39,7 +39,8 @@
     "choose_client": "Choisir un client",
     "choose_category": "Choisir la catégorie",
     "fix_due_date": "Renseigner l'échéance",
-    "fix_lines": "Modifier les lignes"
+    "fix_lines": "Modifier les lignes",
+    "fix_vat": "Corriger la TVA"
   },
   "pages": {
     "title_cgu": "Conditions d'utilisation",

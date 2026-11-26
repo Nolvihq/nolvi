@@ -36,10 +36,17 @@
     "city": "Client address: city",
     "country": "Client address: country",
     "client": "No client attached. Attach a client before issuing.",
-    "vat_number": "VAT number of your organisation",
+    "vat_number": "Your organisation VAT number",
     "routing_address": "Routing address (SIREN followed by at most two suffixes)",
     "due_date": "Invoice due date",
     "lines": "At least one invoice line"
+  },
+  "legal_invalid": {
+    "buyer_siren": "The client SIREN or SIRET is not valid: check the digits.",
+    "buyer_routing": "The client e-invoicing address is not valid.",
+    "seller_siret": "Your organisation SIRET is not valid: check the digits.",
+    "seller_routing": "Your e-invoicing address is not valid.",
+    "due_date_past": "The due date is before the issue date: change it."
   },
   "title": {
     "draft_deposit": "Draft deposit invoice",

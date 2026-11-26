@@ -39,7 +39,8 @@
     "choose_client": "Choose a client",
     "choose_category": "Choose the category",
     "fix_due_date": "Set the due date",
-    "fix_lines": "Edit the lines"
+    "fix_lines": "Edit the lines",
+    "fix_vat": "Fix the VAT"
   },
   "pages": {
     "title_cgu": "Terms of use",

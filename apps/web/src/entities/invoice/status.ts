@@ -141,8 +141,25 @@ export const LEGAL_FIELD_LABEL: Record<LegalField, string> = {
   },
 };
 
-// Le champ `siret` existe côté vendeur ET acheteur : le libellé dépend du scope.
+// Libellé d'une valeur présente mais refusée, par portée et champ (clés littérales). Null : pas de libellé dédié.
+function invalidItemLabel(item: MissingLegalField): string | null {
+  if (item.scope === "seller" && item.field === "siret") return i18n.t("invoice:legal_invalid.seller_siret");
+  if (item.scope === "seller" && item.field === "routingAddress") return i18n.t("invoice:legal_invalid.seller_routing");
+  if (item.scope === "buyer" && (item.field === "siren" || item.field === "siret")) {
+    return i18n.t("invoice:legal_invalid.buyer_siren");
+  }
+  if (item.scope === "buyer" && item.field === "routingAddress") return i18n.t("invoice:legal_invalid.buyer_routing");
+  if (item.scope === "invoice" && item.field === "dueDate") return i18n.t("invoice:legal_invalid.due_date_past");
+  return null;
+}
+
+// Le champ `siret` existe côté vendeur ET acheteur : le libellé dépend du scope. Un item `invalid` prend
+// son libellé dédié, sinon celui du manque.
 export function legalItemLabel(item: MissingLegalField): string {
+  if (item.kind === "invalid") {
+    const invalid = invalidItemLabel(item);
+    if (invalid) return invalid;
+  }
   if (item.scope === "buyer" && item.field === "siret") return i18n.t("invoice:legal_field.buyer_siret");
   return LEGAL_FIELD_LABEL[item.field];
 }

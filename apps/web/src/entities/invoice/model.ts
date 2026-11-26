@@ -9,6 +9,8 @@ import type {
   InvoiceListItemDto,
   InvoiceStatus,
   LegalField,
+  LegalItemGroup,
+  LegalItemKind,
   LegalScope,
   MissingLegalField,
   OperationCategory,
@@ -488,6 +490,8 @@ export function formatDateParis(iso: string): string {
 }
 
 const LEGAL_SCOPES: readonly LegalScope[] = ["seller", "buyer", "invoice"];
+const LEGAL_KINDS: readonly LegalItemKind[] = ["missing", "invalid"];
+const LEGAL_GROUPS: readonly LegalItemGroup[] = ["legal", "transmission"];
 
 /** 400 LEGAL_IDENTITY_INCOMPLETE (émission, avoir) : manques lus de façon défensive, sinon null. */
 export function legalMissingFromError(error: unknown): MissingLegalField[] | null {
@@ -499,9 +503,15 @@ export function legalMissingFromError(error: unknown): MissingLegalField[] | nul
   const items: MissingLegalField[] = [];
   for (const entry of missing) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { scope, field } = entry as { scope?: unknown; field?: unknown };
+    const { scope, field, kind, group } = entry as { scope?: unknown; field?: unknown; kind?: unknown; group?: unknown };
     if (typeof field !== "string" || !LEGAL_SCOPES.includes(scope as LegalScope)) continue;
-    items.push({ scope: scope as LegalScope, field: field as LegalField });
+    // T-07-49 : kind et group ne passent que s'ils sont des littéraux connus, sinon ils sont ignorés.
+    items.push({
+      scope: scope as LegalScope,
+      field: field as LegalField,
+      ...(LEGAL_KINDS.includes(kind as LegalItemKind) ? { kind: kind as LegalItemKind } : {}),
+      ...(LEGAL_GROUPS.includes(group as LegalItemGroup) ? { group: group as LegalItemGroup } : {}),
+    });
   }
   return items;
 }

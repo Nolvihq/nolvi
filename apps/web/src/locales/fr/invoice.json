@@ -36,10 +36,17 @@
     "city": "Adresse du client : ville",
     "country": "Adresse du client : pays",
     "client": "Aucun client rattaché. Rattachez un client avant d'émettre.",
-    "vat_number": "Numéro de TVA de votre organisation",
+    "vat_number": "Numéro de TVA intracommunautaire de votre organisation",
     "routing_address": "Adresse de routage (SIREN suivi d'au plus deux suffixes)",
     "due_date": "Date d'échéance de la facture",
     "lines": "Au moins une ligne de facture"
+  },
+  "legal_invalid": {
+    "buyer_siren": "Le SIREN ou le SIRET du client n'est pas valide : vérifiez les chiffres.",
+    "buyer_routing": "L'adresse de facturation électronique du client n'est pas valide.",
+    "seller_siret": "Le SIRET de votre organisation n'est pas valide : vérifiez les chiffres.",
+    "seller_routing": "Votre adresse de facturation électronique n'est pas valide.",
+    "due_date_past": "La date d'échéance est antérieure à la date d'émission : modifiez-la."
   },
   "title": {
     "draft_deposit": "Brouillon de facture d'acompte",

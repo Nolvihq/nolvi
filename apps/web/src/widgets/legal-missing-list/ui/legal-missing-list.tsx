@@ -25,12 +25,14 @@ export interface LegalMissingListProps {
   onFocusTarget?: (target: FocusTarget) => void;
 }
 
-function SellerAction({ isOwner }: { isOwner: boolean }) {
+// Le numéro de TVA se corrige dans le réglage TVA, les autres champs vendeur dans l'identité légale.
+function SellerAction({ isOwner, item }: { isOwner: boolean; item: MissingLegalField }) {
   const { t } = useTranslation();
   if (!isOwner) return <span className="text-xs text-slate-500">{t("legal:missing.owner_hint")}</span>;
+  const isVat = item.field === "vatNumber";
   return (
-    <Link to="/settings/legal" className={cn(LINK_BUTTON_CLASS, "inline-flex items-center gap-1")}>
-      {t("legal:missing.complete_in_legal")}
+    <Link to={isVat ? "/settings/vat" : "/settings/legal"} className={cn(LINK_BUTTON_CLASS, "inline-flex items-center gap-1")}>
+      {isVat ? t("legal:missing.fix_vat") : t("legal:missing.complete_in_legal")}
       <ExternalLink className="h-3 w-3" aria-hidden="true" />
     </Link>
   );
@@ -60,9 +62,9 @@ function FocusAction({ item, onFocusTarget }: { item: MissingLegalField; onFocus
   );
 }
 
-const CLIENT_LEGAL_FIELDS: readonly string[] = ["siren", "siret"];
+const CLIENT_LEGAL_FIELDS: readonly string[] = ["siren", "siret", "routingAddress"];
 
-// SIREN/SIRET du client : owner-only côté serveur (403 sinon).
+// SIREN/SIRET et adresse de routage du client : owner-only côté serveur (403 sinon).
 function BuyerAction({ isOwner, onEdit, item }: { isOwner: boolean; onEdit: () => void; item: MissingLegalField }) {
   const { t } = useTranslation();
   if (!isOwner && CLIENT_LEGAL_FIELDS.includes(item.field)) {
@@ -99,7 +101,7 @@ export function LegalMissingList({ missing, isOwner, client, onAttachClient, onF
             ) : (
               <>
                 <span>{legalItemLabel(item)}</span>
-                {item.scope === "seller" && <SellerAction isOwner={isOwner} />}
+                {item.scope === "seller" && <SellerAction isOwner={isOwner} item={item} />}
                 {onFocusTarget && <FocusAction item={item} onFocusTarget={onFocusTarget} />}
                 {item.scope === "buyer" && (
                   <BuyerAction isOwner={isOwner} item={item} onEdit={() => setEditOpen(true)} />

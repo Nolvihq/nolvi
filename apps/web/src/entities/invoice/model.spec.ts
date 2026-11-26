@@ -259,6 +259,31 @@ describe("legalItemLabel", () => {
     expect(legalItemLabel({ scope: "buyer", field: "siren" })).toBe("SIREN/SIRET du client (clients français)");
     expect(legalItemLabel({ scope: "buyer", field: "city" })).toBe("Adresse du client : ville");
   });
+  it("libellés des items invalides et des nouveaux champs", () => {
+    expect(legalItemLabel({ scope: "seller", field: "siret", kind: "invalid" })).toBe(
+      "Le SIRET de votre organisation n'est pas valide : vérifiez les chiffres.",
+    );
+    expect(legalItemLabel({ scope: "buyer", field: "siren", kind: "invalid" })).toBe(
+      "Le SIREN ou le SIRET du client n'est pas valide : vérifiez les chiffres.",
+    );
+    expect(legalItemLabel({ scope: "buyer", field: "routingAddress", kind: "invalid" })).toBe(
+      "L'adresse de facturation électronique du client n'est pas valide.",
+    );
+    expect(legalItemLabel({ scope: "seller", field: "routingAddress", kind: "invalid" })).toBe(
+      "Votre adresse de facturation électronique n'est pas valide.",
+    );
+    expect(legalItemLabel({ scope: "invoice", field: "dueDate", kind: "invalid" })).toBe(
+      "La date d'échéance est antérieure à la date d'émission : modifiez-la.",
+    );
+    expect(legalItemLabel({ scope: "seller", field: "vatNumber" })).toBe(
+      "Numéro de TVA intracommunautaire de votre organisation",
+    );
+    expect(legalItemLabel({ scope: "invoice", field: "lines" })).toBe("Au moins une ligne de facture");
+    expect(legalItemLabel({ scope: "invoice", field: "dueDate" })).toBe("Date d'échéance de la facture");
+  });
+  it("un item invalide sans libellé dédié retombe sur le libellé du manque", () => {
+    expect(legalItemLabel({ scope: "buyer", field: "city", kind: "invalid" })).toBe("Adresse du client : ville");
+  });
 });
 
 describe("lineTotalHt", () => {
@@ -469,6 +494,33 @@ describe("legalMissingFromError (400 LEGAL_IDENTITY_INCOMPLETE)", () => {
         null,
         "x",
       ],
+    });
+    expect(legalMissingFromError(error)).toEqual([{ scope: "seller", field: "siret" }]);
+  });
+});
+
+describe("legalMissingFromError, kind et group (T-07-49)", () => {
+  it("garde kind et group valides, accepte les nouveaux champs", () => {
+    const error = new ApiError(400, {
+      code: "LEGAL_IDENTITY_INCOMPLETE",
+      missing: [
+        { scope: "invoice", field: "dueDate", kind: "missing", group: "legal" },
+        { scope: "buyer", field: "routingAddress", kind: "invalid", group: "transmission" },
+        { scope: "seller", field: "vatNumber" },
+        { scope: "invoice", field: "lines" },
+      ],
+    });
+    expect(legalMissingFromError(error)).toEqual([
+      { scope: "invoice", field: "dueDate", kind: "missing", group: "legal" },
+      { scope: "buyer", field: "routingAddress", kind: "invalid", group: "transmission" },
+      { scope: "seller", field: "vatNumber" },
+      { scope: "invoice", field: "lines" },
+    ]);
+  });
+  it("écarte un kind ou un group inconnu sans perdre l'item", () => {
+    const error = new ApiError(400, {
+      code: "LEGAL_IDENTITY_INCOMPLETE",
+      missing: [{ scope: "seller", field: "siret", kind: "weird", group: 3 }],
     });
     expect(legalMissingFromError(error)).toEqual([{ scope: "seller", field: "siret" }]);
   });

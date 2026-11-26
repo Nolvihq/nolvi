@@ -38,6 +38,27 @@ describe("entities/invoice/status en anglais", () => {
     expect(legalItemLabel({ scope: "buyer", field: "siret" })).toBe("SIRET of the client (14 digits, public entity)");
   });
 
+  it("traduit les items invalides et les nouveaux champs", () => {
+    expect(legalItemLabel({ scope: "seller", field: "siret", kind: "invalid" })).toBe(
+      "Your organisation SIRET is not valid: check the digits.",
+    );
+    expect(legalItemLabel({ scope: "buyer", field: "siret", kind: "invalid" })).toBe(
+      "The client SIREN or SIRET is not valid: check the digits.",
+    );
+    expect(legalItemLabel({ scope: "buyer", field: "routingAddress", kind: "invalid" })).toBe(
+      "The client e-invoicing address is not valid.",
+    );
+    expect(legalItemLabel({ scope: "seller", field: "routingAddress", kind: "invalid" })).toBe(
+      "Your e-invoicing address is not valid.",
+    );
+    expect(legalItemLabel({ scope: "invoice", field: "dueDate", kind: "invalid" })).toBe(
+      "The due date is before the issue date: change it.",
+    );
+    expect(legalItemLabel({ scope: "seller", field: "vatNumber" })).toBe("Your organisation VAT number");
+    expect(legalItemLabel({ scope: "invoice", field: "lines" })).toBe("At least one invoice line");
+    expect(legalItemLabel({ scope: "invoice", field: "dueDate" })).toBe("Invoice due date");
+  });
+
   it("revient au français après restauration de la langue", async () => {
     expect(INVOICE_STATUS_META.PAID.label).toBe("Paid");
     await i18n.changeLanguage("fr");
