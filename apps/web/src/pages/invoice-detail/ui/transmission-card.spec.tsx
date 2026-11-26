@@ -1,0 +1,274 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import type { InvoiceDetailDto, InvoiceTransmissionDetailDto } from "@kessel/shared";
+import type { InvoiceActionFlags } from "@/entities/invoice/model";
+import { TransmissionCardView, type TransmissionCardViewProps } from "./transmission-card";
+
+// Rendu statique (environnement node) de la carte de transmission : chaque panneau a son texte exact
+// (06-UI-SPEC S4a, S4b, S4c). La langue est forcée en fr par test-setup.ts.
+
+// renderToStaticMarkup échappe l'apostrophe en entité HTML.
+const esc = (text: string) => text.replaceAll("'", "&#x27;");
+const noop = () => undefined;
+
+const SHA = "a".repeat(64);
+
+type InvoiceProps = TransmissionCardViewProps["invoice"];
+
+const transmission = (overrides: Partial<InvoiceTransmissionDetailDto> = {}): InvoiceTransmissionDetailDto => ({
+  id: "tr-1",
+  invoiceId: "inv-1",
+  status: "PENDING",
+  lifecycleCode: null,
+  reasonCode: null,
+  connectionBlocked: false,
+  frozenSha256: null,
+  paReason: null,
+  lastEventAt: null,
+  canRetry: false,
+  events: [],
+  ...overrides,
+});
+
+const invoice = (overrides: Partial<InvoiceProps> = {}): InvoiceProps => ({
+  id: "inv-1",
+  docType: "INVOICE",
+  facturxStatus: "DONE",
+  creditNoteId: null,
+  creditNoteNumber: null,
+  ...overrides,
+});
+
+const flags = (overrides: Partial<InvoiceActionFlags> = {}): Pick<
+  InvoiceActionFlags,
+  "showCreditNote" | "creditNoteEnabled" | "creditNoteDisabledReason"
+> => ({
+  showCreditNote: true,
+  creditNoteEnabled: true,
+  creditNoteDisabledReason: null,
+  ...overrides,
+});
+
+function render(tr: InvoiceTransmissionDetailDto, overrides: Partial<TransmissionCardViewProps> = {}): string {
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <TransmissionCardView
+        transmission={tr}
+        invoice={invoice()}
+        flags={flags()}
+        isOwner
+        onCorrect={noop}
+        onRetry={noop}
+        retryPending={false}
+        {...overrides}
+      />
+    </MemoryRouter>,
+  );
+}
+
+const rejected = (overrides: Partial<InvoiceTransmissionDetailDto> = {}) =>
+  transmission({ status: "REJECTED", paReason: "Adresse inconnue", frozenSha256: SHA, ...overrides });
+
+describe("TransmissionCardView : rejet et refus corrigés par avoir (EINV-05, D-11)", () => {
+  it("REJECTED owner sans avoir : panneau alert, motif et bouton de correction actif", () => {
+    const html = render(rejected());
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Rejetée par la plateforme");
+    expect(html).toContain(esc("Cette facture ne peut pas être modifiée ni renvoyée sous le même numéro."));
+    expect(html).toContain("Motif indiqué");
+    expect(html).toContain("Adresse inconnue");
+    expect(html).toContain("Corriger par un avoir");
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it("le motif de la PA est rendu en texte brut : une balise est échappée", () => {
+    const html = render(rejected({ paReason: "<b>gras</b>" }));
+
+    expect(html).toContain("&lt;b&gt;gras&lt;/b&gt;");
+    expect(html).not.toContain("<b>gras</b>");
+  });
+
+  it("REFUSED : titre, corps et motif absent", () => {
+    const html = render(transmission({ status: "REFUSED", paReason: null }));
+
+    expect(html).toContain("Refusée par votre client");
+    expect(html).toContain("Votre client a refusé cette facture.");
+    expect(html).toContain(esc("Aucun motif n'a été communiqué."));
+  });
+
+  it("avoir existant : lien Voir l'avoir à la place du bouton", () => {
+    const html = render(rejected(), { invoice: invoice({ creditNoteId: "cn-1", creditNoteNumber: "AV-2026-0001" }) });
+
+    expect(html).toContain(esc("Voir l'avoir AV-2026-0001"));
+    expect(html).toContain('href="/invoices/cn-1"');
+    expect(html).not.toContain("Corriger par un avoir");
+  });
+
+  it("non owner : bouton désactivé, raison existante en Tooltip et en sr-only", () => {
+    const html = render(rejected(), {
+      isOwner: false,
+      flags: flags({ creditNoteEnabled: false, creditNoteDisabledReason: "role" }),
+    });
+
+    expect(html).toContain("Corriger par un avoir");
+    expect(html).toContain('disabled=""');
+    expect(html).toContain("sr-only");
+    expect(html).toContain(esc("Réservé au propriétaire de l'organisation."));
+  });
+
+  it("acompte cité : bouton désactivé avec la raison existante", () => {
+    const html = render(rejected(), { flags: flags({ creditNoteEnabled: false, creditNoteDisabledReason: "cited" }) });
+
+    expect(html).toContain("Corriger par un avoir");
+    expect(html).toContain(esc("Cet acompte est déduit sur une facture : créez d'abord un avoir sur celle-ci."));
+  });
+
+  it("document rejeté qui est un avoir : corps dédié, aucune action", () => {
+    const html = render(rejected(), { invoice: invoice({ docType: "CREDIT_NOTE" }) });
+
+    expect(html).toContain(esc("Cet avoir ne peut pas être modifié."));
+    expect(html).not.toContain("Corriger par un avoir");
+    expect(html).not.toContain("<button");
+  });
+
+  it("jamais de Modifier ni de Réémettre, quel que soit l'état", () => {
+    const states: InvoiceTransmissionDetailDto[] = [
+      rejected(),
+      transmission({ status: "REFUSED" }),
+      transmission({ status: "FAILED", reasonCode: "PRECHECK", canRetry: true }),
+      transmission({ status: "FAILED", reasonCode: "RETRIES_EXHAUSTED", canRetry: true }),
+      transmission({ status: "DEPOSITED", lifecycleCode: "200" }),
+      transmission({ status: "PENDING", connectionBlocked: true }),
+    ];
+    for (const state of states) {
+      const html = render(state);
+      expect(html).not.toContain("Modifier");
+      expect(html).not.toContain("Réémettre");
+    }
+  });
+});
+
+describe("TransmissionCardView : échecs et renvoi (A-21)", () => {
+  it("FAILED PRECHECK owner canRetry : corps et Renvoyer, jamais Rejetée", () => {
+    const html = render(transmission({ status: "FAILED", reasonCode: "PRECHECK", canRetry: true }));
+
+    expect(html).toContain("Non transmise");
+    expect(html).not.toContain("Rejetée");
+    expect(html).toContain("Cette facture n&#x27;a pas été rejetée.");
+    expect(html).toContain("Renvoyer");
+  });
+
+  it("FAILED RETRIES_EXHAUSTED : corps en rouge et Renvoyer", () => {
+    const html = render(transmission({ status: "FAILED", reasonCode: "RETRIES_EXHAUSTED", canRetry: true }));
+
+    expect(html).toContain("Échec de l&#x27;envoi");
+    expect(html).toContain("Le fichier n&#x27;a pas changé.");
+    expect(html).toContain("Renvoyer");
+  });
+
+  it("FAILED FILE_NOT_READY avec Factur-X FAILED : Renvoyer désactivé et raison", () => {
+    const html = render(transmission({ status: "FAILED", reasonCode: "FILE_NOT_READY", canRetry: true }), {
+      invoice: invoice({ facturxStatus: "FAILED" }),
+    });
+
+    expect(html).toContain("Fichier non prêt");
+    expect(html).toContain("Renvoyer");
+    expect(html).toContain('disabled=""');
+    expect(html).toContain("Le Factur-X doit être prêt avant le renvoi.");
+  });
+
+  it("FAILED FILE_NOT_READY avec Factur-X DONE : Renvoyer actif", () => {
+    const html = render(transmission({ status: "FAILED", reasonCode: "FILE_NOT_READY", canRetry: true }));
+
+    expect(html).toContain("Renvoyer");
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it("non owner : pas de Renvoyer", () => {
+    const html = render(transmission({ status: "FAILED", reasonCode: "PRECHECK", canRetry: true }), { isOwner: false });
+
+    expect(html).toContain("Non transmise");
+    expect(html).not.toContain("Renvoyer");
+  });
+
+  it("canRetry faux : pas de Renvoyer", () => {
+    const html = render(transmission({ status: "FAILED", reasonCode: "RETRIES_EXHAUSTED", canRetry: false }));
+
+    expect(html).not.toContain("Renvoyer");
+  });
+
+  it("CONNECTION_REPLACED : Suivi arrêté, corps dédié, aucun Renvoyer ni correction par avoir", () => {
+    const html = render(transmission({ status: "FAILED", reasonCode: "CONNECTION_REPLACED", canRetry: false }));
+
+    expect(html).toContain("Suivi arrêté");
+    expect(html).toContain("Ce document a été envoyé avec la connexion précédente à la plateforme.");
+    expect(html).not.toContain("Renvoyer");
+    expect(html).not.toContain("Corriger par un avoir");
+  });
+});
+
+describe("TransmissionCardView : envoi bloqué, hors périmètre, cycle de vie", () => {
+  it("PENDING connexion bloquée, owner : corps et lien vers les réglages", () => {
+    const html = render(transmission({ status: "PENDING", connectionBlocked: true }));
+
+    expect(html).toContain("Envoi bloqué");
+    expect(html).toContain("La connexion à votre plateforme doit être rétablie.");
+    expect(html).toContain('href="/settings/einvoicing"');
+    expect(html).toContain("Ouvrir les réglages");
+  });
+
+  it("PENDING connexion bloquée, membre : demande au propriétaire, sans lien", () => {
+    const html = render(transmission({ status: "PENDING", connectionBlocked: true }), { isOwner: false });
+
+    expect(html).toContain("Demandez au propriétaire de l&#x27;organisation de rétablir la connexion à la plateforme.");
+    expect(html).not.toContain("/settings/einvoicing");
+  });
+
+  it("PENDING sain : En attente d'envoi et mise à jour automatique", () => {
+    const html = render(transmission({ status: "PENDING" }));
+
+    expect(html).toContain(esc("En attente d'envoi"));
+    expect(html).toContain("Mise à jour automatique.");
+  });
+
+  it.each([
+    ["PRIVATE_BUYER", "Le client est un particulier"],
+    ["FOREIGN_BUYER", "Le client est établi hors de France"],
+    ["PUBLIC_ENTITY", "Le client est une entité publique"],
+    ["CORRECTS_REJECTED_OR_REFUSED", "Cet avoir annule une facture rejetée ou refusée"],
+  ] as const)("NOT_APPLICABLE %s : Non concernée et sa phrase, ni panneau ni historique", (reasonCode, sentence) => {
+    const html = render(transmission({ status: "NOT_APPLICABLE", reasonCode }));
+
+    expect(html).toContain("Non concernée");
+    expect(html).toContain(sentence);
+    expect(html).not.toContain("role=");
+    expect(html).not.toContain("Historique");
+  });
+
+  it("DEPOSITED 212 : Encaissée et note de cycle de vie", () => {
+    const html = render(transmission({ status: "DEPOSITED", lifecycleCode: "212", lastEventAt: "2026-11-26T09:30:00.000Z" }));
+
+    expect(html).toContain("Encaissée");
+    expect(html).toContain("Statut rapporté par la plateforme.");
+    expect(html).toContain("Dernier événement le 26/11/2026");
+  });
+
+  it.each(["SUBMITTED", "DEPOSITED", "REJECTED"] as const)(
+    "fichier figé : la ligne d'empreinte est rendue pour %s",
+    (status) => {
+      const html = render(transmission({ status, lifecycleCode: status === "DEPOSITED" ? "200" : null, frozenSha256: SHA }));
+
+      expect(html).toContain("Fichier figé à l&#x27;envoi. Empreinte SHA-256 :");
+      expect(html).toContain(SHA);
+    },
+  );
+
+  it("fichier non figé : aucune ligne d'empreinte", () => {
+    expect(render(transmission({ status: "PENDING" }))).not.toContain("Empreinte SHA-256");
+    expect(
+      render(transmission({ status: "FAILED", reasonCode: "FILE_NOT_READY", canRetry: true, frozenSha256: null })),
+    ).not.toContain("Empreinte SHA-256");
+  });
+});

@@ -1,17 +1,70 @@
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { InvoiceDetailDto, InvoiceTransmissionDetailDto } from "@kessel/shared";
+import { Link } from "react-router-dom";
+import { AlertCircle, AlertTriangle, FileMinus } from "lucide-react";
+import type { ClientOrgDto, InvoiceDetailDto, InvoiceTransmissionDetailDto } from "@kessel/shared";
 import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { toast } from "@/shared/ui/sonner";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { formatDateTime } from "@/shared/lib/format";
-import { useInvoiceTransmission } from "@/entities/einvoicing/transmission-api";
-import { TRANSMISSION_HUE_CLASS, isTerminal, transmissionBadge } from "@/entities/einvoicing/transmission-model";
+import { useInvoiceTransmission, useRetryTransmission } from "@/entities/einvoicing/transmission-api";
+import { TRANSMISSION_HUE_CLASS, transmissionBadge } from "@/entities/einvoicing/transmission-model";
+import type { InvoiceActionFlags } from "@/entities/invoice/model";
+import { CreditNoteDialog } from "@/features/invoice-credit-note/ui/credit-note-dialog";
+import { LegalMissingList } from "@/widgets/legal-missing-list/ui/legal-missing-list";
+import { creditNoteReason } from "./invoice-actions";
 
-// Carte « Transmission à la plateforme » de la fiche facture (06-UI-SPEC S4, EINV-03, D-12).
+// Carte « Transmission à la plateforme » de la fiche facture (06-UI-SPEC S4, S4a, S4b, EINV-03, EINV-05, D-11, D-12).
 // Hors brouillon, seulement si le DTO porte une transmission. Le web met en forme ce que l'API renvoie :
-// il ne recalcule ni statut, ni périmètre, ni droit de renvoi.
+// il ne recalcule ni statut, ni périmètre, ni droit de renvoi (`canRetry` vient du serveur). Aucune action
+// Modifier ni Réémettre : la seule correction d'une facture rejetée ou refusée est l'avoir (D-11).
 
-// L'empreinte est rendue en police mono au milieu de la phrase traduite : on coupe le texte à la place du jeton.
+const SETTINGS_PATH = "/settings/einvoicing";
+const LINK_CLASS = "text-slate-900 underline underline-offset-2";
+const PANEL_BASE = "mt-3 rounded-md border p-3 text-sm";
+const PANEL_RED = `${PANEL_BASE} border-red-200 bg-red-50 text-red-700`;
+const PANEL_AMBER = `${PANEL_BASE} border-amber-300 bg-amber-50 text-amber-700`;
 const HASH_TOKEN = "[[HASH]]";
 
+const NOT_APPLICABLE_KEYS: Record<string, string> = {
+  PRIVATE_BUYER: "einvoicing:not_applicable.private_buyer",
+  FOREIGN_BUYER: "einvoicing:not_applicable.foreign_buyer",
+  PUBLIC_ENTITY: "einvoicing:not_applicable.public_entity",
+  CORRECTS_REJECTED_OR_REFUSED: "einvoicing:not_applicable.corrects_rejected",
+};
+
+const FAILED_BODY_KEYS: Record<string, string> = {
+  PRECHECK: "einvoicing:failed_precheck.body",
+  RETRIES_EXHAUSTED: "einvoicing:failed_exhausted.body",
+  FILE_NOT_READY: "einvoicing:failed_file.body",
+  CONNECTION_REPLACED: "einvoicing:failed_replaced.body",
+};
+
+// L'épuisement des essais est le seul échec rouge ; les autres échecs invitent à agir (ambre).
+const RED_FAILURES = new Set(["RETRIES_EXHAUSTED"]);
+
+// Bouton désactivé expliqué : Tooltip sur un span focusable + texte sr-only relié par aria-describedby (B-04).
+function DisabledWithReason({ reason, children }: { reason: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex" tabIndex={0} aria-describedby={id}>
+            {children}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{reason}</TooltipContent>
+      </Tooltip>
+      <span id={id} className="sr-only">
+        {reason}
+      </span>
+    </TooltipProvider>
+  );
+}
+
+// L'empreinte est rendue en police mono au milieu de la phrase traduite : on coupe le texte à la place du jeton.
 function FrozenLine({ hash }: { hash: string }) {
   const { t } = useTranslation();
   const [before = "", after = ""] = t("einvoicing:card.frozen", {
@@ -27,14 +80,160 @@ function FrozenLine({ hash }: { hash: string }) {
   );
 }
 
-export interface TransmissionCardViewProps {
-  transmission: InvoiceTransmissionDetailDto;
+type CardFlags = Pick<InvoiceActionFlags, "showCreditNote" | "creditNoteEnabled" | "creditNoteDisabledReason">;
+type CardInvoice = Pick<InvoiceDetailDto, "id" | "docType" | "facturxStatus" | "creditNoteId" | "creditNoteNumber">;
+
+interface CorrectionActionProps {
+  invoice: CardInvoice;
+  flags: CardFlags;
+  onCorrect: () => void;
 }
 
-export function TransmissionCardView({ transmission }: TransmissionCardViewProps) {
+// « Corriger par un avoir » suit exactement les indicateurs de InvoiceActions (une seule source du droit, D-11) ;
+// un avoir déjà créé remplace le bouton par un lien.
+function CorrectionAction({ invoice, flags, onCorrect }: CorrectionActionProps) {
+  const { t } = useTranslation();
+  if (invoice.creditNoteId !== null) {
+    return (
+      <Link to={`/invoices/${invoice.creditNoteId}`} className={`text-sm ${LINK_CLASS}`}>
+        {t("einvoicing:action.view_credit_note", { number: invoice.creditNoteNumber ?? "" })}
+      </Link>
+    );
+  }
+  if (!flags.showCreditNote) return null;
+  const button = (
+    <Button variant="outline" disabled={!flags.creditNoteEnabled} onClick={onCorrect}>
+      <FileMinus className="h-4 w-4" />
+      {t("einvoicing:action.correct")}
+    </Button>
+  );
+  if (flags.creditNoteEnabled) return button;
+  return <DisabledWithReason reason={creditNoteReason(flags.creditNoteDisabledReason)}>{button}</DisabledWithReason>;
+}
+
+interface RejectionPanelProps {
+  transmission: InvoiceTransmissionDetailDto;
+  invoice: CardInvoice;
+  flags: CardFlags;
+  onCorrect: () => void;
+}
+
+// Panneau rouge de rejet ou de refus (S4b). Le motif vient de la PA : enfant texte React, jamais du HTML (T-06-537).
+function RejectionPanel({ transmission, invoice, flags, onCorrect }: RejectionPanelProps) {
+  const { t } = useTranslation();
+  const refused = transmission.status === "REFUSED";
+  const isCreditNote = invoice.docType === "CREDIT_NOTE";
+  const prefix = refused ? "einvoicing:refused" : "einvoicing:rejected";
+  const bodyKey = isCreditNote ? "einvoicing:rejected.body_credit_note" : `${prefix}.body`;
+
+  return (
+    <div role="alert" className={PANEL_RED}>
+      <p className="font-semibold">{t(`${prefix}.title`)}</p>
+      <p className="mt-1">{t(bodyKey)}</p>
+      <p className="mt-2">
+        <span className="font-semibold">{t("einvoicing:reason.label")}</span>{" "}
+        <span className="break-words">{transmission.paReason ?? t("einvoicing:reason.none")}</span>
+      </p>
+      {!isCreditNote && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <CorrectionAction invoice={invoice} flags={flags} onCorrect={onCorrect} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface FailedPanelProps {
+  transmission: InvoiceTransmissionDetailDto;
+  invoice: CardInvoice;
+  isOwner: boolean;
+  onRetry: () => void;
+  retryPending: boolean;
+}
+
+function FailedPanel({ transmission, invoice, isOwner, onRetry, retryPending }: FailedPanelProps) {
+  const { t } = useTranslation();
+  const reason = transmission.reasonCode ?? "";
+  const bodyKey = FAILED_BODY_KEYS[reason];
+  if (bodyKey === undefined) return null;
+
+  const red = RED_FAILURES.has(reason);
+  const Icon = red ? AlertCircle : AlertTriangle;
+  const fileNotReady = reason === "FILE_NOT_READY" && invoice.facturxStatus !== "DONE";
+  const canRetry = isOwner && transmission.canRetry;
+  const retryButton = (
+    <Button variant="outline" disabled={retryPending || fileNotReady} aria-busy={retryPending} onClick={onRetry}>
+      {t("einvoicing:action.retry")}
+    </Button>
+  );
+
+  return (
+    <div role={red ? "alert" : "status"} className={red ? PANEL_RED : PANEL_AMBER}>
+      <div className="flex items-start gap-2">
+        <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+        <p>{t(bodyKey)}</p>
+      </div>
+      {canRetry && (
+        <div className="mt-3">
+          {fileNotReady ? (
+            <DisabledWithReason reason={t("einvoicing:retry.disabled_file")}>{retryButton}</DisabledWithReason>
+          ) : (
+            retryButton
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BlockedPanel({ isOwner }: { isOwner: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div role="status" className={PANEL_AMBER}>
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <p>
+          {isOwner ? t("einvoicing:blocked.body_owner") : t("einvoicing:blocked.body_member")}
+          {isOwner && (
+            <>
+              {" "}
+              <Link to={SETTINGS_PATH} className={LINK_CLASS}>
+                {t("einvoicing:blocked.link")}
+              </Link>
+            </>
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export interface TransmissionCardViewProps {
+  transmission: InvoiceTransmissionDetailDto;
+  invoice: CardInvoice;
+  flags: CardFlags;
+  isOwner: boolean;
+  onCorrect: () => void;
+  onRetry: () => void;
+  retryPending: boolean;
+}
+
+export function TransmissionCardView({
+  transmission,
+  invoice,
+  flags,
+  isOwner,
+  onCorrect,
+  onRetry,
+  retryPending,
+}: TransmissionCardViewProps) {
   const { t } = useTranslation();
   const badge = transmissionBadge(transmission);
-  const waiting = !isTerminal(transmission.status) && transmission.status !== "DEPOSITED";
+  const { status } = transmission;
+  // PENDING sain, SUBMITTING et SUBMITTED : le statut va encore changer tout seul (S4a).
+  const updating =
+    (status === "PENDING" && !transmission.connectionBlocked) || status === "SUBMITTING" || status === "SUBMITTED";
+  const notApplicableKey = status === "NOT_APPLICABLE" ? NOT_APPLICABLE_KEYS[transmission.reasonCode ?? ""] : undefined;
 
   return (
     <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4">
@@ -47,26 +246,80 @@ export function TransmissionCardView({ transmission }: TransmissionCardViewProps
 
       {transmission.frozenSha256 !== null && <FrozenLine hash={transmission.frozenSha256} />}
 
-      {waiting && <p className="mt-3 text-xs text-slate-500">{t("einvoicing:card.updating")}</p>}
+      {updating && <p className="mt-3 text-xs text-slate-500">{t("einvoicing:card.updating")}</p>}
 
-      {transmission.status === "DEPOSITED" && transmission.lastEventAt !== null && (
-        <p className="mt-3 text-xs text-slate-500">
-          {t("einvoicing:card.last_event", { date: formatDateTime(transmission.lastEventAt) })}
-        </p>
+      {status === "DEPOSITED" && (
+        <div className="mt-3 flex flex-col gap-1 text-xs text-slate-500">
+          {transmission.lastEventAt !== null && (
+            <p>{t("einvoicing:card.last_event", { date: formatDateTime(transmission.lastEventAt) })}</p>
+          )}
+          {transmission.lifecycleCode === "212" && <p>{t("einvoicing:lifecycle.collected_note")}</p>}
+        </div>
+      )}
+
+      {notApplicableKey !== undefined && <p className="mt-3 text-sm text-slate-600">{t(notApplicableKey)}</p>}
+
+      {status === "PENDING" && transmission.connectionBlocked && <BlockedPanel isOwner={isOwner} />}
+
+      {(status === "REJECTED" || status === "REFUSED") && (
+        <RejectionPanel transmission={transmission} invoice={invoice} flags={flags} onCorrect={onCorrect} />
+      )}
+
+      {status === "FAILED" && (
+        <FailedPanel
+          transmission={transmission}
+          invoice={invoice}
+          isOwner={isOwner}
+          onRetry={onRetry}
+          retryPending={retryPending}
+        />
       )}
     </section>
   );
 }
 
 export interface TransmissionCardProps {
-  invoice: Pick<InvoiceDetailDto, "id" | "status">;
+  invoice: InvoiceDetailDto;
+  flags: InvoiceActionFlags;
+  isOwner: boolean;
+  client: ClientOrgDto | null;
 }
 
-export function TransmissionCard({ invoice }: TransmissionCardProps) {
+export function TransmissionCard({ invoice, flags, isOwner, client }: TransmissionCardProps) {
+  const { t } = useTranslation();
+  const [creditNoteOpen, setCreditNoteOpen] = useState(false);
   const isDraft = invoice.status === "DRAFT";
   const { data } = useInvoiceTransmission(invoice.id, !isDraft);
+  const retry = useRetryTransmission(invoice.id);
   const transmission = data?.transmission ?? null;
 
   if (isDraft || transmission === null) return null;
-  return <TransmissionCardView transmission={transmission} />;
+
+  const onRetry = () =>
+    retry.mutate(transmission.id, {
+      onSuccess: () => toast.success(t("einvoicing:toast.retry_ok")),
+      onError: () => toast.error(t("einvoicing:toast.retry_error")),
+    });
+
+  return (
+    <>
+      <TransmissionCardView
+        transmission={transmission}
+        invoice={invoice}
+        flags={flags}
+        isOwner={isOwner}
+        onCorrect={() => setCreditNoteOpen(true)}
+        onRetry={onRetry}
+        retryPending={retry.isPending}
+      />
+      {flags.creditNoteEnabled && (
+        <CreditNoteDialog
+          invoice={invoice}
+          open={creditNoteOpen}
+          onOpenChange={setCreditNoteOpen}
+          renderLegalMissing={(missing) => <LegalMissingList missing={missing} isOwner={isOwner} client={client} />}
+        />
+      )}
+    </>
+  );
 }

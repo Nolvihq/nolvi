@@ -27,7 +27,10 @@
     "test": "Test connection",
     "test_pending": "Testing…",
     "replace": "Replace credentials",
-    "disconnect": "Disconnect"
+    "disconnect": "Disconnect",
+    "correct": "Correct with a credit note",
+    "view_credit_note": "View credit note {{number}}",
+    "retry": "Send again"
   },
   "empty": {
     "heading": "No platform connected",
@@ -82,7 +85,9 @@
     "connected": "Connection established.",
     "tested": "Connection checked.",
     "disconnected": "Platform disconnected.",
-    "request_failed": "Could not save. Try again."
+    "request_failed": "Could not save. Try again.",
+    "retry_ok": "Send again scheduled.",
+    "retry_error": "Could not schedule the send. Try again."
   },
   "list": {
     "column": "Transmission"
@@ -124,5 +129,44 @@
     "rejected": "Rejected",
     "unknown": "Other platform event",
     "collected_note": "Status reported by the platform. It is separate from the Paid status in Kessel."
+  },
+  "rejected": {
+    "title": "Rejected by the platform",
+    "body": "This invoice cannot be edited or sent again under the same number. Correct it with a credit note, then issue a new invoice.",
+    "body_credit_note": "This credit note cannot be edited. Check the reason with your platform or your accountant."
+  },
+  "refused": {
+    "title": "Refused by your client",
+    "body": "Your client refused this invoice. It cannot be edited or sent again under the same number. Correct it with a credit note, then issue a new invoice."
+  },
+  "reason": {
+    "label": "Reason given",
+    "none": "No reason was given."
+  },
+  "failed_precheck": {
+    "body": "The client cannot be reached on the platform network yet. This invoice was not rejected. Check the client's SIREN or e-invoicing address, then send the same file again."
+  },
+  "failed_exhausted": {
+    "body": "Kessel could not send this invoice after several attempts. The file has not changed. Send it again later."
+  },
+  "failed_file": {
+    "body": "The Factur-X file for this invoice is not ready, so it was not sent. Regenerate it in the Factur-X card, then send again."
+  },
+  "failed_replaced": {
+    "body": "This document was sent with the previous platform connection. Kessel stopped tracking its status when the connection changed."
+  },
+  "blocked": {
+    "body_owner": "The connection to your platform needs to be restored.",
+    "link": "Open settings",
+    "body_member": "Ask the organisation owner to restore the connection to the platform."
+  },
+  "retry": {
+    "disabled_file": "The Factur-X file must be ready before you send again."
+  },
+  "not_applicable": {
+    "private_buyer": "The client is a private individual: this invoice is not sent by Kessel.",
+    "foreign_buyer": "The client is based outside France: this invoice is not sent by Kessel.",
+    "public_entity": "The client is a public body: sending to public bodies is not supported yet.",
+    "corrects_rejected": "This credit note cancels a rejected or refused invoice: it stays internal and is not sent."
   }
 }

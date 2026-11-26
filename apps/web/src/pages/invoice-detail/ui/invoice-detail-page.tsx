@@ -192,7 +192,7 @@ export function InvoiceDetailPage() {
 
       <InvoiceMeta invoice={invoice} onAttachClient={flags.canAttachClient ? () => setAttachOpen(true) : undefined} />
 
-      <TransmissionCard invoice={invoice} />
+      <TransmissionCard invoice={invoice} flags={flags} isOwner={isOwner} client={client} />
 
       {isDraft && isDeposit && <DepositLockNotice collectedAt={invoice.collectedAt} rateEditable={rateEditable} />}
       {rateEditable && <DepositRateEditor invoiceId={invoice.id} lines={invoice.lines} />}

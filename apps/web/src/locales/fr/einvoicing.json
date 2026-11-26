@@ -27,7 +27,10 @@
     "test": "Tester la connexion",
     "test_pending": "Test en cours…",
     "replace": "Remplacer les identifiants",
-    "disconnect": "Déconnecter"
+    "disconnect": "Déconnecter",
+    "correct": "Corriger par un avoir",
+    "view_credit_note": "Voir l'avoir {{number}}",
+    "retry": "Renvoyer"
   },
   "empty": {
     "heading": "Aucune plateforme connectée",
@@ -82,7 +85,9 @@
     "connected": "Connexion établie.",
     "tested": "Connexion vérifiée.",
     "disconnected": "Plateforme déconnectée.",
-    "request_failed": "Impossible d'enregistrer. Réessayez."
+    "request_failed": "Impossible d'enregistrer. Réessayez.",
+    "retry_ok": "Renvoi programmé.",
+    "retry_error": "Impossible de programmer le renvoi. Réessayez."
   },
   "list": {
     "column": "Transmission"
@@ -124,5 +129,44 @@
     "rejected": "Rejetée",
     "unknown": "Autre événement de la plateforme",
     "collected_note": "Statut rapporté par la plateforme. Il est distinct du statut Payée de Kessel."
+  },
+  "rejected": {
+    "title": "Rejetée par la plateforme",
+    "body": "Cette facture ne peut pas être modifiée ni renvoyée sous le même numéro. Corrigez-la avec un avoir, puis émettez une nouvelle facture.",
+    "body_credit_note": "Cet avoir ne peut pas être modifié. Vérifiez le motif auprès de votre plateforme ou de votre comptable."
+  },
+  "refused": {
+    "title": "Refusée par votre client",
+    "body": "Votre client a refusé cette facture. Elle ne peut pas être modifiée ni renvoyée sous le même numéro. Corrigez-la avec un avoir, puis émettez une nouvelle facture."
+  },
+  "reason": {
+    "label": "Motif indiqué",
+    "none": "Aucun motif n'a été communiqué."
+  },
+  "failed_precheck": {
+    "body": "Le client n'est pas encore joignable sur le réseau des plateformes. Cette facture n'a pas été rejetée. Vérifiez le SIREN ou l'adresse de facturation électronique du client, puis renvoyez le même fichier."
+  },
+  "failed_exhausted": {
+    "body": "Kessel n'a pas réussi à envoyer cette facture après plusieurs essais. Le fichier n'a pas changé. Renvoyez-la plus tard."
+  },
+  "failed_file": {
+    "body": "Le Factur-X de cette facture n'est pas prêt, donc elle n'a pas été envoyée. Régénérez-le dans la carte Factur-X, puis renvoyez."
+  },
+  "failed_replaced": {
+    "body": "Ce document a été envoyé avec la connexion précédente à la plateforme. Kessel ne suit plus son statut depuis le changement de connexion."
+  },
+  "blocked": {
+    "body_owner": "La connexion à votre plateforme doit être rétablie.",
+    "link": "Ouvrir les réglages",
+    "body_member": "Demandez au propriétaire de l'organisation de rétablir la connexion à la plateforme."
+  },
+  "retry": {
+    "disabled_file": "Le Factur-X doit être prêt avant le renvoi."
+  },
+  "not_applicable": {
+    "private_buyer": "Le client est un particulier : cette facture n'est pas transmise par Kessel.",
+    "foreign_buyer": "Le client est établi hors de France : cette facture n'est pas transmise par Kessel.",
+    "public_entity": "Le client est une entité publique : la transmission aux entités publiques n'est pas encore prise en charge.",
+    "corrects_rejected": "Cet avoir annule une facture rejetée ou refusée : il reste interne et n'est pas transmis."
   }
 }
