@@ -15,5 +15,84 @@
       "copied": "Link copied to the clipboard.",
       "copy_failed": "Could not copy. Select the link and copy it manually."
     }
+  },
+  "client_org": {
+    "toast": {
+      "created": "Organisation created",
+      "save_failed": "Could not save. Try again."
+    },
+    "errors": {
+      "name_required": "The name is required",
+      "name_max": "The name must not exceed 100 characters"
+    }
+  },
+  "create": {
+    "title": "New organisation",
+    "name": "Name",
+    "cancel": "Cancel",
+    "submit": "Create organisation",
+    "submitting": "Creating…"
+  },
+  "list": {
+    "title": "Organisations",
+    "new": "New organisation",
+    "col_name": "Name",
+    "col_created": "Created",
+    "empty_title": "No organisations yet",
+    "empty_body": "Create your first client organisation to group contacts and deals."
+  },
+  "detail": {
+    "load_error": "Could not load the data.",
+    "load_error_hint": "Check your connection and try again.",
+    "public_entity": "Public entity",
+    "contacts_zero": "{{count}} contacts",
+    "contacts_one": "{{count}} contact",
+    "contacts_other": "{{count}} contacts",
+    "deals_zero": "{{count}} deals",
+    "deals_one": "{{count}} deal",
+    "deals_other": "{{count}} deals",
+    "edit": "Edit organisation",
+    "section_deals": "Linked deals",
+    "section_proposals": "Proposals",
+    "section_projects": "Projects",
+    "empty_section": "No items",
+    "col_title": "Title",
+    "col_status": "Status",
+    "col_amount": "Amount",
+    "legal": {
+      "title": "Legal information",
+      "incomplete": "Incomplete",
+      "siren": "SIREN / SIRET",
+      "address": "Address",
+      "country": "Country"
+    }
+  },
+  "edit": {
+    "title": "Edit organisation",
+    "field": {
+      "name": "Name",
+      "siren": "SIREN / SIRET",
+      "country": "Country",
+      "street": "Street",
+      "postal_code": "Postcode",
+      "city": "City",
+      "public_entity": "Public entity",
+      "routing_address": "E-invoicing address (optional)"
+    },
+    "help": {
+      "owner_only": "Only the organisation owner can edit this.",
+      "owner_to_complete": "To be completed by the organisation owner.",
+      "public_entity": "Government body, local authority or public institution. A 14-digit SIRET is then required to issue an invoice.",
+      "public_siret": "A 14-digit SIRET is required for a public entity.",
+      "siren": "9 digits (SIREN) or 14 digits (SIRET). Required for French clients.",
+      "routing": "Leave empty to use the client's SIREN. Enter a specific address declared by the client, for example SIREN_SIRET."
+    },
+    "close": "Close without saving",
+    "save": "Save organisation",
+    "saving": "Saving…",
+    "toast": {
+      "saved": "Organisation updated.",
+      "failed": "Could not update the organisation. Try again."
+    }
   }
 }

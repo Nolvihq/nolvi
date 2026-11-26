@@ -15,5 +15,84 @@
       "copied": "Lien copié dans le presse-papiers.",
       "copy_failed": "Copie impossible. Sélectionnez le lien et copiez-le manuellement."
     }
+  },
+  "client_org": {
+    "toast": {
+      "created": "Organisation créée",
+      "save_failed": "Échec de l'enregistrement. Réessayez."
+    },
+    "errors": {
+      "name_required": "Le nom est requis",
+      "name_max": "Le nom ne doit pas dépasser 100 caractères"
+    }
+  },
+  "create": {
+    "title": "Nouvelle organisation",
+    "name": "Nom",
+    "cancel": "Annuler",
+    "submit": "Créer l'organisation",
+    "submitting": "Création…"
+  },
+  "list": {
+    "title": "Organisations",
+    "new": "Nouvelle organisation",
+    "col_name": "Nom",
+    "col_created": "Date création",
+    "empty_title": "Aucune organisation pour l'instant",
+    "empty_body": "Créez votre première organisation cliente pour regrouper contacts et deals."
+  },
+  "detail": {
+    "load_error": "Impossible de charger les données.",
+    "load_error_hint": "Vérifiez votre connexion et réessayez.",
+    "public_entity": "Entité publique",
+    "contacts_zero": "{{count}} contacts",
+    "contacts_one": "{{count}} contact",
+    "contacts_other": "{{count}} contacts",
+    "deals_zero": "{{count}} deals",
+    "deals_one": "{{count}} deal",
+    "deals_other": "{{count}} deals",
+    "edit": "Modifier l'organisation",
+    "section_deals": "Deals associés",
+    "section_proposals": "Propositions",
+    "section_projects": "Projets",
+    "empty_section": "Aucun élément",
+    "col_title": "Titre",
+    "col_status": "Statut",
+    "col_amount": "Montant",
+    "legal": {
+      "title": "Informations légales",
+      "incomplete": "Incomplet",
+      "siren": "SIREN / SIRET",
+      "address": "Adresse",
+      "country": "Pays"
+    }
+  },
+  "edit": {
+    "title": "Modifier l'organisation",
+    "field": {
+      "name": "Nom",
+      "siren": "SIREN / SIRET",
+      "country": "Pays",
+      "street": "Rue",
+      "postal_code": "Code postal",
+      "city": "Ville",
+      "public_entity": "Entité publique",
+      "routing_address": "Adresse de facturation électronique (facultatif)"
+    },
+    "help": {
+      "owner_only": "Modifiable par le propriétaire de l'organisation.",
+      "owner_to_complete": "À compléter par le propriétaire de l'organisation.",
+      "public_entity": "Administration, collectivité ou établissement public. Un SIRET de 14 chiffres est alors requis pour émettre.",
+      "public_siret": "14 chiffres (SIRET) obligatoires pour une entité publique.",
+      "siren": "9 chiffres (SIREN) ou 14 chiffres (SIRET). Obligatoire pour les clients français.",
+      "routing": "Laissez vide : le SIREN du client est utilisé. Renseignez une adresse spécifique déclarée par le client, par exemple SIREN_SIRET."
+    },
+    "close": "Fermer sans enregistrer",
+    "save": "Enregistrer l'organisation",
+    "saving": "Enregistrement…",
+    "toast": {
+      "saved": "Organisation mise à jour.",
+      "failed": "Impossible de mettre à jour l'organisation. Réessayez."
+    }
   }
 }

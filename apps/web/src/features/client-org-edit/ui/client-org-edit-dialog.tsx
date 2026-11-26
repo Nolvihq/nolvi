@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Dialog,
@@ -40,13 +41,6 @@ import {
 
 const NAME_MAX_LENGTH = 100;
 const DEFAULT_COUNTRY = "FR";
-const OWNER_ONLY_HELP = "Modifiable par le propriétaire de l'organisation.";
-const OWNER_TO_COMPLETE = "À compléter par le propriétaire de l'organisation.";
-const PUBLIC_ENTITY_HELP =
-  "Administration, collectivité ou établissement public. Un SIRET de 14 chiffres est alors requis pour émettre.";
-const PUBLIC_SIRET_HELP = "14 chiffres (SIRET) obligatoires pour une entité publique.";
-const ROUTING_HELP =
-  "Laissez vide : le SIREN du client est utilisé. Renseignez une adresse spécifique déclarée par le client, par exemple SIREN_SIRET.";
 
 export interface EditableClientOrg {
   id: string;
@@ -88,6 +82,8 @@ export function ClientOrgEditDialog({
   strict = false,
   onSaved,
 }: ClientOrgEditDialogProps) {
+  const { t } = useTranslation();
+  const ownerOnlyHelp = t("organisations:edit.help.owner_only");
   const {
     register,
     handleSubmit,
@@ -137,7 +133,7 @@ export function ClientOrgEditDialog({
       // Non-owner : le champ SIREN/SIRET est désactivé, on l'annonce sans le focaliser et sans bloquer le reste.
       const blocking = isOwner ? entries : entries.filter(([field]) => field !== "siren");
       if (!isOwner && entries.length > blocking.length) {
-        setError("siren", { type: "strict", message: OWNER_TO_COMPLETE });
+        setError("siren", { type: "strict", message: t("organisations:edit.help.owner_to_complete") });
       }
       if (blocking.length > 0) {
         blocking.forEach(([field, message], index) =>
@@ -151,11 +147,11 @@ export function ClientOrgEditDialog({
     const body = isOwner ? patch : toNonOwnerClientOrgPatch(patch);
     mutate(body, {
       onSuccess: () => {
-        toast.success("Organisation mise à jour.");
+        toast.success(t("organisations:edit.toast.saved"));
         close();
         onSaved?.();
       },
-      onError: () => toast.error("Impossible de mettre à jour l'organisation. Réessayez."),
+      onError: () => toast.error(t("organisations:edit.toast.failed")),
     });
   };
 
@@ -197,7 +193,7 @@ export function ClientOrgEditDialog({
         )}
         {locked && (
           <p id={ownerHelpId} className="mt-1 text-xs text-slate-500">
-            {OWNER_ONLY_HELP}
+            {ownerOnlyHelp}
           </p>
         )}
         {error && (
@@ -213,7 +209,7 @@ export function ClientOrgEditDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Modifier l'organisation</DialogTitle>
+          <DialogTitle>{t("organisations:edit.title")}</DialogTitle>
         </DialogHeader>
 
         <form
@@ -222,20 +218,18 @@ export function ClientOrgEditDialog({
           noValidate
           aria-busy={isPending}
         >
-          {textField("name", "client-org-name", "Nom")}
+          {textField("name", "client-org-name", t("organisations:edit.field.name"))}
           {textField(
             "siren",
             "client-org-siren",
-            "SIREN / SIRET",
-            isPublicEntity && isFrench
-              ? PUBLIC_SIRET_HELP
-              : "9 chiffres (SIREN) ou 14 chiffres (SIRET). Obligatoire pour les clients français.",
+            t("organisations:edit.field.siren"),
+            isPublicEntity && isFrench ? t("organisations:edit.help.public_siret") : t("organisations:edit.help.siren"),
             { ownerOnly: true },
           )}
 
           <div className="flex flex-col">
             <Label htmlFor="client-org-country" className="mb-1.5">
-              Pays
+              {t("organisations:edit.field.country")}
             </Label>
             <Select
               value={country}
@@ -259,7 +253,7 @@ export function ClientOrgEditDialog({
             </Select>
             {!isOwner && (
               <p id="client-org-country-owner-help" className="mt-1 text-xs text-slate-500">
-                {OWNER_ONLY_HELP}
+                {ownerOnlyHelp}
               </p>
             )}
             {errors.country && (
@@ -269,9 +263,9 @@ export function ClientOrgEditDialog({
             )}
           </div>
 
-          {textField("street", "client-org-street", "Rue")}
-          {textField("postalCode", "client-org-postal-code", "Code postal")}
-          {textField("city", "client-org-city", "Ville")}
+          {textField("street", "client-org-street", t("organisations:edit.field.street"))}
+          {textField("postalCode", "client-org-postal-code", t("organisations:edit.field.postal_code"))}
+          {textField("city", "client-org-city", t("organisations:edit.field.city"))}
 
           {isFrench && (
             <>
@@ -288,22 +282,22 @@ export function ClientOrgEditDialog({
                         .join(" ")
                     }
                   />
-                  <Label htmlFor="client-org-public-entity">Entité publique</Label>
+                  <Label htmlFor="client-org-public-entity">{t("organisations:edit.field.public_entity")}</Label>
                 </div>
                 <p id="client-org-public-entity-help" className="mt-1 text-xs text-slate-500">
-                  {PUBLIC_ENTITY_HELP}
+                  {t("organisations:edit.help.public_entity")}
                 </p>
                 {!isOwner && (
                   <p id="client-org-public-entity-owner-help" className="mt-1 text-xs text-slate-500">
-                    {OWNER_ONLY_HELP}
+                    {ownerOnlyHelp}
                   </p>
                 )}
               </div>
               {textField(
                 "routingAddress",
                 "client-org-routing-address",
-                "Adresse de facturation électronique (facultatif)",
-                ROUTING_HELP,
+                t("organisations:edit.field.routing_address"),
+                t("organisations:edit.help.routing"),
                 { ownerOnly: true, mono: true },
               )}
             </>
@@ -311,10 +305,10 @@ export function ClientOrgEditDialog({
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={isPending}>
-              Fermer sans enregistrer
+              {t("organisations:edit.close")}
             </Button>
             <Button type="submit" disabled={isPending} aria-busy={isPending}>
-              {isPending ? "Enregistrement…" : "Enregistrer l'organisation"}
+              {isPending ? t("organisations:edit.saving") : t("organisations:edit.save")}
             </Button>
           </DialogFooter>
         </form>

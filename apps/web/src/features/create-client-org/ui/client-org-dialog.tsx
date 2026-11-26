@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Dialog,
@@ -26,6 +27,7 @@ interface ClientOrgDialogProps {
 const EMPTY: ClientOrgFormValues = { name: "" };
 
 export function ClientOrgDialog({ open, onOpenChange }: ClientOrgDialogProps) {
+  const { t } = useTranslation();
   const {
     register,
     handleSubmit,
@@ -53,13 +55,13 @@ export function ClientOrgDialog({ open, onOpenChange }: ClientOrgDialogProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Nouvelle organisation</DialogTitle>
+          <DialogTitle>{t("organisations:create.title")}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col">
             <Label htmlFor="org-name" className="mb-1.5">
-              Nom
+              {t("organisations:create.name")}
             </Label>
             <Input
               id="org-name"
@@ -75,10 +77,10 @@ export function ClientOrgDialog({ open, onOpenChange }: ClientOrgDialogProps) {
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={createClientOrg.isPending}>
-              Annuler
+              {t("organisations:create.cancel")}
             </Button>
             <Button type="submit" disabled={createClientOrg.isPending}>
-              {createClientOrg.isPending ? "Création…" : "Créer l'organisation"}
+              {createClientOrg.isPending ? t("organisations:create.submitting") : t("organisations:create.submit")}
             </Button>
           </DialogFooter>
         </form>

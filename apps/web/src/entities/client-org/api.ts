@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import type { ClientOrg, ClientOrgFormValues } from "./model";
 import { INVOICES_KEY } from "@/entities/invoice/api";
@@ -26,10 +27,10 @@ export function useCreateClientOrg(onSuccess?: () => void) {
       api.post<ClientOrg>("/client-orgs", { name: values.name }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: CLIENT_ORGS_KEY });
-      toast.success("Organisation créée");
+      toast.success(i18n.t("organisations:client_org.toast.created"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("organisations:client_org.toast.save_failed")),
   });
 }
 
