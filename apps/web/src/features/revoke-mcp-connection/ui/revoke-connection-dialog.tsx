@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { McpConnectionDto } from "@kessel/shared";
 import {
   AlertDialog,
@@ -23,6 +24,7 @@ interface RevokeConnectionDialogProps {
 }
 
 export function RevokeConnectionDialog({ target, currentUserId, onOpenChange }: RevokeConnectionDialogProps) {
+  const { t } = useTranslation();
   const { mutate: revoke, isPending } = useRevokeMcpConnection(() => onOpenChange(false));
 
   function handleRevoke(event: React.MouseEvent) {
@@ -42,17 +44,17 @@ export function RevokeConnectionDialog({ target, currentUserId, onOpenChange }: 
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Révoquer cette connexion ?</AlertDialogTitle>
+          <AlertDialogTitle>{t("settings-assistants:revoke_dialog.title")}</AlertDialogTitle>
           <AlertDialogDescription>{target ? revokeDialogBody(target, currentUserId) : ""}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isPending}>Annuler</AlertDialogCancel>
+          <AlertDialogCancel disabled={isPending}>{t("settings-assistants:revoke_dialog.cancel")}</AlertDialogCancel>
           <AlertDialogAction
             onClick={handleRevoke}
             disabled={isPending}
             className="border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
           >
-            {isPending ? "Révocation…" : "Révoquer"}
+            {isPending ? t("settings-assistants:revoke_dialog.pending") : t("settings-assistants:revoke_dialog.confirm")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

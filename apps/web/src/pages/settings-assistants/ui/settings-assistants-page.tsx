@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { AlertTriangle, Bot, Check } from "lucide-react";
 import type { McpConnectionDto, McpSettingsDto } from "@kessel/shared";
 import { toast } from "@/shared/ui/sonner";
@@ -34,29 +35,12 @@ import {
 import { RevokeConnectionDialog } from "@/features/revoke-mcp-connection/ui/revoke-connection-dialog";
 
 // SettingsAssistantsPage : page /settings/assistants (05-UI-SPEC S3, D-04, D-05, MCP-04).
-// Visible de tous les rôles. Textes en français en dur (U-12). Le serveur reste l'autorité (403, 404).
+// Visible de tous les rôles. Textes lus par clé dans le catalogue settings-assistants. Le serveur reste l'autorité (403, 404).
 
 const ADDRESS_ID = "mcp-server-address";
 const SWITCH_ID = "mcp-org-enabled";
 const COPIED_FEEDBACK_MS = 2000;
 const SKELETON_ROWS = 5;
-
-const INTRO = "Les assistants IA que vous avez autorisés à lire vos données et à préparer des brouillons dans Kessel.";
-const CONNECT_HELP =
-  "Dans Claude ou ChatGPT, ajoutez un connecteur personnalisé et collez cette adresse. Vous validerez ensuite les droits accordés.";
-const API_KEY_HELP = "Pour Claude Code ou un script, utilisez plutôt une clé API.";
-const LOCAL_URL_NOTICE =
-  "L'URL publique de l'instance pointe vers localhost : Claude et ChatGPT ne pourront pas joindre ce serveur.";
-const DISABLED_NOTICE =
-  "Les connexions d'assistants sont désactivées pour cette organisation. Les assistants déjà connectés sont refusés tant que le propriétaire ne les réactive pas.";
-const SWITCH_HELP =
-  "Désactivé, toutes les connexions sont refusées, celles qui existent comme les nouvelles. Ce réglage est indépendant de IA & quotas : l'assistant utilise l'IA de l'utilisateur, pas celle de Kessel.";
-const SWITCH_MEMBER_HELP = "Ce réglage est géré par le propriétaire de l'organisation.";
-const EMPTY_BODY =
-  "Ajoutez Kessel comme connecteur dans votre assistant IA avec l'adresse ci-dessus : il apparaîtra ici une fois autorisé.";
-const NAME_LEGEND = "Les noms d'assistants sont déclarés par les applications elles-mêmes : Kessel ne les vérifie pas.";
-const COPY_SUCCESS = "Adresse copiée.";
-const COPY_FAILURE = "Copie impossible. Sélectionnez l'adresse et copiez-la.";
 
 // Copie via la Clipboard API. Renvoie false si indisponible ou refusée (contexte non sécurisé, permissions).
 async function tryCopy(text: string): Promise<boolean> {
@@ -70,6 +54,7 @@ async function tryCopy(text: string): Promise<boolean> {
 }
 
 export function ConnectCard({ settings }: { settings: McpSettingsDto }) {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [isCopied, setIsCopied] = useState(false);
 
@@ -83,20 +68,20 @@ export function ConnectCard({ settings }: { settings: McpSettingsDto }) {
   async function handleCopy() {
     if (await tryCopy(settings.url)) {
       setIsCopied(true);
-      toast.success(COPY_SUCCESS);
+      toast.success(t("settings-assistants:connect.copy_success"));
       return;
     }
     // Le champ reste sélectionnable : on le sélectionne pour que l'utilisateur copie à la main.
     inputRef.current?.select();
-    toast.error(COPY_FAILURE);
+    toast.error(t("settings-assistants:connect.copy_failure"));
   }
 
   return (
     <section className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">
-      <h2 className="text-base font-semibold text-slate-900">Connecter un assistant</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("settings-assistants:connect.title")}</h2>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={ADDRESS_ID}>Adresse du serveur</Label>
+        <Label htmlFor={ADDRESS_ID}>{t("settings-assistants:connect.address_label")}</Label>
         <div className="flex flex-col gap-2 sm:flex-row">
           {/* L'adresse vient de l'API : le web ne la compose jamais (T-05-59). */}
           <Input
@@ -109,7 +94,7 @@ export function ConnectCard({ settings }: { settings: McpSettingsDto }) {
           />
           <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => void handleCopy()}>
             {isCopied && <Check className="mr-1 h-4 w-4" aria-hidden="true" />}
-            {isCopied ? "Copiée" : "Copier"}
+            {isCopied ? t("settings-assistants:connect.copied") : t("settings-assistants:connect.copy")}
           </Button>
         </div>
       </div>
@@ -120,15 +105,15 @@ export function ConnectCard({ settings }: { settings: McpSettingsDto }) {
           className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{LOCAL_URL_NOTICE}</span>
+          <span>{t("settings-assistants:connect.local_url_notice")}</span>
         </p>
       )}
 
-      <p className="text-xs text-slate-500">{CONNECT_HELP}</p>
+      <p className="text-xs text-slate-500">{t("settings-assistants:connect.help")}</p>
       <p className="text-xs text-slate-500">
-        {API_KEY_HELP}{" "}
+        {t("settings-assistants:connect.api_key_help")}{" "}
         <Link to="/settings/api" className="text-slate-900 underline underline-offset-2">
-          Clés API
+          {t("settings-assistants:connect.api_keys_link")}
         </Link>
       </p>
     </section>
@@ -146,13 +131,14 @@ export interface ConnectionsSectionProps {
 }
 
 export function McpDisabledNotice() {
+  const { t } = useTranslation();
   return (
     <p
       role="status"
       className="mb-6 flex max-w-xl items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
     >
       <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>{DISABLED_NOTICE}</span>
+      <span>{t("settings-assistants:page.disabled_notice")}</span>
     </p>
   );
 }
@@ -160,11 +146,12 @@ export function McpDisabledNotice() {
 // Interrupteur MCP de l'organisation : effet immédiat, sans bouton d'enregistrement (U-04).
 // Le Switch reste piloté par la valeur du serveur : en cas d'échec, la requête est rechargée.
 export function OrgSwitchCard({ settings, isOwner }: { settings: McpSettingsDto; isOwner: boolean }) {
+  const { t } = useTranslation();
   const { mutate: update, isPending } = useUpdateMcpSettings();
 
   return (
     <section className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">
-      <h2 className="text-base font-semibold text-slate-900">Connexions de l'organisation</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("settings-assistants:org.title")}</h2>
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-3">
           <Switch
@@ -174,10 +161,10 @@ export function OrgSwitchCard({ settings, isOwner }: { settings: McpSettingsDto;
             disabled={!isOwner || isPending}
             aria-describedby={`${SWITCH_ID}-help`}
           />
-          <Label htmlFor={SWITCH_ID}>Autoriser les assistants IA à se connecter</Label>
+          <Label htmlFor={SWITCH_ID}>{t("settings-assistants:org.switch_label")}</Label>
         </div>
         <p id={`${SWITCH_ID}-help`} className="text-xs text-slate-500">
-          {isOwner ? SWITCH_HELP : SWITCH_MEMBER_HELP}
+          {isOwner ? t("settings-assistants:org.help_owner") : t("settings-assistants:org.help_member")}
         </p>
       </div>
     </section>
@@ -202,11 +189,12 @@ function ConnectionsLoadingState({ isOwner }: { isOwner: boolean }) {
 }
 
 function ConnectionsEmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Bot className="h-10 w-10 text-slate-300" aria-hidden="true" />
-      <h3 className="text-base font-semibold text-slate-900">Aucun assistant connecté</h3>
-      <p className="max-w-sm text-sm text-slate-500">{EMPTY_BODY}</p>
+      <h3 className="text-base font-semibold text-slate-900">{t("settings-assistants:connections.empty_title")}</h3>
+      <p className="max-w-sm text-sm text-slate-500">{t("settings-assistants:connections.empty_body")}</p>
     </div>
   );
 }
@@ -223,17 +211,18 @@ interface ConnectionsTableProps {
 const STICKY_ACTIONS_CELL = "sticky right-0 bg-white text-right shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]";
 
 function ConnectionsTable({ connections, isOwner, currentUserId, onRevoke }: ConnectionsTableProps) {
+  const { t } = useTranslation();
   return (
     <div className="overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Assistant</TableHead>
-            {isOwner && <TableHead>Utilisateur</TableHead>}
-            <TableHead>Droits</TableHead>
-            <TableHead>Connecté le</TableHead>
-            <TableHead>Dernière utilisation</TableHead>
-            <TableHead className={STICKY_ACTIONS_CELL}>Actions</TableHead>
+            <TableHead>{t("settings-assistants:table.assistant")}</TableHead>
+            {isOwner && <TableHead>{t("settings-assistants:table.user")}</TableHead>}
+            <TableHead>{t("settings-assistants:table.rights")}</TableHead>
+            <TableHead>{t("settings-assistants:table.connected_on")}</TableHead>
+            <TableHead>{t("settings-assistants:table.last_used")}</TableHead>
+            <TableHead className={STICKY_ACTIONS_CELL}>{t("settings-assistants:table.actions")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -273,10 +262,10 @@ function ConnectionsTable({ connections, isOwner, currentUserId, onRevoke }: Con
                     variant="outline"
                     size="sm"
                     className="border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
-                    aria-label={`Révoquer la connexion ${name}`}
+                    aria-label={t("settings-assistants:table.revoke_aria", { name })}
                     onClick={() => onRevoke(connection)}
                   >
-                    Révoquer
+                    {t("settings-assistants:table.revoke")}
                   </Button>
                 </TableCell>
               </TableRow>
@@ -298,10 +287,12 @@ export function ConnectionsSection({
   onRetry,
   onRevoke,
 }: ConnectionsSectionProps) {
+  const { t } = useTranslation();
+
   function renderBody() {
     if (isPending) return <ConnectionsLoadingState isOwner={isOwner} />;
     if (isError || !connections) {
-      return <PageError onRetry={onRetry} heading="Impossible de charger les connexions." />;
+      return <PageError onRetry={onRetry} heading={t("settings-assistants:connections.load_error")} />;
     }
     if (connections.length === 0) return <ConnectionsEmptyState />;
     return (
@@ -314,18 +305,19 @@ export function ConnectionsSection({
   return (
     <section className="flex flex-col gap-4">
       <div>
-        <h2 className="text-base font-semibold text-slate-900">Connexions</h2>
+        <h2 className="text-base font-semibold text-slate-900">{t("settings-assistants:connections.title")}</h2>
         <p className="mt-1 text-sm text-slate-500">
-          {isOwner ? "Toutes les connexions de l'organisation." : "Vos connexions."}
+          {isOwner ? t("settings-assistants:connections.subtitle_owner") : t("settings-assistants:connections.subtitle_member")}
         </p>
       </div>
       <TableContainer>{renderBody()}</TableContainer>
-      {showLegend && <p className="text-xs text-slate-500">{NAME_LEGEND}</p>}
+      {showLegend && <p className="text-xs text-slate-500">{t("settings-assistants:connections.legend")}</p>}
     </section>
   );
 }
 
 export function SettingsAssistantsPage() {
+  const { t } = useTranslation();
   const { isOwner } = useIsOwner();
   const { data: session } = useSession();
   const settings = useMcpSettings();
@@ -347,8 +339,8 @@ export function SettingsAssistantsPage() {
   return (
     <div>
       <header className="mb-8">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Assistants connectés</h1>
-        <p className="mt-1 max-w-xl text-sm text-slate-500">{INTRO}</p>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("settings-assistants:page.title")}</h1>
+        <p className="mt-1 max-w-xl text-sm text-slate-500">{t("settings-assistants:page.intro")}</p>
       </header>
 
       {settings.data?.enabled === false && <McpDisabledNotice />}
