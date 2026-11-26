@@ -1,11 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
 import {
   computeLegalChecklist,
   legalIdentityIncompleteBody,
+  parisToday,
   type BuyerLegalIdentity,
   type SellerLegalIdentity,
 } from "@kessel/shared";
+import { TransmissionRulesService } from "../einvoicing/transmission-rules.service";
 import { isDueDateRequired } from "./draft-issuance-facts";
 
 type VatRegime = "FRANCHISE" | "NORMAL" | "INTRACOM";
@@ -23,6 +25,9 @@ interface InvoiceLegalRow {
 // contrôleur (pas un CanActivate Nest) : l'API est l'autorité, le web ne fait que refléter la checklist.
 @Injectable()
 export class InvoiceLegalGuard {
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(@Inject(TransmissionRulesService) private readonly transmissionRules: TransmissionRulesService) {}
+
   // 400 structuré tant que l'identité vendeur/acheteur est incomplète. Un brouillon inexistant -> 404.
   // Un statut non DRAFT est laissé au domaine (403 d'immuabilité).
   async assertIssuable(orgId: string, invoiceId: string): Promise<void> {
@@ -59,13 +64,25 @@ export class InvoiceLegalGuard {
         })) as BuyerLegalIdentity | null)
       : null;
 
-    // Tout vient de lignes lues en base : le navigateur n'apporte aucune entrée de règle (T-07-12).
-    const missing = computeLegalChecklist(org, client, {
-      operationCategory: invoice.operationCategory,
-      lineCount: invoice.lines.length,
-      dueDate: invoice.dueDate?.toISOString() ?? null,
-      requireDueDate: isDueDateRequired(invoice, (org?.vatRegime as VatRegime | null | undefined) ?? "NORMAL"),
-    });
+    // D-08 : même drapeau que le détail de facture ; avec une connexion active, le groupe transmission (échéance
+    // passée, SIREN acheteur au contrôle invalide) bloque l'émission. Sans connexion, ces règles ne s'appliquent pas.
+    const flags = await this.transmissionRules.flagsFor(
+      orgId,
+      client ? { country: client.country ?? null, isPublicEntity: client.isPublicEntity === true } : null,
+    );
+
+    // Tout vient de lignes lues en base : le navigateur n'apporte aucune entrée de règle (T-07-12, T-07-16).
+    const missing = computeLegalChecklist(
+      org,
+      client,
+      {
+        operationCategory: invoice.operationCategory,
+        lineCount: invoice.lines.length,
+        dueDate: invoice.dueDate?.toISOString() ?? null,
+        requireDueDate: isDueDateRequired(invoice, (org?.vatRegime as VatRegime | null | undefined) ?? "NORMAL"),
+      },
+      { transmissionRules: flags.transmissionRulesApply, today: parisToday(new Date()) },
+    );
     if (missing.length > 0) {
       throw new BadRequestException({ ...legalIdentityIncompleteBody(missing), i18nKey: "api.legal.identity_incomplete" });
     }

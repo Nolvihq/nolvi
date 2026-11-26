@@ -315,4 +315,57 @@ describe("e2e garde légale d'émission (D-05/D-08/D-09)", () => {
     expect((await issue(ownerCookie, id)).status).toBe(201);
     expect((await issue(ownerCookie, id)).status).toBe(403);
   });
+
+  // D-08 : le groupe transmission ne bloque l'émission qu'avec une connexion PA active et testée. Une org dédiée par
+  // cas : la connexion est unique par org et ne doit pas gagner les autres cas du fichier.
+  describe("groupe transmission (D-08)", () => {
+    const PAST_DUE_DATE = new Date("2020-01-01T00:00:00.000Z");
+    const BAD_CHECKSUM_SIREN = "552100555";
+
+    async function orgWithConnection(label: string, connected: boolean): Promise<{ cookie: string; orgId: string }> {
+      const user = await signup(app, label);
+      const id = await createOrg(user.cookie, label);
+      await seedIssuableIdentity(app, id);
+      if (connected) {
+        await app.basePrisma.eInvoiceConnection.create({ data: { orgId: id, status: "ACTIVE", activatedAt: new Date() } });
+      }
+      return { cookie: user.cookie, orgId: id };
+    }
+
+    async function pastDueDraft(org: { cookie: string; orgId: string }): Promise<string> {
+      const id = await draft(org.cookie, await createIssuableClient(app, org.orgId));
+      await app.basePrisma.invoice.update({ where: { id }, data: { dueDate: PAST_DUE_DATE } });
+      return id;
+    }
+
+    async function badSirenDraft(org: { cookie: string; orgId: string }): Promise<string> {
+      return draft(org.cookie, await createIssuableClient(app, org.orgId, { siren: BAD_CHECKSUM_SIREN }));
+    }
+
+    it("connexion active + échéance passée -> 400 invoice.dueDate invalide, groupe transmission", async () => {
+      const org = await orgWithConnection("tx-due-on", true);
+      const res = await issue(org.cookie, await pastDueDraft(org));
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as MissingBody;
+      expect(body.missing).toEqual([{ scope: "invoice", field: "dueDate", kind: "invalid", group: "transmission" }]);
+    });
+
+    it("connexion active + SIREN acheteur au contrôle invalide -> 400 buyer.siren invalide, groupe transmission", async () => {
+      const org = await orgWithConnection("tx-siren-on", true);
+      const res = await issue(org.cookie, await badSirenDraft(org));
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as MissingBody;
+      expect(body.missing).toEqual([{ scope: "buyer", field: "siren", kind: "invalid", group: "transmission" }]);
+    });
+
+    it("sans connexion, la même échéance passée s'émet", async () => {
+      const org = await orgWithConnection("tx-due-off", false);
+      expect((await issue(org.cookie, await pastDueDraft(org))).status).toBe(201);
+    });
+
+    it("sans connexion, le même SIREN au contrôle invalide s'émet", async () => {
+      const org = await orgWithConnection("tx-siren-off", false);
+      expect((await issue(org.cookie, await badSirenDraft(org))).status).toBe(201);
+    });
+  });
 });
