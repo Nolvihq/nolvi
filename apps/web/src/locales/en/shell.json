@@ -1,1 +1,53 @@
-{}
+{
+  "nav": {
+    "contacts": "Contacts",
+    "deals": "Deals",
+    "pipeline": "Pipeline",
+    "organisations": "Organisations",
+    "projects": "Projects",
+    "time": "Time",
+    "profitability": "Profitability",
+    "invoices": "Invoices",
+    "proposals": "Proposals",
+    "dataset": "AI dataset",
+    "pricing": "Pricing",
+    "templates": "Templates",
+    "api": "API & webhooks",
+    "assistants": "Connected assistants",
+    "vat": "VAT & localisation",
+    "legal": "Legal identity",
+    "branding": "Branding",
+    "ai": "AI & quotas",
+    "data": "Data & GDPR"
+  },
+  "legal_links": {
+    "terms": "Terms of use",
+    "privacy": "Privacy"
+  },
+  "sign_out": "Sign out",
+  "loading": "Loading…",
+  "banners": {
+    "monthly_export_failed": {
+      "title": "The monthly invoice export for {{period}} failed.",
+      "body": "No email was sent. Run the export again from the settings.",
+      "link": "Run the export again"
+    }
+  },
+  "access_gate": {
+    "heading": "Terms of use",
+    "first_acceptance_body": "Kessel has added terms of use and a privacy policy. You must accept them to continue.",
+    "new_version_body": "Our terms have changed. Read them again and accept the new version to continue."
+  },
+  "mobile_notice": {
+    "title": "The mobile version is coming soon",
+    "body": "Kessel currently works on a computer or a tablet. Sign in again from a larger screen.",
+    "sign_out": "Sign out"
+  },
+  "onboarding": {
+    "brand_color_invalid": "Invalid format. Use a hexadecimal code (for example #4F46E5)."
+  },
+  "errors": {
+    "chart_context": "useChart must be used inside a <ChartContainer />",
+    "stripe_key_missing": "[Kessel] VITE_STRIPE_PUBLISHABLE_KEY is missing. Set it in apps/web/.env before taking a payment."
+  }
+}
