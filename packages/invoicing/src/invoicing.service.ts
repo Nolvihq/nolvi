@@ -74,6 +74,8 @@ export type UpdateInvoicePatch = {
   // v1.3 P2 (D-05, D-12) : nature de l'opération et adresse de livraison, modifiables en DRAFT seulement.
   operationCategory?: OperationCategory;
   deliveryAddress?: DeliveryAddress | null;
+  // D-15 : numéro d'engagement Chorus Pro, modifiable en DRAFT seulement ; "" ou null l'efface.
+  commitmentNumber?: string | null;
   // CR-01 : remplace la sélection d'acomptes du brouillon ; [] la vide. Les reprises sont régénérées.
   depositRefs?: DepositRef[];
 };
@@ -137,6 +139,7 @@ type InvoiceRow = {
   depositEmailAt: Date | null;
   operationCategory: string | null;
   deliveryAddress: unknown;
+  commitmentNumber?: string | null;
   createdAt: Date;
   updatedAt: Date;
   lines: InvoiceLineRow[];
@@ -438,6 +441,10 @@ export class InvoicingService {
       }
       if (patch.clientOrgId !== undefined) {
         data.clientOrgId = patch.clientOrgId ?? null;
+      }
+      if (patch.commitmentNumber !== undefined) {
+        // D-15 : chaîne vide ou null = effacement (stocké null).
+        data.commitmentNumber = patch.commitmentNumber?.trim() ? patch.commitmentNumber.trim() : null;
       }
       Object.assign(data, await this.legalDraftFields(tx, id, patch));
       if (Object.keys(data).length) {
@@ -883,6 +890,7 @@ export class InvoicingService {
       depositEmailAt: inv.depositEmailAt != null ? inv.depositEmailAt.toISOString() : null,
       operationCategory: (inv.operationCategory as OperationCategory | null) ?? null,
       deliveryAddress: (inv.deliveryAddress as DeliveryAddress | null) ?? null,
+      commitmentNumber: inv.commitmentNumber ?? null,
       overdue,
       lines: [...inv.lines].sort((a, b) => a.position - b.position).map((l) => this.toLineDto(l)),
       createdAt: inv.createdAt.toISOString(),

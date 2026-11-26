@@ -140,6 +140,7 @@ export type IssueInvoiceRow = {
   depositEmailAt: Date | null;
   operationCategory: string | null;
   deliveryAddress: unknown;
+  commitmentNumber?: string | null;
   createdAt: Date;
   updatedAt: Date;
   lines: IssueLineRow[];
@@ -295,6 +296,7 @@ export function toInvoiceDto(inv: IssueInvoiceRow): InvoiceDto {
     depositEmailAt: inv.depositEmailAt != null ? inv.depositEmailAt.toISOString() : null,
     operationCategory: (inv.operationCategory as OperationCategory | null) ?? null,
     deliveryAddress: (inv.deliveryAddress as DeliveryAddress | null) ?? null,
+    commitmentNumber: inv.commitmentNumber ?? null,
     overdue,
     lines: [...inv.lines].sort((a, b) => a.position - b.position).map(lineDto),
     createdAt: inv.createdAt.toISOString(),

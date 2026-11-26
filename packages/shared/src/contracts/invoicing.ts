@@ -282,6 +282,8 @@ export interface InvoiceDto {
   buyerSnapshot: unknown | null; // identité client figée (name, siren, isPublicEntity, routingAddress)
   operationCategory: OperationCategory | null; // null = facture émise avant la phase 2, jamais inventé
   deliveryAddress: DeliveryAddress | null;
+  // Numéro d'engagement Chorus Pro (BT-13), modifiable sur un brouillon seulement, figé à l'émission (D-15).
+  commitmentNumber: string | null;
   htTotal: string | null;
   vatTotal: string | null;
   ttcTotal: string | null;

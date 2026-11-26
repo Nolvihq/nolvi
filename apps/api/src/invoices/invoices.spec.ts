@@ -579,6 +579,34 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect((await patchInvoice(draft.id, { operationCategory: "GOODS" })).status).toBe(403);
   });
 
+  // === Phase 7 (07-14) : numéro d'engagement Chorus Pro du brouillon (D-15) ===
+
+  it("D-15 : PATCH commitmentNumber -> 200, relu par GET, rogné ; vide l'efface", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect(((await getJson<{ commitmentNumber: unknown }>(ownerCookie, `/api/invoices/${draft.id}`)).body).commitmentNumber).toBeNull();
+
+    const res = await patchInvoice(draft.id, { commitmentNumber: "  EJ-2026-0042 " });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { commitmentNumber: string }).commitmentNumber).toBe("EJ-2026-0042");
+    const back = (await getJson<{ commitmentNumber: string }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
+    expect(back.commitmentNumber).toBe("EJ-2026-0042");
+
+    const cleared = await patchInvoice(draft.id, { commitmentNumber: "   " });
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as { commitmentNumber: unknown }).commitmentNumber).toBeNull();
+  });
+
+  it("D-15 : commitmentNumber de 101 caractères ou avec caractère de contrôle -> 400, valeur inchangée", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect((await patchInvoice(draft.id, { commitmentNumber: "EJ-1" })).status).toBe(200);
+    expect((await patchInvoice(draft.id, { commitmentNumber: "a".repeat(100) })).status).toBe(200);
+    for (const bad of ["a".repeat(101), "EJ\u0000-1", "EJ\n1", 42]) {
+      expect((await patchInvoice(draft.id, { commitmentNumber: bad })).status).toBe(400);
+    }
+    const after = (await getJson<{ commitmentNumber: string }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
+    expect(after.commitmentNumber).toBe("a".repeat(100));
+  });
+
   // === Phase 7 (07-04) : taux de TVA par ligne sur brouillon (D-07) ===
 
   async function patchLineVatRates(id: string, lineVatRates: unknown): Promise<Response> {

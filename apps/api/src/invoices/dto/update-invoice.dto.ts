@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -19,6 +20,12 @@ import {
 } from "class-validator";
 import type { DeliveryAddress, InvoiceLineVatRateInput, OperationCategory } from "@kessel/shared";
 import { DEPOSIT_REFS_MAX, DepositRefDto, InvoiceLineInputDto } from "./create-invoice.dto";
+
+// D-15 : longueur max du numéro d'engagement Chorus Pro.
+export const INVOICE_COMMITMENT_MAX_LENGTH = 100;
+// Refuse les caractères de contrôle C0 et DEL (même règle que le code service du client, 07-13).
+// eslint-disable-next-line no-control-regex
+const COMMITMENT_NO_CONTROL_CHARS = /^[^\u0000-\u001F\u007F]*$/;
 
 const VAT_RATE_MIN = 0;
 const VAT_RATE_MAX = 1;
@@ -111,4 +118,17 @@ export class UpdateInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => DepositRefDto)
   depositRefs?: DepositRefDto[];
+
+  // D-15 : numéro d'engagement Chorus Pro (optionnel). Trim puis "" -> null (effacement) ; 100 caractères max, sans caractère de contrôle.
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed === "" ? null : trimmed;
+  })
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(INVOICE_COMMITMENT_MAX_LENGTH)
+  @Matches(COMMITMENT_NO_CONTROL_CHARS, { message: "commitmentNumber ne doit pas contenir de caractère de contrôle" }) // i18n-ignore: message de validation class-validator, non rendu
+  commitmentNumber?: string | null;
 }
