@@ -1,5 +1,6 @@
 import { NavLink, Navigate, Outlet } from "react-router-dom";
-import { Bot, Brain, Briefcase, Building2, Clock, Columns3, FileText, FolderKanban, Globe, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, ReceiptText, Scale, ShieldCheck, Sparkles, Tag, TrendingUp, Users } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Bot, Brain, Briefcase, Building2, Clock, Columns3, FileCheck2, FileText, FolderKanban, Globe, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, ReceiptText, Scale, ShieldCheck, Sparkles, Tag, TrendingUp, Users } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { useLang } from "@/shared/lib/use-lang";
 import { useSession, useSignOut } from "@/shared/lib/use-session";
@@ -52,6 +53,7 @@ const LEGAL_LINKS = [
 function Sidebar() {
   const { lang, switchLang } = useLang();
   const signOut = useSignOut();
+  const { t } = useTranslation();
 
   return (
     <aside className="flex w-60 flex-col border-r border-slate-200 bg-white">
@@ -73,6 +75,7 @@ function Sidebar() {
         <NavItem to="/settings/assistants" icon={Bot} label="Assistants connectés" />
         <NavItem to="/settings/vat" icon={Receipt} label="TVA & Localisation" />
         <NavItem to="/settings/legal" icon={Scale} label="Identité légale" />
+        <NavItem to="/settings/einvoicing" icon={FileCheck2} label={t("einvoicing:nav.label")} />
         <NavItem to="/settings/branding" icon={Paintbrush} label="Branding" />
         <NavItem to="/settings/ai" icon={Sparkles} label="IA & quotas" />
         <NavItem to="/settings/data" icon={ShieldCheck} label="Données & RGPD" />

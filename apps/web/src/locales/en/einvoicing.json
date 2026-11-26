@@ -1,1 +1,87 @@
-{}
+{
+  "nav": {
+    "label": "E-invoicing"
+  },
+  "page": {
+    "title": "E-invoicing",
+    "intro": "Connect your approved e-invoicing platform (PA) so that Kessel sends your invoices, credit notes and deposit invoices for you."
+  },
+  "connection": {
+    "title": "Connection to your platform",
+    "scope_note": "Only documents issued after you connect, and addressed to companies based in France (excluding public bodies), are sent.",
+    "pricing_hint": "Sending fees depend on your platform."
+  },
+  "provider": {
+    "help": "In your SUPER PDP account, create an application for your company, then copy its client ID and secret here.",
+    "link": "Open SUPER PDP"
+  },
+  "field": {
+    "client_id": "Client ID",
+    "client_secret": "Client secret",
+    "client_secret_help": "The secret is encrypted and will never be shown again."
+  },
+  "action": {
+    "connect": "Connect and test",
+    "connect_pending": "Connecting…",
+    "save_replace": "Save and test",
+    "test": "Test connection",
+    "test_pending": "Testing…",
+    "replace": "Replace credentials",
+    "disconnect": "Disconnect"
+  },
+  "empty": {
+    "heading": "No platform connected",
+    "body": "Connect SUPER PDP to send your invoices without leaving Kessel."
+  },
+  "load_error": {
+    "heading": "Could not load the connection."
+  },
+  "disconnect": {
+    "title": "Disconnect the platform?",
+    "body": "Invoices issued from now on will no longer be sent, and documents already sent will no longer be tracked. Your saved credentials will be deleted.",
+    "confirm": "Disconnect"
+  },
+  "row": {
+    "platform": "Platform",
+    "environment": "Environment",
+    "company_siren": "Company SIREN",
+    "last_test": "Last test",
+    "sending_since": "Sending since",
+    "credentials": "Credentials",
+    "credentials_value": "Saved, encrypted"
+  },
+  "last_test": {
+    "ok": "Passed on {{date}}",
+    "failed": "Failed on {{date}}"
+  },
+  "connection_status": {
+    "connected": "Connected",
+    "blocked": "Needs attention",
+    "none": "Not connected"
+  },
+  "env": {
+    "production": "Production",
+    "sandbox": "Sandbox"
+  },
+  "notice": {
+    "sandbox": "Test environment: your invoices go to fictitious companies, not to your clients.",
+    "siren_missing": "Enter your organisation's SIREN before connecting a platform.",
+    "siren_missing_link": "Legal identity",
+    "blocked": "The platform no longer accepts your credentials. New invoices wait to be sent until you update them."
+  },
+  "error": {
+    "invalid_credentials": "The platform did not accept this client ID or secret. Check them and try again.",
+    "siren_mismatch": "This application belongs to another company (SIREN {{paSiren}}). Your organisation has SIREN {{orgSiren}}. Create the application in your own company's account.",
+    "unsupported_company": "The company of this application is not identified by a SIREN. Kessel cannot connect it.",
+    "unavailable": "The platform is not responding. Try again in a few minutes.",
+    "not_configured": "E-invoicing is not configured on this instance yet. Contact its administrator.",
+    "unknown": "The connection failed. Try again. If the problem continues, contact your platform.",
+    "nothing_saved": "Nothing was saved."
+  },
+  "toast": {
+    "connected": "Connection established.",
+    "tested": "Connection checked.",
+    "disconnected": "Platform disconnected.",
+    "request_failed": "Could not save. Try again."
+  }
+}

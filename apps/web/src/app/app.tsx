@@ -25,6 +25,7 @@ import { OrganisationDetailPage } from "@/pages/organisations/ui/organisation-de
 import { SettingsApiPage } from "@/pages/settings-api/ui/settings-api-page";
 import { SettingsVatPage } from "@/pages/settings-vat/ui/settings-vat-page";
 import { SettingsLegalPage } from "@/pages/settings-legal/ui/settings-legal-page";
+import { SettingsEinvoicingPage } from "@/pages/settings-einvoicing/ui/settings-einvoicing-page";
 import { SettingsBrandingPage } from "@/pages/settings-branding/ui/settings-branding-page";
 import { SettingsAiPage } from "@/pages/settings-ai/ui/settings-ai-page";
 import { SettingsAssistantsPage } from "@/pages/settings-assistants/ui/settings-assistants-page";
@@ -100,6 +101,7 @@ export function App() {
             <Route path="/settings/assistants" element={<SettingsAssistantsPage />} />
             <Route path="/settings/vat" element={<SettingsVatPage />} />
             <Route path="/settings/legal" element={<SettingsLegalPage />} />
+            <Route path="/settings/einvoicing" element={<SettingsEinvoicingPage />} />
             <Route path="/settings/branding" element={<SettingsBrandingPage />} />
             <Route path="/settings/ai" element={<SettingsAiPage />} />
             <Route path="/settings/data" element={<SettingsDataPage />} />

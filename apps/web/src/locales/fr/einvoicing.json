@@ -1,1 +1,87 @@
-{}
+{
+  "nav": {
+    "label": "Facturation électronique"
+  },
+  "page": {
+    "title": "Facturation électronique",
+    "intro": "Connectez votre plateforme agréée (PA) pour que Kessel transmette automatiquement vos factures, avoirs et factures d'acompte."
+  },
+  "connection": {
+    "title": "Connexion à votre plateforme",
+    "scope_note": "Seuls les documents émis après la connexion, à destination d'entreprises établies en France (hors entités publiques), sont transmis.",
+    "pricing_hint": "La tarification de la transmission dépend de votre plateforme."
+  },
+  "provider": {
+    "help": "Dans votre compte SUPER PDP, créez une application pour votre société, puis copiez son identifiant et son secret ici.",
+    "link": "Ouvrir SUPER PDP"
+  },
+  "field": {
+    "client_id": "Identifiant client",
+    "client_secret": "Secret client",
+    "client_secret_help": "Le secret est chiffré et ne sera plus jamais affiché."
+  },
+  "action": {
+    "connect": "Connecter et tester",
+    "connect_pending": "Connexion…",
+    "save_replace": "Enregistrer et tester",
+    "test": "Tester la connexion",
+    "test_pending": "Test en cours…",
+    "replace": "Remplacer les identifiants",
+    "disconnect": "Déconnecter"
+  },
+  "empty": {
+    "heading": "Aucune plateforme connectée",
+    "body": "Connectez SUPER PDP pour transmettre vos factures sans quitter Kessel."
+  },
+  "load_error": {
+    "heading": "Impossible de charger la connexion."
+  },
+  "disconnect": {
+    "title": "Déconnecter la plateforme ?",
+    "body": "Les factures émises à partir de maintenant ne seront plus transmises, et les documents déjà envoyés ne seront plus suivis. Vos identifiants enregistrés seront supprimés.",
+    "confirm": "Déconnecter"
+  },
+  "row": {
+    "platform": "Plateforme",
+    "environment": "Environnement",
+    "company_siren": "SIREN de la société",
+    "last_test": "Dernier test",
+    "sending_since": "Transmission depuis le",
+    "credentials": "Identifiants",
+    "credentials_value": "Enregistrés, chiffrés"
+  },
+  "last_test": {
+    "ok": "Réussi le {{date}}",
+    "failed": "Échoué le {{date}}"
+  },
+  "connection_status": {
+    "connected": "Connectée",
+    "blocked": "À rétablir",
+    "none": "Non connectée"
+  },
+  "env": {
+    "production": "Production",
+    "sandbox": "Bac à sable"
+  },
+  "notice": {
+    "sandbox": "Environnement de test : vos factures sont envoyées à des sociétés fictives, pas à vos clients.",
+    "siren_missing": "Renseignez le SIREN de votre organisation avant de connecter une plateforme.",
+    "siren_missing_link": "Identité légale",
+    "blocked": "La plateforme n'accepte plus vos identifiants. Les nouvelles factures restent en attente d'envoi tant que vous ne les mettez pas à jour."
+  },
+  "error": {
+    "invalid_credentials": "La plateforme n'a pas accepté cet identifiant ou ce secret. Vérifiez-les et réessayez.",
+    "siren_mismatch": "Cette application appartient à une autre société (SIREN {{paSiren}}). Votre organisation a le SIREN {{orgSiren}}. Créez l'application dans le compte de votre société.",
+    "unsupported_company": "La société de cette application n'est pas identifiée par un SIREN. Kessel ne peut pas la connecter.",
+    "unavailable": "La plateforme ne répond pas. Réessayez dans quelques minutes.",
+    "not_configured": "La facturation électronique n'est pas encore configurée sur cette instance. Contactez son administrateur.",
+    "unknown": "La connexion a échoué. Réessayez. Si le problème continue, contactez votre plateforme.",
+    "nothing_saved": "Rien n'a été enregistré."
+  },
+  "toast": {
+    "connected": "Connexion établie.",
+    "tested": "Connexion vérifiée.",
+    "disconnected": "Plateforme déconnectée.",
+    "request_failed": "Impossible d'enregistrer. Réessayez."
+  }
+}
