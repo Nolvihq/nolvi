@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +24,7 @@ interface AddEndpointDialogProps {
 }
 
 export function AddEndpointDialog({ open, onOpenChange }: AddEndpointDialogProps) {
+  const { t } = useTranslation();
   const [url, setUrl] = useState("");
   const [selectedEvents, setSelectedEvents] = useState<WebhookEventValue[]>([]);
   const [errors, setErrors] = useState<{ url?: string; events?: string }>({});
@@ -62,13 +64,13 @@ export function AddEndpointDialog({ open, onOpenChange }: AddEndpointDialogProps
     <Dialog open={open} onOpenChange={(next) => { if (!next) handleClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Ajouter un endpoint</DialogTitle>
+          <DialogTitle>{t("settings-api:dialogs.add_endpoint.title")}</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           {/* URL */}
           <div className="flex flex-col gap-2">
-            <Label htmlFor="endpoint-url">URL cible</Label>
+            <Label htmlFor="endpoint-url">{t("settings-api:dialogs.add_endpoint.url_label")}</Label>
             <Input
               id="endpoint-url"
               placeholder="https://your-server.com/webhooks"
@@ -83,7 +85,7 @@ export function AddEndpointDialog({ open, onOpenChange }: AddEndpointDialogProps
 
           {/* Événements */}
           <fieldset>
-            <legend className="mb-2 text-sm font-medium text-slate-900">Événements</legend>
+            <legend className="mb-2 text-sm font-medium text-slate-900">{t("settings-api:dialogs.add_endpoint.events_legend")}</legend>
             <div className="flex flex-col gap-2">
               {WEBHOOK_EVENT_OPTIONS.map((option) => (
                 <div key={option.value} className="flex items-center gap-2">
@@ -106,10 +108,10 @@ export function AddEndpointDialog({ open, onOpenChange }: AddEndpointDialogProps
 
         <DialogFooter>
           <Button variant="outline" onClick={handleClose} disabled={isPending}>
-            Annuler
+            {t("settings-api:dialogs.add_endpoint.cancel")}
           </Button>
           <Button onClick={handleSubmit} disabled={isPending}>
-            {isPending ? "Ajout…" : "Ajouter"}
+            {isPending ? t("settings-api:dialogs.add_endpoint.submitting") : t("settings-api:dialogs.add_endpoint.submit")}
           </Button>
         </DialogFooter>
       </DialogContent>

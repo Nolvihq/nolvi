@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import type { AddEndpointFormValues, WebhookEndpointDto } from "./model";
 
@@ -25,10 +26,10 @@ export function useAddEndpoint(onSuccess?: () => void) {
       api.post<WebhookEndpointDto>("/settings/webhooks", values),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ENDPOINTS_KEY });
-      toast.success("Endpoint ajouté");
+      toast.success(i18n.t("settings-api:toasts.endpoint_added"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de l'ajout. Réessayez."),
+    onError: () => toast.error(i18n.t("settings-api:toasts.endpoint_add_failed")),
   });
 }
 
@@ -38,10 +39,10 @@ export function useDeleteEndpoint(onSuccess?: () => void) {
     mutationFn: (id: string) => api.del<void>(`/settings/webhooks/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ENDPOINTS_KEY });
-      toast.success("Endpoint supprimé");
+      toast.success(i18n.t("settings-api:toasts.endpoint_deleted"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de la suppression. Réessayez."),
+    onError: () => toast.error(i18n.t("settings-api:toasts.endpoint_delete_failed")),
   });
 }
 
@@ -64,11 +65,13 @@ export function useToggleEndpoint() {
       if (context?.previous) {
         queryClient.setQueryData(ENDPOINTS_KEY, context.previous);
       }
-      toast.error("Impossible de mettre à jour l'endpoint");
+      toast.error(i18n.t("settings-api:toasts.endpoint_update_failed"));
     },
     onSuccess: (_data, { active }) => {
       queryClient.invalidateQueries({ queryKey: ENDPOINTS_KEY });
-      toast.success(active ? "Endpoint activé" : "Endpoint désactivé");
+      toast.success(
+        active ? i18n.t("settings-api:toasts.endpoint_enabled") : i18n.t("settings-api:toasts.endpoint_disabled"),
+      );
     },
   });
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import type { ApiKeyDto } from "./model";
 
@@ -25,10 +26,10 @@ export function useGenerateApiKey(onSuccess?: (result: { id: string; key: string
       api.post<{ id: string; key: string; prefix: string }>("/settings/api-keys", { name }),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: API_KEYS_KEY });
-      toast.success("Clé API générée");
+      toast.success(i18n.t("settings-api:toasts.key_generated"));
       onSuccess?.(data);
     },
-    onError: () => toast.error("Échec de la génération. Réessayez."),
+    onError: () => toast.error(i18n.t("settings-api:toasts.key_generate_failed")),
   });
 }
 
@@ -38,9 +39,9 @@ export function useRevokeApiKey(onSuccess?: () => void) {
     mutationFn: (id: string) => api.del<void>(`/settings/api-keys/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: API_KEYS_KEY });
-      toast.success("Clé révoquée");
+      toast.success(i18n.t("settings-api:toasts.key_revoked"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de la révocation. Réessayez."),
+    onError: () => toast.error(i18n.t("settings-api:toasts.key_revoke_failed")),
   });
 }

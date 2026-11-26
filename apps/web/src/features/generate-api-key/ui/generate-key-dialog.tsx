@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Copy } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,7 @@ interface GenerateKeyDialogProps {
 }
 
 export function GenerateKeyDialog({ open, onOpenChange }: GenerateKeyDialogProps) {
+  const { t } = useTranslation();
   const [name, setName] = useState("");
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
 
@@ -52,7 +54,7 @@ export function GenerateKeyDialog({ open, onOpenChange }: GenerateKeyDialogProps
   async function handleCopy() {
     if (!generatedKey) return;
     await navigator.clipboard.writeText(generatedKey);
-    toast.success("Clé copiée");
+    toast.success(t("settings-api:toasts.key_copied"));
   }
 
   const isStep2 = generatedKey !== null;
@@ -68,17 +70,17 @@ export function GenerateKeyDialog({ open, onOpenChange }: GenerateKeyDialogProps
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Générer une clé API</DialogTitle>
+          <DialogTitle>{t("settings-api:dialogs.generate_key.title")}</DialogTitle>
         </DialogHeader>
 
         {!isStep2 ? (
           // Étape 1 — saisie du nom
           <>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="key-name">Nom de la clé</Label>
+              <Label htmlFor="key-name">{t("settings-api:dialogs.generate_key.name_label")}</Label>
               <Input
                 id="key-name"
-                placeholder="Ex : Intégration Zapier"
+                placeholder={t("settings-api:dialogs.generate_key.name_placeholder")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => {
@@ -93,13 +95,13 @@ export function GenerateKeyDialog({ open, onOpenChange }: GenerateKeyDialogProps
                 onClick={handleClose}
                 disabled={isPending}
               >
-                Annuler
+                {t("settings-api:dialogs.generate_key.cancel")}
               </Button>
               <Button
                 onClick={handleGenerate}
                 disabled={!name.trim() || isPending}
               >
-                {isPending ? "Génération…" : "Générer"}
+                {isPending ? t("settings-api:dialogs.generate_key.submitting") : t("settings-api:dialogs.generate_key.submit")}
               </Button>
             </DialogFooter>
           </>
@@ -108,18 +110,18 @@ export function GenerateKeyDialog({ open, onOpenChange }: GenerateKeyDialogProps
           <>
             <div className="flex flex-col gap-4">
               <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700">
-                Copiez cette clé maintenant. Elle ne sera plus affichée.
+                {t("settings-api:dialogs.generate_key.one_time_warning")}
               </p>
               <code className="block w-full break-all rounded-md border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-900">
                 {generatedKey}
               </code>
               <Button variant="outline" onClick={handleCopy} className="flex items-center gap-2">
                 <Copy className="h-4 w-4" />
-                Copier la clé
+                {t("settings-api:dialogs.generate_key.copy")}
               </Button>
             </div>
             <DialogFooter>
-              <Button onClick={handleClose}>Fermer</Button>
+              <Button onClick={handleClose}>{t("settings-api:dialogs.generate_key.close")}</Button>
             </DialogFooter>
           </>
         )}
