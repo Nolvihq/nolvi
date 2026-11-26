@@ -1,1 +1,40 @@
-{}
+{
+  "status": {
+    "draft": "Brouillon",
+    "issued": "Émise",
+    "overdue": "En retard",
+    "paid": "Payée",
+    "credit_note": "Avoir"
+  },
+  "facturx_status": {
+    "pending": "En cours",
+    "done": "Prêt",
+    "failed": "Échec"
+  },
+  "line_source": {
+    "budget": "Budget",
+    "time": "Temps",
+    "free": "Libre",
+    "deposit": "Acompte"
+  },
+  "tooltip": {
+    "owner_only": "Réservé au propriétaire de l'organisation.",
+    "legal_incomplete": "Complétez l'identité légale avant d'émettre.",
+    "credit_note_exists": "Un avoir existe déjà pour cette facture."
+  },
+  "legal_field": {
+    "siret": "SIRET de votre organisation (14 chiffres)",
+    "siren": "SIREN/SIRET du client (clients français)",
+    "buyer_siret": "SIRET du client (14 chiffres, entité publique)",
+    "operation_category": "Catégorie d'opération de la facture",
+    "legal_street": "Adresse légale : rue",
+    "legal_postal_code": "Adresse légale : code postal",
+    "legal_city": "Adresse légale : ville",
+    "legal_country": "Adresse légale : pays",
+    "street": "Adresse du client : rue",
+    "postal_code": "Adresse du client : code postal",
+    "city": "Adresse du client : ville",
+    "country": "Adresse du client : pays",
+    "client": "Aucun client rattaché. Rattachez un client avant d'émettre."
+  }
+}

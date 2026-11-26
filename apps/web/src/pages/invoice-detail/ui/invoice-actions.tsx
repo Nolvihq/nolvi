@@ -13,11 +13,7 @@ import { MailActionButtons } from "@/features/invoice-send-email/ui/mail-action-
 import { ReminderDialog } from "@/features/invoice-reminder/ui/reminder-dialog";
 import { downloadInvoiceFile } from "@/entities/invoice/api";
 import type { InvoiceActionFlags } from "@/entities/invoice/model";
-import {
-  CREDIT_NOTE_EXISTS_TOOLTIP,
-  LEGAL_INCOMPLETE_TOOLTIP,
-  OWNER_ONLY_TOOLTIP,
-} from "@/entities/invoice/status";
+import { INVOICE_TOOLTIP } from "@/entities/invoice/status";
 import { useOrgSettings } from "@/pages/settings-vat/api";
 import { LEGAL_CHECKLIST_ID } from "./legal-checklist";
 import { LegalMissingList } from "@/widgets/legal-missing-list/ui/legal-missing-list";
@@ -49,7 +45,7 @@ function IssueButton({ flags, onClick }: IssueButtonProps) {
   if (flags.issueEnabled) return button;
 
   const isLegal = flags.issueDisabledReason === "legal";
-  const reason = isLegal ? LEGAL_INCOMPLETE_TOOLTIP : OWNER_ONLY_TOOLTIP;
+  const reason = isLegal ? INVOICE_TOOLTIP.legalIncomplete : INVOICE_TOOLTIP.ownerOnly;
   return (
     <TooltipProvider>
       <Tooltip>
@@ -113,7 +109,8 @@ function MarkPaidButton({ flags, onClick }: MarkPaidButtonProps) {
   );
   if (flags.markPaidEnabled) return button;
 
-  const reason = flags.markPaidDisabledReason === "credit-note" ? CREDIT_NOTE_EXISTS_TOOLTIP : OWNER_ONLY_TOOLTIP;
+  const reason =
+    flags.markPaidDisabledReason === "credit-note" ? INVOICE_TOOLTIP.creditNoteExists : INVOICE_TOOLTIP.ownerOnly;
   return (
     <DisabledWithReason id={MARK_PAID_REASON_ID} reason={reason}>
       {button}
@@ -125,9 +122,9 @@ const CREDIT_NOTE_REASON_ID = "credit-note-disabled-reason";
 const CITED_DEPOSIT_TOOLTIP = "Cet acompte est déduit sur une facture : créez d'abord un avoir sur celle-ci.";
 
 export function creditNoteReason(reason: InvoiceActionFlags["creditNoteDisabledReason"]): string {
-  if (reason === "exists") return CREDIT_NOTE_EXISTS_TOOLTIP;
+  if (reason === "exists") return INVOICE_TOOLTIP.creditNoteExists;
   if (reason === "cited") return CITED_DEPOSIT_TOOLTIP;
-  return OWNER_ONLY_TOOLTIP;
+  return INVOICE_TOOLTIP.ownerOnly;
 }
 
 interface CreditNoteButtonProps {

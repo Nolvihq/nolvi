@@ -1,1 +1,40 @@
-{}
+{
+  "status": {
+    "draft": "Draft",
+    "issued": "Issued",
+    "overdue": "Overdue",
+    "paid": "Paid",
+    "credit_note": "Credit note"
+  },
+  "facturx_status": {
+    "pending": "In progress",
+    "done": "Ready",
+    "failed": "Failed"
+  },
+  "line_source": {
+    "budget": "Budget",
+    "time": "Time",
+    "free": "Free",
+    "deposit": "Deposit"
+  },
+  "tooltip": {
+    "owner_only": "Restricted to the organisation owner.",
+    "legal_incomplete": "Complete the legal identity before issuing.",
+    "credit_note_exists": "A credit note already exists for this invoice."
+  },
+  "legal_field": {
+    "siret": "SIRET of your organisation (14 digits)",
+    "siren": "SIREN or SIRET of the client (French clients)",
+    "buyer_siret": "SIRET of the client (14 digits, public entity)",
+    "operation_category": "Operation category of the invoice",
+    "legal_street": "Legal address: street",
+    "legal_postal_code": "Legal address: postal code",
+    "legal_city": "Legal address: city",
+    "legal_country": "Legal address: country",
+    "street": "Client address: street",
+    "postal_code": "Client address: postal code",
+    "city": "Client address: city",
+    "country": "Client address: country",
+    "client": "No client attached. Attach a client before issuing."
+  }
+}

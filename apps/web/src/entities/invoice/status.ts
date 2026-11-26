@@ -1,49 +1,136 @@
 import type { LegalField, MissingLegalField } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
 
 // Métadonnées d'affichage des factures (UI-SPEC phase 6 : Color, Copywriting).
+// Les libellés sont des getters : la langue est lue à chaque lecture, jamais à l'import, donc les pages
+// qui importent ces tables suivent la langue active sans changement.
 
 export type InvoiceDisplayStatus = "DRAFT" | "ISSUED" | "OVERDUE" | "PAID" | "CREDIT_NOTE";
 
 export const INVOICE_STATUS_META: Record<InvoiceDisplayStatus, { label: string; badge: string }> = {
-  DRAFT: { label: "Brouillon", badge: "bg-slate-100 text-slate-700" },
-  ISSUED: { label: "Émise", badge: "bg-blue-100 text-blue-700" },
-  OVERDUE: { label: "En retard", badge: "bg-red-100 text-red-700" },
-  PAID: { label: "Payée", badge: "bg-green-100 text-green-700" },
-  CREDIT_NOTE: { label: "Avoir", badge: "bg-amber-50 text-amber-700" },
+  DRAFT: {
+    get label() {
+      return i18n.t("invoice:status.draft");
+    },
+    badge: "bg-slate-100 text-slate-700",
+  },
+  ISSUED: {
+    get label() {
+      return i18n.t("invoice:status.issued");
+    },
+    badge: "bg-blue-100 text-blue-700",
+  },
+  OVERDUE: {
+    get label() {
+      return i18n.t("invoice:status.overdue");
+    },
+    badge: "bg-red-100 text-red-700",
+  },
+  PAID: {
+    get label() {
+      return i18n.t("invoice:status.paid");
+    },
+    badge: "bg-green-100 text-green-700",
+  },
+  CREDIT_NOTE: {
+    get label() {
+      return i18n.t("invoice:status.credit_note");
+    },
+    badge: "bg-amber-50 text-amber-700",
+  },
 };
 
 export const FACTURX_STATUS_META: Record<"PENDING" | "DONE" | "FAILED", { label: string; badge: string }> = {
-  PENDING: { label: "En cours", badge: "bg-yellow-100 text-yellow-700" },
-  DONE: { label: "Prêt", badge: "bg-green-100 text-green-700" },
-  FAILED: { label: "Échec", badge: "bg-red-100 text-red-700" },
+  PENDING: {
+    get label() {
+      return i18n.t("invoice:facturx_status.pending");
+    },
+    badge: "bg-yellow-100 text-yellow-700",
+  },
+  DONE: {
+    get label() {
+      return i18n.t("invoice:facturx_status.done");
+    },
+    badge: "bg-green-100 text-green-700",
+  },
+  FAILED: {
+    get label() {
+      return i18n.t("invoice:facturx_status.failed");
+    },
+    badge: "bg-red-100 text-red-700",
+  },
 };
 
-export const LINE_SOURCE_LABEL = { BUDGET: "Budget", TIME: "Temps", FREE: "Libre", DEPOSIT: "Acompte" } as const;
+export const LINE_SOURCE_LABEL: Record<"BUDGET" | "TIME" | "FREE" | "DEPOSIT", string> = {
+  get BUDGET() {
+    return i18n.t("invoice:line_source.budget");
+  },
+  get TIME() {
+    return i18n.t("invoice:line_source.time");
+  },
+  get FREE() {
+    return i18n.t("invoice:line_source.free");
+  },
+  get DEPOSIT() {
+    return i18n.t("invoice:line_source.deposit");
+  },
+};
 
-export const OWNER_ONLY_TOOLTIP = "Réservé au propriétaire de l'organisation.";
-export const LEGAL_INCOMPLETE_TOOLTIP = "Complétez l'identité légale avant d'émettre.";
-export const CREDIT_NOTE_EXISTS_TOOLTIP = "Un avoir existe déjà pour cette facture.";
-
-export const BUYER_SIREN_LABEL = "SIREN/SIRET du client (clients français)";
-export const BUYER_SIRET_LABEL = "SIRET du client (14 chiffres, entité publique)";
+// Remplace les trois constantes OWNER_ONLY_TOOLTIP, LEGAL_INCOMPLETE_TOOLTIP et CREDIT_NOTE_EXISTS_TOOLTIP :
+// une chaîne nue ne peut pas porter de getter.
+export const INVOICE_TOOLTIP = {
+  get ownerOnly() {
+    return i18n.t("invoice:tooltip.owner_only");
+  },
+  get legalIncomplete() {
+    return i18n.t("invoice:tooltip.legal_incomplete");
+  },
+  get creditNoteExists() {
+    return i18n.t("invoice:tooltip.credit_note_exists");
+  },
+};
 
 export const LEGAL_FIELD_LABEL: Record<LegalField, string> = {
-  siret: "SIRET de votre organisation (14 chiffres)",
-  siren: BUYER_SIREN_LABEL,
-  operationCategory: "Catégorie d'opération de la facture",
-  legalStreet: "Adresse légale : rue",
-  legalPostalCode: "Adresse légale : code postal",
-  legalCity: "Adresse légale : ville",
-  legalCountry: "Adresse légale : pays",
-  street: "Adresse du client : rue",
-  postalCode: "Adresse du client : code postal",
-  city: "Adresse du client : ville",
-  country: "Adresse du client : pays",
-  client: "Aucun client rattaché. Rattachez un client avant d'émettre.",
+  get siret() {
+    return i18n.t("invoice:legal_field.siret");
+  },
+  get siren() {
+    return i18n.t("invoice:legal_field.siren");
+  },
+  get operationCategory() {
+    return i18n.t("invoice:legal_field.operation_category");
+  },
+  get legalStreet() {
+    return i18n.t("invoice:legal_field.legal_street");
+  },
+  get legalPostalCode() {
+    return i18n.t("invoice:legal_field.legal_postal_code");
+  },
+  get legalCity() {
+    return i18n.t("invoice:legal_field.legal_city");
+  },
+  get legalCountry() {
+    return i18n.t("invoice:legal_field.legal_country");
+  },
+  get street() {
+    return i18n.t("invoice:legal_field.street");
+  },
+  get postalCode() {
+    return i18n.t("invoice:legal_field.postal_code");
+  },
+  get city() {
+    return i18n.t("invoice:legal_field.city");
+  },
+  get country() {
+    return i18n.t("invoice:legal_field.country");
+  },
+  get client() {
+    return i18n.t("invoice:legal_field.client");
+  },
 };
 
 // Le champ `siret` existe côté vendeur ET acheteur : le libellé dépend du scope.
 export function legalItemLabel(item: MissingLegalField): string {
-  if (item.scope === "buyer" && item.field === "siret") return BUYER_SIRET_LABEL;
+  if (item.scope === "buyer" && item.field === "siret") return i18n.t("invoice:legal_field.buyer_siret");
   return LEGAL_FIELD_LABEL[item.field];
 }
