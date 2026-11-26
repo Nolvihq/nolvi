@@ -1,4 +1,5 @@
 import { DEFAULT_BRAND_COLOR, isValidBrandColor, type AccessStateDto, type OperationCategory } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
 import { normalizeSiren, validateSellerLegalForm } from "@/entities/legal/model";
 import type { OnboardingSettingsPatch } from "./api";
 
@@ -41,7 +42,10 @@ export function initialOrgName(savedName: string | undefined): string {
 export const DEFAULT_LEGAL_COUNTRY = "FR";
 export const DEFAULT_OPERATION_CATEGORY: OperationCategory = "SERVICES";
 export const DEFAULT_VAT_REGIME = "FRANCHISE";
-export const BRAND_COLOR_INVALID_MESSAGE = "Format invalide. Utilisez un code hexadécimal (ex. #4F46E5).";
+/** Résolu à l'appel : la langue peut changer entre deux rendus. */
+export function brandColorInvalidMessage(): string {
+  return i18n.t("shell:onboarding.brand_color_invalid");
+}
 
 export interface LegalStepValues {
   siret: string;
@@ -121,7 +125,7 @@ export function brandingStepInitial(saved: { logo: string | null; brandColor: st
 /** Message d'erreur de la couleur saisie, ou null (UX : le serveur reste l'autorité). */
 export function brandingStepColorError(brandColor: string): string | null {
   const value = brandColor.trim();
-  return value === "" || isValidBrandColor(value) ? null : BRAND_COLOR_INVALID_MESSAGE;
+  return value === "" || isValidBrandColor(value) ? null : brandColorInvalidMessage();
 }
 
 export function brandingStepPatch(values: BrandingStepValues, initial: BrandingStepValues): OnboardingSettingsPatch {

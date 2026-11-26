@@ -29,10 +29,12 @@ export function useAcceptLegal() {
 export type OnboardingSettings = OrgLegalIdentity & {
   logo: string | null;
   brandColor: string | null;
+  defaultLocale?: string | null;
 };
 
-export function useOnboardingSettings() {
+export function useOnboardingSettings(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ORG_SETTINGS_KEY,
     queryFn: () => api.get<OnboardingSettings>("/orgs/me/settings"),
   });

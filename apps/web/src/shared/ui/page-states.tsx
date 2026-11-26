@@ -1,4 +1,5 @@
 import { Lock, type LucideIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Button } from "./button";
 import { Skeleton } from "./skeleton";
 
@@ -6,6 +7,7 @@ import { Skeleton } from "./skeleton";
 // Avant : chaque page redéfinissait sa propre fonction ErrorState (~10 copies identiques).
 // Les textes par défaut couvrent le cas courant ; override via props pour un libellé spécifique
 // (ex. "Impossible de charger les projets.") ou de l'i18n (settings-vat passe t(...)).
+// Les textes par défaut viennent de `common:states.*` et suivent la langue active.
 
 interface PageErrorProps {
   onRetry: () => void;
@@ -14,18 +16,14 @@ interface PageErrorProps {
   retryLabel?: string;
 }
 
-export function PageError({
-  onRetry,
-  heading = "Impossible de charger les données.",
-  body = "Vérifiez votre connexion et réessayez.",
-  retryLabel = "Réessayer",
-}: PageErrorProps) {
+export function PageError({ onRetry, heading, body, retryLabel }: PageErrorProps) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="text-sm font-semibold text-red-600">{heading}</p>
-      <p className="text-sm text-slate-500">{body}</p>
+      <p className="text-sm font-semibold text-red-600">{heading ?? t("common:states.error.heading")}</p>
+      <p className="text-sm text-slate-500">{body ?? t("common:states.error.body")}</p>
       <Button variant="outline" onClick={onRetry} className="mt-1">
-        {retryLabel}
+        {retryLabel ?? t("common:states.error.retry")}
       </Button>
     </div>
   );
@@ -37,16 +35,13 @@ interface ForbiddenCardProps {
   body?: string;
 }
 
-export function ForbiddenCard({
-  icon: Icon = Lock,
-  heading = "Accès réservé",
-  body = "Cette page est réservée au propriétaire de l'organisation.",
-}: ForbiddenCardProps) {
+export function ForbiddenCard({ icon: Icon = Lock, heading, body }: ForbiddenCardProps) {
+  const { t } = useTranslation();
   return (
     <div className="flex max-w-xl flex-col items-center gap-2 rounded-lg border border-slate-200 bg-white p-4 text-center">
       <Icon className="h-10 w-10 text-slate-300" aria-hidden="true" />
-      <h2 className="text-sm font-semibold text-slate-900">{heading}</h2>
-      <p className="text-sm text-slate-500">{body}</p>
+      <h2 className="text-sm font-semibold text-slate-900">{heading ?? t("common:states.forbidden.heading")}</h2>
+      <p className="text-sm text-slate-500">{body ?? t("common:states.forbidden.body")}</p>
     </div>
   );
 }
