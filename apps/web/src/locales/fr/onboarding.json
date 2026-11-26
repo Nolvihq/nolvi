@@ -1,1 +1,49 @@
-{}
+{
+  "checklist": {
+    "title": "Premiers pas",
+    "progress": "{{done}} sur {{total}}",
+    "subtitle": "Cette liste suit l'état réel de votre espace.",
+    "hide": "Masquer",
+    "hide_aria": "Masquer la checklist de démarrage",
+    "hidden_line": "Checklist de démarrage masquée.",
+    "show": "Afficher",
+    "step_done": "Fait",
+    "step_todo": "À faire",
+    "missing": "Il manque : {{labels}}.",
+    "owner_hint": "À compléter par le propriétaire de l'organisation.",
+    "complete_cta": "Compléter",
+    "steps": {
+      "legal_identity": {
+        "title": "Identité légale complète"
+      },
+      "first_client": {
+        "title": "Créer votre premier client",
+        "body": "Un client est nécessaire pour émettre une facture.",
+        "cta": "Ajouter un client"
+      },
+      "first_proposal_sent": {
+        "title": "Envoyer votre première proposition",
+        "body": "Créez une proposition depuis un deal, puis envoyez-la à votre client.",
+        "cta": "Voir les propositions"
+      },
+      "first_invoice_issued": {
+        "title": "Émettre votre première facture",
+        "body": "Émettez une facture une fois l'identité légale complète.",
+        "cta": "Voir les factures"
+      }
+    },
+    "instance": {
+      "title": "Instance",
+      "help": "Ces réglages se font dans la configuration de l'API.",
+      "smtp_ok": "Email (SMTP) : configuré.",
+      "smtp_missing": "Email (SMTP) non configuré : pas de vérification d'email, pas de réinitialisation par email, pas d'export mensuel des factures.",
+      "stripe_ok": "Paiement (Stripe) : configuré.",
+      "stripe_missing": "Paiement (Stripe) non configuré : les liens de paiement ne sont pas disponibles.",
+      "ai_missing": "IA non configurée : la génération de propositions par IA est indisponible.",
+      "ai_configured": "IA : configurée ({{provider}}, {{model}}). {{status}}",
+      "ai_model_tested": "Modèle testé par le projet.",
+      "ai_model_untested": "Modèle non testé.",
+      "public_url_local": "L'URL publique de l'instance pointe vers localhost : les liens des emails ne fonctionneront pas depuis une autre machine."
+    }
+  }
+}

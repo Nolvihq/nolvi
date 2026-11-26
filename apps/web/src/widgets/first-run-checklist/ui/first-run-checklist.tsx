@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { AlertTriangle, Circle, CheckCircle2 } from "lucide-react";
 import type { FirstRunChecklistDto, InstanceStatusDto } from "@kessel/shared";
 import { cn } from "@/shared/lib/utils";
@@ -19,7 +20,6 @@ const CARD_CLASS = "mb-6 rounded-lg border border-slate-200 bg-white p-4";
 const LINK_CLASS = "text-xs text-slate-900 underline underline-offset-2 hover:no-underline";
 // Cible tactile de 44 px pour les liens d'action des étapes (hors ligne masquée, qui reste un lien de texte).
 const ACTION_LINK_CLASS = cn(LINK_CLASS, "inline-flex min-h-11 items-center");
-const OWNER_HINT = "À compléter par le propriétaire de l'organisation.";
 
 function readHidden(orgId: string): boolean {
   try {
@@ -45,6 +45,7 @@ interface StepRowProps {
 }
 
 function StepStatusIcon({ done }: { done: boolean }) {
+  const { t } = useTranslation();
   return (
     <>
       {done ? (
@@ -52,22 +53,23 @@ function StepStatusIcon({ done }: { done: boolean }) {
       ) : (
         <Circle className="mt-1 h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />
       )}
-      <span className="sr-only">{done ? "Fait" : "À faire"}</span>
+      <span className="sr-only">{done ? t("onboarding:checklist.step_done") : t("onboarding:checklist.step_todo")}</span>
     </>
   );
 }
 
 function LegalIdentityDetails({ step, isOwner }: { step: ChecklistStepView; isOwner: boolean }) {
+  const { t } = useTranslation();
   const labels = step.missing.map((item) => legalItemLabel(item)).join(", ");
   return (
     <>
-      {labels && <p className="text-xs text-slate-500">{`Il manque : ${labels}.`}</p>}
+      {labels && <p className="text-xs text-slate-500">{t("onboarding:checklist.missing", { labels })}</p>}
       {isOwner ? (
         <Link to="/settings/legal" className={ACTION_LINK_CLASS}>
-          Compléter
+          {t("onboarding:checklist.complete_cta")}
         </Link>
       ) : (
-        <p className="text-xs text-slate-500">{OWNER_HINT}</p>
+        <p className="text-xs text-slate-500">{t("onboarding:checklist.owner_hint")}</p>
       )}
     </>
   );
@@ -92,11 +94,12 @@ function StepRow({ step, isOwner, isViewer }: StepRowProps) {
 }
 
 function InstanceBlock({ instance }: { instance: InstanceStatusDto }) {
+  const { t } = useTranslation();
   return (
     <div>
       <Separator className="my-4" />
-      <h3 className="text-sm font-semibold text-slate-900">Instance</h3>
-      <p className="text-xs text-slate-500">Ces réglages se font dans la configuration de l'API.</p>
+      <h3 className="text-sm font-semibold text-slate-900">{t("onboarding:checklist.instance.title")}</h3>
+      <p className="text-xs text-slate-500">{t("onboarding:checklist.instance.help")}</p>
       <ul role="list" className="mt-2 flex flex-col gap-2">
         {instanceLines(instance).map((line) => (
           <li key={line.key} className="flex items-start gap-2">
@@ -114,6 +117,7 @@ function InstanceBlock({ instance }: { instance: InstanceStatusDto }) {
 }
 
 function ChecklistCard({ dto }: { dto: FirstRunChecklistDto }) {
+  const { t } = useTranslation();
   const { isOwner, isViewer } = useActiveRole();
   const [hidden, setHidden] = useState(() => readHidden(dto.orgId));
   const view = checklistView(dto, hidden);
@@ -128,9 +132,9 @@ function ChecklistCard({ dto }: { dto: FirstRunChecklistDto }) {
   if (view.kind === "hidden-line") {
     return (
       <div className="mb-6 flex items-center gap-2 text-xs text-slate-500">
-        <span>Checklist de démarrage masquée.</span>
+        <span>{t("onboarding:checklist.hidden_line")}</span>
         <button type="button" className={cn(LINK_CLASS, "inline-flex min-h-6 items-center")} onClick={() => changeHidden(false)}>
-          Afficher
+          {t("onboarding:checklist.show")}
         </button>
       </div>
     );
@@ -142,20 +146,20 @@ function ChecklistCard({ dto }: { dto: FirstRunChecklistDto }) {
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline gap-2">
             <h2 id="first-run-checklist-title" className="text-base font-semibold text-slate-900">
-              Premiers pas
+              {t("onboarding:checklist.title")}
             </h2>
-            <span className="text-xs text-slate-500">{`${view.doneCount} sur ${dto.total}`}</span>
+            <span className="text-xs text-slate-500">{t("onboarding:checklist.progress", { done: view.doneCount, total: dto.total })}</span>
           </div>
-          <p className="text-xs text-slate-500">Cette liste suit l'état réel de votre espace.</p>
+          <p className="text-xs text-slate-500">{t("onboarding:checklist.subtitle")}</p>
         </div>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          aria-label="Masquer la checklist de démarrage"
+          aria-label={t("onboarding:checklist.hide_aria")}
           onClick={() => changeHidden(true)}
         >
-          Masquer
+          {t("onboarding:checklist.hide")}
         </Button>
       </div>
       <ol role="list" className="mt-4">

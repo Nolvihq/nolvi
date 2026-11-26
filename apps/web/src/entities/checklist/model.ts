@@ -1,4 +1,5 @@
 import type { FirstRunChecklistDto, InstanceStatusDto, MissingLegalField } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
 
 // Décision d'affichage de la carte « Premiers pas » (D-14, D-15). Pure et testée : l'état de chaque étape
 // vient uniquement du DTO de l'API, rien n'est coché à la main. Le masquage (U-07) est local au navigateur.
@@ -36,7 +37,7 @@ export function checklistView(dto: FirstRunChecklistDto, hidden: boolean): Check
   const steps: ChecklistStepView[] = [
     {
       key: "legalIdentity",
-      label: "Identité légale complète",
+      label: i18n.t("onboarding:checklist.steps.legal_identity.title"),
       done: legalIdentity.done,
       missing: legalIdentity.missing,
       description: null,
@@ -44,27 +45,27 @@ export function checklistView(dto: FirstRunChecklistDto, hidden: boolean): Check
     },
     {
       key: "firstClient",
-      label: "Créer votre premier client",
+      label: i18n.t("onboarding:checklist.steps.first_client.title"),
       done: firstClient.done,
       missing: [],
-      description: "Un client est nécessaire pour émettre une facture.",
-      action: { label: "Ajouter un client", href: "/organisations" },
+      description: i18n.t("onboarding:checklist.steps.first_client.body"),
+      action: { label: i18n.t("onboarding:checklist.steps.first_client.cta"), href: "/organisations" },
     },
     {
       key: "firstProposalSent",
-      label: "Envoyer votre première proposition",
+      label: i18n.t("onboarding:checklist.steps.first_proposal_sent.title"),
       done: firstProposalSent.done,
       missing: [],
-      description: "Créez une proposition depuis un deal, puis envoyez-la à votre client.",
-      action: { label: "Voir les propositions", href: "/proposals" },
+      description: i18n.t("onboarding:checklist.steps.first_proposal_sent.body"),
+      action: { label: i18n.t("onboarding:checklist.steps.first_proposal_sent.cta"), href: "/proposals" },
     },
     {
       key: "firstInvoiceIssued",
-      label: "Émettre votre première facture",
+      label: i18n.t("onboarding:checklist.steps.first_invoice_issued.title"),
       done: firstInvoiceIssued.done,
       missing: [],
-      description: "Émettez une facture une fois l'identité légale complète.",
-      action: { label: "Voir les factures", href: "/invoices" },
+      description: i18n.t("onboarding:checklist.steps.first_invoice_issued.body"),
+      action: { label: i18n.t("onboarding:checklist.steps.first_invoice_issued.cta"), href: "/invoices" },
     },
   ];
 
@@ -84,9 +85,12 @@ export interface InstanceLine {
 // Ces lignes n'entrent pas dans le décompte « n sur 4 ».
 /** Ligne IA du bloc Instance : fournisseur, modèle et statut de test renvoyés par l'API (D-15). */
 export function instanceAiLine(ai: InstanceStatusDto["ai"]): string {
-  if (!ai.configured) return "IA non configurée : la génération de propositions par IA est indisponible.";
-  const status = ai.modelStatus === "tested" ? "Modèle testé par le projet." : "Modèle non testé.";
-  return `IA : configurée (${ai.provider}, ${ai.model}). ${status}`;
+  if (!ai.configured) return i18n.t("onboarding:checklist.instance.ai_missing");
+  const status =
+    ai.modelStatus === "tested"
+      ? i18n.t("onboarding:checklist.instance.ai_model_tested")
+      : i18n.t("onboarding:checklist.instance.ai_model_untested");
+  return i18n.t("onboarding:checklist.instance.ai_configured", { provider: ai.provider, model: ai.model, status });
 }
 
 export function instanceLines(instance: InstanceStatusDto): InstanceLine[] {
@@ -95,15 +99,15 @@ export function instanceLines(instance: InstanceStatusDto): InstanceLine[] {
       key: "smtp",
       ok: instance.smtp,
       text: instance.smtp
-        ? "Email (SMTP) : configuré."
-        : "Email (SMTP) non configuré : pas de vérification d'email, pas de réinitialisation par email, pas d'export mensuel des factures.",
+        ? i18n.t("onboarding:checklist.instance.smtp_ok")
+        : i18n.t("onboarding:checklist.instance.smtp_missing"),
     },
     {
       key: "stripe",
       ok: instance.stripe,
       text: instance.stripe
-        ? "Paiement (Stripe) : configuré."
-        : "Paiement (Stripe) non configuré : les liens de paiement ne sont pas disponibles.",
+        ? i18n.t("onboarding:checklist.instance.stripe_ok")
+        : i18n.t("onboarding:checklist.instance.stripe_missing"),
     },
     {
       key: "ai",
@@ -115,7 +119,7 @@ export function instanceLines(instance: InstanceStatusDto): InstanceLine[] {
     lines.push({
       key: "publicUrl",
       ok: false,
-      text: "L'URL publique de l'instance pointe vers localhost : les liens des emails ne fonctionneront pas depuis une autre machine.",
+      text: i18n.t("onboarding:checklist.instance.public_url_local"),
     });
   }
   return lines;
