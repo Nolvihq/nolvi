@@ -40,8 +40,10 @@ const NO_COLLECTION_STATUSES: readonly string[] = ["REJECTED", "REFUSED", "NOT_A
 
 // État d'encaissement affiché (D-05, UI-SPEC S4). Pur : l'écho 212 de la PA vient des événements stockés, jamais de
 // transmission.lifecycleCode (dernier code gagnant : un 205 postérieur l'écraserait, RESEARCH Pitfall 3).
+// Une transmission FAILED que le renvoi ne peut plus relancer (canRetry faux) ne sera jamais déposée : aucune attente
+// d'encaissement n'est affichée (WR-06). Une FAILED renvoyable peut encore être déposée, l'attente reste affichée.
 export function collectionState(
-  transmission: { status: string },
+  transmission: { status: string; canRetry?: boolean },
   notice: CollectionNoticeSource | null,
   has212: boolean,
 ): InvoiceCollectionDto | null {
@@ -52,6 +54,7 @@ export function collectionState(
   });
   if (has212) return state("CONFIRMED");
   if (!notice || notice.status === "NOT_DUE" || NO_COLLECTION_STATUSES.includes(transmission.status)) return null;
+  if (transmission.status === "FAILED" && transmission.canRetry !== true) return null;
 
   const deposited = transmission.status === "DEPOSITED";
   switch (notice.status) {
@@ -130,7 +133,7 @@ export class TransmissionReadService {
       // Renvoi permis : la PA n'a jamais accepté le fichier (D-11) ; sinon la correction passe par un avoir.
       // CONNECTION_REPLACED et FILE_ALTERED : jamais de renvoi (transmission-failure).
       canRetry: retryable,
-      collection: collectionState(transmission, notice, echo212 !== null),
+      collection: collectionState({ status: transmission.status, canRetry: retryable }, notice, echo212 !== null),
       events: events.map(
         (event): InvoiceTransmissionEventDto => ({
           id: event.id,

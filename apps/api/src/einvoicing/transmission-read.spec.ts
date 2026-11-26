@@ -350,7 +350,9 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
     const AMOUNTS = [{ vatRatePercent: "20", amount: "120.00" }];
 
     interface NoticeSeed {
-      transmission?: "SUBMITTED" | "DEPOSITED" | "REJECTED";
+      transmission?: "SUBMITTED" | "DEPOSITED" | "REJECTED" | "FAILED";
+      // FAILED renvoyable : la PA n'a jamais accepté le fichier (pas d'identifiant PA) et aucune raison définitive.
+      retryableFailure?: boolean;
       notice?: {
         status: "QUEUED" | "SENDING" | "SENT" | "FAILED" | "NOT_DUE";
         attempts?: number;
@@ -363,7 +365,11 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
       const { invoiceId, transmissionId } = await issued(orgA);
       await app.basePrisma.invoiceTransmission.update({
         where: { id: transmissionId },
-        data: { status: seed.transmission ?? "DEPOSITED", paInvoiceId: PA_INVOICE_ID },
+        data: {
+          status: seed.transmission ?? "DEPOSITED",
+          paInvoiceId: seed.retryableFailure ? null : PA_INVOICE_ID,
+          ...(seed.retryableFailure ? { reasonCode: "PRECHECK" } : {}),
+        },
       });
       if (seed.notice) {
         await app.basePrisma.invoiceCollectionNotice.create({
@@ -387,6 +393,7 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
 
     it.each([
       ["QUEUED sur une transmission SUBMITTED : WAITING_DEPOSIT", { transmission: "SUBMITTED", notice: { status: "QUEUED" } }, { state: "WAITING_DEPOSIT", nextAttemptAt: null, canResend: false }],
+      ["QUEUED sur une transmission FAILED encore renvoyable : WAITING_DEPOSIT", { transmission: "FAILED", retryableFailure: true, notice: { status: "QUEUED" } }, { state: "WAITING_DEPOSIT", nextAttemptAt: null, canResend: false }],
       ["QUEUED sans essai sur DEPOSITED : QUEUED", { notice: { status: "QUEUED" } }, { state: "QUEUED", nextAttemptAt: null, canResend: false }],
       [
         "QUEUED après 2 essais en erreur 503 : RETRYING avec l'heure du prochain essai",
@@ -425,6 +432,7 @@ describe("lecture de la transmission d'une facture (real Postgres, faux adaptate
       ["NOT_DUE : aucun bloc", { notice: { status: "NOT_DUE", lastErrorCode: "GOODS" } }],
       ["facture sans notice : aucun bloc", {}],
       ["transmission REJECTED avec notice : aucun bloc", { transmission: "REJECTED", notice: { status: "QUEUED" } }],
+      ["transmission FAILED non renvoyable avec notice QUEUED : aucune attente de dépôt (WR-06)", { transmission: "FAILED", notice: { status: "QUEUED" } }],
     ] as [string, NoticeSeed][])("%s", async (_label, seed) => {
       const invoiceId = await seeded(seed);
 
