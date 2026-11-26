@@ -954,3 +954,72 @@ describe("SuperPdpAdapter.sendCollection", () => {
     expect(requests).toHaveLength(0);
   });
 });
+
+describe("SuperPdpAdapter.sendCollection : classification des erreurs", () => {
+  it("un 401 : un seul nouveau jeton puis ACCEPTED ; un second 401 donne AUTH_FAILED", async () => {
+    const recovered = fakeFetch({
+      [TOKEN_URL]: [tokenOk("tok-1"), tokenOk("tok-2")],
+      [EVENTS_URL]: [() => json(httpKo(401), 401), () => json(event(78, { status_code: "fr:212" }))],
+    });
+    const rejected = fakeFetch({
+      [TOKEN_URL]: [tokenOk("tok-1"), tokenOk("tok-2")],
+      [EVENTS_URL]: [() => json(httpKo(401), 401), () => json(httpKo(401), 401)],
+    });
+
+    expect(await collect(recovered.fetchImpl)).toEqual({ kind: "ACCEPTED", paEventId: "78" });
+    expect(tokenRequests(recovered.requests)).toHaveLength(2);
+    expect(await collect(rejected.fetchImpl)).toEqual({ kind: "AUTH_FAILED" });
+    expect(callsTo(rejected.requests, EVENTS_URL)).toHaveLength(2);
+  });
+
+  it("un 403 donne AUTH_FAILED sans nouvel essai (même règle que submit)", async () => {
+    const { fetchImpl, requests } = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [() => json(httpKo(403), 403)] });
+
+    expect(await collect(fetchImpl)).toEqual({ kind: "AUTH_FAILED" });
+    expect(requests).toHaveLength(2);
+  });
+
+  it("un 400 (facture inconnue) donne REFUSED avec le code ou le statut, jamais le message de la PA", async () => {
+    const withCode = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [() => json(httpKo(400, 1234), 400)] });
+    const withoutCode = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [() => json(httpKo(404), 404)] });
+
+    const first = await collect(withCode.fetchImpl);
+    expect(first).toEqual({ kind: "REFUSED", code: "1234" });
+    expect(JSON.stringify(first)).not.toContain(PA_MESSAGE);
+    expect(await collect(withoutCode.fetchImpl)).toEqual({ kind: "REFUSED", code: "404" });
+  });
+
+  it.each([408, 429, 500, 503])("un %i donne RETRYABLE avec le statut", async (status) => {
+    const { fetchImpl } = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [() => json(httpKo(status), status)] });
+
+    expect(await collect(fetchImpl)).toEqual({ kind: "RETRYABLE", code: String(status) });
+  });
+
+  it("une erreur réseau donne RETRYABLE NETWORK et un délai dépassé RETRYABLE TIMEOUT", async () => {
+    const network = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [throwNetwork] });
+    const timeout = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [throwTimeout] });
+
+    expect(await collect(network.fetchImpl)).toEqual({ kind: "RETRYABLE", code: "NETWORK" });
+    expect(await collect(timeout.fetchImpl)).toEqual({ kind: "RETRYABLE", code: "TIMEOUT" });
+  });
+
+  it("un 2xx illisible donne RETRYABLE MALFORMED, jamais REFUSED (l'avis a peut-être été enregistré)", async () => {
+    const notJson = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [() => new Response("ok", { status: 200 })] });
+    const badShape = fakeFetch({ [TOKEN_URL]: [tokenOk()], [EVENTS_URL]: [() => json({ id: "soixante-dix-sept" })] });
+
+    for (const { fetchImpl } of [notJson, badShape]) {
+      expect(await collect(fetchImpl)).toEqual({ kind: "RETRYABLE", code: "MALFORMED" });
+    }
+  });
+
+  it("ne renvoie ni le secret, ni le jeton, ni le message de la PA", async () => {
+    const { fetchImpl } = fakeFetch({
+      [TOKEN_URL]: [tokenOk("tok-secret")],
+      [EVENTS_URL]: [() => json(httpKo(422, 7), 422)],
+    });
+
+    const serialized = JSON.stringify(await collect(fetchImpl));
+
+    for (const leak of [CREDS.clientSecret, "tok-secret", PA_MESSAGE]) expect(serialized).not.toContain(leak);
+  });
+});

@@ -167,3 +167,66 @@ describe("fakeLifecycleEvents", () => {
     expect(fakeLifecycleEvents("p", ["200"], 123)[0]?.occurredAt).toBe("2026-11-26T10:00:23Z");
   });
 });
+
+describe("FakePaAdapter (encaissement 212)", () => {
+  const COLLECTION = {
+    paInvoiceId: "fake-1",
+    paidOn: "2026-11-26",
+    currency: "EUR" as const,
+    amounts: [{ vatRatePercent: "20", amount: "120.00" }],
+  };
+
+  it("consomme collectionResults dans l'ordre puis accepte par défaut, et enregistre chaque appel", async () => {
+    const adapter = new FakePaAdapter({
+      collectionResults: [{ kind: "RETRYABLE", code: "503" }, { kind: "REFUSED", code: "400" }],
+    });
+
+    expect(await adapter.sendCollection(CREDS, COLLECTION)).toEqual({ kind: "RETRYABLE", code: "503" });
+    expect(await adapter.sendCollection(CREDS, COLLECTION)).toEqual({ kind: "REFUSED", code: "400" });
+    expect(await adapter.sendCollection(CREDS, COLLECTION)).toMatchObject({ kind: "ACCEPTED" });
+    expect(adapter.calls.sendCollection).toHaveLength(3);
+    expect(adapter.calls.sendCollection[0]).toBe(COLLECTION);
+  });
+
+  it("setCollectionResults remplace la file", async () => {
+    const adapter = new FakePaAdapter({ collectionResults: [{ kind: "REFUSED", code: "400" }] });
+    adapter.setCollectionResults([{ kind: "RETRYABLE", code: "429" }]);
+
+    expect(await adapter.sendCollection(CREDS, COLLECTION)).toEqual({ kind: "RETRYABLE", code: "429" });
+  });
+
+  it("des identifiants rejetés donnent AUTH_FAILED", async () => {
+    const adapter = new FakePaAdapter({ connection: { ok: false, code: "INVALID_CREDENTIALS" } });
+
+    expect(await adapter.sendCollection(CREDS, COLLECTION)).toEqual({ kind: "AUTH_FAILED" });
+  });
+
+  it("FAKE_LOST_RESPONSE lève mais enregistre l'écho 212 que listInvoiceEvents retrouve", async () => {
+    const adapter = new FakePaAdapter({
+      events: fakeLifecycleEvents("fake-1", ["200", "205"]),
+      collectionResults: [FAKE_LOST_RESPONSE],
+    });
+
+    await expect(adapter.sendCollection(CREDS, COLLECTION)).rejects.toThrow();
+
+    const listed = await adapter.listInvoiceEvents(CREDS, "fake-1");
+    if (listed.kind !== "OK") throw new Error("attendu OK");
+    const echoes = listed.value.filter((event) => event.lifecycleCode === "212");
+    expect(echoes).toHaveLength(1);
+    expect(echoes[0].paEventId).toBe("3");
+
+    const page = await adapter.listEvents(CREDS, { afterCursor: "2", limit: 10 });
+    if (page.kind !== "OK") throw new Error("attendu OK");
+    expect(page.value.events.map((event) => event.lifecycleCode)).toEqual(["212"]);
+  });
+
+  it("un succès par défaut n'enregistre aucun écho 212", async () => {
+    const adapter = new FakePaAdapter();
+
+    await adapter.sendCollection(CREDS, COLLECTION);
+
+    const listed = await adapter.listInvoiceEvents(CREDS, "fake-1");
+    if (listed.kind !== "OK") throw new Error("attendu OK");
+    expect(listed.value).toEqual([]);
+  });
+});
