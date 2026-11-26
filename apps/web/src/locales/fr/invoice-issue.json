@@ -35,5 +35,36 @@
       "deduct": "Déduire de cette facture",
       "deducting": "Déduction…"
     }
+  },
+  "credit_note": {
+    "this_invoice": "cette facture",
+    "title": "Créer un avoir pour {{label}} ?",
+    "description": "L'avoir annule intégralement la facture : mêmes lignes, montants négatifs. Il reçoit son propre numéro (AV-…) et ne peut pas être modifié. Les avoirs partiels ne sont pas disponibles.",
+    "release_time": "Les saisies de temps de cette facture redeviendront facturables.",
+    "release_budget": "Le budget du projet pourra être facturé de nouveau.",
+    "refund_warning": "Cette facture est déjà payée : le remboursement est à effectuer manuellement.",
+    "deposit_no_longer_deductible": "L'acompte ne sera plus déductible. Le remboursement du client reste à faire hors de Kessel.",
+    "deposits_released": "Les acomptes déduits par cette facture redeviendront disponibles.",
+    "draft_entry": "Brouillon",
+    "invoice_entry": "Facture {{number}}",
+    "legal_missing": {
+      "title": "Identité légale incomplète : l'avoir ne peut pas être créé.",
+      "body": "Complétez ces informations puis cliquez de nouveau sur Créer l'avoir :"
+    },
+    "cited": {
+      "title": "Cet acompte est déduit sur une facture : l'avoir ne peut pas être créé.",
+      "body": "Créez d'abord un avoir sur la facture de solde pour libérer l'acompte, puis revenez ici :"
+    },
+    "cancel": "Ne pas créer l'avoir",
+    "confirm": "Créer l'avoir",
+    "confirm_pending": "Création…",
+    "toast": {
+      "owner_only": "Seul le propriétaire peut créer un avoir.",
+      "exists": "Un avoir existe déjà pour cette facture.",
+      "generic_error": "Impossible de créer l'avoir. Réessayez.",
+      "created_numbered": "Avoir {{number}} créé.",
+      "created": "Avoir créé.",
+      "view": "Voir l'avoir"
+    }
   }
 }

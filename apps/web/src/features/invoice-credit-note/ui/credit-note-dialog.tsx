@@ -2,6 +2,7 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { InvoiceDetailDto, MissingLegalField } from "@kessel/shared";
 import {
   AlertDialog,
@@ -37,12 +38,6 @@ const CREDIT_NOTE_EXISTS_CODE = "CREDIT_NOTE_EXISTS";
 const DEPOSIT_CITED_CODE = "DEPOSIT_CITED";
 const LINK_CLASS = "text-slate-900 underline underline-offset-2";
 
-const OWNER_ONLY_TOAST = "Seul le propriétaire peut créer un avoir.";
-const EXISTS_TOAST = "Un avoir existe déjà pour cette facture.";
-const GENERIC_ERROR_TOAST = "Impossible de créer l'avoir. Réessayez.";
-const RELEASE_TIME_NOTICE = "Les saisies de temps de cette facture redeviendront facturables.";
-const RELEASE_BUDGET_NOTICE = "Le budget du projet pourra être facturé de nouveau.";
-
 interface CreditNoteDialogProps {
   invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "lines" | "isDeposit" | "docType">;
   open: boolean;
@@ -52,12 +47,13 @@ interface CreditNoteDialogProps {
 }
 
 export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissing }: CreditNoteDialogProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [legalMissing, setLegalMissing] = useState<MissingLegalField[] | null>(null);
   const [citedBy, setCitedBy] = useState<{ id: string; label: string }[] | null>(null);
   const { mutate, isPending } = useCreateCreditNote();
-  const label = invoice.invoiceNumber ?? "cette facture";
+  const label = invoice.invoiceNumber ?? t("invoice-issue:credit_note.this_invoice");
   const refundWarning = creditNoteRefundWarning(invoice.status);
   const hasTimeLines = invoice.lines.some((line) => line.sourceType === "TIME");
   const hasBudgetLines = invoice.lines.some((line) => line.sourceType === "BUDGET");
@@ -81,8 +77,15 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
     mutate(invoice.id, {
       onSuccess: (creditNote) => {
         toast.success(
-          creditNote.invoiceNumber ? `Avoir ${creditNote.invoiceNumber} créé.` : "Avoir créé.",
-          { action: { label: "Voir l'avoir", onClick: () => navigate(`/invoices/${creditNote.id}`) } },
+          creditNote.invoiceNumber
+            ? t("invoice-issue:credit_note.toast.created_numbered", { number: creditNote.invoiceNumber })
+            : t("invoice-issue:credit_note.toast.created"),
+          {
+            action: {
+              label: t("invoice-issue:credit_note.toast.view"),
+              onClick: () => navigate(`/invoices/${creditNote.id}`),
+            },
+          },
         );
         onOpenChange(false);
       },
@@ -104,8 +107,12 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
         }
         toast.error(
           code === CREDIT_NOTE_EXISTS_CODE
-            ? EXISTS_TOAST
-            : mutationErrorMessage(error, { [HTTP_FORBIDDEN]: OWNER_ONLY_TOAST }, GENERIC_ERROR_TOAST),
+            ? t("invoice-issue:credit_note.toast.exists")
+            : mutationErrorMessage(
+                error,
+                { [HTTP_FORBIDDEN]: t("invoice-issue:credit_note.toast.owner_only") },
+                t("invoice-issue:credit_note.toast.generic_error"),
+              ),
         );
         onOpenChange(false);
       },
@@ -116,13 +123,10 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Créer un avoir pour {label} ?</AlertDialogTitle>
-          <AlertDialogDescription>
-            L'avoir annule intégralement la facture : mêmes lignes, montants négatifs. Il reçoit son propre
-            numéro (AV-…) et ne peut pas être modifié. Les avoirs partiels ne sont pas disponibles.
-          </AlertDialogDescription>
-          {hasTimeLines && <p className="text-xs text-slate-500">{RELEASE_TIME_NOTICE}</p>}
-          {hasBudgetLines && <p className="text-xs text-slate-500">{RELEASE_BUDGET_NOTICE}</p>}
+          <AlertDialogTitle>{t("invoice-issue:credit_note.title", { label })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("invoice-issue:credit_note.description")}</AlertDialogDescription>
+          {hasTimeLines && <p className="text-xs text-slate-500">{t("invoice-issue:credit_note.release_time")}</p>}
+          {hasBudgetLines && <p className="text-xs text-slate-500">{t("invoice-issue:credit_note.release_budget")}</p>}
           {depositNotices.map((notice) => (
             <p key={notice} className="text-xs text-slate-500">
               {notice}
@@ -146,12 +150,8 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
             <div className="flex items-start gap-2">
               <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="flex-1">
-                <p className="text-sm font-semibold">
-                  Identité légale incomplète : l'avoir ne peut pas être créé.
-                </p>
-                <p className="mt-1 text-xs">
-                  Complétez ces informations puis cliquez de nouveau sur Créer l'avoir :
-                </p>
+                <p className="text-sm font-semibold">{t("invoice-issue:credit_note.legal_missing.title")}</p>
+                <p className="mt-1 text-xs">{t("invoice-issue:credit_note.legal_missing.body")}</p>
                 {renderLegalMissing(legalMissing)}
               </div>
             </div>
@@ -162,12 +162,8 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
             <div className="flex items-start gap-2">
               <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="flex-1">
-                <p className="text-sm font-semibold">
-                  Cet acompte est déduit sur une facture : l'avoir ne peut pas être créé.
-                </p>
-                <p className="mt-1 text-xs">
-                  Créez d'abord un avoir sur la facture de solde pour libérer l'acompte, puis revenez ici :
-                </p>
+                <p className="text-sm font-semibold">{t("invoice-issue:credit_note.cited.title")}</p>
+                <p className="mt-1 text-xs">{t("invoice-issue:credit_note.cited.body")}</p>
                 <ul className="mt-2 list-inside list-disc text-xs">
                   {citedBy.map((entry) => (
                     <li key={entry.id}>
@@ -184,7 +180,7 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button variant="outline" disabled={isPending}>
-              Ne pas créer l'avoir
+              {t("invoice-issue:credit_note.cancel")}
             </Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild onClick={handleCreate}>
@@ -193,7 +189,7 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
               disabled={isPending}
               aria-busy={isPending}
             >
-              {isPending ? "Création…" : "Créer l'avoir"}
+              {isPending ? t("invoice-issue:credit_note.confirm_pending") : t("invoice-issue:credit_note.confirm")}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>

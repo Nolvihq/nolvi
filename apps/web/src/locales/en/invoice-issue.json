@@ -35,5 +35,36 @@
       "deduct": "Deduct from this invoice",
       "deducting": "Deducting…"
     }
+  },
+  "credit_note": {
+    "this_invoice": "this invoice",
+    "title": "Create a credit note for {{label}}?",
+    "description": "The credit note cancels the invoice in full: same lines, negative amounts. It receives its own number (AV-…) and cannot be edited. Partial credit notes are not available.",
+    "release_time": "The time entries on this invoice will become billable again.",
+    "release_budget": "The project budget can be invoiced again.",
+    "refund_warning": "This invoice has already been paid: the refund must be made manually.",
+    "deposit_no_longer_deductible": "The deposit will no longer be deductible. Refunding the client remains to be done outside Kessel.",
+    "deposits_released": "The deposits deducted by this invoice will become available again.",
+    "draft_entry": "Draft",
+    "invoice_entry": "Invoice {{number}}",
+    "legal_missing": {
+      "title": "Legal identity incomplete: the credit note cannot be created.",
+      "body": "Complete this information, then click Create credit note again:"
+    },
+    "cited": {
+      "title": "This deposit is deducted on an invoice: the credit note cannot be created.",
+      "body": "First create a credit note on the final invoice to release the deposit, then come back here:"
+    },
+    "cancel": "Do not create the credit note",
+    "confirm": "Create credit note",
+    "confirm_pending": "Creating…",
+    "toast": {
+      "owner_only": "Only the owner can create a credit note.",
+      "exists": "A credit note already exists for this invoice.",
+      "generic_error": "Could not create the credit note. Try again.",
+      "created_numbered": "Credit note {{number}} created.",
+      "created": "Credit note created.",
+      "view": "View the credit note"
+    }
   }
 }
