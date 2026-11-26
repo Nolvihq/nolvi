@@ -54,6 +54,10 @@ export interface SellerLegalIdentity {
   legalPostalCode?: string | null;
   legalCity?: string | null;
   legalCountry?: string | null;
+  /** Régime TVA : le numéro de TVA n'est exigé que si l'appelant le fournit et qu'il vaut NORMAL (D-07). */
+  vatRegime?: string | null;
+  vatNumber?: string | null;
+  routingAddress?: string | null;
 }
 
 export interface BuyerLegalIdentity {
@@ -63,6 +67,7 @@ export interface BuyerLegalIdentity {
   street?: string | null;
   postalCode?: string | null;
   city?: string | null;
+  routingAddress?: string | null;
 }
 
 export interface InvoiceLegalIdentity {
@@ -188,12 +193,30 @@ function missingItem(scope: LegalScope, field: LegalField): MissingLegalField {
   return { scope, field, kind: "missing", group: "legal" };
 }
 
+function invalidItem(scope: LegalScope, field: LegalField): MissingLegalField {
+  return { scope, field, kind: "invalid", group: "legal" };
+}
+
+/** Surcharge d'adresse de routage renseignée mais rejetée par BR-FR-21/22/23 (SIREN du porteur en préfixe). */
+function isRoutingOverrideInvalid(override: string | null | undefined, siren: string | null | undefined): boolean {
+  return !isBlank(override) && !isValidRoutingAddress(override!.trim(), siren);
+}
+
 function sellerItems(org: SellerLegalIdentity | null): MissingLegalField[] {
   const items: MissingLegalField[] = [];
   for (const field of SELLER_FIELDS) {
-    const isMissing = field === "siret" ? !hasExactDigits(org?.siret, SIRET_DIGITS) : isBlank(org?.[field]);
-    if (isMissing) items.push(missingItem("seller", field));
+    if (field === "siret") {
+      // Absent = manquant ; présent mais pas 14 chiffres = invalide (R1).
+      if (isBlank(org?.siret)) items.push(missingItem("seller", field));
+      else if (!hasExactDigits(org?.siret, SIRET_DIGITS)) items.push(invalidItem("seller", field));
+    } else if (isBlank(org?.[field])) {
+      items.push(missingItem("seller", field));
+    }
   }
+  // R5 (EN16931 BR-S-02) : opt-in, seul un appelant qui fournit vatRegime est contrôlé.
+  if (org?.vatRegime === "NORMAL" && isBlank(org.vatNumber)) items.push(missingItem("seller", "vatNumber"));
+  // R6 vendeur : le SIREN de référence est celui du SIRET du vendeur.
+  if (isRoutingOverrideInvalid(org?.routingAddress, org?.siret)) items.push(invalidItem("seller", "routingAddress"));
   return items;
 }
 
@@ -213,6 +236,8 @@ function buyerItems(client: BuyerLegalIdentity | null): MissingLegalField[] {
       items.push(missingItem("buyer", "siren"));
     }
   }
+  // R6 acheteur : la surcharge doit commencer par le SIREN de l'acheteur.
+  if (isRoutingOverrideInvalid(client.routingAddress, client.siren)) items.push(invalidItem("buyer", "routingAddress"));
   return items;
 }
 
@@ -224,6 +249,7 @@ function invoiceItems(invoice: InvoiceLegalIdentity | undefined): MissingLegalFi
   if (Object.prototype.hasOwnProperty.call(invoice, "operationCategory") && isBlank(invoice.operationCategory)) {
     items.push(missingItem("invoice", "operationCategory"));
   }
+  if (invoice.lineCount !== undefined && invoice.lineCount < 1) items.push(missingItem("invoice", "lines"));
   // D-16 : l'appelant décide de l'exemption (acompte payé, net nul), jamais cette fonction (Pitfall 8).
   if (invoice.requireDueDate === true && isBlank(invoice.dueDate)) items.push(missingItem("invoice", "dueDate"));
   return items;

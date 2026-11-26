@@ -56,9 +56,9 @@ describe("computeLegalChecklist (D-08, D-09)", () => {
     ]);
   });
 
-  it("D-02 : ancien SIREN à 9 chiffres côté vendeur = siret manquant", () => {
+  it("D-02 : ancien SIREN à 9 chiffres côté vendeur = siret invalide (présent mais pas 14 chiffres)", () => {
     const missing = computeLegalChecklist({ ...FULL_SELLER, siret: "552100554" }, FULL_FR_BUYER);
-    expect(missing).toEqual([item("seller", "siret")]);
+    expect(missing).toEqual([item("seller", "siret", "invalid")]);
   });
 
   it("siret vendeur avec espaces accepté comme 14 chiffres", () => {
@@ -215,6 +215,93 @@ describe("computeLegalChecklist : échéance (D-16, tracer)", () => {
   it("clé operationCategory absente : pas d'item catégorie (brouillon d'acompte, U-08)", () => {
     expect(withInvoice({ requireDueDate: true, dueDate: "2027-01-15" })).toEqual([]);
     expect(withInvoice({ operationCategory: null })).toEqual([item("invoice", "operationCategory")]);
+  });
+});
+
+describe("computeLegalChecklist : règles du groupe legal (D-06, D-07)", () => {
+  it("SIRET vendeur présent mais pas 14 chiffres = invalid, vide = missing", () => {
+    expect(computeLegalChecklist({ ...FULL_SELLER, siret: "123" }, FULL_FR_BUYER)).toEqual([
+      item("seller", "siret", "invalid"),
+    ]);
+    expect(computeLegalChecklist({ ...FULL_SELLER, siret: "" }, FULL_FR_BUYER)).toEqual([item("seller", "siret")]);
+    expect(computeLegalChecklist({ ...FULL_SELLER, siret: "ABC" }, FULL_FR_BUYER)).toEqual([
+      item("seller", "siret", "invalid"),
+    ]);
+  });
+
+  it("vatNumber : régime NORMAL sans numéro = missing, autres régimes ou régime absent = rien (A5)", () => {
+    expect(computeLegalChecklist({ ...FULL_SELLER, vatRegime: "NORMAL", vatNumber: null }, FULL_FR_BUYER)).toEqual([
+      item("seller", "vatNumber"),
+    ]);
+    expect(
+      computeLegalChecklist({ ...FULL_SELLER, vatRegime: "NORMAL", vatNumber: "FR12345678901" }, FULL_FR_BUYER),
+    ).toEqual([]);
+    for (const vatRegime of ["FRANCHISE", "INTRACOM", null, undefined]) {
+      expect(computeLegalChecklist({ ...FULL_SELLER, vatRegime, vatNumber: null }, FULL_FR_BUYER)).toEqual([]);
+    }
+    expect(computeLegalChecklist({ ...FULL_SELLER, vatNumber: null }, FULL_FR_BUYER)).toEqual([]);
+  });
+
+  it("routingAddress vendeur : surcharge d'un autre SIREN = invalid, vide ou valide = rien", () => {
+    expect(computeLegalChecklist({ ...FULL_SELLER, routingAddress: "999999999_X" }, FULL_FR_BUYER)).toEqual([
+      item("seller", "routingAddress", "invalid"),
+    ]);
+    expect(computeLegalChecklist({ ...FULL_SELLER, routingAddress: "  " }, FULL_FR_BUYER)).toEqual([]);
+    expect(computeLegalChecklist({ ...FULL_SELLER, routingAddress: "552100554_FACT" }, FULL_FR_BUYER)).toEqual([]);
+  });
+
+  it("routingAddress acheteur : ne commence pas par son SIREN = invalid legal", () => {
+    expect(computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, routingAddress: "552100554_X" })).toEqual([
+      item("buyer", "routingAddress", "invalid"),
+    ]);
+    expect(computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, routingAddress: "732829320_X" })).toEqual([]);
+    expect(computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, routingAddress: null })).toEqual([]);
+  });
+
+  it("lines : brouillon sans ligne = missing, lineCount absent ou positif = rien", () => {
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, { lineCount: 0 })).toEqual([item("invoice", "lines")]);
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, { lineCount: undefined })).toEqual([]);
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, { lineCount: 2 })).toEqual([]);
+  });
+
+  it("ordre : vendeur, acheteur, facture", () => {
+    const missing = computeLegalChecklist(
+      { ...FULL_SELLER, siret: "1", vatRegime: "NORMAL", vatNumber: null },
+      { ...FULL_FR_BUYER, street: null },
+      { operationCategory: null, lineCount: 0, requireDueDate: true, dueDate: null },
+    );
+    expect(missing).toEqual([
+      item("seller", "siret", "invalid"),
+      item("seller", "vatNumber"),
+      item("buyer", "street"),
+      item("invoice", "operationCategory"),
+      item("invoice", "lines"),
+      item("invoice", "dueDate"),
+    ]);
+  });
+
+  it("opt-in : les formes d'appel des appelants existants donnent la liste d'avant la phase", () => {
+    // Avoir, acompte, readiness de proposition, checklist de premier lancement, fiche organisation, émission.
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER)).toEqual([]);
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, { operationCategory: "GOODS" })).toEqual([]);
+    expect(computeLegalChecklist(null, { ...FULL_FR_BUYER, siren: null })).toEqual([
+      item("seller", "siret"),
+      item("seller", "legalStreet"),
+      item("seller", "legalPostalCode"),
+      item("seller", "legalCity"),
+      item("seller", "legalCountry"),
+      item("buyer", "siren"),
+    ]);
+    expect(computeLegalChecklist(null, null)).toEqual([
+      item("seller", "siret"),
+      item("seller", "legalStreet"),
+      item("seller", "legalPostalCode"),
+      item("seller", "legalCity"),
+      item("seller", "legalCountry"),
+      item("buyer", "client"),
+    ]);
+    // Des options vides n'ajoutent aucun item.
+    expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, { operationCategory: "SERVICES" }, {})).toEqual([]);
   });
 });
 
