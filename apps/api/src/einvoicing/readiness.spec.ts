@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakePaAdapter } from "@kessel/einvoicing";
 import type { EInvoicingReadinessDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
-import { ISSUABLE_SIREN, ISSUABLE_VAT_NUMBER, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
+import {
+  ISSUABLE_SIREN,
+  ISSUABLE_VAT_NUMBER,
+  createIssuableClient,
+  seedIssuableIdentity,
+} from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e de l'état de préparation à la facturation électronique (EINV-07, D-11, D-12, D-13) : Postgres réel, faux
@@ -16,8 +21,29 @@ interface TestOrg {
   cookie: string;
 }
 
+type TransmissionStatus =
+  | "PENDING"
+  | "SUBMITTING"
+  | "SUBMITTED"
+  | "DEPOSITED"
+  | "REJECTED"
+  | "REFUSED"
+  | "FAILED"
+  | "NOT_APPLICABLE";
+
+interface SeedTransmission {
+  status: TransmissionStatus;
+  lifecycleCode?: string;
+  reasonCode?: string;
+  lastEventAt?: Date;
+  number?: string;
+  // Événements PA_LIFECYCLE conservés (codes de cycle de vie).
+  lifecycleEvents?: string[];
+}
+
 describe("état de préparation à la facturation électronique (real Postgres, faux adaptateur)", () => {
   let app: TestApp;
+  let sequence = 0;
   const fake = new FakePaAdapter({ connection: { ok: true, env: "sandbox", companySiren: ISSUABLE_SIREN } });
 
   const get = (cookie: string): Promise<Response> => fetch(`${app.baseUrl}${READINESS}`, { headers: { cookie } });
@@ -47,6 +73,57 @@ describe("état de préparation à la facturation électronique (real Postgres, 
     return { orgId, cookie: owner.cookie };
   }
 
+  // Pose une facture émise et sa transmission directement en base : le relevé et l'envoi sont couverts ailleurs.
+  async function seedTransmission(org: TestOrg, seed: SeedTransmission): Promise<string> {
+    sequence += 1;
+    const invoice = await app.basePrisma.invoice.create({
+      data: {
+        orgId: org.orgId,
+        status: "ISSUED",
+        invoiceNumber: seed.number ?? `FA-2026-${String(sequence).padStart(4, "0")}`,
+        issuedAt: new Date(),
+      },
+    });
+    const transmission = await app.basePrisma.invoiceTransmission.create({
+      data: {
+        orgId: org.orgId,
+        invoiceId: invoice.id,
+        status: seed.status,
+        lifecycleCode: seed.lifecycleCode ?? null,
+        reasonCode: seed.reasonCode ?? null,
+        lastEventAt: seed.lastEventAt ?? null,
+      },
+    });
+    for (const code of seed.lifecycleEvents ?? []) {
+      await app.basePrisma.invoiceTransmissionEvent.create({
+        data: {
+          orgId: org.orgId,
+          transmissionId: transmission.id,
+          kind: "PA_LIFECYCLE",
+          lifecycleCode: code,
+          paEventId: `pa-${transmission.id}-${code}`,
+          occurredAt: new Date(),
+        },
+      });
+    }
+    return invoice.id;
+  }
+
+  const connectWith = (
+    org: TestOrg,
+    data: { status: "ACTIVE" | "BLOCKED" | "DISCONNECTED"; env?: string; lastTestOk?: boolean | null },
+  ) =>
+    app.basePrisma.eInvoiceConnection.create({
+      data: {
+        orgId: org.orgId,
+        status: data.status,
+        env: data.env ?? null,
+        companySiren: ISSUABLE_SIREN,
+        lastTestAt: new Date("2026-11-20T10:00:00.000Z"),
+        lastTestOk: data.lastTestOk ?? null,
+      },
+    });
+
   beforeAll(async () => {
     app = await bootTestApp({ paPort: fake, disableThrottle: true });
   });
@@ -67,8 +144,159 @@ describe("état de préparation à la facturation électronique (real Postgres, 
 
       // Assert
       expect(before.legal.state).toBe("todo");
-      expect(before.legal.missing).toEqual(expect.arrayContaining([expect.objectContaining({ scope: "seller", field: "vatNumber" })]));
+      expect(before.legal.missing).toEqual(
+        expect.arrayContaining([expect.objectContaining({ scope: "seller", field: "vatNumber" })]),
+      );
       expect(after.legal).toEqual({ state: "done", missing: [] });
+    });
+  });
+
+  describe("bloc connexion", () => {
+    it("sans connexion : état none, pas prête", async () => {
+      const org = await newOrg("ReadyNoConn");
+
+      const body = await readinessOf(org);
+
+      expect(body.connection).toEqual({
+        state: "none",
+        provider: null,
+        env: null,
+        lastTestAt: null,
+        lastTestOk: null,
+        ready: false,
+      });
+      expect(body.overall).toBe("todo");
+    });
+
+    it("connexion bac à sable : à faire, même testée avec succès (A-07)", async () => {
+      const org = await newOrg("ReadySandbox");
+      await connectWith(org, { status: "ACTIVE", env: "sandbox", lastTestOk: true });
+
+      const body = await readinessOf(org);
+
+      expect(body.connection).toMatchObject({ state: "connected", env: "sandbox", lastTestOk: true, ready: false });
+      expect(body.connection.lastTestAt).toBe("2026-11-20T10:00:00.000Z");
+      expect(body.overall).toBe("todo");
+    });
+
+    it("production avec dernier test échoué : à faire", async () => {
+      const org = await newOrg("ReadyFailedTest");
+      await connectWith(org, { status: "ACTIVE", env: "production", lastTestOk: false });
+
+      const body = await readinessOf(org);
+
+      expect(body.connection).toMatchObject({ state: "connected", env: "production", lastTestOk: false, ready: false });
+      expect(body.overall).toBe("todo");
+    });
+
+    it("connexion bloquée : état blocked, pas prête", async () => {
+      const org = await newOrg("ReadyBlocked");
+      await connectWith(org, { status: "BLOCKED", env: "production", lastTestOk: false });
+
+      const body = await readinessOf(org);
+
+      expect(body.connection).toMatchObject({ state: "blocked", ready: false });
+    });
+  });
+
+  describe("bloc factures", () => {
+    it("compte cinq groupes disjoints : un 212 conservé après un 205 est encaissé, pas suivi", async () => {
+      const org = await newOrg("ReadyCounts");
+      await seedTransmission(org, { status: "PENDING" });
+      await seedTransmission(org, { status: "SUBMITTING" });
+      await seedTransmission(org, { status: "SUBMITTED", lifecycleCode: "201" });
+      await seedTransmission(org, { status: "DEPOSITED", lifecycleCode: "202" });
+      // 212 stocké puis 205 tardif : lifecycleCode vaut 205, l'encaissement se lit sur l'événement.
+      await seedTransmission(org, { status: "DEPOSITED", lifecycleCode: "205", lifecycleEvents: ["212", "205"] });
+      await seedTransmission(org, { status: "SUBMITTED", lifecycleCode: "212", lifecycleEvents: ["212"] });
+      await seedTransmission(org, { status: "REJECTED" });
+      await seedTransmission(org, { status: "REFUSED", lifecycleCode: "210" });
+      await seedTransmission(org, { status: "FAILED", reasonCode: "PRECHECK" });
+      await seedTransmission(org, { status: "NOT_APPLICABLE", reasonCode: "PRIVATE_BUYER" });
+
+      const { invoices } = await readinessOf(org);
+
+      expect(invoices.counts).toEqual({ waiting: 2, tracked: 2, collected: 2, rejected: 2, failed: 1 });
+      expect(invoices.total).toBe(9);
+    });
+
+    it("renvoie les trois erreurs les plus récentes, la plus récente d'abord, sans motif ni code brut", async () => {
+      const org = await newOrg("ReadyErrors");
+      const day = (d: number) => new Date(`2026-11-${String(d).padStart(2, "0")}T09:00:00.000Z`);
+      await seedTransmission(org, { status: "FAILED", reasonCode: "PRECHECK", lastEventAt: day(1), number: "FA-OLD-1" });
+      await seedTransmission(org, { status: "REJECTED", lastEventAt: day(5), number: "FA-NEW-5" });
+      await seedTransmission(org, { status: "REFUSED", lifecycleCode: "210", lastEventAt: day(3), number: "FA-MID-3" });
+      await seedTransmission(org, {
+        status: "FAILED",
+        reasonCode: "RETRIES_EXHAUSTED",
+        lastEventAt: day(4),
+        number: "FA-MID-4",
+      });
+      await seedTransmission(org, { status: "SUBMITTED", lastEventAt: day(9), number: "FA-OK-9" });
+      await app.basePrisma.invoiceTransmission.updateMany({
+        where: { orgId: org.orgId, status: "REJECTED" },
+        data: { paReason: "motif-confidentiel-de-la-pa", paInvoiceId: "pa-id-interne" },
+      });
+
+      const body = await readinessOf(org);
+
+      expect(body.invoices.latestErrors.map((e) => e.invoiceNumber)).toEqual(["FA-NEW-5", "FA-MID-4", "FA-MID-3"]);
+      expect(body.invoices.latestErrors[0]).toMatchObject({
+        badge: { status: "REJECTED", connectionBlocked: true },
+        at: day(5).toISOString(),
+      });
+      const raw = JSON.stringify(body);
+      expect(raw).not.toContain("motif-confidentiel-de-la-pa");
+      expect(raw).not.toContain("pa-id-interne");
+    });
+  });
+
+  describe("bloc clients", () => {
+    it("compte les clients français sans SIREN (FRA, France, vide) et les entités publiques, pas les étrangers", async () => {
+      const org = await newOrg("ReadyClients");
+      const base = { street: null, postalCode: null, city: null };
+      await createIssuableClient(app, org.orgId, { ...base, name: "Fra", country: "FRA", siren: null });
+      await createIssuableClient(app, org.orgId, { ...base, name: "France", country: "France", siren: "  " });
+      await createIssuableClient(app, org.orgId, { ...base, name: "Vide", country: "", siren: null });
+      await createIssuableClient(app, org.orgId, { ...base, name: "Allemand", country: "DE", siren: null });
+      await createIssuableClient(app, org.orgId, { ...base, name: "AvecSiren", country: "FR", siren: ISSUABLE_SIREN });
+      await createIssuableClient(app, org.orgId, {
+        ...base,
+        name: "Mairie",
+        country: "FR",
+        siren: null,
+        isPublicEntity: true,
+      });
+
+      const { clients } = await readinessOf(org);
+
+      expect(clients).toEqual({ frenchWithoutSiren: 3, publicEntities: 1 });
+    });
+  });
+
+  describe("verdict", () => {
+    it("tout est fait : identité complète, production testée, aucune erreur de facture : prêt", async () => {
+      const org = await newOrg("ReadyAll");
+      await connectWith(org, { status: "ACTIVE", env: "production", lastTestOk: true });
+      await seedTransmission(org, { status: "SUBMITTED", lifecycleCode: "201" });
+      await seedTransmission(org, { status: "DEPOSITED", lifecycleEvents: ["212"] });
+
+      const body = await readinessOf(org);
+
+      expect(body.legal.state).toBe("done");
+      expect(body.connection.ready).toBe(true);
+      expect(body.overall).toBe("ready");
+    });
+
+    it("une facture rejetée, refusée ou en échec empêche le verdict prêt", async () => {
+      const org = await newOrg("ReadyOneError");
+      await connectWith(org, { status: "ACTIVE", env: "production", lastTestOk: true });
+      await seedTransmission(org, { status: "REFUSED", lifecycleCode: "210" });
+
+      const body = await readinessOf(org);
+
+      expect(body.connection.ready).toBe(true);
+      expect(body.overall).toBe("todo");
     });
   });
 });

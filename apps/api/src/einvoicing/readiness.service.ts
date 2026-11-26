@@ -1,26 +1,57 @@
 import { Injectable } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
-import { computeLegalChecklist, type EInvoicingReadinessDto, type MissingLegalField } from "@kessel/shared";
+import {
+  computeLegalChecklist,
+  isFrenchLegalCountry,
+  type EInvoiceConnectionState,
+  type EInvoiceEnvironment,
+  type EInvoicingReadinessDto,
+  type MissingLegalField,
+} from "@kessel/shared";
+import { TransmissionReadService } from "./transmission-read.service";
 
 // EInvoicingReadinessService : modèle de lecture « prêt pour le 1er septembre 2027 » (EINV-07, D-11, D-12, D-13).
 // Tout est recalculé à chaque lecture depuis les colonnes existantes, par forOrg(orgId) : aucune table, aucun cache,
 // aucune écriture. Le verdict `overall` est calculé ici, le web l'affiche sans le recalculer.
+
+type ConnectionBlock = EInvoicingReadinessDto["connection"];
+type InvoicesBlock = EInvoicingReadinessDto["invoices"];
+type ClientsBlock = EInvoicingReadinessDto["clients"];
+
+// Nombre d'erreurs récentes renvoyées (UI-SPEC S2).
+const LATEST_ERRORS_LIMIT = 3;
+
+// Statuts d'erreur : rejet de la PA, refus de l'acheteur, échec d'envoi.
+const ERROR_STATUSES = ["REJECTED", "REFUSED", "FAILED"] as const;
+
+// Statuts qui peuvent porter un événement 212 « encaissée » : transmise à la PA, pas encore terminale côté Kessel.
+const COLLECTABLE_STATUSES = ["SUBMITTED", "DEPOSITED"] as const;
+
+// Code de cycle de vie « encaissée » de la réforme.
+const COLLECTED_LIFECYCLE_CODE = "212";
+
+function isBlank(value: string | null): boolean {
+  return value === null || value.trim() === "";
+}
+
 @Injectable()
 export class EInvoicingReadinessService {
   async getForOwner(orgId: string): Promise<EInvoicingReadinessDto> {
-    const missing = await this.readLegalMissing(orgId);
+    const [missing, connection, invoices, clients] = await Promise.all([
+      this.readLegalMissing(orgId),
+      this.readConnection(orgId),
+      this.readInvoices(orgId),
+      this.readClients(orgId),
+    ]);
     const legalDone = missing.length === 0;
+    const hasInvoiceProblem = invoices.counts.rejected + invoices.counts.failed > 0;
 
     return {
-      overall: "todo",
+      overall: legalDone && connection.ready && !hasInvoiceProblem ? "ready" : "todo",
       legal: { state: legalDone ? "done" : "todo", missing },
-      connection: { state: "none", provider: null, env: null, lastTestAt: null, lastTestOk: null, ready: false },
-      invoices: {
-        total: 0,
-        counts: { waiting: 0, tracked: 0, collected: 0, rejected: 0, failed: 0 },
-        latestErrors: [],
-      },
-      clients: { frenchWithoutSiren: 0, publicEntities: 0 },
+      connection,
+      invoices,
+      clients,
     };
   }
 
@@ -40,5 +71,96 @@ export class EInvoicingReadinessService {
       },
     });
     return computeLegalChecklist(org, null).filter((field) => field.scope === "seller");
+  }
+
+  // Même mappage d'état que EInvoiceConnectionService.getForOwner. Prête = connectée en production sans test échoué :
+  // le bac à sable compte comme « à faire » (UI-SPEC A-07).
+  private async readConnection(orgId: string): Promise<ConnectionBlock> {
+    const row = await forOrg(orgId).eInvoiceConnection.findFirst();
+    const state: EInvoiceConnectionState =
+      row?.status === "ACTIVE" ? "connected" : row?.status === "BLOCKED" ? "blocked" : "none";
+    if (!row || state === "none") {
+      return { state: "none", provider: row?.provider ?? null, env: null, lastTestAt: null, lastTestOk: null, ready: false };
+    }
+    const env = row.env as EInvoiceEnvironment | null;
+    return {
+      state,
+      provider: row.provider,
+      env,
+      lastTestAt: row.lastTestAt?.toISOString() ?? null,
+      lastTestOk: row.lastTestOk,
+      ready: state === "connected" && env === "production" && row.lastTestOk !== false,
+    };
+  }
+
+  private async readInvoices(orgId: string): Promise<InvoicesBlock> {
+    const [counts, latestErrors] = await Promise.all([this.countGroups(orgId), this.readLatestErrors(orgId)]);
+    const total = counts.waiting + counts.tracked + counts.collected + counts.rejected + counts.failed;
+    return { total, counts, latestErrors };
+  }
+
+  // Cinq groupes disjoints. « Encaissée » se lit sur un événement 212 conservé, jamais sur lifecycleCode (dernier
+  // arrivé gagne : un 205 tardif après un 212 masquerait l'encaissement, RESEARCH Pitfall 3). NOT_APPLICABLE n'est pas compté.
+  private async countGroups(orgId: string): Promise<InvoicesBlock["counts"]> {
+    const scoped = forOrg(orgId);
+    const [grouped, collected] = await Promise.all([
+      scoped.invoiceTransmission.groupBy({ by: ["status"], _count: { _all: true } }),
+      scoped.invoiceTransmission.count({
+        where: {
+          status: { in: [...COLLECTABLE_STATUSES] },
+          events: { some: { kind: "PA_LIFECYCLE", lifecycleCode: COLLECTED_LIFECYCLE_CODE } },
+        },
+      }),
+    ]);
+    const byStatus = new Map<string, number>(grouped.map((row) => [row.status, row._count._all]));
+    const of = (...statuses: string[]): number => statuses.reduce((sum, status) => sum + (byStatus.get(status) ?? 0), 0);
+
+    return {
+      waiting: of("PENDING", "SUBMITTING"),
+      tracked: of(...COLLECTABLE_STATUSES) - collected,
+      collected,
+      rejected: of("REJECTED", "REFUSED"),
+      failed: of("FAILED"),
+    };
+  }
+
+  // Trois erreurs les plus récentes. Seuls le numéro, la pastille et la date sortent : ni motif de la PA, ni code brut (T-07-20).
+  private async readLatestErrors(orgId: string): Promise<InvoicesBlock["latestErrors"]> {
+    const scoped = forOrg(orgId);
+    const [rows, connection] = await Promise.all([
+      scoped.invoiceTransmission.findMany({
+        where: { status: { in: [...ERROR_STATUSES] } },
+        orderBy: [{ lastEventAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
+        take: LATEST_ERRORS_LIMIT,
+        select: {
+          invoiceId: true,
+          status: true,
+          lifecycleCode: true,
+          reasonCode: true,
+          lastEventAt: true,
+          updatedAt: true,
+          invoice: { select: { invoiceNumber: true } },
+        },
+      }),
+      scoped.eInvoiceConnection.findFirst({ select: { status: true } }),
+    ]);
+    return rows.map((row) => ({
+      invoiceId: row.invoiceId,
+      invoiceNumber: row.invoice.invoiceNumber,
+      badge: TransmissionReadService.toBadge(row, connection?.status ?? null),
+      at: (row.lastEventAt ?? row.updatedAt).toISOString(),
+    }));
+  }
+
+  // Clients français reconnus par isFrenchLegalCountry (« FR », « FRA », « France », vide), jamais par country = 'FR'.
+  // Un client public se pointe par son SIRET (règle propre) : il n'entre pas dans « sans SIREN ».
+  private async readClients(orgId: string): Promise<ClientsBlock> {
+    const clients = await forOrg(orgId).clientOrg.findMany({ select: { country: true, siren: true, isPublicEntity: true } });
+    return {
+      frenchWithoutSiren: clients.filter(
+        (client) => !client.isPublicEntity && isFrenchLegalCountry(client.country) && isBlank(client.siren),
+      ).length,
+      publicEntities: clients.filter((client) => client.isPublicEntity).length,
+    };
   }
 }
