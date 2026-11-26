@@ -66,5 +66,38 @@
       "created": "Avoir créé.",
       "view": "Voir l'avoir"
     }
+  },
+  "attach_client": {
+    "title": "Rattacher un client",
+    "label": "Client",
+    "placeholder": "Choisir un client",
+    "close": "Fermer sans rattacher",
+    "submit": "Rattacher le client",
+    "submit_pending": "Enregistrement…",
+    "toast": {
+      "success": "Client rattaché.",
+      "error": "Impossible de rattacher le client. Réessayez."
+    }
+  },
+  "delete_draft": {
+    "title": "Supprimer ce brouillon ?",
+    "description": "Le brouillon sera supprimé définitivement. Les saisies de temps qu'il contenait redeviennent facturables.",
+    "cancel": "Garder le brouillon",
+    "confirm": "Supprimer le brouillon",
+    "confirm_pending": "Suppression…",
+    "toast": {
+      "deleted": "Brouillon supprimé.",
+      "not_draft": "Cette facture n'est plus un brouillon et ne peut pas être supprimée.",
+      "generic_error": "Impossible de supprimer le brouillon. Réessayez."
+    }
+  },
+  "free_lines": {
+    "description": "Description",
+    "quantity": "Quantité",
+    "unit_price": "Prix unitaire HT",
+    "vat": "TVA",
+    "remove": "Retirer la ligne",
+    "estimate": "HT estimé {{amount}}",
+    "add": "Ajouter une ligne libre"
   }
 }

@@ -66,5 +66,38 @@
       "created": "Credit note created.",
       "view": "View the credit note"
     }
+  },
+  "attach_client": {
+    "title": "Attach a client",
+    "label": "Client",
+    "placeholder": "Choose a client",
+    "close": "Close without attaching",
+    "submit": "Attach the client",
+    "submit_pending": "Saving…",
+    "toast": {
+      "success": "Client attached.",
+      "error": "Could not attach the client. Try again."
+    }
+  },
+  "delete_draft": {
+    "title": "Delete this draft?",
+    "description": "The draft will be permanently deleted. The time entries it contained become billable again.",
+    "cancel": "Keep the draft",
+    "confirm": "Delete the draft",
+    "confirm_pending": "Deleting…",
+    "toast": {
+      "deleted": "Draft deleted.",
+      "not_draft": "This invoice is no longer a draft and cannot be deleted.",
+      "generic_error": "Could not delete the draft. Try again."
+    }
+  },
+  "free_lines": {
+    "description": "Description",
+    "quantity": "Quantity",
+    "unit_price": "Unit price excl. VAT",
+    "vat": "VAT",
+    "remove": "Remove the line",
+    "estimate": "Estimated subtotal excl. VAT {{amount}}",
+    "add": "Add a free-form line"
   }
 }
