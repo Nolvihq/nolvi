@@ -2,11 +2,20 @@ import { createHash } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { describeError } from "@kessel/auth";
 import { basePrisma, forOrg, type Prisma } from "@kessel/db";
-import { PA_PORT, type PaCredentials, type PaPort } from "@kessel/einvoicing";
+import { PA_PORT, type PaCredentials, type PaEvent, type PaPort, type PaSubmitResult } from "@kessel/einvoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
 import type { InvoiceDto } from "@kessel/shared";
+import { InvoiceFinalizationService } from "../invoices/invoice-finalization.service";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
-import { CLAIM_BATCH, CLAIM_LEASE_MS, FILE_RECHECK_MS } from "./transmission-backoff";
+import {
+  CLAIM_BATCH,
+  CLAIM_LEASE_MS,
+  FILE_RECHECK_MS,
+  FILE_WAIT_MS,
+  MAX_FILE_ATTEMPTS,
+  MAX_SUBMIT_ATTEMPTS,
+  nextAttemptDelayMs,
+} from "./transmission-backoff";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
 import { TransmissionEventsWriter } from "./transmission-events.writer";
 
@@ -40,6 +49,7 @@ export class TransmissionDispatchService {
     @Inject(PA_PORT) private readonly pa: PaPort,
     @Inject(EInvoiceConnectionService) private readonly connections: EInvoiceConnectionService,
     @Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService,
+    @Inject(InvoiceFinalizationService) private readonly finalization: InvoiceFinalizationService,
     @Inject(StorageService) private readonly storage: StorageService,
     @Inject(TransmissionEventsWriter) private readonly events: TransmissionEventsWriter,
   ) {}
@@ -102,13 +112,87 @@ export class TransmissionDispatchService {
       return;
     }
 
+    // Un envoi a déjà commencé sans identifiant PA connu (réponse perdue, plantage, renvoi après échec ambigu) :
+    // on cherche la facture chez la PA par external_id AVANT tout nouvel envoi (jamais deux factures pour un document).
+    if (transmission.submitStartedAt !== null && transmission.paInvoiceId === null) {
+      const handled = await this.recover(row, transmission, creds, now);
+      if (handled) return;
+    }
+
     const bytes = await this.prepareFile(row, transmission, invoice, now);
     if (!bytes) return;
 
     await this.send(row, transmission, creds, bytes, now);
   }
 
-  // Octets à envoyer : la copie figée. Premier envoi : copie de facturx.pdf puis gel. null : la ligne a été reprogrammée.
+  // true : la ligne a été traitée (adoptée, reprogrammée ou bloquée) ; false : la PA ne connaît pas ce document, on envoie.
+  private async recover(
+    row: ClaimedRow,
+    transmission: TransmissionRow,
+    creds: PaCredentials,
+    now: Date,
+  ): Promise<boolean> {
+    if (transmission.submitStartedAt === null) return false;
+    let lookup: Awaited<ReturnType<PaPort["findSubmitted"]>>;
+    try {
+      lookup = await this.pa.findSubmitted(creds, { externalId: transmission.id, notBefore: transmission.submitStartedAt });
+    } catch (error: unknown) {
+      this.logAdapterError("Recherche d'un envoi à la PA en erreur", error);
+      lookup = { kind: "RETRYABLE", code: "ADAPTER_ERROR" };
+    }
+
+    if (lookup.kind === "OK") {
+      if (lookup.value === null) return false;
+      await this.adopt(row, lookup.value.paInvoiceId, creds, now);
+      return true;
+    }
+    if (lookup.kind === "AUTH_FAILED") {
+      await this.blockForAuth(row, transmission.attempts);
+      return true;
+    }
+    // Recherche incomplète : aucun envoi. La recherche compte comme un essai pour que la boucle reste bornée.
+    await this.scheduleRetry(row, transmission.attempts + 1, now);
+    return true;
+  }
+
+  // La PA a déjà la facture : on adopte son identifiant, SANS second envoi, et on rattrape ses événements.
+  private async adopt(row: ClaimedRow, paInvoiceId: string, creds: PaCredentials, now: Date): Promise<void> {
+    const events = await this.fetchInvoiceEvents(creds, paInvoiceId);
+    await this.markSubmitted(row, paInvoiceId, events, now);
+  }
+
+  private async fetchInvoiceEvents(creds: PaCredentials, paInvoiceId: string): Promise<PaEvent[]> {
+    try {
+      const result = await this.pa.listInvoiceEvents(creds, paInvoiceId);
+      return result.kind === "OK" ? result.value : [];
+    } catch (error: unknown) {
+      // Les événements manquants seront rattrapés par le relevé (06-06) : l'adoption ne dépend pas d'eux.
+      this.logAdapterError("Lecture des événements d'une facture PA en erreur", error);
+      return [];
+    }
+  }
+
+  private async markSubmitted(row: ClaimedRow, paInvoiceId: string, events: PaEvent[], now: Date): Promise<void> {
+    await this.transition(
+      row,
+      {
+        status: "SUBMITTED",
+        paInvoiceId,
+        reasonCode: null,
+        lockedUntil: null,
+        nextAttemptAt: null,
+        lastEventAt: now,
+      },
+      async (tx) => {
+        await this.events.appendKesselEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "SENT", at: now });
+        await this.events.applyPaEvents(tx, { orgId: row.orgId, transmissionId: row.id }, events);
+      },
+    );
+  }
+
+  // Octets à envoyer : la copie figée. Premier envoi : porte Factur-X puis copie de facturx.pdf et gel. null : la ligne
+  // a été reprogrammée, mise en échec ou perdue (bail), rien à envoyer pour ce passage. Un document déjà figé ne repasse
+  // jamais par la porte : ses octets sont définitifs.
   private async prepareFile(
     row: ClaimedRow,
     transmission: TransmissionRow,
@@ -119,19 +203,73 @@ export class TransmissionDispatchService {
     let frozenSha256 = transmission.frozenSha256;
 
     if (frozenKey === null) {
-      if (invoice.facturxStatus !== "DONE") {
-        await this.reschedule(row, new Date(now.getTime() + FILE_RECHECK_MS));
+      if (!(await this.passFacturxGate(row, transmission, invoice, now))) return null;
+      try {
+        const frozen = await this.freeze(row, transmission, now);
+        if (!frozen) return null;
+        frozenKey = frozen.key;
+        frozenSha256 = frozen.sha256;
+      } catch (error: unknown) {
+        // Stockage objet indisponible : essai compté, palier, jamais d'envoi sans copie figée.
+        this.logAdapterError("Gel du fichier transmis impossible", error);
+        await this.scheduleRetry(row, transmission.attempts + 1, now);
         return null;
       }
-      const frozen = await this.freeze(row, transmission, now);
-      if (!frozen) return null;
-      frozenKey = frozen.key;
-      frozenSha256 = frozen.sha256;
     }
 
-    const bytes = await this.storage.getTransmittedPdf(frozenKey);
-    if (sha256Of(bytes) !== frozenSha256) throw new Error("Copie figée altérée : empreinte différente");
+    let bytes: Buffer;
+    try {
+      bytes = await this.storage.getTransmittedPdf(frozenKey);
+    } catch (error: unknown) {
+      this.logAdapterError("Lecture de la copie figée impossible", error);
+      await this.scheduleRetry(row, transmission.attempts + 1, now);
+      return null;
+    }
+    if (sha256Of(bytes) !== frozenSha256) {
+      // Octets différents de ceux enregistrés au gel : on n'envoie jamais ce fichier, l'owner voit l'échec (EINV-05).
+      this.logger.error("Copie figée d'une transmission altérée : empreinte différente, envoi refusé");
+      await this.fail(row, "FILE_NOT_READY", {}, now);
+      return null;
+    }
     return bytes;
+  }
+
+  // Porte Factur-X (Pitfall 3) : jamais d'envoi d'un PDF sans XML. DONE passe ; PENDING récent attend ; sinon on
+  // régénère (3 fois au plus), puis FAILED FILE_NOT_READY visible.
+  private async passFacturxGate(
+    row: ClaimedRow,
+    transmission: TransmissionRow,
+    invoice: InvoiceDto,
+    now: Date,
+  ): Promise<boolean> {
+    if (invoice.facturxStatus === "DONE") return true;
+
+    const isRecentlyPending =
+      invoice.facturxStatus === "PENDING" && now.getTime() - transmission.createdAt.getTime() < FILE_WAIT_MS;
+    if (isRecentlyPending) {
+      await this.reschedule(row, new Date(now.getTime() + FILE_RECHECK_MS));
+      return false;
+    }
+    if (transmission.fileAttempts >= MAX_FILE_ATTEMPTS) {
+      await this.fail(row, "FILE_NOT_READY", {}, now);
+      return false;
+    }
+
+    // ne lève jamais, sauf fichier figé par une transmission (impossible ici : celle-ci n'est pas figée).
+    const regenerated = await this.finalization.regenerateFacturx(row.orgId, invoice);
+    if (regenerated.facturxStatus === "DONE") return true;
+
+    const fileAttempts = transmission.fileAttempts + 1;
+    if (fileAttempts >= MAX_FILE_ATTEMPTS) {
+      await this.fail(row, "FILE_NOT_READY", { fileAttempts }, now);
+    } else {
+      await this.transition(row, {
+        fileAttempts,
+        lockedUntil: null,
+        nextAttemptAt: new Date(now.getTime() + nextAttemptDelayMs(fileAttempts)),
+      });
+    }
+    return false;
   }
 
   // Copie les octets du Factur-X sous la clé propre de la transmission et enregistre leur empreinte (D-10). L'écriture
@@ -144,14 +282,14 @@ export class TransmissionDispatchService {
     const source = await this.storage.getFacturxPdf(facturxPdfKey(row.orgId, transmission.invoiceId));
     const sha256 = sha256Of(source);
     const key = await this.storage.putTransmittedPdf(row.orgId, transmission.invoiceId, transmission.id, source);
-    const done = await this.transition(row, { frozenKey: key, frozenSha256: sha256 }, async (tx) => {
-      await this.events.appendKesselEvent(tx, {
-        orgId: row.orgId,
-        transmissionId: row.id,
-        kind: "FILE_FROZEN",
-        at: now,
-      });
-    }, { frozenKey: null });
+    const done = await this.transition(
+      row,
+      { frozenKey: key, frozenSha256: sha256 },
+      async (tx) => {
+        await this.events.appendKesselEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "FILE_FROZEN", at: now });
+      },
+      { frozenKey: null },
+    );
     return done ? { key, sha256 } : null;
   }
 
@@ -164,29 +302,73 @@ export class TransmissionDispatchService {
     bytes: Buffer,
     now: Date,
   ): Promise<void> {
+    const attempts = transmission.attempts + 1;
     const started = await this.transition(row, {
       status: "SUBMITTING",
-      attempts: { increment: 1 },
+      attempts,
       ...(transmission.submitStartedAt === null ? { submitStartedAt: now } : {}),
     });
     if (!started) return;
 
-    const result = await this.pa.submit(creds, { bytes, externalId: transmission.id });
-    if (result.kind !== "ACCEPTED") return;
+    let result: PaSubmitResult;
+    try {
+      result = await this.pa.submit(creds, { bytes, externalId: transmission.id });
+    } catch (error: unknown) {
+      // Réponse perdue ou erreur réseau : l'envoi a pu aboutir, l'essai suivant cherche par external_id d'abord.
+      this.logAdapterError("Envoi à la PA en erreur", error);
+      await this.scheduleRetry(row, attempts, now);
+      return;
+    }
 
+    switch (result.kind) {
+      case "ACCEPTED":
+        await this.markSubmitted(row, result.paInvoiceId, result.events, now);
+        return;
+      case "REFUSED":
+        // Pré-contrôle synchrone : la PA n'a pas accepté le fichier. Jamais un rejet (seuls les événements de la PA en posent).
+        await this.fail(row, "PRECHECK", {}, now);
+        return;
+      case "AUTH_FAILED":
+        await this.blockForAuth(row, transmission.attempts);
+        return;
+      case "RETRYABLE":
+        await this.scheduleRetry(row, attempts, now);
+        return;
+    }
+  }
+
+  // Identifiants refusés : la connexion passe BLOCKED (l'owner la rétablit) et la transmission repart en file sans
+  // qu'un essai soit compté. La réclamation ne reprend la ligne qu'une fois la connexion de nouveau ACTIVE.
+  private async blockForAuth(row: ClaimedRow, attemptsBefore: number): Promise<void> {
+    await this.connections.markBlocked(row.orgId, "INVALID_CREDENTIALS");
+    await this.transition(row, { status: "PENDING", attempts: attemptsBefore, lockedUntil: null });
+  }
+
+  // Essai réessayable : palier croissant, puis FAILED RETRIES_EXHAUSTED au 8e essai. Le statut ne change pas.
+  private async scheduleRetry(row: ClaimedRow, attempts: number, now: Date): Promise<void> {
+    if (attempts >= MAX_SUBMIT_ATTEMPTS) {
+      await this.fail(row, "RETRIES_EXHAUSTED", { attempts }, now);
+      return;
+    }
+    await this.transition(row, {
+      attempts,
+      lockedUntil: null,
+      nextAttemptAt: new Date(now.getTime() + nextAttemptDelayMs(attempts)),
+    });
+  }
+
+  // État d'échec visible : code machine en base et dans l'événement FAILED (le web le traduit, aucune phrase stockée).
+  private async fail(
+    row: ClaimedRow,
+    reason: "PRECHECK" | "RETRIES_EXHAUSTED" | "FILE_NOT_READY",
+    extra: Prisma.InvoiceTransmissionUpdateManyMutationInput,
+    now: Date,
+  ): Promise<void> {
     await this.transition(
       row,
-      {
-        status: "SUBMITTED",
-        paInvoiceId: result.paInvoiceId,
-        reasonCode: null,
-        lockedUntil: null,
-        nextAttemptAt: null,
-        lastEventAt: now,
-      },
+      { ...extra, status: "FAILED", reasonCode: reason, lockedUntil: null, nextAttemptAt: null, lastEventAt: now },
       async (tx) => {
-        await this.events.appendKesselEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "SENT", at: now });
-        await this.events.applyPaEvents(tx, { orgId: row.orgId, transmissionId: row.id }, result.events);
+        await this.events.appendKesselEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "FAILED", reason, at: now });
       },
     );
   }
@@ -216,6 +398,12 @@ export class TransmissionDispatchService {
 
   private async reschedule(row: ClaimedRow, at: Date): Promise<void> {
     await this.transition(row, { lockedUntil: null, nextAttemptAt: at });
+  }
+
+  // Journal : nom et code seulement, jamais d'identifiants, d'octets ni de corps de réponse de la PA (T-06-523).
+  private logAdapterError(context: string, error: unknown): void {
+    const { name, code } = describeError(error);
+    this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
   }
 }
 
