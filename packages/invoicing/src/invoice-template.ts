@@ -10,20 +10,16 @@
 // RÉUTILISATION (Plan 02-05) : escapeHtml + renderVatBlock viennent VERBATIM de @kessel/proposals —
 // le bloc HT/TVA/TTC + mention légale est identique au PDF de proposition (source unique, zéro dérive).
 //
-// LOCALE (Pitfall 6) : montants EUR + dates hardcodés "fr-FR" (rendu serveur, aucun contexte locale user).
+// LOCALE (I18N-01, D-23) : la langue du document (`locale`) est celle FIGÉE à l'émission dans
+// sellerSnapshot.locale ; fr-FR ou en-GB selon elle (rendu serveur, aucun contexte locale user). Libellés et formats
+// dans invoice-pdf.i18n.ts, libellés légaux partagés via pdfLegalLabels(locale) (même source que le PDF Factur-X).
 // MONNAIE (Pitfall 2) : lineTotal = quantity × unitPrice calculé via decimal.js (jamais Number sur un
 // montant). Number() est réservé au FORMATAGE d'affichage (Intl.NumberFormat / taux TVA en %).
 
 import Decimal from "decimal.js";
 import { escapeHtml, renderVatBlock } from "@kessel/proposals";
 import {
-  DEPOSIT_GAP_NOTE_SUFFIX,
-  DEPOSIT_INVOICE_TITLE,
-  DEPOSIT_NET_DUE_LABEL,
-  DEPOSIT_PAID_ON_LABEL,
-  DEPOSIT_REFERENCES_LABEL,
-  OPERATION_CATEGORY_PDF_LABEL,
-  VAT_ON_DEBITS_MENTION,
+  pdfLegalLabels,
   type DeliveryAddress,
   type InvoiceDto,
   type OperationCategory,
@@ -31,37 +27,32 @@ import {
   type VatTotals,
 } from "@kessel/shared";
 import type { DepositFacts, InvoiceBillingRole } from "./facturx-payload";
-
-// Formateurs fr-FR — locale serveur hardcodée (Pitfall 6 : pas de contexte locale utilisateur).
-const EUR_FR = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
-const DATE_FR = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-
-function formatEurFr(amount: string): string {
-  const n = Number(amount);
-  return Number.isFinite(n) ? EUR_FR.format(n) : escapeHtml(amount);
-}
-
-// Jour calendaire déjà résolu (YYYY-MM-DD, Europe/Paris) : formaté en UTC pour ne dépendre d'aucun fuseau serveur.
-const DAY_FR = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
-function formatDayFr(day: string): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? escapeHtml(day) : DAY_FR.format(d);
-}
+import {
+  INVOICE_PDF_LABELS,
+  invoiceFormatters,
+  type InvoicePdfFormatters,
+  type InvoicePdfLabels,
+  type InvoicePdfLocale,
+} from "./invoice-pdf.i18n";
 
 // Reste à payer d'une facture d'acompte déjà encaissée.
 const PAID_DEPOSIT_NET_DUE = "0.00";
 
-function formatDateFr(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? escapeHtml(iso) : DATE_FR.format(d);
+// Libellés, formats et libellés légaux d'une langue, résolus une seule fois par rendu.
+interface RenderContext {
+  locale: InvoicePdfLocale;
+  labels: InvoicePdfLabels;
+  legal: ReturnType<typeof pdfLegalLabels>;
+  fmt: InvoicePdfFormatters;
 }
 
-// Taux TVA (ex "0.2000") -> "20 %" pour l'affichage. Number() = formatage seulement (un taux, pas un montant).
-function formatVatRate(rate: string): string {
-  const n = Number(rate);
-  return Number.isFinite(n) ? `${new Decimal(n).mul(100).toDecimalPlaces(2).toString()} %` : escapeHtml(rate);
+function renderContext(locale: InvoicePdfLocale): RenderContext {
+  return {
+    locale,
+    labels: INVOICE_PDF_LABELS[locale],
+    legal: pdfLegalLabels(locale),
+    fmt: invoiceFormatters(locale, escapeHtml),
+  };
 }
 
 // Groupes lisibles d'un SIREN (3-3-3) ou d'un SIRET (3-3-3-5) ; autre longueur inchangée.
@@ -121,6 +112,8 @@ export interface InvoicePdfInput {
   billingRole: InvoiceBillingRole;
   priorInvoices: PriorInvoiceRef[];
   deposit: DepositFacts | null;
+  // Langue figée à l'émission (sellerSnapshot.locale) ; absente = fr.
+  locale?: InvoicePdfLocale;
 }
 
 function sellerIdLine(seller: InvoiceSellerView): string {
@@ -147,7 +140,8 @@ function renderPartyBlock(label: string, name: string, details: string[]): strin
     </div>`;
 }
 
-function renderLinesTable(lines: InvoiceTemplateLine[]): string {
+function renderLinesTable(lines: InvoiceTemplateLine[], ctx: RenderContext): string {
+  const { labels, fmt } = ctx;
   const rows = lines
     .map((l) => {
       const lineTotal = new Decimal(l.unitPrice).mul(new Decimal(l.quantity)).toDecimalPlaces(2).toString();
@@ -155,9 +149,9 @@ function renderLinesTable(lines: InvoiceTemplateLine[]): string {
         <tr>
           <td class="desc">${escapeHtml(l.description)}</td>
           <td class="num">${escapeHtml(l.quantity)}</td>
-          <td class="num">${escapeHtml(formatEurFr(l.unitPrice))}</td>
-          <td class="num">${escapeHtml(formatVatRate(l.vatRate))}</td>
-          <td class="num">${escapeHtml(formatEurFr(lineTotal))}</td>
+          <td class="num">${escapeHtml(fmt.eur(l.unitPrice))}</td>
+          <td class="num">${escapeHtml(fmt.vatRate(l.vatRate))}</td>
+          <td class="num">${escapeHtml(fmt.eur(lineTotal))}</td>
         </tr>`;
     })
     .join("");
@@ -165,11 +159,11 @@ function renderLinesTable(lines: InvoiceTemplateLine[]): string {
     <table>
       <thead>
         <tr>
-          <th class="desc">Description</th>
-          <th class="num">Qté</th>
-          <th class="num">Prix unit.</th>
-          <th class="num">TVA</th>
-          <th class="num">Total HT</th>
+          <th class="desc">${labels.description}</th>
+          <th class="num">${labels.quantity}</th>
+          <th class="num">${labels.unitPrice}</th>
+          <th class="num">${labels.vat}</th>
+          <th class="num">${labels.totalExclVat}</th>
         </tr>
       </thead>
       <tbody>${rows}</tbody>
@@ -177,26 +171,27 @@ function renderLinesTable(lines: InvoiceTemplateLine[]): string {
 }
 
 // Lignes de références d'un solde : acomptes numérotés seulement (le BG-3 d'un avoir désigne la facture annulée).
-function renderDepositReferences(input: InvoicePdfInput): string {
+function renderDepositReferences(input: InvoicePdfInput, ctx: RenderContext): string {
   if (input.billingRole !== "FINAL_AFTER_DEPOSIT" || input.docType !== "INVOICE" || input.priorInvoices.length === 0) {
     return "";
   }
   const refs = input.priorInvoices
-    .map((ref) => `${escapeHtml(ref.number)} du ${formatDayFr(ref.issuedAt)}`)
+    .map((ref) => `${escapeHtml(ref.number)} ${ctx.labels.datedWord} ${ctx.fmt.day(ref.issuedAt)}`)
     .join(", ");
-  return `<div class="deposit-refs">${escapeHtml(DEPOSIT_REFERENCES_LABEL)} : ${refs}</div>`;
+  return `<div class="deposit-refs">${escapeHtml(ctx.legal.depositReferencesLabel)}${ctx.labels.colon}${refs}</div>`;
 }
 
 // Net à payer et note d'écart d'arrondi (D-23), sous le bloc TVA, d'une facture d'acompte payée.
-function renderDepositSettlement(deposit: DepositFacts): string {
+function renderDepositSettlement(deposit: DepositFacts, ctx: RenderContext): string {
+  const { fmt } = ctx;
   const gapNote =
     deposit.gapAmount !== PAID_DEPOSIT_NET_DUE
-      ? `<p class="legal-mention">Écart de ${escapeHtml(formatEurFr(deposit.gapAmount))} entre le TTC de la facture et le montant encaissé (${escapeHtml(formatEurFr(deposit.collectedAmount))}) : ${escapeHtml(DEPOSIT_GAP_NOTE_SUFFIX)}</p>`
+      ? `<p class="legal-mention">${ctx.labels.gapNote(escapeHtml(fmt.eur(deposit.gapAmount)), escapeHtml(fmt.eur(deposit.collectedAmount)), escapeHtml(ctx.legal.depositGapNoteSuffix))}</p>`
       : "";
   return `
     <div class="net-due">
-      <span>${escapeHtml(DEPOSIT_NET_DUE_LABEL)}</span>
-      <span>${escapeHtml(formatEurFr(PAID_DEPOSIT_NET_DUE))}</span>
+      <span>${escapeHtml(ctx.legal.depositNetDueLabel)}</span>
+      <span>${escapeHtml(fmt.eur(PAID_DEPOSIT_NET_DUE))}</span>
     </div>
     ${gapNote}`;
 }
@@ -205,18 +200,21 @@ function renderDepositSettlement(deposit: DepositFacts): string {
 // aucune ressource externe. Réutilise renderVatBlock (@kessel/proposals) pour HT/TVA/TTC + mention légale.
 export function renderInvoiceHtml(input: InvoicePdfInput): string {
   const { invoiceNumber, issuedAt, dueDate, seller, buyer, lines, vatTotals } = input;
+  const locale = input.locale ?? "fr";
+  const ctx = renderContext(locale);
+  const { labels, legal, fmt } = ctx;
 
   const sellerBlock = seller
-    ? renderPartyBlock("Émetteur", seller.name, [
+    ? renderPartyBlock(labels.seller, seller.name, [
         seller.street ?? "",
         postalCityLine(seller.postalCode, seller.city),
         sellerIdLine(seller),
-        seller.vatNumber ? `TVA : ${seller.vatNumber}` : "",
-        `Pays : ${seller.country}`,
+        seller.vatNumber ? `${labels.vatNumber} ${seller.vatNumber}` : "",
+        `${labels.country} ${seller.country}`,
       ])
     : "";
   const buyerBlock = buyer
-    ? renderPartyBlock("Client", buyer.name, [
+    ? renderPartyBlock(labels.buyer, buyer.name, [
         buyer.street ?? "",
         postalCityLine(buyer.postalCode, buyer.city),
         buyer.country ?? "",
@@ -225,27 +223,32 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
       ])
     : "";
   const deliveryBlock = input.deliveryAddress
-    ? renderPartyBlock("Adresse de livraison", input.deliveryAddress.street, [
+    ? renderPartyBlock(labels.deliveryAddress, input.deliveryAddress.street, [
         `${input.deliveryAddress.postalCode} ${input.deliveryAddress.city}`,
         input.deliveryAddress.country,
       ])
     : "";
   const categoryRow = input.operationCategory
-    ? `<div>Nature de l'opération : ${escapeHtml(OPERATION_CATEGORY_PDF_LABEL[input.operationCategory])}</div>`
+    ? `<div>${labels.operationCategory} ${escapeHtml(legal.operationCategory[input.operationCategory])}</div>`
     : "";
   const debitsMention = input.vatOnDebitsApplies
-    ? `<p class="legal-mention">${escapeHtml(VAT_ON_DEBITS_MENTION)}</p>`
+    ? `<p class="legal-mention">${escapeHtml(legal.vatOnDebitsMention)}</p>`
     : "";
 
   const paidDeposit = input.billingRole === "DEPOSIT_PAID" ? input.deposit : null;
-  const docTitle = input.docType === "CREDIT_NOTE" ? "Avoir" : paidDeposit ? DEPOSIT_INVOICE_TITLE : "Facture";
+  const docTitle =
+    input.docType === "CREDIT_NOTE"
+      ? labels.creditNoteTitle
+      : paidDeposit
+        ? legal.depositInvoiceTitle
+        : labels.invoiceTitle;
   const dueRow = paidDeposit
-    ? `<div>${escapeHtml(DEPOSIT_PAID_ON_LABEL)} ${formatDayFr(paidDeposit.collectedAt)}</div>`
-    : `<div>Échéance : ${formatDateFr(dueDate)}</div>`;
-  const numberLabel = invoiceNumber ? escapeHtml(invoiceNumber) : "Brouillon";
+    ? `<div>${escapeHtml(legal.depositPaidOnLabel)} ${fmt.day(paidDeposit.collectedAt)}</div>`
+    : `<div>${labels.dueOn} ${fmt.date(dueDate)}</div>`;
+  const numberLabel = invoiceNumber ? escapeHtml(invoiceNumber) : labels.draftNumber;
 
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${locale}">
 <head>
 <meta charset="utf-8" />
 <style>
@@ -289,21 +292,21 @@ export function renderInvoiceHtml(input: InvoicePdfInput): string {
       <h1 class="doc-title">${escapeHtml(docTitle)}</h1>
       <div class="doc-meta">
         <div class="num">${numberLabel}</div>
-        <div>Émise le ${formatDateFr(issuedAt)}</div>
+        <div>${labels.issuedOn} ${fmt.date(issuedAt)}</div>
         ${dueRow}
         ${categoryRow}
       </div>
     </div>
-    ${renderDepositReferences(input)}
+    ${renderDepositReferences(input, ctx)}
     <hr class="hairline" />
     <div class="parties">
       ${sellerBlock}
       ${buyerBlock}
       ${deliveryBlock}
     </div>
-    ${renderLinesTable(lines)}
-    ${renderVatBlock(vatTotals)}
-    ${paidDeposit ? renderDepositSettlement(paidDeposit) : ""}
+    ${renderLinesTable(lines, ctx)}
+    ${renderVatBlock(vatTotals, locale)}
+    ${paidDeposit ? renderDepositSettlement(paidDeposit, ctx) : ""}
     ${debitsMention}
   </div>
 </body>

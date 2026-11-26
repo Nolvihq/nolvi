@@ -271,3 +271,78 @@ describe("PDF facture : acompte et références (phase 3)", () => {
     expect(out).not.toContain("<img src=x");
   });
 });
+
+describe("PDF facture : langue figée à l'émission (I18N-01)", () => {
+  const franchiseVat = computeVatTotals([{ unitPrice: "1200", quantity: "2", vatRate: 0 }], "FRANCHISE");
+  // Intl en-GB sépare parfois par des espaces insécables : on les normalise pour comparer le texte lisible.
+  const plain = (d: InvoiceDto): string => html(d).replace(/[\u00a0\u202f]/g, " ");
+
+  const english = (overrides: Partial<InvoiceDto> = {}): InvoiceDto =>
+    dto({
+      operationCategory: "SERVICES",
+      vatSnapshot: franchiseVat,
+      sellerSnapshot: {
+        name: "Kessel Ltd",
+        vatNumber: "FR12912345678",
+        country: "FR",
+        siret: "55210055400005",
+        locale: "en",
+      },
+      buyerSnapshot: { name: "Client <b>SARL</b>", siren: "852147963", country: "FR" },
+      lines: [
+        { id: "l1", sourceType: "FREE", timeEntryId: null, description: "Consulting", quantity: "2", unitPrice: "1200", vatRate: "0.0000", position: 0 },
+      ],
+      ...overrides,
+    });
+
+  it("toInvoicePdfInput lit la langue du snapshot : en, et fr par défaut", () => {
+    expect(toInvoicePdfInput(english()).locale).toBe("en");
+    expect(toInvoicePdfInput(dto()).locale).toBe("fr");
+    expect(toInvoicePdfInput(dto({ sellerSnapshot: { name: "S", country: "FR", locale: "de" } })).locale).toBe("fr");
+  });
+
+  it("facture anglaise en franchise : titre, en-têtes, dates et montants en-GB, mention anglaise", () => {
+    const out = plain(english());
+    expect(out).toContain('<html lang="en">');
+    expect(out).toContain('<h1 class="doc-title">Invoice</h1>');
+    for (const header of ["Description", "Qty", "Unit price", "VAT", "Total excl. VAT"]) {
+      expect(out).toContain(`>${header}</th>`);
+    }
+    expect(out).toContain("Issue date: 5 July 2026");
+    expect(out).toContain("Due date: 4 August 2026");
+    expect(out).toContain("Nature of the operation: Provision of services");
+    expect(out).toContain("€1,200.00");
+    expect(out).toContain("€2,400.00");
+    expect(out).toContain("Total incl. VAT");
+    expect(out).toContain(">Seller<");
+    expect(out).toContain(">Buyer<");
+    expect(out).toContain("VAT number: FR12912345678");
+    expect(out).toContain("Country: FR");
+    expect(out).toContain("VAT exempt under article 293B CGI");
+  });
+
+  it("facture anglaise : aucun libellé français ni mention stockée en français", () => {
+    const out = plain(english());
+    for (const french of ["Facture", "Échéance", "Émise", "Qté", "Prix unit.", "Total HT", "Total TTC", "TVA non applicable", "Émetteur", "Pays"]) {
+      expect(out).not.toContain(french);
+    }
+  });
+
+  it("facture anglaise : valeurs stockées échappées (client avec balise)", () => {
+    const out = html(english());
+    expect(out).toContain("Client &lt;b&gt;SARL&lt;/b&gt;");
+    expect(out).not.toContain("<b>SARL");
+  });
+
+  it("brouillon anglais : numéro « Draft »", () => {
+    expect(plain(english({ invoiceNumber: null }))).toContain(">Draft<");
+  });
+
+  it("facture sans langue figée : rendu français inchangé", () => {
+    const out = plain(dto({ sellerSnapshot: { name: "Kessel SAS", country: "FR" }, vatSnapshot: franchiseVat }));
+    expect(out).toContain('<html lang="fr">');
+    expect(out).toContain("Émise le 5 juillet 2026");
+    expect(out).toContain("TVA non applicable, art. 293 B du CGI");
+    expect(out).toContain("2 400,00 €");
+  });
+});

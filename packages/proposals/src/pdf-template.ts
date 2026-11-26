@@ -12,16 +12,15 @@
 // SSRF (T-3-pdf-ssrf) : ZÉRO ressource externe (pas de <link>, <img src=http>, @import url) — le CSS
 // est inline et le HTML autonome, rendu via page.setContent(...{waitUntil:"load"}), jamais de navigation URL.
 //
-// LOCALE (Pitfall 6) : montants EUR hardcodés "fr-FR" (rendu serveur sans contexte locale utilisateur).
+// LOCALE (I18N-01, D-23) : `locale` optionnel (fr par défaut) ; fr-FR ou en-GB, rendu serveur sans contexte locale
+// utilisateur. Libellés et formats dans pdf.i18n.ts.
 
 import type { VatTotalsDto } from "@kessel/shared";
+import { PDF_LABELS, pdfFormatters, type PdfLocale } from "./pdf.i18n";
 
-// Formateur EUR fr-FR — locale hardcodée serveur (Pitfall 6 : pas de contexte locale utilisateur dans le PDF).
-const EUR_FR = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
-
-function formatEurFr(amount: string): string {
-  const n = Number(amount);
-  return Number.isFinite(n) ? EUR_FR.format(n) : escapeHtml(amount);
+function formatEur(amount: string, locale: PdfLocale): string {
+  const formatted = pdfFormatters(locale).eur(amount);
+  return formatted === amount ? escapeHtml(amount) : formatted;
 }
 
 // Montant déjà formaté (EUR fr-FR) par le service — le template ne refait pas le calcul/format.
@@ -34,12 +33,13 @@ export interface PdfTemplateLine {
 
 export interface PdfTemplateInput {
   orgName: string;
-  date: string; // déjà formaté fr-FR (ex "13 juin 2026")
+  date: string; // déjà formaté dans la langue du document (ex "13 juin 2026")
   title: string;
   bodyHtml: string; // sortie generateHTML — déjà sûre (schéma Tiptap contrôlé)
   lines: PdfTemplateLine[];
   grandTotalFormatted: string; // ex "37,15 €"
   vatTotals?: VatTotalsDto;   // bloc HT/TVA/TTC + mention légale (TVA-02/03/04)
+  locale?: PdfLocale;         // langue du document (défaut fr)
 }
 
 // Échappe les 5 caractères HTML sensibles. Appliqué à TOUT champ hors-éditeur (orgName, description,
@@ -54,44 +54,44 @@ export function escapeHtml(value: string): string {
 }
 
 // Bloc récapitulatif HT/TVA/TTC + mention légale conditionnelle (TVA-02/03/04).
-// Locale fr-FR hardcodée (rendu serveur — Pitfall 6). escapeHtml sur tous les montants (T-7-08).
-// Mentions verbatim (source : computeVatTotals dans vat.ts) :
+// Locale fr par défaut, en optionnelle. escapeHtml sur tous les montants (T-7-08).
+// Mentions : en français, celle STOCKÉE par computeVatTotals (vat.ts) ; en anglais, dérivée du régime (pdf.i18n.ts).
 //   FRANCHISE  → "TVA non applicable, art. 293 B du CGI"
 //   INTRACOM   → "Autoliquidation : TVA due par le preneur"
 // Retourne "" si vatTotals absent (rétro-compat) ou si la section DEVIS est vide (0 lignes).
 // EXPORTÉ (Plan 02-05) : réutilisé VERBATIM par @kessel/invoicing (invoice-template) pour le bloc
 // HT/TVA/TTC + mention légale conditionnelle identique — source unique, aucune divergence de rendu.
-export function renderVatBlock(vatTotals: VatTotalsDto | undefined): string {
+export function renderVatBlock(vatTotals: VatTotalsDto | undefined, locale: PdfLocale = "fr"): string {
   if (!vatTotals) return "";
+  const labels = PDF_LABELS[locale];
 
-  const htFormatted = escapeHtml(formatEurFr(vatTotals.ht));
-  const ttcFormatted = escapeHtml(formatEurFr(vatTotals.ttc));
+  const htFormatted = escapeHtml(formatEur(vatTotals.ht, locale));
+  const ttcFormatted = escapeHtml(formatEur(vatTotals.ttc, locale));
 
   const tvaRows = vatTotals.tva
     .map(
       (t) =>
         `<tr>
-          <td class="total-label" colspan="3">TVA ${escapeHtml(String(t.rate))} %</td>
-          <td class="num total-value">${escapeHtml(formatEurFr(t.amount))}</td>
+          <td class="total-label" colspan="3">${labels.vatRate(escapeHtml(String(t.rate)))}</td>
+          <td class="num total-value">${escapeHtml(formatEur(t.amount, locale))}</td>
         </tr>`,
     )
     .join("");
 
-  const mentionHtml = vatTotals.legalMention
-    ? `<p class="legal-mention">${escapeHtml(vatTotals.legalMention)}</p>`
-    : "";
+  const mention = locale === "fr" ? vatTotals.legalMention : labels.regimeMention[vatTotals.regime];
+  const mentionHtml = mention ? `<p class="legal-mention">${escapeHtml(mention)}</p>` : "";
 
   return `
     <section class="vat-block">
       <table>
         <tfoot>
           <tr>
-            <td class="total-label" colspan="3">Total HT</td>
+            <td class="total-label" colspan="3">${labels.totalExclVat}</td>
             <td class="num total-value">${htFormatted}</td>
           </tr>
           ${tvaRows}
           <tr>
-            <td class="total-label total-ttc" colspan="3">Total TTC</td>
+            <td class="total-label total-ttc" colspan="3">${labels.totalInclVat}</td>
             <td class="num total-value total-ttc">${ttcFormatted}</td>
           </tr>
         </tfoot>
@@ -100,7 +100,8 @@ export function renderVatBlock(vatTotals: VatTotalsDto | undefined): string {
     </section>`;
 }
 
-function renderQuoteSection(lines: PdfTemplateLine[], grandTotalFormatted: string): string {
+function renderQuoteSection(lines: PdfTemplateLine[], grandTotalFormatted: string, locale: PdfLocale): string {
+  const labels = PDF_LABELS[locale];
   // DEVIS omis entièrement si 0 ligne (03-UI-SPEC : pas de table vide ni de total "0,00 €").
   if (lines.length === 0) {
     return "";
@@ -118,20 +119,20 @@ function renderQuoteSection(lines: PdfTemplateLine[], grandTotalFormatted: strin
     .join("");
   return `
     <section class="devis">
-      <div class="devis-label">DEVIS</div>
+      <div class="devis-label">${labels.quoteSection}</div>
       <table>
         <thead>
           <tr>
-            <th class="desc">Description</th>
-            <th class="num">Qté</th>
-            <th class="num">Prix unit.</th>
-            <th class="num">Total</th>
+            <th class="desc">${labels.description}</th>
+            <th class="num">${labels.quantity}</th>
+            <th class="num">${labels.unitPrice}</th>
+            <th class="num">${labels.total}</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
         <tfoot>
           <tr>
-            <td class="total-label" colspan="3">Total</td>
+            <td class="total-label" colspan="3">${labels.total}</td>
             <td class="num total-value">${escapeHtml(grandTotalFormatted)}</td>
           </tr>
         </tfoot>
@@ -142,9 +143,10 @@ function renderQuoteSection(lines: PdfTemplateLine[], grandTotalFormatted: strin
 // Construit le document HTML complet imprimé par Puppeteer (A4, printBackground). CSS 100% inline.
 export function wrapTemplate(input: PdfTemplateInput): string {
   const { orgName, date, title, bodyHtml, lines, grandTotalFormatted, vatTotals } = input;
+  const locale = input.locale ?? "fr";
   const safeOrg = escapeHtml(orgName);
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${locale}">
 <head>
 <meta charset="utf-8" />
 <style>
@@ -192,8 +194,8 @@ export function wrapTemplate(input: PdfTemplateInput): string {
     <hr class="hairline" />
     <h1 class="title">${escapeHtml(title)}</h1>
     <div class="body">${bodyHtml}</div>
-    ${renderQuoteSection(lines, grandTotalFormatted)}
-    ${renderVatBlock(vatTotals)}
+    ${renderQuoteSection(lines, grandTotalFormatted, locale)}
+    ${renderVatBlock(vatTotals, locale)}
     <div class="footer">${safeOrg}</div>
   </div>
 </body>

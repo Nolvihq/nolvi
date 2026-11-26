@@ -13,6 +13,7 @@ import {
   InvoiceDocType,
   InvoiceStatus,
   computeVatTotals,
+  depositLabelLocale,
   parisToday,
   parisYear,
   type DeliveryAddress,
@@ -23,6 +24,7 @@ import {
   type InvoiceLineDto,
   type InvoiceSource,
   type OperationCategory,
+  type PdfLegalLocale,
   type PriorInvoiceRef,
   type VatTotals,
 } from "@kessel/shared";
@@ -70,6 +72,9 @@ export interface OrgIdentity {
   legalPostalCode: string | null;
   legalCity: string | null;
   legalCountry: string;
+  // Langue de l'organisation (colonne `defaultLocale`), lue à l'émission pour figer `locale` dans le snapshot.
+  // Absente d'un snapshot déjà émis : la langue figée y est `locale`, pas ce champ.
+  defaultLocale?: string | null;
 }
 
 // Identité acheteur figée à l'émission (source : ClientOrg). Null si la facture n'a pas de client.
@@ -174,7 +179,7 @@ export function buildIssuanceData(params: {
   invoiceNumber: string;
   issuedAt: Date;
   vatSnapshot: VatTotals;
-  sellerSnapshot: OrgIdentity;
+  sellerSnapshot: Omit<OrgIdentity, "defaultLocale"> & { locale: PdfLegalLocale };
   buyerSnapshot: ClientIdentity | undefined;
   htTotal: string;
   vatTotal: string;
@@ -219,6 +224,8 @@ export function buildIssuanceData(params: {
       legalPostalCode: org.legalPostalCode ?? null,
       legalCity: org.legalCity ?? null,
       legalCountry: org.legalCountry ?? "FR",
+      // Langue du document, figée à l'émission (I18N-01, D-23) : fr ou en, jamais relue sur l'organisation ensuite.
+      locale: depositLabelLocale(org.defaultLocale),
     },
     buyerSnapshot: client
       ? {

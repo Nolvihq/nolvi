@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { PdfService, StorageService } from "@kessel/proposals";
 import { isVatOnDebitsApplicable, type InvoiceDto } from "@kessel/shared";
 import { renderInvoiceHtml, type InvoicePdfInput } from "./invoice-template";
-import { depositFacts, invoiceBillingRole } from "./facturx-payload";
+import { depositFacts, invoiceBillingRole, readDocumentLocale } from "./facturx-payload";
 import { readBuyerLegal, readSellerLegal } from "./legal-snapshot";
 
 // Construit les entrées de rendu depuis un InvoiceDto (snapshots figés). Les snapshots sont typés
@@ -23,6 +23,8 @@ export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
 
   return {
     docType: invoice.docType,
+    // Langue figée à l'émission ; un snapshot antérieur n'en a pas : français.
+    locale: readDocumentLocale(invoice.sellerSnapshot),
     invoiceNumber: invoice.invoiceNumber,
     issuedAt: invoice.issuedAt,
     dueDate: invoice.dueDate,
