@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { invalidateEInvoicingReadiness } from "@/entities/einvoicing/readiness-api";
 import { INVOICES_KEY } from "@/entities/invoice/api";
 import { isRetryable } from "@/entities/profitability/model";
 import type { OperationCategory } from "@kessel/shared";
@@ -51,6 +52,8 @@ export function useUpdateOrgLegalIdentity() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ORG_SETTINGS_KEY });
       queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+      // SIRET, adresse et adresse de routage sont des entrées de l'état de préparation.
+      void invalidateEInvoicingReadiness(queryClient);
     },
   });
 }
