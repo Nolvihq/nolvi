@@ -1,10 +1,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bootTestApp } from "../apps/api/src/test-app";
-import { seedUat, type UatSeed } from "./fixtures/seed";
+import { seedUat, UAT_SIREN, type UatSeed } from "./fixtures/seed";
 
 // Processus harness UAT (D-14) : l'API réelle sur Postgres Testcontainers (migrate deploy), Stripe / MinIO / mailer
 // factices, sur le port 3000 (cible du proxy Vite). Construit par e2e/build-harness.mjs (bundle SWC) et lancé par
@@ -153,17 +153,80 @@ async function handle(app: TestApp, seed: UatSeed, req: IncomingMessage, res: Se
     const projectId = await linkProject(app, await readJson(req));
     return projectId ? reply(res, HTTP_OK, { projectId }) : reply(res, HTTP_NOT_FOUND, { error: "projet introuvable" });
   }
+  if (route === "POST /einvoicing/pa-event") {
+    const pushed = await pushPaEvent(app, await readJson(req));
+    return pushed ? reply(res, HTTP_OK, pushed) : reply(res, HTTP_BAD_REQUEST, { error: "paInvoiceId et code requis" });
+  }
+  if (route === "POST /einvoicing/pa-invoice") {
+    const body = await readJson(req);
+    const invoiceId = typeof body.invoiceId === "string" ? body.invoiceId : "";
+    const row = await app.basePrisma.invoiceTransmission.findUnique({ where: { invoiceId }, select: { paInvoiceId: true } });
+    return reply(res, row ? HTTP_OK : HTTP_NOT_FOUND, { paInvoiceId: row?.paInvoiceId ?? null });
+  }
+  if (route === "POST /einvoicing/run-job") {
+    const ran = await runEInvoicingJob(app, await readJson(req));
+    return ran ? reply(res, HTTP_OK, { ran }) : reply(res, HTTP_BAD_REQUEST, { error: "job inconnu" });
+  }
   return reply(res, HTTP_NOT_FOUND, { error: "route inconnue" });
+}
+
+// UAT phase 07 v1.3 : la fausse PA (FakePaAdapter du DI) reçoit des événements scriptés, et les crons arrêtés de la
+// facturation électronique se déclenchent à la demande. Identifiants d'événement croissants : le relevé lit au-delà
+// du curseur de la connexion.
+let nextPaEventId = 1;
+const LIFECYCLE_CODE = /^2\d{2}$/;
+
+async function pushPaEvent(app: TestApp, body: Record<string, unknown>): Promise<{ paEventId: string } | null> {
+  const paInvoiceId = typeof body.paInvoiceId === "string" ? body.paInvoiceId : null;
+  const code = typeof body.code === "string" ? body.code : null;
+  if (!paInvoiceId || !code) return null;
+  const { PA_PORT } = await import("@kessel/einvoicing");
+  const pa = app._nestApp.get(PA_PORT);
+  const paEventId = String(nextPaEventId++);
+  const isLifecycle = LIFECYCLE_CODE.test(code);
+  pa.push({
+    paEventId,
+    paInvoiceId,
+    occurredAt: new Date().toISOString(),
+    kind: isLifecycle ? "LIFECYCLE" : "OTHER",
+    lifecycleCode: isLifecycle ? code : null,
+    rawCode: isLifecycle ? `fr:${code}` : code,
+    reason: typeof body.reason === "string" ? body.reason : null,
+  });
+  return { paEventId };
+}
+
+async function runEInvoicingJob(app: TestApp, body: Record<string, unknown>): Promise<string | null> {
+  const jobs: Record<string, () => Promise<{ run: () => Promise<void> }>> = {
+    dispatch: async () => app._nestApp.get((await import("../apps/api/src/einvoicing/transmission-dispatch.job")).TransmissionDispatchJob),
+    poll: async () => app._nestApp.get((await import("../apps/api/src/einvoicing/transmission-poll.job")).TransmissionPollJob),
+    collection: async () => app._nestApp.get((await import("../apps/api/src/einvoicing/collection-dispatch.job")).CollectionDispatchJob),
+  };
+  const name = typeof body.job === "string" ? body.job : "";
+  const resolve = jobs[name];
+  if (!resolve) return null;
+  await (await resolve()).run();
+  return name;
 }
 
 async function main(): Promise<void> {
   // Fournisseur, modèle et clé IA factices : l'instance se déclare « IA configurée » (réglage IA & quotas actif) sans qu'aucun appel
   // au fournisseur ne parte dans les UAT (le parcours ne fait que couper l'IA).
+  // Fausse PA au SIREN du seed : la connexion de bac à sable de l'UAT 07 passe le contrôle SIREN_MISMATCH.
+  const { FakePaAdapter } = await import("@kessel/einvoicing");
+  const paPort = new FakePaAdapter({ connection: { ok: true, env: "sandbox", companySiren: UAT_SIREN } });
   const app = await bootTestApp({
     port: API_PORT,
+    paPort,
     publicOrigin: WEB_ORIGIN,
     disableThrottle: true,
-    env: { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: UAT_AI_MODEL, ANTHROPIC_API_KEY: UAT_AI_API_KEY },
+    // Trousseau jetable tiré à chaque démarrage : la connexion à la fausse PA (UAT 07) chiffre ses identifiants factices.
+    env: {
+      AI_PROVIDER: "anthropic",
+      KESSEL_AI_MODEL: UAT_AI_MODEL,
+      ANTHROPIC_API_KEY: UAT_AI_API_KEY,
+      EINVOICE_CREDENTIALS_KEYS: `uat:${randomBytes(32).toString("hex")}`,
+    },
   });
   const seed = await seedUat(app);
 

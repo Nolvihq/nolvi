@@ -43,6 +43,16 @@ export const payDeposit = (
 ): Promise<{ paymentId: string; invoiceId: string | null }> =>
   call("POST", "/time/pay-deposit", { projectId, amountCents, unreadableBudget });
 
+/** UAT 07 : pousse un événement dans la fausse PA (code de cycle de vie « 212 » ou code brut « ppf:... »). */
+export const pushPaEvent = (paInvoiceId: string, code: string, reason?: string): Promise<{ paEventId: string }> =>
+  call("POST", "/einvoicing/pa-event", { paInvoiceId, code, reason });
+/** UAT 07 : identifiant PA de la transmission d'une facture (fake-N), null avant l'envoi. */
+export const paInvoiceIdOf = (invoiceId: string): Promise<{ paInvoiceId: string | null }> =>
+  call("POST", "/einvoicing/pa-invoice", { invoiceId });
+/** UAT 07 : déclenche un cron arrêté de la facturation électronique (envoi, relevé, notices d'encaissement). */
+export const runEInvoicingJob = (job: "dispatch" | "poll" | "collection"): Promise<unknown> =>
+  call("POST", "/einvoicing/run-job", { job });
+
 export function seed(): UatSeed {
   return JSON.parse(readFileSync(SEED_FILE, "utf8")) as UatSeed;
 }

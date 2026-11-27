@@ -315,7 +315,25 @@ export type Invoice = {
     depositEmailStatus: DepositEmailStatus | null;
     depositEmailAt: Timestamp | null;
     issuedBeforeDepositCutover: Generated<boolean>;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
     commitmentNumber: string | null;
+};
+export type InvoiceCollectionNotice = {
+    id: string;
+    orgId: string;
+    invoiceId: string;
+    transmissionId: string;
+    status: InvoiceCollectionNoticeStatus;
+    reportedData: unknown;
+    paidOn: string;
+    currency: Generated<string>;
+    attempts: Generated<number>;
+    nextAttemptAt: Timestamp | null;
+    lockedUntil: Timestamp | null;
+    sendStartedAt: Timestamp | null;
+    paEventId: string | null;
+    lastErrorCode: string | null;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
@@ -338,24 +356,6 @@ export type InvoiceLine = {
     position: number;
     depositInvoiceId: string | null;
     depositPaymentId: string | null;
-};
-export type InvoiceCollectionNotice = {
-    id: string;
-    orgId: string;
-    invoiceId: string;
-    transmissionId: string;
-    status: InvoiceCollectionNoticeStatus;
-    reportedData: unknown;
-    paidOn: string;
-    currency: Generated<string>;
-    attempts: Generated<number>;
-    nextAttemptAt: Timestamp | null;
-    lockedUntil: Timestamp | null;
-    sendStartedAt: Timestamp | null;
-    paEventId: string | null;
-    lastErrorCode: string | null;
-    createdAt: Generated<Timestamp>;
-    updatedAt: Timestamp;
 };
 export type InvoiceTransmission = {
     id: string;
