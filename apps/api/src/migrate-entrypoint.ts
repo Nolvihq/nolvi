@@ -1,3 +1,5 @@
+// Garde de configuration : doit rester le premier import (elle sort avant que @kessel/auth ne bâtisse Better Auth).
+import "./config/migrate-config-guard";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { Client } from "pg";
@@ -11,8 +13,9 @@ import { BaselineDivergenceError, bootstrapDatabase } from "./db-bootstrap";
 // 3. Reprise unique D-06 : les comptes antérieurs sont marqués email vérifié (marqueur InstanceState).
 // L'ordre n'est plus contraint : `migrate deploy` ne supprime jamais une table inconnue.
 //
-// Idempotent : relançable à chaque boot. Codes de sortie : 0 ok, 2 divergence de schéma (le shell
-// ne doit pas relancer), 1 autre erreur (relance possible : collision de types Better Auth).
+// Idempotent : relançable à chaque boot. Codes de sortie : 0 ok, 1 erreur relançable (collision de types
+// Better Auth), 2 divergence de schéma, 3 configuration invalide (garde migrate-config-guard) : pour 2 et 3,
+// le shell ne doit pas relancer.
 
 function resolvePrismaBin(dbPackageDir: string): string {
   if (process.env.PRISMA_BIN) return process.env.PRISMA_BIN;
@@ -21,10 +24,8 @@ function resolvePrismaBin(dbPackageDir: string): string {
 }
 
 async function main(): Promise<void> {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
-    throw new Error("DATABASE_URL est absente : impossible de migrer la base.");
-  }
+  // Présence garantie par migrate-config-guard (sortie 3 sinon).
+  const databaseUrl = process.env.DATABASE_URL as string;
   const dbPackageDir = process.env.DB_PACKAGE_DIR ?? resolve(process.cwd(), "packages/shared/db");
   const { state } = await bootstrapDatabase({
     databaseUrl,

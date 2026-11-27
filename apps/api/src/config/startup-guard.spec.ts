@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { aiStartupWarnings, assertAuthMailerRegistered, assertStartupConfig, StartupConfigError } from "./startup-guard";
+import {
+  aiStartupWarnings,
+  assertAuthMailerRegistered,
+  assertMigrationConfig,
+  assertStartupConfig,
+  StartupConfigError,
+} from "./startup-guard";
 
 const OPEN_WITHOUT_SMTP =
   "SIGNUP_MODE=open exige un serveur SMTP : renseignez SMTP_HOST ou passez SIGNUP_MODE=closed.";
@@ -80,5 +86,58 @@ describe("aiStartupWarnings (D-12)", () => {
     expect(aiStartupWarnings({})).toEqual([]);
     expect(aiStartupWarnings({ ANTHROPIC_API_KEY: "changeme-anthropic-api-key" })).toEqual([]);
     expect(aiStartupWarnings({ ANTHROPIC_API_KEY: "sk-ant-api03-real", AI_PROVIDER: "anthropic" })).toEqual([]);
+  });
+});
+
+describe("assertMigrationConfig (G-07-19)", () => {
+  const VALID = { DATABASE_URL: "postgresql://u:secret-pw@db:5432/k", BETTER_AUTH_URL: "https://kessel.example.fr" };
+
+  it("refuse une DATABASE_URL blanche avec le message existant", () => {
+    expect(() => assertMigrationConfig({ ...VALID, DATABASE_URL: "  " })).toThrow(StartupConfigError);
+    expect(() => assertMigrationConfig({ BETTER_AUTH_URL: VALID.BETTER_AUTH_URL })).toThrow(
+      "DATABASE_URL est absente : impossible de migrer la base.",
+    );
+  });
+
+  it("refuse un BETTER_AUTH_URL blanc ou absent, quel que soit NODE_ENV", () => {
+    for (const nodeEnv of [undefined, "development", "test", "production"]) {
+      const env = { DATABASE_URL: VALID.DATABASE_URL, NODE_ENV: nodeEnv };
+      expect(() => assertMigrationConfig(env)).toThrow(StartupConfigError);
+      expect(() => assertMigrationConfig(env)).toThrow("BETTER_AUTH_URL");
+      expect(() => assertMigrationConfig({ ...env, BETTER_AUTH_URL: "  " })).toThrow("BETTER_AUTH_URL");
+    }
+  });
+
+  it("refuse un BETTER_AUTH_URL qui n'est pas une URL http(s) absolue", () => {
+    for (const bad of ["kessel.example.fr", "ftp://x"]) {
+      expect(() => assertMigrationConfig({ ...VALID, BETTER_AUTH_URL: bad })).toThrow(
+        "BETTER_AUTH_URL est invalide : renseignez une URL absolue http(s)://... (ex. https://kessel.example.fr).",
+      );
+    }
+  });
+
+  it("accepte une configuration valide", () => {
+    expect(() => assertMigrationConfig(VALID)).not.toThrow();
+    expect(() => assertMigrationConfig({ ...VALID, BETTER_AUTH_URL: "http://localhost" })).not.toThrow();
+  });
+
+  it("ne cite jamais la valeur d'une variable", () => {
+    const messages: string[] = [];
+    for (const env of [
+      { DATABASE_URL: VALID.DATABASE_URL },
+      { DATABASE_URL: VALID.DATABASE_URL, BETTER_AUTH_URL: "hote-interne-prive" },
+      { BETTER_AUTH_URL: "http://localhost" },
+    ]) {
+      try {
+        assertMigrationConfig(env);
+      } catch (err) {
+        messages.push((err as Error).message);
+      }
+    }
+    expect(messages).toHaveLength(3);
+    for (const message of messages) {
+      expect(message).not.toContain("secret-pw");
+      expect(message).not.toContain("hote-interne-prive");
+    }
   });
 });
