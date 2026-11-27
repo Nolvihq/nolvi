@@ -22,7 +22,7 @@ On the first start of the v1.3 API:
 
 1. the API compares your database with the reference v1.2 schema;
 2. if the database is identical, the `_prisma_migrations` history is created automatically (baseline), then the v1.3 migrations are applied;
-3. if the database differs, the container refuses to start and exits with code 2, without writing anything and without restarting automatically.
+3. if the database differs, the container refuses to start and exits with code 2, without writing anything. The `api` service uses `restart: unless-stopped`, so Docker starts the container again; each start stops at once with the same message, and the database is never written to.
 
 Possible causes of a code 2: a column or table added by hand, a modified index, an instance left on a version older than v1.2, or a migration partly applied by a third-party tool.
 
@@ -31,11 +31,11 @@ What to do after a code 2:
 1. read the message in `docker compose logs api`: it describes the difference found;
 2. restore the backup, or undo the manual change that caused the difference;
 3. if the instance is on v1.1, follow the next section;
-4. run `docker compose up` again.
+4. run `docker compose up -d` again.
 
 ## Exit code 3: invalid configuration
 
-An exit code 3 means a required setting is missing or invalid. `docker compose logs api` names it, for example `BETTER_AUTH_URL` (the public URL of the instance, `https://...`) or `DATABASE_URL`. The migration is not retried: fix `.env`, then run `docker compose up` again.
+An exit code 3 means a required setting is missing or invalid. `docker compose logs api` names it, for example `BETTER_AUTH_URL` (the public URL of the instance, `https://...`) or `DATABASE_URL`. The entrypoint does not retry the migration: each start stops at once with the message, with no retry loop inside the container. Because `restart: unless-stopped` applies, Docker keeps restarting the container, with a growing delay, until the setting is fixed. Read `docker compose logs api`, fix `.env`, then run `docker compose up -d` again.
 
 ## Instances still on v1.1
 
