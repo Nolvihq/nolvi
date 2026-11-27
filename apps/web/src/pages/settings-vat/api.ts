@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateEInvoicingReadiness } from "@/entities/einvoicing/readiness-api";
 
 // Couche data de la page /settings/vat (Plan 07-05).
 // GET  /api/orgs/me/settings → lecture des paramètres TVA + localisation de l'org.
@@ -78,6 +79,8 @@ export function useUpdateOrgSettings() {
     },
     onSuccess: (data) => {
       qc.setQueryData(QUERY_KEY, data);
+      // Régime et numéro de TVA sont des entrées de l'état de préparation.
+      void invalidateEInvoicingReadiness(qc);
     },
   });
 }

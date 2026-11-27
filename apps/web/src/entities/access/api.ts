@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AcceptLegalInput, AccessStateDto, PendingTerm } from "@kessel/shared";
 import { api } from "@/shared/api/client";
 import { FIRST_RUN_CHECKLIST_KEY } from "@/entities/checklist/api";
+import { invalidateEInvoicingReadiness } from "@/entities/einvoicing/readiness-api";
 import { ORG_SETTINGS_KEY, type OrgLegalIdentity } from "@/entities/legal/api";
 
 // État d'accès de l'utilisateur (textes en attente, assistant) et mutations de l'assistant d'onboarding.
@@ -71,6 +72,8 @@ export function usePatchOrgSettings() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ORG_SETTINGS_KEY });
       void queryClient.invalidateQueries({ queryKey: FIRST_RUN_CHECKLIST_KEY });
+      // SIRET, adresse et régime de TVA saisis par l'assistant sont des entrées de l'état de préparation.
+      void invalidateEInvoicingReadiness(queryClient);
     },
   });
 }
