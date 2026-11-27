@@ -327,7 +327,7 @@ export function DraftEditor({
 
       {isPublicClient && client && (
         <div className="mb-4 flex min-w-0 flex-col gap-0.5">
-          <span className="text-sm font-medium text-slate-900">{t("invoice-detail:draft.service_code_label")}</span>
+          <span className="text-sm font-semibold text-slate-900">{t("invoice-detail:draft.service_code_label")}</span>
           {client.serviceCode ? (
             <span className="min-w-0 break-all font-mono text-xs text-slate-900">{client.serviceCode}</span>
           ) : (

@@ -263,7 +263,7 @@ function FailedPanel({ transmission, invoice, isOwner, onRetry, retryPending }: 
   return (
     <div role={red ? "alert" : "status"} className={red ? PANEL_RED : PANEL_AMBER}>
       <div className="flex items-start gap-2">
-        <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+        <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <p>{t(bodyKey)}</p>
       </div>
       {canRetry && (
@@ -299,13 +299,13 @@ function CollectionFailedPanel({ text, canResend, isOwner, onResend, resendPendi
   return (
     <div role={firstRender ? "alert" : undefined} className={PANEL_RED}>
       <div className="flex items-start gap-2">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <p>{text}</p>
       </div>
       {isOwner && canResend && (
         <div className="mt-3">
           <Button variant="outline" disabled={resendPending} aria-busy={resendPending} onClick={onResend}>
-            <RotateCw className="h-4 w-4" />
+            <RotateCw className="h-4 w-4" aria-hidden="true" />
             {t("einvoicing:collection.action.retry")}
           </Button>
         </div>
@@ -330,7 +330,7 @@ function CollectionBlock({ collection, isOwner, onResend, resendPending }: Colle
     return (
       <div role="status" className={PANEL_AMBER}>
         <div className="flex items-start gap-2">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>{text}</p>
         </div>
       </div>
@@ -380,7 +380,7 @@ function BlockedPanel({ isOwner }: { isOwner: boolean }) {
   return (
     <div role="status" className={PANEL_AMBER}>
       <div className="flex items-start gap-2">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <p>
           {isOwner ? t("einvoicing:blocked.body_owner") : t("einvoicing:blocked.body_member")}
           {isOwner && (
