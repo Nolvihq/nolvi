@@ -16,15 +16,4 @@ export async function runBetterAuthMigrations(): Promise<void> {
   await runMigrations();
 }
 
-// Permet d'exécuter la migration en CLI : `tsx src/migrate.ts`.
-if (process.argv[1] && process.argv[1].includes("migrate")) {
-  runBetterAuthMigrations()
-    .then(() => {
-      console.log("Better Auth migrations applied (organization/member/role + auth tables).");
-      process.exit(0);
-    })
-    .catch((err: unknown) => {
-      console.error("Better Auth migration failed:", err);
-      process.exit(1);
-    });
-}
+// La CLI vit dans migrate-cli.ts : ce module n'a aucun effet de bord au chargement.
