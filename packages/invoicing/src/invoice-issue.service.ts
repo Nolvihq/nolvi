@@ -14,6 +14,7 @@ import {
   InvoiceStatus,
   computeVatTotals,
   depositLabelLocale,
+  effectiveRoutingOverride,
   parisToday,
   parisYear,
   refreshStalePrefilledDueDate,
@@ -223,7 +224,9 @@ export function buildIssuanceData(params: {
       siret: org.siret ?? null,
       // Valeur effective : l'option n'a de sens qu'en régime NORMAL (D-09), jamais relue après l'émission.
       vatOnDebits: frozenVatOnDebits ?? (org.vatRegime === "NORMAL" && org.vatOnDebits === true),
-      routingAddress: org.routingAddress ?? null,
+      // G-07-15 : une surcharge périmée n'est pas figée, le CII porte alors le SIREN nu (D-10) et le validateur
+      // Factur-X ne refuse jamais le document. Pour une facture classique, la garde d'émission (R6) l'a déjà refusée.
+      routingAddress: effectiveRoutingOverride(org.routingAddress, org.siret),
       legalStreet: org.legalStreet ?? null,
       legalPostalCode: org.legalPostalCode ?? null,
       legalCity: org.legalCity ?? null,
@@ -236,7 +239,7 @@ export function buildIssuanceData(params: {
           name: client.name,
           siren: client.siren,
           isPublicEntity: client.isPublicEntity === true,
-          routingAddress: client.routingAddress ?? null,
+          routingAddress: effectiveRoutingOverride(client.routingAddress, client.siren),
           country: client.country ?? "FR",
           street: client.street ?? null,
           postalCode: client.postalCode ?? null,

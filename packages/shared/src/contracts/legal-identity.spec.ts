@@ -4,6 +4,7 @@ import {
   defaultDueDate,
   deriveRoutingAddress,
   deriveSiren,
+  effectiveRoutingOverride,
   isFrenchLegalCountry,
   isValidRoutingAddress,
   isVatOnDebitsApplicable,
@@ -260,6 +261,31 @@ describe("computeLegalChecklist : règles du groupe legal (D-06, D-07)", () => {
     expect(computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, routingAddress: null })).toEqual([]);
   });
 
+  it("G-07-16 vendeur : SIRET vide et surcharge = seulement le SIRET manquant, jamais routingAddress en plus", () => {
+    for (const siret of [null, "", "   "]) {
+      expect(computeLegalChecklist({ ...FULL_SELLER, siret, routingAddress: "999999999_X" }, FULL_FR_BUYER)).toEqual([
+        item("seller", "siret"),
+      ]);
+    }
+  });
+
+  it("G-07-16 acheteur : SIREN vide et surcharge = seulement le SIREN (ou SIRET public) manquant", () => {
+    expect(computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, siren: "", routingAddress: "552100554_X" })).toEqual([
+      item("buyer", "siren"),
+    ]);
+    expect(
+      computeLegalChecklist(FULL_SELLER, {
+        ...FULL_FR_BUYER,
+        siren: null,
+        isPublicEntity: true,
+        routingAddress: "552100554_X",
+      }),
+    ).toEqual([item("buyer", "siret")]);
+    expect(
+      computeLegalChecklist(FULL_SELLER, { ...FULL_FR_BUYER, country: "DE", siren: null, routingAddress: "552100554_X" }),
+    ).toEqual([]);
+  });
+
   it("lines : brouillon sans ligne = missing, lineCount absent ou positif = rien", () => {
     expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, { lineCount: 0 })).toEqual([item("invoice", "lines")]);
     expect(computeLegalChecklist(FULL_SELLER, FULL_FR_BUYER, { lineCount: undefined })).toEqual([]);
@@ -487,5 +513,29 @@ describe("échéance préremplie périmée (D-16, WR-01)", () => {
 
   it("sans échéance, rien à recalculer", () => {
     expect(refreshStalePrefilledDueDate(created, null, issuedAt)).toBeNull();
+  });
+});
+
+describe("effectiveRoutingOverride (G-07-15)", () => {
+  it("renvoie null pour une surcharge absente ou vide", () => {
+    expect(effectiveRoutingOverride(null, "55210055400005")).toBeNull();
+    expect(effectiveRoutingOverride(undefined, "55210055400005")).toBeNull();
+    expect(effectiveRoutingOverride("   ", "55210055400005")).toBeNull();
+  });
+
+  it("renvoie null quand l'identifiant du porteur est vide", () => {
+    expect(effectiveRoutingOverride("552100554_FACT", null)).toBeNull();
+    expect(effectiveRoutingOverride("552100554_FACT", " ")).toBeNull();
+  });
+
+  it("renvoie null pour une surcharge périmée : autre SIREN, motif invalide, plus de 125 caractères", () => {
+    expect(effectiveRoutingOverride("999999999_OLD", "55210055400005")).toBeNull();
+    expect(effectiveRoutingOverride("552100554 FACT", "55210055400005")).toBeNull();
+    expect(effectiveRoutingOverride(`552100554_${"A".repeat(120)}`, "55210055400005")).toBeNull();
+  });
+
+  it("renvoie la surcharge rognée quand elle est valide, un SIRET valant identifiant", () => {
+    expect(effectiveRoutingOverride(" 552100554_FACT ", "55210055400005")).toBe("552100554_FACT");
+    expect(effectiveRoutingOverride("732829320_X", "732829320")).toBe("732829320_X");
   });
 });

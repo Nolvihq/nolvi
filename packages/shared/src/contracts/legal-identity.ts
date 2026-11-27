@@ -9,7 +9,10 @@
 // `missing` (champ vide) ou `invalid` (champ présent mais rejeté par une PA ou un validateur Factur-X).
 // Contrat opt-in : une règle nouvelle porte sur une clé que l'appelant doit fournir (vatRegime, lineCount,
 // requireDueDate, options.transmissionRules). Attention : un appelant qui passe une ligne Prisma entière
-// (avoir, acompte) fournit déjà vatRegime et routingAddress, et est donc contrôlé par ces règles.
+// fournit déjà vatRegime et routingAddress, et est donc contrôlé par R5 et R6. L'avoir et l'acompte automatique
+// passent vatRegime et routingAddress à null : ce sont des règles d'émission de la facture, déjà contrôlées à
+// son émission, et l'avoir est la seule voie de correction légale (G-07-15). À l'émission, seule une surcharge
+// de routage valide est figée (`effectiveRoutingOverride`).
 
 import { parisToday } from "./profitability";
 import { isValidSirenSiret } from "./timetrack";
@@ -188,6 +191,21 @@ export function deriveRoutingAddress(p: { siren: string | null | undefined; over
   return deriveSiren(p.siren);
 }
 
+/**
+ * G-07-15 : surcharge d'adresse de routage à figer à l'émission. Une surcharge périmée (autre SIREN que le porteur,
+ * motif invalide, trop longue) ou sans identifiant de référence n'est jamais figée : elle vaut null, le document
+ * porte alors le SIREN nu (D-10) dérivé côté lecture, que le validateur Factur-X et la PA acceptent. Une surcharge
+ * valide est renvoyée rognée. `sirenOrSiret` est le SIREN ou le SIRET du porteur.
+ */
+export function effectiveRoutingOverride(
+  override: string | null | undefined,
+  sirenOrSiret: string | null | undefined,
+): string | null {
+  if (isBlank(override)) return null;
+  const trimmed = override!.trim();
+  return isValidRoutingAddress(trimmed, sirenOrSiret) ? trimmed : null;
+}
+
 export function isValidRoutingAddress(value: string, siren: string | null | undefined): boolean {
   const siren9 = deriveSiren(siren);
   if (siren9 === null) return false;
@@ -249,7 +267,10 @@ function sellerItems(org: SellerLegalIdentity | null): MissingLegalField[] {
   // R5 (EN16931 BR-S-02) : opt-in, seul un appelant qui fournit vatRegime est contrôlé.
   if (org?.vatRegime === "NORMAL" && isBlank(org.vatNumber)) items.push(missingItem("seller", "vatNumber"));
   // R6 vendeur : le SIREN de référence est celui du SIRET du vendeur.
-  if (isRoutingOverrideInvalid(org?.routingAddress, org?.siret)) items.push(invalidItem("seller", "routingAddress"));
+  // G-07-16 : sans SIRET, aucun SIREN de référence : seul le SIRET manquant est signalé.
+  if (!isBlank(org?.siret) && isRoutingOverrideInvalid(org?.routingAddress, org?.siret)) {
+    items.push(invalidItem("seller", "routingAddress"));
+  }
   return items;
 }
 
@@ -270,7 +291,10 @@ function buyerItems(client: BuyerLegalIdentity | null): MissingLegalField[] {
     }
   }
   // R6 acheteur : la surcharge doit commencer par le SIREN de l'acheteur.
-  if (isRoutingOverrideInvalid(client.routingAddress, client.siren)) items.push(invalidItem("buyer", "routingAddress"));
+  // G-07-16 : sans SIREN, aucun préfixe de référence : seul l'identifiant manquant est signalé.
+  if (!isBlank(client.siren) && isRoutingOverrideInvalid(client.routingAddress, client.siren)) {
+    items.push(invalidItem("buyer", "routingAddress"));
+  }
   return items;
 }
 
