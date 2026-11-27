@@ -60,7 +60,7 @@ function ancestorsOf(dir: string): string[] {
   return out;
 }
 
-const FIXTURE_NAMES = ["cjs", "esm", "noroot", "customcond", "missing"].map((suffix) => `kessel-fixture-${suffix}`);
+const FIXTURE_NAMES = ["cjs", "esm", "noroot", "customcond", "requireonly", "dual", "missing"].map((suffix) => `kessel-fixture-${suffix}`);
 
 /** Vrai si le dossier de recherche de paquets `dir` porte l'un des paquets de la fixture. */
 function hasFixturePackage(dir: string): boolean {
@@ -115,6 +115,18 @@ beforeAll(() => {
       exports: { ".": { "dev-source": "./src/absent.ts", types: "./index.d.ts", import: "./index.js" } },
     },
     { "index.js": "export default {};" },
+  );
+  // WR-02 : carte exports qui ne porte que require (et types) : require.resolve l'accepte, le chargeur ESM du bundle non.
+  writePackage(
+    "kessel-fixture-requireonly",
+    { exports: { ".": { require: "./index.cjs", types: "./index.d.ts" } } },
+    { "index.cjs": "module.exports = {};", "index.d.ts": "export {};" },
+  );
+  // Paquet double (import et require) : doit passer, la décision par les conditions d'import ne crée pas de faux positif.
+  writePackage(
+    "kessel-fixture-dual",
+    { exports: { ".": { import: "./index.mjs", require: "./index.cjs" } } },
+    { "index.mjs": "export default {};", "index.cjs": "module.exports = {};" },
   );
 });
 
@@ -252,6 +264,28 @@ describe("assertExternalsResolvable", () => {
     it("saute les conditions personnalisées placées avant import : la première condition active gagne", () => {
       // Arrange
       const metafile = metafileOf([external("kessel-fixture-customcond")]);
+
+      // Act + Assert
+      expect(() => assertExternalsResolvable(metafile, outfile)).not.toThrow();
+    });
+  });
+
+  describe("carte exports décidée par les conditions d'import (WR-02)", () => {
+    it("liste un paquet dont la carte exports n'a que require, bien que require.resolve le trouve", () => {
+      // Arrange
+      const metafile = metafileOf([external("kessel-fixture-requireonly")]);
+
+      // Act
+      const message = failureMessage(() => assertExternalsResolvable(metafile, outfile));
+
+      // Assert
+      expect(message).toContain("kessel-fixture-requireonly");
+      expect(message).toContain("sous-chemin");
+    });
+
+    it("ne liste pas un paquet qui exporte à la fois import et require", () => {
+      // Arrange
+      const metafile = metafileOf([external("kessel-fixture-dual")]);
 
       // Act + Assert
       expect(() => assertExternalsResolvable(metafile, outfile)).not.toThrow();

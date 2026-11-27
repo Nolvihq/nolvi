@@ -13,6 +13,7 @@ import { dirname, join, resolve } from "node:path";
 const MISSING_CODE = "MODULE_NOT_FOUND";
 // `require.resolve` refuse le spécificateur : le paquet existe peut-être (paquet ESM seul, sans condition require ni
 // default), ou le sous-chemin n'est pas exporté. Seule la carte `exports` du paquet tranche (cf. isExportedForImport).
+// Dans l'autre sens, `require.resolve` qui réussit ne suffit pas non plus : la carte est relue avec les conditions d'import.
 const NOT_EXPORTED_CODE = "ERR_PACKAGE_PATH_NOT_EXPORTED";
 const WORKSPACE_SCOPE = "@kessel/";
 // Conditions actives pour le chargeur ESM d'un bundle (import depuis Node) ; les autres (dev-source, types, require...)
@@ -114,6 +115,27 @@ function matchExportEntry(exportsField, subpath) {
 }
 
 /**
+ * @param {string} packageDir
+ * @returns {{ exports?: unknown }}
+ */
+function readManifest(packageDir) {
+  return JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
+}
+
+/**
+ * Vrai si le paquet déclare un champ `exports`. Sans lui, require.resolve et le chargeur ESM résolvent pareil (main,
+ * index) ; avec lui, les conditions diffèrent (require d'un côté, import de l'autre).
+ *
+ * @param {string} specifier
+ * @param {string} fromDir
+ * @returns {boolean}
+ */
+function declaresExportsMap(specifier, fromDir) {
+  const packageDir = findPackageDir(splitSpecifier(specifier).name, fromDir);
+  return packageDir !== undefined && readManifest(packageDir).exports !== undefined;
+}
+
+/**
  * Vrai si la carte `exports` du paquet donne à `specifier` une cible d'import (condition node, import ou default) dont
  * le fichier existe. Faux : sous-chemin non exporté, cible exclue ou fichier absent.
  *
@@ -125,7 +147,7 @@ function isExportedForImport(specifier, fromDir) {
   const { name, subpath } = splitSpecifier(specifier);
   const packageDir = findPackageDir(name, fromDir);
   if (packageDir === undefined) return false;
-  const manifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
+  const manifest = readManifest(packageDir);
   if (manifest.exports === undefined) return false;
   const entry = matchExportEntry(manifest.exports, subpath);
   if (entry === undefined) return false;
@@ -169,6 +191,11 @@ export function assertExternalsResolvable(metafile, outfile) {
     }
     try {
       requireFromBundle.resolve(specifier);
+      // WR-02 : require.resolve applique la condition `require`, le bundle est ESM (`import`). Sous une carte exports,
+      // seules les conditions d'import décident : un paquet qui n'exporte que `require` échouerait au runtime.
+      if (declaresExportsMap(specifier, dirname(bundlePath)) && !isExportedForImport(specifier, dirname(bundlePath))) {
+        notExported.push(specifier);
+      }
     } catch (error) {
       if (error?.code === NOT_EXPORTED_CODE) {
         if (!isExportedForImport(specifier, dirname(bundlePath))) notExported.push(specifier);
@@ -192,7 +219,8 @@ export function assertExternalsResolvable(metafile, outfile) {
     problems.push(
       `le bundle ${outfile} importe des sous-chemins que la version installée n'exporte pas pour un import : ` +
         `${notExported.sort().join(", ")}. ` +
-        "Le paquet est présent, mais sa carte `exports` n'a pas ce sous-chemin, ou son fichier cible manque " +
+        "Le paquet est présent, mais sa carte `exports` n'a pas ce sous-chemin, ne l'expose que pour `require` (aucune condition " +
+        "import, node ou default), ou son fichier cible manque " +
         "(dérive de version après mise à jour, ou faute de frappe).",
     );
   }
