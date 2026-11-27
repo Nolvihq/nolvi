@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { Client } from "pg";
 import { runBetterAuthMigrations, closeAuthPool, grandfatherExistingUsers } from "@kessel/auth";
+import { MIGRATE_CONFIG_EXIT_CODE, MIGRATION_WITHOUT_DATABASE_URL, StartupConfigError } from "./config/migration-config";
 import { BaselineDivergenceError, bootstrapDatabase } from "./db-bootstrap";
 
 // Entrypoint de migration du conteneur api.
@@ -24,8 +25,10 @@ function resolvePrismaBin(dbPackageDir: string): string {
 }
 
 async function main(): Promise<void> {
-  // Présence garantie par migrate-config-guard (sortie 3 sinon).
-  const databaseUrl = process.env.DATABASE_URL as string;
+  // migrate-config-guard sort déjà en 3 sans DATABASE_URL ; ce contrôle local garde le même résultat si l'ordre des
+  // imports change un jour (un trieur d'imports, un déplacement) au lieu d'une chaîne de connexion undefined.
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new StartupConfigError(MIGRATION_WITHOUT_DATABASE_URL);
   const dbPackageDir = process.env.DB_PACKAGE_DIR ?? resolve(process.cwd(), "packages/shared/db");
   const { state } = await bootstrapDatabase({
     databaseUrl,
@@ -52,6 +55,10 @@ async function main(): Promise<void> {
 main()
   .then(() => process.exit(0))
   .catch((err: unknown) => {
+    if (err instanceof StartupConfigError) {
+      console.error(err.message);
+      process.exit(MIGRATE_CONFIG_EXIT_CODE);
+    }
     if (err instanceof BaselineDivergenceError) {
       console.error(err.message);
       process.exit(2);

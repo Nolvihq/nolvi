@@ -30,7 +30,7 @@ export function isAbsoluteHttpUrl(value: string): boolean {
   }
 }
 
-const MIGRATION_WITHOUT_DATABASE_URL = "DATABASE_URL est absente : impossible de migrer la base.";
+export const MIGRATION_WITHOUT_DATABASE_URL = "DATABASE_URL est absente : impossible de migrer la base.";
 
 const MIGRATION_WITHOUT_AUTH_URL =
   "BETTER_AUTH_URL est absente : la migration démarre Better Auth et son serveur OAuth, qui bâtissent leurs URLs depuis elle. Renseignez l'URL publique de l'instance (https://...).";
