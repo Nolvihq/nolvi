@@ -161,6 +161,8 @@ jobs:
       PORTAL_JWT_SECRET: test-portal-secret-32chars-minimum-ok
       WEBHOOK_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       PAYMENT_LINK_SECRET: test-payment-link-secret-min-32-chars-ok
+      # UAT facturation électronique (einvoicing-readiness.pw.ts) : le Factur-X est produit par le service Python.
+      FACTURX_URL: http://127.0.0.1:8000
     steps:
       - uses: actions/checkout@v4
         with:
@@ -183,6 +185,17 @@ jobs:
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
+
+      # Sans le service Factur-X, la transmission reste en FILE_NOT_READY ; pdftotext (poppler) lit les mentions des PDF.
+      - name: Factur-X service and pdftotext for the e-invoicing UAT
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          docker build -t kessel-facturx:ci services/facturx
+          docker run -d --name kessel-facturx -p 127.0.0.1:8000:8000 kessel-facturx:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 2; done
+          docker logs kessel-facturx
+          exit 1
 
       - name: UAT Playwright (facturation)
         run: pnpm test:uat
