@@ -11,6 +11,7 @@ import { migrateTsxEnv } from "./dev-migrate-env.mjs";
 //   2/2 migrations      -> apps/api/src/migrate-entrypoint.ts (même point d'entrée que Docker) :
 //                          migrate deploy + baseline, puis Better Auth additif.
 //                          Code 2 = schéma divergent : arrêt immédiat, voir UPGRADE.md.
+//                          Code 3 = configuration invalide (BETTER_AUTH_URL, DATABASE_URL) : arrêt immédiat.
 //
 // Usage : node scripts/dev-migrate.mjs   (ou : pnpm dev:db)
 
@@ -78,6 +79,10 @@ for (let i = 1; i <= 8; i++) {
   if (r.status === 2) {
     console.error("[dev-migrate] ÉCHEC: schéma divergent, arrêt (voir UPGRADE.md)");
     process.exit(2);
+  }
+  if (r.status === 3) {
+    console.error("[dev-migrate] ÉCHEC: configuration invalide (variable nommée ci-dessus), arrêt");
+    process.exit(3);
   }
   console.log("[dev-migrate] passe incomplète (collision type parallèle), relance...");
 }

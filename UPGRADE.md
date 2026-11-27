@@ -33,6 +33,10 @@ What to do after a code 2:
 3. if the instance is on v1.1, follow the next section;
 4. run `docker compose up` again.
 
+## Exit code 3: invalid configuration
+
+An exit code 3 means a required setting is missing or invalid. `docker compose logs api` names it, for example `BETTER_AUTH_URL` (the public URL of the instance, `https://...`) or `DATABASE_URL`. The migration is not retried: fix `.env`, then run `docker compose up` again.
+
 ## Instances still on v1.1
 
 Go through the v1.2 image first (start it once, until the API answers on `/api/health`), then move to v1.3. The automatic baseline recognises only the v1.2 schema.

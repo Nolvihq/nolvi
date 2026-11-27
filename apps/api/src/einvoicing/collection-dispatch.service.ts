@@ -30,9 +30,9 @@ import { TransmissionEventsWriter } from "./transmission-events.writer";
 // Marge avant sendStartedAt pour reconnaître un 212 enregistré par un essai ambigu (écart d'horloge PA / Kessel).
 export const COLLECTION_ADOPT_MARGIN_MS = 300_000;
 
-// Longueur maximale d'un code de refus de la PA conservé (donnée tierce : bornée avant toute persistance).
 // Code de cycle de vie neutre de « Encaissée ».
 const COLLECTION_LIFECYCLE_CODE = "212";
+// Longueur maximale d'un code de refus de la PA conservé (donnée tierce : bornée avant toute persistance).
 const MAX_REFUSAL_CODE_LENGTH = 64;
 const ADAPTER_ERROR_CODE = "ADAPTER_ERROR";
 
