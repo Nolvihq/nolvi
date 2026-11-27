@@ -11,7 +11,7 @@ import {
   LEGAL_IDENTITY_INCOMPLETE_MESSAGE,
   legalIdentityIncompleteBody,
   refreshStalePrefilledDueDate,
-  withoutDepositExemptRules,
+  withoutStaleRoutingRule,
   type LegalField,
   type LegalItemGroup,
   type LegalItemKind,
@@ -541,13 +541,13 @@ describe("effectiveRoutingOverride (G-07-15)", () => {
   });
 });
 
-describe("withoutDepositExemptRules (WR-01)", () => {
-  it("neutralise l'adresse de routage et le régime TVA sans toucher aux autres champs ni à l'entrée", () => {
+describe("withoutStaleRoutingRule (WR-01)", () => {
+  it("neutralise l'adresse de routage seulement, sans toucher au régime TVA, aux autres champs ni à l'entrée", () => {
     const row = { siret: "55210055400005", vatRegime: "NORMAL", routingAddress: "999999999_OLD" };
 
-    const result = withoutDepositExemptRules(row);
+    const result = withoutStaleRoutingRule(row);
 
-    expect(result).toEqual({ siret: "55210055400005", vatRegime: null, routingAddress: null });
+    expect(result).toEqual({ siret: "55210055400005", vatRegime: "NORMAL", routingAddress: null });
     expect(row.routingAddress).toBe("999999999_OLD");
   });
 
@@ -555,6 +555,13 @@ describe("withoutDepositExemptRules (WR-01)", () => {
     const stale = { ...FULL_FR_BUYER, routingAddress: "111111111_OLD" };
 
     expect(computeLegalChecklist(FULL_SELLER, stale)).toContainEqual(item("buyer", "routingAddress", "invalid"));
-    expect(computeLegalChecklist(FULL_SELLER, withoutDepositExemptRules(stale))).toEqual([]);
+    expect(computeLegalChecklist(FULL_SELLER, withoutStaleRoutingRule(stale))).toEqual([]);
+  });
+
+  it("une surcharge vendeur périmée ne bloque pas, mais un vendeur NORMAL sans numéro de TVA reste signalé (R5)", () => {
+    const seller = withoutStaleRoutingRule({ ...FULL_SELLER, vatRegime: "NORMAL", routingAddress: "999999999_OLD" });
+
+    expect(computeLegalChecklist(seller, FULL_FR_BUYER)).toEqual([item("seller", "vatNumber")]);
+    expect(computeLegalChecklist({ ...seller, vatNumber: "FR96552100554" }, FULL_FR_BUYER)).toEqual([]);
   });
 });

@@ -10,7 +10,7 @@ import {
   depositLineLabel,
   depositRateGroups,
   resolveLineVatRate,
-  withoutDepositExemptRules,
+  withoutStaleRoutingRule,
   type BudgetVatLineInput,
   type BuyerLegalIdentity,
   type DepositInvoiceBreakdown,
@@ -218,13 +218,13 @@ export class DepositInvoiceService {
     }
     const { org, clientOrgId, client } = ctx;
     // Fonction pure : ne lève pas, un manque mène à D-02 et non à une erreur (C-01).
-    // Les lignes org et client entières portent vatRegime et routingAddress. Le numéro de TVA vendeur (R5) et
-    // l'adresse de routage (R6) ne sont pas des conditions d'émission de l'acompte automatique : sinon une surcharge
-    // périmée le ferait basculer en brouillon D-02 (G-07-15, T-07-02). Elle n'est pas figée à l'émission
-    // (effectiveRoutingOverride dans buildIssuanceData), le CII porte alors le SIREN nu.
+    // Les lignes org et client entières portent vatRegime et routingAddress. Seule l'adresse de routage (R6) n'est pas
+    // une condition d'émission de l'acompte automatique : sinon une surcharge périmée le ferait basculer en brouillon
+    // D-02 (G-07-15, T-07-02). Elle n'est pas figée à l'émission (effectiveRoutingOverride dans buildIssuanceData), le
+    // CII porte alors le SIREN nu. Le numéro de TVA d'un vendeur NORMAL (R5, BR-S-02) reste exigé : son manque mène à D-02.
     const missing = computeLegalChecklist(
-      withoutDepositExemptRules(org as unknown as SellerLegalIdentity),
-      client ? withoutDepositExemptRules(client as unknown as BuyerLegalIdentity) : null,
+      withoutStaleRoutingRule(org as unknown as SellerLegalIdentity),
+      client ? withoutStaleRoutingRule(client as unknown as BuyerLegalIdentity) : null,
       { operationCategory: org.defaultOperationCategory },
     );
     const { breakdown, fallback } = this.breakdownOrFallback(ctx, payment);

@@ -5,7 +5,7 @@ import {
   type BuyerLegalIdentity,
   type ProposalDepositReadinessDto,
   type SellerLegalIdentity,
-  withoutDepositExemptRules,
+  withoutStaleRoutingRule,
 } from "@kessel/shared";
 import { isUUID } from "class-validator";
 
@@ -42,6 +42,8 @@ export class ProposalDepositReadinessService {
       where: { id: orgId },
       select: {
         defaultDepositPercent: true,
+        vatRegime: true,
+        vatNumber: true,
         siret: true,
         legalStreet: true,
         legalPostalCode: true,
@@ -64,9 +66,10 @@ export class ProposalDepositReadinessService {
     return {
       depositPlanned: effectivePercent > 0,
       clientOrgId,
-      // Mêmes règles exemptées que l'acompte automatique (withoutDepositExemptRules) : une surcharge de routage
-      // périmée n'est pas un blocage de l'acompte, l'éditeur n'est pas poussé à la corriger (WR-01).
-      missing: computeLegalChecklist(org, client ? withoutDepositExemptRules(client) : null),
+      // Mêmes lignes et même règle exemptée que l'acompte automatique (withoutStaleRoutingRule, vendeur et acheteur) :
+      // une surcharge de routage périmée n'est pas un blocage de l'acompte (WR-01), le numéro de TVA d'un vendeur
+      // NORMAL (R5) l'est : vatRegime et vatNumber font partie du select de l'organisation.
+      missing: computeLegalChecklist(withoutStaleRoutingRule(org), client ? withoutStaleRoutingRule(client) : null),
     };
   }
 }

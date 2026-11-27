@@ -165,6 +165,24 @@ describe("e2e brouillon de facture d'acompte, alerte de l'owner et émission par
     expect(mailsTo(sc.contactEmail)).toHaveLength(0);
   });
 
+  it("vendeur NORMAL sans numéro de TVA (état hérité) : brouillon sans numéro, alerte de l'owner avec le champ (R5, WR-01)", async () => {
+    const sc = await scenario("DraftVatNumber");
+    // Test seulement : écriture directe, l'API refuse le régime NORMAL sans numéro de TVA.
+    await app.basePrisma.organization.update({ where: { id: sc.orgId }, data: { vatRegime: "NORMAL", vatNumber: null } });
+    const { paymentId, piId } = await payDeposit(sc);
+
+    expect((await webhook(piId, sc.orgId)).status).toBe(200);
+
+    const drafts = await depositInvoices(paymentId);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0].status).toBe("DRAFT");
+    expect(drafts[0].invoiceNumber).toBeNull();
+    const alerts = mailsTo(sc.ownerEmail);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].text).toContain("Numéro de TVA de votre organisation");
+    expect(mailsTo(sc.contactEmail)).toHaveLength(0);
+  });
+
   it("deal sans client : le champ « Aucun client rattaché » figure dans l'alerte", async () => {
     const sc = await scenario("DraftNoClient", { withClient: false });
     const { piId } = await payDeposit(sc);

@@ -9,10 +9,11 @@
 // `missing` (champ vide) ou `invalid` (champ présent mais rejeté par une PA ou un validateur Factur-X).
 // Contrat opt-in : une règle nouvelle porte sur une clé que l'appelant doit fournir (vatRegime, lineCount,
 // requireDueDate, options.transmissionRules). Attention : un appelant qui passe une ligne Prisma entière
-// fournit déjà vatRegime et routingAddress, et est donc contrôlé par R5 et R6. L'avoir et l'acompte automatique
-// passent vatRegime et routingAddress à null : ce sont des règles d'émission de la facture, déjà contrôlées à
-// son émission, et l'avoir est la seule voie de correction légale (G-07-15). À l'émission, seule une surcharge
-// de routage valide est figée (`effectiveRoutingOverride`).
+// fournit déjà vatRegime et routingAddress, et est donc contrôlé par R5 et R6. L'avoir passe vatRegime à null :
+// la facture d'origine a déjà franchi R5, et l'avoir est la seule voie de correction légale (G-07-15). L'avoir et
+// l'acompte automatique passent routingAddress à null : à l'émission, seule une surcharge de routage valide est
+// figée (`effectiveRoutingOverride`), une surcharge périmée n'est donc jamais portée par le document. R5 (numéro de
+// TVA d'un vendeur NORMAL, EN16931 BR-S-02) reste exigé pour l'acompte automatique : le manque le bascule en brouillon D-02.
 
 import { parisToday } from "./profitability";
 import { isValidSirenSiret } from "./timetrack";
@@ -207,14 +208,14 @@ export function effectiveRoutingOverride(
 }
 
 /**
- * WR-01 : règles que l'acompte automatique n'exige pas à l'émission (R5 numéro de TVA vendeur, R6 adresse de routage).
- * Une surcharge périmée ne doit ni basculer l'acompte en brouillon D-02 (G-07-15), ni alerter l'éditeur à la
- * signature de la proposition. Un seul point d'application pour l'acompte et sa lecture préalable. Renvoie une copie.
+ * WR-01 : neutralise R6 seule (adresse de routage). L'émission ne fige qu'une surcharge valide
+ * (`effectiveRoutingOverride`), donc une surcharge périmée ne bloque pas l'acompte automatique : elle ne doit ni le
+ * basculer en brouillon D-02 (G-07-15), ni alerter l'éditeur à la signature de la proposition. R5 n'est pas touchée :
+ * le numéro de TVA d'un vendeur NORMAL est exigé (BR-S-02). Un seul point d'application pour l'acompte et sa lecture
+ * préalable, vendeur et acheteur. Renvoie une copie.
  */
-export function withoutDepositExemptRules<T extends { routingAddress?: string | null; vatRegime?: string | null }>(
-  row: T,
-): T {
-  return { ...row, routingAddress: null, vatRegime: null };
+export function withoutStaleRoutingRule<T extends { routingAddress?: string | null }>(row: T): T {
+  return { ...row, routingAddress: null };
 }
 
 export function isValidRoutingAddress(value: string, siren: string | null | undefined): boolean {

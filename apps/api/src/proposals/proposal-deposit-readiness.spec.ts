@@ -137,6 +137,30 @@ describe("e2e /api/proposals/:id/deposit-readiness (real Postgres)", () => {
     expect(missing).toEqual([]);
   });
 
+  it("vendeur NORMAL sans numéro de TVA (état hérité) : manque { seller, vatNumber }, comme pour l'acompte automatique (R5, WR-01)", async () => {
+    const sc = await scenario("ReadyVatNumber", { sellerComplete: true });
+    // Test seulement : écriture directe, l'API refuse le régime NORMAL sans numéro de TVA.
+    await app.basePrisma.organization.update({ where: { id: sc.orgId }, data: { vatRegime: "NORMAL", vatNumber: null } });
+
+    const { missing } = await readinessBody(sc);
+
+    expect(missing).toEqual([{ scope: "seller", field: "vatNumber", kind: "missing", group: "legal" }]);
+  });
+
+  it("vendeur en franchise sans numéro de TVA : aucun manque (R5 ne vise que le régime NORMAL)", async () => {
+    const sc = await scenario("ReadyFranchise", { sellerComplete: true });
+    await app.basePrisma.organization.update({ where: { id: sc.orgId }, data: { vatRegime: "FRANCHISE", vatNumber: null } });
+
+    expect((await readinessBody(sc)).missing).toEqual([]);
+  });
+
+  it("surcharge de routage vendeur périmée : n'apparaît pas dans les manques (WR-01)", async () => {
+    const sc = await scenario("ReadyStaleSellerRouting", { sellerComplete: true });
+    await app.basePrisma.organization.update({ where: { id: sc.orgId }, data: { routingAddress: "999999999_OLD" } });
+
+    expect((await readinessBody(sc)).missing).toEqual([]);
+  });
+
   it("identité complète : aucun manque, la catégorie d'opération n'est pas demandée", async () => {
     const sc = await scenario("ReadyComplete", { sellerComplete: true });
 
