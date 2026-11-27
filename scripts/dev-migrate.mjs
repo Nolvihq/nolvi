@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { migrateTsxEnv } from "./dev-migrate-env.mjs";
 
 // Migration DB pour dev local (host) — équivalent de apps/api/docker-entrypoint.sh mais ciblant
 // le Postgres exposé sur localhost:5433 (docker-compose.override.yml) via .env.local.
@@ -63,12 +64,10 @@ let ok = false;
 for (let i = 1; i <= 8; i++) {
   console.log(`
 [dev-migrate] 2/2 migrations (passe ${i}/8)`);
-  // La racine n'a pas de tsconfig.json : sans TSX_TSCONFIG_PATH, tsx n'applique aucun chemin @kessel/*, et packages/auth
-  // importe @kessel/shared, qui n'a pas de package.json (G-07-1, RC-B). apps/api/tsconfig.json étend tsconfig.base.json
-  // et ses paths.
+  // L'environnement de tsx (alias @kessel/*, G-07-1 RC-B) vient de dev-migrate-env.mjs, que tests/dev-migrate-tsx.spec.ts rejoue.
   const r = spawnSync(npx, ["exec", "tsx", "apps/api/src/migrate-entrypoint.ts"], {
     cwd: repoRoot,
-    env: { ...process.env, DB_PACKAGE_DIR: dbDir, TSX_TSCONFIG_PATH: resolve(repoRoot, "apps/api/tsconfig.json") },
+    env: migrateTsxEnv({ repoRoot, dbDir, baseEnv: process.env }),
     stdio: "inherit",
     shell: true,
   });
