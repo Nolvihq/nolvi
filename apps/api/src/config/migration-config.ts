@@ -11,6 +11,12 @@ export class StartupConfigError extends Error {
   }
 }
 
+// Code de sortie de migrate.js pour une configuration invalide (G-07-19) : l'entrypoint et dev-migrate s'arrêtent sans
+// relance. Il diffère du code 2 (schéma divergent, procédure de restauration) pour que chaque message reste vrai.
+// Défini ici et non dans migrate-config-guard.ts, dont l'import exécute la garde. docker-entrypoint.sh et
+// scripts/dev-migrate.mjs ne peuvent pas l'importer : ils répètent la valeur littérale, à garder alignée.
+export const MIGRATE_CONFIG_EXIT_CODE = 3;
+
 export const INVALID_AUTH_URL =
   "BETTER_AUTH_URL est invalide : renseignez une URL absolue http(s)://... (ex. https://kessel.example.fr).";
 

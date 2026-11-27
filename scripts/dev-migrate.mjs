@@ -80,6 +80,7 @@ for (let i = 1; i <= 8; i++) {
     console.error("[dev-migrate] ÉCHEC: schéma divergent, arrêt (voir UPGRADE.md)");
     process.exit(2);
   }
+  // 3 = MIGRATE_CONFIG_EXIT_CODE (apps/api/src/config/migration-config.ts) : ce script ne l'importe pas, il tourne avant tsx.
   if (r.status === 3) {
     console.error("[dev-migrate] ÉCHEC: configuration invalide (variable nommée ci-dessus), arrêt");
     process.exit(3);

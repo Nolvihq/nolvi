@@ -45,6 +45,7 @@ for attempt in 1 2 3 4 5 6 7 8; do
     echo "[entrypoint] ERREUR : schéma divergent, démarrage refusé (voir UPGRADE.md)" >&2
     exit 2
   fi
+  # 3 = MIGRATE_CONFIG_EXIT_CODE (apps/api/src/config/migration-config.ts) : le shell ne peut pas l'importer.
   if [ "$code" -eq 3 ]; then
     echo "[entrypoint] ERREUR : configuration invalide (variable nommée ci-dessus), démarrage refusé sans relance" >&2
     exit 3

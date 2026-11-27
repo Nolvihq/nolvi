@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { MIGRATE_CONFIG_EXIT_CODE } from "./config/migration-config";
 
 // Spec de processus de la garde de configuration de migrate-entrypoint.ts (G-07-19) : on lance le vrai
 // point d'entrée sous tsx, comme le fait scripts/dev-migrate.mjs, et on lit le code de sortie et la sortie.
@@ -10,7 +11,6 @@ import { describe, expect, it } from "vitest";
 const repoRoot = resolve(__dirname, "../../..");
 const tsxCli = createRequire(import.meta.url).resolve("tsx/cli");
 const UNREACHABLE_DB = "postgresql://kessel:kessel@127.0.0.1:1/none";
-const CONFIG_EXIT_CODE = 3;
 
 function runMigrate(extraEnv: Record<string, string>) {
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -29,7 +29,7 @@ function runMigrate(extraEnv: Record<string, string>) {
 }
 
 function expectCleanRefusal(run: ReturnType<typeof runMigrate>, variable: string) {
-  expect(run.status).toBe(CONFIG_EXIT_CODE);
+  expect(run.status).toBe(MIGRATE_CONFIG_EXIT_CODE);
   expect(run.stderr).toContain(variable);
   expect(run.output).not.toMatch(/TypeError|Base URL is not set/);
   expect(run.output).not.toMatch(/^\s+at /m);
@@ -53,7 +53,7 @@ describe("migrate-entrypoint : garde de configuration (G-07-19)", () => {
 
   it("passe la garde avec une configuration valide et échoue plus tard sur la base injoignable", () => {
     const run = runMigrate({ DATABASE_URL: UNREACHABLE_DB, BETTER_AUTH_URL: "http://localhost" });
-    expect(run.status).not.toBe(CONFIG_EXIT_CODE);
+    expect(run.status).not.toBe(MIGRATE_CONFIG_EXIT_CODE);
     expect(run.status).not.toBe(0);
   }, 90_000);
 });
