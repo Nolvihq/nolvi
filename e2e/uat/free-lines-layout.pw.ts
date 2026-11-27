@@ -76,6 +76,15 @@ test.describe("07-27 : ligne libre du brouillon (G-07-20)", () => {
     expect(buttonBox.x + buttonBox.width, "bouton à droite de la carte").toBeLessThanOrEqual(cardBox.x + cardBox.width);
     expect(buttonBox.x + buttonBox.width, "bouton hors du viewport").toBeLessThanOrEqual(768);
 
+    // UI-REVIEW 07 : le tableau des lignes en lecture laissait ~80 px (17 %) à la description à 768 px ; les colonnes
+    // numériques sans retour à la ligne en prennent ~290 px, la description garde au moins 30 % de la largeur.
+    const table = page.locator("main:visible table").first();
+    const descriptionCell = table.locator("tbody tr").first().locator("td").first();
+    const tableBox = await boxOf(table, "le tableau des lignes");
+    const cellBox = await boxOf(descriptionCell, "la cellule description");
+    expect(cellBox.width, `description ${cellBox.width}px sur ${tableBox.width}px`).toBeGreaterThanOrEqual(tableBox.width * 0.3);
+    await expectNoHorizontalOverflow(table.locator("xpath=.."), "le tableau des lignes");
+
     await remove.click();
     await expect(description).toHaveCount(0);
   });
@@ -86,6 +95,11 @@ test.describe("07-27 : ligne libre du brouillon (G-07-20)", () => {
 
     await expectNoHorizontalOverflow(row, "la ligne libre");
     await expectNoHorizontalOverflow(page.locator("main:visible"), "main");
+
+    // UI-REVIEW 07 : le bouton Retirer la ligne reste collé au sélecteur de TVA, pas rejeté au bout de la rangée.
+    const vatBox = await boxOf(row.getByRole("combobox").last(), "le sélecteur de TVA");
+    const removeBox = await boxOf(page.getByRole("button", { name: REMOVE_LABEL }), "le bouton Retirer la ligne");
+    expect(removeBox.x - (vatBox.x + vatBox.width), "écart TVA / bouton").toBeLessThanOrEqual(24);
   });
 
   test("1280 px : une seule rangée, aucun débordement", async ({ page }) => {

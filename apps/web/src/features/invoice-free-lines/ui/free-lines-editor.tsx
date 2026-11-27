@@ -149,12 +149,12 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="px-2 md:mt-7"
+                className="px-2 md:mt-7 md:justify-self-start"
                 aria-label={t("invoice-issue:free_lines.remove")}
                 disabled={disabled}
                 onClick={() => remove(line.key)}
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
             {estimate !== null && (

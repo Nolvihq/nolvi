@@ -43,7 +43,9 @@ interface InvoiceLinesTableProps {
   roundingNote?: string | null;
 }
 
-const NUM_CELL = "text-right tabular-nums";
+// Largeurs fixes des colonnes numériques à partir de lg seulement : à 768 px elles prenaient la place de la
+// description (UI-REVIEW 07). En dessous, ces colonnes suivent leur contenu, sans retour à la ligne.
+const NUM_CELL = "whitespace-nowrap text-right tabular-nums";
 const MIN_TIME_LINES_FOR_BULK = 2;
 const NORMAL_REGIME = "NORMAL";
 const HELP_CLASS = "mt-2 text-xs text-slate-500";
@@ -144,16 +146,16 @@ export function InvoiceLinesTable({
           <TableHeader>
             <TableRow>
               <TableHead scope="col">{t("invoice-detail:lines.description")}</TableHead>
-              <TableHead scope="col" className={`w-24 ${NUM_CELL}`}>
+              <TableHead scope="col" className={`lg:w-24 ${NUM_CELL}`}>
                 {t("invoice-detail:lines.quantity")}
               </TableHead>
-              <TableHead scope="col" className={`w-28 ${NUM_CELL}`}>
+              <TableHead scope="col" className={`lg:w-28 ${NUM_CELL}`}>
                 {t("invoice-detail:lines.unit_price")}
               </TableHead>
-              <TableHead scope="col" className={`${edit ? "w-28" : "w-20"} ${NUM_CELL}`}>
+              <TableHead scope="col" className={`${edit ? "lg:w-28" : "lg:w-20"} ${NUM_CELL}`}>
                 {t("invoice-detail:lines.vat")}
               </TableHead>
-              <TableHead scope="col" className={`w-32 ${NUM_CELL}`}>
+              <TableHead scope="col" className={`lg:w-32 ${NUM_CELL}`}>
                 {t("invoice-detail:lines.total_ht")}
               </TableHead>
             </TableRow>
