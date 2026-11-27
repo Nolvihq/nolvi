@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
 import { parisToday, parisYear } from "@kessel/shared";
+import { readSellerLegal } from "./legal-snapshot";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 
@@ -122,6 +123,30 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     expect(cn.ttcTotal).toBe("-60");
     expect(cn.vatSnapshot?.ht).toBe("-50.00");
     expect(cn.vatSnapshot?.tva[0]).toEqual({ rate: 20, amount: "-10.00", base: "-50.00" });
+  });
+
+  it("G-07-15 : surcharges de routage périmées sur l'org et le client, l'avoir est émis et ne fige aucune surcharge", async () => {
+    const orgId = await seedOrg("NORMAL");
+    const original = await seedIssued(orgId);
+    // Test seulement : écriture directe (hors validation de sauvegarde) d'un état hérité d'avant la validation,
+    // des surcharges qui ne commencent plus par le SIREN de leur porteur.
+    await basePrisma.organization.update({ where: { id: orgId }, data: { routingAddress: "999999999_OLD" } as never });
+    await basePrisma.clientOrg.update({
+      where: { id: clientOf.get(orgId)!, orgId } as never,
+      data: { routingAddress: "111111111_OLD" } as never,
+    });
+
+    const cn = await credit.createCreditNote(orgId, original.id);
+
+    expect(cn.status).toBe("ISSUED");
+    expect(cn.invoiceNumber).toMatch(/^AV-\d{4}-\d{4}$/);
+    const row = (await basePrisma.invoice.findUniqueOrThrow({ where: { id: cn.id } })) as unknown as {
+      sellerSnapshot: { routingAddress: string | null; siret: string };
+      buyerSnapshot: { routingAddress: string | null };
+    };
+    expect(row.sellerSnapshot.routingAddress).toBeNull();
+    expect(row.buyerSnapshot.routingAddress).toBeNull();
+    expect(readSellerLegal(row.sellerSnapshot).routingAddress).toBe(row.sellerSnapshot.siret.slice(0, 9));
   });
 
   it("PROD-07 : avoir émis le 31/12 à 23:30 UTC (1er janvier Paris) -> AV-N+1", async () => {

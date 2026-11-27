@@ -132,11 +132,13 @@ export class CreditNoteService {
             where: { id: original.clientOrgId, orgId },
           })) as unknown as ClientIdentity | null)
         : null;
-      // P7 : la ligne org entière porte vatRegime ; le numéro de TVA vendeur est une règle d'émission de la
-      // facture (déjà contrôlée à son émission), pas de l'avoir : vatRegime neutralisé pour garder la liste d'avant.
+      // Les lignes org et client entières portent vatRegime et routingAddress. Le numéro de TVA vendeur (R5) et
+      // l'adresse de routage (R6) sont des règles d'émission de la facture, déjà contrôlées à son émission : l'avoir
+      // est la seule voie de correction légale et ne doit pas être bloqué par elles (G-07-15, T-07-02). Une surcharge
+      // périmée n'est pas figée (effectiveRoutingOverride dans buildIssuanceData), le CII porte alors le SIREN nu.
       const missing = computeLegalChecklist(
-        { ...(org as SellerLegalIdentity), vatRegime: null },
-        client as BuyerLegalIdentity | null,
+        { ...(org as SellerLegalIdentity), vatRegime: null, routingAddress: null },
+        client ? { ...(client as BuyerLegalIdentity), routingAddress: null } : null,
       );
       if (missing.length > 0) {
         throw new BadRequestException({

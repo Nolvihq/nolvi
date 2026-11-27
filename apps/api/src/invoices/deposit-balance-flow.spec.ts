@@ -25,6 +25,7 @@ interface Scenario {
   projectId: string;
   clientOrgId: string;
   contactEmail: string;
+  ownerEmail: string;
 }
 
 interface InvoiceBody {
@@ -111,7 +112,7 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
         },
       },
     });
-    return { orgId, ownerCookie: owner.cookie, projectId: project.id, clientOrgId, contactEmail };
+    return { orgId, ownerCookie: owner.cookie, projectId: project.id, clientOrgId, contactEmail, ownerEmail: owner.email };
   }
 
   async function webhook(piId: string, orgId: string, created = Math.floor(Date.now() / 1000)): Promise<Response> {
@@ -205,6 +206,25 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
   beforeEach(() => {
     app.fakeMailer.reset();
     app.fakeMailer.configured = true;
+  });
+
+  it("G-07-15 : acompte payé, identité complète mais surcharges de routage périmées, émis (FA) sans alerte et sans surcharge figée", async () => {
+    const sc = await scenario("FlowStaleRouting");
+    // Test seulement : écriture directe (hors validation de sauvegarde) d'un état hérité d'avant la validation,
+    // des surcharges qui ne commencent plus par le SIREN de leur porteur.
+    await app.basePrisma.organization.update({ where: { id: sc.orgId }, data: { routingAddress: "999999999_OLD" } });
+    await app.basePrisma.clientOrg.update({
+      where: { id: sc.clientOrgId, orgId: sc.orgId },
+      data: { routingAddress: "111111111_OLD" },
+    });
+
+    const deposit = await collectDeposit(sc);
+
+    expect(deposit.status).not.toBe("DRAFT");
+    expect(deposit.invoiceNumber).toMatch(/^FA-\d{4}-\d{4}$/);
+    expect((deposit.buyerSnapshot as { routingAddress: string | null }).routingAddress).toBeNull();
+    expect((deposit.sellerSnapshot as { routingAddress: string | null }).routingAddress).toBeNull();
+    expect(app.fakeMailer.sent.filter((m) => m.to === sc.ownerEmail.toLowerCase())).toHaveLength(0);
   });
 
   describe("lecture : liste et détail des factures (D-04, D-19, D-20, D-23)", () => {

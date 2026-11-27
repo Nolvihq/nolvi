@@ -217,11 +217,13 @@ export class DepositInvoiceService {
     }
     const { org, clientOrgId, client } = ctx;
     // Fonction pure : ne lève pas, un manque mène à D-02 et non à une erreur (C-01).
-    // P7 : la ligne org entière porte vatRegime ; le numéro de TVA vendeur n'est pas une condition d'émission
-    // de l'acompte : vatRegime neutralisé pour garder la liste d'avant la phase.
+    // Les lignes org et client entières portent vatRegime et routingAddress. Le numéro de TVA vendeur (R5) et
+    // l'adresse de routage (R6) ne sont pas des conditions d'émission de l'acompte automatique : sinon une surcharge
+    // périmée le ferait basculer en brouillon D-02 (G-07-15, T-07-02). Elle n'est pas figée à l'émission
+    // (effectiveRoutingOverride dans buildIssuanceData), le CII porte alors le SIREN nu.
     const missing = computeLegalChecklist(
-      { ...(org as unknown as SellerLegalIdentity), vatRegime: null },
-      client as unknown as BuyerLegalIdentity | null,
+      { ...(org as unknown as SellerLegalIdentity), vatRegime: null, routingAddress: null },
+      client ? { ...(client as unknown as BuyerLegalIdentity), routingAddress: null } : null,
       { operationCategory: org.defaultOperationCategory },
     );
     const { breakdown, fallback } = this.breakdownOrFallback(ctx, payment);
