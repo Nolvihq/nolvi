@@ -5,6 +5,7 @@ import {
   type BuyerLegalIdentity,
   type ProposalDepositReadinessDto,
   type SellerLegalIdentity,
+  withoutDepositExemptRules,
 } from "@kessel/shared";
 import { isUUID } from "class-validator";
 
@@ -63,7 +64,9 @@ export class ProposalDepositReadinessService {
     return {
       depositPlanned: effectivePercent > 0,
       clientOrgId,
-      missing: computeLegalChecklist(org, client),
+      // Mêmes règles exemptées que l'acompte automatique (withoutDepositExemptRules) : une surcharge de routage
+      // périmée n'est pas un blocage de l'acompte, l'éditeur n'est pas poussé à la corriger (WR-01).
+      missing: computeLegalChecklist(org, client ? withoutDepositExemptRules(client) : null),
     };
   }
 }

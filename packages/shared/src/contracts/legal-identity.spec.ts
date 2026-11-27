@@ -11,6 +11,7 @@ import {
   LEGAL_IDENTITY_INCOMPLETE_MESSAGE,
   legalIdentityIncompleteBody,
   refreshStalePrefilledDueDate,
+  withoutDepositExemptRules,
   type LegalField,
   type LegalItemGroup,
   type LegalItemKind,
@@ -537,5 +538,23 @@ describe("effectiveRoutingOverride (G-07-15)", () => {
   it("renvoie la surcharge rognée quand elle est valide, un SIRET valant identifiant", () => {
     expect(effectiveRoutingOverride(" 552100554_FACT ", "55210055400005")).toBe("552100554_FACT");
     expect(effectiveRoutingOverride("732829320_X", "732829320")).toBe("732829320_X");
+  });
+});
+
+describe("withoutDepositExemptRules (WR-01)", () => {
+  it("neutralise l'adresse de routage et le régime TVA sans toucher aux autres champs ni à l'entrée", () => {
+    const row = { siret: "55210055400005", vatRegime: "NORMAL", routingAddress: "999999999_OLD" };
+
+    const result = withoutDepositExemptRules(row);
+
+    expect(result).toEqual({ siret: "55210055400005", vatRegime: null, routingAddress: null });
+    expect(row.routingAddress).toBe("999999999_OLD");
+  });
+
+  it("une surcharge acheteur périmée ne produit plus de manque routingAddress", () => {
+    const stale = { ...FULL_FR_BUYER, routingAddress: "111111111_OLD" };
+
+    expect(computeLegalChecklist(FULL_SELLER, stale)).toContainEqual(item("buyer", "routingAddress", "invalid"));
+    expect(computeLegalChecklist(FULL_SELLER, withoutDepositExemptRules(stale))).toEqual([]);
   });
 });

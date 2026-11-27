@@ -10,6 +10,7 @@ import {
   depositLineLabel,
   depositRateGroups,
   resolveLineVatRate,
+  withoutDepositExemptRules,
   type BudgetVatLineInput,
   type BuyerLegalIdentity,
   type DepositInvoiceBreakdown,
@@ -222,8 +223,8 @@ export class DepositInvoiceService {
     // périmée le ferait basculer en brouillon D-02 (G-07-15, T-07-02). Elle n'est pas figée à l'émission
     // (effectiveRoutingOverride dans buildIssuanceData), le CII porte alors le SIREN nu.
     const missing = computeLegalChecklist(
-      { ...(org as unknown as SellerLegalIdentity), vatRegime: null, routingAddress: null },
-      client ? { ...(client as unknown as BuyerLegalIdentity), routingAddress: null } : null,
+      withoutDepositExemptRules(org as unknown as SellerLegalIdentity),
+      client ? withoutDepositExemptRules(client as unknown as BuyerLegalIdentity) : null,
       { operationCategory: org.defaultOperationCategory },
     );
     const { breakdown, fallback } = this.breakdownOrFallback(ctx, payment);

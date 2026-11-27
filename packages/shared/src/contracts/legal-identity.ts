@@ -206,6 +206,17 @@ export function effectiveRoutingOverride(
   return isValidRoutingAddress(trimmed, sirenOrSiret) ? trimmed : null;
 }
 
+/**
+ * WR-01 : règles que l'acompte automatique n'exige pas à l'émission (R5 numéro de TVA vendeur, R6 adresse de routage).
+ * Une surcharge périmée ne doit ni basculer l'acompte en brouillon D-02 (G-07-15), ni alerter l'éditeur à la
+ * signature de la proposition. Un seul point d'application pour l'acompte et sa lecture préalable. Renvoie une copie.
+ */
+export function withoutDepositExemptRules<T extends { routingAddress?: string | null; vatRegime?: string | null }>(
+  row: T,
+): T {
+  return { ...row, routingAddress: null, vatRegime: null };
+}
+
 export function isValidRoutingAddress(value: string, siren: string | null | undefined): boolean {
   const siren9 = deriveSiren(siren);
   if (siren9 === null) return false;

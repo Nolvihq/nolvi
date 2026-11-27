@@ -127,6 +127,16 @@ describe("e2e /api/proposals/:id/deposit-readiness (real Postgres)", () => {
     expect(missing.every((m) => m.scope === "buyer")).toBe(true);
   });
 
+  it("surcharge de routage acheteur périmée : n'apparaît pas dans les manques, comme pour l'acompte automatique (WR-01)", async () => {
+    const sc = await scenario("ReadyStaleRouting", { sellerComplete: true });
+    // Test seulement : écriture directe d'un état hérité d'avant la validation de sauvegarde.
+    await app.basePrisma.clientOrg.update({ where: { id: sc.clientOrgId! }, data: { routingAddress: "111111111_OLD" } });
+
+    const { missing } = await readinessBody(sc);
+
+    expect(missing).toEqual([]);
+  });
+
   it("identité complète : aucun manque, la catégorie d'opération n'est pas demandée", async () => {
     const sc = await scenario("ReadyComplete", { sellerComplete: true });
 
