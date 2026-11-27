@@ -147,7 +147,7 @@ Invoice payment links that were already issued (unpaid) expire 30 days after the
 1. `cp .env.example .env`, then fill in the secrets.
 2. **Required**: generate `PAYMENT_LINK_SECRET` with `openssl rand -base64 48` and set it in `.env` before the first start.
 3. Optional: configure `SMTP_*` and `MAIL_FROM` to enable email sending.
-4. `docker compose up`.
+4. `docker compose up -d`.
 5. Create the first account with the installation code (see the next section).
 
 An instance that is updated without `PAYMENT_LINK_SECRET` starts anyway, so that an existing self-hosted instance is not cut off. While the fallback to `BETTER_AUTH_SECRET` is active, the API logs an explicit warning at start: `PAYMENT_LINK_SECRET absent`. Add the variable at the next maintenance.
