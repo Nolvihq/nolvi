@@ -17,7 +17,7 @@ vi.mock("@kessel/db", () => ({}));
 
 const LINE: IssueLineRow = {
   id: "line-1",
-  sourceType: InvoiceSource.MANUAL,
+  sourceType: InvoiceSource.FREE,
   timeEntryId: null,
   description: "Prestation",
   quantity: "1",
