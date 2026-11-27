@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { AlertCircle, AlertTriangle, ChevronDown, ExternalLink, FileMinus, RotateCw } from "lucide-react";
+import { AlertCircle, AlertTriangle, ChevronDown, ExternalLink, FileMinus, Loader2, RotateCw } from "lucide-react";
 import type {
   ClientOrgDto,
   InvoiceCollectionDto,
@@ -40,6 +40,8 @@ const LINK_CLASS = "text-slate-900 underline underline-offset-2";
 const PANEL_BASE = "mt-3 rounded-md border p-3 text-sm";
 const PANEL_RED = `${PANEL_BASE} border-red-200 bg-red-50 text-red-700`;
 const PANEL_AMBER = `${PANEL_BASE} border-amber-300 bg-amber-50 text-amber-700`;
+// Portail de connexion Chorus Pro (dépôt et suivi des factures publiques), retenu à la place de l'adresse
+// générique de l'UI-SPEC (A-20) : c'est là que l'utilisateur agit sur une facture publique.
 const CHORUS_PRO_URL = "https://portail.chorus-pro.gouv.fr";
 const HASH_TOKEN = "[[HASH]]";
 
@@ -305,7 +307,11 @@ function CollectionFailedPanel({ text, canResend, isOwner, onResend, resendPendi
       {isOwner && canResend && (
         <div className="mt-3">
           <Button variant="outline" disabled={resendPending} aria-busy={resendPending} onClick={onResend}>
-            <RotateCw className="h-4 w-4" aria-hidden="true" />
+            {resendPending ? (
+              <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <RotateCw className="h-4 w-4" aria-hidden="true" />
+            )}
             {t("einvoicing:collection.action.retry")}
           </Button>
         </div>

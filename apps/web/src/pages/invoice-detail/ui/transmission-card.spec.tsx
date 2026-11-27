@@ -423,6 +423,16 @@ describe("TransmissionCardView : notification d'encaissement (S4, D-05)", () => 
       expect(html).toContain("<button");
       expect(html).not.toContain('disabled=""');
       expect(html).toContain('aria-busy="false"');
+      expect(html).not.toContain("animate-spin");
+    });
+
+    it("renvoi en cours : bouton désactivé, aria-busy et indicateur animé (UI-REVIEW 07)", () => {
+      const html = render(failed(true), { resendCollectionPending: true });
+
+      expect(html).toContain('disabled=""');
+      expect(html).toContain('aria-busy="true"');
+      expect(html).toContain("animate-spin");
+      expect(html).toContain("motion-reduce:animate-none");
     });
 
     it("membre : pas de bouton", () => {
