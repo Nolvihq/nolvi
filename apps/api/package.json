@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
+    "@aws-sdk/client-bedrock-runtime": "3.1170.0",
+    "@better-auth/oauth-provider": "1.6.18",
     "@kessel/ai": "workspace:*",
     "@kessel/auth": "workspace:*",
     "@kessel/crm": "workspace:*",

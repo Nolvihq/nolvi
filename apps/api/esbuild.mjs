@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { transform as swcTransform } from "@swc/core";
 import { copyI18nCatalogues } from "./copy-i18n.mjs";
+import { assertExternalsResolvable } from "./check-bundle-externals.mjs";
 
 // Build de l'API NestJS pour l'image Docker (Plan 05, FOUND-04).
 //
@@ -82,28 +83,39 @@ const common = {
   packages: "external", // node_modules résolus au runtime (Prisma/pg/better-auth/NestJS)
   alias,
   sourcemap: true,
+  metafile: true, // lue par assertExternalsResolvable
   banner,
   plugins: [swcDecoratorMetadataPlugin], // émet design:paramtypes (DI + ValidationPipe) — cf. plugin ci-dessus
 };
 
+// Après chaque bundle, assertExternalsResolvable vérifie que ses imports externes se résolvent depuis apps/api/dist :
+// le build Docker et la CI échouent ici, au lieu de produire une image qui boucle sur migrate.js (G-07-1).
+
 // main.js : serveur NestJS. migrate.js : bootstrap Prisma (migrate deploy + baseline) puis migration additive Better Auth.
-await build({
+const mainOutfile = resolve(outDir, "main.js");
+const mainResult = await build({
   ...common,
   entryPoints: [resolve(here, "src/main.ts")],
-  outfile: resolve(outDir, "main.js"),
+  outfile: mainOutfile,
 });
-await build({
+assertExternalsResolvable(mainResult.metafile, mainOutfile);
+
+const migrateOutfile = resolve(outDir, "migrate.js");
+const migrateResult = await build({
   ...common,
   entryPoints: [resolve(here, "src/migrate-entrypoint.ts")],
-  outfile: resolve(outDir, "migrate.js"),
+  outfile: migrateOutfile,
 });
+assertExternalsResolvable(migrateResult.metafile, migrateOutfile);
 
 // cli.js : commandes d'exploitation (reset-password), sortie sur le terminal de l'opérateur.
-await build({
+const cliOutfile = resolve(outDir, "cli.js");
+const cliResult = await build({
   ...common,
   entryPoints: [resolve(here, "src/cli.ts")],
-  outfile: resolve(outDir, "cli.js"),
+  outfile: cliOutfile,
 });
+assertExternalsResolvable(cliResult.metafile, cliOutfile);
 
 // Catalogues i18n (fr/, en/) à côté des bundles : nestjs-i18n les lit au runtime depuis le dossier du bundle.
 await copyI18nCatalogues(outDir);
