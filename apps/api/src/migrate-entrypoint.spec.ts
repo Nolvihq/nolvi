@@ -11,6 +11,8 @@ import { MIGRATE_CONFIG_EXIT_CODE } from "./config/migration-config";
 const repoRoot = resolve(__dirname, "../../..");
 const tsxCli = createRequire(import.meta.url).resolve("tsx/cli");
 const UNREACHABLE_DB = "postgresql://kessel:kessel@127.0.0.1:1/none";
+// Secret factice : la configuration valide ne dépend pas du secret éventuellement présent dans l'environnement de la machine.
+const DUMMY_AUTH_SECRET = "migrate-entrypoint-spec-secret-0123456789";
 
 function runMigrate(extraEnv: Record<string, string>) {
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -51,9 +53,16 @@ describe("migrate-entrypoint : garde de configuration (G-07-19)", () => {
     expectCleanRefusal(runMigrate({ BETTER_AUTH_URL: "http://localhost" }), "DATABASE_URL");
   }, 90_000);
 
-  it("passe la garde avec une configuration valide et échoue plus tard sur la base injoignable", () => {
-    const run = runMigrate({ DATABASE_URL: UNREACHABLE_DB, BETTER_AUTH_URL: "http://localhost" });
-    expect(run.status).not.toBe(MIGRATE_CONFIG_EXIT_CODE);
-    expect(run.status).not.toBe(0);
+  it("passe la garde avec une configuration valide et échoue sur la connexion à la base injoignable (sortie 1)", () => {
+    const run = runMigrate({
+      DATABASE_URL: UNREACHABLE_DB,
+      BETTER_AUTH_URL: "http://localhost",
+      BETTER_AUTH_SECRET: DUMMY_AUTH_SECRET,
+    });
+
+    // L'erreur de connexion prouve que l'exécution a atteint l'étape base de données, donc franchi la garde.
+    expect(run.status).toBe(1);
+    expect(run.output).toContain("Database migration failed");
+    expect(run.output).toContain("ECONNREFUSED");
   }, 90_000);
 });
