@@ -55,8 +55,8 @@ async function openDraft(page: Page, width: number, height: number): Promise<{ r
   await expect(description).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
   await expect(description).toHaveValue(LONG_DESCRIPTION);
   const row = description.locator("xpath=ancestor::div[contains(@class,'grid')][1]");
-  // La carte est la boîte arrondie qui entoure l'éditeur ; à défaut, le bloc de la ligne.
-  const card = description.locator("xpath=ancestor::div[contains(@class,'rounded')][1]");
+  // L'éditeur n'a pas de boîte propre : la « carte » est le bloc de la ligne (bordure basse), pleine largeur de l'éditeur.
+  const card = description.locator("xpath=ancestor::div[contains(@class,'border-b')][1]");
   return { row, card, description };
 }
 

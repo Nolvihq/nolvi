@@ -69,8 +69,10 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked
         const estimate = estimateLineHt(line.quantity, line.unitPrice);
         return (
           <div key={line.key} className="border-b border-slate-100 pb-4 last:border-0">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_6rem_9rem_7rem_auto] md:items-start">
-              <div className="flex flex-col">
+            {/* 768 px est la plus petite largeur servie : la colonne de contenu n'y mesure que 430 px. Entre md et xl, la
+                description prend sa propre ligne (4 colonnes dessous) ; la rangée unique demande la largeur xl. */}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,6rem)_minmax(0,9rem)_minmax(0,7rem)_auto] md:items-start xl:grid-cols-[minmax(0,1fr)_6rem_9rem_7rem_auto]">
+              <div className="flex min-w-0 flex-col md:col-span-4 xl:col-span-1">
                 <Label htmlFor={`free-desc-${line.key}`} className="mb-1.5">
                   {t("invoice-issue:free_lines.description")}
                 </Label>
