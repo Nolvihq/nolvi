@@ -12,7 +12,22 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI_SUFFIX = "-cli";
 const IGNORED_DIRS = new Set(["node_modules", "dist"]);
-const ARGV_READER = /process\s*\.\s*argv/;
+// Idiomes d'auto-exécution d'un module (IN-05) : lecture de argv sous toutes ses formes, `require.main === module`,
+// `import.meta.main`, et `import.meta.url` (ou fileURLToPath(import.meta.url)) comparé à autre chose. L'usage de
+// import.meta.url pour calculer un chemin (dirname, new URL) n'est pas une comparaison et reste permis.
+// Limite : une lecture de argv via un alias (`const p = process; p.argv`) n'est pas détectée.
+const SELF_RUN_IDIOMS = [
+  String.raw`process\s*(?:\.\s*argv|\[\s*["']argv["']\s*\])`,
+  String.raw`\{[^}]*\bargv\b[^}]*\}\s*=\s*process\b`,
+  String.raw`import\s*\{[^}]*\bargv\b[^}]*\}\s*from\s*["'](?:node:)?process["']`,
+  String.raw`require\s*\.\s*main\s*[!=]==?\s*module\b`,
+  String.raw`\bmodule\s*[!=]==?\s*require\s*\.\s*main\b`,
+  String.raw`import\s*\.\s*meta\s*\.\s*main\b`,
+  String.raw`import\s*\.\s*meta\s*\.\s*url\s*[!=]==?`,
+  String.raw`[!=]==?\s*(?:fileURLToPath\s*\(\s*)?import\s*\.\s*meta\s*\.\s*url\b`,
+  String.raw`fileURLToPath\s*\(\s*import\s*\.\s*meta\s*\.\s*url\s*\)\s*[!=]==?`,
+];
+const ARGV_READER = new RegExp(SELF_RUN_IDIOMS.join("|"));
 // Une importation statique, un import dynamique ou un require dont le chemin se termine par `-cli`.
 const CLI_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["'][^"']*-cli(?:\.[cm]?[jt]s)?["']/;
 
@@ -65,7 +80,7 @@ function listApiSrcDirs(): string[] {
     });
 }
 
-/** Fichiers (hors specs et hors `*-cli.ts`) dont le texte contient `process.argv`. */
+/** Fichiers (hors specs et hors `*-cli.ts`) dont le texte contient un idiome d'auto-exécution (ARGV_READER). */
 function findArgvReaders(files: string[], readText: (file: string) => string): string[] {
   return files.filter((file) => !isSpec(file) && !isCliFile(file) && ARGV_READER.test(readText(file)));
 }
@@ -100,6 +115,48 @@ describe("aucune bibliothèque ne s'exécute seule au chargement (G-07-22)", () 
     expect(readers).toEqual(["lib/a.ts"]);
   });
 
+  it("repère les idiomes d'auto-exécution équivalents à process.argv (IN-05)", () => {
+    // Arrange
+    const texts: Record<string, string> = {
+      "argv-crochets.ts": 'const target = process["argv"][1];',
+      "argv-destructure.ts": "const { argv } = process;",
+      "argv-destructure-multiple.ts": "const { argv, env } = process;",
+      "argv-import.ts": 'import { argv } from "node:process";',
+      "require-main.ts": "if (require.main === module) run();",
+      "require-main-inverse.ts": "if (module === require.main) run();",
+      "meta-main.ts": "if (import.meta.main) run();",
+      "meta-url-comparee.ts": "if (import.meta.url === entryUrl) run();",
+      "meta-url-comparee-apres.ts": "if (entryUrl !== import.meta.url) return;",
+      "meta-url-chemin.ts": "if (fileURLToPath(import.meta.url) === entryPath) run();",
+      "meta-url-chemin-apres.ts": "if (entryPath == fileURLToPath(import.meta.url)) run();",
+      "meta-url-argv.ts": "if (import.meta.url === pathToFileURL(process.argv[1]).href) run();",
+      // Usages légitimes : ni argv, ni comparaison.
+      "dirname.ts": "const here = dirname(fileURLToPath(import.meta.url));",
+      "meta-url-lue.ts": "const base = new URL('./a.json', import.meta.url);",
+      "require-simple.ts": "const x = require('node:fs'); const m = module.exports;",
+      "env.ts": "const { env } = process;",
+    };
+
+    // Act
+    const readers = findArgvReaders(Object.keys(texts), (file) => texts[file] ?? "");
+
+    // Assert
+    expect(readers).toEqual([
+      "argv-crochets.ts",
+      "argv-destructure.ts",
+      "argv-destructure-multiple.ts",
+      "argv-import.ts",
+      "require-main.ts",
+      "require-main-inverse.ts",
+      "meta-main.ts",
+      "meta-url-comparee.ts",
+      "meta-url-comparee-apres.ts",
+      "meta-url-chemin.ts",
+      "meta-url-chemin-apres.ts",
+      "meta-url-argv.ts",
+    ]);
+  });
+
   it("repère un import d'un module *-cli sous toutes ses formes", () => {
     // Arrange
     const texts: Record<string, string> = {
@@ -118,7 +175,7 @@ describe("aucune bibliothèque ne s'exécute seule au chargement (G-07-22)", () 
     expect(importers).toEqual(["a.ts", "b.ts", "c.ts", "d.ts"]);
   });
 
-  it("aucun module de packages/*/src ne lit process.argv hors d'un fichier *-cli.ts", () => {
+  it("aucun module de packages/*/src ne s'auto-exécute (argv, require.main, import.meta) hors d'un fichier *-cli.ts", () => {
     // Arrange
     const files = listPackageSrcDirs().flatMap(listSources);
 
@@ -128,7 +185,7 @@ describe("aucune bibliothèque ne s'exécute seule au chargement (G-07-22)", () 
     // Assert
     expect(
       readers,
-      `Ces modules lisent process.argv : ${readers.join(", ")}. Un bundle (apps/api/dist/migrate.js, main.js) inline les ` +
+      `Ces modules lisent process.argv ou testent s'ils sont le point d'entrée : ${readers.join(", ")}. Un bundle (apps/api/dist/migrate.js, main.js) inline les ` +
         "modules de packages/* : un test d'exécution sur process.argv s'y déclenche au chargement, avant main(), et son " +
         "process.exit() coupe la migration avant la reprise D-06 (G-07-22). Déplacez le code dans un fichier *-cli.ts que " +
         "rien n'importe.",
