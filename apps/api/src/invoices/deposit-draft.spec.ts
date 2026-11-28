@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Logger } from "@nestjs/common";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
@@ -163,6 +164,40 @@ describe("e2e brouillon de facture d'acompte, alerte de l'owner et émission par
     expect(alerts[0].text).toContain(`/invoices/${drafts[0].id}`);
     expect(alerts[0].html).toContain(`/invoices/${drafts[0].id}`);
     expect(mailsTo(sc.contactEmail)).toHaveLength(0);
+  });
+
+  it("sans APP_ORIGIN ni BETTER_AUTH_URL : l'alerte part sans lien relatif, texte conservé, un seul avertissement par processus (03 WR-04)", async () => {
+    const warnSpy = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const savedOrigin = process.env.APP_ORIGIN;
+    const savedAuthUrl = process.env.BETTER_AUTH_URL;
+    try {
+      const scenarios = [await scenario("DraftNoOriginA"), await scenario("DraftNoOriginB")];
+      delete process.env.APP_ORIGIN;
+      delete process.env.BETTER_AUTH_URL;
+      for (const sc of scenarios) {
+        await app.basePrisma.organization.update({ where: { id: sc.orgId }, data: { siret: null } });
+        const { piId } = await payDeposit(sc);
+
+        expect((await webhook(piId, sc.orgId)).status).toBe(200);
+
+        const alerts = mailsTo(sc.ownerEmail);
+        expect(alerts).toHaveLength(1);
+        expect(alerts[0].text).toContain("SIRET de votre organisation");
+        expect(alerts[0].text).not.toContain("/invoices/");
+        expect(alerts[0].html).not.toContain("/invoices/");
+        expect(alerts[0].html).not.toContain("href");
+      }
+      const originWarnings = warnSpy.mock.calls
+        .map((call) => call.map(String).join(" "))
+        .filter((line) => line.includes("APP_ORIGIN"));
+      expect(originWarnings).toHaveLength(1);
+    } finally {
+      if (savedOrigin === undefined) delete process.env.APP_ORIGIN;
+      else process.env.APP_ORIGIN = savedOrigin;
+      if (savedAuthUrl === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = savedAuthUrl;
+      warnSpy.mockRestore();
+    }
   });
 
   it("vendeur NORMAL sans numéro de TVA (état hérité) : brouillon sans numéro, alerte de l'owner avec le champ (R5, WR-01)", async () => {

@@ -29,7 +29,8 @@ export interface PortalMailData {
 export interface DepositDraftAlertMailData {
   branding: MailBranding;
   missing: readonly MissingLegalField[];
-  draftUrl: string;
+  /** Lien du brouillon ; null quand aucune origine n'est configurée : le mail part sans bouton ni lien (03 WR-04). */
+  draftUrl: string | null;
   /** G-03-10 : budget illisible, TVA calculée au taux par défaut de l'org ; null sinon. */
   rateFallback: { vatRate: number } | null;
 }
@@ -145,8 +146,10 @@ export function renderDepositDraftAlertEmail(data: DepositDraftAlertMailData, lo
     locale,
     branding: data.branding,
     paragraphs,
-    cta: { label: m.depositAlertCta, url: data.draftUrl },
-    linkFallback: m.linkFallback(data.draftUrl),
+    // 03 WR-04 : sans URL absolue, ni bouton ni repli (un lien relatif serait mort dans une boîte mail).
+    ...(data.draftUrl !== null
+      ? { cta: { label: m.depositAlertCta, url: data.draftUrl }, linkFallback: m.linkFallback(data.draftUrl) }
+      : {}),
     footer: m.footer(data.branding.orgName),
   });
 }

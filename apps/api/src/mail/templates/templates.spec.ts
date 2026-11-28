@@ -216,6 +216,22 @@ describe("renderDepositDraftAlertEmail (D-02, D-04)", () => {
     expect(m.text).not.toContain("SIRET de votre organisation");
   });
 
+  it("sans origine configurée (draftUrl null) : ni bouton, ni lien de repli, ni chemin relatif, texte conservé (03 WR-04)", () => {
+    for (const locale of LOCALES) {
+      const withUrl = renderDepositDraftAlertEmail(alertData, locale);
+      const m = renderDepositDraftAlertEmail({ ...alertData, draftUrl: null }, locale);
+      expect(m.html).not.toContain("href");
+      expect(m.html).not.toContain("/invoices/");
+      expect(m.text).not.toContain("/invoices/");
+      expect(m.text).not.toMatch(/https?:/);
+      expect(m.subject).toBe(withUrl.subject);
+      expect(m.text).toContain("SIRET");
+    }
+    const fr = renderDepositDraftAlertEmail({ ...alertData, draftUrl: null }, "fr");
+    expect(fr.html).toMatchSnapshot();
+    expect(fr.text).toMatchSnapshot();
+  });
+
   it("échappe le nom d'agence et l'URL du bouton", () => {
     const m = renderDepositDraftAlertEmail(
       { ...alertData, branding: { ...branding, orgName: "<b>x</b>" }, draftUrl: 'https://a.test/"><script>x</script>' },

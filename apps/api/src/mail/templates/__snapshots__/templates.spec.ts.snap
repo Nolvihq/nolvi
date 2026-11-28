@@ -1,5 +1,27 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`renderDepositDraftAlertEmail (D-02, D-04) > sans origine configurée (draftUrl null) : ni bouton, ni lien de repli, ni chemin relatif, texte conservé (03 WR-04) 1`] = `
+"<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"></head><body style="margin: 0; padding: 24px 0; background: #f8fafc; font-family: Arial, Helvetica, sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;"><tr><td style="padding: 16px 24px; border-bottom: 1px solid #e2e8f0;"><img src="https://acme.test/logo.png" alt="Acme" style="max-height: 48px; display: block; border: 0;"></td></tr><tr><td style="padding: 24px;"><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">Bonjour,</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">Le paiement d&#39;un acompte est bien enregistré. Sa facture reste en brouillon, sans numéro, car des informations légales manquent.</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">Complétez ces informations, puis émettez la facture :</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">- SIRET de votre organisation (14 chiffres)</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">- SIRET du client (14 chiffres, entité publique)</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">- Aucun client rattaché. Rattachez un client avant d&#39;émettre.</p></td></tr><tr><td style="padding: 16px 24px; font-size: 12px; line-height: 18px; color: #64748b; border-top: 1px solid #e2e8f0;">Envoyé au nom de Acme. Répondez à cet email pour contacter Acme.</td></tr></table></td></tr></table></body></html>"
+`;
+
+exports[`renderDepositDraftAlertEmail (D-02, D-04) > sans origine configurée (draftUrl null) : ni bouton, ni lien de repli, ni chemin relatif, texte conservé (03 WR-04) 2`] = `
+"Bonjour,
+
+Le paiement d'un acompte est bien enregistré. Sa facture reste en brouillon, sans numéro, car des informations légales manquent.
+
+Complétez ces informations, puis émettez la facture :
+
+- SIRET de votre organisation (14 chiffres)
+
+- SIRET du client (14 chiffres, entité publique)
+
+- Aucun client rattaché. Rattachez un client avant d'émettre.
+
+Envoyé au nom de Acme. Répondez à cet email pour contacter Acme.
+"
+`;
+
 exports[`snapshots (en) > facture 1`] = `
 "<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"></head><body style="margin: 0; padding: 24px 0; background: #f8fafc; font-family: Arial, Helvetica, sans-serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;"><tr><td style="padding: 16px 24px; border-bottom: 1px solid #e2e8f0;"><img src="https://acme.test/logo.png" alt="Acme" style="max-height: 48px; display: block; border: 0;"></td></tr><tr><td style="padding: 24px;"><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">Hello,</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">Acme sent you invoice FA-2026-0001 for €1,234.50, due by 31/12/2026.</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">This payment link is valid until 30/01/2027.</p><p style="margin: 0 0 16px 0; font-size: 14px; line-height: 21px; color: #0f172a;">The invoice is attached to this email (PDF).</p><p style="margin: 24px 0 16px 0;"><a href="https://app.test/pay/tok" style="display: inline-block; padding: 16px 24px; border-radius: 6px; background: #1d4ed8; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none;">Pay invoice</a></p><p style="margin: 0; font-size: 12px; line-height: 18px; color: #64748b; word-break: break-all;">If the button does not work, copy this link: https://app.test/pay/tok</p></td></tr><tr><td style="padding: 16px 24px; font-size: 12px; line-height: 18px; color: #64748b; border-top: 1px solid #e2e8f0;">Sent on behalf of Acme. Reply to this email to contact Acme.</td></tr></table></td></tr></table></body></html>"

@@ -6,11 +6,16 @@ import { resolveMailLocale } from "../mail/templates/mail-helpers";
 import { renderDepositDraftAlertEmail } from "../mail/templates/templates";
 
 // Alerte de l'owner (D-02, D-04) : un acompte est encaissé mais sa facture reste en brouillon faute d'identité
-// légale, et/ou parce que sa TVA a été calculée au taux par défaut de l'org (budget illisible, G-03-10). Envoyée UNIQUEMENT à la création du brouillon (l'appelant ne la déclenche pas sur un rejeu).
+// légale, et/ou parce que sa TVA a été calculée au taux par défaut de l'org (budget illisible, G-03-10).
+// Envoyée UNIQUEMENT à la création du brouillon (l'appelant ne la déclenche pas sur un rejeu).
 //
 // Ne lève jamais : le paiement est déjà PAID, un email perdu ne doit pas faire rejouer le webhook (C-01, T-3-23).
 // T-3-22 : journaux limités au type d'erreur et à l'id de la facture, jamais le destinataire ni le message brut.
 // T-3-24 : le lien est construit depuis APP_ORIGIN et l'id UUID de la facture ; le HTML est échappé par le gabarit.
+// 03 WR-04 : sans APP_ORIGIN ni BETTER_AUTH_URL, le mail part sans lien (jamais un chemin relatif mort) et un seul
+// avertissement par processus le signale à l'exploitant.
+
+let warnedMissingOrigin = false;
 
 @Injectable()
 export class DepositDraftAlertService {
@@ -38,7 +43,7 @@ export class DepositDraftAlertService {
           branding: { orgName: org.name, logo: org.logo, brandColor: org.brandColor },
           missing,
           rateFallback,
-          draftUrl: `${this.appOrigin()}/invoices/${invoiceId}`,
+          draftUrl: this.draftUrl(invoiceId),
         },
         resolveMailLocale(org.defaultLocale),
       );
@@ -62,6 +67,19 @@ export class DepositDraftAlertService {
       ORDER BY m."createdAt" LIMIT 1
     `;
     return rows[0]?.email ?? null;
+  }
+
+  // Lien absolu du brouillon, ou null sans origine configurée (avertissement une seule fois par processus).
+  private draftUrl(invoiceId: string): string | null {
+    const origin = this.appOrigin();
+    if (origin) return `${origin}/invoices/${invoiceId}`;
+    if (!warnedMissingOrigin) {
+      warnedMissingOrigin = true;
+      this.logger.warn(
+        "Alerte du brouillon d'acompte envoyée sans lien : ni APP_ORIGIN ni BETTER_AUTH_URL n'est défini",
+      );
+    }
+    return null;
   }
 
   private appOrigin(): string {

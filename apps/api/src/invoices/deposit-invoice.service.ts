@@ -233,13 +233,13 @@ export class DepositInvoiceService {
     // Repli : la ligne unique du breakdown porte le taux par défaut de l'org. Hors régime NORMAL, le taux vaut 0 dans
     // les deux calculs : rien n'est deviné, ni marqué, ni signalé, et la facture s'émet d'office (WR-09).
     const isRateGuessed = fallback && org.vatRegime === "NORMAL";
-    const rateFallback = isRateGuessed ? { vatRate: Number(breakdown.lines[0]?.vatRate) } : null;
     if (breakdown.lines.length === 0) {
       this.logger.error(
         `Acompte ${payment.id} encaissé : aucune ligne de facture d'acompte calculée (montant nul ou négatif), aucune facture créée`,
       );
       return null;
     }
+    const rateFallback = isRateGuessed ? { vatRate: Number(breakdown.lines[0]?.vatRate) } : null;
 
     return basePrisma.$transaction(async (tx) => {
       const draft = await tx.invoice.create({
