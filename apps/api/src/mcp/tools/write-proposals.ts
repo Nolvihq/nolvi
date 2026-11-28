@@ -2,7 +2,7 @@ import { HttpException } from "@nestjs/common";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { flagOffGridLines, sectionsToProseMirror } from "@kessel/ai";
-import { ACCOUNT_ERROR_CODE, ORG_TIMEZONE, QUOTE_LINE_MAX_AMOUNT, type ProposalDto, type QuoteLineInput } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE, QUOTE_LINE_MAX_AMOUNT, formatResetDate, type ProposalDto, type QuoteLineInput } from "@kessel/shared";
 import { CreateProposalDto } from "../../proposals/dto/create-proposal.dto";
 import { GenerateProposalDto } from "../../proposals/dto/generate-proposal.dto";
 import { QuoteLineDto } from "../../proposals/dto/quote-line.dto";
@@ -148,27 +148,23 @@ export function toDraftResult(proposal: ProposalDto, messageKey: string, i18n: M
 
 const targetOf = (result: DraftProposalResult): string => result.proposalId;
 
-// Date de remise à zéro du quota, heure de Paris, dans la langue de l'organisation : « 1er décembre 2026 » en français.
-function formatResetDate(resetAt: string, i18n: McpI18n): string {
-  const formatted = new Date(resetAt).toLocaleDateString(i18n.t("format.intl_locale"), {
-    timeZone: ORG_TIMEZONE,
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-  return i18n.locale === "fr" ? formatted.replace(/^1 /, "1er ") : formatted;
-}
-
 interface GenerationErrorBody {
   code?: string;
-  used?: number;
-  limit?: number;
-  resetAt?: string;
+  used?: unknown;
+  limit?: unknown;
+  resetAt?: unknown;
+}
+
+// Corps de quota exploitable : deux nombres finis et une date lisible (06 IN-07). Sinon le message dirait
+// « Invalid Date » ou « undefined » à l'assistant.
+function isUsableQuotaBody(used: unknown, limit: unknown, resetAt: unknown): resetAt is string {
+  return Number.isFinite(used) && Number.isFinite(limit) && typeof resetAt === "string" && !Number.isNaN(Date.parse(resetAt));
 }
 
 // Erreurs de AiGenerationService -> messages de l'UI-SPEC. Chaque refus tombe avant que le brief ne sorte de Kessel ;
 // un fournisseur indisponible ou toute autre erreur retombe sur le message générique de runTool.
-function toGenerationError(error: unknown, i18n: McpI18n): unknown {
+// Exportée pour sa spec.
+export function toGenerationError(error: unknown, i18n: McpI18n): unknown {
   if (!(error instanceof HttpException)) return error;
   const body = error.getResponse();
   const { code, used, limit, resetAt }: GenerationErrorBody = typeof body === "object" && body !== null ? body : {};
@@ -179,10 +175,11 @@ function toGenerationError(error: unknown, i18n: McpI18n): unknown {
     case ACCOUNT_ERROR_CODE.AI_NOT_CONFIGURED:
       return new McpToolError("errors.ai_not_configured", undefined, { fallback });
     case ACCOUNT_ERROR_CODE.QUOTA_EXCEEDED:
+      if (!isUsableQuotaBody(used, limit, resetAt)) return error;
       return new McpToolError("errors.quota_exceeded", undefined, {
         used: String(used),
         limit: String(limit),
-        resetDate: formatResetDate(String(resetAt), i18n),
+        resetDate: formatResetDate(resetAt, i18n.locale),
         fallback,
       });
     case ACCOUNT_ERROR_CODE.MODEL_OUTPUT_MALFORMED:

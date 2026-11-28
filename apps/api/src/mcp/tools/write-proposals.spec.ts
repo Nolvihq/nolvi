@@ -1,9 +1,10 @@
+import { HttpException, HttpStatus } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { QUOTE_LINE_MAX_AMOUNT } from "@kessel/shared";
-import type { McpToolContext } from "../mcp-tool-context";
+import { ACCOUNT_ERROR_CODE, QUOTE_LINE_MAX_AMOUNT } from "@kessel/shared";
+import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError } from "../run-tool";
 import { McpValidationError } from "../validate-dto";
-import { buildQuoteLines } from "./write-proposals";
+import { buildQuoteLines, toGenerationError } from "./write-proposals";
 
 // Tests unitaires de buildQuoteLines : aucun conteneur, le contexte est un faux minimal (seule la grille est lue).
 
@@ -77,5 +78,37 @@ describe("buildQuoteLines : plafond Decimal(12,2) (WR-04)", () => {
     ]);
 
     expect(result).toHaveLength(1);
+  });
+});
+
+// Faux i18n : t renvoie la clé, seule la langue compte pour la date.
+const frI18n = { locale: "fr", t: (key: string) => key, refusal: () => "" } as unknown as McpI18n;
+
+const quotaError = (body: Record<string, unknown>): HttpException =>
+  new HttpException({ code: ACCOUNT_ERROR_CODE.QUOTA_EXCEEDED, ...body }, HttpStatus.TOO_MANY_REQUESTS);
+
+describe("toGenerationError (06 IN-07)", () => {
+  it("corps de quota complet : message traduisible avec la date en français", () => {
+    const result = toGenerationError(
+      quotaError({ used: 1, limit: 1, resetAt: "2026-11-30T23:00:00.000Z" }),
+      frI18n,
+    ) as McpToolError;
+
+    expect(result).toBeInstanceOf(McpToolError);
+    expect(result.message).toBe("errors.quota_exceeded");
+    expect(result.args).toMatchObject({ used: "1", limit: "1", resetDate: "1er décembre 2026" });
+  });
+
+  it.each([
+    ["resetAt absent", { used: 1, limit: 1 }],
+    ["resetAt illisible", { used: 1, limit: 1, resetAt: "pas une date" }],
+    ["used absent", { limit: 1, resetAt: "2026-11-30T23:00:00.000Z" }],
+    ["limit non numérique", { used: 1, limit: "beaucoup", resetAt: "2026-11-30T23:00:00.000Z" }],
+  ])("%s : l'erreur d'origine est renvoyée, jamais « Invalid Date » ni « undefined »", (_cas, body) => {
+    const error = quotaError(body);
+
+    const result = toGenerationError(error, frI18n);
+
+    expect(result).toBe(error);
   });
 });

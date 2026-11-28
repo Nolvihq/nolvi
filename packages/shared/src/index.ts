@@ -46,6 +46,9 @@ export * from "./contracts/invoicing";
 // Contrats rentabilité (Phase 4 v1.2, PROFIT-*)
 export * from "./contracts/profitability";
 
+// Date de remise à zéro d'un quota (05 IN-06) : un seul format pour l'API, le MCP et le web.
+export * from "./reset-date";
+
 // Contrats timer + grille hebdomadaire (Phase 5 v1.2, TIME-02/05)
 export * from "./contracts/time-grid";
 export * from "./contracts/timer";
