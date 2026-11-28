@@ -13,6 +13,8 @@ import type { GenerateProposalInput } from "./proposal-generator";
 // Sécurité (T-4-injection, T-05-08) : le brief vit dans le canal `user`, les instructions dans le
 // `system` — jamais mélangés. Tout texte de tiers (brief, exemples gagnés, noms de la grille) est
 // assaini (caractères invisibles retirés) puis borné (anti-DoS / budget tokens).
+// Un texte de tiers ne peut pas ouvrir une section du `system` (T-05-68, 07.1 D-07) : le corps d'un exemple
+// gagné est cité ligne à ligne (« > ») et les champs courts (grille, unité, ligne gagnée) tiennent sur une ligne.
 
 // Constantes nommées (pas de magic numbers inline).
 export const FEW_SHOT_MAX = 5; // discrétion CONTEXT : 3-5 exemples gagnés en few-shot
@@ -47,11 +49,24 @@ function clean(value: string, maxChars: number): string {
   return sanitizeUntrustedText(value, maxChars).text;
 }
 
+// Champ court d'une seule ligne : assaini, borné, puis tout saut de ligne devient une espace.
+function oneLine(value: string, maxChars: number): string {
+  return clean(value, maxChars).replace(/[\r\n]+/g, " ");
+}
+
+// Corps libre cité ligne à ligne : aucune ligne ne commence par « ## » ou « ### », donc aucun titre de section.
+function quoteLines(value: string): string {
+  return value
+    .split(/\r\n|\r|\n/)
+    .map((line) => (line === "" ? ">" : `> ${line}`))
+    .join("\n");
+}
+
 function formatPricing(pricing: GenerateProposalInput["pricing"]): string {
   if (pricing.length === 0) return "(aucune grille fournie)";
   const lines = pricing.slice(0, PRICING_MAX_ITEMS).map((p) => {
-    const unit = p.unit ? `/${clean(p.unit, SHORT_TEXT_MAX_CHARS)}` : "";
-    return `- ${clean(p.name, SHORT_TEXT_MAX_CHARS)}: ${p.unitPrice}€${unit}`;
+    const unit = p.unit ? `/${oneLine(p.unit, SHORT_TEXT_MAX_CHARS)}` : "";
+    return `- ${oneLine(p.name, SHORT_TEXT_MAX_CHARS)}: ${p.unitPrice}€${unit}`;
   });
   const hidden = pricing.length - PRICING_MAX_ITEMS;
   if (hidden > 0) lines.push(`(grille tronquée : ${hidden} articles non affichés)`);
@@ -64,9 +79,9 @@ function formatWonExamples(wonExamples: GenerateProposalInput["wonExamples"]): s
     .map((e, i) => {
       const lines = e.lines
         .slice(0, WON_LINES_MAX)
-        .map((l) => `  - ${clean(l.description, SHORT_TEXT_MAX_CHARS)} ×${l.quantity} @ ${l.unitPrice}€`)
+        .map((l) => `  - ${oneLine(l.description, SHORT_TEXT_MAX_CHARS)} ×${l.quantity} @ ${l.unitPrice}€`)
         .join("\n");
-      const body = clean(e.bodyText, EXAMPLE_BODY_MAX_CHARS);
+      const body = quoteLines(clean(e.bodyText, EXAMPLE_BODY_MAX_CHARS));
       return `### Exemple gagné ${i + 1}\n${body}${lines ? `\nLignes:\n${lines}` : ""}`;
     })
     .join("\n\n");
