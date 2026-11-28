@@ -431,8 +431,8 @@ describe("notice d'encaissement : naissance à l'encaissement (real Postgres)", 
       });
       const notices = app._nestApp.get(NoticeService) as InstanceType<NoticeCtor>;
 
-      expect(await notices.reconcile(new Date())).toBeGreaterThanOrEqual(1);
-      expect(await notices.reconcile(new Date())).toBe(0);
+      expect(await notices.reconcile()).toBeGreaterThanOrEqual(1);
+      expect(await notices.reconcile()).toBe(0);
 
       expect(await noticesOf(invoiceId)).toHaveLength(1);
       expect(await noticesOf(foreign)).toHaveLength(0);

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { CollectionNoticeService } from "./collection-notice.service";
 import { TransmissionOutboxService } from "./transmission-outbox.service";
@@ -26,10 +26,9 @@ export class TransmissionReconcileJob {
   async run(): Promise<void> {
     try {
       const outcome = await this.lock.runExclusive(LOCK_KEY, async () => {
-        const now = new Date();
         // Transmissions d'abord : le rattrapage des notices lit celles qui viennent d'être créées.
-        const transmissions = await this.outbox.reconcile(now);
-        const notices = await this.collection.reconcile(now);
+        const transmissions = await this.outbox.reconcile();
+        const notices = await this.collection.reconcile();
         return { transmissions, notices };
       });
       if (outcome.ran && (outcome.result.transmissions > 0 || outcome.result.notices > 0)) {
@@ -38,8 +37,7 @@ export class TransmissionReconcileJob {
         );
       }
     } catch (error: unknown) {
-      const { name, code } = describeError(error);
-      this.logger.error(`Passage du rattrapage des transmissions en échec (${code ? `${name} ${code}` : name})`);
+      this.logger.error(`Passage du rattrapage des transmissions en échec (${formatLoggedError(error)})`);
     }
   }
 }

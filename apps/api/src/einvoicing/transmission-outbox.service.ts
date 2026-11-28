@@ -112,7 +112,7 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
 
   // Filet de sécurité du crochet (cron de 10 minutes) : crée la ligne manquante d'un document ISSUED ou PAID émis
   // après l'activation de la connexion. Retourne le nombre de lignes créées.
-  async reconcile(_now: Date): Promise<number> {
+  async reconcile(): Promise<number> {
     const connections = await basePrisma.eInvoiceConnection.findMany({
       where: { status: { in: [...QUEUEING_CONNECTION_STATUSES] }, activatedAt: { not: null } },
       select: { orgId: true, activatedAt: true },

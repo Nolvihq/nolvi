@@ -393,12 +393,12 @@ describe("rattrapage des transmissions manquantes", () => {
     it("crée la ligne manquante d'une facture émise après l'activation, une seule fois", async () => {
       const { invoiceId } = await orphanInvoice("ReconcileOne", new Date(Date.now() - 60_000));
 
-      expect(await outbox().reconcile(new Date())).toBe(1);
+      expect(await outbox().reconcile()).toBe(1);
 
       const row = await transmissionOf(invoiceId);
       expect(row).toMatchObject({ status: "PENDING" });
       expect(row?.events.map((e) => e.kind)).toEqual(["QUEUED"]);
-      expect(await outbox().reconcile(new Date())).toBe(0);
+      expect(await outbox().reconcile()).toBe(0);
     });
 
     it("ne rattrape ni une facture émise avant l'activation, ni un brouillon, ni une facture déjà transmise", async () => {
@@ -408,7 +408,7 @@ describe("rattrapage des transmissions manquantes", () => {
       await connect(queued.orgId);
       const queuedId = await issuedInvoice(queued, await createIssuableClient(app, queued.orgId));
 
-      expect(await outbox().reconcile(new Date())).toBe(0);
+      expect(await outbox().reconcile()).toBe(0);
 
       expect(await transmissionOf(invoiceId)).toBeNull();
       expect(await transmissionOf(draftId)).toBeNull();
@@ -419,7 +419,7 @@ describe("rattrapage des transmissions manquantes", () => {
     it("deux rattrapages concurrents ne créent qu'une ligne (unique invoiceId, P2002 absorbé)", async () => {
       const { org, invoiceId } = await orphanInvoice("ReconcileRace", new Date(Date.now() - 60_000));
 
-      const counts = await Promise.all([outbox().reconcile(new Date()), outbox().reconcile(new Date())]);
+      const counts = await Promise.all([outbox().reconcile(), outbox().reconcile()]);
 
       expect(counts.reduce((a, b) => a + b, 0)).toBe(1);
       expect(await transmissionsOf(org.orgId)).toHaveLength(1);
@@ -434,7 +434,7 @@ describe("rattrapage des transmissions manquantes", () => {
 
       let count: number;
       try {
-        count = await outbox().reconcile(new Date());
+        count = await outbox().reconcile();
       } finally {
         poisoned.clear();
       }
@@ -444,7 +444,7 @@ describe("rattrapage des transmissions manquantes", () => {
       expect(await transmissionOf(good.invoiceId)).toMatchObject({ status: "PENDING" });
       expect(logged).toHaveBeenCalledWith(expect.stringContaining("Rattrapage de transmission en échec"));
       logged.mockRestore();
-      expect(await outbox().reconcile(new Date())).toBe(1);
+      expect(await outbox().reconcile()).toBe(1);
       expect(await transmissionOf(bad.invoiceId)).toMatchObject({ status: "PENDING" });
     });
 
@@ -469,7 +469,7 @@ describe("rattrapage des transmissions manquantes", () => {
 
       let count: number;
       try {
-        count = await outbox().reconcile(new Date());
+        count = await outbox().reconcile();
       } finally {
         poisoned.clear();
         Object.assign(limits, saved);
@@ -482,7 +482,7 @@ describe("rattrapage des transmissions manquantes", () => {
       expect(logged).toHaveBeenCalledTimes(2);
       logged.mockRestore();
       // Les lignes redevenues lisibles sont rattrapées au passage suivant (et ne faussent pas les cas suivants).
-      expect(await outbox().reconcile(new Date())).toBe(2);
+      expect(await outbox().reconcile()).toBe(2);
     });
 
     it("un passage ne lit jamais plus de maxPages pages par org, le suivant reprend le reste", async () => {
@@ -494,7 +494,7 @@ describe("rattrapage des transmissions manquantes", () => {
 
       let first: number;
       try {
-        first = await outbox().reconcile(new Date());
+        first = await outbox().reconcile();
       } finally {
         Object.assign(limits, saved);
       }
@@ -503,7 +503,7 @@ describe("rattrapage des transmissions manquantes", () => {
       expect(await transmissionOf(ids[0])).not.toBeNull();
       expect(await transmissionOf(ids[1])).not.toBeNull();
       expect(await transmissionOf(ids[2])).toBeNull();
-      expect(await outbox().reconcile(new Date())).toBe(1);
+      expect(await outbox().reconcile()).toBe(1);
       expect(await transmissionOf(ids[2])).toMatchObject({ status: "PENDING" });
     });
 

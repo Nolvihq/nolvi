@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { basePrisma, type Prisma } from "@kessel/db";
 import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
 import { parisToday } from "@kessel/shared";
@@ -129,7 +129,7 @@ export class CollectionNoticeService {
   // Filet de sécurité des crochets (cron de 10 minutes) : crée la notice d'une facture PAYÉE transmissible qui n'en a
   // pas. Les lignes NOT_DUE rendent chaque passage idempotent et évitent la famine de la page. Retourne le nombre de
   // factures traitées sans erreur.
-  async reconcile(_now: Date): Promise<number> {
+  async reconcile(): Promise<number> {
     const connections = await basePrisma.eInvoiceConnection.findMany({
       where: { status: { in: [...QUEUEING_CONNECTION_STATUSES] }, activatedAt: { not: null } },
       select: { orgId: true },
@@ -175,7 +175,6 @@ export class CollectionNoticeService {
   }
 
   private logError(context: string, error: unknown): void {
-    const { name, code } = describeError(error);
-    this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
+    this.logger.error(`${context} (${formatLoggedError(error)})`);
   }
 }
