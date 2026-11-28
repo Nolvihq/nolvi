@@ -79,6 +79,18 @@ describe("requestedLocale", () => {
     expect(requestedLocale({ headers: { "accept-language": "en-GB,en;q=0.9" } })).toBe("en");
     expect(requestedLocale({ headers: { "accept-language": "fr-FR,fr;q=0.9" } })).toBe("fr");
   });
+
+  it("IN-07 : saute les balises non prises en charge au lieu de ne lire que la première", () => {
+    expect(requestedLocale({ headers: { "accept-language": "de, en;q=0.8" } })).toBe("en");
+    expect(requestedLocale({ headers: { "accept-language": "de-DE,de;q=0.9,fr;q=0.5" } })).toBe("fr");
+    expect(requestedLocale({ headers: { "accept-language": "de, es;q=0.8" } })).toBeUndefined();
+  });
+
+  it("IN-07 : respecte la qualité et ignore une balise refusée (q=0)", () => {
+    expect(requestedLocale({ headers: { "accept-language": "fr;q=0.4, en;q=0.9" } })).toBe("en");
+    expect(requestedLocale({ headers: { "accept-language": "fr;q=0, en;q=0.1" } })).toBe("en");
+    expect(requestedLocale({ headers: { "accept-language": "fr;q=0" } })).toBeUndefined();
+  });
 });
 
 describe("SupportedCookieResolver", () => {

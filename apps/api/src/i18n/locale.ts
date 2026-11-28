@@ -55,14 +55,35 @@ function localeFromCookies(request: LocaleRequest): ApiLocale | undefined {
   return undefined;
 }
 
+// Première balise prise en charge d'Accept-Language, par qualité décroissante puis par ordre d'apparition (même règle que
+// le résolveur nestjs-i18n des autres erreurs). `de, en;q=0.8` donne en ; une balise q=0 est refusée par le client.
+function localeFromAcceptLanguage(request: LocaleRequest): ApiLocale | undefined {
+  const header = headerValue(request, "accept-language");
+  if (!header) return undefined;
+  const ranked = header
+    .split(",")
+    .map((part, index) => {
+      const [tag, ...params] = part.split(";");
+      const quality = params.map((param) => /^s*qs*=s*([0-9.]+)s*$/i.exec(param)?.[1]).find((value) => value !== undefined);
+      return { tag, index, quality: quality === undefined ? 1 : Number(quality) };
+    })
+    .filter((entry) => Number.isFinite(entry.quality) && entry.quality > 0)
+    .sort((a, b) => b.quality - a.quality || a.index - b.index);
+  for (const { tag } of ranked) {
+    const locale = supportedLocale(tag);
+    if (locale) return locale;
+  }
+  return undefined;
+}
+
 /**
- * Langue demandée explicitement par la requête : cookie de langue pris en charge, puis première balise de
- * `Accept-Language` si elle est prise en charge. undefined quand la requête n'en demande aucune.
+ * Langue demandée explicitement par la requête : cookie de langue pris en charge, puis première balise prise en
+ * charge de `Accept-Language`. undefined quand la requête n'en demande aucune.
  */
 export function requestedLocale(request: LocaleRequest): ApiLocale | undefined {
   const fromCookie = localeFromCookies(request);
   if (fromCookie) return fromCookie;
-  return supportedLocale(headerValue(request, "accept-language")?.split(",")[0]?.split(";")[0]);
+  return localeFromAcceptLanguage(request);
 }
 
 /** Langue demandée par la requête, sinon fr. */
