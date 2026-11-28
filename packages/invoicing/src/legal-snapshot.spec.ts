@@ -54,6 +54,21 @@ describe("readSellerLegal", () => {
   });
 });
 
+describe("snapshot historique sans identifiant (G-07-16)", () => {
+  it("routingAddress renseignée sans SIRET ni SIREN : routingAddress null, aucune adresse inventée ni exception", () => {
+    // Arrange
+    const snapshot = { routingAddress: "552100554_FACT" };
+
+    // Act
+    const seller = readSellerLegal(snapshot);
+    const buyer = readBuyerLegal(snapshot);
+
+    // Assert
+    expect(seller.routingAddress).toBeNull();
+    expect(buyer.routingAddress).toBeNull();
+  });
+});
+
 describe("readBuyerLegal", () => {
   it("SIRET 14 chiffres dans la clé siren", () => {
     expect(readBuyerLegal({ siren: "73282932000009", isPublicEntity: true })).toEqual({
