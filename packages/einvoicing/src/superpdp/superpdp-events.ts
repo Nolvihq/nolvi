@@ -53,8 +53,9 @@ export interface TolerantPaEvents {
 }
 
 // Un événement illisible (date, borne, forme) ne bloque pas la page : il devient un événement OTHER à identifiant
-// conservé (le curseur avance, le statut ne change pas, jamais de date fausse enregistrée). Sans identifiant lisible il
-// est écarté, mais compté.
+// conservé (le curseur avance, le statut ne change pas). Sa date est vide : Kessel la remplace par sa date de réception
+// pour la ligne stockée, et elle ne déplace jamais la date du dernier événement de la transmission. Sans identifiant
+// lisible il est écarté, mais compté.
 export function toTolerantPaEvents(items: unknown[]): TolerantPaEvents {
   const events: PaEvent[] = [];
   let maxId: number | null = null;

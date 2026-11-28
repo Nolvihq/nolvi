@@ -501,6 +501,54 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
       expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "REJECTED", lifecycleCode: "213" });
     });
 
+    describe("date du dernier événement (06 POSTFIX M2, M3)", () => {
+      const hoursAgo = (hours: number): Date => new Date(Date.now() - hours * 60 * MINUTE_MS);
+      const apply = (sub: Submitted, events: PaEvent[]) => {
+        const writer = app._nestApp.get(TransmissionEventsWriter) as TransmissionEventsWriter;
+        return app.basePrisma.$transaction((tx) =>
+          writer.applyPaEvents(tx, { orgId: sub.org.orgId, transmissionId: sub.transmissionId }, events),
+        );
+      };
+
+      it("date PA illisible : l'événement est stocké à sa réception, le statut et lastEventAt ne bougent pas", async () => {
+        const sub = await submitted();
+        const previous = hoursAgo(5);
+        await app.basePrisma.invoiceTransmission.update({ where: { id: sub.transmissionId }, data: { lastEventAt: previous } });
+        const [base] = lifecycle(sub.paInvoiceId, ["200"]);
+        const unreadable: PaEvent = { ...base, kind: "OTHER", lifecycleCode: null, rawCode: "kessel:unreadable", occurredAt: "" };
+        const before = Date.now();
+
+        await apply(sub, [unreadable]);
+
+        const [stored] = await eventsOf(sub.transmissionId);
+        expect(stored).toMatchObject({ kind: "PA_OTHER", paEventId: unreadable.paEventId });
+        expect(stored.occurredAt.getTime()).toBeGreaterThanOrEqual(before);
+        expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "SUBMITTED", lastEventAt: previous });
+      });
+
+      it("événement lisible plus ancien que lastEventAt : lastEventAt ne recule pas", async () => {
+        const sub = await submitted();
+        const current = hoursAgo(1);
+        await app.basePrisma.invoiceTransmission.update({ where: { id: sub.transmissionId }, data: { lastEventAt: current } });
+        const [base] = lifecycle(sub.paInvoiceId, ["200"]);
+
+        await apply(sub, [{ ...base, occurredAt: hoursAgo(49).toISOString() }]);
+
+        expect(await rowOf(sub.transmissionId)).toMatchObject({ status: "DEPOSITED", lastEventAt: current });
+      });
+
+      it("événement lisible plus récent que lastEventAt : lastEventAt avance à sa date", async () => {
+        const sub = await submitted();
+        await app.basePrisma.invoiceTransmission.update({ where: { id: sub.transmissionId }, data: { lastEventAt: hoursAgo(3) } });
+        const [base] = lifecycle(sub.paInvoiceId, ["200"]);
+        const newer = hoursAgo(1);
+
+        await apply(sub, [{ ...base, occurredAt: newer.toISOString() }]);
+
+        expect((await rowOf(sub.transmissionId)).lastEventAt).toEqual(newer);
+      });
+    });
+
     it("200, 205, 210 : REFUSED", async () => {
       const sub = await submitted();
       fake.push(...lifecycle(sub.paInvoiceId, ["200", "205", "210"]));
