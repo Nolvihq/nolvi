@@ -470,6 +470,36 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
     expect(mailsTo(fx.contactEmail)).toHaveLength(0);
   });
 
+  it("(o2) génération du document en échec avant l'envoi : 200, facture PAID, statut FAILED daté, aucun mail, log sans message brut (03 WR-02)", async () => {
+    const { InvoiceFinalizationService } = await import("../invoices/invoice-finalization.service");
+    const finalization = app._nestApp.get(InvoiceFinalizationService) as InstanceType<typeof InvoiceFinalizationService>;
+    const completeSpy = vi
+      .spyOn(finalization, "completeIssued")
+      .mockRejectedValueOnce(new TypeError("détail confidentiel du document"));
+    const warnSpy = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    try {
+      const fx = await newFixture("DepO2");
+      const { payment, replay } = await pay(fx);
+
+      expect((await replay()).status).toBe(200);
+
+      const invoice = await loadDeposit(payment.id);
+      expect(completeSpy).toHaveBeenCalledTimes(1);
+      expect(invoice.status).toBe("PAID");
+      expect(invoice.depositEmailStatus).toBe("FAILED");
+      expect(invoice.depositEmailAt).not.toBeNull();
+      expect(mailsTo(fx.contactEmail)).toHaveLength(0);
+      const logged = warnSpy.mock.calls.map((call) => call.map(String).join(" "));
+      const failureLog = logged.find((line) => line.includes(invoice.id) && line.includes("TypeError"));
+      expect(failureLog).toBeDefined();
+      expect(failureLog).not.toContain("confidentiel");
+      expect(failureLog).not.toContain(fx.contactEmail);
+    } finally {
+      completeSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+
   it("(p) SMTP non configuré : émission conservée, statut NO_SMTP", async () => {
     const fx = await newFixture("DepP");
     const { payment, replay } = await pay(fx);

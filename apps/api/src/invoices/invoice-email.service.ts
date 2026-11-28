@@ -134,6 +134,13 @@ export class InvoiceEmailService {
     return outcome;
   }
 
+  // 03 WR-02 : enregistre l'échec d'une livraison automatique qui a levé AVANT ou HORS de l'envoi (réservation,
+  // génération du document). Le statut FAILED déclenche l'avis déjà affiché sur la fiche. Ne lève JAMAIS : appelée
+  // depuis un catch, un échec d'écriture ne doit pas faire rejouer le webhook (T-3-22, journal limité au type).
+  async recordFailedDelivery(orgId: string, invoiceId: string): Promise<void> {
+    await this.recordDepositEmail(orgId, invoiceId, "FAILED");
+  }
+
   private async attemptDepositSend(orgId: string, invoice: InvoiceDto): Promise<DepositSendOutcome> {
     if (!this.mailer.configured) return "NO_SMTP";
     try {

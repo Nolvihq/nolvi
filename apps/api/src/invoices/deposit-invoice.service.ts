@@ -145,6 +145,8 @@ export class DepositInvoiceService {
     } catch (err: unknown) {
       const type = err instanceof Error ? err.name : "unknown";
       this.logger.warn(`Livraison de la facture d'acompte ${invoice.id} en échec (${type})`);
+      // 03 WR-02 : sans cette écriture le statut resterait PENDING et l'owner ne verrait rien sur la fiche.
+      await this.email.recordFailedDelivery(orgId, invoice.id);
     }
   }
 
