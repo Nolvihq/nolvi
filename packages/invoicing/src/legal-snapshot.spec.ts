@@ -17,6 +17,17 @@ describe("readSellerLegal", () => {
     );
   });
 
+  it("surcharge de routage périmée (autre SIREN) : repli sur le SIREN nu (02 WR-03)", () => {
+    // Arrange
+    const snapshot = { siret: "55210055400005", routingAddress: "999999999_OLD" };
+
+    // Act
+    const view = readSellerLegal(snapshot);
+
+    // Assert
+    expect(view.routingAddress).toBe("552100554");
+  });
+
   it("snapshot v1.2 siren 9 chiffres : SIREN seul", () => {
     expect(readSellerLegal({ siren: "552100554" })).toEqual({
       siret: null,
@@ -51,6 +62,17 @@ describe("readBuyerLegal", () => {
       routingAddress: "732829320",
       isPublicEntity: true,
     });
+  });
+
+  it("surcharge de routage acheteur périmée : repli sur le SIREN nu (02 WR-03)", () => {
+    // Arrange
+    const snapshot = { siren: "732829320", routingAddress: "552100554_OLD" };
+
+    // Act
+    const view = readBuyerLegal(snapshot);
+
+    // Assert
+    expect(view.routingAddress).toBe("732829320");
   });
 
   it("client étranger sans SIREN : pas de routage inventé", () => {

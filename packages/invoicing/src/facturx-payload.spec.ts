@@ -388,6 +388,17 @@ describe("toFacturxPayload", () => {
       expect(p.deliveryAddress).toEqual(delivery);
     });
 
+    it("snapshot vendeur figé avec une surcharge de routage périmée : le payload porte le SIREN nu (02 WR-03)", () => {
+      // Arrange
+      const staleSeller = { ...newSeller, routingAddress: "999999999_OLD" };
+
+      // Act
+      const p = toFacturxPayload(issuedDto(lines, "NORMAL", { sellerSnapshot: staleSeller }));
+
+      // Assert
+      expect(p.seller.routingAddress).toBe("912345678");
+    });
+
     it.each([
       ["SERVICES", true, "NORMAL", true],
       ["MIXED", true, "NORMAL", true],
