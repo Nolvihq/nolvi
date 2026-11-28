@@ -231,22 +231,19 @@ export function registerProposalWriteTools(server: McpServer, ctx: McpToolContex
       inputSchema: z.object({
         dealId: z.string().describe(i18n.t("inputs.deal_id")),
         brief: z.string().describe(i18n.t("tools.generate_proposal_draft.brief")),
-        templateId: z.string().optional().describe(i18n.t("tools.generate_proposal_draft.template_id")),
       }),
       annotations: WRITE_TOOL_ANNOTATIONS,
     },
-    ({ dealId, brief, templateId }) =>
+    ({ dealId, brief }) =>
       runTool(
         i18n,
         principal,
         "generate_proposal_draft",
         async () => {
-          const input = await validateDto(GenerateProposalDto, { dealId, brief, templateId });
-          // Deal et modèle vérifiés avant l'appel payant : un identifiant étranger ne coûte ni quota ni appel au modèle.
+          const input = await validateDto(GenerateProposalDto, { dealId, brief });
+          // Deal vérifié avant l'appel payant : un identifiant étranger ne coûte ni quota ni appel au modèle.
+          // La génération ne lit aucun modèle de proposition : l'outil n'en propose pas (05 IN-04).
           if (!(await ctx.crm.getDeal(principal.orgId, input.dealId))) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
-          if (input.templateId && !(await ctx.proposals.getTemplate(principal.orgId, input.templateId))) {
-            throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
-          }
           try {
             return toDraftResult(await ctx.aiGeneration.generate(principal.orgId, input, "mcp"), DRAFT_CREATED_KEY, i18n);
           } catch (error) {

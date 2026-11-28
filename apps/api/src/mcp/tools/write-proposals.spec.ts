@@ -4,7 +4,8 @@ import { ACCOUNT_ERROR_CODE, QUOTE_LINE_MAX_AMOUNT } from "@kessel/shared";
 import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError } from "../run-tool";
 import { McpValidationError } from "../validate-dto";
-import { buildQuoteLines, toGenerationError } from "./write-proposals";
+import type { McpPrincipal } from "../mcp-principal";
+import { buildQuoteLines, registerProposalWriteTools, toGenerationError } from "./write-proposals";
 
 // Tests unitaires de buildQuoteLines : aucun conteneur, le contexte est un faux minimal (seule la grille est lue).
 
@@ -110,5 +111,30 @@ describe("toGenerationError (06 IN-07)", () => {
     const result = toGenerationError(error, frI18n);
 
     expect(result).toBe(error);
+  });
+});
+
+// Faux serveur : enregistre les appels à registerTool pour lire le schéma d'entrée exposé à l'assistant.
+function registeredInputKeys(): Record<string, string[]> {
+  const keysByTool: Record<string, string[]> = {};
+  const server = {
+    registerTool: (name: string, config: { inputSchema: { shape: Record<string, unknown> } }) => {
+      keysByTool[name] = Object.keys(config.inputSchema.shape);
+    },
+  };
+  registerProposalWriteTools(server as never, {} as McpToolContext, {} as McpPrincipal, frI18n);
+  return keysByTool;
+}
+
+describe("entrées des outils d'écriture de proposition (05 IN-04)", () => {
+  it("generate_proposal_draft n'offre que dealId et brief : la génération ne lit aucun modèle", () => {
+    expect(registeredInputKeys().generate_proposal_draft).toEqual(["dealId", "brief"]);
+  });
+
+  it("les autres outils d'écriture gardent leurs entrées", () => {
+    const keys = registeredInputKeys();
+
+    expect(keys.create_proposal_draft).toEqual(["dealId", "title", "sections", "lines"]);
+    expect(keys.update_proposal_draft).toEqual(["proposalId", "title", "sections", "lines"]);
   });
 });

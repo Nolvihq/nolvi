@@ -80,8 +80,7 @@
     },
     "generate_proposal_draft": {
       "description": "Fait rédiger par l'IA de Kessel un brouillon de proposition à partir d'un brief, pour un deal de l'organisation connectée. Consomme une unité du quota mensuel d'IA de l'organisation. Si l'IA est coupée, non configurée ou le quota atteint, utilisez create_proposal_draft. La proposition reste un brouillon.",
-      "brief": "Brief du client, en texte libre, 20 000 caractères au plus.",
-      "template_id": "Identifiant d'un modèle de proposition de l'organisation. Absent : aucun modèle."
+      "brief": "Brief du client, en texte libre, 20 000 caractères au plus."
     },
     "update_proposal_draft": {
       "description": "Modifie une proposition de l'organisation connectée tant qu'elle est un brouillon : titre, sections et lignes (les lignes fournies remplacent toutes les lignes existantes). Une proposition qui n'est plus un brouillon est refusée. Les lignes hors grille tarifaire sont marquées « à vérifier » dans Kessel.",

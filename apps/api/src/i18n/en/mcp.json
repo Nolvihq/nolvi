@@ -80,8 +80,7 @@
     },
     "generate_proposal_draft": {
       "description": "Has the Kessel AI write a draft proposal from a brief, for a deal of the connected organisation. Uses one unit of the monthly AI quota of the organisation. If the AI is switched off, not configured or the quota is reached, use create_proposal_draft. The proposal stays a draft.",
-      "brief": "Client brief, free text, 20,000 characters at most.",
-      "template_id": "Identifier of a proposal template of the organisation. Absent: no template."
+      "brief": "Client brief, free text, 20,000 characters at most."
     },
     "update_proposal_draft": {
       "description": "Edits a proposal of the connected organisation while it is a draft: title, sections and lines (the lines provided replace all existing lines). A proposal that is no longer a draft is refused. Lines outside the pricing grid are marked \"to review\" in Kessel.",
