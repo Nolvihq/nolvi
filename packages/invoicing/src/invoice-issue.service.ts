@@ -355,6 +355,14 @@ export class InvoiceIssueService {
       });
     }
 
+    // 03 IN-06 : verrou consultatif par projet, tenu jusqu'à la fin de la transaction, AVANT les lectures D-22 et CR-01.
+    // L'acompte automatique (webhook) et le solde passent tous deux par ici : un acompte validé pendant qu'un solde
+    // s'émet est soit vu par les gardes ci-dessous, soit émis après le solde, jamais entre la lecture et le commit.
+    // La clé est un paramètre lié, jamais du SQL concaténé. Facture sans projet ou avoir : rien à garder.
+    if (inv.docType === InvoiceDocType.INVOICE && inv.projectId != null) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`deposit-guard:${inv.projectId}`}))`;
+    }
+
     const org = (await tx.organization.findUnique({
       where: { id: orgId },
     })) as unknown as OrgIdentity | null;

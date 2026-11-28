@@ -279,7 +279,8 @@ export interface UndeductedCheckInvoice {
  * hypothèse A-2, valable pour ce seul cas) ou s'il n'a plus de reste à un taux où le solde garde une base nette
  * positive. Un paiement rattaché par le balayage du démarrage (legacySweptAt non nul) a pu apparaître après la
  * composition du solde : il est gardé comme une facture d'acompte numérotée (décision du 2026-11-20, G-03-1).
- * Aucun verrou (hypothèse A-3) : la lecture ne décide qu'un refus.
+ * La lecture s'exécute sous le verrou consultatif par projet que prend issueWithinTx (clé `deposit-guard:<projectId>`),
+ * partagé avec l'émission de l'acompte automatique : un acompte concurrent est vu ici ou émis après le solde (03 IN-06).
  */
 export async function findUndeductedDeposits(
   tx: OrgTransaction,

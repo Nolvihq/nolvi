@@ -656,6 +656,74 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
       expect((await issue.issueInvoice(orgA, invoice.id)).status).toBe("ISSUED");
     });
 
+    // 03 IN-06 : une autre transaction tient le verrou consultatif par projet (même clé que issueWithinTx) tant que
+    // `release` n'est pas appelée ; `acquired` se résout quand le verrou est pris.
+    function holdDepositGuardLock(projectId: string) {
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let markAcquired: () => void = () => undefined;
+      const acquired = new Promise<void>((resolve) => {
+        markAcquired = resolve;
+      });
+      const done = basePrisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`deposit-guard:${projectId}`}))`;
+          markAcquired();
+          await released;
+        },
+        { timeout: 30_000 },
+      );
+      return { acquired, release, done };
+    }
+
+    const settledWithin = async (promise: Promise<unknown>, ms: number): Promise<boolean> => {
+      const pending = Symbol("pending");
+      const outcome = await Promise.race([
+        promise.then(
+          () => "settled",
+          () => "settled",
+        ),
+        new Promise<symbol>((resolve) => setTimeout(() => resolve(pending), ms)),
+      ]);
+      return outcome !== pending;
+    };
+
+    it("03 IN-06 : l'émission d'une facture du projet attend le verrou par projet tenu par une autre transaction, puis aboutit", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const projectId = await seedProject(orgId);
+      const invoice = await invoicing.createDraft(orgId, "user", { projectId, freeLines: [line("50.00")] });
+      const holder = holdDepositGuardLock(projectId);
+      await holder.acquired;
+
+      const issuing = issue.issueInvoice(orgId, invoice.id);
+      const settledWhileHeld = await settledWithin(issuing, 300);
+      holder.release();
+      await holder.done;
+      const issued = await issuing;
+
+      expect(settledWhileHeld).toBe(false);
+      expect(issued.status).toBe("ISSUED");
+    });
+
+    it("03 IN-06 : l'émission d'une facture d'un autre projet n'est pas retardée par ce verrou", async () => {
+      const orgId = await seedOrg("NORMAL");
+      const heldProjectId = await seedProject(orgId);
+      const otherProjectId = await seedProject(orgId);
+      const other = await invoicing.createDraft(orgId, "user", { projectId: otherProjectId, freeLines: [line("10.00")] });
+      const holder = holdDepositGuardLock(heldProjectId);
+      await holder.acquired;
+
+      const issuing = issue.issueInvoice(orgId, other.id);
+      const settledWhileHeld = await settledWithin(issuing, 5_000);
+      holder.release();
+      await holder.done;
+
+      expect(settledWhileHeld).toBe(true);
+      expect((await issuing).status).toBe("ISSUED");
+    });
+
     it("D-11 : net 0 avec ligne négative -> PAID, paidAt posé, jamais en retard", async () => {
       const orgId = await seedOrg("NORMAL");
       const draftId = await seedDraft(orgId, [line("100.00")]);
