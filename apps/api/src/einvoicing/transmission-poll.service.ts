@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { basePrisma, forOrg } from "@kessel/db";
 import { PA_PORT, type PaCredentials, type PaEvent, type PaEventPage, type PaFetchResult, type PaPort } from "@kessel/einvoicing";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
@@ -13,7 +13,7 @@ import { TransmissionEventsWriter } from "./transmission-events.writer";
 //
 // La PA n'est pas une machine à états : tous ses événements sont stockés, le statut dérive de applyEvents (rédacteur
 // partagé avec l'envoi, 06-05) et ne régresse jamais. Réponse de la PA non fiable : identifiants rapprochés par
-// (orgId, paInvoiceId) seulement, journaux limités à describeError.
+// (orgId, paInvoiceId) seulement, journaux limités à formatLoggedError.
 
 // Pages courtes : une page s'écrit dans UNE transaction (environ quatre requêtes par transmission suivie), elle doit
 // rester bien en dessous du délai de la transaction. 25 x 200 garde la même capacité de rattrapage par passage.
@@ -211,8 +211,7 @@ export class TransmissionPollService {
 
   // Journal : nom et code seulement, jamais d'identifiants ni de corps de réponse de la PA.
   private logError(context: string, error: unknown): void {
-    const { name, code } = describeError(error);
-    this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
+    this.logger.error(`${context} (${formatLoggedError(error)})`);
   }
 }
 

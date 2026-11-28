@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { basePrisma, forOrg, type Prisma } from "@kessel/db";
 import {
   PA_PORT,
@@ -363,8 +363,7 @@ export class CollectionDispatchService {
 
   // Journal : nom et code seulement, jamais d'identifiants, de montants ni de corps de réponse de la PA (T-07-32).
   private logError(context: string, error: unknown): void {
-    const { name, code } = describeError(error);
-    this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
+    this.logger.error(`${context} (${formatLoggedError(error)})`);
   }
 }
 

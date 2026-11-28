@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { TransmissionDispatchService } from "./transmission-dispatch.service";
 
@@ -27,8 +27,7 @@ export class TransmissionDispatchJob {
         this.logger.log(`${outcome.result} transmission(s) traitée(s)`);
       }
     } catch (error: unknown) {
-      const { name, code } = describeError(error);
-      this.logger.error(`Passage de l'envoi des transmissions en échec (${code ? `${name} ${code}` : name})`);
+      this.logger.error(`Passage de l'envoi des transmissions en échec (${formatLoggedError(error)})`);
     }
   }
 }

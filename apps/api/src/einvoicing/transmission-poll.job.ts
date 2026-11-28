@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { TransmissionPollService } from "./transmission-poll.service";
 
@@ -27,8 +27,7 @@ export class TransmissionPollJob {
         this.logger.log(`${outcome.result} événement(s) de la PA appliqué(s)`);
       }
     } catch (error: unknown) {
-      const { name, code } = describeError(error);
-      this.logger.error(`Passage du relevé des événements de la PA en échec (${code ? `${name} ${code}` : name})`);
+      this.logger.error(`Passage du relevé des événements de la PA en échec (${formatLoggedError(error)})`);
     }
   }
 }

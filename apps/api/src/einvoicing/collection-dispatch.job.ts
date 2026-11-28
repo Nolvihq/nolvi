@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { CollectionDispatchService } from "./collection-dispatch.service";
 
@@ -28,8 +28,7 @@ export class CollectionDispatchJob {
         this.logger.log(`${outcome.result} notice(s) d'encaissement traitée(s)`);
       }
     } catch (error: unknown) {
-      const { name, code } = describeError(error);
-      this.logger.error(`Passage de l'envoi des notices d'encaissement en échec (${code ? `${name} ${code}` : name})`);
+      this.logger.error(`Passage de l'envoi des notices d'encaissement en échec (${formatLoggedError(error)})`);
     }
   }
 }
