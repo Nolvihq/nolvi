@@ -403,7 +403,23 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
       expect(await eventsOf(sub.transmissionId)).toHaveLength(1);
     });
 
-    it("borné : 20 lignes par passage, marqueur à 6 h, lignes récentes et déposées jamais relues", async () => {
+    it("ligne Déposée sans événement depuis plus de 30 min : relue par identifiant PA, un rejet manqué la passe REJECTED avec son motif (06 IN-06)", async () => {
+      const sub = await submitted({ submitStartedAt: minutesAgo(40), status: "DEPOSITED" });
+      await app.basePrisma.invoiceTransmission.update({ where: { id: sub.transmissionId }, data: { lifecycleCode: "200" } });
+      const missed = fakeLifecycleEvents(sub.paInvoiceId, ["200", "213"], 5 + nextPaInvoice);
+      fake.push(missed[0], { ...missed[1], reason: "Facture rejetée par le destinataire" });
+      expect(BigInt(missed[1].paEventId)).toBeLessThan((await cursorOf(sub.org.orgId)) ?? 0n);
+
+      await service().pollOrg(sub.org.orgId, new Date());
+
+      expect(await rowOf(sub.transmissionId)).toMatchObject({
+        status: "REJECTED",
+        lifecycleCode: "213",
+        paReason: "Facture rejetée par le destinataire",
+      });
+    });
+
+    it("borné : 20 lignes par passage, marqueur à 6 h, lignes récentes jamais relues, lignes déposées relues dans la même borne", async () => {
       const due: Submitted[] = [];
       for (let index = 0; index < 25; index += 1) due.push(await submitted({ submitStartedAt: minutesAgo(40) }));
       const recent = await submitted({ submitStartedAt: minutesAgo(10) });
@@ -423,10 +439,11 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
 
       spy.mockClear();
       await service().pollOrg(sharedOrg.orgId, now);
-      expect(spy).toHaveBeenCalledTimes(5);
+      // 5 lignes SUBMITTED restantes et la ligne DEPOSITED (la plus récente des échues) : 6 lectures, sous la borne de 20.
+      expect(spy).toHaveBeenCalledTimes(6);
       const read = spy.mock.calls.map((call) => call[1]);
       expect(read).not.toContain(recent.paInvoiceId);
-      expect(read).not.toContain(deposited.paInvoiceId);
+      expect(read).toContain(deposited.paInvoiceId);
     });
 
     it("identifiants refusés au rattrapage : connexion BLOCKED, rattrapage arrêté", async () => {

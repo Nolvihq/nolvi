@@ -96,15 +96,17 @@ export class TransmissionPollService {
     return applied + (await this.backfillOrg(orgId, creds, now));
   }
 
-  // Rattrapage d'un événement manqué (Pitfall 7) : une ligne SUBMITTED sans événement depuis BACKFILL_AFTER_MS est relue
-  // par identifiant PA, BACKFILL_BATCH lignes par org et par passage, chacune au plus toutes les BACKFILL_RECHECK_MS.
-  // Marqueur : nextAttemptAt, sûr sur une ligne SUBMITTED car la réclamation d'envoi (06-05) ne prend que PENDING et
-  // SUBMITTING ; la colonne est libre ici et ne déclenche aucun envoi. Aucune colonne ni migration en plus.
+  // Rattrapage d'un événement manqué (Pitfall 7) : une ligne SUBMITTED ou DEPOSITED sans événement depuis
+  // BACKFILL_AFTER_MS est relue par identifiant PA, BACKFILL_BATCH lignes par org et par passage, chacune au plus toutes
+  // les BACKFILL_RECHECK_MS. Les lignes DEPOSITED sont relues aussi : un rejet que la PA envoie après la mise à
+  // disposition (06 IN-06) peut passer sous le curseur, et seule cette relecture le retrouve.
+  // Marqueur : nextAttemptAt, sûr sur une ligne SUBMITTED ou DEPOSITED car la réclamation d'envoi (06-05) ne prend que
+  // PENDING et SUBMITTING ; la colonne est libre ici et ne déclenche aucun envoi. Aucune colonne ni migration en plus.
   async backfillOrg(orgId: string, creds: PaCredentials, now: Date): Promise<number> {
     const threshold = new Date(now.getTime() - BACKFILL_AFTER_MS);
     const due = await forOrg(orgId).invoiceTransmission.findMany({
       where: {
-        status: "SUBMITTED",
+        status: { in: [...POLLED_STATUSES] },
         paInvoiceId: { not: null },
         AND: [
           { OR: [{ lastEventAt: { lte: threshold } }, { lastEventAt: null, submitStartedAt: { lte: threshold } }] },
@@ -131,12 +133,12 @@ export class TransmissionPollService {
     return applied;
   }
 
-  // Marqueur de relecture puis événements, en une transaction : conditionnée à SUBMITTED (une ligne passée FAILED par un
-  // remplacement de compte pendant la lecture ne reçoit rien).
+  // Marqueur de relecture puis événements, en une transaction : conditionnée à SUBMITTED ou DEPOSITED (une ligne passée
+  // à un statut terminal, par exemple FAILED après un remplacement de compte, pendant la lecture ne reçoit rien).
   private async applyInvoiceEvents(orgId: string, transmissionId: string, events: PaEvent[], now: Date): Promise<number> {
     return basePrisma.$transaction(async (tx) => {
       const { count } = await tx.invoiceTransmission.updateMany({
-        where: { id: transmissionId, orgId, status: "SUBMITTED" },
+        where: { id: transmissionId, orgId, status: { in: [...POLLED_STATUSES] } },
         data: { nextAttemptAt: new Date(now.getTime() + BACKFILL_RECHECK_MS) },
       });
       if (count !== 1) return 0;
@@ -160,6 +162,9 @@ export class TransmissionPollService {
       const byPaInvoice = groupByPaInvoice(page.events);
       const tracked = await tx.invoiceTransmission.findMany({
         where: { orgId, status: { in: [...POLLED_STATUSES] }, paInvoiceId: { in: [...byPaInvoice.keys()] } },
+        // Même ordre de verrous pour deux relevés concurrents : applyPaEvents verrouille chaque ligne FOR UPDATE dans l'ordre
+        // de cette boucle, un ordre différent d'une transaction à l'autre pourrait provoquer un deadlock Postgres (06 POSTFIX M5).
+        orderBy: { id: "asc" },
         select: { id: true, paInvoiceId: true },
       });
 
