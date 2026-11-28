@@ -8,7 +8,7 @@ import { basePrisma, forOrg } from "@kessel/db";
 import { MCP_WRITE_SCOPE } from "@kessel/shared";
 import { getMemberRole } from "../rbac/member-role";
 import { toApiLocale, type ApiLocale } from "../i18n/locale";
-import type { McpPrincipal, McpRole, RequestWithMcp } from "./mcp-principal";
+import { toMcpRole, type McpPrincipal, type RequestWithMcp } from "./mcp-principal";
 
 // McpAuthGuard — authentifie /mcp (D-01). Seule l'authentification Bearer ouvre le MCP : le cookie de session web
 // est ignoré (pas de CSRF possible, T-05-14). Deux voies, un principal : clé API `ksl_live_` ou JWT OAuth (plan 06).
@@ -62,10 +62,6 @@ function jsonRpcRefusal(message: string) {
 function resourceMetadataUrl(): string {
   const base = (process.env.BETTER_AUTH_URL ?? "").replace(/\/+$/, "");
   return `${base}/.well-known/oauth-protected-resource/mcp`;
-}
-
-function asRole(value: string): McpRole {
-  return value === "owner" || value === "viewer" ? value : "member";
 }
 
 @Injectable()
@@ -145,7 +141,7 @@ export class McpAuthGuard implements CanActivate {
 
     const role = await getMemberRole(apiKey.orgId, apiKey.userId);
     if (role === null) return null;
-    return { ...base, userId: apiKey.userId, role: asRole(role), readOnly: false };
+    return { ...base, userId: apiKey.userId, role: toMcpRole(role), readOnly: false };
   }
 
   // Jeton d'accès OAuth : signature, émetteur, audience et expiration vérifiés en process.
@@ -176,7 +172,7 @@ export class McpAuthGuard implements CanActivate {
         // Rôle relu en base à chaque appel, jamais lu dans le jeton (T-05-21).
         const role = await getMemberRole(orgId, userId);
         if (role === null) return null;
-        const effectiveRole = asRole(role);
+        const effectiveRole = toMcpRole(role);
         // D-02 : lecture seule si la connexion l'est, si le jeton ou le consentement n'ont pas la portée d'écriture,
         // ou si le rôle est lecteur.
         const readOnly =

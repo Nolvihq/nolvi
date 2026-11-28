@@ -11,7 +11,7 @@ import {
   type McpErrorCode,
 } from "@kessel/shared";
 import { getMemberRole } from "../rbac/member-role";
-import type { McpRole } from "./mcp-principal";
+import { toMcpRole, type McpRole } from "./mcp-principal";
 
 // Consentement d'un connecteur d'assistant (MCP-04, D-02, D-03, D-05). Chemin UNIQUE de création d'une
 // McpConnection : la page web /consent appelle ce service, qui transmet la décision au plugin OAuth.
@@ -47,10 +47,6 @@ function refusal(Exception: typeof BadRequestException | typeof ForbiddenExcepti
 function isClientError(error: unknown): boolean {
   const status = (error as { statusCode?: unknown } | null)?.statusCode;
   return typeof status === "number" && status >= 400 && status < 500;
-}
-
-function asRole(value: string): McpRole {
-  return value === "owner" || value === "viewer" ? value : "member";
 }
 
 @Injectable()
@@ -129,7 +125,7 @@ export class McpConsentService {
     if (!orgId) throw refusal(ForbiddenException, MCP_ERROR_CODE.NO_ORGANIZATION);
     const role = await getMemberRole(orgId, session.user.id);
     if (role === null) throw refusal(ForbiddenException, MCP_ERROR_CODE.NO_ORGANIZATION);
-    return { orgId, role: asRole(role) };
+    return { orgId, role: toMcpRole(role) };
   }
 
   private parseQuery(rawQuery: string): ParsedQuery {

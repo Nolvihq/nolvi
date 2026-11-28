@@ -5,6 +5,12 @@ import type { ApiLocale } from "../i18n/locale";
 // Identité résolue par McpAuthGuard (clé API, jeton OAuth au plan 06). L'org vient d'ici et de nulle part ailleurs (D-03).
 export type McpRole = "owner" | "member" | "viewer";
 
+// Rôle Better Auth vers rôle MCP, correspondance unique du garde et de l'écran de consentement (05 IN-06).
+// owner et viewer se correspondent à eux-mêmes, toute autre valeur devient member : jamais d'élargissement.
+export function toMcpRole(value: string): McpRole {
+  return value === "owner" || value === "viewer" ? value : "member";
+}
+
 export interface McpPrincipal {
   kind: "api_key" | "oauth";
   orgId: string;
