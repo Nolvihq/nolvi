@@ -59,6 +59,28 @@ function textResult(text: string, isError = false): CallToolResult {
   return isError ? { isError: true, content: [{ type: "text", text }] } : { content: [{ type: "text", text }] };
 }
 
+// Préfixe de `text` d'au plus `length` unités UTF-16, sans jamais finir sur la moitié haute d'une paire de substitution.
+function prefixWithoutSplitPair(text: string, length: number): string {
+  const end = Math.max(0, Math.min(length, text.length));
+  const lastUnit = end > 0 ? text.charCodeAt(end - 1) : 0;
+  const splitsPair = end < text.length && lastUnit >= 0xd800 && lastUnit <= 0xdbff;
+  return text.slice(0, splitsPair ? end - 1 : end);
+}
+
+// Résultat trop long : l'enveloppe reste du JSON valide pour un client qui analyse le texte (05 IN-03). Le préfixe est
+// dimensionné pour que l'enveloppe entière tienne dans MCP_RESPONSE_MAX_CHARS ; l'échappement peut allonger le préfixe,
+// on le raccourcit donc du dépassement mesuré jusqu'à ce que l'enveloppe tienne.
+function truncateToJsonEnvelope(serialized: string, notice: string): string {
+  const envelopeOf = (partial: string): string => JSON.stringify({ truncated: true, notice, partial });
+  let cut = MCP_RESPONSE_MAX_CHARS - envelopeOf("").length;
+  let text = envelopeOf(prefixWithoutSplitPair(serialized, cut));
+  while (text.length > MCP_RESPONSE_MAX_CHARS && cut > 0) {
+    cut -= text.length - MCP_RESPONSE_MAX_CHARS;
+    text = envelopeOf(prefixWithoutSplitPair(serialized, cut));
+  }
+  return text;
+}
+
 // Contrôle d'accès des écritures (D-02) : le rôle d'abord (un lecteur est aussi en lecture seule), puis la portée.
 function assertCanWrite(principal: McpPrincipal): void {
   if (principal.role === "viewer") throw new McpToolError(MCP_READ_ONLY_MESSAGE, "REFUSED_ROLE");
@@ -125,10 +147,11 @@ export async function runTool<T>(
     if (opts.write) assertCanWrite(principal);
     const value = await fn();
     targetId = opts.targetOf?.(value) ?? null;
-    const serialized = JSON.stringify(sanitizeToolOutput(value));
+    // `JSON.stringify(undefined)` rend undefined : un outil sans résultat répond par le JSON `null`.
+    const serialized = JSON.stringify(sanitizeToolOutput(value)) ?? "null";
     result = textResult(
       serialized.length > MCP_RESPONSE_MAX_CHARS
-        ? `${serialized.slice(0, MCP_RESPONSE_MAX_CHARS)}\n${i18n.t(TRUNCATED_NOTICE_KEY)}`
+        ? truncateToJsonEnvelope(serialized, i18n.t(TRUNCATED_NOTICE_KEY))
         : serialized,
     );
   } catch (error) {
