@@ -29,6 +29,8 @@
     "rate_fallback": {
       "title": "VAT rate to check.",
       "body": "The project budget could not be read: the VAT on this deposit was calculated at {{rates}}. Check it before issuing, as an issued invoice can only be corrected with a credit note.",
+      "corrected_title": "VAT rate corrected.",
+      "corrected_body": "Rate corrected on {{date}}: {{rates}}. Check it before issuing, as an issued invoice can only be corrected with a credit note.",
       "rate": "{{rate}}%",
       "join": " and "
     },

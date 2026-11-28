@@ -29,6 +29,8 @@
     "rate_fallback": {
       "title": "Taux de TVA à vérifier.",
       "body": "Le budget du projet est illisible : la TVA de cet acompte a été calculée au taux de {{rates}}. Vérifiez-le avant d'émettre, une facture émise ne se corrige que par un avoir.",
+      "corrected_title": "Taux de TVA corrigé.",
+      "corrected_body": "Taux corrigé le {{date}} : {{rates}}. Vérifiez-le avant d'émettre, une facture émise ne se corrige que par un avoir.",
       "rate": "{{rate}} %",
       "join": " et "
     },

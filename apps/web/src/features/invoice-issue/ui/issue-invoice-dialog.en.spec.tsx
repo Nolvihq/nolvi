@@ -125,6 +125,17 @@ describe("DepositRateFallbackNote en anglais", () => {
     expect(html).toContain("calculated at 20% and 5.5%.");
     expect(html).not.toMatch(FRENCH_ACCENT);
   });
+
+  it("taux corrigé (03 IN-07) : le libellé vient du catalogue anglais, avec la date et le taux", () => {
+    const html = renderToStaticMarkup(
+      <DepositRateFallbackNote lines={[line("DEPOSIT", "0.055")]} rateCorrectedAt="2026-11-20T10:00:00.000Z" />,
+    );
+
+    expect(html).toContain("VAT rate corrected.");
+    expect(html).toContain("Rate corrected on 20/11/2026: 5.5%.");
+    expect(html).not.toContain("could not be read");
+    expect(html).not.toMatch(FRENCH_ACCENT);
+  });
 });
 
 describe("UndeductedDepositsAlert en anglais", () => {

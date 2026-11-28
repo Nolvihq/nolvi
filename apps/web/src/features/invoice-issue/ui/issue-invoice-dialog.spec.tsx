@@ -130,6 +130,29 @@ describe("DepositRateFallbackNote", () => {
     expect(html).toContain("au taux de 20 % et 10 %");
     expect(html).not.toContain("5,5");
   });
+
+  it("taux corrigé (03 IN-07) : dit la date et le taux de la correction, sans « budget illisible »", () => {
+    const html = renderToStaticMarkup(
+      <DepositRateFallbackNote lines={[line("DEPOSIT", "0.1")]} rateCorrectedAt="2026-11-20T10:00:00.000Z" />,
+    );
+
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Taux de TVA corrigé.");
+    expect(html).toContain("Taux corrigé le 20/11/2026 : 10 %.");
+    expect(html).not.toContain("Le budget du projet est illisible");
+    expect(html).not.toContain("Taux de TVA à vérifier.");
+  });
+
+  it("sans rateCorrectedAt (null ou absent) : le titre et le corps d'origine restent", () => {
+    const absent = renderToStaticMarkup(<DepositRateFallbackNote lines={[line("DEPOSIT", "0.2")]} />);
+    const nul = renderToStaticMarkup(<DepositRateFallbackNote lines={[line("DEPOSIT", "0.2")]} rateCorrectedAt={null} />);
+
+    for (const html of [absent, nul]) {
+      expect(html).toContain("Taux de TVA à vérifier.");
+      expect(html).toContain("Le budget du projet est illisible");
+      expect(html).not.toContain("Taux corrigé le");
+    }
+  });
 });
 
 describe("PublicBuyerIssueNote (D-14)", () => {
