@@ -65,9 +65,19 @@ describe("roleLabel", () => {
 });
 
 describe("isSafeRedirectUrl", () => {
-  it("accepte https et http (boucle locale)", () => {
+  it("accepte https (tout hôte) et http vers la boucle locale", () => {
     expect(isSafeRedirectUrl("https://claude.ai/api/mcp/auth_callback?code=x")).toBe(true);
     expect(isSafeRedirectUrl("http://127.0.0.1:6274/callback")).toBe(true);
+    expect(isSafeRedirectUrl("http://localhost:6274/callback")).toBe(true);
+    expect(isSafeRedirectUrl("http://[::1]:6274/callback")).toBe(true);
+  });
+
+  // WR-06 : http hors boucle locale ferait voyager le code d'autorisation en clair.
+  it("refuse http vers un hôte hors boucle locale, y compris un hôte qui ressemble à la boucle locale", () => {
+    expect(isSafeRedirectUrl("http://evil.test/cb")).toBe(false);
+    expect(isSafeRedirectUrl("http://attacker.example/callback")).toBe(false);
+    expect(isSafeRedirectUrl("http://localhost.evil.test/cb")).toBe(false);
+    expect(isSafeRedirectUrl("http://127.0.0.1.evil.test/cb")).toBe(false);
   });
 
   // Liste d'autorisation (05 IN-08) : tout schéma hors https et http est refusé, y compris un schéma d'application.

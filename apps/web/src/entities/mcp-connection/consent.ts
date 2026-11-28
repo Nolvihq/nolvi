@@ -6,8 +6,9 @@ import { i18n } from "@/shared/i18n";
 // aucun rôle, aucune portée ni aucune organisation n'est calculé ici, l'API reste l'autorité.
 
 const CLIENT_NAME_MAX_CHARS = 60;
-// Liste d'autorisation : https, et http pour la boucle locale que l'enregistrement accepte déjà (05 IN-08).
-const ALLOWED_REDIRECT_PROTOCOLS: readonly string[] = ["https:", "http:"];
+// Liste d'autorisation (05 IN-08, 07.1 WR-06) : https vers n'importe quel hôte, http seulement vers la boucle locale
+// que l'enregistrement accepte déjà. new URL() rend l'hôte IPv6 entre crochets.
+const LOOPBACK_HOSTNAMES: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
 /** Nom de repli d'une application sans nom lisible, dans la langue active. */
 export function unknownClientName(): string {
@@ -73,10 +74,12 @@ export function roleLabel(role: ConsentRole): string {
   }
 }
 
-/** Garde de défense avant `window.location.assign` : seuls https et http passent (liste d'autorisation, 05 IN-08), jamais d'adresse relative. */
+/** Garde de défense avant `window.location.assign` : https (tout hôte) ou http vers la boucle locale uniquement, jamais d'adresse relative. */
 export function isSafeRedirectUrl(url: string): boolean {
   try {
-    return ALLOWED_REDIRECT_PROTOCOLS.includes(new URL(url).protocol);
+    const { protocol, hostname } = new URL(url);
+    if (protocol === "https:") return true;
+    return protocol === "http:" && LOOPBACK_HOSTNAMES.includes(hostname);
   } catch {
     return false;
   }
