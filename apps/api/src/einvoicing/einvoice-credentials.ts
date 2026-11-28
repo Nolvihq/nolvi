@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import type { PaCredentials } from "@kessel/einvoicing";
 import { decryptAesGcm, encryptAesGcm } from "../shared/aes-gcm";
 
@@ -52,12 +53,26 @@ function readKeyring(): EInvoiceKeyring | null {
   return parseEInvoiceKeyring(process.env.EINVOICE_CREDENTIALS_KEYS);
 }
 
+let malformedKeyringWarned = false;
+
+function warnMalformedKeyringOnce(error: unknown): void {
+  if (malformedKeyringWarned) return;
+  malformedKeyringWarned = true;
+  const reason = error instanceof Error ? error.message : "erreur d'analyse inconnue";
+  new Logger("EInvoiceCredentials").warn(
+    `EINVOICE_CREDENTIALS_KEYS mal formée, la connexion répond « non configurée » : ${reason}`,
+  );
+}
+
 // Vrai si un trousseau valide est configuré. Un trousseau mal formé compte comme non configuré : la connexion
-// répond alors 503 NOT_CONFIGURED au lieu de lever une erreur interne.
+// répond alors 503 NOT_CONFIGURED au lieu de lever une erreur interne. L'opérateur ne voit sinon aucune raison à ce
+// « non configuré » : un avertissement est donc journalisé une fois par processus (06 IN-04), avec le seul message de
+// l'erreur d'analyse (position de l'entrée), jamais la valeur de la variable.
 export function isEInvoiceKeyringConfigured(): boolean {
   try {
     return readKeyring() !== null;
-  } catch {
+  } catch (error: unknown) {
+    warnMalformedKeyringOnce(error);
     return false;
   }
 }

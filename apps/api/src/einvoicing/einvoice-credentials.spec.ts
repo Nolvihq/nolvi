@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { Logger } from "@nestjs/common";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decryptEInvoiceCredentials,
   encryptEInvoiceCredentials,
@@ -109,5 +110,45 @@ describe("trousseau des identifiants de plateforme agréée", () => {
   it("chiffrer sans trousseau lève", () => {
     delete process.env.EINVOICE_CREDENTIALS_KEYS;
     expect(() => encryptEInvoiceCredentials(CREDS)).toThrow();
+  });
+
+  describe("journal d'un trousseau mal formé (06 IN-04)", () => {
+    const SECRET_TOKEN = "jeton-secret-reconnaissable";
+    // Module rechargé à chaque cas : le drapeau « déjà journalisé » vit au niveau du module, par processus.
+    const freshIsConfigured = async (): Promise<() => boolean> => {
+      vi.resetModules();
+      return (await import("./einvoice-credentials")).isEInvoiceKeyringConfigured;
+    };
+    const warned = () => vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    afterEach(() => vi.restoreAllMocks());
+
+    it("une valeur mal formée reste « non configurée » et n'est journalisée qu'une fois, sans la valeur", async () => {
+      process.env.EINVOICE_CREDENTIALS_KEYS = `k1:${SECRET_TOKEN}`;
+      const warn = warned();
+      const isConfigured = await freshIsConfigured();
+
+      expect(isConfigured()).toBe(false);
+      expect(isConfigured()).toBe(false);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      const text = String(warn.mock.calls[0][0]);
+      expect(text).toContain("EINVOICE_CREDENTIALS_KEYS mal formée");
+      expect(text).toContain("à l'entrée 1");
+      expect(text).not.toContain(SECRET_TOKEN);
+    });
+
+    it("une valeur bien formée ou vide ne journalise rien", async () => {
+      const warn = warned();
+      const isConfigured = await freshIsConfigured();
+
+      process.env.EINVOICE_CREDENTIALS_KEYS = `k1:${HEX_A}`;
+      expect(isConfigured()).toBe(true);
+      process.env.EINVOICE_CREDENTIALS_KEYS = "";
+      expect(isConfigured()).toBe(false);
+      delete process.env.EINVOICE_CREDENTIALS_KEYS;
+      expect(isConfigured()).toBe(false);
+
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 });
