@@ -65,6 +65,7 @@ import { InvoicesReadService } from "./invoices/invoices-read.service";
 import { InvoiceFinalizationService } from "./invoices/invoice-finalization.service";
 import { InvoicePayService } from "./invoices/invoice-pay.service";
 import { DepositInvoiceService } from "./invoices/deposit-invoice.service";
+import { DepositEmailSweepJob } from "./invoices/deposit-email-sweep.job";
 import { DepositDraftAlertService } from "./invoices/deposit-draft-alert.service";
 import { InvoiceEmailService } from "./invoices/invoice-email.service";
 import { InvoiceLegalGuard } from "./invoices/invoice-legal.guard";
@@ -185,6 +186,7 @@ import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvo
     InvoicePayService,
     DepositInvoiceService,
     DepositDraftAlertService,
+    DepositEmailSweepJob,
     InvoiceEmailService,
     InvoiceFinalizationService,
     InvoiceLegalGuard,
