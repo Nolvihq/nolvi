@@ -19,7 +19,8 @@ export interface TransmissionScopeInput {
   // Avoir qui corrige une facture dont la transmission est REJECTED ou REFUSED (A-22, à confirmer par un comptable).
   correctsRejectedOrRefused: boolean;
   // Avoir qui corrige une facture en échec FAILED que la PA n'a jamais acceptée (identifiant PA nul, A-22).
-  correctsUnaccepted?: boolean;
+  // Obligatoire pour qu'aucun appelant n'oublie la règle A-22 (06 POSTFIX L3).
+  correctsUnaccepted: boolean;
   // Capacité B2G de la PA (D-14) : faux (défaut) garde l'acheteur public hors périmètre, vrai l'y laisse (SIRET exigé).
   supportsB2G?: boolean;
 }
@@ -28,7 +29,7 @@ const FRANCE = "FR";
 const SIREN_OR_SIRET = /^(\d{9}|\d{14})$/;
 
 export function classifyTransmissionScope(input: TransmissionScopeInput): TransmissionScope {
-  const { buyer, correctsRejectedOrRefused, correctsUnaccepted = false, supportsB2G = false } = input;
+  const { buyer, correctsRejectedOrRefused, correctsUnaccepted, supportsB2G = false } = input;
   if (buyer === null) return { inScope: false, reason: "PRIVATE_BUYER" };
   if (buyer.country.trim().toUpperCase() !== FRANCE) return { inScope: false, reason: "FOREIGN_BUYER" };
   if (buyer.isPublicEntity && !supportsB2G) return { inScope: false, reason: "PUBLIC_ENTITY" };
