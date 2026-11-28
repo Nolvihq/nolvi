@@ -137,8 +137,20 @@ export class InvoiceEmailService {
   // 03 WR-02 : enregistre l'échec d'une livraison automatique qui a levé AVANT ou HORS de l'envoi (réservation,
   // génération du document). Le statut FAILED déclenche l'avis déjà affiché sur la fiche. Ne lève JAMAIS : appelée
   // depuis un catch, un échec d'écriture ne doit pas faire rejouer le webhook (T-3-22, journal limité au type).
-  async recordFailedDelivery(orgId: string, invoiceId: string): Promise<void> {
-    await this.recordDepositEmail(orgId, invoiceId, "FAILED");
+  // 07.1 WR-01 : écriture conditionnelle (compare-and-set sur PENDING) : un envoi qui a abouti entre-temps (SENT,
+  // renvoi manuel) n'est jamais réécrit en FAILED. Retourne true si la ligne est bien passée à FAILED.
+  async recordFailedDelivery(orgId: string, invoiceId: string): Promise<boolean> {
+    try {
+      const { count } = await forOrg(orgId).invoice.updateMany({
+        where: { id: invoiceId, depositEmailStatus: "PENDING" },
+        data: { depositEmailStatus: "FAILED", depositEmailAt: new Date() } satisfies Prisma.InvoiceUncheckedUpdateManyInput,
+      });
+      return count > 0;
+    } catch (err: unknown) {
+      const type = err instanceof Error ? err.name : "unknown";
+      this.logger.warn(`Facture d'acompte ${invoiceId} : statut d'email non enregistré (${type})`);
+      return false;
+    }
   }
 
   private async attemptDepositSend(orgId: string, invoice: InvoiceDto): Promise<DepositSendOutcome> {

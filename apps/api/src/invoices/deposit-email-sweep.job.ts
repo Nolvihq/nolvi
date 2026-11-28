@@ -58,9 +58,11 @@ export class DepositEmailSweepJob {
       orderBy: { updatedAt: "asc" },
       take: DEPOSIT_EMAIL_SWEEP_BATCH,
     });
+    let swept = 0;
     for (const invoice of stale) {
-      await this.email.recordFailedDelivery(invoice.orgId, invoice.id);
+      // Écriture conditionnelle à PENDING (WR-01) : on ne compte que les vraies transitions.
+      if (await this.email.recordFailedDelivery(invoice.orgId, invoice.id)) swept += 1;
     }
-    return stale.length;
+    return swept;
   }
 }

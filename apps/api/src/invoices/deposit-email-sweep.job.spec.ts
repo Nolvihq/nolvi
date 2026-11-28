@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
 import { setActive, signup } from "../test-helpers/time-fixtures";
 
@@ -10,6 +10,8 @@ const CREATE_ORG = "/api/auth/organization/create";
 const MS_PER_MINUTE = 60_000;
 const minutesAgo = (minutes: number): Date => new Date(Date.now() - minutes * MS_PER_MINUTE);
 
+type InvoiceEmailService = import("./invoice-email.service").InvoiceEmailService;
+
 interface SweepJob {
   sweep(now?: Date): Promise<number>;
   run(): Promise<void>;
@@ -19,6 +21,8 @@ describe("e2e balayage des e-mails d'acompte périmés (R3, real PG)", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let job: SweepJob;
   let orgId: string;
+  let sweepBatch: number;
+  let email: InvoiceEmailService;
 
   const insertInvoice = async (data: {
     status: "PENDING" | "SENT";
@@ -38,7 +42,10 @@ describe("e2e balayage des e-mails d'acompte périmés (R3, real PG)", () => {
 
   beforeAll(async () => {
     app = await bootTestApp();
-    const { DepositEmailSweepJob } = await import("./deposit-email-sweep.job");
+    const { DepositEmailSweepJob, DEPOSIT_EMAIL_SWEEP_BATCH } = await import("./deposit-email-sweep.job");
+    const { InvoiceEmailService } = await import("./invoice-email.service");
+    sweepBatch = DEPOSIT_EMAIL_SWEEP_BATCH;
+    email = app._nestApp.get(InvoiceEmailService);
     job = app._nestApp.get(DepositEmailSweepJob);
     const owner = await signup(app, "sweep-owner");
     const res = await fetch(`${app.baseUrl}${CREATE_ORG}`, {
@@ -118,5 +125,62 @@ describe("e2e balayage des e-mails d'acompte périmés (R3, real PG)", () => {
     await expect(job.run()).resolves.toBeUndefined();
 
     expect((await statusOf(id)).status).toBe("FAILED");
+  });
+
+  it("WR-01 : un e-mail passé à SENT entre la lecture et l'écriture n'est pas réécrit en FAILED", async () => {
+    const sentAt = minutesAgo(1);
+    const id = await insertInvoice({ status: "PENDING", emailAt: minutesAgo(30) });
+    const original = email.recordFailedDelivery.bind(email);
+    // Simule la course : un renvoi manuel aboutit après le findMany du balayage et avant son écriture.
+    const spy = vi.spyOn(email, "recordFailedDelivery").mockImplementation(async (org, invoiceId) => {
+      if (invoiceId === id) {
+        await app.basePrisma.invoice.update({
+          where: { id },
+          data: { depositEmailStatus: "SENT", depositEmailAt: sentAt },
+        });
+      }
+      return original(org, invoiceId);
+    });
+
+    try {
+      await job.sweep();
+    } finally {
+      spy.mockRestore();
+    }
+
+    const after = await statusOf(id);
+    expect(after.status).toBe("SENT");
+    expect(after.at?.getTime()).toBe(sentAt.getTime());
+  });
+
+  it("WR-01 : le compte retourné ne compte que les lignes réellement passées à FAILED", async () => {
+    const id = await insertInvoice({ status: "PENDING", emailAt: minutesAgo(30) });
+    const original = email.recordFailedDelivery.bind(email);
+    const spy = vi.spyOn(email, "recordFailedDelivery").mockImplementation(async (org, invoiceId) => {
+      if (invoiceId === id) await app.basePrisma.invoice.update({ where: { id }, data: { depositEmailStatus: "SENT" } });
+      return original(org, invoiceId);
+    });
+
+    let swept: number;
+    try {
+      swept = await job.sweep();
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(swept).toBe(0);
+  });
+
+  it("IN-05 : ne charge jamais plus de DEPOSIT_EMAIL_SWEEP_BATCH lignes par passage", async () => {
+    const ids: string[] = [];
+    for (let index = 0; index <= sweepBatch; index += 1) {
+      ids.push(await insertInvoice({ status: "PENDING", emailAt: minutesAgo(60), updatedAt: minutesAgo(60 + index) }));
+    }
+
+    const swept = await job.sweep();
+
+    expect(swept).toBe(sweepBatch);
+    const remaining = await app.basePrisma.invoice.count({ where: { id: { in: ids }, depositEmailStatus: "PENDING" } });
+    expect(remaining).toBe(1);
   });
 });
