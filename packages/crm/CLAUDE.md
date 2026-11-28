@@ -26,8 +26,13 @@ contacts. Nx tags: `type:domain`, `scope:crm`.
 
 ## How to test
 
-This package has no `vitest.config.ts`, so it is outside the root vitest workspace and
-`--root packages/crm` does not work today. Its behaviour is covered through the API specs:
+The package spec (module boundary marker, no database) runs on its own:
+
+```bash
+pnpm exec vitest run --root packages/crm
+```
+
+Its behaviour is covered through the API specs:
 
 ```bash
 pnpm exec vitest run --root apps/api src/contacts src/deals src/crm src/client-orgs --maxWorkers=3
