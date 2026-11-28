@@ -20,6 +20,17 @@ import { PaginationDto } from "./dto/pagination.dto";
 import { ok, paginated } from "./api-response";
 import { CreateProposalDto } from "../proposals/dto/create-proposal.dto";
 
+type ProposalWithLines = { lines: ReadonlyArray<{ needsReview?: boolean }> };
+
+// Contrat partenaire : needsReview est un marqueur interne (D-07, ligne IA à vérifier), jamais publié
+// sur /api/v1 (05 IN-05). Le web et les outils MCP le lisent par le service, pas par cette route.
+function toPublicProposal<T extends ProposalWithLines>(proposal: T) {
+  return {
+    ...proposal,
+    lines: proposal.lines.map(({ needsReview: _needsReview, ...line }) => line),
+  };
+}
+
 // V1ProposalsController (API-02) — GET /api/v1/proposals (list + detail) + POST /api/v1/proposals.
 //
 // Même pattern que V1DealsController : @AllowAnonymous + ApiKeyGuard PREMIER + @Throttle par clé.
@@ -37,18 +48,18 @@ export class V1ProposalsController {
   async list(@ApiOrg() orgId: string, @Query() q: PaginationDto) {
     const all = await this.proposals.listProposals(orgId);
     const start = (q.page - 1) * q.limit;
-    return paginated(all.slice(start, start + q.limit), all.length, q.page, q.limit);
+    return paginated(all.slice(start, start + q.limit).map(toPublicProposal), all.length, q.page, q.limit);
   }
 
   @Get(":id")
   async detail(@ApiOrg() orgId: string, @Param("id") id: string) {
     const proposal = await this.proposals.getProposal(orgId, id);
     if (!proposal) throw new NotFoundException();
-    return ok(proposal);
+    return ok(toPublicProposal(proposal));
   }
 
   @Post()
   async create(@ApiOrg() orgId: string, @Body() dto: CreateProposalDto) {
-    return ok(await this.proposals.createProposal(orgId, dto));
+    return ok(toPublicProposal(await this.proposals.createProposal(orgId, dto)));
   }
 }
