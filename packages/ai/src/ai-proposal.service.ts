@@ -1,10 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
 import { ProposalsService } from "@kessel/proposals";
-import type { ProposalDto } from "@kessel/shared";
+import { sanitizeUntrustedText, type ProposalDto } from "@kessel/shared";
 import {
   PROPOSAL_GENERATOR,
   type GenerateProposalPricingItem,
+  type GeneratedProposal,
   type GenerateProposalWonExample,
   type ProposalLocale,
   type ProposalGenerator,
@@ -38,6 +39,27 @@ import { proseMirrorToText } from "./body-text";
 const WON_FEW_SHOT_LIMIT = 5;
 // Titre borné (la colonne title et le DTO Phase 3 bornent à 200).
 const TITLE_MAX = 200;
+
+// Sans plafond : l'assainissement retire les caractères invisibles, il ne tronque pas (les bornes restent celles de la validation).
+const NO_LIMIT = Number.POSITIVE_INFINITY;
+
+function clean(value: string): string {
+  return sanitizeUntrustedText(value, NO_LIMIT).text;
+}
+
+// Seuls les champs texte persistés sont assainis ; deliverables et effortNotes ne sortent pas du service.
+function sanitizeGenerated(out: GeneratedProposal): GeneratedProposal {
+  return {
+    ...out,
+    scope: clean(out.scope),
+    bodySections: out.bodySections.map((section) => ({
+      heading: clean(section.heading),
+      paragraphs: section.paragraphs.map(clean),
+      bullets: section.bullets.map(clean),
+    })),
+    quoteLines: out.quoteLines.map((line) => ({ ...line, description: clean(line.description) })),
+  };
+}
 
 type DecimalLike = { toString(): string };
 
@@ -74,7 +96,6 @@ export class AiProposalService {
   async generateForDeal(
     orgId: string,
     dealId: string,
-    _templateId: string | null | undefined,
     brief: string,
     onProviderResponse?: () => void,
     locale?: ProposalLocale,
@@ -85,9 +106,11 @@ export class AiProposalService {
     // Frontière LLM (fakée en test). AiUnavailableError remonte -> 503 côté controller.
     // Le generator signale lui-même la réponse (avant de la valider) ; l'appel ci-dessous couvre un
     // generator qui ne le fait pas (idempotent côté appelant).
-    const out = await this.generator.generate({ brief, pricing, wonExamples, ...(locale ? { locale } : {}) }, onProviderResponse);
+    const raw = await this.generator.generate({ brief, pricing, wonExamples, ...(locale ? { locale } : {}) }, onProviderResponse);
     onProviderResponse?.();
 
+    // R2 (07.1-19) : la sortie du modèle est une donnée de tiers, assainie à l'écriture (pas seulement à la sortie MCP).
+    const out = sanitizeGenerated(raw);
     const bodyJson = sectionsToProseMirror(out.bodySections);
 
     // Persistance via ProposalsService ÉTENDU (lines nested numériques, atomique). quantity/unitPrice

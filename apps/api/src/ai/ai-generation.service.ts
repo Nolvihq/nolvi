@@ -82,7 +82,6 @@ export class AiGenerationService {
       const proposal = await this.ai.generateForDeal(
         orgId,
         req.dealId,
-        req.templateId,
         req.brief,
         () => {
           providerResponses += 1;
