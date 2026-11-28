@@ -151,16 +151,19 @@ export class OrgExportService {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org-export:${orgId}`}))`;
       const active = await tx.orgExport.findMany({
         where: { orgId, kind: "RGPD", status: { in: ["PENDING", "RUNNING"] } },
-        select: { id: true, createdAt: true, startedAt: true },
+        select: { id: true, status: true, createdAt: true, startedAt: true },
       });
       // Péremption : un export actif depuis plus que `staleAfterMs` (processus mort, base indisponible au moment
       // de l'échec) ne bloque plus. Le seuil couvre génération, grâce de l'envoi et email : une génération qui
       // expire à l'échéance a encore jusqu'à la fin de ces délais pour se défaire (flux détruit, objet retiré), et
       // une nouvelle demande ne doit pas démarrer pendant ce temps. Référence : startedAt, à défaut createdAt
-      // (PENDING). Un PENDING encore en file derrière d'autres orgs passe aussi périmé après le seuil ; sa tâche
-      // s'abstient (generate).
+      // (PENDING). Un PENDING encore en file dans ce processus attend son tour (le plafond du runner le fait
+      // partir ou le sortir de la file) : il n'est ni clos ni remplacé, la demande répond 409 comme la liste le
+      // montre en préparation (04 WR-01).
       const now = Date.now();
-      const isStale = (row: { createdAt: Date; startedAt: Date | null }): boolean =>
+      const queued = new Set(this.runner.inFlightIds());
+      const isStale = (row: { id: string; status: string; createdAt: Date; startedAt: Date | null }): boolean =>
+        !(row.status === "PENDING" && queued.has(row.id)) &&
         isStaleExport((row.startedAt ?? row.createdAt).getTime(), now, this.timing);
       if (active.some((row) => !isStale(row))) {
         throw new ConflictException({

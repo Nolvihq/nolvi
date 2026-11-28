@@ -630,6 +630,50 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       expect(await errorCode(res)).toBe("EXPORT_IN_PROGRESS");
     });
 
+    describe("04 WR-01 : la demande RGPD respecte un export encore en file, comme la liste", () => {
+      it("un PENDING plus vieux que le seuil, encore dans la file de ce processus, répond 409 et reste PENDING sans seconde ligne", async () => {
+        const queued = await signup(app, "exp-wr01-queued");
+        const queuedOrgId = await orgIdOf(queued.userId);
+        const release = holdRunner();
+        try {
+          const id = ((await (await post(queued.cookie)).json()) as OrgExportDto).id;
+          await app.basePrisma.orgExport.update({ where: { id }, data: { createdAt: new Date(Date.now() - STALE_AGE_MS) } });
+
+          const res = await post(queued.cookie);
+
+          expect(res.status).toBe(409);
+          expect(await errorCode(res)).toBe("EXPORT_IN_PROGRESS");
+          expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } })).status).toBe("PENDING");
+          expect(await app.basePrisma.orgExport.count({ where: { orgId: queuedOrgId, kind: "RGPD" } })).toBe(1);
+        } finally {
+          release();
+        }
+        await waitForIdle(queuedOrgId);
+      });
+
+      it("un PENDING périmé absent de la file (orphelin d'un processus mort) est clos par la demande, qui en crée un nouveau", async () => {
+        const orphaned = await signup(app, "exp-wr01-orphan");
+        const orphanedOrgId = await orgIdOf(orphaned.userId);
+        const orphan = await app.basePrisma.orgExport.create({
+          data: {
+            orgId: orphanedOrgId,
+            kind: "RGPD",
+            requestedBy: orphaned.userId,
+            status: "PENDING",
+            createdAt: new Date(Date.now() - STALE_AGE_MS),
+          },
+        });
+
+        const res = await post(orphaned.cookie);
+
+        expect(res.status).toBe(202);
+        const created = (await res.json()) as OrgExportDto;
+        expect(created.id).not.toBe(orphan.id);
+        expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: orphan.id } })).status).toBe("FAILED");
+        expect((await waitForDone(orphaned.cookie, created.id)).status).toBe("DONE");
+      });
+    });
+
     describe("W12-WR02 : la liste dit la même chose que les gardes", () => {
       const rowOf = (id: string) => app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } });
 
@@ -738,7 +782,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       expect((await post(mailPhase.cookie)).status).toBe(202);
     });
 
-    it("A2 : un export périmé encore en file ne repasse pas RUNNING ni DONE quand la file l'atteint", async () => {
+    it("A2 : un export clos pendant qu'il attend en file (autre instance, base) ne repasse pas RUNNING ni DONE quand la file l'atteint", async () => {
       const queued = await signup(app, "exp-a2-queued");
       const queuedOrgId = await orgIdOf(queued.userId);
       const release = holdRunner();
@@ -747,10 +791,8 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
         firstId = ((await (await post(queued.cookie)).json()) as OrgExportDto).id;
         await app.basePrisma.orgExport.update({
           where: { id: firstId },
-          data: { createdAt: new Date(Date.now() - STALE_AGE_MS) },
+          data: { status: "FAILED", errorCode: "TIMED_OUT", finishedAt: new Date() },
         });
-        const second = (await (await post(queued.cookie)).json()) as OrgExportDto;
-        expect(second.id).not.toBe(firstId);
       } finally {
         release();
       }
