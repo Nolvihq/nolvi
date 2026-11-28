@@ -68,8 +68,8 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
   const overdueDays = display === "OVERDUE" && invoice.dueDate ? daysOverdue(invoice.dueDate, now) : 0;
   // D-01, D-20 : un acompte émis dit où il est déduit ; un brouillon qui le reprend figure sous « Brouillon ».
   const showDeductedOn = invoice.isDeposit && invoice.docType === "INVOICE" && display !== "DRAFT";
-  // D-11, 03 IN-09 : une facture sans rien à payer (même prédicat que le bandeau « payée ») n'a ni lien de paiement
-  // ni relance.
+  // D-11, 03 IN-09 : `isNothingDue` (TTC <= 0, tout statut) pilote le lien de paiement et les relances ; le bandeau
+  // « payée » garde le prédicat plus étroit `isFullyCoveredByDeposits` (payée, TTC exactement nul, reprise d'acompte).
   // D-15 : références Chorus Pro figées à l'émission, visibles seulement pour un client public et si renseignées.
   const buyer = buyerChorusRefs(invoice.buyerSnapshot);
   const showChorusRefs = display !== "DRAFT" && buyer.isPublicEntity;

@@ -412,7 +412,8 @@ function toScaledInt(value: string): bigint | null {
 
 /**
  * Règle unique « rien à payer » de la page facture (03 IN-09) : TTC nul ou négatif, sans flottant. Elle pilote le lien
- * de paiement, le bandeau « déjà payée » et le bloc de relances ; un TTC absent ou illisible n'est pas « rien à payer ».
+ * de paiement et le bloc de relances ; un TTC absent ou illisible n'est pas « rien à payer ». Le bandeau « payée » garde le
+ * prédicat plus étroit `isFullyCoveredByDeposits` (statut PAID, TTC exactement nul).
  */
 export function isNothingDue(inv: { ttcTotal: string | null }): boolean {
   if (inv.ttcTotal === null) return false;
