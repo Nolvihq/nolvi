@@ -137,10 +137,23 @@ describe("DepositRateFallbackNote", () => {
     );
 
     expect(html).toContain('role="status"');
+    expect(html).toContain("border-slate-300");
+    expect(html).not.toContain("border-amber-300");
     expect(html).toContain("Taux de TVA corrigé.");
     expect(html).toContain("Taux corrigé le 20/11/2026 : 10 %.");
     expect(html).not.toContain("Le budget du projet est illisible");
     expect(html).not.toContain("Taux de TVA à vérifier.");
+  });
+
+  it("WR-05 : une date de correction illisible retombe sur le texte d'origine, pas sur « corrigé le — »", () => {
+    const html = renderToStaticMarkup(
+      <DepositRateFallbackNote lines={[line("DEPOSIT", "0.1")]} rateCorrectedAt="pas-une-date" />,
+    );
+
+    expect(html).toContain("Taux de TVA à vérifier.");
+    expect(html).toContain("border-amber-300");
+    expect(html).not.toContain("Taux corrigé le");
+    expect(html).not.toContain("—");
   });
 
   it("sans rateCorrectedAt (null ou absent) : le titre et le corps d'origine restent", () => {

@@ -1,7 +1,7 @@
 import { useRef, useState, type MouseEvent } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { InvoiceSource, type InvoiceDetailDto } from "@kessel/shared";
 import {
@@ -16,7 +16,7 @@ import {
 } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
-import { formatDate, formatNumber } from "@/shared/lib/format";
+import { EM_DASH, formatDate, formatNumber } from "@/shared/lib/format";
 import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
 import { INVOICES_KEY, useIssueInvoice, useUpdateInvoice } from "@/entities/invoice/api";
 import {
@@ -120,7 +120,9 @@ export interface DepositRateFallbackNoteProps {
 // G-03-10 : le budget du projet était illisible, la TVA de l'acompte a été calculée au taux par défaut de l'organisation.
 // L'owner le vérifie avant de numéroter (D-05, D-07) : une facture émise ne se corrige que par un avoir.
 // 03 IN-07 : une fois le taux corrigé, la note dit la date et le taux de la correction au lieu de redire que le budget
-// est illisible ; elle reste affichée puisque le taux reste corrigeable jusqu'à l'émission.
+// est illisible ; elle reste affichée puisque le taux reste corrigeable jusqu'à l'émission. 07.1 WR-05 : l'état passe de
+// « à agir » à « fait, à vérifier » : style neutre (bordure ardoise, icône Info), l'ambre reste au taux à vérifier ; une
+// date illisible (formatDate rend EM_DASH) retombe sur le texte d'origine plutôt que « corrigé le — ».
 export function DepositRateFallbackNote({ lines, rateCorrectedAt }: DepositRateFallbackNoteProps) {
   const { t } = useTranslation();
   const rates = [
@@ -132,16 +134,26 @@ export function DepositRateFallbackNote({ lines, rateCorrectedAt }: DepositRateF
       }),
     )
     .join(t("invoice-issue:issue.rate_fallback.join"));
+  const correctedOn = rateCorrectedAt ? formatDate(rateCorrectedAt) : null;
+  const isCorrected = correctedOn !== null && correctedOn !== EM_DASH;
+  const Icon = isCorrected ? Info : AlertTriangle;
   return (
-    <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
+    <div
+      role="status"
+      className={
+        isCorrected
+          ? "rounded-md border border-slate-300 bg-slate-50 p-3 text-slate-700"
+          : "rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700"
+      }
+    >
       <div className="flex items-start gap-2">
-        <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+        <Icon className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          {rateCorrectedAt ? (
+          {isCorrected ? (
             <>
               <p className="text-sm font-semibold">{t("invoice-issue:issue.rate_fallback.corrected_title")}</p>
               <p className="mt-1 text-xs">
-                {t("invoice-issue:issue.rate_fallback.corrected_body", { date: formatDate(rateCorrectedAt), rates })}
+                {t("invoice-issue:issue.rate_fallback.corrected_body", { date: correctedOn, rates })}
               </p>
             </>
           ) : (
