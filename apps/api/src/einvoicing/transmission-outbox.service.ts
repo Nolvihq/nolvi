@@ -14,9 +14,9 @@ import { classifyTransmissionScope, type TransmissionScopeBuyer } from "./transm
 // (plus son événement QUEUED), sans aucun appel réseau. L'envoi lui-même est le travail du cron de 06-05.
 //
 // basePrisma revu ici (AGENTS.md : « un nouvel usage du client brut demande une revue ») : le crochet utilise la
-// transaction de l'appelant ; le rattrapage fait une requête inter-org bornée (une page de 100 factures par
-// connexion). Dans les deux cas orgId est explicite dans chaque where et chaque data, tiré de la connexion ou du
-// DTO émis (lui-même lu sous { id, orgId }).
+// transaction de l'appelant ; le rattrapage fait des requêtes inter-org bornées (au plus reconcileLimits.maxPages
+// pages de reconcileLimits.pageSize factures par connexion et par passage). Dans les deux cas orgId est explicite
+// dans chaque where et chaque data, tiré de la connexion ou du DTO émis (lui-même lu sous { id, orgId }).
 //
 // Hypothèse signalée (sonde de bord, Open Question 3) : un document émis avant activatedAt n'est jamais transmis,
 // ni par le crochet (pas de connexion à ce moment) ni par le rattrapage (filtre issuedAt >= activatedAt).
@@ -24,7 +24,14 @@ import { classifyTransmissionScope, type TransmissionScopeBuyer } from "./transm
 // Une connexion BLOCKED met encore en file (la notice des réglages l'annonce) ; DISCONNECTED ou absente : rien.
 const QUEUEING_CONNECTION_STATUSES = ["ACTIVE", "BLOCKED"] as const;
 const RECONCILE_PAGE_SIZE = 100;
+// Nombre de pages lues par org et par passage : borne le travail d'un cron (06 POSTFIX M6), le passage suivant reprend.
+const RECONCILE_MAX_PAGES = 10;
 const PRISMA_UNIQUE_VIOLATION = "P2002";
+
+interface ReconcileCursor {
+  issuedAt: Date;
+  id: string;
+}
 
 // buyerSnapshot est typé unknown dans le DTO : on ne retient que les trois champs lus, jamais le client vivant.
 function readBuyer(snapshot: unknown): TransmissionScopeBuyer | null {
@@ -55,6 +62,9 @@ function isNeverAccepted(original: { status: string; paInvoiceId: string | null;
 @Injectable()
 export class TransmissionOutboxService implements InvoiceIssuedHook {
   private readonly logger = new Logger(TransmissionOutboxService.name);
+  // Taille et nombre de pages du rattrapage. Modifiable pour les tests seulement (comme ExportRunner.limits) : jamais
+  // écrit hors des specs.
+  readonly reconcileLimits = { pageSize: RECONCILE_PAGE_SIZE, maxPages: RECONCILE_MAX_PAGES };
 
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(
@@ -120,33 +130,53 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
     return created;
   }
 
+  // Parcourt les factures manquantes page après page, par curseur sur (issuedAt, id) : une ligne qui échoue toujours
+  // ne garde plus la tête de la page, celles qui la suivent sont atteintes (06 POSTFIX M6). Au plus maxPages pages.
   private async reconcileOrg(orgId: string, activatedAt: Date): Promise<number> {
-    const missing = await basePrisma.invoice.findMany({
+    const { pageSize, maxPages } = this.reconcileLimits;
+    let created = 0;
+    let after: ReconcileCursor | null = null;
+    for (let page = 0; page < maxPages; page += 1) {
+      const missing = await this.missingPage(orgId, activatedAt, after, pageSize);
+      for (const row of missing) created += await this.reconcileRow(row as unknown as IssueInvoiceRow);
+      const last = missing[missing.length - 1];
+      if (missing.length < pageSize || !last?.issuedAt) break;
+      after = { issuedAt: last.issuedAt, id: last.id };
+    }
+    return created;
+  }
+
+  // Une page de factures sans transmission, après le curseur (issuedAt puis id : ordre total, sans trou ni doublon).
+  private missingPage(orgId: string, activatedAt: Date, after: ReconcileCursor | null, take: number) {
+    return basePrisma.invoice.findMany({
       where: {
         orgId,
         status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PAID] },
         issuedAt: { gte: activatedAt },
         transmission: null,
+        ...(after && {
+          OR: [{ issuedAt: { gt: after.issuedAt } }, { issuedAt: after.issuedAt, id: { gt: after.id } }],
+        }),
       },
       include: { lines: true },
-      orderBy: { issuedAt: "asc" },
-      take: RECONCILE_PAGE_SIZE,
+      orderBy: [{ issuedAt: "asc" }, { id: "asc" }],
+      take,
     });
-    let created = 0;
-    for (const row of missing) {
-      try {
-        // Le mapping est DANS le try : une ligne illisible est sautée et journalisée, jamais bloquante pour les autres.
-        const dto = toInvoiceDto(row as unknown as IssueInvoiceRow);
-        // Une seule ligne par transaction : la violation d'unicité n'abîme que la facture concernée.
-        await basePrisma.$transaction((tx) => this.onIssued(tx, dto));
-        created += 1;
-      } catch (error: unknown) {
-        // Course avec le crochet ou un autre passage : la ligne existe déjà (unique invoiceId), facture sautée.
-        if (isUniqueViolation(error)) continue;
-        this.logError("Rattrapage de transmission en échec", error);
-      }
+  }
+
+  // Retourne 1 si la ligne de transmission a été créée, 0 si la facture est sautée (illisible, déjà transmise).
+  private async reconcileRow(row: IssueInvoiceRow): Promise<number> {
+    try {
+      // Le mapping est DANS le try : une ligne illisible est sautée et journalisée, jamais bloquante pour les autres.
+      const dto = toInvoiceDto(row);
+      // Une seule ligne par transaction : la violation d'unicité n'abîme que la facture concernée.
+      await basePrisma.$transaction((tx) => this.onIssued(tx, dto));
+      return 1;
+    } catch (error: unknown) {
+      // Course avec le crochet ou un autre passage : la ligne existe déjà (unique invoiceId), facture sautée.
+      if (!isUniqueViolation(error)) this.logError("Rattrapage de transmission en échec", error);
+      return 0;
     }
-    return created;
   }
 
   private logError(context: string, error: unknown): void {

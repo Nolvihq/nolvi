@@ -448,6 +448,65 @@ describe("rattrapage des transmissions manquantes", () => {
       expect(await transmissionOf(bad.invoiceId)).toMatchObject({ status: "PENDING" });
     });
 
+    // Trois factures émises d'une même org avant la connexion, de la plus ancienne à la plus récente.
+    async function threeOrphansOfOneOrg(label: string): Promise<{ org: TestOrg; ids: string[] }> {
+      const org = await newOrg(label);
+      const clientOrgId = await createIssuableClient(app, org.orgId);
+      const ids: string[] = [];
+      for (let i = 0; i < 3; i += 1) ids.push(await issuedInvoice(org, clientOrgId));
+      await connect(org.orgId, "ACTIVE", new Date(Date.now() - 3_600_000));
+      return { org, ids };
+    }
+
+    it("des lignes qui échouent toujours en tête de page ne privent plus de rattrapage celles qui suivent (06 POSTFIX M6)", async () => {
+      const { ids } = await threeOrphansOfOneOrg("ReconcilePaged");
+      const limits = outbox().reconcileLimits;
+      const saved = { ...limits };
+      limits.pageSize = 2;
+      poisoned.add(ids[0]);
+      poisoned.add(ids[1]);
+      const logged = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+
+      let count: number;
+      try {
+        count = await outbox().reconcile(new Date());
+      } finally {
+        poisoned.clear();
+        Object.assign(limits, saved);
+      }
+
+      expect(count).toBe(1);
+      expect(await transmissionOf(ids[0])).toBeNull();
+      expect(await transmissionOf(ids[1])).toBeNull();
+      expect(await transmissionOf(ids[2])).toMatchObject({ status: "PENDING" });
+      expect(logged).toHaveBeenCalledTimes(2);
+      logged.mockRestore();
+      // Les lignes redevenues lisibles sont rattrapées au passage suivant (et ne faussent pas les cas suivants).
+      expect(await outbox().reconcile(new Date())).toBe(2);
+    });
+
+    it("un passage ne lit jamais plus de maxPages pages par org, le suivant reprend le reste", async () => {
+      const { ids } = await threeOrphansOfOneOrg("ReconcileBounded");
+      const limits = outbox().reconcileLimits;
+      const saved = { ...limits };
+      limits.pageSize = 1;
+      limits.maxPages = 2;
+
+      let first: number;
+      try {
+        first = await outbox().reconcile(new Date());
+      } finally {
+        Object.assign(limits, saved);
+      }
+
+      expect(first).toBe(2);
+      expect(await transmissionOf(ids[0])).not.toBeNull();
+      expect(await transmissionOf(ids[1])).not.toBeNull();
+      expect(await transmissionOf(ids[2])).toBeNull();
+      expect(await outbox().reconcile(new Date())).toBe(1);
+      expect(await transmissionOf(ids[2])).toMatchObject({ status: "PENDING" });
+    });
+
     it("le cron est planifié toutes les 10 minutes en Europe/Paris et cède au verrou einvoice-reconcile tenu ailleurs", async () => {
       const { SchedulerRegistry } = await import("@nestjs/schedule");
       const cron = (app._nestApp.get(SchedulerRegistry) as InstanceType<typeof SchedulerRegistry>).getCronJob(
