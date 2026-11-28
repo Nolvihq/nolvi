@@ -2,6 +2,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
+import { i18n } from "@/shared/i18n";
 
 // Dialog — port shadcn manuel (wrap @radix-ui/react-dialog). Modale 02-UI-SPEC :
 // overlay bg-slate-900/40, content max-w-md p-6, close sur Esc / overlay / bouton X.
@@ -35,7 +36,7 @@ export const DialogContent = React.forwardRef<
         <div className="min-h-0 overflow-y-auto p-6">{children}</div>
         <DialogPrimitive.Close
           className="absolute right-3 top-3 rounded-md p-1 text-slate-400 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Fermer"
+          aria-label={i18n.t("common:actions.close")}
         >
           <X className="h-4 w-4" />
         </DialogPrimitive.Close>

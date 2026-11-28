@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { i18n } from "@/shared/i18n";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
 
 // Rendu statique (environnement node, sans DOM ni Testing Library) du dialogue partagé. La croix « Fermer » ne
@@ -61,6 +62,13 @@ function elementContains(html: string, matches: (tag: OpenTag) => boolean, index
 const isScroller = (tag: OpenTag): boolean => hasClass(tag, "overflow-y-auto");
 
 describe("DialogContent", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("fr");
+  });
+  afterEach(async () => {
+    await i18n.changeLanguage("fr");
+  });
+
   it("la croix « Fermer » n'est pas dans l'élément qui défile", () => {
     const html = render();
     const close = html.indexOf('aria-label="Fermer"');
@@ -80,5 +88,12 @@ describe("DialogContent", () => {
   it("la croix est un bouton Radix de fermeture à nom accessible « Fermer »", () => {
     const html = render();
     expect(html).toMatch(/<button[^>]*type="button"[^>]*aria-label="Fermer"|<button[^>]*aria-label="Fermer"[^>]*type="button"/);
+  });
+
+  it("WR-04 : le nom accessible de la croix suit la langue (« Close » en anglais, jamais le français)", async () => {
+    await i18n.changeLanguage("en");
+    const html = render();
+    expect(html).toContain('aria-label="Close"');
+    expect(html).not.toContain("Fermer");
   });
 });
