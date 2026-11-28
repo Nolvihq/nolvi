@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { localeFromRequest, toApiLocale } from "./locale";
+import type { ExecutionContext } from "@nestjs/common";
+import { SupportedCookieResolver, localeFromRequest, toApiLocale } from "./locale";
 
 describe("toApiLocale", () => {
   it.each([
@@ -44,5 +45,61 @@ describe("localeFromRequest", () => {
     expect(localeFromRequest({ headers: {} })).toBe("fr");
     expect(localeFromRequest({ headers: { "accept-language": "de" } })).toBe("fr");
     expect(localeFromRequest({ headers: { cookie: "kessel_lang=../../etc/passwd" } })).toBe("fr");
+  });
+
+  it("un cookie de langue non pris en charge laisse décider Accept-Language (06 IN-03)", () => {
+    expect(
+      localeFromRequest({ cookies: { kessel_lang: "de" }, headers: { "accept-language": "en-GB,en;q=0.9" } }),
+    ).toBe("en");
+    expect(localeFromRequest({ cookies: { kessel_lang: "de" }, headers: {} })).toBe("fr");
+  });
+
+  it("un cookie en ou fr pris en charge reste prioritaire sur Accept-Language", () => {
+    expect(
+      localeFromRequest({ cookies: { kessel_lang: "en" }, headers: { "accept-language": "fr-FR,fr;q=0.9" } }),
+    ).toBe("en");
+    expect(
+      localeFromRequest({ cookies: { kessel_lang: "fr" }, headers: { "accept-language": "en-GB,en;q=0.9" } }),
+    ).toBe("fr");
+  });
+
+  it("un cookie non pris en charge laisse la main au cookie suivant", () => {
+    expect(localeFromRequest({ headers: { cookie: "kessel_lang=de; portal_lang=en" } })).toBe("en");
+  });
+});
+
+describe("SupportedCookieResolver", () => {
+  function httpContext(request: object): ExecutionContext {
+    return {
+      getType: () => "http",
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as unknown as ExecutionContext;
+  }
+
+  const resolver = new SupportedCookieResolver();
+
+  it("ignore un cookie de langue non pris en charge", () => {
+    expect(resolver.resolve(httpContext({ headers: {}, cookies: { kessel_lang: "de" } }))).toBeUndefined();
+  });
+
+  it("ignore une valeur qui ressemble à un chemin", () => {
+    expect(resolver.resolve(httpContext({ headers: { cookie: "kessel_lang=../../etc/passwd" } }))).toBeUndefined();
+  });
+
+  it("réduit une balise avec région à la langue prise en charge", () => {
+    expect(resolver.resolve(httpContext({ headers: {}, cookies: { kessel_lang: "en-US" } }))).toBe("en");
+  });
+
+  it("lit portal_lang", () => {
+    expect(resolver.resolve(httpContext({ headers: {}, cookies: { portal_lang: "fr" } }))).toBe("fr");
+  });
+
+  it("lit le cookie dans le header cookie brut", () => {
+    expect(resolver.resolve(httpContext({ headers: { cookie: "a=1; kessel_lang=en" } }))).toBe("en");
+  });
+
+  it("ne résout rien hors HTTP", () => {
+    const rpc = { getType: () => "rpc" } as unknown as ExecutionContext;
+    expect(resolver.resolve(rpc)).toBeUndefined();
   });
 });
