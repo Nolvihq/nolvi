@@ -10,6 +10,7 @@ import {
   deriveInvoiceDisplayStatus,
   formatDateParis,
   isFullyCoveredByDeposits,
+  isNothingDue,
 } from "@/entities/invoice/model";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
 import { paidNoticeText } from "@/features/invoice-mark-paid/model";
@@ -67,13 +68,14 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
   const overdueDays = display === "OVERDUE" && invoice.dueDate ? daysOverdue(invoice.dueDate, now) : 0;
   // D-01, D-20 : un acompte émis dit où il est déduit ; un brouillon qui le reprend figure sous « Brouillon ».
   const showDeductedOn = invoice.isDeposit && invoice.docType === "INVOICE" && display !== "DRAFT";
-  // D-11 : un solde couvert par les acomptes n'a ni lien de paiement ni relance.
+  // D-11, 03 IN-09 : une facture sans rien à payer (même prédicat que le bandeau « payée ») n'a ni lien de paiement
+  // ni relance.
   // D-15 : références Chorus Pro figées à l'émission, visibles seulement pour un client public et si renseignées.
   const buyer = buyerChorusRefs(invoice.buyerSnapshot);
   const showChorusRefs = display !== "DRAFT" && buyer.isPublicEntity;
   const commitmentNumber = showChorusRefs ? invoice.commitmentNumber : null;
   const serviceCode = showChorusRefs ? buyer.serviceCode : null;
-  const showReminders = display !== "DRAFT" && display !== "CREDIT_NOTE" && !isFullyCoveredByDeposits(invoice);
+  const showReminders = display !== "DRAFT" && display !== "CREDIT_NOTE" && !isNothingDue(invoice);
 
   return (
     <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4">

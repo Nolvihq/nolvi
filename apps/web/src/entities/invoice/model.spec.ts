@@ -11,6 +11,7 @@ import {
   depositDraftBanner,
   depositDraftIdFromError,
   isFullyCoveredByDeposits,
+  isNothingDue,
   roundingGapNote,
   daysOverdue,
   deliveryAddressErrors,
@@ -780,7 +781,33 @@ describe("isFullyCoveredByDeposits (D-11)", () => {
   });
 });
 
+describe("isNothingDue, prédicat unique « rien à payer » (03 IN-09)", () => {
+  it.each(["0.00", "0", "-5.00"])("TTC %s : rien à payer", (ttcTotal) => {
+    expect(isNothingDue({ ttcTotal })).toBe(true);
+  });
+  it.each(["10.00", "0.01", null, "illisible"])("TTC %s : quelque chose à payer ou inconnu", (ttcTotal) => {
+    expect(isNothingDue({ ttcTotal })).toBe(false);
+  });
+  it("PAID, TTC nul, sans reprise : ni bandeau payé ni relances, mais pas le texte paid_covered", () => {
+    const payee = { status: "PAID", ttcTotal: "0.00", lines: [], docType: "INVOICE" } as const;
+    const flags = invoiceActionFlags(inv({ status: "PAID", ttcTotal: "0.00" }), "owner", [], NOW);
+    expect(flags.paidNotice).toBe(false);
+    expect(isNothingDue(payee)).toBe(true);
+    expect(isFullyCoveredByDeposits(payee)).toBe(false);
+  });
+  it("PAID, TTC nul, reprise DEPOSIT : isFullyCoveredByDeposits reste vrai (libellé de l'en-tête)", () => {
+    const reprise = { id: "l", sourceType: "DEPOSIT", quantity: "-1" } as InvoiceDetailDto["lines"][number];
+    const couverte = { status: "PAID", ttcTotal: "0.00", lines: [reprise], docType: "INVOICE" } as const;
+    expect(isNothingDue(couverte)).toBe(true);
+    expect(isFullyCoveredByDeposits(couverte)).toBe(true);
+  });
+});
+
 describe("roundingGapNote (D-23)", () => {
+  it("écart de 123 centimes : 1,23 € sans division flottante", () => {
+    expect(roundingGapNote(123, "100.00")).toMatch(/^Écart de 1,23\s€/);
+    expect(roundingGapNote(-123, "100.00")).toMatch(/^Écart de 1,23\s€/);
+  });
   it("phrase de l'UI-SPEC avec l'écart et le montant encaissé", () => {
     expect(roundingGapNote(1, "100.00")).toMatch(
       /^Écart de 0,01\s€ entre le TTC de la facture et le montant encaissé \(100,00\s€\) : arrondi du HT et de la TVA\.$/,

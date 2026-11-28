@@ -144,8 +144,7 @@ export function invoiceActionFlags(
   else if (inv.isDeposit === true && (inv.citedCount ?? 0) > 0) creditNoteDisabledReason = "cited";
 
   const isPayable = display === "ISSUED" || display === "OVERDUE";
-  const ttcScaled = inv.ttcTotal == null ? null : toScaledInt(inv.ttcTotal);
-  const nothingDue = ttcScaled !== null && ttcScaled <= BigInt(0);
+  const nothingDue = isNothingDue({ ttcTotal: inv.ttcTotal ?? null });
 
   let markPaidDisabledReason: "role" | "credit-note" | null = null;
   if (!isOwner) markPaidDisabledReason = "role";
@@ -401,6 +400,16 @@ function toScaledInt(value: string): bigint | null {
   const fraction = (match[3] ?? "").padEnd(AMOUNT_SCALE_DECIMALS, "0").slice(0, AMOUNT_SCALE_DECIMALS);
   const scaled = BigInt(match[2] + fraction);
   return match[1] ? -scaled : scaled;
+}
+
+/**
+ * Règle unique « rien à payer » de la page facture (03 IN-09) : TTC nul ou négatif, sans flottant. Elle pilote le lien
+ * de paiement, le bandeau « déjà payée » et le bloc de relances ; un TTC absent ou illisible n'est pas « rien à payer ».
+ */
+export function isNothingDue(inv: { ttcTotal: string | null }): boolean {
+  if (inv.ttcTotal === null) return false;
+  const scaled = toScaledInt(inv.ttcTotal);
+  return scaled !== null && scaled <= BigInt(0);
 }
 
 /** D-11 : facture payée dont le net à payer est nul grâce aux reprises (TTC exactement nul, sans flottant). */
