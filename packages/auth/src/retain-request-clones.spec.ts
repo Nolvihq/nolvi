@@ -72,6 +72,7 @@ describe("retainRequestClones", () => {
   // Better Auth journalise l'erreur 500 attendue du premier cas sur stderr, même avec logger désactivé.
   afterEach(() => vi.restoreAllMocks());
 
+  // À supprimer avec le plugin : ce cas affirme le défaut d'undici, il n'a plus de raison d'être quand undici est corrigé.
   it("sans le plugin : le GC d'un clone jeté casse l'inscription (le défaut est bien reproduit)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const sentTo: string[] = [];
@@ -79,7 +80,10 @@ describe("retainRequestClones", () => {
 
     const res = await auth.handler(signUp("sans-plugin@example.test"));
 
-    expect(res.status).toBe(500);
+    expect(
+      res.status,
+      "undici ne reproduit plus le défaut du clone jeté : supprimer le plugin retainRequestClones et ce cas ensemble (04 IN-04)",
+    ).toBe(500);
     expect(sentTo).toEqual([]);
   });
 
