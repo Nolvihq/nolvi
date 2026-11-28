@@ -4,6 +4,8 @@ import { bootTestApp } from "../test-app";
 // e2e API-02 — /api/v1/proposals ne publie PAS needsReview (05 IN-05, D-07) : le marqueur « ligne IA à
 // vérifier » est interne (web, outils MCP). Les autres champs d'une ligne restent publiés. Isolation
 // cross-org : la clé de l'org A reçoit 404 sur une proposition de l'org B.
+// Langue des erreurs (06 IN-03, D-23) : un appel par clé d'API répond dans la langue de l'organisation de la clé
+// (defaultLocale) quand la requête ne demande aucune langue ; le 401 reste le texte fixe "Unauthorized".
 
 const SIGNUP = "/api/auth/sign-up/email";
 const CREATE_ORG = "/api/auth/organization/create";
@@ -27,6 +29,9 @@ describe("e2e /api/v1/proposals (needsReview non exposé — real Postgres)", ()
   let proposalAId: string;
   let proposalBId: string;
   let dealAId: string;
+  let dealBId: string;
+  let orgEn: TestOrg;
+  let orgRevoked: TestOrg;
 
   async function createOrg(label: string): Promise<TestOrg> {
     const unique = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -93,7 +98,13 @@ describe("e2e /api/v1/proposals (needsReview non exposé — real Postgres)", ()
     const a = await seedProposal(orgA);
     proposalAId = a.proposalId;
     dealAId = a.dealId;
-    proposalBId = (await seedProposal(orgB)).proposalId;
+    const b = await seedProposal(orgB);
+    proposalBId = b.proposalId;
+    dealBId = b.dealId;
+    orgEn = await createOrg("en");
+    await app.basePrisma.organization.update({ where: { id: orgEn.orgId }, data: { defaultLocale: "en" } });
+    orgRevoked = await createOrg("rev");
+    await app.basePrisma.apiKey.updateMany({ where: { orgId: orgRevoked.orgId }, data: { revokedAt: new Date() } });
   });
 
   afterAll(async () => {
@@ -156,5 +167,51 @@ describe("e2e /api/v1/proposals (needsReview non exposé — real Postgres)", ()
     });
     const body = (await list.json()) as { data: Array<{ id: string }> };
     expect(body.data.map((p) => p.id)).not.toContain(proposalBId);
+  });
+
+  // Un dealId d'une autre organisation : 404 avec une clé de catalogue (domain.proposals.deal_id_not_found).
+  function postForeignDeal(apiKey: string, headers: Record<string, string> = {}): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/v1/proposals`, {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: `Bearer ${apiKey}`, ...headers },
+      body: JSON.stringify({ dealId: dealBId, title: "Autre org", bodyJson: { type: "doc", content: [] } }),
+    });
+  }
+
+  async function errorOf(res: Response): Promise<{ code: string; message: string }> {
+    return ((await res.json()) as { error: { code: string; message: string } }).error;
+  }
+
+  it("org en anglais, sans cookie ni Accept-Language : erreur v1 en anglais, code inchangé", async () => {
+    const res = await postForeignDeal(orgEn.apiKey);
+    expect(res.status).toBe(404);
+    expect(await errorOf(res)).toEqual({ code: "not_found", message: "dealId not found in the organisation." });
+  });
+
+  it("org en français : erreur v1 en français", async () => {
+    const res = await postForeignDeal(orgA.apiKey);
+    expect(res.status).toBe(404);
+    expect(await errorOf(res)).toEqual({ code: "not_found", message: "dealId introuvable dans l'organisation." });
+  });
+
+  it("une langue demandée par Accept-Language l'emporte sur celle de l'organisation", async () => {
+    const res = await postForeignDeal(orgEn.apiKey, { "accept-language": "fr-FR,fr;q=0.9" });
+    expect((await errorOf(res)).message).toBe("dealId introuvable dans l'organisation.");
+  });
+
+  it("une langue non prise en charge laisse décider l'organisation", async () => {
+    const res = await postForeignDeal(orgEn.apiKey, { "accept-language": "de", cookie: "kessel_lang=de" });
+    expect((await errorOf(res)).message).toBe("dealId not found in the organisation.");
+  });
+
+  it("clé absente ou révoquée : 401 \"Unauthorized\" dans les deux cas", async () => {
+    const missing = await fetch(`${app.baseUrl}/api/v1/proposals`);
+    expect(missing.status).toBe(401);
+    expect(await errorOf(missing)).toEqual({ code: "unauthorized", message: "Unauthorized" });
+    const revoked = await fetch(`${app.baseUrl}/api/v1/proposals`, {
+      headers: { Authorization: `Bearer ${orgRevoked.apiKey}`, "accept-language": "en" },
+    });
+    expect(revoked.status).toBe(401);
+    expect(await errorOf(revoked)).toEqual({ code: "unauthorized", message: "Unauthorized" });
   });
 });

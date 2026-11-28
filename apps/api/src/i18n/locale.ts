@@ -55,12 +55,19 @@ function localeFromCookies(request: LocaleRequest): ApiLocale | undefined {
   return undefined;
 }
 
-/** Cookie de langue pris en charge, puis première balise de `Accept-Language`, puis fr. */
-export function localeFromRequest(request: LocaleRequest): ApiLocale {
+/**
+ * Langue demandée explicitement par la requête : cookie de langue pris en charge, puis première balise de
+ * `Accept-Language` si elle est prise en charge. undefined quand la requête n'en demande aucune.
+ */
+export function requestedLocale(request: LocaleRequest): ApiLocale | undefined {
   const fromCookie = localeFromCookies(request);
   if (fromCookie) return fromCookie;
-  const firstTag = headerValue(request, "accept-language")?.split(",")[0]?.split(";")[0];
-  return toApiLocale(firstTag);
+  return supportedLocale(headerValue(request, "accept-language")?.split(",")[0]?.split(";")[0]);
+}
+
+/** Langue demandée par la requête, sinon fr. */
+export function localeFromRequest(request: LocaleRequest): ApiLocale {
+  return requestedLocale(request) ?? "fr";
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExecutionContext } from "@nestjs/common";
-import { SupportedCookieResolver, localeFromRequest, toApiLocale } from "./locale";
+import { SupportedCookieResolver, localeFromRequest, requestedLocale, toApiLocale } from "./locale";
 
 describe("toApiLocale", () => {
   it.each([
@@ -65,6 +65,19 @@ describe("localeFromRequest", () => {
 
   it("un cookie non pris en charge laisse la main au cookie suivant", () => {
     expect(localeFromRequest({ headers: { cookie: "kessel_lang=de; portal_lang=en" } })).toBe("en");
+  });
+});
+
+describe("requestedLocale", () => {
+  it("renvoie undefined quand la requête ne demande aucune langue prise en charge", () => {
+    expect(requestedLocale({ headers: {} })).toBeUndefined();
+    expect(requestedLocale({ headers: { "accept-language": "de" }, cookies: { kessel_lang: "de" } })).toBeUndefined();
+  });
+
+  it("renvoie la langue du cookie, puis celle d'Accept-Language", () => {
+    expect(requestedLocale({ cookies: { portal_lang: "en" }, headers: { "accept-language": "fr" } })).toBe("en");
+    expect(requestedLocale({ headers: { "accept-language": "en-GB,en;q=0.9" } })).toBe("en");
+    expect(requestedLocale({ headers: { "accept-language": "fr-FR,fr;q=0.9" } })).toBe("fr");
   });
 });
 
