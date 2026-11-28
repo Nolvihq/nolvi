@@ -462,16 +462,25 @@ export class InvoiceIssueService {
     const data = refreshedDueDate ? { ...issued, dueDate: refreshedDueDate } : issued;
     // D-07 : références des acomptes figées une fois pour toutes, dans le même update.
     const priorInvoiceRefs = await this.collectPriorInvoiceRefs(tx, orgId, inv.lines);
+    // 03 IN-03 : les colonnes d'acompte et d'engagement sont contrôlées par le compilateur (une clé mal écrite
+    // échoue à tsc : l'objet est typé, chaque clé est affectée une à une). Le reste de l'émission
+    // (buildIssuanceData) garde son typage propre ; l'ensemble est converti au seul site d'appel, car les contrats
+    // de @kessel/shared sont des interfaces sans signature d'index et ne passent pas pour du JSON Prisma.
+    const issuedColumns: Prisma.InvoiceUncheckedUpdateInput = {};
+    // D-15 : un n° d'engagement saisi pour un client public puis laissé là après un changement de client
+    // n'a pas de sens sur la facture d'un acheteur privé (BT-13, PDF) : il n'est pas figé.
+    if (client?.isPublicEntity !== true && inv.commitmentNumber != null) {
+      issuedColumns.commitmentNumber = null;
+    }
+    if (settlement) {
+      issuedColumns.depositEmailStatus = "PENDING";
+    }
+    if (priorInvoiceRefs.length > 0) {
+      issuedColumns.priorInvoiceRefs = priorInvoiceRefs as unknown as Prisma.InputJsonValue;
+    }
     const updated = (await tx.invoice.update({
       where: { id },
-      data: {
-        ...data,
-        // D-15 : un n° d'engagement saisi pour un client public puis laissé là après un changement de client
-        // n'a pas de sens sur la facture d'un acheteur privé (BT-13, PDF) : il n'est pas figé.
-        ...(client?.isPublicEntity !== true && inv.commitmentNumber != null ? { commitmentNumber: null } : {}),
-        ...(settlement ? { depositEmailStatus: "PENDING" } : {}),
-        ...(priorInvoiceRefs.length > 0 ? { priorInvoiceRefs } : {}),
-      } as never,
+      data: { ...data, ...issuedColumns } as unknown as Prisma.InvoiceUncheckedUpdateInput,
       include: { lines: true },
     })) as unknown as IssueInvoiceRow;
 

@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import type { forOrg } from "@kessel/db";
+import type { forOrg, Prisma } from "@kessel/db";
 import {
   InvoiceDocType,
   InvoiceSource,
@@ -433,7 +433,7 @@ export async function syncDepositReprises(tx: OrgTransaction, orgId: string, inv
 
   let position = remaining.reduce((max, l) => Math.max(max, l.position), -1) + 1;
   await tx.invoiceLine.createMany({
-    data: lines.map((line) => ({
+    data: lines.map((line): Prisma.InvoiceLineCreateManyInput => ({
       invoiceId,
       sourceType: InvoiceSource.DEPOSIT,
       timeEntryId: null,
@@ -444,6 +444,6 @@ export async function syncDepositReprises(tx: OrgTransaction, orgId: string, inv
       position: position++,
       depositInvoiceId: line.ref.kind === "INVOICE" ? line.ref.id : null,
       depositPaymentId: line.ref.kind === "PAYMENT" ? line.ref.id : null,
-    })) as never,
+    })),
   });
 }
