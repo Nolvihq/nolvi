@@ -10,3 +10,9 @@ export function describeError(err: unknown): ErrorSummary {
   const code = (err as { code?: unknown }).code;
   return typeof code === "string" ? { name: err.name, code } : { name: err.name };
 }
+
+// Forme unique d'une erreur dans un journal (06 IN-05) : "Nom CODE" ou "Nom", jamais le message.
+export function formatLoggedError(err: unknown): string {
+  const { name, code } = describeError(err);
+  return code ? `${name} ${code}` : name;
+}

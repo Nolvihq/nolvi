@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { basePrisma, type Prisma } from "@kessel/db";
 import { PA_PORT, type PaPort } from "@kessel/einvoicing";
 import { toInvoiceDto, type InvoiceIssuedHook, type IssueInvoiceRow } from "@kessel/invoicing";
@@ -180,8 +180,7 @@ export class TransmissionOutboxService implements InvoiceIssuedHook {
   }
 
   private logError(context: string, error: unknown): void {
-    const { name, code } = describeError(error);
-    this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
+    this.logger.error(`${context} (${formatLoggedError(error)})`);
   }
 
   // A-22 : un avoir dont la facture d'origine n'a jamais été acceptée par la PA n'est pas transmis (il n'aurait rien à

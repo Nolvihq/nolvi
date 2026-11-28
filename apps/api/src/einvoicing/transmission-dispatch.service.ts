@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { basePrisma, forOrg, type Prisma } from "@kessel/db";
 import {
   PA_PORT,
@@ -71,8 +71,7 @@ export class TransmissionDispatchService {
       try {
         await this.processRow(row, now);
       } catch (error: unknown) {
-        const { name, code } = describeError(error);
-        this.logger.error(`Envoi d'une transmission en échec (${code ? `${name} ${code}` : name})`);
+        this.logger.error(`Envoi d'une transmission en échec (${formatLoggedError(error)})`);
       }
     }
     return claimed.length;
@@ -500,8 +499,7 @@ export class TransmissionDispatchService {
 
   // Journal : nom et code seulement, jamais d'identifiants, d'octets ni de corps de réponse de la PA (T-06-523).
   private logAdapterError(context: string, error: unknown): void {
-    const { name, code } = describeError(error);
-    this.logger.error(`${context} (${code ? `${name} ${code}` : name})`);
+    this.logger.error(`${context} (${formatLoggedError(error)})`);
   }
 }
 

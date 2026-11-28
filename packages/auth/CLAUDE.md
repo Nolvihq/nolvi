@@ -19,7 +19,7 @@ assistants, and the helpers `apps/api` needs to boot it. Nx tags: `type:domain`,
 
 - `auth`, `Auth`, `closeAuthPool`, `runBetterAuthMigrations`.
 - `grandfatherExistingUsers`, `armInstallCode`, `consumeInstallCode`, `isInstallCodeArmed`.
-- `ensureUserOrganization`, `setAuthMailer`, `isAuthMailerRegistered`, `describeError`.
+- `ensureUserOrganization`, `setAuthMailer`, `isAuthMailerRegistered`, `describeError`, `formatLoggedError`.
 - `createAltchaChallenge`, `altchaSecretFromEnv`.
 - `oauthPlugins`, `mcpResourceUrl`, `oauthIssuerUrl`, `guardOAuthRegistration`, `isAllowedRedirectUri`.
 
