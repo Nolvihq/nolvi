@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BadRequestException, ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
+import { formatLoggedError } from "@kessel/auth";
 import { basePrisma, forOrg } from "@kessel/db";
 import { InvoicePdfService } from "@kessel/invoicing";
 import { ProposalsService, StorageService } from "@kessel/proposals";
@@ -24,7 +25,6 @@ import { addOrgDocuments, readCapped } from "./export-documents";
 import { ExportRunner } from "./export-runner";
 import { addJsonValueEntry, endZip, type ZipStream } from "./export-zip";
 import {
-  formatError,
   generationErrorCode,
   OrgExportService,
   precedingMonths,
@@ -276,7 +276,7 @@ export class InvoiceExportService {
       sending.catch(() => undefined);
       await Promise.race([sending, deadline.promise]);
     } catch (error: unknown) {
-      this.logger.error(`Export ${args.exportId} : envoi de l'export mensuel en échec (${formatError(error)})`);
+      this.logger.error(`Export ${args.exportId} : envoi de l'export mensuel en échec (${formatLoggedError(error)})`);
       throw new InvoiceExportError(MAIL_FAILED);
     } finally {
       deadline.clear();

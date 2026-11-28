@@ -12,13 +12,12 @@ import {
 import type { UserSession } from "@thallesp/nestjs-better-auth";
 import { APIError } from "better-auth/api";
 import pg from "pg";
-import { armInstallCode, auth } from "@kessel/auth";
+import { armInstallCode, auth, formatLoggedError } from "@kessel/auth";
 import { basePrisma } from "@kessel/db";
 import { StorageService } from "@kessel/proposals";
 import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@kessel/shared";
 import {
   deletionExportReady,
-  formatError,
   HISTORY_LIMIT,
   isStaleExport,
   OrgExportService,
@@ -120,7 +119,7 @@ export class OrgDeletionService {
     const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
     // Sans écouteur, une coupure de la connexion dédiée (redémarrage de Postgres) planterait le processus.
     client.on("error", (error: unknown) => {
-      this.logger.error(`Connexion dédiée de la suppression d'organisation en erreur (${formatError(error)})`);
+      this.logger.error(`Connexion dédiée de la suppression d'organisation en erreur (${formatLoggedError(error)})`);
     });
     try {
       await client.connect();
@@ -187,7 +186,7 @@ export class OrgDeletionService {
       this.mailer
         .send({ to, subject: mail.subject, text: mail.text, html: mail.html, meta: { kind: "membership-removed" } })
         .catch((error: unknown) => {
-          this.logger.error(`Email d'accès supprimé non envoyé (${formatError(error)})`);
+          this.logger.error(`Email d'accès supprimé non envoyé (${formatLoggedError(error)})`);
         });
     }
   }
@@ -201,7 +200,7 @@ export class OrgDeletionService {
       // Même sortie que InstallCodeBootstrap : la ligne est destinée à l'opérateur, hors journal applicatif.
       armInstallCode((line) => console.log(line));
     } catch (error: unknown) {
-      this.logger.error(`Réarmement du code d'installation en échec (${formatError(error)})`);
+      this.logger.error(`Réarmement du code d'installation en échec (${formatLoggedError(error)})`);
     }
   }
 }

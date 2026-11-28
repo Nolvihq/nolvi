@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { basePrisma } from "@kessel/db";
 import { StorageService } from "@kessel/proposals";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
@@ -39,7 +39,7 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
     } catch (error: unknown) {
       // Un échec de récupération ne doit pas empêcher le démarrage : l'export orphelin reste périmable par une
       // nouvelle demande (OrgExportService.requestRgpd).
-      this.logger.error(`Récupération des exports interrompus en échec (${formatError(error)})`);
+      this.logger.error(`Récupération des exports interrompus en échec (${formatLoggedError(error)})`);
     } finally {
       this.settleRecovery();
     }
@@ -87,7 +87,7 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
       try {
         await this.storage.removeObjectKeys("signed", [key]);
       } catch (error: unknown) {
-        this.logger.error(`Export ${candidate.id} : retrait de l'archive expirée en échec (${formatError(error)})`);
+        this.logger.error(`Export ${candidate.id} : retrait de l'archive expirée en échec (${formatLoggedError(error)})`);
         continue;
       }
       const { count } = await basePrisma.orgExport.updateMany({
@@ -113,12 +113,7 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
       });
       if (outcome.ran && outcome.result > 0) this.logger.log(`${outcome.result} archive(s) d'export expirée(s) retirée(s)`);
     } catch (error: unknown) {
-      this.logger.error(`Nettoyage des exports expirés en échec (${formatError(error)})`);
+      this.logger.error(`Nettoyage des exports expirés en échec (${formatLoggedError(error)})`);
     }
   }
-}
-
-function formatError(error: unknown): string {
-  const { name, code } = describeError(error);
-  return code ? `${name} ${code}` : name;
 }

@@ -3,7 +3,7 @@ import type { Readable } from "node:stream";
 import { sql, type RawBuilder, type Transaction } from "kysely";
 import { I18nService } from "nestjs-i18n";
 import { basePrisma, db, forOrg, type DB, type Prisma } from "@kessel/db";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { InvoicePdfService } from "@kessel/invoicing";
 import { ProposalsService, StorageService } from "@kessel/proposals";
 import {
@@ -207,7 +207,7 @@ export class OrgExportService {
     try {
       await this.closeStale(orgId, now);
     } catch (error: unknown) {
-      this.logger.error(`Org ${orgId} : clôture des exports périmés en échec (${formatError(error)})`);
+      this.logger.error(`Org ${orgId} : clôture des exports périmés en échec (${formatLoggedError(error)})`);
     }
     const [rgpd, invoices, monthly] = await Promise.all([
       this.history(orgId, "RGPD"),
@@ -277,7 +277,7 @@ export class OrgExportService {
     try {
       await forOrg(orgId).orgExport.update({ where: { id: exportId }, data: { downloadedAt: new Date() } });
     } catch (error: unknown) {
-      this.logger.error(`Export ${exportId} : écriture de downloadedAt en échec (${formatError(error)})`);
+      this.logger.error(`Export ${exportId} : écriture de downloadedAt en échec (${formatLoggedError(error)})`);
     }
   }
 
@@ -402,7 +402,7 @@ export class OrgExportService {
       sending.catch(() => undefined);
       await Promise.race([sending, deadline.promise]);
     } catch (error: unknown) {
-      this.logger.error(`Export ${exportId} : email de fin non envoyé (${formatError(error)})`);
+      this.logger.error(`Export ${exportId} : email de fin non envoyé (${formatLoggedError(error)})`);
     } finally {
       deadline.clear();
     }
@@ -423,7 +423,7 @@ export class OrgExportService {
     try {
       await this.storage.removeObjectKeys("signed", [key]);
     } catch (error: unknown) {
-      this.logger.error(`Export ${exportId} : retrait de l'objet partiel en échec (${formatError(error)})`);
+      this.logger.error(`Export ${exportId} : retrait de l'objet partiel en échec (${formatLoggedError(error)})`);
     }
   }
 
@@ -437,7 +437,7 @@ export class OrgExportService {
         data: { status: "FAILED", errorCode, finishedAt: new Date() },
       });
     } catch (error: unknown) {
-      this.logger.error(`Export ${exportId} : passage FAILED en échec (${formatError(error)})`);
+      this.logger.error(`Export ${exportId} : passage FAILED en échec (${formatLoggedError(error)})`);
     }
   }
 
@@ -518,11 +518,6 @@ async function waitAtMost(promise: Promise<unknown>, ms: number): Promise<void> 
 export async function limitExportTransaction(trx: Transaction<DB>): Promise<void> {
   await sql`SET LOCAL statement_timeout = ${sql.lit(EXPORT_STATEMENT_TIMEOUT_MS)}`.execute(trx);
   await sql`SET LOCAL idle_in_transaction_session_timeout = ${sql.lit(EXPORT_IDLE_TRANSACTION_TIMEOUT_MS)}`.execute(trx);
-}
-
-export function formatError(error: unknown): string {
-  const { name, code } = describeError(error);
-  return code ? `${name} ${code}` : name;
 }
 
 function notFound(): NotFoundException {

@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { sql } from "kysely";
 import { db } from "@kessel/db";
 import { facturxPdfKey, type ProposalsService, type StorageService } from "@kessel/proposals";
@@ -78,7 +78,9 @@ class ArchiveBudget {
 const MAX_PORTAL_FILE_BYTES = 25 * 1024 * 1024;
 
 const MAX_SEGMENT_LENGTH = 80;
-const UNSAFE_CHARACTERS = /[\\/:*?"<>|\u0000-\u001f\u007f]/g;
+// Les contrôles C0 dans la classe sont le but même du motif (nom d'entrée d'archive).
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CHARACTERS =/[\\/:*?"<>|\u0000-\u001f\u007f]/g;
 // Windows réserve ces noms de base, avec ou sans extension (CON.txt, « CON .txt »), sans tenir compte de la casse ;
 // COM et LPT acceptent aussi les exposants ¹ ² ³ ; CONIN$ et CONOUT$ sont les périphériques console.
 const WINDOWS_RESERVED_NAME = /^(con|conin\$|conout\$|prn|aux|nul|com[¹²³\d]|lpt[¹²³\d])\s*(\.|$)/i;
@@ -132,8 +134,7 @@ function assertOpen(zip: ZipStream): void {
 }
 
 function logUnavailable(kind: string, id: string, error: unknown): void {
-  const { name, code } = describeError(error);
-  logger.warn(`Document ${kind} ${id} indisponible (${code ? `${name} ${code}` : name})`);
+  logger.warn(`Document ${kind} ${id} indisponible (${formatLoggedError(error)})`);
 }
 
 // Lecture d'un document : octets ou null (échec journalisé, jamais remonté). Le flux est revérifié dès le retour

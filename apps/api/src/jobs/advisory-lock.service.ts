@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import pg from "pg";
 
 // advisory-lock.service.ts — exclusion mutuelle entre instances via un verrou advisory Postgres.
@@ -20,8 +20,7 @@ export class AdvisoryLockService {
     const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
     // Sans écouteur, une coupure de la connexion dédiée (redémarrage de Postgres) planterait le processus.
     client.on("error", (error: unknown) => {
-      const { name, code } = describeError(error);
-      this.logger.error(`Connexion dédiée du verrou advisory en erreur (${code ? `${name} ${code}` : name})`);
+      this.logger.error(`Connexion dédiée du verrou advisory en erreur (${formatLoggedError(error)})`);
     });
     try {
       await client.connect();
@@ -38,9 +37,7 @@ export class AdvisoryLockService {
         try {
           await client.query("SELECT pg_advisory_unlock(hashtext($1))", [key]);
         } catch (error: unknown) {
-          this.logger.error(
-            `Échec de libération du verrou advisory "${key}" : ${error instanceof Error ? error.message : "erreur inconnue"}`,
-          );
+          this.logger.error(`Échec de libération du verrou advisory "${key}" (${formatLoggedError(error)})`);
         }
       }
     } finally {

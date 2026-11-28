@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { describeError } from "@kessel/auth";
+import { formatLoggedError } from "@kessel/auth";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { ExportMaintenanceJob } from "./export-maintenance.job";
 import { InvoiceExportService } from "./invoice-export.service";
@@ -42,8 +42,7 @@ export class InvoiceExportJob implements OnApplicationBootstrap, OnModuleDestroy
       const outcome = await this.lock.runExclusive(LOCK_KEY, () => this.service.processDue(new Date()));
       if (outcome.ran && outcome.result > 0) this.logger.log(`${outcome.result} export(s) mensuel(s) de factures traité(s)`);
     } catch (error: unknown) {
-      const { name, code } = describeError(error);
-      this.logger.error(`Passage de l'export mensuel des factures en échec (${code ? `${name} ${code}` : name})`);
+      this.logger.error(`Passage de l'export mensuel des factures en échec (${formatLoggedError(error)})`);
     }
   }
 }
