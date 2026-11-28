@@ -81,6 +81,9 @@ export function isStaleExport(referenceMs: number, nowMs: number, timing: Export
  * Lignes PENDING/RUNNING périmées : âge depuis startedAt, à défaut createdAt, supérieur ou égal au seuil (`lte`, comme
  * `isStaleExport`), hors un PENDING encore dans la file de ce processus (`queuedIds`) qui attend son tour. Seule
  * définition en base de la péremption : la liste et la récupération (démarrage, passage quotidien) l'appellent.
+ * Exception assumée (07.1 IN-04) : le garde de suppression d'organisation (`assertNoActiveExport`) ne lit que l'âge
+ * (`isStaleExport`), sans l'exemption de file : il tourne dans une transaction `pg` brute, sans accès à la file de ce
+ * processus, et un PENDING resté en file au-delà du seuil entier ne bloque donc pas la suppression, qui l'emporte.
  */
 export function staleExportWhere(staleBefore: Date, queuedIds: readonly string[]): Prisma.OrgExportWhereInput {
   return {
