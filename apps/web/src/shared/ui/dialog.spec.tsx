@@ -90,6 +90,13 @@ describe("DialogContent", () => {
     expect(html).toMatch(/<button[^>]*type="button"[^>]*aria-label="Fermer"|<button[^>]*aria-label="Fermer"[^>]*type="button"/);
   });
 
+  it("IN-01 : le titre réserve la place de la croix à droite", () => {
+    const html = render();
+    const title = html.indexOf("Titre");
+    const openTag = html.lastIndexOf("<h2", title);
+    expect(html.slice(openTag, title)).toContain("pr-8");
+  });
+
   it("WR-04 : le nom accessible de la croix suit la langue (« Close » en anglais, jamais le français)", async () => {
     await i18n.changeLanguage("en");
     const html = render();

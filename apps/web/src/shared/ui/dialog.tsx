@@ -11,6 +11,8 @@ import { i18n } from "@/shared/i18n";
 // mobile (375 px de haut) le titre, la croix et les boutons restent atteignables au lieu de sortir de l'écran.
 // Seul le div interne défile ; la croix est son sœur absolu, hors de la zone qui défile, donc elle reste en haut à
 // droite pendant que le corps défile (04 IN-01).
+// `className` de DialogContent style le cadre externe (largeur, bordure) ; le rembourrage p-6 du corps est fixe. Le titre
+// réserve pr-8 à droite pour qu'un titre long ne passe pas sous la croix (07.1 IN-01).
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -56,7 +58,7 @@ export const DialogTitle = React.forwardRef<
   return (
     <DialogPrimitive.Title
       ref={ref}
-      className={cn("text-xl font-semibold tracking-tight text-slate-900", className)}
+      className={cn("pr-8 text-xl font-semibold tracking-tight text-slate-900", className)}
       {...props}
     />
   );
