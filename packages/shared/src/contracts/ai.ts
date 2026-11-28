@@ -7,11 +7,9 @@
 
 // Requête de génération : ce que le web POST à /api/proposals/generate.
 // - dealId : le deal auquel rattacher la proposition DRAFT générée.
-// - templateId : template optionnel pour amorcer le corps (null/absent = pas de template).
 // - brief : le texte brut collé par l'utilisateur (email, notes, transcript).
 export interface GenerateProposalRequest {
   dealId: string;
-  templateId?: string | null;
   brief: string;
 }
 

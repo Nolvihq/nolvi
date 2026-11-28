@@ -19,7 +19,7 @@ import { applyMigrations } from "../../../../tests/setup/migrations";
 //  - Test 1 (PROP-04/05) : POST /generate -> 201 DRAFT, bodyJson doc valide, QuoteLine snapshot,
 //    grandTotal decimal EXACT + lines.length = nb quoteLines de la sortie fake (persistance prouvée) ;
 //  - Test 2 (PROP-06) : la Proposal générée est lisible/éditable par les endpoints Phase 3 (round-trip) ;
-//  - Test 3 (T-4-idor) : dealId/templateId d'org-B -> 404 + 0 proposition créée (basePrisma.count) ;
+//  - Test 3 (T-4-idor) : dealId d'org-B -> 404 + 0 proposition créée (basePrisma.count) ;
 //  - Test 4 (T-4-iso) : org A ne reçoit JAMAIS l'historique WON d'org B (fake capture wonExamples) ;
 //  - Test 6 (AI-02) : org AVEC WON -> wonExamples[0].bodyText NON VIDE + Proposal DIFFÉRENTE de org SANS.
 //

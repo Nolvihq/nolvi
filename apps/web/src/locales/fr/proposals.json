@@ -70,8 +70,6 @@
     "deal_label": "Deal",
     "deal_placeholder": "Sélectionner un deal",
     "deal_required": "Sélectionnez un deal",
-    "template_label": "Template",
-    "template_none": "Aucun (génération libre)",
     "text_label": "Brief",
     "text_placeholder": "Collez l'email, les notes ou le transcript de l'appel client…",
     "calibration_with_history": "La proposition sera calibrée sur vos propositions gagnées passées.",

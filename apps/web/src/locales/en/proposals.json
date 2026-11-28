@@ -70,8 +70,6 @@
     "deal_label": "Deal",
     "deal_placeholder": "Select a deal",
     "deal_required": "Select a deal",
-    "template_label": "Template",
-    "template_none": "None (free generation)",
     "text_label": "Brief",
     "text_placeholder": "Paste the email, notes or transcript of the client call…",
     "calibration_with_history": "The proposal will be calibrated on your past won proposals.",

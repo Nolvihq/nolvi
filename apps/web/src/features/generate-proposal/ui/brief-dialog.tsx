@@ -28,7 +28,6 @@ import {
   type GenerationError,
 } from "@/entities/proposal/api";
 import { useDeals } from "@/entities/deal/api";
-import { useTemplates } from "@/entities/template/api";
 import { ORG_AI_KEY, useOrgAi } from "@/entities/org-ai/api";
 import {
   aiEntryState,
@@ -63,8 +62,6 @@ interface BriefDialogProps {
   onWriteManually?: (dealId: string) => void;
 }
 
-const TEMPLATE_NONE = "__none__";
-
 type Phase = "brief" | "loading" | GenerationError;
 
 export function BriefDialog({
@@ -76,7 +73,6 @@ export function BriefDialog({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: deals } = useDeals();
-  const { data: templates } = useTemplates();
   // Historique gagné : pilote la variante du hint de calibration (graceful no-history). Signal honnête
   // disponible sans nouvel endpoint (un deal WON => au moins une proposition susceptible d'être gagnée).
   const { data: wonDeals } = useDeals("WON");
@@ -88,7 +84,6 @@ export function BriefDialog({
   const { data: orgAi } = useOrgAi();
 
   const [dealId, setDealId] = useState("");
-  const [templateId, setTemplateId] = useState(TEMPLATE_NONE);
   const [brief, setBrief] = useState("");
   const [touched, setTouched] = useState(false);
   const [phase, setPhase] = useState<Phase>("brief");
@@ -101,7 +96,6 @@ export function BriefDialog({
   useEffect(() => {
     if (open) {
       setDealId(lockedDeal?.id ?? "");
-      setTemplateId(TEMPLATE_NONE);
       setBrief("");
       setTouched(false);
       setPhase("brief");
@@ -128,7 +122,6 @@ export function BriefDialog({
     generate.mutate(
       {
         dealId: effectiveDealId,
-        templateId: templateId === TEMPLATE_NONE ? null : templateId,
         brief: brief.trim(),
         signal: controller.signal,
       },
@@ -257,25 +250,6 @@ export function BriefDialog({
                     )}
                   </>
                 )}
-              </div>
-
-              <div className="flex flex-col">
-                <Label htmlFor="brief-template" className="mb-1.5">
-                  {t("proposals:brief.template_label")}
-                </Label>
-                <Select value={templateId} onValueChange={setTemplateId}>
-                  <SelectTrigger id="brief-template">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={TEMPLATE_NONE}>{t("proposals:brief.template_none")}</SelectItem>
-                    {(templates ?? []).map((template) => (
-                      <SelectItem key={template.id} value={template.id}>
-                        {template.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
               </div>
 
               <div className="flex flex-col">

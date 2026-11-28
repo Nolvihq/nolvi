@@ -23,7 +23,6 @@ const UNAVAILABLE_MESSAGE = "Génération IA indisponible.";
 
 export interface GenerateRequest {
   dealId: string;
-  templateId?: string | null;
   brief: string;
 }
 
