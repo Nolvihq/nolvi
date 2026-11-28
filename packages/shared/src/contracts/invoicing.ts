@@ -145,6 +145,13 @@ export interface DepositRef {
   id: string;
 }
 
+/**
+ * Nombre maximal de références d'acompte d'une facture : une seule borne pour les DTO de création et d'édition, le
+ * service (normalizeDepositRefs) et l'outil MCP, afin qu'aucune liste acceptée à l'entrée ne soit refusée plus loin
+ * (03 IN-03, IN-05). C'est la valeur que le service appliquait déjà : aucune sélection stockée ne devient invalide.
+ */
+export const MAX_DEPOSIT_REFS = 50;
+
 /** Acompte proposé à la reprise sur une facture finale (D-09) : reste disponible, par taux. Montants en string. */
 export interface AvailableDepositDto {
   ref: DepositRef;

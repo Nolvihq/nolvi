@@ -4,6 +4,7 @@ import {
   InvoiceDocType,
   InvoiceSource,
   InvoiceStatus,
+  MAX_DEPOSIT_REFS,
   buildDepositRepriseLines,
   depositLabelLocale,
   legacyDepositHtByRate,
@@ -324,7 +325,6 @@ export async function listAvailableDeposits(
 
 
 const MAX_REF_ID_LENGTH = 64;
-const MAX_DEPOSIT_REFS = 50;
 const DEPOSIT_REF_KINDS: readonly DepositRef["kind"][] = ["INVOICE", "PAYMENT"];
 const LINKED_LINE_FILTER = { OR: [{ depositInvoiceId: { not: null } }, { depositPaymentId: { not: null } }] };
 

@@ -20,6 +20,7 @@ import {
 } from "class-validator";
 import {
   INVOICE_SOURCE_VALUES,
+  MAX_DEPOSIT_REFS,
   type CreateInvoiceInput,
   type DepositRef,
   type InvoiceLineInput,
@@ -37,8 +38,6 @@ const VAT_RATE_MIN = 0;
 const VAT_RATE_MAX = 1;
 // Entier ou décimal positif ; le lookahead refuse toute valeur nulle (0, 0.0000) ; pas de signe.
 const QUANTITY_PATTERN = /^(?!0+(\.0+)?$)\d+(\.\d{1,4})?$/;
-// T-3-20 : borne de la sélection d'acomptes, avant toute lecture en base (le service en pose une plus stricte).
-export const DEPOSIT_REFS_MAX = 100;
 const DEPOSIT_REF_KINDS = ["INVOICE", "PAYMENT"] as const;
 
 // Ligne libre fournie à la création/édition (sourceType whitelisté @IsIn).
@@ -110,10 +109,11 @@ export class CreateInvoiceDto implements CreateInvoiceInput {
   @Type(() => InvoiceLineInputDto)
   freeLines?: InvoiceLineInputDto[];
 
-  // Sans ce champ, le ValidationPipe en whitelist retirerait la sélection d'acomptes.
+  // Sans ce champ, le ValidationPipe en whitelist retirerait la sélection d'acomptes. T-3-20 : borne unique
+  // (MAX_DEPOSIT_REFS, partagée avec le service et l'outil MCP), refusée avant toute lecture en base.
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(DEPOSIT_REFS_MAX)
+  @ArrayMaxSize(MAX_DEPOSIT_REFS)
   @ValidateNested({ each: true })
   @Type(() => DepositRefDto)
   depositRefs?: DepositRefDto[];

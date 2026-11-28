@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import Stripe from "stripe";
+import { MAX_DEPOSIT_REFS } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 import { formatMailMoney } from "../mail/templates/mail-helpers";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
@@ -15,7 +16,9 @@ process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 const CREATE_ORG = "/api/auth/organization/create";
 const DEPOSIT_CENTS = 120000; // 1200.00 TTC, soit 1000.00 HT à 20 %
 const PAST_DUE_DATE = "2020-01-01T00:00:00.000Z";
-const DEPOSIT_REFS_OVER_LIMIT = 101;
+const DEPOSIT_REFS_OVER_LIMIT = MAX_DEPOSIT_REFS + 1;
+// Corps du refus du service (traduit), distinct de l'erreur de validation du DTO : il ne doit jamais sortir pour une borne.
+const SERVICE_REFS_REFUSAL = /Références d'acompte invalides|Invalid deposit references/;
 const DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Offre." }] }] };
 const UNKNOWN_UUID = "00000000-0000-4000-8000-000000000000";
 
@@ -563,16 +566,19 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
   });
 
   describe("validation de depositRefs et lignes libres (T-3-20, T-3-18)", () => {
-    it("101 références : 400 ; borne propre du DTO, sans lecture en base", async () => {
+    it("51 références : 400 de la validation du DTO (une seule borne, 03 IN-03 IN-05), pas le refus du service", async () => {
       const sc = await scenario("FlowRefsMax");
       const refs = Array.from({ length: DEPOSIT_REFS_OVER_LIMIT }, () => ({ kind: "INVOICE", id: UNKNOWN_UUID }));
 
       const res = await post(sc.ownerCookie, "/api/invoices", { projectId: sc.projectId, depositRefs: refs });
 
       expect(res.status).toBe(400);
+      const body = JSON.stringify(await res.json());
+      expect(body).not.toMatch(SERVICE_REFS_REFUSAL);
+      expect(await app.basePrisma.invoice.count({ where: { orgId: sc.orgId } })).toBe(0);
     });
 
-    it("PATCH de 101 références : 400 ; même borne que la création", async () => {
+    it("PATCH de 51 références : 400 de la validation du DTO, brouillon inchangé", async () => {
       const sc = await scenario("FlowRefsMaxPatch");
       const draft = (await (await createBalance(sc, [])).json()) as InvoiceBody;
       const refs = Array.from({ length: DEPOSIT_REFS_OVER_LIMIT }, () => ({ kind: "INVOICE", id: UNKNOWN_UUID }));
@@ -580,6 +586,38 @@ describe("e2e parcours acompte vers solde : lecture, reprise, net à payer, avoi
       const res = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, { depositRefs: refs });
 
       expect(res.status).toBe(400);
+      const body = JSON.stringify(await res.json());
+      expect(body).not.toMatch(SERVICE_REFS_REFUSAL);
+    });
+
+    it("PATCH depositRefs null (03 IN-04) : 400, la sélection et la ligne de reprise restent", async () => {
+      const sc = await scenario("FlowRefsNullPatch");
+      const deposit = await collectDeposit(sc);
+      const created = await createBalance(sc, [deposit.id]);
+      expect(created.status).toBe(201);
+      const draft = (await created.json()) as InvoiceBody;
+      expect(draft.lines.some((l) => l.sourceType === "DEPOSIT")).toBe(true);
+
+      const res = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, { depositRefs: null });
+
+      expect(res.status).toBe(400);
+      const stored = await app.basePrisma.invoice.findFirstOrThrow({ where: { id: draft.id } });
+      expect(stored.depositSelection).toEqual([{ kind: "INVOICE", id: deposit.id }]);
+      expect((await detail(sc, draft.id)).lines.some((l) => l.sourceType === "DEPOSIT")).toBe(true);
+    });
+
+    it("PATCH depositRefs [] efface la sélection, PATCH sans depositRefs la laisse (inchangé)", async () => {
+      const sc = await scenario("FlowRefsClearPatch");
+      const deposit = await collectDeposit(sc);
+      const draft = (await (await createBalance(sc, [deposit.id])).json()) as InvoiceBody;
+
+      const untouched = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, { dueDate: PAST_DUE_DATE });
+      expect(untouched.status).toBe(200);
+      expect((await detail(sc, draft.id)).lines.some((l) => l.sourceType === "DEPOSIT")).toBe(true);
+
+      const cleared = await patch(sc.ownerCookie, `/api/invoices/${draft.id}`, { depositRefs: [] });
+      expect(cleared.status).toBe(200);
+      expect((await detail(sc, draft.id)).lines.some((l) => l.sourceType === "DEPOSIT")).toBe(false);
     });
 
     it("kind inconnu, id non UUID, entrée non objet : 400", async () => {

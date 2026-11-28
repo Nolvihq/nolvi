@@ -18,8 +18,8 @@ import {
   ValidateIf,
   ValidateNested,
 } from "class-validator";
-import type { DeliveryAddress, InvoiceLineVatRateInput, OperationCategory } from "@kessel/shared";
-import { DEPOSIT_REFS_MAX, DepositRefDto, InvoiceLineInputDto } from "./create-invoice.dto";
+import { MAX_DEPOSIT_REFS, type DeliveryAddress, type InvoiceLineVatRateInput, type OperationCategory } from "@kessel/shared";
+import { DepositRefDto, InvoiceLineInputDto } from "./create-invoice.dto";
 
 // D-15 : longueur max du numéro d'engagement Chorus Pro.
 export const INVOICE_COMMITMENT_MAX_LENGTH = 100;
@@ -114,9 +114,10 @@ export class UpdateInvoiceDto {
   deliveryAddress?: DeliveryAddressDto | null;
 
   // CR-01 : remplace la sélection d'acomptes du brouillon. Sans ce champ, le ValidationPipe en whitelist le retirerait.
-  @IsOptional()
+  // Absent = sélection inchangée, [] = effacement ; null est refusé (03 IN-04) : pas d'IsOptional, qui le laisserait passer.
+  @ValidateIf((_, v) => v !== undefined)
   @IsArray()
-  @ArrayMaxSize(DEPOSIT_REFS_MAX)
+  @ArrayMaxSize(MAX_DEPOSIT_REFS)
   @ValidateNested({ each: true })
   @Type(() => DepositRefDto)
   depositRefs?: DepositRefDto[];
