@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { InvoiceSource, TIMER_ERROR_KEYS, type InvoiceDto } from "@kessel/shared";
+import { InvoiceSource, MAX_DEPOSIT_REFS, TIMER_ERROR_KEYS, type InvoiceDto } from "@kessel/shared";
 import { CreateInvoiceDto } from "../../invoices/dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "../../invoices/dto/update-invoice.dto";
 import { CreateTimeEntryDto } from "../../time-entries/dto/create-time-entry.dto";
@@ -30,7 +30,6 @@ const TIME_REFUSED_KEY = "messages.time_refused";
 const INVOICE_IMMUTABLE_DOMAIN_KEY = "domain.invoicing.immutable";
 const MAX_FREE_LINES = 200;
 const MAX_TIME_ENTRIES = 500;
-const MAX_DEPOSIT_REFS = 100;
 const MAX_LINE_VAT_RATES = 500;
 
 const amountText = z.union([z.string(), z.number()]);

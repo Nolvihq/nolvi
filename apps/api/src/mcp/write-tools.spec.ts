@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MAX_DEPOSIT_REFS } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, seedProject, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
@@ -11,6 +12,7 @@ import { obtainToken } from "../test-helpers/oauth-flow";
 
 const READ_ONLY_MESSAGE =
   "Cette connexion est en lecture seule. Reconnectez l'assistant sans cocher « Lecture seule » pour créer des brouillons.";
+const UNKNOWN_DEPOSIT_ID = "00000000-0000-4000-8000-000000000000";
 const WRITE_TOOLS = [
   "create_proposal_draft",
   "generate_proposal_draft",
@@ -552,7 +554,7 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
     });
 
     it("acompte inconnu : même refus que l'interface, aucune facture", async () => {
-      const depositRefs = [{ kind: "INVOICE", id: "00000000-0000-4000-8000-000000000000" }];
+      const depositRefs = [{ kind: "INVOICE", id: UNKNOWN_DEPOSIT_ID }];
       const refusedByWeb = await webCreate({ projectId, clientOrgId: clientId, depositRefs });
       expect(refusedByWeb.status).toBeGreaterThanOrEqual(400);
       const webMessage = ((await refusedByWeb.json()) as { message: string }).message;
@@ -563,6 +565,29 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
       expect(mcp.isError).toBe(true);
       expect(mcp.text).toBe(webMessage);
       expect(await app.basePrisma.invoice.count({ where: { orgId } })).toBe(before);
+    });
+
+    it("MAX_DEPOSIT_REFS + 1 références : refus de la validation d'entrée de l'outil, pas du service, aucune facture (03 IN-05)", async () => {
+      const depositRefs = Array.from({ length: MAX_DEPOSIT_REFS + 1 }, () => ({ kind: "INVOICE", id: UNKNOWN_DEPOSIT_ID }));
+      const before = await app.basePrisma.invoice.count({ where: { orgId } });
+
+      const mcp = await mcpCallTool(app, apiKey.key, "create_invoice_draft", { projectId, clientOrgId: clientId, depositRefs });
+
+      expect(mcp.isError).toBe(true);
+      expect(mcp.text).toContain("Input validation error");
+      expect(mcp.text).toContain(`<=${MAX_DEPOSIT_REFS}`);
+      expect(mcp.text).not.toMatch(/Références d'acompte invalides|Invalid deposit references|Élément introuvable/);
+      expect(await app.basePrisma.invoice.count({ where: { orgId } })).toBe(before);
+    });
+
+    it("MAX_DEPOSIT_REFS références : passent la validation d'entrée, le service refuse les identifiants inconnus", async () => {
+      const depositRefs = Array.from({ length: MAX_DEPOSIT_REFS }, () => ({ kind: "INVOICE", id: UNKNOWN_DEPOSIT_ID }));
+
+      const mcp = await mcpCallTool(app, apiKey.key, "create_invoice_draft", { projectId, clientOrgId: clientId, depositRefs });
+
+      expect(mcp.isError).toBe(true);
+      expect(mcp.text).not.toContain("Input validation error");
+      expect(mcp.text).not.toMatch(/depositRefs/);
     });
 
     it("client d'une autre org : message d'introuvable, aucune facture", async () => {
