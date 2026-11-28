@@ -63,7 +63,9 @@ function isNeverAccepted(original: { status: string; paInvoiceId: string | null;
 export class TransmissionOutboxService implements InvoiceIssuedHook {
   private readonly logger = new Logger(TransmissionOutboxService.name);
   // Taille et nombre de pages du rattrapage. Modifiable pour les tests seulement (comme ExportRunner.limits) : jamais
-  // écrit hors des specs.
+  // écrit hors des specs. Plafond par passage : pageSize x maxPages = 1000 factures par organisation ; chaque passage
+  // repart de l'origine du curseur, donc plus de 1000 lignes qui échouent en permanence (toInvoiceDto qui lève)
+  // masqueraient encore les suivantes.
   readonly reconcileLimits = { pageSize: RECONCILE_PAGE_SIZE, maxPages: RECONCILE_MAX_PAGES };
 
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
