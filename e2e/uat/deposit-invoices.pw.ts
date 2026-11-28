@@ -350,18 +350,24 @@ test.describe("phase 03 : factures d'acompte", () => {
         body: JSON.stringify({ message: SIMULATED_SERVER_ERROR }),
       });
     });
-    await undeducted.getByRole("button", { name: "Déduire de cette facture" }).click();
-    await expect(undeducted.getByRole("button", { name: "Déduction…" })).toBeDisabled({ timeout: SLOW_UI_TIMEOUT_MS });
-    await expect(issueDialog.getByRole("button", { name: "Émettre la facture" })).toBeDisabled();
-    releasePatch();
-    await toastText(page, DEDUCT_ERROR_TOAST);
-    await expect(undeducted.getByRole("button", { name: "Déduire de cette facture" })).toBeEnabled({
-      timeout: SLOW_UI_TIMEOUT_MS,
-    });
-    await expect(issueDialog.getByRole("button", { name: "Émettre la facture" })).toBeEnabled();
-    await expect(page.getByText(SIMULATED_SERVER_ERROR)).toHaveCount(0);
-    await shotRef(page, "03-4", "deduction-en-echec");
-    await page.unroute(balanceUrl);
+    // Le finally libère le PATCH retenu et retire la route même si une assertion échoue : sans lui, la route
+    // retenue ferait pendre le test sériel suivant (03 IN-11). releasePatch est idempotent (promesse déjà résolue).
+    try {
+      await undeducted.getByRole("button", { name: "Déduire de cette facture" }).click();
+      await expect(undeducted.getByRole("button", { name: "Déduction…" })).toBeDisabled({ timeout: SLOW_UI_TIMEOUT_MS });
+      await expect(issueDialog.getByRole("button", { name: "Émettre la facture" })).toBeDisabled();
+      releasePatch();
+      await toastText(page, DEDUCT_ERROR_TOAST);
+      await expect(undeducted.getByRole("button", { name: "Déduire de cette facture" })).toBeEnabled({
+        timeout: SLOW_UI_TIMEOUT_MS,
+      });
+      await expect(issueDialog.getByRole("button", { name: "Émettre la facture" })).toBeEnabled();
+      await expect(page.getByText(SIMULATED_SERVER_ERROR)).toHaveCount(0);
+      await shotRef(page, "03-4", "deduction-en-echec");
+    } finally {
+      releasePatch();
+      await page.unroute(balanceUrl);
+    }
 
     // La déduction ajoute la reprise, ferme le dialogue et n'émet rien : l'owner voit le net avant de numéroter.
     await undeducted.getByRole("button", { name: "Déduire de cette facture" }).click();
