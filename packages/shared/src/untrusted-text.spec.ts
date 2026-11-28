@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeUntrustedText } from "./untrusted-text";
+import { sanitizeUntrustedText, UNTRUSTED_TEXT_PATTERN } from "./untrusted-text";
 
 const MAX = 200;
 
@@ -58,5 +58,47 @@ describe("sanitizeUntrustedText : normalisation", () => {
     const result = sanitizeUntrustedText(decomposed, 60);
     expect(result.text).toBe("é".repeat(60));
     expect(result.sanitized).toBe(false);
+  });
+});
+
+describe("sanitizeUntrustedText : caractères invisibles ajoutés (05 IN-07)", () => {
+  it.each([
+    ["U+00AD trait d'union conditionnel", "­"],
+    ["U+034F jointure de graphèmes combinante", "͏"],
+    ["U+061C marque de lettre arabe", "؜"],
+    ["U+115F remplisseur hangul de tête", "ᅟ"],
+    ["U+1160 remplisseur hangul de voyelle", "ᅠ"],
+    ["U+180E séparateur de voyelle mongol", "᠎"],
+    ["U+2028 séparateur de ligne", " "],
+    ["U+2029 séparateur de paragraphe", " "],
+    ["U+3164 remplisseur hangul", "ㅤ"],
+  ])("retire %s", (_name, invisible) => {
+    // Arrange
+    const input = `a${invisible}b`;
+
+    // Act
+    const result = sanitizeUntrustedText(input, MAX);
+
+    // Assert
+    expect(result).toEqual({ text: "ab", sanitized: true });
+  });
+});
+
+describe("UNTRUSTED_TEXT_PATTERN : motif exporté sans état (05 IN-07)", () => {
+  it("n'a pas le drapeau g", () => {
+    expect(UNTRUSTED_TEXT_PATTERN.flags).not.toContain("g");
+  });
+
+  it("donne la même réponse à deux appels de test() sur la même chaîne", () => {
+    // Arrange
+    const input = "a​b";
+
+    // Act
+    const first = UNTRUSTED_TEXT_PATTERN.test(input);
+    const second = UNTRUSTED_TEXT_PATTERN.test(input);
+
+    // Assert
+    expect(first).toBe(true);
+    expect(second).toBe(true);
   });
 });
