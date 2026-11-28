@@ -267,6 +267,24 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
       expect(await cursorOf(sub.org.orgId)).toBe(BigInt(events[0].paEventId));
     }, 30_000);
 
+    it("06 POSTFIX M5 : une page touchant plusieurs transmissions les applique dans l'ordre croissant des identifiants", async () => {
+      const subs = [await submitted(), await submitted(), await submitted(), await submitted(), await submitted()];
+      // Événements poussés dans l'ordre inverse de création : seul un tri explicite par id donne l'ordre croissant.
+      for (const sub of [...subs].reverse()) fake.push(...lifecycle(sub.paInvoiceId, ["200"]));
+      const writer = app._nestApp.get(TransmissionEventsWriter) as TransmissionEventsWriter;
+      const original = writer.applyPaEvents.bind(writer);
+      const applied: string[] = [];
+      vi.spyOn(writer, "applyPaEvents").mockImplementation(async (tx, ref, page) => {
+        applied.push(ref.transmissionId);
+        await original(tx, ref, page);
+      });
+
+      await service().pollOrg(sharedOrg.orgId, new Date());
+
+      const expected = subs.map((sub) => sub.transmissionId).sort();
+      expect(applied).toEqual(expected);
+    });
+
     it("événement illisible : l'événement lisible est appliqué, le curseur franchit l'illisible, un avertissement est journalisé", async () => {
       const sub = await submitted();
       const [ok] = lifecycle(sub.paInvoiceId, ["200"]);
