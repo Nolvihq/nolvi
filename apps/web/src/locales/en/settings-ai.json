@@ -35,7 +35,6 @@
     "quota_note": "The quota never blocks issuing an invoice, its PDF, Factur-X or credit notes. Links sent to your clients stay open."
   },
   "quota": {
-    "reset_date_first": "1 {{rest}}",
     "ai_message": "Monthly AI quota reached ({{used}}/{{limit}}), resets on {{date}}. You can still write the proposal by hand.",
     "pdf_message": "Monthly PDF quota reached ({{used}}/{{limit}}), resets on {{date}}.",
     "pdf_export_failed": "Unable to generate the PDF. Try again."

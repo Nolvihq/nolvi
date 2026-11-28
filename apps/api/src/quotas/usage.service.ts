@@ -4,7 +4,7 @@ import { I18nContext } from "nestjs-i18n";
 import { basePrisma, forOrg } from "@kessel/db";
 import {
   ACCOUNT_ERROR_CODE,
-  ORG_TIMEZONE,
+  formatResetDate,
   quotaPeriod,
   quotaResetAt,
   type QuotaExceededBody,
@@ -22,13 +22,6 @@ export class QuotaExceededException extends HttpException {
   constructor(body: QuotaExceededBody & { i18nKey?: string; i18nArgs?: Record<string, unknown> }) {
     super(body, HttpStatus.TOO_MANY_REQUESTS);
   }
-}
-
-// Date de remise à zéro dans la langue de la requête (I18N-01) : jour et mois en toutes lettres, fuseau de l'organisation.
-function formatResetDate(resetAt: string): string {
-  const lang = toApiLocale(I18nContext.current()?.lang);
-  const tag = lang === "en" ? "en-GB" : "fr-FR";
-  return new Date(resetAt).toLocaleDateString(tag, { timeZone: ORG_TIMEZONE, day: "numeric", month: "long" });
 }
 
 // Quotas mensuels IA et PDF de proposition (ONB-03, D-08, D-09, D-11). Compteur par (org, nature, mois de
@@ -52,7 +45,8 @@ export class UsageService {
 
   private exceeded(kind: UsageKind, limit: number, period: string): QuotaExceededException {
     const resetAt = quotaResetAt(period);
-    const resetDate = formatResetDate(resetAt);
+    // Date de remise à zéro dans la langue de la requête (I18N-01), format partagé (05 IN-06).
+    const resetDate = formatResetDate(resetAt, toApiLocale(I18nContext.current()?.lang));
     return new QuotaExceededException({
       code: ACCOUNT_ERROR_CODE.QUOTA_EXCEEDED,
       message: `Quota du mois atteint (${limit}/${limit}), remis à zéro le ${resetDate}.`,

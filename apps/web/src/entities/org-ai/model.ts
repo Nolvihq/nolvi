@@ -1,7 +1,11 @@
-import { ACCOUNT_ERROR_CODE, type OrgAiSettingsDto, type QuotaExceededBody } from "@kessel/shared";
+import {
+  ACCOUNT_ERROR_CODE,
+  formatResetDate as formatSharedResetDate,
+  type OrgAiSettingsDto,
+  type QuotaExceededBody,
+} from "@kessel/shared";
 import { ApiError } from "@/shared/api/client";
-import { i18n } from "@/shared/i18n";
-import { formatDateLong } from "@/shared/lib/format";
+import { i18n, toAppLanguage } from "@/shared/i18n";
 
 // Libellés de quota et état des points d'entrée IA (04-UI-SPEC Surface 6, D-11, D-26).
 // Le web ne calcule jamais un quota ni une date de remise à zéro : il met en forme `usage` et `resetAt` de l'API.
@@ -10,8 +14,7 @@ const PERCENT_MAX = 100;
 
 /** Date de remise à zéro en heure de Paris (« 1er décembre 2026 » en français, « 1 December 2026 » en anglais), « 1er » pour le premier jour. */
 export function formatResetDate(iso: string): string {
-  const long = formatDateLong(iso);
-  return long.startsWith("1 ") ? i18n.t("settings-ai:quota.reset_date_first", { rest: long.slice(2) }) : long;
+  return formatSharedResetDate(iso, toAppLanguage(i18n.language));
 }
 
 export interface QuotaLine {

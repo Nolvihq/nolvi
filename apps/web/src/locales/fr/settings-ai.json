@@ -35,7 +35,6 @@
     "quota_note": "Le quota ne bloque jamais l'émission d'une facture, son PDF, Factur-X ni les avoirs. Les liens envoyés à vos clients restent ouverts."
   },
   "quota": {
-    "reset_date_first": "1er {{rest}}",
     "ai_message": "Quota IA du mois atteint ({{used}}/{{limit}}), remis à zéro le {{date}}. Vous pouvez toujours rédiger la proposition à la main.",
     "pdf_message": "Quota de PDF du mois atteint ({{used}}/{{limit}}), remis à zéro le {{date}}.",
     "pdf_export_failed": "Impossible de générer le PDF. Réessayez."
