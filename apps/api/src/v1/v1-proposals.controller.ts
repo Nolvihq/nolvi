@@ -60,6 +60,10 @@ export class V1ProposalsController {
 
   @Post()
   async create(@ApiOrg() orgId: string, @Body() dto: CreateProposalDto) {
-    return ok(toPublicProposal(await this.proposals.createProposal(orgId, dto)));
+    // 07.1 WR-02 : un partenaire ne pose aucune ligne ni needsReview (marqueur interne, illisible sur /api/v1).
+    // CreateProposalDto ne déclare pas `lines` (le ValidationPipe les retire) ; on ne transmet que ces trois champs
+    // pour que l'ajout futur d'un champ au DTO n'ouvre pas ce chemin sans décision explicite.
+    const { dealId, title, bodyJson } = dto;
+    return ok(toPublicProposal(await this.proposals.createProposal(orgId, { dealId, title, bodyJson })));
   }
 }

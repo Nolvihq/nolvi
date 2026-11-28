@@ -157,6 +157,26 @@ describe("e2e /api/v1/proposals (needsReview non exposé — real Postgres)", ()
     for (const line of body.data.lines) expect(line).not.toHaveProperty("needsReview");
   });
 
+  it("WR-02 : POST ignore lines[].needsReview du partenaire, aucune ligne n'est stockée", async () => {
+    const res = await fetch(`${app.baseUrl}/api/v1/proposals`, {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: `Bearer ${orgA.apiKey}` },
+      body: JSON.stringify({
+        dealId: dealAId,
+        title: "Avec lignes forgées",
+        bodyJson: { type: "doc", content: [] },
+        lines: [{ description: "Forgée", quantity: 1, unitPrice: 10, position: 0, needsReview: true }],
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { data: { id: string; lines: unknown[] } };
+    expect(body.data.lines).toHaveLength(0);
+    const flagged = await app.basePrisma.quoteLine.count({ where: { proposalId: body.data.id, needsReview: true } });
+    expect(flagged).toBe(0);
+    const stored = await app.basePrisma.quoteLine.count({ where: { proposalId: body.data.id } });
+    expect(stored).toBe(0);
+  });
+
   it("cross-org : la clé de l'org A reçoit 404 sur une proposition de l'org B", async () => {
     const res = await fetch(`${app.baseUrl}/api/v1/proposals/${proposalBId}`, {
       headers: { Authorization: `Bearer ${orgA.apiKey}` },
