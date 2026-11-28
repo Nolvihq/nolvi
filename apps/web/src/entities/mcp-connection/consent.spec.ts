@@ -65,18 +65,23 @@ describe("roleLabel", () => {
 });
 
 describe("isSafeRedirectUrl", () => {
-  it("accepte https, http et un schéma d'application", () => {
-    expect(isSafeRedirectUrl("https://claude.ai/cb?code=1")).toBe(true);
-    expect(isSafeRedirectUrl("http://127.0.0.1:1234/cb")).toBe(true);
-    expect(isSafeRedirectUrl("cursor://anysphere.cursor/cb")).toBe(true);
+  it("accepte https et http (boucle locale)", () => {
+    expect(isSafeRedirectUrl("https://claude.ai/api/mcp/auth_callback?code=x")).toBe(true);
+    expect(isSafeRedirectUrl("http://127.0.0.1:6274/callback")).toBe(true);
   });
 
-  it("refuse javascript, data, vbscript, file et une valeur illisible", () => {
+  // Liste d'autorisation (05 IN-08) : tout schéma hors https et http est refusé, y compris un schéma d'application.
+  it("refuse about, ftp, un schéma d'application, javascript, data, vbscript, file, blob, une adresse relative et une valeur illisible", () => {
+    expect(isSafeRedirectUrl("about:blank")).toBe(false);
+    expect(isSafeRedirectUrl("ftp://x.test/a")).toBe(false);
+    expect(isSafeRedirectUrl("cursor://callback")).toBe(false);
     expect(isSafeRedirectUrl("javascript:alert(1)")).toBe(false);
     expect(isSafeRedirectUrl("data:text/html,x")).toBe(false);
     expect(isSafeRedirectUrl("vbscript:x")).toBe(false);
     expect(isSafeRedirectUrl("file:///etc/passwd")).toBe(false);
-    expect(isSafeRedirectUrl("/relatif")).toBe(false);
+    expect(isSafeRedirectUrl("blob:https://x.test/uuid")).toBe(false);
+    expect(isSafeRedirectUrl("/path")).toBe(false);
+    expect(isSafeRedirectUrl("pas une url")).toBe(false);
   });
 });
 

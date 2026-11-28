@@ -6,7 +6,8 @@ import { i18n } from "@/shared/i18n";
 // aucun rôle, aucune portée ni aucune organisation n'est calculé ici, l'API reste l'autorité.
 
 const CLIENT_NAME_MAX_CHARS = 60;
-const FORBIDDEN_REDIRECT_PROTOCOLS: readonly string[] = ["javascript:", "data:", "vbscript:", "file:", "blob:"];
+// Liste d'autorisation : https, et http pour la boucle locale que l'enregistrement accepte déjà (05 IN-08).
+const ALLOWED_REDIRECT_PROTOCOLS: readonly string[] = ["https:", "http:"];
 
 /** Nom de repli d'une application sans nom lisible, dans la langue active. */
 export function unknownClientName(): string {
@@ -72,10 +73,10 @@ export function roleLabel(role: ConsentRole): string {
   }
 }
 
-/** Garde de défense avant `window.location.assign` : jamais de schéma exécutable ni d'adresse relative. */
+/** Garde de défense avant `window.location.assign` : seuls https et http passent (liste d'autorisation, 05 IN-08), jamais d'adresse relative. */
 export function isSafeRedirectUrl(url: string): boolean {
   try {
-    return !FORBIDDEN_REDIRECT_PROTOCOLS.includes(new URL(url).protocol);
+    return ALLOWED_REDIRECT_PROTOCOLS.includes(new URL(url).protocol);
   } catch {
     return false;
   }
