@@ -8,7 +8,7 @@ import {
   Logger,
   PayloadTooLargeException,
 } from "@nestjs/common";
-import { basePrisma, forOrg } from "@kessel/db";
+import { basePrisma, forOrg, type Prisma } from "@kessel/db";
 import { InvoicePdfService } from "@kessel/invoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
 import type { DepositEmailStatus, InvoiceDto, InvoicePayLinkDto } from "@kessel/shared";
@@ -164,7 +164,7 @@ export class InvoiceEmailService {
     try {
       await forOrg(orgId).invoice.update({
         where: { id: invoiceId },
-        data: { depositEmailStatus: status, depositEmailAt: new Date() } as never,
+        data: { depositEmailStatus: status, depositEmailAt: new Date() } satisfies Prisma.InvoiceUncheckedUpdateInput,
       });
     } catch (err: unknown) {
       const type = err instanceof Error ? err.name : "unknown";

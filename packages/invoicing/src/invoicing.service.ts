@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { DbNull, forOrg } from "@kessel/db";
+import { DbNull, forOrg, type Prisma } from "@kessel/db";
 import {
   INVOICE_ERROR_CODE,
   InvoiceDocType,
@@ -421,9 +421,9 @@ export class InvoicingService {
         await this.assertDepositsAvailable(tx, orgId, projectId, depositRefs, id);
       }
 
-      const data: Record<string, unknown> = {};
+      const data: Prisma.InvoiceUncheckedUpdateInput = {};
       if (depositRefs) {
-        data.depositSelection = depositRefs;
+        data.depositSelection = depositRefs as unknown as Prisma.InputJsonValue;
       }
       if (patch.dueDate !== undefined) {
         data.dueDate = patch.dueDate ? new Date(patch.dueDate) : null;
@@ -437,7 +437,7 @@ export class InvoicingService {
       }
       Object.assign(data, await this.legalDraftFields(tx, id, patch));
       if (Object.keys(data).length) {
-        await tx.invoice.update({ where: { id }, data: data as never });
+        await tx.invoice.update({ where: { id }, data });
       }
 
       let linesChanged = false;
@@ -615,7 +615,7 @@ export class InvoicingService {
     });
     await tx.invoice.update({
       where: { id },
-      data: { depositSnapshot: { ...snapshot, gapCents: breakdown.gapCents } } as never,
+      data: { depositSnapshot: { ...snapshot, gapCents: breakdown.gapCents } } satisfies Prisma.InvoiceUncheckedUpdateInput,
     });
   }
 
@@ -634,7 +634,7 @@ export class InvoicingService {
     tx: OrgTransaction,
     id: string,
     patch: UpdateInvoicePatch,
-  ): Promise<Record<string, unknown>> {
+  ): Promise<Prisma.InvoiceUncheckedUpdateInput> {
     if (patch.operationCategory === undefined && patch.deliveryAddress === undefined) {
       return {};
     }
@@ -653,14 +653,14 @@ export class InvoicingService {
     })) as { operationCategory: string | null } | null;
     const category = patch.operationCategory ?? current?.operationCategory ?? null;
 
-    const fields: Record<string, unknown> = {};
+    const fields: Prisma.InvoiceUncheckedUpdateInput = {};
     if (patch.operationCategory !== undefined) {
       fields.operationCategory = patch.operationCategory;
     }
     if (category === "SERVICES" || patch.deliveryAddress === null) {
       fields.deliveryAddress = DbNull;
     } else if (address) {
-      fields.deliveryAddress = address;
+      fields.deliveryAddress = address as unknown as Prisma.InputJsonValue;
     }
     return fields;
   }
