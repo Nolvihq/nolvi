@@ -390,6 +390,19 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
   describe("rattrapage par facture", () => {
     const minutesAgo = (minutes: number): Date => new Date(Date.now() - minutes * MINUTE_MS);
 
+    // 07.1-19 R4 : le curseur est posé ici, pas hérité des cas précédents. Il dépasse tout identifiant d'événement
+    // « manqué » construit dans ce bloc, quel que soit le cas lancé (seul avec -t ou dans le fichier entier) ; le
+    // curseur d'avant est rendu après chaque cas, les blocs suivants le retrouvent tel que le fichier entier le laisse.
+    const CATCH_UP_CURSOR = 100_000n;
+    let previousCursor: bigint | null = null;
+    beforeEach(async () => {
+      previousCursor = await cursorOf(sharedOrg.orgId);
+      await setConnection(sharedOrg.orgId, { lastEventId: CATCH_UP_CURSOR });
+    });
+    afterEach(async () => {
+      await setConnection(sharedOrg.orgId, { lastEventId: previousCursor });
+    });
+
     it("événement manqué (identifiant sous le curseur) : relu par identifiant PA, stocké une seule fois", async () => {
       const sub = await submitted({ submitStartedAt: minutesAgo(40) });
       const old = fakeLifecycleEvents(sub.paInvoiceId, ["200"], 5 + nextPaInvoice);
