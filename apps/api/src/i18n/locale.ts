@@ -64,7 +64,7 @@ function localeFromAcceptLanguage(request: LocaleRequest): ApiLocale | undefined
     .split(",")
     .map((part, index) => {
       const [tag, ...params] = part.split(";");
-      const quality = params.map((param) => /^s*qs*=s*([0-9.]+)s*$/i.exec(param)?.[1]).find((value) => value !== undefined);
+      const quality = params.map((param) => /^\s*q\s*=\s*([0-9.]+)\s*$/i.exec(param)?.[1]).find((value) => value !== undefined);
       return { tag, index, quality: quality === undefined ? 1 : Number(quality) };
     })
     .filter((entry) => Number.isFinite(entry.quality) && entry.quality > 0)

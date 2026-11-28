@@ -91,6 +91,12 @@ describe("requestedLocale", () => {
     expect(requestedLocale({ headers: { "accept-language": "fr;q=0, en;q=0.1" } })).toBe("en");
     expect(requestedLocale({ headers: { "accept-language": "fr;q=0" } })).toBeUndefined();
   });
+
+  it("IN-07 : lit la qualité quand des espaces entourent q et le signe =", () => {
+    expect(requestedLocale({ headers: { "accept-language": "fr; q=0, en; q=0.1" } })).toBe("en");
+    expect(requestedLocale({ headers: { "accept-language": "fr; q=0.4, en; q=0.9" } })).toBe("en");
+    expect(requestedLocale({ headers: { "accept-language": "fr;q = 0.4 , en ; q = 0.9" } })).toBe("en");
+  });
 });
 
 describe("SupportedCookieResolver", () => {
