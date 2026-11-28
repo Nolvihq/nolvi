@@ -80,7 +80,7 @@ const MAX_PORTAL_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_SEGMENT_LENGTH = 80;
 // Les contrôles C0 dans la classe sont le but même du motif (nom d'entrée d'archive).
 // eslint-disable-next-line no-control-regex
-const UNSAFE_CHARACTERS =/[\\/:*?"<>|\u0000-\u001f\u007f]/g;
+const UNSAFE_CHARACTERS = /[\\/:*?"<>|\u0000-\u001f\u007f]/g;
 // Windows réserve ces noms de base, avec ou sans extension (CON.txt, « CON .txt »), sans tenir compte de la casse ;
 // COM et LPT acceptent aussi les exposants ¹ ² ³ ; CONIN$ et CONOUT$ sont les périphériques console.
 const WINDOWS_RESERVED_NAME = /^(con|conin\$|conout\$|prn|aux|nul|com[¹²³\d]|lpt[¹²³\d])\s*(\.|$)/i;
