@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
@@ -277,5 +277,29 @@ describe("bootstrapDatabase (Postgres réel)", () => {
 
     await bootstrapDatabase(opts(uri));
     expect(await read()).toEqual(after);
+  }, TEST_TIMEOUT_MS);
+
+  it("H : le point d entrée du conteneur sort en code 2 sur une instance héritée divergente, sans rien écrire (PROD-03)", async () => {
+    const uri = await legacyDatabase();
+    await withClient(uri, (c) => c.query(`ALTER TABLE "Project" ADD COLUMN "rogue" text`));
+    const repoRoot = resolve(dbPackageDir, "../../..");
+    const tsxCli = createRequire(import.meta.url).resolve("tsx/cli");
+
+    const run = spawnSync(process.execPath, [tsxCli, "apps/api/src/migrate-entrypoint.ts"], {
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        DATABASE_URL: uri,
+        BETTER_AUTH_URL: "http://localhost",
+        BETTER_AUTH_SECRET: "migrate-baseline-spec-secret-0123456789",
+        TSX_TSCONFIG_PATH: resolve(repoRoot, "apps/api/tsconfig.json"),
+      },
+      encoding: "utf8",
+      timeout: TEST_TIMEOUT_MS,
+    });
+
+    expect(run.status).toBe(2);
+    expect(run.stderr).toMatch(/UPGRADE.md/);
+    expect(await tableExists(uri, "_prisma_migrations")).toBe(false);
   }, TEST_TIMEOUT_MS);
 });
