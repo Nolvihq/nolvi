@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
@@ -1800,6 +1800,38 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
       expect(row.status).toBe("DRAFT");
       expect(row.lines).toHaveLength(1);
       expect(row.depositSnapshot).toMatchObject({ collectedCents: 12000, gapCents: 0, rateFallback: true });
+    });
+
+    it("repli : la correction date le snapshot (rateCorrectedAt), garde rateFallback, et une seconde correction l'avance (03 IN-07)", async () => {
+      const { orgId, projectId } = await seedPhase7Project({});
+      const depositId = await seedDepositDraft(orgId, projectId, { rateFallback: true });
+      const lineId = await depositLineOf(depositId);
+      // Seule l'horloge Date est figée : les minuteries de pg et de Testcontainers restent réelles.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(new Date("2026-11-20T10:00:00.000Z"));
+        const first = await service.updateDraft(orgId, depositId, { lineVatRates: [{ lineId, vatRate: 0.1 }] });
+        expect(first.depositSnapshot).toMatchObject({
+          rateFallback: true,
+          gapCents: 0,
+          rateCorrectedAt: "2026-11-20T10:00:00.000Z",
+        });
+        const stored = await basePrisma.invoice.findUniqueOrThrow({ where: { id: depositId } });
+        expect(stored.depositSnapshot).toMatchObject({ rateFallback: true, rateCorrectedAt: "2026-11-20T10:00:00.000Z" });
+
+        vi.setSystemTime(new Date("2026-11-21T08:30:00.000Z"));
+        const secondLineId = await depositLineOf(depositId);
+        const second = await service.updateDraft(orgId, depositId, {
+          lineVatRates: [{ lineId: secondLineId, vatRate: 0.055 }],
+        });
+        expect(second.lines[0].vatRate).toBe("0.055");
+        expect(second.depositSnapshot).toMatchObject({
+          rateFallback: true,
+          rateCorrectedAt: "2026-11-21T08:30:00.000Z",
+        });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("repli : lineVatRates 0.055 donne le HT dont le TTC est le plus proche de l'encaissé (|écart| <= 1)", async () => {

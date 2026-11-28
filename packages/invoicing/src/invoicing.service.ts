@@ -615,7 +615,14 @@ export class InvoicingService {
     });
     await tx.invoice.update({
       where: { id },
-      data: { depositSnapshot: { ...snapshot, gapCents: breakdown.gapCents } } satisfies Prisma.InvoiceUncheckedUpdateInput,
+      // 03 IN-07 : `rateFallback` reste (le taux reste corrigeable), `rateCorrectedAt` date la dernière correction.
+      data: {
+        depositSnapshot: {
+          ...snapshot,
+          gapCents: breakdown.gapCents,
+          rateCorrectedAt: new Date().toISOString(),
+        },
+      } satisfies Prisma.InvoiceUncheckedUpdateInput,
     });
   }
 

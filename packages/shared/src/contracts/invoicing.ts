@@ -135,6 +135,12 @@ export interface DepositSnapshot {
   gapCents: number;
   /** G-03-10 : budget illisible, TVA au taux par défaut de l'org, à vérifier avant émission ; clé absente sinon. */
   rateFallback?: true;
+  /**
+   * 03 IN-07 : date ISO de la dernière correction du taux par le propriétaire ; clé absente tant que le taux n'a pas
+   * été corrigé. `rateFallback` reste posé, pour que le taux reste corrigeable ; cette clé distingue un taux corrigé
+   * d'un taux jamais confirmé.
+   */
+  rateCorrectedAt?: string;
 }
 
 /** Facture d'acompte citée par une facture finale (BT-25/BT-26) ; `issuedAt` = YYYY-MM-DD Europe/Paris. */
