@@ -21,7 +21,7 @@ const STALE_AGE_MS = 20 * 60_000;
 const staleDate = (): Date => new Date(Date.now() - STALE_AGE_MS);
 
 interface MaintenanceJob {
-  recoverInterrupted(): Promise<number>;
+  recoverInterrupted(now?: Date): Promise<number>;
   cleanupExpired(now: Date): Promise<number>;
   cleanupDaily(): Promise<void>;
   onApplicationBootstrap(): Promise<void>;
@@ -291,6 +291,18 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
       expect((await row(inside.id)).status).toBe("RUNNING");
       expect((await row(outside.id)).status).toBe("FAILED");
       await app.basePrisma.orgExport.delete({ where: { id: inside.id } });
+    });
+
+    it("04 IN-03 : une ligne dont l'âge vaut exactement le seuil est périmée (borne incluse, comme la liste)", async () => {
+      await queueIdle();
+      const { EXPORT_STALE_AFTER_MS } = await import("./org-export.service");
+      const now = new Date();
+      const atThreshold = new Date(now.getTime() - EXPORT_STALE_AFTER_MS);
+      const exact = await insertExport("PENDING", { period: "2025-12", kind: "INVOICES", createdAt: atThreshold });
+
+      expect(await job.recoverInterrupted(now)).toBe(1);
+
+      expect(await row(exact.id)).toMatchObject({ status: "FAILED", errorCode: "INTERRUPTED" });
     });
 
     it("le passage quotidien récupère aussi les orphelins périmés (sinon un export mensuel resterait RUNNING)", async () => {

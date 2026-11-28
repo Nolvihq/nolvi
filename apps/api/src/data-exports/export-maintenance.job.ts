@@ -5,9 +5,7 @@ import { basePrisma } from "@kessel/db";
 import { StorageService } from "@kessel/proposals";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { ExportRunner } from "./export-runner";
-import { EXPORT_STALE_AFTER_MS } from "./org-export.service";
-
-const INTERRUPTED = "INTERRUPTED";
+import { EXPORT_STALE_AFTER_MS, STALE_EXPORT_ERROR_CODE, staleExportWhere } from "./org-export.service";
 
 // Entretien des exports : récupération des orphelins (au démarrage et chaque nuit) et nettoyage quotidien des
 // archives expirées. La récupération ne touche que les lignes PÉRIMÉES (EXPORT_STALE_AFTER_MS, seuil partagé avec
@@ -48,21 +46,18 @@ export class ExportMaintenanceJob implements OnApplicationBootstrap {
   }
 
   /**
-   * PENDING et RUNNING périmés (âge depuis startedAt, à défaut createdAt) passent FAILED INTERRUPTED (T-04-63) ;
+   * PENDING et RUNNING périmés (âge depuis startedAt, à défaut createdAt, borne incluse) passent FAILED INTERRUPTED (T-04-63),
+   * le code et la borne de toute clôture pour péremption (liste, demande RGPD, ici : `staleExportWhere`), TIMED_OUT
+   * restant réservé au délai réel de génération (04 IN-03) ;
    * les exports récents et terminés ne bougent pas, non plus qu'un PENDING encore dans la file de ce processus
    * (l'attente derrière d'autres orgs peut dépasser le seuil sans que l'export soit orphelin). La coupure est un objet Date passé par Prisma (colonnes
    * `timestamp` sans fuseau écrites en UTC), comme la relance mensuelle.
    */
   async recoverInterrupted(now: Date = new Date()): Promise<number> {
     const staleBefore = new Date(now.getTime() - EXPORT_STALE_AFTER_MS);
-    const queued = this.runner.inFlightIds();
     const { count } = await basePrisma.orgExport.updateMany({
-      where: {
-        status: { in: ["PENDING", "RUNNING"] },
-        OR: [{ startedAt: { lt: staleBefore } }, { startedAt: null, createdAt: { lt: staleBefore } }],
-        NOT: { status: "PENDING", id: { in: queued } },
-      },
-      data: { status: "FAILED", errorCode: INTERRUPTED, finishedAt: now },
+      where: staleExportWhere(staleBefore, this.runner.inFlightIds()),
+      data: { status: "FAILED", errorCode: STALE_EXPORT_ERROR_CODE, finishedAt: now },
     });
     return count;
   }

@@ -2,7 +2,7 @@ import { ConflictException, GoneException, Inject, Injectable, Logger, NotFoundE
 import type { Readable } from "node:stream";
 import { sql, type RawBuilder, type Transaction } from "kysely";
 import { I18nService } from "nestjs-i18n";
-import { basePrisma, db, forOrg, type DB } from "@kessel/db";
+import { basePrisma, db, forOrg, type DB, type Prisma } from "@kessel/db";
 import { describeError } from "@kessel/auth";
 import { InvoicePdfService } from "@kessel/invoicing";
 import { ProposalsService, StorageService } from "@kessel/proposals";
@@ -43,6 +43,9 @@ const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
 const GENERATION_FAILED = "GENERATION_FAILED";
 const TIMED_OUT = "TIMED_OUT";
+// Code unique de toute clôture pour péremption (liste, demande, récupération) : une ligne passé le seuil et absente de
+// la file est un orphelin, quel que soit le chemin qui la ferme. TIMED_OUT reste réservé au délai réel de génération.
+export const STALE_EXPORT_ERROR_CODE = "INTERRUPTED";
 const READY_PAGE = "/settings/data";
 // Bornes de la transaction de lecture. statement_timeout vise une requête (un lot), donc bien en deçà du délai
 // global ; idle_in_transaction_session_timeout couvre l'attente du vidage du flux entre deux lots et dépasse le
@@ -72,6 +75,19 @@ export function deletionExportReady(
 /** `referenceMs` = startedAt, à défaut createdAt. */
 export function isStaleExport(referenceMs: number, nowMs: number, timing: ExportTiming): boolean {
   return nowMs - referenceMs >= staleAfterMs(timing);
+}
+
+/**
+ * Lignes PENDING/RUNNING périmées : âge depuis startedAt, à défaut createdAt, supérieur ou égal au seuil (`lte`, comme
+ * `isStaleExport`), hors un PENDING encore dans la file de ce processus (`queuedIds`) qui attend son tour. Seule
+ * définition en base de la péremption : la liste et la récupération (démarrage, passage quotidien) l'appellent.
+ */
+export function staleExportWhere(staleBefore: Date, queuedIds: readonly string[]): Prisma.OrgExportWhereInput {
+  return {
+    status: { in: ["PENDING", "RUNNING"] },
+    OR: [{ startedAt: { lte: staleBefore } }, { startedAt: null, createdAt: { lte: staleBefore } }],
+    NOT: { status: "PENDING", id: { in: [...queuedIds] } },
+  };
 }
 
 export class ExportTimeoutError extends Error {
@@ -175,7 +191,7 @@ export class OrgExportService {
       if (active.length > 0) {
         await tx.orgExport.updateMany({
           where: { orgId, id: { in: active.map((row) => row.id) }, status: { in: ["PENDING", "RUNNING"] } },
-          data: { status: "FAILED", errorCode: TIMED_OUT, finishedAt: new Date(now) },
+          data: { status: "FAILED", errorCode: STALE_EXPORT_ERROR_CODE, finishedAt: new Date(now) },
         });
       }
       return tx.orgExport.create({ data: { orgId, kind: "RGPD", requestedBy: userId, status: "PENDING" } });
@@ -186,7 +202,13 @@ export class OrgExportService {
   }
 
   async list(orgId: string, now: Date = new Date()): Promise<OrgExportListDto> {
-    await this.closeStale(orgId, now);
+    // Nettoyage opportuniste : son échec ne casse pas la page (le même rattrapage existe au démarrage et chaque nuit).
+    // Journal : nom et code, jamais le message (04 WR-02).
+    try {
+      await this.closeStale(orgId, now);
+    } catch (error: unknown) {
+      this.logger.error(`Org ${orgId} : clôture des exports périmés en échec (${formatError(error)})`);
+    }
     const [rgpd, invoices, monthly] = await Promise.all([
       this.history(orgId, "RGPD"),
       this.history(orgId, "INVOICES"),
@@ -201,7 +223,7 @@ export class OrgExportService {
   }
 
   /**
-   * Clôt FAILED TIMED_OUT les exports PENDING/RUNNING périmés de l'org (RGPD et mensuels) avant de les lister : la
+   * Clôt FAILED INTERRUPTED les exports PENDING/RUNNING périmés de l'org (RGPD et mensuels) avant de les lister : la
    * liste dit la même chose que les gardes (`requestRgpd`, suppression d'org), et l'interface n'a aucune règle de
    * péremption propre. Même exception que la récupération au démarrage : un PENDING encore dans la file de ce
    * processus attend son tour, il n'est pas orphelin. Conditionnelle sur le statut : une ligne qui vient de finir
@@ -210,12 +232,8 @@ export class OrgExportService {
   private async closeStale(orgId: string, now: Date): Promise<void> {
     const staleBefore = new Date(now.getTime() - staleAfterMs(this.timing));
     await forOrg(orgId).orgExport.updateMany({
-      where: {
-        status: { in: ["PENDING", "RUNNING"] },
-        OR: [{ startedAt: { lte: staleBefore } }, { startedAt: null, createdAt: { lte: staleBefore } }],
-        NOT: { status: "PENDING", id: { in: this.runner.inFlightIds() } },
-      },
-      data: { status: "FAILED", errorCode: TIMED_OUT, finishedAt: now },
+      where: staleExportWhere(staleBefore, this.runner.inFlightIds()),
+      data: { status: "FAILED", errorCode: STALE_EXPORT_ERROR_CODE, finishedAt: now },
     });
   }
 
@@ -329,7 +347,7 @@ export class OrgExportService {
     const key = this.storage.exportObjectKey(orgId, exportId);
     let completion: { expiresAt: Date } | null = null;
     try {
-      // Transitions conditionnelles : un export déjà clos par la péremption (FAILED TIMED_OUT) n'est ni relancé
+      // Transitions conditionnelles : un export déjà clos par la péremption (FAILED INTERRUPTED) n'est ni relancé
       // ni repassé DONE par une tâche restée en file.
       const started = await forOrg(orgId).orgExport.updateMany({
         where: { id: exportId, status: "PENDING" },

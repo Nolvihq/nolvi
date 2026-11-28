@@ -8,6 +8,7 @@ import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
 import { bootTestApp } from "../test-app";
 import { EXPORT_MANIFEST } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
+import { staleAfterMs } from "./export-timing";
 import { addJsonValueEntry, type ZipStream } from "./export-zip";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
@@ -591,7 +592,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       }
     });
 
-    it("A2 : un export RUNNING plus vieux que le timeout ne bloque plus ; il passe FAILED TIMED_OUT et la nouvelle demande est acceptée", async () => {
+    it("A2 : un export RUNNING plus vieux que le timeout ne bloque plus ; il passe FAILED INTERRUPTED et la nouvelle demande est acceptée", async () => {
       const stale = await signup(app, "exp-a2-stale");
       const staleOrgId = await orgIdOf(stale.userId);
       const old = await app.basePrisma.orgExport.create({
@@ -612,7 +613,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       expect(created.id).not.toBe(old.id);
       const closed = await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: old.id } });
       expect(closed.status).toBe("FAILED");
-      expect(closed.errorCode).toBe("TIMED_OUT");
+      expect(closed.errorCode).toBe("INTERRUPTED");
       expect(closed.finishedAt).not.toBeNull();
       expect((await waitForDone(stale.cookie, created.id)).status).toBe("DONE");
     });
@@ -669,15 +670,66 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
         expect(res.status).toBe(202);
         const created = (await res.json()) as OrgExportDto;
         expect(created.id).not.toBe(orphan.id);
-        expect((await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: orphan.id } })).status).toBe("FAILED");
+        expect(await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: orphan.id } })).toMatchObject({
+          status: "FAILED",
+          errorCode: "INTERRUPTED",
+        });
         expect((await waitForDone(orphaned.cookie, created.id)).status).toBe("DONE");
+      });
+    });
+
+    describe("04 WR-02 et IN-03 : clôture des exports périmés par la liste", () => {
+      it("un échec de closeStale est journalisé (nom et code, jamais le message) et la liste répond quand même avec les lignes", async () => {
+        const failing = await signup(app, "exp-wr02-fails");
+        const failingOrgId = await orgIdOf(failing.userId);
+        const done = await app.basePrisma.orgExport.create({
+          data: { orgId: failingOrgId, kind: "RGPD", requestedBy: failing.userId, status: "DONE" },
+        });
+        const service = await getService();
+        const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+        const close = vi
+          .spyOn(service as unknown as { closeStale: () => Promise<void> }, "closeStale")
+          .mockRejectedValueOnce(Object.assign(new Error("SECRET-CLOSE-MESSAGE"), { code: "57P01" }));
+        try {
+          const list = await service.list(failingOrgId);
+
+          expect(list.rgpd.map((item) => item.id)).toContain(done.id);
+          expect(errors).toHaveBeenCalledTimes(1);
+          const logged = loggedErrors(errors);
+          expect(logged).toContain(failingOrgId);
+          expect(logged).toContain("57P01");
+          expect(logged).not.toContain("SECRET-CLOSE-MESSAGE");
+        } finally {
+          close.mockRestore();
+          errors.mockRestore();
+        }
+      });
+
+      it("une ligne dont l'âge vaut exactement le seuil est périmée : la liste la clôt INTERRUPTED (borne incluse)", async () => {
+        const boundary = await signup(app, "exp-in03-boundary");
+        const boundaryOrgId = await orgIdOf(boundary.userId);
+        const service = await getService();
+        const now = new Date();
+        const row = await app.basePrisma.orgExport.create({
+          data: {
+            orgId: boundaryOrgId,
+            kind: "RGPD",
+            requestedBy: boundary.userId,
+            status: "PENDING",
+            createdAt: new Date(now.getTime() - staleAfterMs(service.timing)),
+          },
+        });
+
+        const list = await service.list(boundaryOrgId, now);
+
+        expect(list.rgpd.find((item) => item.id === row.id)).toMatchObject({ status: "FAILED", errorCode: "INTERRUPTED" });
       });
     });
 
     describe("W12-WR02 : la liste dit la même chose que les gardes", () => {
       const rowOf = (id: string) => app.basePrisma.orgExport.findUniqueOrThrow({ where: { id } });
 
-      it("un export RGPD et un export mensuel périmés, absents de la file, sont renvoyés FAILED TIMED_OUT et clos en base ; deletionExportReady reste vrai avec un export téléchargé plus ancien", async () => {
+      it("un export RGPD et un export mensuel périmés, absents de la file, sont renvoyés FAILED INTERRUPTED et clos en base ; deletionExportReady reste vrai avec un export téléchargé plus ancien", async () => {
         const stale = await signup(app, "exp-w12-stale");
         const staleOrgId = await orgIdOf(stale.userId);
         const downloaded = await app.basePrisma.orgExport.create({
@@ -702,13 +754,13 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
         const list = await listExports(stale.cookie);
 
         const listedRgpd = list.rgpd.find((item) => item.id === rgpd.id);
-        expect(listedRgpd).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+        expect(listedRgpd).toMatchObject({ status: "FAILED", errorCode: "INTERRUPTED" });
         expect(listedRgpd?.finishedAt).not.toBeNull();
-        expect(list.invoices.find((item) => item.id === monthly.id)).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+        expect(list.invoices.find((item) => item.id === monthly.id)).toMatchObject({ status: "FAILED", errorCode: "INTERRUPTED" });
         expect(list.rgpd.find((item) => item.id === downloaded.id)?.status).toBe("DONE");
         expect(list.deletionExportReady).toBe(true);
-        expect(await rowOf(rgpd.id)).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
-        expect(await rowOf(monthly.id)).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+        expect(await rowOf(rgpd.id)).toMatchObject({ status: "FAILED", errorCode: "INTERRUPTED" });
+        expect(await rowOf(monthly.id)).toMatchObject({ status: "FAILED", errorCode: "INTERRUPTED" });
         expect((await rowOf(downloaded.id)).status).toBe("DONE");
       });
 
@@ -727,7 +779,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
         await app.basePrisma.orgExport.update({ where: { id: orphan.id }, data: { startedAt: new Date(Date.now() - STALE_AGE_MS) } });
         const second = await listExports(recent.cookie);
 
-        expect(second.rgpd.find((item) => item.id === orphan.id)).toMatchObject({ status: "FAILED", errorCode: "TIMED_OUT" });
+        expect(second.rgpd.find((item) => item.id === orphan.id)).toMatchObject({ status: "FAILED", errorCode: "INTERRUPTED" });
       });
 
       it("un PENDING encore dans la file de ce processus n'est jamais clos par la liste, même plus vieux que le seuil", async () => {
@@ -791,7 +843,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
         firstId = ((await (await post(queued.cookie)).json()) as OrgExportDto).id;
         await app.basePrisma.orgExport.update({
           where: { id: firstId },
-          data: { status: "FAILED", errorCode: "TIMED_OUT", finishedAt: new Date() },
+          data: { status: "FAILED", errorCode: "INTERRUPTED", finishedAt: new Date() },
         });
       } finally {
         release();
@@ -800,7 +852,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
 
       const first = await app.basePrisma.orgExport.findUniqueOrThrow({ where: { id: firstId } });
       expect(first.status).toBe("FAILED");
-      expect(first.errorCode).toBe("TIMED_OUT");
+      expect(first.errorCode).toBe("INTERRUPTED");
       expect(first.objectKey).toBeNull();
     });
 
