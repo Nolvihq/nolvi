@@ -235,6 +235,16 @@ describe("e2e /mcp (MCP-01, D-01)", () => {
       const list = await mcpCallTool(app, keyA, "list_proposals");
       expect((list.data as Page<ProposalItem>).items.map((p) => p.id)).not.toContain(proposalB);
     });
+
+    it("get_proposal : id d'une autre org, id mal formé et id inconnu donnent le même message", async () => {
+      const cross = await mcpCallTool(app, keyA, "get_proposal", { proposalId: proposalB });
+      const malformed = await mcpCallTool(app, keyA, "get_proposal", { proposalId: "pas-un-uuid" });
+      const unknown = await mcpCallTool(app, keyA, "get_proposal", { proposalId: randomUUID() });
+      for (const result of [cross, malformed, unknown]) {
+        expect(result.isError).toBe(true);
+        expect(result.text).toBe(NOT_FOUND);
+      }
+    });
   });
 
   describe("assainissement et bornes (T-05-17)", () => {
