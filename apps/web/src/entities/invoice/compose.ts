@@ -1,5 +1,6 @@
-import type {
-  CreateInvoiceInput,
+import {
+  FRENCH_VAT_RATE_CHOICES,
+  type CreateInvoiceInput,
   DepositRef,
   InvoiceDocType,
   InvoiceLineDto,
@@ -24,17 +25,15 @@ export interface FreeLineDraft {
   vatTouched: boolean;
 }
 
-const VAT_RATE_VALUES = [0.2, 0.1, 0.055, 0.021, 0] as const;
-
+// Les taux viennent de la liste partagée avec le serveur (03 IN-08).
 // Le libellé est un getter : le taux est formaté dans la langue active à chaque lecture.
-export const VAT_RATE_OPTIONS: ReadonlyArray<{ readonly value: number; readonly label: string }> = VAT_RATE_VALUES.map(
-  (value) => ({
+export const VAT_RATE_OPTIONS: ReadonlyArray<{ readonly value: number; readonly label: string }> =
+  FRENCH_VAT_RATE_CHOICES.map((value) => ({
     value,
     get label() {
       return formatVatRate(String(value));
     },
-  }),
-);
+  }));
 
 export function selectionRequiredMessage(): string {
   return i18n.t("invoice:errors.selection_required");

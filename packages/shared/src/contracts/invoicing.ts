@@ -122,6 +122,12 @@ export const INVOICE_DOC_TYPE_VALUES = Object.values(InvoiceDocType) as InvoiceD
 
 // === Factures d'acompte (v1.3 P3, DEP-*) ===
 
+/**
+ * Liste fermée des taux de TVA français que le web propose et que le serveur accepte à la correction du taux d'un
+ * brouillon d'acompte (03 IN-08) : une seule source, pour qu'un sélecteur n'offre jamais un taux refusé en 400.
+ */
+export const FRENCH_VAT_RATE_CHOICES: readonly number[] = [0.2, 0.1, 0.055, 0.021, 0];
+
 /** Encaissement figé sur une facture d'acompte (D-23) : `gapCents` = TTC de la facture moins l'encaissé, en centimes signés. */
 export interface DepositSnapshot {
   collectedAt: string; // ISO, Payment.paidAt

@@ -8,6 +8,7 @@ import {
 import Decimal from "decimal.js";
 import { DbNull, forOrg, type Prisma } from "@kessel/db";
 import {
+  FRENCH_VAT_RATE_CHOICES,
   INVOICE_ERROR_CODE,
   InvoiceDocType,
   InvoiceSource,
@@ -46,9 +47,8 @@ import { assertDraft } from "./invoice-guards";
 // À 2 décimales, 1 min devenait 0.02 h (+20 %) ; à 4 : 0.0167 h.
 const TIME_QUANTITY_DECIMALS = 4;
 
-// G-03-10 : taux proposés à la correction d'un brouillon d'acompte de repli (mêmes choix que le sélecteur de la fiche).
-// Liste fermée côté serveur : le client ne choisit jamais un taux hors de ces valeurs.
-const DEPOSIT_RATE_CHOICES: readonly number[] = [0.2, 0.1, 0.055, 0.021, 0];
+// G-03-10 : la correction d'un brouillon d'acompte de repli n'accepte que les taux de FRENCH_VAT_RATE_CHOICES, la
+// liste partagée avec le sélecteur du web (03 IN-08) : le client ne choisit jamais un taux hors de cette liste fermée.
 const DEPOSIT_RATE_INVALID = "Taux de l'acompte invalide.";
 
 // Champs éditables d'une facture DRAFT. status/invoiceNumber/snapshots/totaux sont VOLONTAIREMENT
@@ -567,7 +567,7 @@ export class InvoicingService {
     const invalid = (): BadRequestException =>
       new BadRequestException({ message: DEPOSIT_RATE_INVALID, i18nKey: "domain.invoicing.deposit_rate_invalid" });
     const [entry] = rates;
-    if (rates.length !== 1 || !DEPOSIT_RATE_CHOICES.includes(entry.vatRate)) throw invalid();
+    if (rates.length !== 1 || !FRENCH_VAT_RATE_CHOICES.includes(entry.vatRate)) throw invalid();
 
     const draft = (await tx.invoice.findFirst({
       where: { id },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DepositRef, InvoiceLineDto, InvoiceListItemDto } from "@kessel/shared";
+import { FRENCH_VAT_RATE_CHOICES, type DepositRef, type InvoiceLineDto, type InvoiceListItemDto } from "@kessel/shared";
 import {
   alignFreeLineVatRates,
   buildCreateInvoiceInput,
@@ -23,6 +23,7 @@ import {
   selectionRequiredMessage,
   sumMinutes,
   validateFreeLine,
+  VAT_RATE_OPTIONS,
   type ComposeSelection,
   type FreeLineDraft,
 } from "./compose";
@@ -437,5 +438,14 @@ describe("reprises DEPOSIT et verrou de taux (D-07, D-18)", () => {
   it("une ligne de reprise n'est jamais éditable", () => {
     expect(canEditLineVatRate(depositReprise, "INVOICE", "DRAFT", "NORMAL", false)).toBe(false);
     expect(canEditLineVatRate(legacyReprise, "INVOICE", "DRAFT", "NORMAL", false)).toBe(false);
+  });
+});
+
+describe("VAT_RATE_OPTIONS (03 IN-08)", () => {
+  it("la liste partagée contient les taux français, dans l'ordre", () => {
+    expect([...FRENCH_VAT_RATE_CHOICES]).toEqual([0.2, 0.1, 0.055, 0.021, 0]);
+  });
+  it("le sélecteur propose exactement la liste partagée avec le serveur", () => {
+    expect(VAT_RATE_OPTIONS.map((option) => option.value)).toEqual([...FRENCH_VAT_RATE_CHOICES]);
   });
 });
