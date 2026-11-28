@@ -142,6 +142,24 @@ describe("envValidationSchema — validation des secrets au boot", () => {
       expect(result.value.KESSEL_AI_MODEL).toBeUndefined();
     });
 
+    it("05 IN-01 : AI_PROVIDER fait d'espaces démarre comme vide, IA désactivée", () => {
+      const result = envValidationSchema.validate({ ...validInput, AI_PROVIDER: "   " });
+      expect(result.error).toBeUndefined();
+      expect(result.value.AI_PROVIDER).toBeUndefined();
+    });
+
+    it("05 IN-01 : AI_PROVIDER entouré d'espaces vaut sa valeur nettoyée ; une valeur inconnue reste refusée", () => {
+      const result = envValidationSchema.validate({
+        ...validInput,
+        AI_PROVIDER: " anthropic ",
+        KESSEL_AI_MODEL: "m",
+        ANTHROPIC_API_KEY: "sk-ant-api03-test",
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.value.AI_PROVIDER).toBe("anthropic");
+      expect(aiError({ AI_PROVIDER: " foo " })).toContain("AI_PROVIDER doit valoir anthropic, bedrock ou openai-compatible");
+    });
+
     it("démarre avec la seule clé Anthropic : l'IA reste désactivée", () => {
       const result = envValidationSchema.validate({ ...validInput, ANTHROPIC_API_KEY: "sk-ant-api03-test" });
       expect(result.error).toBeUndefined();

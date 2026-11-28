@@ -109,8 +109,10 @@ export const envValidationSchema = Joi.object({
   PROCESSOR_AI_REGION: processorField,
   PROCESSOR_AI_ROLE: processorField,
   // IA (D-12, D-13) : aucun fournisseur ni modèle par défaut. AI_PROVIDER vide = IA désactivée ; renseigné, ses
-  // variables requises sont contrôlées par la règle racine ci-dessous (missingAiProviderVars).
+  // variables requises sont contrôlées par la règle racine ci-dessous (missingAiProviderVars). Les espaces sont
+  // retirés avant le test du vide : même tolérance que startup-guard.ts et readAiProviderConfig (05 IN-01).
   AI_PROVIDER: Joi.string()
+    .trim()
     .empty("")
     .valid(...AI_PROVIDER_KINDS)
     .optional()
