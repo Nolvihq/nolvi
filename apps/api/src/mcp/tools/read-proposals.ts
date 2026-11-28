@@ -5,10 +5,9 @@ import type { McpPrincipal } from "../mcp-principal";
 import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError, READ_TOOL_ANNOTATIONS, runTool } from "../run-tool";
 import { MCP_PAGE_SIZE, paginate } from "../tool-output";
+import { assertUuid } from "./read-invoices";
 
 // Outils de lecture des propositions. L'org vient du principal uniquement (D-03).
-
-const UUID_SCHEMA = z.uuid();
 
 // La liste reste légère : corps et lignes ne sont servis que par get_proposal.
 function toSummary(proposal: ProposalDto) {
@@ -45,7 +44,7 @@ export function registerProposalReadTools(server: McpServer, ctx: McpToolContext
     ({ proposalId }) =>
       runTool(i18n, principal, "get_proposal", async () => {
         // Même message pour un identifiant mal formé, inconnu ou d'une autre org (anti-énumération).
-        if (!UUID_SCHEMA.safeParse(proposalId).success) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
+        assertUuid(proposalId);
         const proposal = await ctx.proposals.getProposal(principal.orgId, proposalId);
         if (!proposal) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
         return proposal;

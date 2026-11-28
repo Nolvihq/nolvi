@@ -84,3 +84,6 @@ export * from "./untrusted-text";
 
 // v1.3 Phase 6 — contrat de la transmission à la plateforme agréée (connexion PA, statuts, historique).
 export * from "./contracts/einvoicing";
+
+// Version du produit, source unique de la version annoncée par le serveur MCP (05 IN-06).
+export * from "./version";

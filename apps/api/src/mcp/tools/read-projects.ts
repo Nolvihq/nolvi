@@ -5,6 +5,7 @@ import type { McpPrincipal } from "../mcp-principal";
 import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError, READ_TOOL_ANNOTATIONS, runTool } from "../run-tool";
 import { MCP_PAGE_SIZE, paginate } from "../tool-output";
+import { assertUuid } from "./read-invoices";
 
 // Outils de lecture des projets. L'org vient du principal uniquement : aucun schéma d'entrée n'en porte (D-03).
 
@@ -17,8 +18,6 @@ function forRole(project: ProjectDto, principal: McpPrincipal): McpProject {
   void _hourlyRate;
   return rest;
 }
-
-const UUID_SCHEMA = z.uuid();
 
 export function registerProjectReadTools(server: McpServer, ctx: McpToolContext, principal: McpPrincipal, i18n: McpI18n): void {
   server.registerTool(
@@ -52,7 +51,7 @@ export function registerProjectReadTools(server: McpServer, ctx: McpToolContext,
     ({ projectId }) =>
       runTool(i18n, principal, "get_project", async () => {
         // Même message pour un identifiant mal formé, inconnu ou d'une autre org (anti-énumération).
-        if (!UUID_SCHEMA.safeParse(projectId).success) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
+        assertUuid(projectId);
         const project = await ctx.projects.getProject(principal.orgId, projectId);
         if (!project) throw new McpToolError(MCP_NOT_FOUND_MESSAGE);
         return forRole(project, principal);
