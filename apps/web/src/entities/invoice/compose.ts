@@ -114,18 +114,16 @@ export function depositRefKey(ref: DepositRef): string {
   return `${ref.kind}:${ref.id}`;
 }
 
-/** D-09 : une case d'acompte est cochée par défaut quand le budget est inclus. */
-export function depositCheckedByDefault(includeBudget: boolean): boolean {
-  return includeBudget;
-}
-
-/** D-09 : tant que la case n'a pas été touchée elle suit le budget, ensuite elle garde son choix. */
+/**
+ * D-09 : une case d'acompte est cochée par défaut quand le budget est inclus ; tant qu'elle n'a pas été touchée elle
+ * suit le budget, ensuite elle garde son choix.
+ */
 export function resolveDepositChecked(
   ref: DepositRef,
   includeBudget: boolean,
   touched: ReadonlyMap<string, boolean>,
 ): boolean {
-  return touched.get(depositRefKey(ref)) ?? depositCheckedByDefault(includeBudget);
+  return touched.get(depositRefKey(ref)) ?? includeBudget;
 }
 
 /** Corps exact du POST /invoices : budget tout ou rien (D-16), clés absentes si vides. */
@@ -229,11 +227,6 @@ export function countZeroAmountEntries(entries: ReadonlyArray<{ amountHt: string
 /** D-18 : le brouillon porte au moins une ancienne ligne BUDGET négative (antérieure aux reprises DEPOSIT). */
 export function hasLegacyDeductionLines(lines: readonly InvoiceLineDto[], docType: InvoiceDocType): boolean {
   return lines.some((l) => l.sourceType === "BUDGET" && isDepositDeductionLine(l, docType));
-}
-
-/** D-11 : le brouillon porte au moins une ligne d'acompte déduit (reprise DEPOSIT ou ancienne ligne BUDGET). */
-export function hasDepositDeductionLines(lines: readonly InvoiceLineDto[], docType: InvoiceDocType): boolean {
-  return lines.some((l) => isDepositDeductionLine(l, docType));
 }
 
 /**

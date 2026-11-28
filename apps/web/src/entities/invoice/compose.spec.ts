@@ -10,9 +10,7 @@ import {
   countIgnoredTimeEntries,
   countZeroAmountEntries,
   findBudgetInvoice,
-  depositCheckedByDefault,
   depositRefKey,
-  hasDepositDeductionLines,
   hasLegacyDeductionLines,
   isZeroAmount,
   resolveDepositChecked,
@@ -346,12 +344,6 @@ describe("lignes de déduction et taux par ligne (D-07, D-11)", () => {
   const deduction = dto({ sourceType: "BUDGET", quantity: "-1" });
   const budget = dto({ sourceType: "BUDGET", quantity: "1" });
 
-  it("hasDepositDeductionLines", () => {
-    expect(hasDepositDeductionLines([budget, deduction], "INVOICE")).toBe(true);
-    expect(hasDepositDeductionLines([budget], "INVOICE")).toBe(false);
-    expect(hasDepositDeductionLines([budget, deduction], "CREDIT_NOTE")).toBe(false);
-  });
-
   it("canEditLineVatRate : TIME éditable en DRAFT NORMAL", () => {
     expect(canEditLineVatRate(dto(), "INVOICE", "DRAFT", "NORMAL", false)).toBe(true);
   });
@@ -407,10 +399,6 @@ describe("acomptes à la composition (D-09)", () => {
     expect(depositRefKey(invoiceRef)).not.toBe(depositRefKey({ kind: "PAYMENT", id: "inv-1" }));
     expect(depositRefKey(invoiceRef)).toBe(depositRefKey({ kind: "INVOICE", id: "inv-1" }));
   });
-  it("depositCheckedByDefault suit l'inclusion du budget", () => {
-    expect(depositCheckedByDefault(true)).toBe(true);
-    expect(depositCheckedByDefault(false)).toBe(false);
-  });
   it("resolveDepositChecked : non touchée, suit includeBudget", () => {
     const touched = new Map<string, boolean>();
     expect(resolveDepositChecked(invoiceRef, true, touched)).toBe(true);
@@ -431,11 +419,6 @@ describe("reprises DEPOSIT et verrou de taux (D-07, D-18)", () => {
   const legacyReprise = dto({ sourceType: "BUDGET", quantity: "-1" });
   const budget = dto({ sourceType: "BUDGET", quantity: "1" });
 
-  it("hasDepositDeductionLines reconnaît DEPOSIT et BUDGET négatifs", () => {
-    expect(hasDepositDeductionLines([budget, depositReprise], "INVOICE")).toBe(true);
-    expect(hasDepositDeductionLines([budget, legacyReprise], "INVOICE")).toBe(true);
-    expect(hasDepositDeductionLines([budget], "INVOICE")).toBe(false);
-  });
   it("hasLegacyDeductionLines ne reconnaît que les BUDGET négatifs", () => {
     expect(hasLegacyDeductionLines([budget, legacyReprise], "INVOICE")).toBe(true);
     expect(hasLegacyDeductionLines([budget, depositReprise], "INVOICE")).toBe(false);

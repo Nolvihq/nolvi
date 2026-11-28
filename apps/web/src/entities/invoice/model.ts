@@ -391,7 +391,15 @@ export function lineOriginLabel(line: Pick<InvoiceLineDto, "sourceType" | "quant
 
 const AMOUNT_SCALE_DECIMALS = 4;
 const CENTS_DECIMALS = 2;
+const CENTS_PER_EURO = 100;
 const PERCENT = 100;
+
+// Centimes entiers -> "x.yy" (123n -> "1.23"), jamais de division flottante sur un montant.
+function centsToDecimal(cents: bigint): string {
+  const whole = cents / BigInt(CENTS_PER_EURO);
+  const frac = (cents % BigInt(CENTS_PER_EURO)).toString().padStart(CENTS_DECIMALS, "0");
+  return `${whole.toString()}.${frac}`;
+}
 
 // "12.5" -> 125000n (4 décimales) ; entier BigInt, jamais de flottant pour un montant (T-6-12).
 function toScaledInt(value: string): bigint | null {
@@ -426,8 +434,8 @@ export function isFullyCoveredByDeposits(inv: {
 
 /** D-23 : note d'écart d'arrondi (valeur absolue en euros), null sans écart ou sans montant encaissé. */
 export function roundingGapNote(gapCents: number | null, collectedAmountTtc: string | null): string | null {
-  if (gapCents === null || gapCents === 0 || collectedAmountTtc === null) return null;
-  const gap = formatEur(Math.abs(gapCents) / PERCENT);
+  if (gapCents === null || gapCents === 0 || !Number.isInteger(gapCents) || collectedAmountTtc === null) return null;
+  const gap = formatEur(centsToDecimal(BigInt(Math.abs(gapCents))));
   return i18n.t("invoice:notice.rounding_gap", { gap, collected: formatEur(collectedAmountTtc) });
 }
 
@@ -479,9 +487,7 @@ export function lineTotalHt(quantity: string, unitPrice: string): string | null 
   const negative = product < BigInt(0);
   const abs = negative ? -product : product;
   const cents = (abs + divisor / BigInt(2)) / divisor;
-  const whole = cents / BigInt(PERCENT);
-  const frac = (cents % BigInt(PERCENT)).toString().padStart(CENTS_DECIMALS, "0");
-  return `${negative && cents !== BigInt(0) ? "-" : ""}${whole.toString()}.${frac}`;
+  return `${negative && cents !== BigInt(0) ? "-" : ""}${centsToDecimal(cents)}`;
 }
 
 /** Taux de TVA affiché : "0.2000" -> "20 %" (fr) ou "20%" (en), "0.0550" -> "5,5 %" ou "5.5%". */

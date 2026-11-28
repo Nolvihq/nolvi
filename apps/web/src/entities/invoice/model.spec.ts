@@ -821,6 +821,10 @@ describe("roundingGapNote (D-23)", () => {
     expect(roundingGapNote(null, "100.00")).toBeNull();
     expect(roundingGapNote(1, null)).toBeNull();
   });
+  it("écart non entier (donnée illisible) : null plutôt qu'une exception", () => {
+    expect(roundingGapNote(1.5, "100.00")).toBeNull();
+    expect(roundingGapNote(Number.NaN, "100.00")).toBeNull();
+  });
 });
 
 describe("autoEmailNotice (D-19)", () => {
