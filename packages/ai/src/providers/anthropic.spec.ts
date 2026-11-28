@@ -140,6 +140,17 @@ describe("AnthropicProposalGenerator.generate", () => {
     expect(result).not.toHaveProperty("orgId");
   });
 
+  it("(i) ne lit que le bloc nommé emit_proposal : un autre appel d'outil, même valide, est ignoré", async () => {
+    const otherTool = { type: "tool_use", id: "tu_0", name: "autre_outil", input: { ...VALID_PROPOSAL, scope: "Autre" } };
+    const emit = { type: "tool_use", id: "tu_1", name: "emit_proposal", input: VALID_PROPOSAL };
+    const create = vi.fn().mockResolvedValue({ content: [otherTool, emit] });
+
+    const result = await generatorWith(create).generate(INPUT);
+
+    expect(result).toEqual(VALID_PROPOSAL);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it("envoie le modèle déclaré dans la requête", async () => {
     const create = vi.fn().mockResolvedValue(toolReply(VALID_PROPOSAL));
 

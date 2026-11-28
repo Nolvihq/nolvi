@@ -81,7 +81,9 @@ Réponds uniquement en appelant l'outil ${GENERATE_TOOL_NAME}.`,
         logger.log({ provider: "anthropic", model, stop_reason: message.stop_reason });
 
         // Le SDK a déjà parsé .input. Ne jamais loguer `message` (peut contenir un écho du brief).
-        const block = message.content.find((b) => b.type === "tool_use");
+        // Seul le bloc de l'outil emit_proposal est lu : un appel d'outil inventé par la réponse (send_invoice...)
+        // n'est ni exécuté ni parsé comme proposition (T-05-68).
+        const block = message.content.find((b) => b.type === "tool_use" && b.name === GENERATE_TOOL_NAME);
         return block?.type === "tool_use" ? block.input : null;
       },
       onProviderResponse,
