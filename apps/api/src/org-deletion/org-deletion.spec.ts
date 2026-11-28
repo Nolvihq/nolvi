@@ -288,6 +288,29 @@ describe("e2e suppression d'organisation (RGPD-02 — real PG)", () => {
     expect(await app.basePrisma.mcpConnection.count({ where: { orgId: survivorOrgId, clientId: survivorToken.client.client_id } })).toBe(1);
   });
 
+  it("05 IN-08 : la suppression du compte retire son identifiant des journaux MCP des autres orgs ; les lignes restent, celles des autres membres gardent le leur", async () => {
+    const { owner, orgId } = await readyOwner("del-mcp-audit");
+    await addMember(app, survivor.cookie, survivorOrgId, owner.userId, "member");
+    const ownerRow = await app.basePrisma.mcpAudit.create({
+      data: { orgId: survivorOrgId, userId: owner.userId, tool: "list_projects", outcome: "OK" },
+    });
+    const survivorRow = await app.basePrisma.mcpAudit.create({
+      data: { orgId: survivorOrgId, userId: survivor.userId, tool: "list_contacts", outcome: "OK" },
+    });
+
+    const res = await postDeletion(app, owner.cookie, await confirmed(orgId));
+
+    expect(res.status).toBe(204);
+    const kept = await app.basePrisma.mcpAudit.findUniqueOrThrow({ where: { id: ownerRow.id } });
+    expect(kept.userId).toBeNull();
+    expect(kept.orgId).toBe(survivorOrgId);
+    expect(kept.tool).toBe("list_projects");
+    expect(kept.outcome).toBe("OK");
+    expect(kept.createdAt).toEqual(ownerRow.createdAt);
+    const untouched = await app.basePrisma.mcpAudit.findUniqueOrThrow({ where: { id: survivorRow.id } });
+    expect(untouched.userId).toBe(survivor.userId);
+  });
+
   it("un échec de purge du stockage ou d'envoi d'email répond 204 quand même et se journalise sans clé ni adresse", async () => {
     const { owner, orgId } = await readyOwner("del-failures");
     const member = await signUpVerified(app, "del-failing-member");

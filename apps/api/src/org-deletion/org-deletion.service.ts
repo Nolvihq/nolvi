@@ -252,6 +252,9 @@ async function runDeletion(
     // Connexions d'assistants du compte dans d'autres orgs (userId sans clé étrangère) et ses jetons OAuth.
     await client.query(`DELETE FROM "McpConnection" WHERE "userId" = $1`, [userId]);
     await purgeOAuth(client, "userId", userId);
+    // Journal d'audit MCP des autres orgs : les lignes restent pour l'organisation (outil, résultat, date), mais le
+    // compte supprimé n'y est plus nommé (RGPD-02, 05 IN-08). La colonne n'a pas de clé étrangère vers le compte.
+    await client.query(`UPDATE "McpAudit" SET "userId" = NULL WHERE "userId" = $1`, [userId]);
     await client.query(`DELETE FROM "user" WHERE "id" = $1`, [userId]);
     await client.query("COMMIT");
     return collected;
