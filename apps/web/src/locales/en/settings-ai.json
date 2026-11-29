@@ -1,0 +1,42 @@
+{
+  "page": {
+    "title": "AI and quotas",
+    "intro": "Control how your organisation uses AI and track your quotas for the month.",
+    "load_error": "Unable to load the settings."
+  },
+  "generation": {
+    "title": "AI generation",
+    "switch_label": "Enable AI for my organisation",
+    "switch_help_owner": "When AI is disabled, the generation buttons stay visible but inactive, and the API refuses any generation.",
+    "switch_help_member": "This setting is managed by the organisation owner.",
+    "not_configured_owner": "AI is not configured on this instance. Enter the provider, the model and the key in the API configuration.",
+    "not_configured_member": "AI is not available on this instance.",
+    "not_provided": "Not provided",
+    "provider": "Provider",
+    "model": "Model",
+    "processing": "Processing",
+    "untested_notice": "This model is not on the list of models validated by the project. It may work, but the quality of the proposals has not been checked: review them before sending.",
+    "subprocessors_link": "See the list of subprocessors",
+    "enabled_toast": "AI enabled for your organisation.",
+    "disabled_toast": "AI disabled for your organisation.",
+    "update_error": "Unable to change the setting. Try again."
+  },
+  "model_badge": {
+    "tested": "Tested by the project",
+    "untested": "Not tested"
+  },
+  "usage": {
+    "title": "Usage this month",
+    "ai_label": "AI generations",
+    "pdf_label": "Proposals as PDF",
+    "unlimited": "{{used}} this month · unlimited",
+    "reached": "Quota reached.",
+    "reset_note": "Resets on {{date}}.",
+    "quota_note": "The quota never blocks issuing an invoice, its PDF, Factur-X or credit notes. Links sent to your clients stay open."
+  },
+  "quota": {
+    "ai_message": "Monthly AI quota reached ({{used}}/{{limit}}), resets on {{date}}. You can still write the proposal by hand.",
+    "pdf_message": "Monthly PDF quota reached ({{used}}/{{limit}}), resets on {{date}}.",
+    "pdf_export_failed": "Unable to generate the PDF. Try again."
+  }
+}

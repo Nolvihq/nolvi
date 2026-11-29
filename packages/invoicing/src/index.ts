@@ -20,12 +20,16 @@ export { assertDraft } from "./invoice-guards";
 export {
   InvoiceIssueService,
   buildIssuanceData,
+  isFullyCoveredByDeductions,
   toInvoiceDto,
   type OrgIdentity,
   type ClientIdentity,
   type IssueInvoiceRow,
   type IssueLineRow,
 } from "./invoice-issue.service";
+
+// Couture d'émission (v1.3 phase 6, D-07) : appelée dans la transaction d'émission, implémentée par apps/api.
+export { INVOICE_ISSUED_HOOK, type InvoiceIssuedHook } from "./invoice-issued-hook";
 
 // Avoir (CREDIT_NOTE, INV-09) — seule correction légale : nouvelle facture série AV (compteur
 // indépendant), lignes miroir négatées, pointant l'originale (correctedInvoiceId). Original immuable.
@@ -39,4 +43,13 @@ export { InvoicePdfService } from "./invoice-pdf.service";
 // Factur-X (Phase 3, FX-03) — client HTTP best-effort du microservice Python (jamais de throw, null si
 // KO) + mapper pur InvoiceDto -> payload (snapshots figés recopiés verbatim, lineTotal réparti).
 export { FacturxClientService } from "./facturx-client.service";
-export { toFacturxPayload, allocateLineTotals, type FacturxPayload, type FacturxLine } from "./facturx-payload";
+export {
+  toFacturxPayload,
+  allocateLineTotals,
+  invoiceBillingRole,
+  depositFacts,
+  type DepositFacts,
+  type FacturxPayload,
+  type FacturxLine,
+  type InvoiceBillingRole,
+} from "./facturx-payload";

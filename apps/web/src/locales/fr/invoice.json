@@ -1,0 +1,103 @@
+{
+  "status": {
+    "draft": "Brouillon",
+    "issued": "Émise",
+    "overdue": "En retard",
+    "paid": "Payée",
+    "credit_note": "Avoir"
+  },
+  "facturx_status": {
+    "pending": "En cours",
+    "done": "Prêt",
+    "failed": "Échec"
+  },
+  "line_source": {
+    "budget": "Budget",
+    "time": "Temps",
+    "free": "Libre",
+    "deposit": "Acompte"
+  },
+  "tooltip": {
+    "owner_only": "Réservé au propriétaire de l'organisation.",
+    "legal_incomplete": "Complétez les informations de la facture avant d'émettre.",
+    "credit_note_exists": "Un avoir existe déjà pour cette facture."
+  },
+  "legal_field": {
+    "siret": "SIRET de votre organisation (14 chiffres)",
+    "siren": "SIREN/SIRET du client (clients français)",
+    "buyer_siret": "SIRET du client (14 chiffres, entité publique)",
+    "operation_category": "Catégorie d'opération de la facture",
+    "legal_street": "Adresse légale : rue",
+    "legal_postal_code": "Adresse légale : code postal",
+    "legal_city": "Adresse légale : ville",
+    "legal_country": "Adresse légale : pays",
+    "street": "Adresse du client : rue",
+    "postal_code": "Adresse du client : code postal",
+    "city": "Adresse du client : ville",
+    "country": "Adresse du client : pays",
+    "client": "Aucun client rattaché. Rattachez un client avant d'émettre.",
+    "vat_number": "Numéro de TVA intracommunautaire de votre organisation",
+    "routing_address": "Adresse de routage (SIREN suivi d'au plus deux suffixes)",
+    "due_date": "Date d'échéance de la facture",
+    "lines": "Au moins une ligne de facture"
+  },
+  "legal_invalid": {
+    "buyer_siren": "Le SIREN ou le SIRET du client n'est pas valide : vérifiez les chiffres.",
+    "buyer_routing": "L'adresse de facturation électronique du client n'est pas valide.",
+    "seller_siret": "Le SIRET de votre organisation n'est pas valide : vérifiez les chiffres.",
+    "seller_routing": "Votre adresse de facturation électronique n'est pas valide.",
+    "due_date_past": "La date d'échéance est antérieure à la date d'émission : modifiez-la."
+  },
+  "title": {
+    "draft_deposit": "Brouillon de facture d'acompte",
+    "draft": "Brouillon de facture",
+    "credit_note": "Avoir {{number}}",
+    "deposit": "Facture d'acompte {{number}}",
+    "invoice": "Facture {{number}}"
+  },
+  "vat_rate": "{{value}} %",
+  "errors": {
+    "description_required": "Description requise.",
+    "quantity_invalid": "Quantité invalide.",
+    "price_invalid": "Prix invalide.",
+    "selection_required": "Sélectionnez au moins une ligne, une saisie ou ajoutez une ligne libre.",
+    "legal_identity_unavailable": "Identité légale indisponible : taux de TVA inconnu. Rechargez la page puis réessayez.",
+    "delivery_address": "Complétez la rue, le code postal et la ville, ou videz l'adresse.",
+    "delivery_country": "Choisissez un pays pour l'adresse de livraison."
+  },
+  "deposit": {
+    "undeducted_title_one": "Un acompte du projet n'est pas déduit de ce solde.",
+    "undeducted_title_other": "{{count}} acomptes du projet ne sont pas déduits de ce solde.",
+    "undeducted_sentence_one": "Le client l'a déjà payé : déduisez-le de ce solde avant d'émettre.",
+    "undeducted_sentence_other": "Le client les a déjà payés : déduisez-les de ce solde avant d'émettre.",
+    "undeducted_success_one": "Acompte déduit. Vérifiez le net à payer, puis émettez la facture.",
+    "undeducted_success_other": "Acomptes déduits. Vérifiez le net à payer, puis émettez la facture.",
+    "undeducted_label": "Acompte {{number}} · {{date}}",
+    "undeducted_label_no_invoice": "Acompte encaissé le {{date}} (sans facture)",
+    "deduction_label": "Acompte déduit",
+    "banner_title_one": "Une facture d'acompte attend d'être émise.",
+    "banner_title_other": "{{count}} factures d'acompte attendent d'être émises.",
+    "banner_body_one": "Le paiement du client est enregistré. Vérifiez le brouillon, complétez ce qui manque, puis émettez-le en un clic.",
+    "banner_body_other": "Les paiements des clients sont enregistrés. Vérifiez chaque brouillon, complétez ce qui manque, puis émettez-le en un clic.",
+    "banner_link_one": "Voir le brouillon",
+    "banner_link_other": "Voir les brouillons"
+  },
+  "notice": {
+    "rounding_gap": "Écart de {{gap}} entre le TTC de la facture et le montant encaissé ({{collected}}) : arrondi du HT et de la TVA.",
+    "auto_email_failed": "L'envoi par email a échoué. L'émission de la facture n'est pas affectée. Renvoyez-la avec « Envoyer par email ».",
+    "auto_email_no_smtp": "Email non envoyé : SMTP non configuré. Téléchargez le PDF pour l'envoyer vous-même.",
+    "auto_email_no_recipient": "Email non envoyé : le contact du deal n'a pas d'adresse email. Utilisez « Envoyer par email » pour saisir le destinataire."
+  },
+  "payment": {
+    "status": {
+      "pending": "En attente",
+      "paid": "Payé",
+      "failed": "Échoué"
+    },
+    "kind": {
+      "deposit": "Acompte",
+      "balance": "Solde",
+      "invoice": "Facture"
+    }
+  }
+}

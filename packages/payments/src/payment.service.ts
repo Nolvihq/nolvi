@@ -1,5 +1,5 @@
 // PaymentService — domaine paiements Stripe (Phase 3, PAY-01..05).
-// Wave 3 : handleWebhookEvent + createBalance + getPublicPaymentByToken implémentés (PAY-02..05).
+// handleWebhookEvent + getPublicPaymentByToken implémentés (PAY-02..04). Pas de solde automatique (D-16).
 //
 // FOUND-05 : ce service importe UNIQUEMENT @kessel/db + @kessel/shared (+ node:crypto).
 // L'orchestration cross-domaine (proposals → payments) est faite dans apps/api (Plan 02).
@@ -55,17 +55,6 @@ export interface CreateDepositPending {
   depositPending: true;
 }
 
-export interface CreateBalanceArgs {
-  orgId: string;
-  projectId: string;
-  balanceCents: number;
-}
-
-export interface CreateBalanceResult {
-  paymentId: string;
-  paymentToken: string;
-}
-
 // D-01 : durée de vie d'un lien de paiement de facture.
 export const PAYMENT_LINK_TTL_DAYS = 30;
 const MS_PER_DAY = 86_400_000;
@@ -110,6 +99,13 @@ export interface PublicPaymentView {
   amountCents: number;
   currency: string;
   orgName: string;
+  // Langue de l'organisation (defaultLocale) : la page de paiement s'ouvre dans cette langue (I18N-01, Q3).
+  locale: "fr" | "en";
+}
+
+// Normalise Organization.defaultLocale vers les deux langues prises en charge : une balise en* donne en, le reste fr.
+function toPublicLocale(value: string | null | undefined): "fr" | "en" {
+  return value && /^en(-|$)/i.test(value) ? "en" : "fr";
 }
 
 // PaymentReceivedPayload — exported so apps/api StripeWebhookController can type the result.
@@ -197,44 +193,6 @@ export class PaymentService {
       this.logger.error(`createDeposit: Stripe error for project ${projectId} — ${message}`);
       return { depositPending: true };
     }
-  }
-
-  /**
-   * Crée un PaymentIntent Stripe pour le solde (après acompte PAID) et persiste le Payment row.
-   *
-   * PAY-05 : appelé APRÈS le commit de la $transaction webhook (appel Stripe réseau hors tx —
-   * Pitfall 4 RESEARCH.md). Génère un token de paiement public pour la page de paiement du solde.
-   * T-3-card : client_secret jamais loggé.
-   */
-  async createBalance(args: CreateBalanceArgs): Promise<CreateBalanceResult> {
-    const { orgId, projectId, balanceCents } = args;
-
-    // Appel Stripe réseau HORS $transaction (Pitfall 4 — race condition DEPOSIT+BALANCE).
-    const pi = await this.stripe.paymentIntents.create({
-      amount: balanceCents,
-      currency: "eur",
-      automatic_payment_methods: { enabled: true, allow_redirects: "never" },
-      metadata: { projectId, orgId },
-    });
-
-    const paymentToken = generatePaymentToken();
-    const paymentTokenHash = hashPaymentToken(paymentToken);
-
-    const prisma = await getBasePrisma();
-    const payment = await prisma.payment.create({
-      data: {
-        orgId,
-        projectId,
-        kind: "BALANCE",
-        status: "PENDING",
-        amountCents: balanceCents,
-        currency: "EUR",
-        stripePaymentIntentId: pi.id,
-        paymentTokenHash,
-      } as never,
-    });
-
-    return { paymentId: (payment as unknown as { id: string }).id, paymentToken };
   }
 
   /**
@@ -327,10 +285,11 @@ export class PaymentService {
     const orgRow = await kysely
       .selectFrom("organization")
       .where("id", "=", payment.orgId)
-      .select("name")
+      .select(["name", "defaultLocale"])
       .executeTakeFirst();
 
     const orgName = orgRow?.name ?? "";
+    const locale = toPublicLocale(orgRow?.defaultLocale);
 
     let invoiceView: PublicPaymentView["invoice"] = null;
     let invoicePaid = false;
@@ -367,6 +326,7 @@ export class PaymentService {
       amountCents: payment.amountCents,
       currency: payment.currency,
       orgName,
+      locale,
       invoice: invoiceView,
     };
 
@@ -402,10 +362,10 @@ export class PaymentService {
    * Résolution org (T-3-iso) : UNIQUEMENT via Payment.stripePaymentIntentId — JAMAIS metadata.orgId.
    * Forward-only (T-3-replay) : si status déjà PAID → aucune écriture ; FAILED n'est jamais figé face à un succès.
    * Événements traités : payment_intent.succeeded → PAID ; payment_intent.payment_failed → FAILED.
-   * PAY-05 : si DEPOSIT → PAID, crée le BALANCE PaymentIntent APRÈS le commit de la $transaction.
+   * D-16 : aucun solde automatique après un acompte PAID — le solde se règle par le lien de la facture de solde.
    */
   async handleWebhookEvent(event: unknown): Promise<PaymentWebhookResult | void> {
-    const ev = event as { id: string; type: string; data: { object: unknown } };
+    const ev = event as { id: string; type: string; created?: unknown; data: { object: unknown } };
 
     // Idempotence : si cet eventId a déjà été traité → no-op (T-3-replay).
     const prisma = await getBasePrisma();
@@ -442,49 +402,25 @@ export class PaymentService {
 
     const newStatus = ev.type === "payment_intent.succeeded" ? "PAID" : "FAILED";
 
+    // C-05 : date d'encaissement = event.created (reste juste après une panne d'endpoint, contrairement à
+    // l'heure de réception), repli sur l'heure courante si absente. Écrite dans la transaction du passage PAID.
+    const paidAt =
+      newStatus === "PAID"
+        ? typeof ev.created === "number" && Number.isFinite(ev.created)
+          ? new Date(ev.created * 1000)
+          : new Date()
+        : undefined;
+
     // Write dans $transaction : payment.update + processedStripeEvent.create (atomique).
     await prisma.$transaction(async (tx) => {
       await tx.payment.update({
         where: { id: payment.id },
-        data: { status: newStatus },
+        data: paidAt ? { status: newStatus, paidAt } : { status: newStatus },
       });
       await tx.processedStripeEvent.create({
         data: { eventId: ev.id, type: ev.type },
       });
     });
-
-    // PAY-05 : si DEPOSIT PAID → créer le BALANCE PaymentIntent APRÈS commit de la $transaction.
-    // Appel Stripe réseau hors $transaction (Pitfall 4 RESEARCH.md — évite verrous + race condition).
-    if (newStatus === "PAID" && payment.kind === "DEPOSIT" && payment.projectId) {
-      try {
-        // Lire le budgetSnapshot du projet pour calculer le solde.
-        const project = await kysely
-          .selectFrom("Project")
-          .where("id", "=", payment.projectId)
-          .select("budgetSnapshot")
-          .executeTakeFirst();
-
-        // Base du solde = TTC figé à la signature, cohérent avec l'acompte TTC (WR-01). Snapshot signé avant
-        // ce changement (pas de ttcTotal) : repli sur total, base HT de l'époque où l'acompte l'était aussi.
-        // Strings EUR (decimal toFixed(2)) converties en centimes (T-3-amount).
-        const snapshot = project?.budgetSnapshot as { total?: string; ttcTotal?: string } | null | undefined;
-        const baseTotal = snapshot?.ttcTotal ?? snapshot?.total;
-        const totalCents = baseTotal ? toCents(baseTotal) : 0;
-        const balanceCents = totalCents - payment.amountCents;
-
-        if (balanceCents > 0) {
-          await this.createBalance({
-            orgId: payment.orgId,
-            projectId: payment.projectId,
-            balanceCents,
-          });
-        }
-      } catch (err: unknown) {
-        // Résilience : échec Stripe sur createBalance ne doit pas invalider le PAID du DEPOSIT.
-        const message = err instanceof Error ? err.message : String(err);
-        this.logger.error(`handleWebhookEvent: createBalance failed for project ${payment.projectId} — ${message}`);
-      }
-    }
 
     // API-04 (FOUND-05) : retourner le payload payment.received quand newStatus === PAID.
     // Le controller (StripeWebhookController dans apps/api) émet l'event — JAMAIS depuis ce service.

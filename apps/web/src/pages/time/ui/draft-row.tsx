@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { TableCell, TableRow } from "@/shared/ui/table";
 import { cn } from "@/shared/lib/utils";
@@ -34,6 +35,7 @@ interface TaskSelectProps {
 
 // Monté uniquement quand un projet est choisi : useProjectTasks n'a pas d'option `enabled`.
 function TaskSelect({ projectId, taskId, onChange }: TaskSelectProps) {
+  const { t } = useTranslation();
   const { data: tasks = [] } = useProjectTasks(projectId);
   return (
     <Select
@@ -43,11 +45,11 @@ function TaskSelect({ projectId, taskId, onChange }: TaskSelectProps) {
         onChange(task ? { id: task.id, title: task.title } : null);
       }}
     >
-      <SelectTrigger className="h-9" aria-label="Tâche">
+      <SelectTrigger className="h-9" aria-label={t("time:draft.task")}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={NO_TASK_VALUE}>Aucune tâche</SelectItem>
+        <SelectItem value={NO_TASK_VALUE}>{t("time:draft.no_task")}</SelectItem>
         {tasks.map((task) => (
           <SelectItem key={task.id} value={task.id}>
             {task.title}
@@ -67,14 +69,15 @@ interface DraftRowProps {
 }
 
 export function DraftRow({ draft, days, onChange, removeButton, onInvalid }: DraftRowProps) {
+  const { t, i18n } = useTranslation();
   const { data: projects = [] } = useProjects();
   const projectTriggerRef = useRef<HTMLButtonElement>(null);
   const activeProjects = useMemo(
     () =>
       projects
         .filter((project) => project.status === "ACTIVE")
-        .sort((a, b) => a.title.localeCompare(b.title, "fr")),
-    [projects],
+        .sort((a, b) => a.title.localeCompare(b.title, i18n.language)),
+    [projects, i18n.language],
   );
 
   useEffect(() => {
@@ -96,8 +99,8 @@ export function DraftRow({ draft, days, onChange, removeButton, onInvalid }: Dra
                 onChange({ projectId, projectTitle: project.title, taskId: null, taskTitle: null });
               }}
             >
-              <SelectTrigger ref={projectTriggerRef} className="h-9" aria-label="Projet">
-                <SelectValue placeholder="Projet" />
+              <SelectTrigger ref={projectTriggerRef} className="h-9" aria-label={t("time:draft.project")}>
+                <SelectValue placeholder={t("time:draft.project")} />
               </SelectTrigger>
               <SelectContent>
                 {activeProjects.map((project) => (

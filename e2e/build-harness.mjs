@@ -3,6 +3,8 @@ import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { copyI18nCatalogues } from "../apps/api/copy-i18n.mjs";
+import { assertExternalsResolvable } from "../apps/api/check-bundle-externals.mjs";
 
 // Bundle du harness UAT (e2e/serve-test-app.ts) en un module ESM exécutable par `node`.
 //
@@ -34,6 +36,7 @@ const PACKAGE_ENTRIES = {
   "@kessel/invoicing": "packages/invoicing/src/index.ts",
   "@kessel/portal": "packages/portal/src/index.ts",
   "@kessel/ai": "packages/ai/src/index.ts",
+  "@kessel/einvoicing": "packages/einvoicing/src/index.ts",
   "@kessel/payments": "packages/payments/src/index.ts",
 };
 
@@ -71,7 +74,7 @@ const banner = {
 };
 
 export async function buildHarness() {
-  await build({
+  const result = await build({
     bundle: true,
     platform: "node",
     format: "esm",
@@ -81,10 +84,16 @@ export async function buildHarness() {
     banner,
     sourcemap: "inline",
     logLevel: "warning",
+    metafile: true,
     plugins: [swcDecoratorMetadataPlugin],
     entryPoints: [resolve(repoRoot, "e2e/serve-test-app.ts")],
     outfile: HARNESS_BUNDLE,
   });
+  // Le harnais résout les paquets comme le bundle de production : une dépendance non déclarée dans apps/api fait échouer
+  // le build ici, comme dans apps/api/esbuild.mjs, au lieu d'être masquée (G-07-1).
+  assertExternalsResolvable(result.metafile, HARNESS_BUNDLE);
+  // Catalogues i18n à côté du bundle (__dirname du bundle = dist/e2e) : sinon les clés ressortent brutes.
+  await copyI18nCatalogues(dirname(HARNESS_BUNDLE));
   return HARNESS_BUNDLE;
 }
 

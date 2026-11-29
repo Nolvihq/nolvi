@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import type { InvoiceDetailDto } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -12,8 +13,6 @@ import { useSendInvoiceEmail, useSendReminderEmail } from "@/entities/invoice/ap
 import { defaultMailLocale, isValidEmail, type MailLocale } from "@/entities/mail/model";
 import {
   LOCALE_OPTIONS,
-  RECIPIENT_HELP,
-  RECIPIENT_HELP_EMPTY,
   initialRecipient,
   invoiceSentToast,
   recipientOptions,
@@ -44,6 +43,7 @@ interface SendInvoiceDialogProps {
 }
 
 export function SendInvoiceDialog({ mode, invoice, orgLocale, open, onOpenChange }: SendInvoiceDialogProps) {
+  const { t } = useTranslation();
   const sendInvoice = useSendInvoiceEmail();
   const sendReminder = useSendReminderEmail();
   const { data: contacts = [] } = useContacts();
@@ -99,7 +99,8 @@ export function SendInvoiceDialog({ mode, invoice, orgLocale, open, onOpenChange
     );
   };
 
-  const helpText = options.length > 0 ? RECIPIENT_HELP : RECIPIENT_HELP_EMPTY;
+  const helpText =
+    options.length > 0 ? t("invoice-payment:send.recipient.help") : t("invoice-payment:send.recipient.help_empty");
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -120,7 +121,7 @@ export function SendInvoiceDialog({ mode, invoice, orgLocale, open, onOpenChange
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
           <div>
             <Label htmlFor={RECIPIENT_ID} className="mb-1.5 block">
-              Destinataire
+              {t("invoice-payment:send.recipient.label")}
             </Label>
             <Input
               ref={inputRef}
@@ -128,7 +129,7 @@ export function SendInvoiceDialog({ mode, invoice, orgLocale, open, onOpenChange
               type="email"
               list={DATALIST_ID}
               value={to}
-              placeholder="client@exemple.fr"
+              placeholder={t("invoice-payment:send.recipient.placeholder")}
               disabled={isPending}
               aria-invalid={errors.to ? true : undefined}
               aria-describedby={errors.to ? `${RECIPIENT_HELP_ID} ${RECIPIENT_ERROR_ID}` : RECIPIENT_HELP_ID}
@@ -155,7 +156,7 @@ export function SendInvoiceDialog({ mode, invoice, orgLocale, open, onOpenChange
 
           <div>
             <Label htmlFor={LOCALE_ID} className="mb-1.5 block">
-              Langue de l'email
+              {t("invoice-payment:send.locale_label")}
             </Label>
             <Select value={locale} disabled={isPending} onValueChange={(value) => setLocale(value as MailLocale)}>
               <SelectTrigger id={LOCALE_ID} className="h-10">
@@ -175,7 +176,7 @@ export function SendInvoiceDialog({ mode, invoice, orgLocale, open, onOpenChange
 
           <DialogFooter>
             <Button type="button" variant="outline" disabled={isPending} onClick={() => handleOpenChange(false)}>
-              Ne pas envoyer
+              {t("invoice-payment:send.cancel")}
             </Button>
             <Button type="submit" disabled={isPending || !isValidEmail(to)} aria-busy={isPending}>
               {isPending ? copy.pending : copy.submit}

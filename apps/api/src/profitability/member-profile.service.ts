@@ -16,7 +16,10 @@ export class MemberProfileService {
   async upsert(orgId: string, userId: string, input: MemberProfileInput): Promise<MemberProfileDto> {
     // Garde IDOR (T-04-25) : un userId hors org (ou inexistant) ne doit créer aucune ligne.
     if ((await getMemberRole(orgId, userId)) === null) {
-      throw new NotFoundException("Membre introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Membre introuvable dans l'organisation.",
+        i18nKey: "api.profitability.member_not_found",
+      });
     }
 
     const values = {

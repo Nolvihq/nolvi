@@ -1,32 +1,15 @@
 import Decimal from "decimal.js";
 
-// buildDepositDeductionLines (D-11) — déduction des acomptes/soldes v1.1 (Payment DEPOSIT|BALANCE PAID)
-// sur la facture de budget. Fonction pure : aucune I/O, l'appelant (createDraft) fournit les paiements
-// déjà filtrés (PAID, projet) et la date d'encaissement (parisToday(payment.updatedAt), A2).
+// Briques de répartition d'un encaissé entre les taux de TVA du budget, partagées par la facture d'acompte
+// (deposit-invoice.ts) et la reprise (deposit-reprise.ts). Fonctions pures : aucune I/O.
 //
 // RÈGLES :
-//  - Convention Factur-X / EN16931 (BR-27) : quantité -1, prix unitaire TOUJOURS positif. Jamais de
-//    prix négatif. Même convention que l'avoir (credit-note.service.ts).
 //  - Les paiements sont en TTC quand le snapshot budget porte ttcTotal (WR-01), sinon en HT :
 //    paymentsAreTtc=false => aucune division par (1+r) (Pitfall 2).
-//  - TTC -> HT par groupe de taux : le paiement est réparti entre les groupes au prorata de leur TTC
-//    (centimes entiers, méthode du plus fort reste : somme exacte), puis HT = part / (1+r),
-//    ROUND_HALF_UP à 2 décimales.
-//  - Plafonnement : le HT déduit d'un groupe ne dépasse jamais son HT restant (jamais de groupe négatif).
-//  - Une ligne par paiement et par groupe de taux ; une part nulle (0.00) ne produit pas de ligne.
-//  - Écart de centime accepté : |écart| <= 0.01 entre (budget TTC - paiements) et le TTC de la facture,
-//    dû à l'arrondi HT par groupe.
-//  - Limite connue A5 : Kessel n'émet pas de facture d'acompte pour les paiements Stripe v1.1, le libellé
-//    ne référence donc aucun numéro de facture d'acompte.
+//  - Un encaissé se répartit entre les groupes de taux au prorata de leur TTC, en centimes entiers
+//    (méthode du plus fort reste : somme exacte).
 //
 // Pas de Decimal.set() global : chaque arrondi est explicite. Aucun Number sur un montant.
-
-export type DepositPaymentInput = {
-  kind: "DEPOSIT" | "BALANCE";
-  amountCents: number;
-  /** Date d'encaissement YYYY-MM-DD (Europe/Paris), calculée par l'appelant. */
-  paidOn: string;
-};
 
 export type BudgetVatLineInput = {
   quantity: string;
@@ -35,24 +18,7 @@ export type BudgetVatLineInput = {
   vatRate: number;
 };
 
-export type DepositDeductionLine = {
-  description: string;
-  quantity: "-1";
-  unitPrice: string;
-  vatRate: number;
-};
-
-const DEPOSIT_LABEL = "Acompte déjà versé";
-const BALANCE_LABEL = "Solde déjà versé";
-const DEDUCTION_QUANTITY = "-1";
-const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const AMOUNT_DECIMALS = 2;
-
-function formatPaidOn(paidOn: string): string {
-  const m = YMD_PATTERN.exec(paidOn);
-  if (!m) throw new Error(`paidOn invalide (YYYY-MM-DD attendu) : ${paidOn}`);
-  return `${m[3]}/${m[2]}/${m[1]}`;
-}
 
 /**
  * Répartit `totalCents` entre des poids en centimes entiers, somme exacte (plus fort reste).
@@ -80,9 +46,9 @@ export function allocateCentsLargestRemainder(totalCents: number, weights: reado
   return parts;
 }
 
-type RateGroup = { rate: number; remainingHt: Decimal; weight: Decimal };
+export type RateGroup = { rate: number; remainingHt: Decimal; weight: Decimal };
 
-function groupBudgetByRate(budgetLines: readonly BudgetVatLineInput[], paymentsAreTtc: boolean): RateGroup[] {
+export function groupBudgetByRate(budgetLines: readonly BudgetVatLineInput[], paymentsAreTtc: boolean): RateGroup[] {
   const htByRate = new Map<number, Decimal>();
   for (const l of budgetLines) {
     const lineHt = new Decimal(l.quantity).mul(new Decimal(l.unitPrice));
@@ -96,40 +62,4 @@ function groupBudgetByRate(budgetLines: readonly BudgetVatLineInput[], paymentsA
       const groupTtc = paymentsAreTtc ? groupHt.mul(new Decimal(1).plus(rate)) : groupHt;
       return { rate, remainingHt: groupHt, weight: groupTtc.mul(100) };
     });
-}
-
-export function buildDepositDeductionLines(input: {
-  budgetLines: readonly BudgetVatLineInput[];
-  payments: readonly DepositPaymentInput[];
-  paymentsAreTtc: boolean;
-}): DepositDeductionLine[] {
-  const groups = groupBudgetByRate(input.budgetLines, input.paymentsAreTtc);
-  const result: DepositDeductionLine[] = [];
-
-  for (const payment of input.payments) {
-    if (payment.amountCents <= 0) continue;
-    const label = payment.kind === "DEPOSIT" ? DEPOSIT_LABEL : BALANCE_LABEL;
-    const description = `${label} (${formatPaidOn(payment.paidOn)})`;
-    const shares = allocateCentsLargestRemainder(
-      payment.amountCents,
-      groups.map((g) => g.weight),
-    );
-
-    groups.forEach((group, i) => {
-      if (!shares[i]) return;
-      const share = shares[i].div(100);
-      const rawHt = input.paymentsAreTtc ? share.div(new Decimal(1).plus(group.rate)) : share;
-      const rounded = rawHt.toDecimalPlaces(AMOUNT_DECIMALS, Decimal.ROUND_HALF_UP);
-      const ht = Decimal.min(rounded, group.remainingHt);
-      if (ht.lte(0)) return;
-      group.remainingHt = group.remainingHt.minus(ht);
-      result.push({
-        description,
-        quantity: DEDUCTION_QUANTITY,
-        unitPrice: ht.toFixed(AMOUNT_DECIMALS),
-        vatRate: group.rate,
-      });
-    });
-  }
-  return result;
 }

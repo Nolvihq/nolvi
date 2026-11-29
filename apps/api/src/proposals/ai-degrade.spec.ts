@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 
-// e2e DÉGRADATION GRACIEUSE (T-4-degrade) — Postgres RÉEL, provider Anthropic RÉEL (PAS le fake),
-// env SANS ANTHROPIC_API_KEY.
+// e2e DÉGRADATION GRACIEUSE (T-4-degrade) : Postgres RÉEL, générateur lié par la fabrique de production (PAS le
+// fake), env SANS AI_PROVIDER.
 //
-// Prouve que l'API self-host BOOTE et SERT sans clé IA :
+// Prouve que l'API self-host BOOTE et SERT sans IA déclarée :
 //  - POST /api/proposals/generate -> 503 (AiUnavailableError mappée, PAS 500/crash) ;
 //  - GET /api/proposals -> 200 (le reste de l'API fonctionne normalement).
 //
-// On utilise bootTestApp (sans override) : le provider AnthropicProposalGenerator réel est en place ;
-// la clé absente est détectée à l'appel (jamais au boot — pas de new Anthropic() prématuré).
+// La configuration du fournisseur est lue une fois au démarrage (createProposalGenerator) : les variables
+// sont retirées avant bootTestApp et restaurées après.
 
 const SIGNUP = "/api/auth/sign-up/email";
 const CREATE_ORG = "/api/auth/organization/create";
@@ -24,16 +24,18 @@ function cookieFrom(res: Response): string {
     .join("; ");
 }
 
-describe("e2e dégradation IA sans clé (T-4-degrade — real PG, provider Anthropic réel)", () => {
+const AI_ENV = ["AI_PROVIDER", "KESSEL_AI_MODEL", "ANTHROPIC_API_KEY", "AI_BASE_URL", "AI_API_KEY", "AI_AWS_REGION"] as const;
+
+describe("e2e dégradation IA sans fournisseur déclaré (T-4-degrade — real PG, fabrique réelle)", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let cookie: string;
   let dealId: string;
-  let savedKey: string | undefined;
+  let saved: Record<(typeof AI_ENV)[number], string | undefined>;
 
   beforeAll(async () => {
-    // Garantit l'ABSENCE de clé pour ce describe (le boot ne doit pas crasher, l'appel doit 503).
-    savedKey = process.env.ANTHROPIC_API_KEY;
-    delete process.env.ANTHROPIC_API_KEY;
+    // Garantit qu'aucun fournisseur n'est déclaré pour ce describe (le boot ne doit pas crasher, l'appel doit 503).
+    saved = Object.fromEntries(AI_ENV.map((name) => [name, process.env[name]])) as typeof saved;
+    for (const name of AI_ENV) delete process.env[name];
 
     app = await bootTestApp();
 
@@ -41,6 +43,7 @@ describe("e2e dégradation IA sans clé (T-4-degrade — real PG, provider Anthr
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `degrade+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: "degrade",
@@ -76,10 +79,12 @@ describe("e2e dégradation IA sans clé (T-4-degrade — real PG, provider Anthr
 
   afterAll(async () => {
     await app?.stop();
-    if (savedKey !== undefined) process.env.ANTHROPIC_API_KEY = savedKey;
+    for (const name of AI_ENV) {
+      if (saved[name] !== undefined) process.env[name] = saved[name];
+    }
   });
 
-  it("POST /api/proposals/generate sans clé -> 503 (pas 500/crash)", async () => {
+  it("POST /api/proposals/generate sans AI_PROVIDER -> 503 (pas 500/crash)", async () => {
     const res = await fetch(`${app.baseUrl}/api/proposals/generate`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
@@ -88,7 +93,7 @@ describe("e2e dégradation IA sans clé (T-4-degrade — real PG, provider Anthr
     expect(res.status).toBe(503);
   });
 
-  it("GET /api/proposals répond TOUJOURS 200 (le reste de l'API fonctionne sans clé)", async () => {
+  it("GET /api/proposals répond TOUJOURS 200 (le reste de l'API fonctionne sans IA)", async () => {
     const res = await fetch(`${app.baseUrl}/api/proposals`, { headers: { cookie } });
     expect(res.status).toBe(200);
   });

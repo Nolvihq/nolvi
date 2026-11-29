@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { FolderOpen } from "lucide-react";
 import {
   Table,
@@ -12,6 +13,7 @@ import {
 import { Badge } from "@/shared/ui/badge";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
+import { EM_DASH, formatDate, formatNumber } from "@/shared/lib/format";
 import { useProjects } from "@/entities/project/api";
 import { PROJECT_STATUS_META } from "@/entities/project/status";
 
@@ -22,54 +24,40 @@ import { PROJECT_STATUS_META } from "@/entities/project/status";
 
 const SKELETON_ROWS = 5;
 
-const budgetFormatter = new Intl.NumberFormat("fr-FR", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 2,
-});
-
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
+// Montant et date passent par shared/lib/format : les formateurs sont construits à l'appel dans la langue active.
 function formatBudget(total: string, currency: string): string {
   const n = Number(total);
-  if (Number.isNaN(n)) return "—";
-  return new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 2,
-  }).format(n);
+  if (Number.isNaN(n)) return EM_DASH;
+  return formatNumber(n, { style: "currency", currency, maximumFractionDigits: 2 });
 }
 
 export function ProjectsPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: projects, isPending, isError, refetch } = useProjects();
 
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Projets</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("projects:list.title")}</h1>
       </header>
 
       <TableContainer>
         {isPending ? (
           <LoadingState />
         ) : isError ? (
-          <PageError onRetry={() => refetch()} heading="Impossible de charger les projets." />
+          <PageError onRetry={() => refetch()} heading={t("projects:list.load_error")} />
         ) : projects.length === 0 ? (
           <EmptyState />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Titre</TableHead>
-                <TableHead>Statut</TableHead>
-                <TableHead className="text-right">Budget</TableHead>
-                <TableHead>Deal source</TableHead>
-                <TableHead>Date</TableHead>
+                <TableHead>{t("projects:list.col_title")}</TableHead>
+                <TableHead>{t("projects:list.col_status")}</TableHead>
+                <TableHead className="text-right">{t("projects:list.col_budget")}</TableHead>
+                <TableHead>{t("projects:list.col_deal")}</TableHead>
+                <TableHead>{t("projects:list.col_date")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -92,10 +80,10 @@ export function ProjectsPage() {
                       )}
                     </TableCell>
                     <TableCell className="text-slate-500">
-                      {project.dealId ?? "—"}
+                      {project.dealId ?? EM_DASH}
                     </TableCell>
                     <TableCell className="text-slate-500">
-                      {dateFormatter.format(new Date(project.createdAt))}
+                      {formatDate(project.createdAt)}
                     </TableCell>
                   </TableRow>
                 );
@@ -128,13 +116,12 @@ function LoadingState() {
 }
 
 function EmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <FolderOpen className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">Aucun projet pour l&apos;instant</h2>
-      <p className="max-w-sm text-sm text-slate-500">
-        Les projets sont créés automatiquement à la signature d&apos;une proposition.
-      </p>
+      <h2 className="text-base font-semibold text-slate-900">{t("projects:list.empty_title")}</h2>
+      <p className="max-w-sm text-sm text-slate-500">{t("projects:list.empty_body")}</p>
     </div>
   );
 }

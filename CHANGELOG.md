@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Revenue and profitability now reflect every euro once with deposit invoices: a deposit
+  invoice counts in the month it is issued, the final invoice counts its net amount, and a
+  credit note on the final invoice leaves the deposit amount in the project.
+- Collected revenue counts deposits in the month they were paid, including deposits paid
+  before deposit invoices existed. On upgrade, collected revenue of past months increases
+  once; the invoiced revenue of invoices already issued does not change (see `UPGRADE.md`).
+- A paid deposit whose invoice is still a draft already counts as collected.
+- Pending balance payments created automatically before this version are hidden and no
+  longer counted in any aggregate.
+
 ## [1.2.0] — 2026-10-19
 
 Time, invoicing & profitability: from a signed proposal to a legal invoice, with time

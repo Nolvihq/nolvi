@@ -1,8 +1,12 @@
+{%- set L = LABELS[locale] %}
+{%- set is_paid_deposit = billingRole == "DEPOSIT_PAID" and deposit %}
+{%- set is_balance = billingRole == "FINAL_AFTER_DEPOSIT" and docType == "INVOICE" %}
+{%- set document_title = L.credit_note_title if docType == "CREDIT_NOTE" else (L.deposit_invoice_title if is_paid_deposit else L.invoice_title) -%}
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ locale }}">
   <head>
     <meta charset="utf-8" />
-    <title>{{ "Avoir" if docType == "CREDIT_NOTE" else "Facture" }} {{ invoiceNumber }}</title>
+    <title>{{ document_title }} {{ invoiceNumber }}</title>
     <style>
       /* Inline-only CSS, ZERO external resources (SSRF discipline, T-3-01).
          Use an embeddable base-14 / DejaVu font family for PDF/A font embedding. */
@@ -11,13 +15,15 @@
       body { font-size: 11pt; overflow-wrap: anywhere; }
       h1 { font-size: 18pt; margin: 0 0 4pt; }
       .muted { color: #555; font-size: 10pt; }
+      .party, .totals, .muted { break-inside: avoid; }
       .parties { display: flex; justify-content: space-between; margin: 16pt 0; }
-      .party { width: 48%; }
+      .party { flex: 1; padding-right: 8pt; }
       .party h2 { font-size: 11pt; margin: 0 0 4pt; }
       table { width: 100%; border-collapse: collapse; margin-top: 12pt; }
       th, td { border: 1px solid #999; padding: 4pt 6pt; text-align: left; }
       th { background: #eee; }
-      td.num, th.num { text-align: right; }
+      tr { break-inside: avoid; }
+      td.num, th.num { text-align: right; white-space: nowrap; overflow-wrap: normal; }
       table.vat { width: 60%; }
       .totals { margin-top: 12pt; width: 40%; margin-left: auto; }
       .totals td { border: none; padding: 2pt 6pt; }
@@ -25,41 +31,55 @@
     </style>
   </head>
   <body>
-    <h1>{{ "Avoir" if docType == "CREDIT_NOTE" else "Facture" }} {{ invoiceNumber }}</h1>
+    <h1>{{ document_title }} {{ invoiceNumber }}</h1>
     <p class="muted">
-      Date d'émission : {{ issuedAt | fr_date }}
-      {% if dueDate %}&middot; Échéance : {{ dueDate | fr_date }}{% endif %}
-      &middot; Devise : {{ currency }}
+      {{ L.issued_on }} {{ issuedAt | doc_date(locale) }}
+      {% if is_paid_deposit %}&middot; {{ L.deposit_paid_on }} {{ deposit.collectedAt | doc_date(locale) }}{% elif dueDate %}&middot; {{ L.due_on }} {{ dueDate | doc_date(locale) }}{% endif %}
+      &middot; {{ L.currency }} {{ currency }}
+      {% if operationCategory %}&middot; {{ L.operation_nature }} {{ L.operation_category[operationCategory] }}{% endif %}
+      {% if orderReference %}&middot; {{ L.commitment_number }} {{ orderReference }}{% endif %}
+      {% if buyerReference %}&middot; {{ L.service_code }} {{ buyerReference }}{% endif %}
     </p>
+    {% if is_balance and priorInvoices %}
+    <p class="muted">{{ L.deposit_references }}{{ L.references_separator }} {% for prior in priorInvoices %}{{ prior.number }} {{ L.prior_dated }} {{ prior.issuedAt | doc_date(locale) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
 
     <div class="parties">
       <div class="party">
-        <h2>Vendeur</h2>
+        <h2>{{ L.seller }}</h2>
         {{ seller.name }}<br />
-        {% if seller.siren %}SIREN {{ seller.siren }}<br />{% endif %}
-        {% if seller.vatNumber %}TVA {{ seller.vatNumber }}<br />{% endif %}
+        {% if seller.siren %}SIREN {{ seller.siren | legal_id }}{% if seller.siret %} &middot; SIRET {{ seller.siret | legal_id }}{% endif %}<br />{% endif %}
+        {% if seller.vatNumber %}{{ L.vat_number }} {{ seller.vatNumber }}<br />{% endif %}
         {% if seller.legalStreet %}{{ seller.legalStreet }}<br />{% endif %}
         {{ seller.legalPostalCode or "" }} {{ seller.legalCity or "" }} ({{ seller.legalCountry }})
       </div>
       <div class="party">
-        <h2>Acheteur</h2>
+        <h2>{{ L.buyer }}</h2>
         {% if buyer %}
         {{ buyer.name }}<br />
-        {% if buyer.siren %}SIREN {{ buyer.siren }}<br />{% endif %}
+        {% if buyer.siren %}SIREN {{ buyer.siren | legal_id }}<br />{% endif %}
+        {% if buyer.siret %}SIRET {{ buyer.siret | legal_id }}<br />{% endif %}
         {% if buyer.street %}{{ buyer.street }}<br />{% endif %}
         {{ buyer.postalCode or "" }} {{ buyer.city or "" }} ({{ buyer.country }})
         {% endif %}
       </div>
+      {% if deliveryAddress %}
+      <div class="party">
+        <h2>{{ L.delivery_address }}</h2>
+        {{ deliveryAddress.street }}<br />
+        {{ deliveryAddress.postalCode }} {{ deliveryAddress.city }} ({{ deliveryAddress.country }})
+      </div>
+      {% endif %}
     </div>
 
     <table>
       <thead>
         <tr>
-          <th>Description</th>
-          <th class="num">Qté</th>
-          <th class="num">PU HT</th>
-          <th class="num">TVA %</th>
-          <th class="num">Total HT</th>
+          <th>{{ L.description }}</th>
+          <th class="num">{{ L.quantity }}</th>
+          <th class="num">{{ L.unit_price }}</th>
+          <th class="num">{{ L.line_vat_rate }}</th>
+          <th class="num">{{ L.line_total }}</th>
         </tr>
       </thead>
       <tbody>
@@ -78,7 +98,7 @@
     {% if vatSnapshot.tva %}
     <table class="vat">
       <thead>
-        <tr><th class="num">Taux TVA</th><th class="num">Base HT</th><th class="num">Montant TVA</th></tr>
+        <tr><th class="num">{{ L.vat_rate }}</th><th class="num">{{ L.vat_base }}</th><th class="num">{{ L.vat_amount }}</th></tr>
       </thead>
       <tbody>
         {% for group in vatSnapshot.tva %}
@@ -93,12 +113,27 @@
     {% endif %}
 
     <table class="totals">
-      <tr><td>Total HT</td><td class="num">{{ htTotal }} {{ currency }}</td></tr>
-      <tr><td>TVA</td><td class="num">{{ vatTotal }} {{ currency }}</td></tr>
-      <tr class="grand"><td>Total TTC</td><td class="num">{{ ttcTotal }} {{ currency }}</td></tr>
+      <tr><td>{{ L.total_ht }}</td><td class="num">{{ htTotal }} {{ currency }}</td></tr>
+      <tr><td>{{ L.total_vat }}</td><td class="num">{{ vatTotal }} {{ currency }}</td></tr>
+      <tr class="grand"><td>{{ L.total_ttc }}</td><td class="num">{{ ttcTotal }} {{ currency }}</td></tr>
+      {% if is_paid_deposit %}
+      <tr><td>{{ L.deposit_net_due }}</td><td class="num">{{ duePayableAmount }} {{ currency }}</td></tr>
+      {% endif %}
     </table>
-    {% if vatSnapshot.legalMention %}
-    <p class="muted">{{ vatSnapshot.legalMention }}</p>
+    {% if is_paid_deposit and deposit.gapAmount != "0.00" %}
+    <p class="muted">{{ L.deposit_gap_note.format(gap=deposit.gapAmount, currency=currency, collected=deposit.collectedAmount, suffix=L.deposit_gap_suffix) }}</p>
+    {% endif %}
+    {% if vatOnDebitsApplies %}
+    <p class="muted">{{ L.vat_on_debits }}</p>
+    {% endif %}
+    {% set legal_mention = L.regime_mention.get(vatSnapshot.regime) if locale == "en" else vatSnapshot.legalMention %}
+    {% if legal_mention %}
+    <p class="muted">{{ legal_mention }}</p>
+    {% endif %}
+    {% if not is_paid_deposit and docType != "CREDIT_NOTE" %}
+    <p class="muted">{{ L.late_penalties }}</p>
+    <p class="muted">{{ L.recovery_indemnity }}</p>
+    <p class="muted">{{ L.no_discount }}</p>
     {% endif %}
   </body>
 </html>

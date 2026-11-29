@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import { basePrisma, forOrg } from "@kessel/db";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { basePrisma, forOrg, type Prisma } from "@kessel/db";
 import Papa from "papaparse";
+import { isValidRoutingAddress } from "@kessel/shared";
 import type {
   ActivityType,
   ClientOrgDto,
@@ -45,6 +46,9 @@ type ClientOrgRow = {
   street: string | null;
   postalCode: string | null;
   city: string | null;
+  isPublicEntity: boolean;
+  routingAddress: string | null;
+  serviceCode: string | null;
   createdAt: Date;
 };
 
@@ -72,6 +76,15 @@ type DealRow = {
   updatedAt: Date;
 };
 
+// Préfixe de la clé du verrou advisory (par org) qui sérialise les pushs de leads de l'API publique v1.
+const CONTACT_PUSH_LOCK_PREFIX = "v1-contact-push:";
+
+// Longueur d'un SIREN : un SIRET (14 chiffres) commence par son SIREN.
+const SIREN_DIGITS = 9;
+
+// L'attente du verrou advisory compte dans le timeout interactif Prisma (5 s par défaut) : marge pour une rafale.
+const PUSH_TX_OPTIONS = { maxWait: 5_000, timeout: 10_000 };
+
 function toContactDto(row: ContactRow): ContactDto {
   return {
     id: row.id,
@@ -93,6 +106,9 @@ function toClientOrgDto(row: ClientOrgRow): ClientOrgDto {
     street: row.street ?? null,
     postalCode: row.postalCode ?? null,
     city: row.city ?? null,
+    isPublicEntity: row.isPublicEntity ?? false,
+    routingAddress: row.routingAddress ?? null,
+    serviceCode: row.serviceCode ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -184,6 +200,79 @@ export class CrmService {
     return toContactDto(row as ContactRow);
   }
 
+  // API publique v1 : upsert d'un lead par email, une seule transaction sous verrou advisory par org.
+  // Le verrou (par org et non par email) sérialise les pushs concurrents : deux emails différents ne
+  // peuvent pas non plus créer chacun la même ClientOrg. Il est libéré au commit ou au rollback.
+  // ClientOrg (si siren) : trouvée par égalité exacte, sinon par préfixe SIREN 9 chiffres (un SIRET retrouve
+  // une ClientOrg stockée en SIREN et inversement) ; absente, créée (nom = organizationName, sinon
+  // « SIREN <9 chiffres> »). Une ClientOrg trouvée n'est JAMAIS modifiée : elle alimente l'identité acheteur
+  // figée dans la facture Factur-X, un push automatique ne doit pas réécrire une donnée légale.
+  // Contact : la base n'a pas d'unicité (orgId,email), la recherche est insensible à la casse (lignes legacy
+  // créées par createContact, email stocké tel quel) ; en cas de doublons historiques, le plus ancien gagne.
+  // Un contact existant n'est jamais écrasé : seuls clientOrgId et organizationName NULL sont complétés.
+  // orgId EXPLICITE partout : basePrisma n'est pas scopé.
+  async upsertContactByEmail(
+    orgId: string,
+    input: {
+      name: string;
+      email: string;
+      siren?: string | null;
+      organizationName?: string | null;
+      city?: string | null;
+    },
+  ): Promise<{ contact: ContactDto; created: boolean }> {
+    return basePrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CONTACT_PUSH_LOCK_PREFIX + orgId}))`;
+
+      // `equals` + `mode: "insensitive"` devient un ILIKE où `_` et `%` restent des jokers : la requête ne
+      // sert qu'à présélectionner, l'égalité exacte (insensible à la casse) est vérifiée ici.
+      const candidates = await tx.contact.findMany({
+        where: { orgId, email: { equals: input.email, mode: "insensitive" } },
+        orderBy: { createdAt: "asc" },
+      });
+      const existing = candidates.find((c) => c.email.toLowerCase() === input.email) ?? null;
+
+      // ClientOrg résolue (ou créée) seulement si elle sera utilisée : jamais pour un contact déjà rattaché.
+      const needsClientOrg = input.siren && (!existing || existing.clientOrgId === null);
+      const clientOrgId = needsClientOrg ? await this.resolveClientOrgBySiren(tx, orgId, input.siren as string, input) : null;
+
+      if (!existing) {
+        const row = await tx.contact.create({
+          data: { orgId, name: input.name, email: input.email, organizationName: input.organizationName ?? null, clientOrgId },
+        });
+        return { contact: toContactDto(row as ContactRow), created: true };
+      }
+
+      const patch: { clientOrgId?: string; organizationName?: string } = {};
+      if (existing.clientOrgId === null && clientOrgId !== null) patch.clientOrgId = clientOrgId;
+      if (existing.organizationName === null && input.organizationName) patch.organizationName = input.organizationName;
+      // Appartenance à l'org déjà prouvée par le findMany filtré sur orgId, dans la même transaction.
+      const row = Object.keys(patch).length > 0 ? await tx.contact.update({ where: { id: existing.id }, data: patch }) : existing;
+      return { contact: toContactDto(row as ContactRow), created: false };
+    }, PUSH_TX_OPTIONS);
+  }
+
+  // Résout (ou crée) la ClientOrg d'un SIREN/SIRET dans l'org ; renvoie son id. Jamais de mise à jour.
+  private async resolveClientOrgBySiren(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    siren: string,
+    input: { organizationName?: string | null; city?: string | null },
+  ): Promise<string> {
+    const siren9 = siren.slice(0, SIREN_DIGITS);
+    const byExact = await tx.clientOrg.findFirst({ where: { orgId, siren }, orderBy: { createdAt: "asc" } });
+    if (byExact) return byExact.id;
+    const byPrefix = await tx.clientOrg.findFirst({
+      where: { orgId, siren: { startsWith: siren9 } },
+      orderBy: { createdAt: "asc" },
+    });
+    if (byPrefix) return byPrefix.id;
+    const created = await tx.clientOrg.create({
+      data: { orgId, name: input.organizationName ?? `SIREN ${siren9}`, siren, city: input.city ?? null },
+    });
+    return created.id;
+  }
+
   // ── ClientOrg (CRM-05) ────────────────────────────────────────────────────
 
   async createClientOrg(orgId: string, input: ClientOrgInput): Promise<ClientOrgDto> {
@@ -219,6 +308,9 @@ export class CrmService {
       street?: string;
       postalCode?: string;
       city?: string;
+      isPublicEntity?: boolean;
+      routingAddress?: string | null;
+      serviceCode?: string | null;
     },
   ): Promise<ClientOrgDto> {
     await this.assertClientOrgInOrg(orgId, id);
@@ -230,12 +322,50 @@ export class CrmService {
     if (patch.street !== undefined) data.street = patch.street;
     if (patch.postalCode !== undefined) data.postalCode = patch.postalCode;
     if (patch.city !== undefined) data.city = patch.city;
+    if (patch.isPublicEntity !== undefined) data.isPublicEntity = patch.isPublicEntity;
+    if (patch.routingAddress !== undefined) data.routingAddress = patch.routingAddress;
+    // D-15 : chaîne vide -> null (effacement) ; aucune règle croisée avec isPublicEntity (jamais effacé en silence).
+    if (patch.serviceCode !== undefined) data.serviceCode = patch.serviceCode === "" ? null : patch.serviceCode;
+
+    if (patch.routingAddress !== undefined || patch.siren !== undefined) {
+      // WR-03 : validation du routage et écriture dans UNE transaction sous verrou de ligne (course SIREN / routage).
+      // orgId explicite partout : basePrisma n'est pas scopé (le verrou brut non plus).
+      const row = await basePrisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "ClientOrg" WHERE "id" = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
+        const current = await tx.clientOrg.findFirst({ where: { id, orgId } });
+        if (!current) {
+          throw new NotFoundException({
+            message: "clientOrgId introuvable dans l'organisation.",
+            i18nKey: "domain.crm.client_org_id_not_found",
+          });
+        }
+        this.assertRoutingAddressMatchesSiren(current, patch);
+        return tx.clientOrg.update({ where: { id }, data: data as never });
+      });
+      return toClientOrgDto(row as ClientOrgRow);
+    }
 
     const row = await forOrg(orgId).clientOrg.update({
       where: { id },
       data: data as never,
     });
     return toClientOrgDto(row as ClientOrgRow);
+  }
+
+  // D-10 : la surcharge de routage effective doit commencer par le SIREN effectif du client (couvre aussi un
+  // changement de SIREN qui invaliderait une surcharge existante). Aucune règle public/SIRET ici (D-04).
+  private assertRoutingAddressMatchesSiren(
+    current: { siren: string | null; routingAddress: string | null } | null,
+    patch: { siren?: string; routingAddress?: string | null },
+  ): void {
+    const routing = patch.routingAddress !== undefined ? patch.routingAddress : (current?.routingAddress ?? null);
+    if (routing === null) return;
+    if (!isValidRoutingAddress(routing, patch.siren !== undefined ? patch.siren : (current?.siren ?? null))) {
+      throw new BadRequestException({
+        message: "L'adresse de facturation électronique doit commencer par le SIREN du client.",
+        i18nKey: "domain.crm.routing_address_siren",
+      });
+    }
   }
 
   // findOrCreateClientOrg : utilisé par l'import CSV (Plan 04) pour associer la colonne "organisation"
@@ -253,7 +383,10 @@ export class CrmService {
   private async assertClientOrgInOrg(orgId: string, clientOrgId: string): Promise<void> {
     const clientOrg = await forOrg(orgId).clientOrg.findUnique({ where: { id: clientOrgId } });
     if (!clientOrg) {
-      throw new NotFoundException("clientOrgId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "clientOrgId introuvable dans l'organisation.",
+        i18nKey: "domain.crm.client_org_id_not_found",
+      });
     }
   }
 
@@ -318,7 +451,10 @@ export class CrmService {
   private async assertDealInOrg(orgId: string, dealId: string): Promise<void> {
     const deal = await forOrg(orgId).deal.findFirst({ where: { id: dealId } });
     if (!deal) {
-      throw new NotFoundException("dealId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "dealId introuvable dans l'organisation.",
+        i18nKey: "domain.crm.deal_id_not_found",
+      });
     }
   }
 
@@ -399,7 +535,10 @@ export class CrmService {
   private async assertContactInOrg(orgId: string, contactId: string): Promise<void> {
     const contact = await forOrg(orgId).contact.findUnique({ where: { id: contactId } });
     if (!contact) {
-      throw new NotFoundException("contactId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "contactId introuvable dans l'organisation.",
+        i18nKey: "domain.crm.contact_id_not_found",
+      });
     }
   }
 

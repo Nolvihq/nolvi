@@ -16,6 +16,10 @@ const migrationsDir = resolve(packageDir, "prisma", "migrations");
 const TIMER_MIGRATION = "20261018100000_v1_2_timer_ui";
 const PAYMENT_KIND_BACKFILL_MIGRATION = "20261018210100_v1_2_payment_kind_invoice_backfill";
 const PAYMENT_LINK_EXPIRY_BACKFILL_MIGRATION = "20261019120100_v1_3_payment_link_expiry_backfill";
+const LEGAL_IDENTITY_DRAFT_BACKFILL_MIGRATION = "20261020120100_v1_3_legal_identity_draft_backfill";
+const DEPOSIT_INVOICES_MIGRATION = "20261119120100_v1_3_deposit_invoices";
+const SIGNUP_ONBOARDING_MIGRATION = "20261121120000_v1_3_signup_onboarding_rgpd";
+const DATA_BACKFILL_MARKER = "-- reprise de données";
 
 type BasePrisma = typeof import("./client").basePrisma;
 type CloseDb = typeof import("./client").closeDb;
@@ -165,5 +169,274 @@ describe("migration-chain: migrate deploy sur Postgres vide = schema.prisma (rea
     expect(second.find((r) => r.id === "d04-pending")?.expiresAt).toEqual(
       first.find((r) => r.id === "d04-pending")?.expiresAt,
     );
+  });
+
+  it("v1.3 P2 : colonnes identité légale", async () => {
+    const rows = await basePrisma.$queryRaw<{ table_name: string; column_name: string; is_nullable: string }[]>`
+      SELECT table_name, column_name, is_nullable FROM information_schema.columns
+      WHERE (table_name = 'organization' AND column_name IN ('siren', 'siret', 'vatOnDebits', 'defaultOperationCategory', 'routingAddress'))
+         OR (table_name = 'ClientOrg' AND column_name IN ('isPublicEntity', 'routingAddress'))
+         OR (table_name = 'Invoice' AND column_name IN ('operationCategory', 'deliveryAddress'))
+      ORDER BY table_name, column_name`;
+    expect(rows).toEqual([
+      { table_name: "ClientOrg", column_name: "isPublicEntity", is_nullable: "NO" },
+      { table_name: "ClientOrg", column_name: "routingAddress", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "deliveryAddress", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "operationCategory", is_nullable: "YES" },
+      { table_name: "organization", column_name: "defaultOperationCategory", is_nullable: "NO" },
+      { table_name: "organization", column_name: "routingAddress", is_nullable: "YES" },
+      { table_name: "organization", column_name: "siret", is_nullable: "YES" },
+      { table_name: "organization", column_name: "vatOnDebits", is_nullable: "NO" },
+    ]);
+
+    const labels = await basePrisma.$queryRaw<{ enumlabel: string }[]>`
+      SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'OperationCategory' ORDER BY e.enumsortorder`;
+    expect(labels.map((l) => l.enumlabel)).toEqual(["GOODS", "SERVICES", "MIXED"]);
+
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-p2cols', 'Org P2', 'org-p2cols')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Invoice" ("id", "orgId", "updatedAt") VALUES ('inv-p2cols', 'org-p2cols', now())`;
+    const org = await basePrisma.$queryRaw<{ vatOnDebits: boolean; category: string }[]>`
+      SELECT "vatOnDebits", "defaultOperationCategory"::text AS "category" FROM "organization" WHERE "id" = 'org-p2cols'`;
+    expect(org).toEqual([{ vatOnDebits: false, category: "SERVICES" }]);
+    const inv = await basePrisma.$queryRaw<{ category: string | null }[]>`
+      SELECT "operationCategory"::text AS "category" FROM "Invoice" WHERE "id" = 'inv-p2cols'`;
+    expect(inv).toEqual([{ category: "SERVICES" }]);
+  });
+
+  it("D-07 : le backfill ne pose SERVICES que sur les brouillons, idempotent", async () => {
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-d07', 'Org D-07', 'org-d07')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Invoice" ("id", "orgId", "status", "operationCategory", "updatedAt")
+      VALUES
+        ('inv-d07-draft', 'org-d07', 'DRAFT', NULL, now()),
+        ('inv-d07-issued', 'org-d07', 'ISSUED', NULL, now())`;
+
+    const backfill = readFileSync(
+      resolve(migrationsDir, LEGAL_IDENTITY_DRAFT_BACKFILL_MIGRATION, "migration.sql"),
+      "utf8",
+    );
+    await basePrisma.$executeRawUnsafe(backfill);
+    await basePrisma.$executeRawUnsafe(backfill);
+
+    const rows = await basePrisma.$queryRaw<{ id: string; category: string | null }[]>`
+      SELECT "id", "operationCategory"::text AS "category" FROM "Invoice" WHERE "orgId" = 'org-d07' ORDER BY "id"`;
+    expect(rows).toEqual([
+      { id: "inv-d07-draft", category: "SERVICES" },
+      { id: "inv-d07-issued", category: null },
+    ]);
+  });
+
+  it("v1.3 P3 : InvoiceSource contient DEPOSIT et les colonnes d'acompte existent", async () => {
+    const labels = await basePrisma.$queryRaw<{ enumlabel: string }[]>`
+      SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'InvoiceSource' ORDER BY e.enumsortorder`;
+    expect(labels.map((l) => l.enumlabel)).toContain("DEPOSIT");
+
+    const emailLabels = await basePrisma.$queryRaw<{ enumlabel: string }[]>`
+      SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'DepositEmailStatus' ORDER BY e.enumsortorder`;
+    expect(emailLabels.map((l) => l.enumlabel)).toEqual(["PENDING", "SENT", "FAILED", "NO_SMTP", "NO_RECIPIENT"]);
+
+    const rows = await basePrisma.$queryRaw<{ table_name: string; column_name: string; is_nullable: string }[]>`
+      SELECT table_name, column_name, is_nullable FROM information_schema.columns
+      WHERE (table_name = 'Payment' AND column_name IN ('paidAt', 'legacyUninvoiced', 'legacySweptAt'))
+         OR (table_name = 'Invoice' AND column_name IN ('depositPaymentId', 'depositSnapshot', 'priorInvoiceRefs', 'depositSelection', 'depositEmailStatus', 'depositEmailAt', 'issuedBeforeDepositCutover'))
+         OR (table_name = 'InvoiceLine' AND column_name IN ('depositInvoiceId', 'depositPaymentId'))
+      ORDER BY table_name, column_name`;
+    expect(rows).toEqual([
+      { table_name: "Invoice", column_name: "depositEmailAt", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "depositEmailStatus", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "depositPaymentId", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "depositSelection", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "depositSnapshot", is_nullable: "YES" },
+      { table_name: "Invoice", column_name: "issuedBeforeDepositCutover", is_nullable: "NO" },
+      { table_name: "Invoice", column_name: "priorInvoiceRefs", is_nullable: "YES" },
+      { table_name: "InvoiceLine", column_name: "depositInvoiceId", is_nullable: "YES" },
+      { table_name: "InvoiceLine", column_name: "depositPaymentId", is_nullable: "YES" },
+      { table_name: "Payment", column_name: "legacySweptAt", is_nullable: "YES" },
+      { table_name: "Payment", column_name: "legacyUninvoiced", is_nullable: "NO" },
+      { table_name: "Payment", column_name: "paidAt", is_nullable: "YES" },
+    ]);
+  });
+
+  it("v1.3 P3 : la reprise ne marque que les acomptes PAID et les factures émises, rejouable", async () => {
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-p3dep', 'Org P3', 'org-p3dep')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Invoice" ("id", "orgId", "status", "updatedAt")
+      VALUES
+        ('inv-p3-issued', 'org-p3dep', 'ISSUED', now()),
+        ('inv-p3-draft', 'org-p3dep', 'DRAFT', now())`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "Payment" ("id", "orgId", "stripePaymentIntentId", "kind", "status", "amountCents", "updatedAt")
+      VALUES
+        ('p3-dep-paid', 'org-p3dep', 'pi_p3_dep_paid', 'DEPOSIT', 'PAID', 100, now() - interval '2 days'),
+        ('p3-inv-paid', 'org-p3dep', 'pi_p3_inv_paid', 'INVOICE', 'PAID', 100, now() - interval '3 days'),
+        ('p3-dep-pending', 'org-p3dep', 'pi_p3_dep_pending', 'DEPOSIT', 'PENDING', 100, now())`;
+
+    const sql = readFileSync(resolve(migrationsDir, DEPOSIT_INVOICES_MIGRATION, "migration.sql"), "utf8");
+    const markerAt = sql.indexOf(DATA_BACKFILL_MARKER);
+    expect(markerAt).toBeGreaterThan(-1);
+    const backfill = sql.slice(markerAt);
+    await basePrisma.$executeRawUnsafe(backfill);
+    await basePrisma.$executeRawUnsafe(backfill);
+
+    type PaymentRow = { id: string; legacy: boolean; hasPaidAt: boolean; paidAtIsUpdatedAt: boolean; hasSweptAt: boolean };
+    const payments = await basePrisma.$queryRaw<PaymentRow[]>`
+      SELECT "id", "legacyUninvoiced" AS "legacy", ("paidAt" IS NOT NULL) AS "hasPaidAt",
+             ("paidAt" = "updatedAt") AS "paidAtIsUpdatedAt", ("legacySweptAt" IS NOT NULL) AS "hasSweptAt"
+      FROM "Payment" WHERE "orgId" = 'org-p3dep' ORDER BY "id"`;
+    expect(payments).toEqual([
+      { id: "p3-dep-paid", legacy: true, hasPaidAt: true, paidAtIsUpdatedAt: true, hasSweptAt: false },
+      { id: "p3-dep-pending", legacy: false, hasPaidAt: false, paidAtIsUpdatedAt: null, hasSweptAt: false },
+      { id: "p3-inv-paid", legacy: false, hasPaidAt: true, paidAtIsUpdatedAt: true, hasSweptAt: false },
+    ]);
+
+    const invoices = await basePrisma.$queryRaw<{ id: string; cutover: boolean }[]>`
+      SELECT "id", "issuedBeforeDepositCutover" AS "cutover" FROM "Invoice" WHERE "orgId" = 'org-p3dep' ORDER BY "id"`;
+    expect(invoices).toEqual([
+      { id: "inv-p3-draft", cutover: false },
+      { id: "inv-p3-issued", cutover: true },
+    ]);
+  });
+
+  it("v1.3 P4 : colonnes organization, enums et tables d'inscription, d'usage et d'export", async () => {
+    const columns = await basePrisma.$queryRaw<{ column_name: string; is_nullable: string; column_default: string | null }[]>`
+      SELECT column_name, is_nullable, column_default FROM information_schema.columns
+      WHERE table_name = 'organization' AND column_name IN ('onboardingCompletedAt', 'aiEnabled', 'invoiceExportEnabled')
+      ORDER BY column_name`;
+    expect(columns).toEqual([
+      { column_name: "aiEnabled", is_nullable: "NO", column_default: "true" },
+      { column_name: "invoiceExportEnabled", is_nullable: "NO", column_default: "false" },
+      { column_name: "onboardingCompletedAt", is_nullable: "YES", column_default: null },
+    ]);
+
+    const enums = await basePrisma.$queryRaw<{ typname: string; enumlabel: string }[]>`
+      SELECT t.typname, e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname IN ('LegalDocumentKind', 'UsageKind', 'OrgExportKind', 'OrgExportStatus', 'OrgExportDelivery')
+      ORDER BY t.typname, e.enumsortorder`;
+    const byType = new Map<string, string[]>();
+    for (const row of enums) byType.set(row.typname, [...(byType.get(row.typname) ?? []), row.enumlabel]);
+    expect(Object.fromEntries(byType)).toEqual({
+      LegalDocumentKind: ["TERMS", "PRIVACY"],
+      OrgExportDelivery: ["ATTACHMENT", "LINK"],
+      OrgExportKind: ["RGPD", "INVOICES"],
+      OrgExportStatus: ["PENDING", "RUNNING", "DONE", "FAILED"],
+      UsageKind: ["AI", "PDF"],
+    });
+
+    const tables = await basePrisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name IN ('LegalAcceptance', 'UsageCounter', 'OrgExport', 'InstanceState')
+      ORDER BY table_name`;
+    expect(tables.map((t) => t.table_name)).toEqual(["InstanceState", "LegalAcceptance", "OrgExport", "UsageCounter"]);
+  });
+
+  it("v1.3 P4 D-06b : la reprise pose onboardingCompletedAt sur les orgs existantes, rejouable, sans autre écriture", async () => {
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug")
+      VALUES ('org-p4-a', 'Org P4 A', 'org-p4-a'), ('org-p4-b', 'Org P4 B', 'org-p4-b')`;
+    await basePrisma.$executeRaw`
+      UPDATE "organization" SET "onboardingCompletedAt" = NULL WHERE "id" IN ('org-p4-a', 'org-p4-b')`;
+
+    type Row = { id: string; done: boolean; name: string; aiEnabled: boolean; exportEnabled: boolean };
+    const read = () =>
+      basePrisma.$queryRaw<Row[]>`
+        SELECT "id", ("onboardingCompletedAt" IS NOT NULL) AS "done", "name", "aiEnabled" AS "aiEnabled",
+               "invoiceExportEnabled" AS "exportEnabled"
+        FROM "organization" WHERE "id" IN ('org-p4-a', 'org-p4-b') ORDER BY "id"`;
+    expect((await read()).map((r) => r.done)).toEqual([false, false]);
+
+    const sql = readFileSync(resolve(migrationsDir, SIGNUP_ONBOARDING_MIGRATION, "migration.sql"), "utf8");
+    const markerAt = sql.indexOf(DATA_BACKFILL_MARKER);
+    expect(markerAt).toBeGreaterThan(-1);
+    const backfill = sql.slice(markerAt);
+    await basePrisma.$executeRawUnsafe(backfill);
+    const first = await basePrisma.$queryRaw<{ id: string; at: Date }[]>`
+      SELECT "id", "onboardingCompletedAt" AS "at" FROM "organization" WHERE "id" IN ('org-p4-a', 'org-p4-b') ORDER BY "id"`;
+    await basePrisma.$executeRawUnsafe(backfill);
+    const second = await basePrisma.$queryRaw<{ id: string; at: Date }[]>`
+      SELECT "id", "onboardingCompletedAt" AS "at" FROM "organization" WHERE "id" IN ('org-p4-a', 'org-p4-b') ORDER BY "id"`;
+
+    expect(await read()).toEqual([
+      { id: "org-p4-a", done: true, name: "Org P4 A", aiEnabled: true, exportEnabled: false },
+      { id: "org-p4-b", done: true, name: "Org P4 B", aiEnabled: true, exportEnabled: false },
+    ]);
+    expect(first.every((r) => r.at instanceof Date)).toBe(true);
+    expect(second).toEqual(first);
+  });
+
+  it("v1.3 P5 : colonnes mcpEnabled, ApiKey.userId, QuoteLine.needsReview, tables McpConnection/McpAudit et enum McpToolOutcome", async () => {
+    const columns = await basePrisma.$queryRaw<
+      { table_name: string; column_name: string; is_nullable: string; column_default: string | null }[]
+    >`
+      SELECT table_name, column_name, is_nullable, column_default FROM information_schema.columns
+      WHERE (table_name = 'organization' AND column_name = 'mcpEnabled')
+         OR (table_name = 'ApiKey' AND column_name = 'userId')
+         OR (table_name = 'QuoteLine' AND column_name = 'needsReview')
+      ORDER BY table_name, column_name`;
+    expect(columns).toEqual([
+      { table_name: "ApiKey", column_name: "userId", is_nullable: "YES", column_default: null },
+      { table_name: "QuoteLine", column_name: "needsReview", is_nullable: "NO", column_default: "false" },
+      { table_name: "organization", column_name: "mcpEnabled", is_nullable: "NO", column_default: "true" },
+    ]);
+
+    const tables = await basePrisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name IN ('McpConnection', 'McpAudit')
+      ORDER BY table_name`;
+    expect(tables.map((t) => t.table_name)).toEqual(["McpAudit", "McpConnection"]);
+
+    const labels = await basePrisma.$queryRaw<{ enumlabel: string }[]>`
+      SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'McpToolOutcome' ORDER BY e.enumsortorder`;
+    expect(labels.map((l) => l.enumlabel)).toEqual([
+      "OK",
+      "REFUSED_SCOPE",
+      "REFUSED_ROLE",
+      "VALIDATION_ERROR",
+      "NOT_FOUND",
+      "ERROR",
+    ]);
+
+    // D-03 : une connexion = un (org, utilisateur, application), une seule org.
+    const unique = await basePrisma.$queryRaw<{ columns: string[] }[]>`
+      SELECT array_agg(a.attname::text ORDER BY k.ord) AS "columns"
+      FROM pg_index i
+      JOIN pg_class c ON c.oid = i.indrelid
+      JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord) ON true
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+      WHERE c.relname = 'McpConnection' AND i.indisunique AND NOT i.indisprimary
+      GROUP BY i.indexrelid`;
+    expect(unique).toEqual([{ columns: ["orgId", "userId", "clientId"] }]);
+  });
+
+  it("v1.3 P5 : supprimer l'organisation supprime ses connexions d'assistants et son journal MCP (cascade)", async () => {
+    await basePrisma.$executeRaw`
+      INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-p5-casc', 'Org P5', 'org-p5-casc')`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "McpConnection" ("id", "orgId", "userId", "clientId", "clientName", "readOnly")
+      VALUES ('p5-conn', 'org-p5-casc', 'user-1', 'client-1', 'Assistant test', true)`;
+    await basePrisma.$executeRaw`
+      INSERT INTO "McpAudit" ("id", "orgId", "userId", "connectionId", "tool", "outcome")
+      VALUES ('p5-audit', 'org-p5-casc', 'user-1', 'p5-conn', 'list_clients', 'OK')`;
+
+    await expect(
+      basePrisma.$executeRaw`
+        INSERT INTO "McpConnection" ("id", "orgId", "userId", "clientId", "clientName", "readOnly")
+        VALUES ('p5-conn-dup', 'org-p5-casc', 'user-1', 'client-1', 'Doublon', false)`,
+    ).rejects.toThrow();
+
+    await basePrisma.$executeRaw`DELETE FROM "organization" WHERE "id" = 'org-p5-casc'`;
+    const conns = await basePrisma.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS "n" FROM "McpConnection" WHERE "orgId" = 'org-p5-casc'`;
+    const audits = await basePrisma.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS "n" FROM "McpAudit" WHERE "orgId" = 'org-p5-casc'`;
+    expect(conns).toEqual([{ n: 0 }]);
+    expect(audits).toEqual([{ n: 0 }]);
   });
 });

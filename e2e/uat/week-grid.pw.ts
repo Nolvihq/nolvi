@@ -164,7 +164,7 @@ test.describe("05 : grille hebdomadaire (owner)", () => {
     await expect(multi).toContainText("×2");
     await multi.click();
     const popover = page.getByRole("dialog");
-    await expect(popover.getByText(`${a.title} — ${dayFull(mon)}`)).toBeVisible();
+    await expect(popover.getByText(`${a.title} · ${dayFull(mon)}`)).toBeVisible();
     await expect(popover.getByText("Ajouter une saisie")).toBeVisible();
     await expect(popover.locator("input[value='1:00'], input[value='0:30']").first()).toBeVisible();
     await shotRef(page, "05-1", "popover-multi-saisies");

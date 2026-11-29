@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Lock, Plus } from "lucide-react";
 import { formatDuration, type TimeEntryViewDto } from "@kessel/shared";
 import {
@@ -18,7 +19,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shar
 import { useDeleteTimeEntry } from "@/entities/time-entry/api";
 import { billingBadge, dayHeader, isEditableEntry, lockReason, type GridRowSeed } from "@/entities/time-entry/model";
 import { LOCK_TOOLTIPS } from "@/entities/time-entry/status";
-import { EM_DASH, formatDateFr } from "@/entities/profitability/model";
+import { EM_DASH, formatDate } from "@/shared/lib/format";
 import { EditableLine, NewLine } from "./popover-entry-lines";
 
 // Popover d'une cellule à plusieurs saisies ou contenant une saisie verrouillée (Surface 5, D-06).
@@ -62,13 +63,14 @@ interface CellPopoverProps {
 }
 
 export function CellPopover({ row, day, entries, readOnly, trigger }: CellPopoverProps) {
+  const { t } = useTranslation();
   const [newLineIds, setNewLineIds] = useState<number[]>([]);
   const nextLineId = useRef(0);
   const [pendingDelete, setPendingDelete] = useState<TimeEntryViewDto | null>(null);
   const deleteEntry = useDeleteTimeEntry();
 
   const total = entries.reduce((sum, entry) => sum + entry.durationMinutes, 0);
-  const title = `${row.projectTitle}${row.taskTitle ? ` · ${row.taskTitle}` : ""} — ${dayHeader(day).full}`;
+  const title = `${row.projectTitle}${row.taskTitle ? ` · ${row.taskTitle}` : ""} · ${dayHeader(day).full}`;
 
   const addLine = () => {
     nextLineId.current += 1;
@@ -103,7 +105,7 @@ export function CellPopover({ row, day, entries, readOnly, trigger }: CellPopove
               ) : (
                 <Button variant="ghost" size="sm" onClick={addLine}>
                   <Plus className="mr-1 h-4 w-4" />
-                  Ajouter une saisie
+                  {t("time:popover.add_entry")}
                 </Button>
               )}
               <span className="text-sm font-semibold tabular-nums">{formatDuration(total)}</span>
@@ -120,19 +122,21 @@ export function CellPopover({ row, day, entries, readOnly, trigger }: CellPopove
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Supprimer cette saisie ?</AlertDialogTitle>
+            <AlertDialogTitle>{t("time:popover.delete_title")}</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingDelete
-                ? `${formatDuration(pendingDelete.durationMinutes)} sur « ${pendingDelete.projectTitle} » le ${formatDateFr(
-                    pendingDelete.date.slice(0, YMD_LENGTH),
-                  )} seront supprimées définitivement.`
+                ? t("time:popover.delete_description", {
+                    duration: formatDuration(pendingDelete.durationMinutes),
+                    project: pendingDelete.projectTitle,
+                    date: formatDate(pendingDelete.date.slice(0, YMD_LENGTH)),
+                  })
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
               <Button variant="outline" disabled={deleteEntry.isPending}>
-                Conserver la saisie
+                {t("time:popover.keep")}
               </Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild>
@@ -145,7 +149,7 @@ export function CellPopover({ row, day, entries, readOnly, trigger }: CellPopove
                   deleteEntry.mutate(pendingDelete.id, { onSuccess: () => setPendingDelete(null) });
                 }}
               >
-                Supprimer la saisie
+                {t("time:popover.delete_confirm")}
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>

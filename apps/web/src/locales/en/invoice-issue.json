@@ -1,0 +1,106 @@
+{
+  "issue": {
+    "title_deposit": "Issue this deposit invoice?",
+    "title_default": "Issue this invoice?",
+    "description": "A final number will be assigned and the invoice can no longer be edited. The only possible correction will be a credit note.",
+    "deposit_note": "It will be marked as paid on issue, on the date the payment was collected, and emailed to the deal contact with the PDF attached.",
+    "deductions_note": "Deducted deposits are subtracted from the invoice. If the net amount to pay is €0, it is marked as paid on issue, with no payment link and no reminders.",
+    "public_note": "This client is a public body: after issuing, you will need to file the invoice yourself on Chorus Pro.",
+    "cancel": "Do not issue",
+    "confirm": "Issue the invoice",
+    "confirm_pending": "Issuing…",
+    "toast": {
+      "legal_missing": "Missing or invalid information. Fix it, then try again.",
+      "owner_only": "Only the owner can issue an invoice.",
+      "generic_error": "Could not issue the invoice. Try again.",
+      "deposit_pending": "A deposit for the project is still a draft. Issue it first.",
+      "undeducted_fallback": "A deposit for the project has not been deducted from this balance. Reload the page and try again.",
+      "deduct_unavailable": "A selected deposit is no longer available. Start the issue again to get the up-to-date list.",
+      "deduct_error": "Could not deduct the deposit. Try again.",
+      "issued_numbered": "Invoice {{number}} issued.",
+      "issued": "Invoice issued."
+    },
+    "deposit_pending": {
+      "title": "A project deposit is waiting for its invoice.",
+      "balance": "Issue the deposit invoice first. You will then deduct it from this balance before issuing it.",
+      "other": "Issue the deposit invoice first, then issue this one.",
+      "link": "View the deposit draft"
+    },
+    "rate_fallback": {
+      "title": "VAT rate to check.",
+      "body": "The project budget could not be read: the VAT on this deposit was calculated at {{rates}}. Check it before issuing, as an issued invoice can only be corrected with a credit note.",
+      "corrected_title": "VAT rate corrected.",
+      "corrected_body": "Rate corrected on {{date}}: {{rates}}. Check it before issuing, as an issued invoice can only be corrected with a credit note.",
+      "rate": "{{rate}}%",
+      "join": " and "
+    },
+    "undeducted": {
+      "deduct": "Deduct from this invoice",
+      "deducting": "Deducting…"
+    }
+  },
+  "credit_note": {
+    "this_invoice": "this invoice",
+    "title": "Create a credit note for {{label}}?",
+    "description": "The credit note cancels the invoice in full: same lines, negative amounts. It receives its own number (AV-…) and cannot be edited. Partial credit notes are not available.",
+    "release_time": "The time entries on this invoice will become billable again.",
+    "release_budget": "The project budget can be invoiced again.",
+    "refund_warning": "This invoice has already been paid: the refund must be made manually.",
+    "deposit_no_longer_deductible": "The deposit will no longer be deductible. Refunding the client remains to be done outside Kessel.",
+    "deposits_released": "The deposits deducted by this invoice will become available again.",
+    "draft_entry": "Draft",
+    "invoice_entry": "Invoice {{number}}",
+    "legal_missing": {
+      "title": "Legal identity incomplete: the credit note cannot be created.",
+      "body": "Complete this information, then click Create credit note again:"
+    },
+    "cited": {
+      "title": "This deposit is deducted on an invoice: the credit note cannot be created.",
+      "body": "First create a credit note on the final invoice to release the deposit, then come back here:"
+    },
+    "cancel": "Do not create the credit note",
+    "confirm": "Create credit note",
+    "confirm_pending": "Creating…",
+    "toast": {
+      "owner_only": "Only the owner can create a credit note.",
+      "exists": "A credit note already exists for this invoice.",
+      "generic_error": "Could not create the credit note. Try again.",
+      "created_numbered": "Credit note {{number}} created.",
+      "created": "Credit note created.",
+      "view": "View the credit note"
+    }
+  },
+  "attach_client": {
+    "title": "Attach a client",
+    "label": "Client",
+    "placeholder": "Choose a client",
+    "close": "Close without attaching",
+    "submit": "Attach the client",
+    "submit_pending": "Saving…",
+    "toast": {
+      "success": "Client attached.",
+      "error": "Could not attach the client. Try again."
+    }
+  },
+  "delete_draft": {
+    "title": "Delete this draft?",
+    "description": "The draft will be permanently deleted. The time entries it contained become billable again.",
+    "cancel": "Keep the draft",
+    "confirm": "Delete the draft",
+    "confirm_pending": "Deleting…",
+    "toast": {
+      "deleted": "Draft deleted.",
+      "not_draft": "This invoice is no longer a draft and cannot be deleted.",
+      "generic_error": "Could not delete the draft. Try again."
+    }
+  },
+  "free_lines": {
+    "description": "Description",
+    "quantity": "Quantity",
+    "unit_price": "Unit price excl. VAT",
+    "vat": "VAT",
+    "remove": "Remove the line",
+    "estimate": "Estimated subtotal excl. VAT {{amount}}",
+    "add": "Add a free-form line"
+  }
+}

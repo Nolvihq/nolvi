@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { isValidBrandColor, DEFAULT_BRAND_COLOR } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
-import { Label } from "@/shared/ui/label";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
+import { BrandingFields } from "@/features/branding-form/ui/branding-fields";
 import { useSessionRole } from "@/shared/lib/use-session-role";
 import { useOrgSettings, useUpdateBranding } from "../api";
 
@@ -36,6 +36,7 @@ interface BrandingFormProps {
 }
 
 function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingFormProps) {
+  const { t } = useTranslation();
   const { mutate: update, isPending } = useUpdateBranding();
 
   const [logo, setLogo] = useState<string>(initialLogo ?? "");
@@ -52,7 +53,7 @@ function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingForm
     setBrandColor(value);
     // Validation inline : UX seulement, le serveur est l'autorité.
     if (value && !isValidBrandColor(value)) {
-      setColorError("Format invalide. Utilisez un code hexadécimal (ex. #4F46E5).");
+      setColorError(t("settings-branding:branding.form.color_invalid"));
     } else {
       setColorError(null);
     }
@@ -70,13 +71,13 @@ function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingForm
       },
       {
         onSuccess: () => {
-          toast.success("Branding mis à jour.");
+          toast.success(t("settings-branding:branding.form.saved_toast"));
         },
         onError: (err) => {
           if (err.isBrandColorInvalid) {
-            setColorError("Format invalide. Utilisez un code hexadécimal (ex. #4F46E5).");
+            setColorError(t("settings-branding:branding.form.color_invalid"));
           } else {
-            toast.error("Échec de la mise à jour. Réessayez.");
+            toast.error(t("settings-branding:branding.form.update_error"));
           }
         },
       },
@@ -85,68 +86,17 @@ function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingForm
 
   return (
     <form onSubmit={handleSubmit} className="flex max-w-lg flex-col gap-6">
-      {/* Champ Logo */}
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="branding-logo">Logo de l&apos;organisation</Label>
-        <Input
-          id="branding-logo"
-          type="url"
-          value={logo}
-          onChange={(e) => setLogo(e.target.value)}
-          placeholder="https://…"
-          disabled={isViewer || isPending}
-          aria-describedby="branding-logo-helper"
-        />
-        <p id="branding-logo-helper" className="text-xs text-slate-500">
-          URL de l&apos;image affichée dans l&apos;en-tête du portail client.
-        </p>
-        {/* Preview logo si URL non vide */}
-        {logo && (
-          <img
-            src={logo}
-            alt="Aperçu du logo"
-            className="h-8 object-contain max-w-[160px] rounded border border-slate-200"
-          />
-        )}
-      </div>
-
-      {/* Champ Couleur principale */}
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="branding-color-text">Couleur principale</Label>
-        <div className="flex items-center gap-2">
-          <input
-            type="color"
-            value={isValidBrandColor(brandColor) ? brandColor : DEFAULT_BRAND_COLOR}
-            onChange={(e) => handleColorChange(e.target.value)}
-            className="h-10 w-10 rounded border border-slate-200 cursor-pointer p-1"
-            aria-label="Sélecteur de couleur"
-            disabled={isViewer || isPending}
-          />
-          <Input
-            id="branding-color-text"
-            type="text"
-            value={brandColor}
-            onChange={(e) => handleColorChange(e.target.value)}
-            placeholder="#4F46E5"
-            className="font-mono max-w-[120px]"
-            aria-label="Couleur en hexadécimal"
-            disabled={isViewer || isPending}
-            aria-describedby={colorError ? "branding-color-error" : "branding-color-helper"}
-          />
-        </div>
-        <p id="branding-color-helper" className="text-xs text-slate-500">
-          Utilisée pour l&apos;en-tête et les accents du portail client.
-        </p>
-        {colorError && (
-          <p id="branding-color-error" role="alert" className="text-xs text-red-600">
-            {colorError}
-          </p>
-        )}
-      </div>
+      <BrandingFields
+        logo={logo}
+        brandColor={brandColor}
+        onChange={(field, value) => (field === "logo" ? setLogo(value) : handleColorChange(value))}
+        errors={{ brandColor: colorError }}
+        disabled={isViewer || isPending}
+      />
 
       <div>
         <Button type="submit" disabled={isViewer || isPending || !!colorError}>
-          {isPending ? "Enregistrement…" : "Enregistrer le branding"}
+          {isPending ? t("settings-branding:branding.form.saving") : t("settings-branding:branding.form.save")}
         </Button>
       </div>
     </form>
@@ -154,6 +104,7 @@ function BrandingForm({ initialLogo, initialBrandColor, isViewer }: BrandingForm
 }
 
 export function SettingsBrandingPage() {
+  const { t } = useTranslation();
   const { isViewer } = useSessionRole();
   const { data, isPending, isError, refetch } = useOrgSettings();
 
@@ -161,14 +112,14 @@ export function SettingsBrandingPage() {
     <div>
       <header className="mb-8">
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Apparence &amp; Branding
+          {t("settings-branding:branding.page.title")}
         </h1>
       </header>
 
       {isPending ? (
         <SkeletonForm />
       ) : isError ? (
-        <PageError onRetry={() => void refetch()} heading="Impossible de charger les paramètres." />
+        <PageError onRetry={() => void refetch()} heading={t("settings-branding:branding.page.load_error")} />
       ) : (
         <BrandingForm
           initialLogo={data.logo ?? null}

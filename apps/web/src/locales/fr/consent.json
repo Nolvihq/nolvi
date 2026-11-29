@@ -1,0 +1,77 @@
+{
+  "scopes": {
+    "read_owner": "Lire les propositions, projets, factures, temps et la rentabilité de l'organisation.",
+    "read_other": "Lire les propositions, projets et factures, ainsi que vos propres saisies de temps.",
+    "write": {
+      "drafts": "Préparer des brouillons : propositions, saisies de temps, factures.",
+      "edit": "Modifier ces brouillons tant qu'ils ne sont ni envoyés, ni signés, ni émis.",
+      "ai": "Générer une proposition avec l'IA de Kessel, si elle est activée pour l'organisation (décompté de votre quota IA)."
+    },
+    "never": {
+      "issue": "Émettre, envoyer, signer, supprimer ni transmettre un document à une plateforme agréée : ces actions restent dans Kessel.",
+      "other_org": "Accéder à une autre organisation que celle-ci.",
+      "beyond_rights": "Aller au-delà de vos propres droits."
+    },
+    "viewer_reason": "Votre rôle de lecteur ne permet que la lecture.",
+    "read_only_request_reason": "L'application demande uniquement la lecture."
+  },
+  "roles": {
+    "owner": "Propriétaire",
+    "member": "Membre",
+    "viewer": "Lecteur"
+  },
+  "client": {
+    "unknown": "Une application inconnue"
+  },
+  "page": {
+    "framed": "Cet écran ne peut pas s'afficher dans une page intégrée. Ouvrez Kessel dans un onglet du navigateur.",
+    "load_error_heading": "Impossible de charger la demande.",
+    "unknown_error_body": "Une erreur est survenue. Réessayez.",
+    "loading": "Chargement de la demande…",
+    "invalid_title": "Demande d'autorisation invalide ou expirée.",
+    "invalid_body": "Retournez dans votre assistant et relancez la connexion à Kessel.",
+    "open_kessel": "Ouvrir Kessel",
+    "no_org_title": "Aucune organisation disponible",
+    "no_org_body": "Terminez la configuration de votre compte dans Kessel, puis relancez la connexion depuis votre assistant.",
+    "no_org_cta": "Terminer la configuration",
+    "disabled_title": "Connexions d'assistants désactivées",
+    "disabled_body_member": "Le propriétaire de l'organisation a désactivé les connexions d'assistants IA. Demandez-lui de les réactiver.",
+    "disabled_body_owner": "Vous avez désactivé les connexions d'assistants IA pour cette organisation. Réactivez-les dans Assistants connectés, puis relancez la connexion depuis votre assistant.",
+    "open_settings": "Ouvrir les réglages",
+    "accepted_title": "Connexion autorisée",
+    "accepted_body": "Vous pouvez fermer cet onglet et revenir à votre assistant.",
+    "refused_title": "Connexion refusée",
+    "refused_body": "Vous pouvez fermer cet onglet.",
+    "title": "Autoriser {{name}} à accéder à Kessel ?",
+    "declared_name": "Nom déclaré par l'application, non vérifié par Kessel.",
+    "return_to": "Retour vers",
+    "organisation": "Organisation",
+    "your_role": "Votre rôle",
+    "can_heading": "Cet assistant pourra",
+    "never_heading": "Cet assistant ne pourra jamais",
+    "read_only": "Lecture seule",
+    "read_only_help": "L'assistant pourra consulter vos données, sans rien créer ni modifier.",
+    "revoke_before": "Vous pourrez révoquer cet accès à tout moment dans",
+    "revoke_link": "Assistants connectés",
+    "submit_error": "Impossible d'enregistrer votre choix. Réessayez.",
+    "refuse": "Refuser",
+    "allow": "Autoriser",
+    "allowing": "Autorisation…"
+  },
+  "connection": {
+    "rights_read_only": "Lecture seule",
+    "rights_read_drafts": "Lecture et brouillons",
+    "never_used": "Jamais utilisée",
+    "user_you": "{{label}} (vous)",
+    "revoke_body_own": "{{name}} ne pourra plus accéder à Kessel avec votre compte. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
+    "revoke_body_other": "{{name}} ne pourra plus accéder à Kessel avec le compte de {{label}}. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
+    "revoked": "Connexion révoquée.",
+    "already_revoked": "Connexion déjà révoquée.",
+    "settings_enabled": "Assistants connectés activés pour votre organisation.",
+    "settings_disabled": "Assistants connectés désactivés pour votre organisation."
+  },
+  "errors": {
+    "revoke_failed": "Impossible de révoquer la connexion. Réessayez.",
+    "settings_failed": "Impossible de modifier le réglage. Réessayez."
+  }
+}

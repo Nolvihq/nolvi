@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AlertTriangle, Mail } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -8,23 +9,18 @@ import { cn } from "@/shared/lib/utils";
 import { useSession } from "@/shared/lib/use-session";
 import { useMailStatus, useSendTestEmail } from "@/entities/mail/api";
 import { isMailActionDisabled, isValidEmail } from "@/entities/mail/model";
-import {
-  SMTP_MISSING_BANNER,
-  TEST_EMAIL_BODY,
-  TEST_EMAIL_TITLE,
-  testEmailResultMessage,
-} from "../model";
+import { invalidEmailMessage, smtpMissingBanner, testEmailBody, testEmailResultMessage, testEmailTitle } from "../model";
 
 // Carte « Email de test » (UI-SPEC Surface 7, D-06.1). Montée par le parent pour l'owner uniquement ;
 // le serveur reste l'autorité (403 pour un non-owner). Fail-closed sans SMTP confirmé.
 
 const TO_ID = "test-email-to";
 const TO_ERROR_ID = "test-email-to-error";
-const INVALID_EMAIL_MESSAGE = "Saisissez une adresse email valide.";
 
 type Outcome = { ok: boolean; message: string } | null;
 
 export function TestEmailCard() {
+  const { t } = useTranslation();
   const { data: session } = useSession();
   const mailStatus = useMailStatus();
   const { mutate: sendTest, isPending } = useSendTestEmail();
@@ -38,7 +34,7 @@ export function TestEmailCard() {
 
   function handleSend() {
     if (!isValidEmail(to)) {
-      setToError(INVALID_EMAIL_MESSAGE);
+      setToError(invalidEmailMessage());
       document.getElementById(TO_ID)?.focus();
       return;
     }
@@ -63,8 +59,8 @@ export function TestEmailCard() {
 
   return (
     <section className="mt-6 max-w-xl rounded-lg border border-slate-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-slate-900">{TEST_EMAIL_TITLE}</h2>
-      <p className="mt-1 text-sm text-slate-500">{TEST_EMAIL_BODY}</p>
+      <h2 className="text-sm font-semibold text-slate-900">{testEmailTitle()}</h2>
+      <p className="mt-1 text-sm text-slate-500">{testEmailBody()}</p>
 
       {smtpMissing && (
         <p
@@ -72,12 +68,12 @@ export function TestEmailCard() {
           className="mt-3 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-700"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{SMTP_MISSING_BANNER}</span>
+          <span>{smtpMissingBanner()}</span>
         </p>
       )}
 
       <div className="mt-3 flex flex-col gap-2">
-        <Label htmlFor={TO_ID}>Envoyer à</Label>
+        <Label htmlFor={TO_ID}>{t("settings-branding:test_email.send_to")}</Label>
         <Input
           id={TO_ID}
           type="email"
@@ -101,7 +97,7 @@ export function TestEmailCard() {
       <div className="mt-3 flex items-center gap-3">
         <Button variant="outline" onClick={handleSend} disabled={mailDisabled || isPending} aria-busy={isPending}>
           <Mail className="h-4 w-4" aria-hidden="true" />
-          {isPending ? "Envoi…" : "Envoyer un email de test"}
+          {isPending ? t("settings-branding:test_email.sending") : t("settings-branding:test_email.send")}
         </Button>
         {outcome && (
           <p role={outcome.ok ? "status" : "alert"} className={cn("text-xs", outcome.ok ? "text-green-700" : "text-red-600")}>

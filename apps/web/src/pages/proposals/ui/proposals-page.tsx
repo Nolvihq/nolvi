@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { ChevronDown, FileText, Sparkles } from "lucide-react";
 import {
   Table,
@@ -37,10 +38,15 @@ import { Label } from "@/shared/ui/label";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
+import { EM_DASH, formatDate } from "@/shared/lib/format";
 import { useProposals, useCreateProposal } from "@/entities/proposal/api";
 import { PROPOSAL_STATUS_META } from "@/entities/proposal/status";
 import { useDeals } from "@/entities/deal/api";
 import { BriefDialog } from "@/features/generate-proposal/ui/brief-dialog";
+import { useIsOwner } from "@/shared/lib/use-is-owner";
+import { useOrgAi } from "@/entities/org-ai/api";
+import { aiEntryState, isAiDisabledState } from "@/entities/org-ai/model";
+import { AiDisabledHint, AiDisabledNotice } from "@/features/generate-proposal/ui/ai-entry";
 
 // Page Propositions (couche `pages`, 03-UI-SPEC §Proposals list). Table dense (Titre / Deal / Statut
 // badge Brouillon / Modifié le). CTA "Nouvelle proposition" -> Dialog (Select deal via useDeals, REQUIS
@@ -50,23 +56,21 @@ import { BriefDialog } from "@/features/generate-proposal/ui/brief-dialog";
 const SKELETON_ROWS = 5;
 const EMPTY_BODY_JSON = { type: "doc", content: [] };
 
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
 export function ProposalsPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: proposals, isPending, isError, refetch } = useProposals();
   const { data: deals } = useDeals();
+  const { isOwner } = useIsOwner();
+  const { data: orgAi } = useOrgAi();
+  const aiDisabled = isAiDisabledState(aiEntryState(orgAi, isOwner));
   const [createOpen, setCreateOpen] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
   // Deal pré-rempli du flux manuel (chemin "Rédiger manuellement" si l'IA est indisponible).
   const [prefillDealId, setPrefillDealId] = useState<string | undefined>(undefined);
 
   const dealName = (dealId: string) =>
-    (deals ?? []).find((d) => d.id === dealId)?.title ?? "—";
+    (deals ?? []).find((d) => d.id === dealId)?.title ?? EM_DASH;
 
   const openManual = (dealId?: string) => {
     setPrefillDealId(dealId);
@@ -76,26 +80,39 @@ export function ProposalsPage() {
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Propositions</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("proposals:list.title")}</h1>
         {/* Split CTA (04-UI-SPEC §Entry point) : le chemin manuel reste aussi proéminent que l'IA. */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button>
-              Nouvelle proposition
+              {t("proposals:list.new")}
               <ChevronDown className="ml-2 h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => openManual(undefined)}>
-              Proposition vierge
+              {t("proposals:list.blank")}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setBriefOpen(true)}>
-              <Sparkles className="h-3.5 w-3.5 text-slate-500" />
-              Depuis un brief (IA)
-            </DropdownMenuItem>
+            {aiDisabled ? (
+              <AiDisabledHint id="ai-disabled-brief-entry" isOwner={isOwner}>
+                {(describedBy) => (
+                  <DropdownMenuItem disabled aria-describedby={describedBy}>
+                    <Sparkles className="h-3.5 w-3.5 text-slate-500" />
+                    {t("proposals:list.from_brief")}
+                  </DropdownMenuItem>
+                )}
+              </AiDisabledHint>
+            ) : (
+              <DropdownMenuItem onSelect={() => setBriefOpen(true)}>
+                <Sparkles className="h-3.5 w-3.5 text-slate-500" />
+                {t("proposals:list.from_brief")}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+
+      {aiDisabled && <AiDisabledNotice isOwner={isOwner} />}
 
       <TableContainer>
         {isPending ? (
@@ -108,10 +125,10 @@ export function ProposalsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Titre</TableHead>
-                <TableHead>Deal</TableHead>
-                <TableHead>Statut</TableHead>
-                <TableHead>Modifié le</TableHead>
+                <TableHead>{t("proposals:list.col_title")}</TableHead>
+                <TableHead>{t("proposals:list.col_deal")}</TableHead>
+                <TableHead>{t("proposals:list.col_status")}</TableHead>
+                <TableHead>{t("proposals:list.col_updated")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -129,7 +146,7 @@ export function ProposalsPage() {
                       <Badge className={cn(meta.badge)}>{meta.label}</Badge>
                     </TableCell>
                     <TableCell className="text-slate-500">
-                      {dateFormatter.format(new Date(proposal.updatedAt))}
+                      {formatDate(proposal.updatedAt)}
                     </TableCell>
                   </TableRow>
                 );
@@ -176,6 +193,7 @@ function CreateProposalDialog({
   onOpenChange,
   onCreated,
 }: CreateProposalDialogProps) {
+  const { t } = useTranslation();
   const { data: deals } = useDeals();
   const [dealId, setDealId] = useState("");
   const [title, setTitle] = useState("");
@@ -204,20 +222,20 @@ function CreateProposalDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Nouvelle proposition</DialogTitle>
+          <DialogTitle>{t("proposals:list.create.title")}</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           <div className="flex flex-col">
             <Label htmlFor="proposal-deal" className="mb-1.5">
-              Deal
+              {t("proposals:list.create.deal_label")}
             </Label>
             <Select value={dealId || undefined} onValueChange={setDealId}>
               <SelectTrigger
                 id="proposal-deal"
                 className={cn(touched && dealMissing && "border-red-400")}
               >
-                <SelectValue placeholder="Sélectionner un deal" />
+                <SelectValue placeholder={t("proposals:list.create.deal_placeholder")} />
               </SelectTrigger>
               <SelectContent>
                 {(deals ?? []).map((deal) => (
@@ -228,13 +246,13 @@ function CreateProposalDialog({
               </SelectContent>
             </Select>
             {touched && dealMissing && (
-              <p className="mt-1 text-xs text-red-600">Sélectionnez un deal</p>
+              <p className="mt-1 text-xs text-red-600">{t("proposals:list.create.deal_required")}</p>
             )}
           </div>
 
           <div className="flex flex-col">
             <Label htmlFor="proposal-title" className="mb-1.5">
-              Titre
+              {t("proposals:list.create.title_label")}
             </Label>
             <Input
               id="proposal-title"
@@ -243,7 +261,7 @@ function CreateProposalDialog({
               className={cn(touched && titleMissing && "border-red-400")}
             />
             {touched && titleMissing && (
-              <p className="mt-1 text-xs text-red-600">Le titre est requis</p>
+              <p className="mt-1 text-xs text-red-600">{t("proposals:list.create.title_required")}</p>
             )}
           </div>
         </div>
@@ -255,10 +273,12 @@ function CreateProposalDialog({
             onClick={() => onOpenChange(false)}
             disabled={create.isPending}
           >
-            Annuler
+            {t("proposals:list.create.cancel")}
           </Button>
           <Button type="button" onClick={submit} disabled={create.isPending}>
-            {create.isPending ? "Création…" : "Créer la proposition"}
+            {create.isPending
+              ? t("proposals:list.create.submit_pending")
+              : t("proposals:list.create.submit")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -285,15 +305,16 @@ function LoadingState() {
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <FileText className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">Aucune proposition pour l'instant</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("proposals:list.empty.title")}</h2>
       <p className="max-w-sm text-sm text-slate-500">
-        Créez une proposition depuis un deal pour commencer à chiffrer.
+        {t("proposals:list.empty.body")}
       </p>
       <Button onClick={onCreate} className="mt-1">
-        Nouvelle proposition
+        {t("proposals:list.empty.cta")}
       </Button>
     </div>
   );

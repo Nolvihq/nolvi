@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Activity, Globe, Key } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/shared/ui/tabs";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -22,7 +23,9 @@ import { useWebhookEndpoints, useToggleEndpoint } from "@/entities/webhook-endpo
 import type { WebhookEndpointDto } from "@/entities/webhook-endpoint/model";
 import { useWebhookDeliveries, useReplayDelivery } from "@/entities/webhook-delivery/api";
 import { DELIVERY_STATUS_META } from "@/entities/webhook-delivery/model";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { useSessionRole } from "@/shared/lib/use-session-role";
+import { EM_DASH, formatDate, formatDateTime } from "@/shared/lib/format";
 import { GenerateKeyDialog } from "@/features/generate-api-key/ui/generate-key-dialog";
 import { RevokeKeyDialog } from "@/features/revoke-api-key/ui/revoke-key-dialog";
 import { AddEndpointDialog } from "@/features/add-webhook-endpoint/ui/add-endpoint-dialog";
@@ -35,37 +38,33 @@ import { DeleteEndpointDialog } from "@/features/delete-webhook-endpoint/ui/dele
 
 const SKELETON_ROWS = 5;
 
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
-const dateTimeFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return dateFormatter.format(new Date(iso));
-}
-
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return dateTimeFormatter.format(new Date(iso));
-}
-
 // ─── Panel 1: Clés API ────────────────────────────────────────────────────────
+
+// Pastille d'une clé historique sans utilisateur (D-02, U-09) : tooltip pour la souris, sr-only pour les lecteurs d'écran.
+function McpReadOnlyBadge() {
+  const { t } = useTranslation();
+  const hint = t("settings-api:keys.mcp_read_only_hint");
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge tabIndex={0} className="bg-slate-100 text-slate-700">
+            {t("settings-api:keys.mcp_read_only_label")}
+            <span className="sr-only">{hint}</span>
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs">{hint}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 interface ApiKeysPanelProps {
   isViewer: boolean;
 }
 
 function ApiKeysPanel({ isViewer }: ApiKeysPanelProps) {
+  const { t } = useTranslation();
   const { data: keys, isPending, isError, refetch } = useApiKeys();
   const [generateOpen, setGenerateOpen] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<ApiKeyDto | null>(null);
@@ -73,9 +72,9 @@ function ApiKeysPanel({ isViewer }: ApiKeysPanelProps) {
   return (
     <section className="mt-6">
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-900">Clés API</h2>
+        <h2 className="text-sm font-semibold text-slate-900">{t("settings-api:keys.title")}</h2>
         <Button onClick={() => setGenerateOpen(true)} disabled={isViewer}>
-          Générer une clé
+          {t("settings-api:keys.generate")}
         </Button>
       </div>
 
@@ -87,18 +86,18 @@ function ApiKeysPanel({ isViewer }: ApiKeysPanelProps) {
         ) : !keys || keys.length === 0 ? (
           <EmptyState
             icon={<Key className="h-10 w-10 text-slate-300" />}
-            heading="Aucune clé API"
-            body="Générez une clé pour connecter vos outils externes à Kessel."
+            heading={t("settings-api:keys.empty_title")}
+            body={t("settings-api:keys.empty_body")}
           />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Nom</TableHead>
-                <TableHead>Préfixe</TableHead>
-                <TableHead>Créée le</TableHead>
-                <TableHead>Statut</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t("settings-api:keys.col_name")}</TableHead>
+                <TableHead>{t("settings-api:keys.col_prefix")}</TableHead>
+                <TableHead>{t("settings-api:keys.col_created")}</TableHead>
+                <TableHead>{t("settings-api:table.status")}</TableHead>
+                <TableHead className="text-right">{t("settings-api:table.actions")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -107,7 +106,12 @@ function ApiKeysPanel({ isViewer }: ApiKeysPanelProps) {
                 const meta = API_KEY_STATUS_META[status];
                 return (
                   <TableRow key={key.id} className="h-11 hover:bg-slate-50">
-                    <TableCell className="font-medium text-slate-900">{key.name}</TableCell>
+                    <TableCell className="font-medium text-slate-900">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {key.name}
+                        {!key.linkedToUser && <McpReadOnlyBadge />}
+                      </div>
+                    </TableCell>
                     <TableCell className="font-mono text-xs text-slate-500">{key.prefix}</TableCell>
                     <TableCell className="text-slate-500">{formatDate(key.createdAt)}</TableCell>
                     <TableCell>
@@ -121,7 +125,7 @@ function ApiKeysPanel({ isViewer }: ApiKeysPanelProps) {
                           className="border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
                           onClick={() => setRevokeTarget(key)}
                         >
-                          Révoquer
+                          {t("settings-api:keys.revoke")}
                         </Button>
                       )}
                     </TableCell>
@@ -149,6 +153,7 @@ interface EndpointsPanelProps {
 }
 
 function EndpointsPanel({ isViewer }: EndpointsPanelProps) {
+  const { t } = useTranslation();
   const { data: endpoints, isPending, isError, refetch } = useWebhookEndpoints();
   const { mutate: toggleEndpoint } = useToggleEndpoint();
   const [addOpen, setAddOpen] = useState(false);
@@ -157,9 +162,9 @@ function EndpointsPanel({ isViewer }: EndpointsPanelProps) {
   return (
     <section className="mt-6">
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-900">Endpoints Webhook</h2>
+        <h2 className="text-sm font-semibold text-slate-900">{t("settings-api:webhooks.title")}</h2>
         <Button onClick={() => setAddOpen(true)} disabled={isViewer}>
-          Ajouter un endpoint
+          {t("settings-api:webhooks.add")}
         </Button>
       </div>
 
@@ -171,17 +176,17 @@ function EndpointsPanel({ isViewer }: EndpointsPanelProps) {
         ) : !endpoints || endpoints.length === 0 ? (
           <EmptyState
             icon={<Globe className="h-10 w-10 text-slate-300" />}
-            heading="Aucun endpoint configuré"
-            body="Ajoutez un endpoint pour recevoir les événements Kessel en temps réel."
+            heading={t("settings-api:webhooks.empty_title")}
+            body={t("settings-api:webhooks.empty_body")}
           />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>URL</TableHead>
-                <TableHead>Événements</TableHead>
-                <TableHead>Statut</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t("settings-api:webhooks.col_url")}</TableHead>
+                <TableHead>{t("settings-api:webhooks.col_events")}</TableHead>
+                <TableHead>{t("settings-api:table.status")}</TableHead>
+                <TableHead className="text-right">{t("settings-api:table.actions")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -206,7 +211,7 @@ function EndpointsPanel({ isViewer }: EndpointsPanelProps) {
                     <Switch
                       checked={ep.active}
                       disabled={isViewer}
-                      aria-label={ep.active ? "Endpoint actif" : "Endpoint inactif"}
+                      aria-label={ep.active ? t("settings-api:webhooks.active_label") : t("settings-api:webhooks.inactive_label")}
                       onCheckedChange={(active) => toggleEndpoint({ id: ep.id, active })}
                     />
                   </TableCell>
@@ -218,7 +223,7 @@ function EndpointsPanel({ isViewer }: EndpointsPanelProps) {
                         className="border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
                         onClick={() => setDeleteTarget(ep)}
                       >
-                        Supprimer
+                        {t("settings-api:webhooks.delete")}
                       </Button>
                     )}
                   </TableCell>
@@ -245,13 +250,14 @@ interface DeliveriesPanelProps {
 }
 
 function DeliveriesPanel({ isViewer }: DeliveriesPanelProps) {
+  const { t } = useTranslation();
   const { data: deliveries, isPending, isError, refetch } = useWebhookDeliveries();
   const { mutate: replay, isPending: isReplaying, variables: replayingId } = useReplayDelivery();
 
   return (
     <section className="mt-6">
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-900">Livraisons récentes</h2>
+        <h2 className="text-sm font-semibold text-slate-900">{t("settings-api:deliveries.title")}</h2>
       </div>
 
       <TableContainer>
@@ -262,19 +268,19 @@ function DeliveriesPanel({ isViewer }: DeliveriesPanelProps) {
         ) : !deliveries || deliveries.length === 0 ? (
           <EmptyState
             icon={<Activity className="h-10 w-10 text-slate-300" />}
-            heading="Aucune livraison"
-            body="Les livraisons apparaîtront ici dès qu'un événement sera émis."
+            heading={t("settings-api:deliveries.empty_title")}
+            body={t("settings-api:deliveries.empty_body")}
           />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Événement</TableHead>
-                <TableHead>Endpoint</TableHead>
-                <TableHead>Statut</TableHead>
-                <TableHead>Code HTTP</TableHead>
-                <TableHead>Horodatage</TableHead>
-                {!isViewer && <TableHead className="text-right">Actions</TableHead>}
+                <TableHead>{t("settings-api:deliveries.col_event")}</TableHead>
+                <TableHead>{t("settings-api:deliveries.col_endpoint")}</TableHead>
+                <TableHead>{t("settings-api:table.status")}</TableHead>
+                <TableHead>{t("settings-api:deliveries.col_http_code")}</TableHead>
+                <TableHead>{t("settings-api:deliveries.col_timestamp")}</TableHead>
+                {!isViewer && <TableHead className="text-right">{t("settings-api:table.actions")}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -293,7 +299,7 @@ function DeliveriesPanel({ isViewer }: DeliveriesPanelProps) {
                       <Badge className={statusMeta.className}>{statusMeta.label}</Badge>
                     </TableCell>
                     <TableCell className="font-mono text-xs text-slate-600">
-                      {delivery.responseCode ?? "—"}
+                      {delivery.responseCode ?? EM_DASH}
                     </TableCell>
                     <TableCell className="text-xs text-slate-500">
                       {formatDateTime(delivery.deliveredAt ?? delivery.createdAt)}
@@ -307,7 +313,7 @@ function DeliveriesPanel({ isViewer }: DeliveriesPanelProps) {
                           disabled={isThisReplaying}
                           onClick={() => replay(delivery.id)}
                         >
-                          {isThisReplaying ? "Envoi…" : "Rejouer"}
+                          {isThisReplaying ? t("settings-api:deliveries.replaying") : t("settings-api:deliveries.replay")}
                         </Button>
                       </TableCell>
                     )}
@@ -391,19 +397,20 @@ function EmptyState({ icon, heading, body }: EmptyStateProps) {
 // ─── Page root ────────────────────────────────────────────────────────────────
 
 export function SettingsApiPage() {
+  const { t } = useTranslation();
   const { isViewer } = useSessionRole();
 
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">API & Webhooks</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("settings-api:page.title")}</h1>
       </header>
 
       <Tabs defaultValue="keys">
         <TabsList>
-          <TabsTrigger value="keys">Clés API</TabsTrigger>
-          <TabsTrigger value="webhooks">Endpoints</TabsTrigger>
-          <TabsTrigger value="deliveries">Livraisons</TabsTrigger>
+          <TabsTrigger value="keys">{t("settings-api:page.tab_keys")}</TabsTrigger>
+          <TabsTrigger value="webhooks">{t("settings-api:page.tab_endpoints")}</TabsTrigger>
+          <TabsTrigger value="deliveries">{t("settings-api:page.tab_deliveries")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="keys">

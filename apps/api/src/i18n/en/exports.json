@@ -1,0 +1,47 @@
+{
+  "csv": {
+    "invoice": {
+      "number": "Number",
+      "type": "Type",
+      "issue_date": "Issue date",
+      "client": "Client",
+      "amount_excl_vat": "Amount excl. VAT",
+      "vat": "VAT",
+      "total_incl_vat": "Total incl. VAT",
+      "status": "Status",
+      "corrected_invoice": "Corrected invoice"
+    },
+    "time": {
+      "date": "Date",
+      "member": "Member",
+      "project": "Project",
+      "task": "Task",
+      "duration_hours": "Duration (h)",
+      "hourly_rate": "Hourly rate",
+      "amount": "Amount",
+      "billable": "Billable",
+      "billing_status": "Billing status"
+    },
+    "yes": "Yes",
+    "no": "No"
+  },
+  "status": {
+    "invoice": {
+      "ISSUED": "Issued",
+      "PAID": "Paid"
+    },
+    "billing": {
+      "invoiced": "Invoiced",
+      "draft": "Draft",
+      "not_invoiced": "Not invoiced"
+    }
+  },
+  "manifest": {
+    "excluded": {
+      "InstanceState": "Technical state of the instance (resume markers), unrelated to any organisation.",
+      "LegalAcceptance": "User account data (acceptance of the legal texts), not organisation data.",
+      "OrgExport": "Metadata of the exports themselves; the archive is not its own content.",
+      "ProcessedStripeEvent": "Technical idempotency log of Stripe webhooks, global, with no link to an organisation."
+    }
+  }
+}

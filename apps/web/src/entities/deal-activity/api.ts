@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import type { ActivityFormValues, DealActivityDto } from "./model";
 
@@ -58,7 +59,7 @@ export function useAddActivity(dealId: string) {
       if (context?.previous !== undefined) {
         queryClient.setQueryData(dealActivitiesKey(dealId), context.previous);
       }
-      toast.error("Impossible d'enregistrer l'activité. Réessayez.");
+      toast.error(i18n.t("crm:activity.toast.save_failed"));
     },
 
     onSettled: () => {

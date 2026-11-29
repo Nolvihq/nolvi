@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Logger } from "@nestjs/common";
+import { resolveInstanceConfig } from "@kessel/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
 import { envValidationSchema } from "./env.validation";
@@ -38,6 +39,75 @@ describe(".env.example", () => {
   });
 });
 
+// Variables de la phase 4 (inscription, onboarding, RGPD) : chacune doit figurer dans .env.example.
+const PHASE_4_KEYS = [
+  "SIGNUP_MODE",
+  "CAPTCHA_ENABLED",
+  "QUOTA_AI_PER_MONTH",
+  "QUOTA_PDF_PER_MONTH",
+  "LEGAL_TERMS_VERSION",
+  "LEGAL_PRIVACY_VERSION",
+  "LEGAL_TERMS_FILE",
+  "LEGAL_PRIVACY_FILE",
+  "EXPORT_TTL_DAYS",
+  ...["HOSTING", "SMTP", "STRIPE", "AI"].flatMap((key) =>
+    ["NAME", "COUNTRY", "ROLE"].map((field) => `PROCESSOR_${key}_${field}`),
+  ),
+  "AI_PROVIDER",
+  "ANTHROPIC_API_KEY",
+  "KESSEL_AI_MODEL",
+  "AI_BASE_URL",
+  "AI_API_KEY",
+  "AI_AWS_REGION",
+  "PROCESSOR_AI_REGION",
+  "APP_ORIGIN",
+];
+
+const REQUIRED_SECRETS = {
+  BETTER_AUTH_SECRET: "a".repeat(32),
+  PORTAL_JWT_SECRET: "a".repeat(32),
+  WEBHOOK_ENCRYPTION_KEY: "a".repeat(64),
+};
+
+describe(".env.example, variables de la phase 4", () => {
+  it("déclare chaque variable de la phase, SIGNUP_MODE valant closed", () => {
+    const fromExample = parseEnvExample();
+    for (const key of PHASE_4_KEYS) expect(fromExample, key).toHaveProperty(key);
+    expect(fromExample.SIGNUP_MODE).toBe("closed");
+  });
+
+  it("garde vides les variables facultatives de la phase et passe la validation", () => {
+    const fromExample = parseEnvExample();
+    expect(fromExample.PROCESSOR_AI_COUNTRY).toBe("");
+    // D-12 : aucun fournisseur ni modèle d'IA par défaut dans l'exemple.
+    expect(fromExample.AI_PROVIDER).toBe("");
+    expect(fromExample.KESSEL_AI_MODEL).toBe("");
+    expect(fromExample.QUOTA_AI_PER_MONTH).toBe("");
+    const result = envValidationSchema.validate({ ...fromExample, ...REQUIRED_SECRETS });
+    expect(result.error).toBeUndefined();
+    expect(result.value.SIGNUP_MODE).toBe("closed");
+    expect(result.value.EXPORT_TTL_DAYS).toBe(7);
+  });
+
+  it("déclare MCP_OAUTH_REDIRECT_URIS vide (redirections OAuth supplémentaires, MCP-04)", () => {
+    expect(parseEnvExample()).toHaveProperty("MCP_OAUTH_REDIRECT_URIS", "");
+  });
+
+  it("refuse un mode d'inscription inconnu", () => {
+    const result = envValidationSchema.validate({ ...parseEnvExample(), ...REQUIRED_SECRETS, SIGNUP_MODE: "invite" });
+    expect(result.error?.message).toContain("SIGNUP_MODE");
+  });
+
+  it("refuse une version de texte légal qui n'est pas au format AAAA-MM-JJ", () => {
+    const result = envValidationSchema.validate({
+      ...parseEnvExample(),
+      ...REQUIRED_SECRETS,
+      LEGAL_TERMS_VERSION: "20-11-2026",
+    });
+    expect(result.error?.message).toContain("LEGAL_TERMS_VERSION");
+  });
+});
+
 describe("boot réel avec les valeurs vides de .env.example", () => {
   const saved = new Map<string, string | undefined>();
   let app: Awaited<ReturnType<typeof bootTestApp>>;
@@ -70,6 +140,12 @@ describe("boot réel avec les valeurs vides de .env.example", () => {
   it("démarre et répond 200 sur /health", async () => {
     const res = await fetch(`${app.baseUrl}/health`);
     expect(res.status).toBe(200);
+  });
+
+  it("démarre avec l'IA non configurée : fournisseur et modèle null", () => {
+    const config = resolveInstanceConfig(process.env);
+    expect(config.aiConfigured).toBe(false);
+    expect(config.ai).toEqual({ kind: null, provider: null, model: null, region: null, modelStatus: null });
   });
 
   it("émet exactement un avertissement PAYMENT_LINK_SECRET absent", () => {

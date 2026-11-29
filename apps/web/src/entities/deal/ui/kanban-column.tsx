@@ -1,4 +1,5 @@
 import { useDroppable } from "@dnd-kit/core";
+import { useTranslation } from "react-i18next";
 import type { DealStatus } from "@/entities/deal/model";
 import { DEAL_STATUS_META } from "@/entities/deal/status";
 
@@ -16,6 +17,7 @@ interface KanbanColumnProps {
 }
 
 export function KanbanColumn({ status, count, children }: KanbanColumnProps) {
+  const { t } = useTranslation();
   const { setNodeRef, isOver } = useDroppable({ id: status });
 
   const meta = DEAL_STATUS_META[status];
@@ -47,7 +49,7 @@ export function KanbanColumn({ status, count, children }: KanbanColumnProps) {
       >
         {isEmpty ? (
           <div className="flex flex-1 items-center justify-center py-6">
-            <span className="text-sm text-slate-400">Aucun deal dans cette colonne</span>
+            <span className="text-sm text-slate-400">{t("crm:deal.column_empty")}</span>
           </div>
         ) : (
           children

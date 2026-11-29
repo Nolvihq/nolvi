@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import {
@@ -40,6 +41,7 @@ interface ProjectStatusControlProps {
 }
 
 export function ProjectStatusControl({ project }: ProjectStatusControlProps) {
+  const { t } = useTranslation();
   const [pendingStatus, setPendingStatus] = useState<PendingStatus>(null);
   const { mutate: updateStatus, isPending } = useUpdateProjectStatus(project.id);
   const meta = PROJECT_STATUS_META[project.status];
@@ -64,10 +66,10 @@ export function ProjectStatusControl({ project }: ProjectStatusControlProps) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setPendingStatus("COMPLETED")}>
-            Marquer comme terminé
+            {t("projects:status_control.mark_completed")}
           </DropdownMenuItem>
           <DropdownMenuItem destructive onSelect={() => setPendingStatus("CANCELLED")}>
-            Annuler le projet
+            {t("projects:status_control.cancel_project")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -79,18 +81,18 @@ export function ProjectStatusControl({ project }: ProjectStatusControlProps) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Terminer le projet ?</AlertDialogTitle>
+            <AlertDialogTitle>{t("projects:status_control.complete_title")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Cette action est irréversible. Le projet sera marqué comme terminé.
+              {t("projects:status_control.complete_body")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
-              <Button variant="outline" size="sm">Revenir</Button>
+              <Button variant="outline" size="sm">{t("projects:status_control.back")}</Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild>
               <Button size="sm" disabled={isPending} onClick={handleConfirm}>
-                Terminer
+                {t("projects:status_control.complete_confirm")}
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -104,14 +106,14 @@ export function ProjectStatusControl({ project }: ProjectStatusControlProps) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Annuler le projet ?</AlertDialogTitle>
+            <AlertDialogTitle>{t("projects:status_control.cancel_title")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Cette action est irréversible. Le projet sera marqué comme annulé et ne pourra plus être modifié.
+              {t("projects:status_control.cancel_body")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
-              <Button variant="outline" size="sm">Revenir</Button>
+              <Button variant="outline" size="sm">{t("projects:status_control.back")}</Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild>
               <Button
@@ -121,7 +123,7 @@ export function ProjectStatusControl({ project }: ProjectStatusControlProps) {
                 variant="outline"
                 onClick={handleConfirm}
               >
-                Annuler le projet
+                {t("projects:status_control.cancel_project")}
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>

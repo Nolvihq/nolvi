@@ -1,0 +1,66 @@
+{
+  "quote": {
+    "title": "Quote",
+    "add_line": "Add a line",
+    "from_grid": "From the price list",
+    "free_line": "Custom line",
+    "free_line_description": "New line",
+    "empty": "No lines yet. Add a service to price the quote.",
+    "total": "Total",
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "description_placeholder": "Description",
+    "remove_line": "Delete line",
+    "review_badge": "Needs review",
+    "review_hint": "Price suggested by an assistant, not in your price list.",
+    "review_check": "Mark line as reviewed",
+    "review_notice_one": "{{count}} line to review: price suggested by an assistant, outside your price list.",
+    "review_notice_other": "{{count}} lines to review: prices suggested by an assistant, outside your price list.",
+    "picker_service": "Service",
+    "picker_placeholder": "Choose a service",
+    "picker_cancel": "Cancel",
+    "picker_add": "Add"
+  },
+  "toolbar": {
+    "heading": "Heading",
+    "subheading": "Subheading",
+    "bold": "Bold",
+    "italic": "Italic",
+    "bullet_list": "Bulleted list",
+    "ordered_list": "Numbered list",
+    "link": "Link",
+    "link_remove": "Remove link"
+  },
+  "autosave": {
+    "saving": "Saving…",
+    "error": "Could not save, retrying…",
+    "saved": "Saved"
+  },
+  "export": {
+    "action": "Export PDF",
+    "generating": "Generating…",
+    "file_prefix": "proposal"
+  },
+  "pages": {
+    "untitled_proposal": "Untitled proposal",
+    "untitled_template": "Untitled template"
+  },
+  "deposit_readiness": {
+    "title": "Incomplete legal identity: the deposit will not be invoiced automatically.",
+    "body": "The client can sign and pay the deposit as usual. The deposit invoice stays a draft until this information is complete:"
+  },
+  "send": {
+    "error": "Could not send the proposal. Try again.",
+    "copied": "Link copied",
+    "download_error": "Could not download the signed PDF. Try again.",
+    "sending": "Sending…",
+    "copy_client_link": "Copy the client link",
+    "downloading": "Downloading…",
+    "download_signed": "Download the signed PDF",
+    "send": "Send",
+    "client_link": "Client link",
+    "copy_aria": "Copy the link",
+    "manual_hint": "Automatic copy is unavailable. Copy the link manually.",
+    "file_signed_suffix": "signed"
+  }
+}

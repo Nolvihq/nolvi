@@ -1,0 +1,138 @@
+{
+  "portal_access": {
+    "title": "Accès portail",
+    "generate": "Générer l'accès portail",
+    "generating": "Génération…",
+    "send_email": "Envoyer l'accès portail par email",
+    "link_label": "Lien d'accès portail",
+    "copy_link": "Copier le lien",
+    "link_validity": "Le lien est valable 24 h.",
+    "no_email_reason": "Ce contact n'a pas d'adresse email.",
+    "toast": {
+      "sent": "Accès portail envoyé à {{email}}.",
+      "send_failed": "Impossible d'envoyer l'accès portail. Copiez le lien et transmettez-le manuellement.",
+      "issue_failed": "Impossible de générer l'accès portail. Réessayez.",
+      "copied": "Lien copié dans le presse-papiers.",
+      "copy_failed": "Copie impossible. Sélectionnez le lien et copiez-le manuellement."
+    }
+  },
+  "client_org": {
+    "toast": {
+      "created": "Organisation créée",
+      "save_failed": "Échec de l'enregistrement. Réessayez."
+    },
+    "errors": {
+      "name_required": "Le nom est requis",
+      "name_max": "Le nom ne doit pas dépasser 100 caractères"
+    }
+  },
+  "create": {
+    "title": "Nouvelle organisation",
+    "name": "Nom",
+    "cancel": "Annuler",
+    "submit": "Créer l'organisation",
+    "submitting": "Création…"
+  },
+  "list": {
+    "title": "Organisations",
+    "new": "Nouvelle organisation",
+    "col_name": "Nom",
+    "col_created": "Date création",
+    "empty_title": "Aucune organisation pour l'instant",
+    "empty_body": "Créez votre première organisation cliente pour regrouper contacts et deals."
+  },
+  "detail": {
+    "load_error": "Impossible de charger les données.",
+    "load_error_hint": "Vérifiez votre connexion et réessayez.",
+    "public_entity": "Entité publique",
+    "contacts_zero": "{{count}} contacts",
+    "contacts_one": "{{count}} contact",
+    "contacts_other": "{{count}} contacts",
+    "deals_zero": "{{count}} deals",
+    "deals_one": "{{count}} deal",
+    "deals_other": "{{count}} deals",
+    "edit": "Modifier l'organisation",
+    "section_deals": "Deals associés",
+    "section_proposals": "Propositions",
+    "section_projects": "Projets",
+    "empty_section": "Aucun élément",
+    "col_title": "Titre",
+    "col_status": "Statut",
+    "col_amount": "Montant",
+    "legal": {
+      "title": "Informations légales",
+      "incomplete": "Incomplet",
+      "siren": "SIREN / SIRET",
+      "address": "Adresse",
+      "country": "Pays",
+      "service_code": "Code service"
+    }
+  },
+  "edit": {
+    "title": "Modifier l'organisation",
+    "field": {
+      "name": "Nom",
+      "siren": "SIREN / SIRET",
+      "country": "Pays",
+      "street": "Rue",
+      "postal_code": "Code postal",
+      "city": "Ville",
+      "public_entity": "Entité publique",
+      "routing_address": "Adresse de facturation électronique (facultatif)",
+      "service_code": "Code service Chorus Pro (facultatif)"
+    },
+    "help": {
+      "owner_only": "Modifiable par le propriétaire de l'organisation.",
+      "owner_to_complete": "À compléter par le propriétaire de l'organisation.",
+      "public_entity": "Administration, collectivité ou établissement public. Un SIRET de 14 chiffres est alors requis pour émettre.",
+      "public_siret": "14 chiffres (SIRET) obligatoires pour une entité publique.",
+      "siren": "9 chiffres (SIREN) ou 14 chiffres (SIRET). Obligatoire pour les clients français.",
+      "routing": "Laissez vide : le SIREN du client est utilisé. Renseignez une adresse spécifique déclarée par le client, par exemple SIREN_SIRET.",
+      "service_code": "Code du service destinataire déclaré dans Chorus Pro. Il est repris par défaut sur les factures de ce client."
+    },
+    "errors": {
+      "service_code_max": "Le code service ne doit pas dépasser 100 caractères"
+    },
+    "close": "Fermer sans enregistrer",
+    "save": "Enregistrer l'organisation",
+    "saving": "Enregistrement…",
+    "toast": {
+      "saved": "Organisation mise à jour.",
+      "failed": "Impossible de mettre à jour l'organisation. Réessayez."
+    }
+  },
+  "import": {
+    "title": "Importer des contacts depuis un CSV",
+    "hint": "Colonnes attendues : nom, email, organisation (optionnel). Les contacts existants (même email) sont ignorés.",
+    "pick_file": "Cliquez pour sélectionner un fichier CSV",
+    "change": "Changer",
+    "close": "Fermer",
+    "cancel": "Annuler",
+    "importing": "Importation…",
+    "submit": "Importer",
+    "toast": {
+      "too_large": "Fichier trop volumineux (max 5 Mo)",
+      "done": "Import terminé",
+      "failed": "L'importation a échoué. Vérifiez le format du fichier."
+    },
+    "summary": {
+      "imported_one": "{{count}} contact(s) importé(s)",
+      "imported_other": "{{count}} contact(s) importé(s)",
+      "skipped_one": "{{count}} ignoré(s) (déjà existants)",
+      "skipped_other": "{{count}} ignoré(s) (déjà existants)",
+      "errors_title": "Erreurs :"
+    }
+  },
+  "dataset": {
+    "title": "Dataset d'apprentissage",
+    "intro": "Chaque proposition résolue (signée ou marquée perdue) enrichit ce jeu de données. Il calibre l'IA sur vos succès passés. Aucune saisie dédiée : il grossit à chaque deal résolu.",
+    "col_proposal": "Proposition",
+    "col_outcome": "Issue",
+    "col_date": "Date",
+    "col_amount": "Montant",
+    "col_lines": "Lignes",
+    "col_reason": "Raison",
+    "empty_title": "Aucune proposition résolue pour l'instant",
+    "empty_body": "Signez une proposition ou marquez un deal perdu : le jeu de données se remplira automatiquement."
+  }
+}

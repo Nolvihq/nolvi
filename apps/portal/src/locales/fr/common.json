@@ -1,0 +1,12 @@
+{
+  "app": {
+    "title": "Votre espace · Kessel"
+  },
+  "language": {
+    "switch_label": "Langue de l'interface"
+  },
+  "lang_toggle": {
+    "fr": "FR",
+    "en": "EN"
+  }
+}

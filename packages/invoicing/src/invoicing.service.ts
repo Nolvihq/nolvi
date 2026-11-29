@@ -6,27 +6,50 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { forOrg } from "@kessel/db";
+import { DbNull, forOrg, type Prisma } from "@kessel/db";
 import {
+  FRENCH_VAT_RATE_CHOICES,
+  INVOICE_ERROR_CODE,
   InvoiceDocType,
   InvoiceSource,
   InvoiceStatus,
+  type AvailableDepositDto,
   type CreateInvoiceInput,
+  type DeliveryAddress,
+  type DepositEmailStatus,
+  type DepositRef,
+  type DepositSnapshot,
   type InvoiceDto,
   type InvoiceLineDto,
   type InvoiceLineInput,
   type InvoiceLineVatRateInput,
+  type OperationCategory,
+  type PriorInvoiceRef,
   type VatTotals,
-  buildDepositDeductionLines,
-  parisToday,
+  buildDepositInvoiceLines,
+  defaultDueDate,
+  depositLabelLocale,
+  depositLineLabel,
+  depositRateGroups,
   resolveLineVatRate,
   timeEntryInvoiceLabel,
 } from "@kessel/shared";
+import {
+  listAvailableDeposits as listProjectDeposits,
+  lockDeposits,
+  normalizeDepositRefs,
+  syncDepositReprises,
+  type OrgTransaction,
+} from "./deposit-availability";
 import { assertDraft } from "./invoice-guards";
 
 // WR-06 : quantité TIME = minutes / 60 en heures, 4 décimales (EN 16931 BT-129 l'autorise).
 // À 2 décimales, 1 min devenait 0.02 h (+20 %) ; à 4 : 0.0167 h.
 const TIME_QUANTITY_DECIMALS = 4;
+
+// G-03-10 : la correction d'un brouillon d'acompte de repli n'accepte que les taux de FRENCH_VAT_RATE_CHOICES, la
+// liste partagée avec le sélecteur du web (03 IN-08) : le client ne choisit jamais un taux hors de cette liste fermée.
+const DEPOSIT_RATE_INVALID = "Taux de l'acompte invalide.";
 
 // Champs éditables d'une facture DRAFT. status/invoiceNumber/snapshots/totaux sont VOLONTAIREMENT
 // exclus : ils ne sont posés qu'à l'émission (Plan 04) et figés (INV-05/06). freeLines remplace
@@ -37,6 +60,13 @@ export type UpdateInvoicePatch = {
   clientOrgId?: string | null;
   freeLines?: InvoiceLineInput[];
   lineVatRates?: InvoiceLineVatRateInput[];
+  // v1.3 P2 (D-05, D-12) : nature de l'opération et adresse de livraison, modifiables en DRAFT seulement.
+  operationCategory?: OperationCategory;
+  deliveryAddress?: DeliveryAddress | null;
+  // D-15 : numéro d'engagement Chorus Pro, modifiable en DRAFT seulement ; "" ou null l'efface.
+  commitmentNumber?: string | null;
+  // CR-01 : remplace la sélection d'acomptes du brouillon ; [] la vide. Les reprises sont régénérées.
+  depositRefs?: DepositRef[];
 };
 
 // InvoicingService — write-path du moteur de facturation (@kessel/invoicing, type:domain scope:invoicing).
@@ -53,9 +83,6 @@ export type UpdateInvoicePatch = {
 //
 // MONNAIE (Pitfall 2) : toute arithmétique monétaire passe par decimal.js — JAMAIS Number() sur
 // hourlyRate/unitPrice/quantity (dérive float IEEE-754). Au boundary, Decimal -> string.
-
-// Client transactionnel scopé org, tel que reçu par forOrg(orgId).$transaction(cb).
-type OrgTransaction = Parameters<Parameters<ReturnType<typeof forOrg>["$transaction"]>[0]>[0];
 
 // Forme brute d'une ligne de facture telle que renvoyée par Prisma (Decimal = objet .toString()).
 type InvoiceLineRow = {
@@ -94,6 +121,14 @@ type InvoiceRow = {
   paidAt: Date | null;
   lastReminderAt: Date | null;
   reminderCount: number;
+  depositPaymentId: string | null;
+  depositSnapshot: unknown;
+  priorInvoiceRefs: unknown;
+  depositEmailStatus: string | null;
+  depositEmailAt: Date | null;
+  operationCategory: string | null;
+  deliveryAddress: unknown;
+  commitmentNumber?: string | null;
   createdAt: Date;
   updatedAt: Date;
   lines: InvoiceLineRow[];
@@ -112,8 +147,6 @@ type ClaimedTimeEntryRow = {
 
 // Forme d'un budgetSnapshot JSONB (Project.budgetSnapshot) — seules les lignes nous intéressent ici.
 type BudgetSnapshotShape = {
-  // Présent sur les snapshots récents : les paiements Stripe v1.1 sont alors en TTC (WR-01).
-  ttcTotal?: string;
   lines?: { label: string; qty: string; unitPrice: string; lineTotal: string; vatRate?: string }[];
 };
 
@@ -146,6 +179,19 @@ export class InvoicingService {
     input: CreateInvoiceInput,
   ): Promise<InvoiceDto> {
     void userId;
+    const depositRefs = normalizeDepositRefs(input.depositRefs);
+    if (depositRefs === null) {
+      throw new BadRequestException({
+        message: "Références d'acompte invalides.",
+        i18nKey: "domain.invoicing.deposit_refs_invalid",
+      });
+    }
+    if (depositRefs.length > 0 && !input.projectId) {
+      throw new BadRequestException({
+        message: "Une facture sans projet ne peut reprendre aucun acompte.",
+        i18nKey: "domain.invoicing.no_project_no_deposit",
+      });
+    }
     return forOrg(orgId).$transaction(async (tx) => {
       // 1. Validation d'appartenance projet (findFirst scopé forOrg -> 404 si cross-org / inexistant).
       let project: { budgetSnapshot: unknown } | null = null;
@@ -154,7 +200,10 @@ export class InvoicingService {
           where: { id: input.projectId },
         })) as { budgetSnapshot: unknown } | null;
         if (!project) {
-          throw new NotFoundException("Projet introuvable dans l'organisation.");
+          throw new NotFoundException({
+            message: "Projet introuvable dans l'organisation.",
+            i18nKey: "domain.invoicing.project_not_found",
+          });
         }
       }
 
@@ -169,14 +218,23 @@ export class InvoicingService {
         await this.assertBudgetNotBilled(tx, orgId, input.projectId);
       }
 
+      // D-09 : la sélection d'acomptes est explicite. Verrou AVANT lecture du reste (C-06), puis refus unique si une
+      // référence n'est pas proposable : inconnue, consommée, avoirée, d'un autre projet ou d'une autre org (T-3-18).
+      if (depositRefs.length > 0 && input.projectId) {
+        await this.assertDepositsAvailable(tx, orgId, input.projectId, depositRefs);
+      }
+
       // TVA réelle (D-06/D-07/D-08, A4) : régime et taux par défaut lus sur l'org. Organization est hors
       // SCOPED_MODELS (pas d'orgId injecté) : filtre par id explicite.
       const org = await tx.organization.findUnique({
         where: { id: orgId },
-        select: { vatRegime: true, defaultVatRate: true },
+        select: { vatRegime: true, defaultVatRate: true, defaultOperationCategory: true },
       });
       if (!org) {
-        throw new NotFoundException("Organisation introuvable.");
+        throw new NotFoundException({
+          message: "Organisation introuvable.",
+          i18nKey: "domain.invoicing.organization_not_found",
+        });
       }
       const orgDefaultRate = org.defaultVatRate.toString();
 
@@ -188,51 +246,14 @@ export class InvoicingService {
       // 0 hors régime NORMAL.
       if (input.budgetLines && project) {
         const snap = (project.budgetSnapshot ?? {}) as BudgetSnapshotShape;
-        const budgetLines: LineCreate[] = (snap.lines ?? []).map((l) => ({
-          sourceType: InvoiceSource.BUDGET,
-          timeEntryId: null,
-          description: l.label,
-          quantity: l.qty,
-          unitPrice: l.unitPrice,
-          vatRate: resolveLineVatRate(org.vatRegime, l.vatRate, orgDefaultRate),
-          position: position++,
-        }));
-        lines.push(...budgetLines);
-
-        // D-11 : déduction des acomptes/soldes v1.1 déjà encaissés (Payment DEPOSIT|BALANCE PAID du projet).
-        // Représentation Factur-X : quantité -1 et prix unitaire POSITIF (BR-27 interdit le prix négatif),
-        // une ligne par paiement et par groupe de taux, convertie TTC -> HT (les paiements Stripe sont en TTC
-        // quand le snapshot porte ttcTotal). Ces lignes ne passent pas par InvoiceLineInputDto (CR-05) et
-        // updateDraft les préserve (il ne remplace que les lignes FREE).
-        // Limites connues (plan 07-12) : aucune facture d'acompte Kessel n'existe pour ces paiements (A5), le
-        // libellé cite donc la date ; la rentabilité « Facturé HT » ne compte pas leur HT (non corrigé en Phase 7).
-        // Payment est lu via forOrg (modèle scopé), sans importer le domaine paiements (frontière domaine).
-        const payments = await tx.payment.findMany({
-          where: { projectId: input.projectId, kind: { in: ["DEPOSIT", "BALANCE"] }, status: "PAID" },
-          orderBy: { updatedAt: "asc" },
-          select: { kind: true, amountCents: true, updatedAt: true },
-        });
-        const deductions = buildDepositDeductionLines({
-          budgetLines: budgetLines.map((l) => ({
-            quantity: l.quantity,
-            unitPrice: l.unitPrice,
-            vatRate: l.vatRate,
-          })),
-          payments: payments.map((p) => ({
-            kind: p.kind as "DEPOSIT" | "BALANCE",
-            amountCents: p.amountCents,
-            paidOn: parisToday(p.updatedAt),
-          })),
-          paymentsAreTtc: snap.ttcTotal !== undefined,
-        });
-        for (const d of deductions) {
+        for (const l of snap.lines ?? []) {
           lines.push({
             sourceType: InvoiceSource.BUDGET,
             timeEntryId: null,
-            description: d.description,
-            quantity: d.quantity,
-            unitPrice: d.unitPrice,
-            vatRate: d.vatRate,
+            description: l.label,
+            quantity: l.qty,
+            unitPrice: l.unitPrice,
+            vatRate: resolveLineVatRate(org.vatRegime, l.vatRate, orgDefaultRate),
             position: position++,
           });
         }
@@ -260,7 +281,10 @@ export class InvoicingService {
           status: InvoiceStatus.DRAFT,
           projectId: input.projectId ?? null,
           clientOrgId: input.clientOrgId ?? null,
-          dueDate: input.dueDate ? new Date(input.dueDate) : null,
+          dueDate: input.dueDate ? new Date(input.dueDate) : defaultDueDate(new Date()),
+          // D-05 : catégorie par défaut de l'org à la création, modifiable ensuite sur le brouillon.
+          operationCategory: org.defaultOperationCategory,
+          ...(depositRefs.length > 0 ? { depositSelection: depositRefs } : {}),
           lines: { create: lines },
         } as never,
         include: { lines: true },
@@ -324,6 +348,11 @@ export class InvoicingService {
         }
       }
 
+      // Reprises dérivées de la sélection, après la dernière ligne de base (budget, libres, temps).
+      if (depositRefs.length > 0) {
+        await syncDepositReprises(tx, orgId, invoice.id);
+      }
+
       const full = (await tx.invoice.findFirst({
         where: { id: invoice.id },
         include: { lines: true },
@@ -338,9 +367,17 @@ export class InvoicingService {
   async updateDraft(orgId: string, id: string, patch: UpdateInvoicePatch): Promise<InvoiceDto> {
     const existing = await forOrg(orgId).invoice.findFirst({ where: { id } });
     if (!existing) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "domain.invoicing.not_found",
+      });
     }
     assertDraft(existing as { status: string });
+    this.assertDepositDraftEditable(
+      existing as { depositPaymentId: string | null; depositSnapshot: DepositSnapshot | null },
+      patch,
+    );
+    const depositRefs = this.normalizePatchDepositRefs(patch.depositRefs, (existing as { projectId: string | null }).projectId);
 
     return forOrg(orgId).$transaction(async (tx) => {
       // CR-06 : re-contrôle DRAFT sous verrou de ligne. Un issue commité entre la lecture ci-dessus et cette
@@ -350,7 +387,7 @@ export class InvoicingService {
         WHERE "id" = ${id} AND "orgId" = ${orgId} AND "status" = 'DRAFT'
         FOR UPDATE`;
       if (locked.length === 0) {
-        throw new ForbiddenException("Facture émise : immuable.");
+        throw new ForbiddenException({ message: "Facture émise : immuable.", i18nKey: "domain.invoicing.immutable" });
       }
 
       // CR-03 / D-20 : invariant A4/D-08 (taux 0 hors régime NORMAL) tenu côté serveur, y compris pour un brouillon
@@ -363,25 +400,56 @@ export class InvoicingService {
           where: { id: orgId },
           select: { vatRegime: true, defaultVatRate: true },
         });
-        if (!org) throw new NotFoundException("Organisation introuvable.");
+        if (!org) {
+          throw new NotFoundException({
+            message: "Organisation introuvable.",
+            i18nKey: "domain.invoicing.organization_not_found",
+          });
+        }
       }
       if (patch.lineVatRates?.length && org && org.vatRegime !== "NORMAL") {
-        throw new BadRequestException("Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.");
+        throw new BadRequestException({
+          message: "Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.",
+          i18nKey: "domain.invoicing.line_vat_rate_normal_only",
+        });
       }
 
-      const data: Record<string, unknown> = {};
+      // CR-01 : verrou des acomptes AVANT toute lecture de disponibilité (C-06), puis refus unique. La disponibilité
+      // exclut les reprises de ce brouillon, sinon un renvoi de la même sélection se jugerait indisponible.
+      if (depositRefs && depositRefs.length > 0) {
+        const projectId = (existing as { projectId: string | null }).projectId as string;
+        await this.assertDepositsAvailable(tx, orgId, projectId, depositRefs, id);
+      }
+
+      const data: Prisma.InvoiceUncheckedUpdateInput = {};
+      if (depositRefs) {
+        data.depositSelection = depositRefs as unknown as Prisma.InputJsonValue;
+      }
       if (patch.dueDate !== undefined) {
         data.dueDate = patch.dueDate ? new Date(patch.dueDate) : null;
       }
       if (patch.clientOrgId !== undefined) {
         data.clientOrgId = patch.clientOrgId ?? null;
       }
+      if (patch.commitmentNumber !== undefined) {
+        // D-15 : chaîne vide ou null = effacement (stocké null).
+        data.commitmentNumber = patch.commitmentNumber?.trim() ? patch.commitmentNumber.trim() : null;
+      }
+      Object.assign(data, await this.legalDraftFields(tx, id, patch));
       if (Object.keys(data).length) {
-        await tx.invoice.update({ where: { id }, data: data as never });
+        await tx.invoice.update({ where: { id }, data });
       }
 
+      let linesChanged = false;
       if (patch.lineVatRates?.length) {
-        await this.applyLineVatRates(tx, id, patch.lineVatRates);
+        if ((existing as { depositPaymentId: string | null }).depositPaymentId != null) {
+          // Brouillon d'acompte de repli : la ligne est recalculée depuis l'encaissé, pas ajustée ligne à ligne,
+          // et les reprises n'ont rien à suivre (une facture d'acompte n'en porte pas).
+          await this.correctDepositDraftRate(tx, orgId, id, patch.lineVatRates);
+        } else {
+          await this.applyLineVatRates(tx, id, patch.lineVatRates);
+          linesChanged = true;
+        }
       }
 
       if (patch.freeLines !== undefined) {
@@ -391,7 +459,12 @@ export class InvoicingService {
           where: { invoiceId: id },
         })) as { position: number }[];
         let position = remaining.reduce((max, l) => Math.max(max, l.position), -1) + 1;
-        if (!org) throw new NotFoundException("Organisation introuvable.");
+        if (!org) {
+          throw new NotFoundException({
+            message: "Organisation introuvable.",
+            i18nKey: "domain.invoicing.organization_not_found",
+          });
+        }
         const freeLines = patch.freeLines.map((fl) => ({
           invoiceId: id,
           sourceType: InvoiceSource.FREE,
@@ -405,6 +478,12 @@ export class InvoicingService {
         if (freeLines.length) {
           await tx.invoiceLine.createMany({ data: freeLines as never });
         }
+        linesChanged = true;
+      }
+
+      // Pitfall 13 : les reprises suivent les bases par taux, jamais un verrou de taux qui bloquerait l'utilisateur.
+      if (linesChanged || depositRefs !== undefined) {
+        await syncDepositReprises(tx, orgId, id);
       }
 
       const full = (await tx.invoice.findFirst({
@@ -413,6 +492,199 @@ export class InvoicingService {
       })) as InvoiceRow;
       return this.toDto(full);
     });
+  }
+
+  // Normalise la sélection d'un PATCH avec les mêmes refus que createDraft. undefined = sélection inchangée.
+  private normalizePatchDepositRefs(raw: unknown, projectId: string | null): DepositRef[] | undefined {
+    if (raw === undefined) return undefined;
+    const refs = normalizeDepositRefs(raw);
+    if (refs === null) {
+      throw new BadRequestException({
+        message: "Références d'acompte invalides.",
+        i18nKey: "domain.invoicing.deposit_refs_invalid",
+      });
+    }
+    if (refs.length > 0 && !projectId) {
+      throw new BadRequestException({
+        message: "Une facture sans projet ne peut reprendre aucun acompte.",
+        i18nKey: "domain.invoicing.no_project_no_deposit",
+      });
+    }
+    return refs;
+  }
+
+  // D-09 : verrou AVANT lecture du reste (C-06), puis refus unique si une référence n'est pas proposable : inconnue,
+  // consommée, avoirée, d'un autre projet ou d'une autre org (T-3-18, T-3-51). Pas d'oracle d'existence.
+  private async assertDepositsAvailable(
+    tx: OrgTransaction,
+    orgId: string,
+    projectId: string,
+    refs: readonly DepositRef[],
+    excludeInvoiceId?: string,
+  ): Promise<void> {
+    await lockDeposits(tx, orgId, refs);
+    const available = new Set(
+      (await listProjectDeposits(tx, orgId, projectId, excludeInvoiceId ? { excludeInvoiceId } : undefined)).map(
+        (d) => `${d.ref.kind}:${d.ref.id}`,
+      ),
+    );
+    if (refs.some((ref) => !available.has(`${ref.kind}:${ref.id}`))) {
+      throw new ConflictException({
+        message: "Un acompte sélectionné n'est plus disponible.",
+        i18nKey: "domain.invoicing.deposit_unavailable",
+        code: INVOICE_ERROR_CODE.DEPOSIT_UNAVAILABLE,
+      });
+    }
+  }
+
+  // D-06 / T-3-13 : le brouillon d'une facture d'acompte porte un montant issu d'un paiement encaissé. Seul le client
+  // rattaché se complète ; toute autre clé du patch est refusée, côté service et indépendamment du front.
+  // D-06 révisée le 2026-11-20 (G-03-10) : seule exception, `lineVatRates` sur un brouillon au taux par défaut
+  // (`depositSnapshot.rateFallback`, budget illisible). Le montant ne vient jamais de la requête.
+  private assertDepositDraftEditable(
+    existing: { depositPaymentId: string | null; depositSnapshot: DepositSnapshot | null },
+    patch: UpdateInvoicePatch,
+  ): void {
+    if (existing.depositPaymentId == null) return;
+    const rateEditable = existing.depositSnapshot?.rateFallback === true;
+    const touchesLockedField = Object.entries(patch).some(
+      ([key, value]) =>
+        value !== undefined && key !== "clientOrgId" && !(rateEditable && key === "lineVatRates"),
+    );
+    if (touchesLockedField) throw this.depositDraftLocked();
+  }
+
+  // G-03-10 : change le taux d'un brouillon d'acompte de repli. Appelée sous le verrou DRAFT de updateDraft, en
+  // régime NORMAL. Une seule entrée, visant l'unique ligne DEPOSIT du brouillon, avec un taux de la liste fermée.
+  // La ligne est recalculée par la règle D-23 de la création, depuis `collectedCents` du snapshot relu en base :
+  // aucun montant ne vient de la requête (T-3-64).
+  private async correctDepositDraftRate(
+    tx: OrgTransaction,
+    orgId: string,
+    id: string,
+    rates: InvoiceLineVatRateInput[],
+  ): Promise<void> {
+    const invalid = (): BadRequestException =>
+      new BadRequestException({ message: DEPOSIT_RATE_INVALID, i18nKey: "domain.invoicing.deposit_rate_invalid" });
+    const [entry] = rates;
+    if (rates.length !== 1 || !FRENCH_VAT_RATE_CHOICES.includes(entry.vatRate)) throw invalid();
+
+    const draft = (await tx.invoice.findFirst({
+      where: { id },
+      select: { projectId: true, depositSnapshot: true, lines: { select: { id: true, sourceType: true } } },
+    })) as {
+      projectId: string | null;
+      depositSnapshot: DepositSnapshot | null;
+      lines: { id: string; sourceType: string }[];
+    } | null;
+    const snapshot = draft?.depositSnapshot ?? null;
+    const depositLines = draft?.lines.filter((l) => l.sourceType === InvoiceSource.DEPOSIT) ?? [];
+    if (!draft || snapshot?.rateFallback !== true || depositLines.length !== 1 || depositLines[0].id !== entry.lineId) {
+      throw invalid();
+    }
+    const project = draft.projectId
+      ? ((await tx.project.findFirst({ where: { id: draft.projectId }, select: { title: true } })) as {
+          title: string;
+        } | null)
+      : null;
+    if (!project) throw invalid();
+
+    // Langue de l'organisation : le brouillon de repli est régénéré maintenant (I18N-01). Organization est hors
+    // SCOPED_MODELS : filtre par id explicite.
+    const org = await tx.organization.findUnique({ where: { id: orgId }, select: { defaultLocale: true } });
+    const locale = depositLabelLocale(org?.defaultLocale);
+    const breakdown = buildDepositInvoiceLines({
+      amountCents: snapshot.collectedCents,
+      groups: depositRateGroups([], entry.vatRate),
+      regime: "NORMAL",
+      label: (vatRate) => depositLineLabel(project.title, "NORMAL", vatRate, locale),
+    });
+    if (breakdown.lines.length === 0) throw invalid();
+
+    await tx.invoiceLine.deleteMany({ where: { invoiceId: id, sourceType: InvoiceSource.DEPOSIT } });
+    await tx.invoiceLine.createMany({
+      data: breakdown.lines.map((line, position) => ({
+        invoiceId: id,
+        sourceType: InvoiceSource.DEPOSIT,
+        description: line.description,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        vatRate: line.vatRate,
+        position,
+      })) as never,
+    });
+    await tx.invoice.update({
+      where: { id },
+      // 03 IN-07 : `rateFallback` reste (le taux reste corrigeable), `rateCorrectedAt` date la dernière correction.
+      data: {
+        depositSnapshot: {
+          ...snapshot,
+          gapCents: breakdown.gapCents,
+          rateCorrectedAt: new Date().toISOString(),
+        },
+      } satisfies Prisma.InvoiceUncheckedUpdateInput,
+    });
+  }
+
+  private depositDraftLocked(): ForbiddenException {
+    return new ForbiddenException({
+      message: "Brouillon d'acompte verrouillé.",
+      i18nKey: "domain.invoicing.deposit_draft_locked",
+      code: INVOICE_ERROR_CODE.DEPOSIT_DRAFT_LOCKED,
+    });
+  }
+
+  // D-05/D-12 : catégorie d'opération et adresse de livraison d'un brouillon (appelée sous le verrou DRAFT).
+  // Une prestation de services n'a pas d'adresse de livraison : elle est effacée dès que la catégorie finale
+  // est SERVICES, jamais d'adresse orpheline. L'adresse est reconstruite champ par champ (pas l'instance DTO).
+  private async legalDraftFields(
+    tx: OrgTransaction,
+    id: string,
+    patch: UpdateInvoicePatch,
+  ): Promise<Prisma.InvoiceUncheckedUpdateInput> {
+    if (patch.operationCategory === undefined && patch.deliveryAddress === undefined) {
+      return {};
+    }
+    if ((patch.operationCategory as unknown) === null) {
+      throw new BadRequestException({
+        message: "La catégorie d'opération ne peut pas être vide.",
+        i18nKey: "domain.invoicing.operation_category_required",
+      });
+    }
+    const address = patch.deliveryAddress === undefined || patch.deliveryAddress === null
+      ? null
+      : this.rebuildDeliveryAddress(patch.deliveryAddress);
+    const current = (await tx.invoice.findFirst({
+      where: { id },
+      select: { operationCategory: true },
+    })) as { operationCategory: string | null } | null;
+    const category = patch.operationCategory ?? current?.operationCategory ?? null;
+
+    const fields: Prisma.InvoiceUncheckedUpdateInput = {};
+    if (patch.operationCategory !== undefined) {
+      fields.operationCategory = patch.operationCategory;
+    }
+    if (category === "SERVICES" || patch.deliveryAddress === null) {
+      fields.deliveryAddress = DbNull;
+    } else if (address) {
+      fields.deliveryAddress = address as unknown as Prisma.InputJsonValue;
+    }
+    return fields;
+  }
+
+  // Défense en profondeur (BR-57) : objet non tableau dont les 4 champs sont des chaînes non vides.
+  private rebuildDeliveryAddress(raw: unknown): DeliveryAddress {
+    const source = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const { street, postalCode, city, country } = source;
+    for (const value of [street, postalCode, city, country]) {
+      if (typeof value !== "string" || value.trim() === "") {
+        throw new BadRequestException({
+          message: "L'adresse de livraison doit comporter rue, code postal, ville et pays.",
+          i18nKey: "domain.invoicing.delivery_address_incomplete",
+        });
+      }
+    }
+    return { street, postalCode, city, country } as DeliveryAddress;
   }
 
   // D-10 : refuse (400) toute saisie d'un autre projet que celui de la facture, et toute saisie sur une facture
@@ -424,14 +696,20 @@ export class InvoicingService {
     timeEntryIds: string[],
   ): Promise<void> {
     if (!projectId) {
-      throw new BadRequestException("Une facture sans projet ne peut contenir aucune saisie de temps.");
+      throw new BadRequestException({
+        message: "Une facture sans projet ne peut contenir aucune saisie de temps.",
+        i18nKey: "domain.invoicing.no_project_no_time",
+      });
     }
     const entries = await tx.timeEntry.findMany({
       where: { id: { in: timeEntryIds } },
       select: { id: true, projectId: true },
     });
     if (entries.some((e) => e.projectId !== projectId)) {
-      throw new BadRequestException("Certaines saisies n'appartiennent pas au projet de la facture.");
+      throw new BadRequestException({
+        message: "Certaines saisies n'appartiennent pas au projet de la facture.",
+        i18nKey: "domain.invoicing.entries_not_in_project",
+      });
     }
   }
 
@@ -453,14 +731,19 @@ export class InvoicingService {
       select: { id: true },
     });
     if (existing) {
-      throw new ConflictException({ message: "Le budget du projet est déjà facturé.", invoiceId: existing.id });
+      throw new ConflictException({
+        message: "Le budget du projet est déjà facturé.",
+        i18nKey: "domain.invoicing.budget_already_billed",
+        code: INVOICE_ERROR_CODE.BUDGET_ALREADY_BILLED,
+        invoiceId: existing.id,
+      });
     }
   }
 
   // D-07 : taux par ligne BUDGET/TIME d'un brouillon (appelé sous le verrou DRAFT d'updateDraft).
-  // Cohérence des groupes TVA (D-11) : une ligne de déduction d'acompte (BUDGET, quantité < 0) n'est jamais
-  // modifiable, et tant que des déductions existent les lignes BUDGET sont verrouillées — plutôt que de
-  // propager le taux aux déductions. Les lignes d'une autre facture ne sont pas trouvées, donc ignorées.
+  // Une ligne de reprise (DEPOSIT) est dérivée et jamais modifiable. Forme héritée d'avant la phase 3 : une ligne
+  // de déduction BUDGET à quantité < 0 sans lien n'est jamais modifiable non plus, et tant qu'elle existe les
+  // lignes BUDGET sont verrouillées (Pitfall 11). Les lignes d'une autre facture ne sont pas trouvées, donc ignorées.
   private async applyLineVatRates(
     tx: OrgTransaction,
     invoiceId: string,
@@ -470,18 +753,30 @@ export class InvoicingService {
       where: { id: { in: rates.map((r) => r.lineId) }, invoiceId },
       select: { id: true, sourceType: true, quantity: true },
     });
+    if (targeted.some((l) => l.sourceType === InvoiceSource.DEPOSIT)) {
+      throw new BadRequestException({
+        message: "Le taux d'une ligne de reprise d'acompte n'est pas modifiable.",
+        i18nKey: "domain.invoicing.deposit_line_rate_locked",
+      });
+    }
     const isDeduction = (l: { sourceType: string; quantity: { toString(): string } }): boolean =>
       l.sourceType === InvoiceSource.BUDGET && new Decimal(l.quantity.toString()).lt(0);
 
     if (targeted.some(isDeduction)) {
-      throw new BadRequestException("Le taux d'une ligne de déduction d'acompte n'est pas modifiable.");
+      throw new BadRequestException({
+        message: "Le taux d'une ligne de déduction d'acompte n'est pas modifiable.",
+        i18nKey: "domain.invoicing.deposit_deduction_rate_locked",
+      });
     }
     if (targeted.some((l) => l.sourceType === InvoiceSource.BUDGET)) {
       const deductions = await tx.invoiceLine.count({
         where: { invoiceId, sourceType: InvoiceSource.BUDGET, quantity: { lt: 0 } },
       });
       if (deductions > 0) {
-        throw new BadRequestException("Le taux des lignes budget est verrouillé : des acomptes déduits en dépendent.");
+        throw new BadRequestException({
+          message: "Le taux des lignes budget est verrouillé : des acomptes déduits en dépendent.",
+          i18nKey: "domain.invoicing.budget_lines_rate_locked",
+        });
       }
     }
 
@@ -492,6 +787,16 @@ export class InvoicingService {
         data: { vatRate: r.vatRate },
       });
     }
+  }
+
+  // D-09 : acomptes proposables à la reprise sur une facture du projet (reste par taux, avoirs et brouillons déduits).
+  async listAvailableDeposits(orgId: string, projectId: string): Promise<AvailableDepositDto[]> {
+    return forOrg(orgId).$transaction(async (tx) => {
+      // Projet inconnu ou d'une autre org : liste vide, comme le pool de temps facturable (T-3-26).
+      const project = await tx.project.findFirst({ where: { id: projectId }, select: { id: true } });
+      if (!project) return [];
+      return listProjectDeposits(tx, orgId, projectId);
+    });
   }
 
   // INV-05 / Pitfall 3 / CR-03 — suppression d'une facture DRAFT uniquement.
@@ -505,9 +810,15 @@ export class InvoicingService {
     await forOrg(orgId).$transaction(async (tx) => {
       const existing = await tx.invoice.findFirst({ where: { id } });
       if (!existing) {
-        throw new NotFoundException("Facture introuvable dans l'organisation.");
+        throw new NotFoundException({
+          message: "Facture introuvable dans l'organisation.",
+          i18nKey: "domain.invoicing.not_found",
+        });
       }
       assertDraft(existing as { status: string });
+      if ((existing as { depositPaymentId: string | null }).depositPaymentId != null) {
+        throw this.depositDraftLocked();
+      }
 
       await tx.timeEntry.updateMany({
         where: { invoiceId: id },
@@ -515,7 +826,10 @@ export class InvoicingService {
       });
       const res = await tx.invoice.deleteMany({ where: { id, status: InvoiceStatus.DRAFT } });
       if (res.count === 0) {
-        throw new ForbiddenException("Seule une facture brouillon peut être supprimée.");
+        throw new ForbiddenException({
+          message: "Seule une facture brouillon peut être supprimée.",
+          i18nKey: "domain.invoicing.only_draft_deletable",
+        });
       }
     });
   }
@@ -565,6 +879,14 @@ export class InvoicingService {
       paidAt: inv.paidAt != null ? inv.paidAt.toISOString() : null,
       lastReminderAt: inv.lastReminderAt != null ? inv.lastReminderAt.toISOString() : null,
       reminderCount: inv.reminderCount,
+      depositPaymentId: inv.depositPaymentId ?? null,
+      depositSnapshot: (inv.depositSnapshot as DepositSnapshot | null) ?? null,
+      priorInvoiceRefs: (inv.priorInvoiceRefs as PriorInvoiceRef[] | null) ?? [],
+      depositEmailStatus: (inv.depositEmailStatus as DepositEmailStatus | null) ?? null,
+      depositEmailAt: inv.depositEmailAt != null ? inv.depositEmailAt.toISOString() : null,
+      operationCategory: (inv.operationCategory as OperationCategory | null) ?? null,
+      deliveryAddress: (inv.deliveryAddress as DeliveryAddress | null) ?? null,
+      commitmentNumber: inv.commitmentNumber ?? null,
       overdue,
       lines: [...inv.lines].sort((a, b) => a.position - b.position).map((l) => this.toLineDto(l)),
       createdAt: inv.createdAt.toISOString(),

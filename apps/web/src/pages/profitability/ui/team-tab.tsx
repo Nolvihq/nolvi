@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pencil } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { DateWindow, MemberOccupancyDto } from "@kessel/shared";
 import {
   Table,
@@ -10,6 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/table";
+import { formatNumber } from "@/shared/lib/format";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -33,6 +35,7 @@ interface TeamTabProps {
 }
 
 export function TeamTab({ window, onForbidden }: TeamTabProps) {
+  const { t } = useTranslation();
   const { data, isPending, isError, error, refetch } = useOccupancy(window);
   const [editing, setEditing] = useState<MemberOccupancyDto | null>(null);
 
@@ -52,16 +55,13 @@ export function TeamTab({ window, onForbidden }: TeamTabProps) {
         ) : isError ? (
           <PageError
             onRetry={() => refetch()}
-            heading="Impossible de charger l'occupation de l'équipe."
+            heading={t("profitability:team.load_error")}
           />
         ) : (
           <TeamTable members={data.members} onEdit={setEditing} />
         )}
       </TableContainer>
-      <p className="mt-4 text-xs text-slate-500">
-        Capacité = heures hebdomadaires × durée de la période (jours ÷ 7). Congés et jours fériés non
-        déduits. Saisies rejetées exclues.
-      </p>
+      <p className="mt-4 text-xs text-slate-500">{t("profitability:team.note")}</p>
       {editing && (
         <MemberProfileDialog
           member={editing}
@@ -81,26 +81,27 @@ interface TeamTableProps {
 }
 
 function TeamTable({ members, onEdit }: TeamTableProps) {
+  const { t } = useTranslation();
   return (
     <TooltipProvider delayDuration={300}>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Membre</TableHead>
-            <TableHead>Capacité</TableHead>
-            <TableHead className="text-right">Coût horaire</TableHead>
-            <TableHead className="text-right">Heures facturables</TableHead>
-            <TableHead className="text-right">Heures totales</TableHead>
+            <TableHead>{t("profitability:team.col_member")}</TableHead>
+            <TableHead>{t("profitability:team.col_capacity")}</TableHead>
+            <TableHead className="text-right">{t("profitability:team.col_cost")}</TableHead>
+            <TableHead className="text-right">{t("profitability:team.col_billable_hours")}</TableHead>
+            <TableHead className="text-right">{t("profitability:team.col_total_hours")}</TableHead>
             <TableHead>
               <HeaderWithTooltip
-                label="Occupation facturable"
-                hint="Heures facturables ÷ capacité de la période"
+                label={t("profitability:team.billable_occupancy")}
+                hint={t("profitability:team.billable_occupancy_hint")}
               />
             </TableHead>
             <TableHead>
               <HeaderWithTooltip
-                label="Occupation totale"
-                hint="Toutes les heures saisies ÷ capacité de la période"
+                label={t("profitability:team.total_occupancy")}
+                hint={t("profitability:team.total_occupancy_hint")}
               />
             </TableHead>
             <TableHead />
@@ -114,14 +115,18 @@ function TeamTable({ members, onEdit }: TeamTableProps) {
                 <p className="text-xs text-slate-500">{member.email}</p>
               </TableCell>
               <TableCell>
-                <p className="tabular-nums">{formatCapacity(member.weeklyCapacityHours)} h/sem</p>
-                {member.isDefaultCapacity && <p className="text-xs text-slate-500">par défaut</p>}
+                <p className="tabular-nums">
+                  {t("profitability:team.hours_per_week", { value: formatCapacity(member.weeklyCapacityHours) })}
+                </p>
+                {member.isDefaultCapacity && (
+                  <p className="text-xs text-slate-500">{t("profitability:team.default_capacity")}</p>
+                )}
               </TableCell>
               <TableCell className="text-right tabular-nums">
                 {member.costRate === null ? (
-                  <Badge className="bg-amber-50 text-amber-700">Non renseigné</Badge>
+                  <Badge className="bg-amber-50 text-amber-700">{t("profitability:team.cost_not_set")}</Badge>
                 ) : (
-                  `${formatEur(member.costRate)}/h`
+                  t("profitability:team.cost_per_hour", { amount: formatEur(member.costRate) })
                 )}
               </TableCell>
               <TableCell className="text-right tabular-nums">
@@ -140,11 +145,11 @@ function TeamTable({ members, onEdit }: TeamTableProps) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={`Modifier le profil de ${member.name}`}
+                  aria-label={t("profitability:team.edit_aria", { name: member.name })}
                   onClick={() => onEdit(member)}
                 >
                   <Pencil className="h-4 w-4" />
-                  Modifier le profil
+                  {t("profitability:team.edit_profile")}
                 </Button>
               </TableCell>
             </TableRow>
@@ -155,10 +160,8 @@ function TeamTable({ members, onEdit }: TeamTableProps) {
   );
 }
 
-const CAPACITY_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
-
 function formatCapacity(hours: string): string {
-  return CAPACITY_FORMAT.format(Number(hours));
+  return formatNumber(Number(hours), { maximumFractionDigits: 2 });
 }
 
 function HeaderWithTooltip({ label, hint }: { label: string; hint: string }) {

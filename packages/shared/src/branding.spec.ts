@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidBrandColor, DEFAULT_BRAND_COLOR } from "./branding";
+import { isValidBrandColor, DEFAULT_BRAND_COLOR, safeLogoUrl } from "./branding";
 
 // Validation couleur de marque — source de vérité unique front/back (anti CSS injection, T-8-css).
 describe("isValidBrandColor — format hex #RRGGBB strict", () => {
@@ -28,4 +28,17 @@ describe("isValidBrandColor — format hex #RRGGBB strict", () => {
   it("DEFAULT_BRAND_COLOR est lui-même valide", () => {
     expect(isValidBrandColor(DEFAULT_BRAND_COLOR)).toBe(true);
   });
+});
+
+describe("safeLogoUrl — https uniquement", () => {
+  it("garde une URL https", () => {
+    expect(safeLogoUrl("https://x.fr/l.png")).toBe("https://x.fr/l.png");
+  });
+
+  it.each(["http://x.fr/l.png", "javascript:alert(1)", "data:image/png;base64,AAA", "pas une url", "", null, undefined])(
+    "refuse %s",
+    (value) => {
+      expect(safeLogoUrl(value)).toBeNull();
+    },
+  );
 });

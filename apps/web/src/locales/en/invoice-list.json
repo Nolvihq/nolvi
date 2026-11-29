@@ -1,0 +1,54 @@
+{
+  "page": {
+    "title": "Invoices",
+    "new_invoice": "New invoice",
+    "load_error": "Could not load the invoices.",
+    "retry_load": "Try loading again",
+    "pagination_label": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "page_of": "Page {{page}} of {{total}}"
+  },
+  "filters": {
+    "status": "Status",
+    "all_statuses": "All statuses",
+    "client": "Client",
+    "all_clients": "All clients",
+    "from": "From",
+    "to": "To"
+  },
+  "columns": {
+    "number": "Number",
+    "client": "Client",
+    "project": "Project",
+    "issue_date": "Issue date",
+    "due_date": "Due date",
+    "total_incl_vat": "Total incl. VAT",
+    "status": "Status",
+    "facturx": "Factur-X"
+  },
+  "row": {
+    "deposit_badge": "Deposit"
+  },
+  "empty": {
+    "title": "No invoices yet.",
+    "body": "Create one from a project budget, approved time or free lines.",
+    "create": "New invoice"
+  },
+  "filtered_empty": {
+    "title": "No results",
+    "body": "No invoice matches these filters.",
+    "reset": "Reset filters"
+  },
+  "new_dialog": {
+    "title": "New invoice",
+    "client": "Client",
+    "client_placeholder": "Choose a client",
+    "project": "Project (optional)",
+    "no_project": "No project",
+    "project_help": "Without a project, you will compose the invoice from free lines.",
+    "selection_required": "Choose a client or a project.",
+    "cancel": "Cancel creation",
+    "continue": "Continue to composition"
+  }
+}

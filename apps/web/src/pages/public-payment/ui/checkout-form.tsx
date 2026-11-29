@@ -1,13 +1,32 @@
 import { useRef, useState } from "react";
 import { PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { i18n } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
+import { formatPaymentAmount } from "../model";
 
 // CheckoutForm — formulaire de paiement embarqué (Stripe Payment Element).
 // Monté DANS <Elements> — useStripe() et useElements() sont disponibles.
 //
 // confirmPayment sur le PaymentIntent (pi_…) renvoyé par GET /api/public/payments/:token.
 // T-3-card : clientSecret JAMAIS loggé.
+
+// Résolu à l'appel : la langue de la page peut changer après l'import.
+export function paymentFormLoadError(): string {
+  return i18n.t("public-payment:checkout.load_error");
+}
+
+interface PayDisabledState {
+  stripeReady: boolean;
+  isProcessing: boolean;
+  loadFailed: boolean;
+}
+
+// « Payer » reste bloqué tant que Stripe n'est pas prêt, pendant un paiement et si le Payment Element a échoué.
+export function isPayDisabled({ stripeReady, isProcessing, loadFailed }: PayDisabledState): boolean {
+  return !stripeReady || isProcessing || loadFailed;
+}
 
 interface CheckoutFormProps {
   amountCents: number;
@@ -22,20 +41,19 @@ export function CheckoutForm({
   onSucceeded,
   onProcessing,
 }: CheckoutFormProps) {
+  const { t } = useTranslation();
   const stripe = useStripe();
   const elements = useElements();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
 
-  const formattedAmount = new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: currency || "EUR",
-  }).format(amountCents / 100);
+  const formattedAmount = formatPaymentAmount(amountCents, currency);
 
   async function handleCardSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!stripe || !elements || isProcessing) return;
+    if (!stripe || !elements || isProcessing || loadFailed) return;
 
     setIsProcessing(true);
     onProcessing(true);
@@ -50,10 +68,8 @@ export function CheckoutForm({
     });
 
     if (error) {
-      const msg =
-        error.type === "card_error" || error.type === "validation_error"
-          ? (error.message ?? "Le paiement a échoué. Vérifiez vos informations de carte et réessayez.")
-          : "Le paiement a échoué. Vérifiez vos informations de carte et réessayez.";
+      const failed = t("public-payment:checkout.failed");
+      const msg = error.type === "card_error" || error.type === "validation_error" ? (error.message ?? failed) : failed;
       setErrorMessage(msg);
       setIsProcessing(false);
       onProcessing(false);
@@ -65,27 +81,33 @@ export function CheckoutForm({
     } else {
       setIsProcessing(false);
       onProcessing(false);
-      setErrorMessage("Le paiement est en cours de traitement. Veuillez patienter.");
+      setErrorMessage(t("public-payment:checkout.in_progress"));
     }
   }
 
   return (
     <form onSubmit={handleCardSubmit} noValidate>
-      <PaymentElement />
+      {/* Aucun log de l'événement : T-3-card, le client secret ne doit jamais sortir. */}
+      <PaymentElement
+        onLoadError={() => {
+          setLoadFailed(true);
+          setErrorMessage(paymentFormLoadError());
+        }}
+      />
 
       <Button
         type="submit"
         className="mt-4 h-11 w-full"
-        disabled={!stripe || isProcessing}
+        disabled={isPayDisabled({ stripeReady: Boolean(stripe), isProcessing, loadFailed })}
         aria-busy={isProcessing}
       >
         {isProcessing ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Traitement en cours…
+            {t("public-payment:checkout.processing")}
           </>
         ) : (
-          `Payer ${formattedAmount}`
+          t("public-payment:checkout.pay", { amount: formattedAmount })
         )}
       </Button>
 

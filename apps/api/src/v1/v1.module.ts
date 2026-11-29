@@ -14,6 +14,7 @@ import { ApiKeyService } from "./api-key.service";
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiKeysController } from "../settings/api-keys.controller";
+import { V1ContactsController } from "./v1-contacts.controller";
 import { V1DealsController } from "./v1-deals.controller";
 import { V1ProposalsController } from "./v1-proposals.controller";
 import { V1ProjectsController } from "./v1-projects.controller";
@@ -43,6 +44,7 @@ import { V1ProjectsController } from "./v1-projects.controller";
   ],
   controllers: [
     ApiKeysController,
+    V1ContactsController,
     V1DealsController,
     V1ProposalsController,
     V1ProjectsController,

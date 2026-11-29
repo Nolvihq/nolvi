@@ -1,0 +1,41 @@
+{
+  "page": {
+    "title": "Tarifs",
+    "new": "Nouveau tarif",
+    "col_name": "Prestation",
+    "col_unit": "Unité",
+    "col_price": "Prix unitaire",
+    "actions_label": "Actions"
+  },
+  "delete": {
+    "title": "Supprimer ce tarif ?",
+    "body": "Les devis existants ne sont pas affectés (valeurs figées).",
+    "pending": "Suppression…"
+  },
+  "empty": {
+    "title": "Aucun tarif pour l'instant",
+    "body": "Définissez vos prestations et leurs prix pour chiffrer plus vite.",
+    "cta": "Nouveau tarif"
+  },
+  "dialog": {
+    "title_edit": "Modifier le tarif",
+    "title_new": "Nouveau tarif",
+    "name_label": "Prestation",
+    "price_label": "Prix unitaire (€)",
+    "unit_label": "Unité (optionnel)",
+    "unit_placeholder": "ex. jour",
+    "create": "Créer"
+  },
+  "errors": {
+    "name_required": "La prestation est requise",
+    "price_number": "Le prix doit être un nombre",
+    "price_positive": "Le prix doit être positif"
+  },
+  "toast": {
+    "created": "Tarif créé",
+    "updated": "Tarif mis à jour",
+    "deleted": "Tarif supprimé",
+    "save_error": "Échec de l'enregistrement. Réessayez.",
+    "delete_error": "Échec de la suppression. Réessayez."
+  }
+}

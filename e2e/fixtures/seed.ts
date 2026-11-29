@@ -9,6 +9,9 @@ type TestApp = Awaited<ReturnType<typeof bootTestApp>>;
 
 export const UAT_PASSWORD = "Sup3r-Secret-Pw!";
 export const UAT_SIREN = "552100554";
+export const UAT_SIRET = "55210055400005";
+// TVA intracommunautaire valide du SIREN UAT (clé 96) : exigée à l'émission sous régime NORMAL (P7 R5).
+export const UAT_VAT_NUMBER = "FR96552100554";
 export const UAT_ORG_NAME = "Agence UAT";
 export const UAT_CONTACT_EMAIL = "contact@agence-uat.test";
 export const UAT_CLIENT_NAME = "Client UAT";
@@ -82,7 +85,7 @@ async function signup(app: TestApp, label: string): Promise<UatUser & { cookie: 
   const res = await fetch(`${app.baseUrl}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: ORIGIN },
-    body: JSON.stringify({ email, password: UAT_PASSWORD, name: label }),
+    body: JSON.stringify({ acceptTerms: true, email, password: UAT_PASSWORD, name: label }),
   });
   await ensureStatus(res, [200, 201], `inscription ${label}`);
   const body = (await res.json()) as { user: { id: string } };
@@ -194,11 +197,12 @@ export async function seedUat(app: TestApp): Promise<UatSeed> {
   await app.basePrisma.organization.update({
     where: { id: org.id },
     data: {
-      siren: UAT_SIREN,
+      siret: UAT_SIRET,
       legalStreet: "12 rue de la Paix",
       legalPostalCode: "75002",
       legalCity: "Paris",
       legalCountry: "FR",
+      vatNumber: UAT_VAT_NUMBER,
       contactEmail: UAT_CONTACT_EMAIL,
     },
   });
@@ -226,6 +230,14 @@ export async function seedUat(app: TestApp): Promise<UatSeed> {
   const overdue = await issueInvoice(app, owner.cookie, client.id, PAST_DUE, "Maintenance échue");
   const payable = await issueInvoice(app, owner.cookie, client.id, FUTURE_DUE, "Prestation payable");
   const expirable = await issueInvoice(app, owner.cookie, client.id, FUTURE_DUE, "Prestation à lien expirable");
+
+  // Les parcours UAT ne passent pas par l'assistant : sans cette date, la garde d'accès redirigerait chaque
+  // owner (org UAT et orgs créées à l'inscription des trois comptes) vers /onboarding. Les textes légaux
+  // sont déjà acceptés : chaque signup du seed envoie acceptTerms: true.
+  await app.basePrisma.organization.updateMany({
+    where: { onboardingCompletedAt: null },
+    data: { onboardingCompletedAt: new Date() },
+  });
 
   const pick = ({ email, password, userId }: UatUser): UatUser => ({ email, password, userId });
   return {

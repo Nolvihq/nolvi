@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useTranslation } from "react-i18next";
 import {
   Dialog,
   DialogContent,
@@ -36,6 +37,7 @@ interface ContactDialogProps {
 const EMPTY: ContactFormValues = { name: "", email: "", organizationName: "", clientOrgId: null };
 
 export function ContactDialog({ open, onOpenChange, contact }: ContactDialogProps) {
+  const { t } = useTranslation();
   const isEdit = Boolean(contact);
   const { data: clientOrgs } = useClientOrgs();
 
@@ -83,13 +85,13 @@ export function ContactDialog({ open, onOpenChange, contact }: ContactDialogProp
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Modifier le contact" : "Nouveau contact"}</DialogTitle>
+          <DialogTitle>{isEdit ? t("crm:contact.dialog.title_edit") : t("crm:contact.dialog.title_new")}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col">
             <Label htmlFor="name" className="mb-1.5">
-              Nom
+              {t("crm:contact.dialog.name")}
             </Label>
             <Input
               id="name"
@@ -104,7 +106,7 @@ export function ContactDialog({ open, onOpenChange, contact }: ContactDialogProp
 
           <div className="flex flex-col">
             <Label htmlFor="email" className="mb-1.5">
-              Email
+              {t("crm:contact.dialog.email")}
             </Label>
             <Input
               id="email"
@@ -119,7 +121,7 @@ export function ContactDialog({ open, onOpenChange, contact }: ContactDialogProp
 
           <div className="flex flex-col">
             <Label htmlFor="organizationName" className="mb-1.5">
-              Organisation (nom libre)
+              {t("crm:contact.dialog.organization_name")}
             </Label>
             <Input id="organizationName" {...register("organizationName")} />
           </div>
@@ -127,7 +129,7 @@ export function ContactDialog({ open, onOpenChange, contact }: ContactDialogProp
           {/* CRM-06 : rattachement à une organisation cliente (Select avec options useClientOrgs) */}
           <div className="flex flex-col">
             <Label htmlFor="clientOrgId" className="mb-1.5">
-              Organisation cliente
+              {t("crm:contact.dialog.client_org")}
             </Label>
             <Controller
               name="clientOrgId"
@@ -138,10 +140,10 @@ export function ContactDialog({ open, onOpenChange, contact }: ContactDialogProp
                   onValueChange={(v) => field.onChange(v === "__none__" ? null : v)}
                 >
                   <SelectTrigger id="clientOrgId">
-                    <SelectValue placeholder="(Aucune)" />
+                    <SelectValue placeholder={t("crm:contact.dialog.none")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">(Aucune)</SelectItem>
+                    <SelectItem value="__none__">{t("crm:contact.dialog.none")}</SelectItem>
                     {(clientOrgs ?? []).map((org) => (
                       <SelectItem key={org.id} value={org.id}>
                         {org.name}
@@ -155,14 +157,14 @@ export function ContactDialog({ open, onOpenChange, contact }: ContactDialogProp
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={isPending}>
-              Annuler
+              {t("common:actions.cancel")}
             </Button>
             <Button type="submit" disabled={isPending}>
               {isPending
-                ? "Enregistrement…"
+                ? t("common:actions.saving")
                 : isEdit
-                  ? "Enregistrer"
-                  : "Créer"}
+                  ? t("common:actions.save")
+                  : t("crm:contact.dialog.create")}
             </Button>
           </DialogFooter>
         </form>

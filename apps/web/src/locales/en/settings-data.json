@@ -1,0 +1,121 @@
+{
+  "exports": {
+    "status": {
+      "preparing": "Preparing",
+      "failed": "Failed",
+      "expired": "Expired",
+      "ready": "Ready",
+      "sent": "Sent",
+      "link_sent": "Link sent"
+    },
+    "size": {
+      "b": "B",
+      "kb": "KB",
+      "mb": "MB",
+      "gb": "GB"
+    },
+    "of": "of {{label}}",
+    "of_elided": "of {{label}}",
+    "this_month": "the month",
+    "download": "Download",
+    "expired_issue": "This export has expired. Request a new one.",
+    "rgpd_issue": {
+      "failed": "The export failed. Request a new one.",
+      "timed_out": "The export took too long and was stopped. Request a new one.",
+      "interrupted": "The export was interrupted. Request a new one."
+    },
+    "monthly_issue": {
+      "timed_out": "The export {{period}} took too long. No email was sent. Run it again above.",
+      "interrupted": "The export {{period}} was interrupted. No email was sent. Run it again above.",
+      "mail_failed": "Sending the email {{period}} failed. Run the export again above.",
+      "no_recipient": "The export {{period}} could not be sent: no owner has an email address.",
+      "failed": "The export {{period}} failed. No email was sent. Run it again above.",
+      "archive_expired": "The archive {{period}} can no longer be downloaded. Run the export again above to get a new one."
+    },
+    "announce": {
+      "failed": "The export failed.",
+      "ready": "Export ready."
+    },
+    "errors": {
+      "smtp": "The monthly export needs email sending, which is not configured on this instance.",
+      "request": "Could not request the export. Try again.",
+      "set_monthly": "Could not change the monthly export. Try again.",
+      "rerun_in_progress": "An export for this month is already being prepared.",
+      "rerun_invalid": "This month cannot be run again.",
+      "rerun": "Could not run the export again. Try again."
+    }
+  },
+  "rgpd": {
+    "title": "Export your data",
+    "body": "A ZIP archive with all your organisation data as JSON, and your documents: invoices and credit notes as PDF and Factur-X, proposals as PDF, portal files.",
+    "email_help": "A download link is also sent to you by email. You must be signed in to download.",
+    "empty_title": "No export requested.",
+    "empty_body": "Request an export to get an archive of your data and your documents.",
+    "request": "Request an export",
+    "pending": "Preparing export…",
+    "requested_on": "Requested on {{date}}",
+    "available_until": "Available until {{date}}",
+    "download_aria": "Download the export requested on {{date}}"
+  },
+  "monthly": {
+    "title": "Monthly invoice export",
+    "body": "On the 1st of the month, you receive by email a ZIP archive of the invoices, credit notes and deposit invoices issued the previous month (PDF and Factur-X). If the archive is too large, the email contains a download link instead of the attachment.",
+    "switch_label": "Receive the export every month",
+    "archive_notice": "Keep these archives yourself: Kessel is not your legal archive.",
+    "switch_help_recipient": "Sent to {{recipient}}. {{notice}}",
+    "rerun_label": "Run a past month again",
+    "rerun_button": "Run the export again",
+    "rerun_pending": "Running again…",
+    "rerun_while_disabled": "You can run a past month again even when the monthly export is turned off.",
+    "no_month_available": "No month available",
+    "empty": "No monthly export yet. The first one goes out at the next monthly run.",
+    "unknown_month": "Unknown month",
+    "download_aria": "Download the archive {{period}}",
+    "rerun_toast": "Export {{period}} started again. You will receive it by email.",
+    "enabled_toast": "Monthly export turned on.",
+    "disabled_toast": "Monthly export turned off."
+  },
+  "page": {
+    "title": "Data & GDPR",
+    "intro": "Export your data, schedule the export of your invoices or delete your organisation.",
+    "load_error": "Could not load the exports."
+  },
+  "delete": {
+    "title": "Delete the organisation",
+    "body": "Your account, your organisation, all your data and all your files are deleted immediately. Other members lose access. Kessel is not your legal archive: keep your own copy of your invoices.",
+    "open": "Delete the organisation…",
+    "dialog": {
+      "title": "Delete {{name}}?",
+      "intro": "This action is permanent: your account, your organisation, your data and your files are deleted immediately.",
+      "done": "Done: ",
+      "todo": "To do: ",
+      "export_todo": "Download the full export of your organisation first.",
+      "export_pending": "Preparing export…",
+      "export_downloaded_on": "Export downloaded on {{date}}.",
+      "export_downloaded": "Export downloaded.",
+      "prepare": "Prepare the export",
+      "download": "Download the export",
+      "refresh_hint": "Once the download is finished, refresh the status.",
+      "refresh": "Refresh the status",
+      "refreshing": "Refreshing…",
+      "keep_invoices": "I keep my own copy of my invoices.",
+      "password": "Your password",
+      "name_label": "Type the organisation name to confirm: {{name}}",
+      "keep": "Keep the organisation",
+      "confirm": "Delete permanently",
+      "deleting": "Deleting…"
+    },
+    "errors": {
+      "generic": "The deletion failed. Try again.",
+      "invalid_password": "Incorrect password.",
+      "export_not_downloaded": "Download the full export first.",
+      "other_owners": "Deletion is not possible: this organisation has several owners. Contact the instance administrator.",
+      "owns_other_org": "Deletion is not possible: your account owns another organisation. Contact the instance administrator.",
+      "export_in_progress": "An export is being prepared. Wait until it is ready, then download it.",
+      "name_mismatch": "The name you typed does not match the organisation name.",
+      "keep_invoices_required": "Tick the box confirming that you keep your invoices first.",
+      "too_many_attempts": "Too many attempts. Wait about 15 minutes before trying again.",
+      "unavailable": "The server is temporarily unavailable. Wait a few minutes before trying again."
+    }
+  }
+}

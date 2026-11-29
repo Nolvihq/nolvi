@@ -33,7 +33,7 @@ describe("e2e snapshot QuoteLine (PROP-03 : modifier la grille ne mute pas un de
     const su = await fetch(`${app.baseUrl}${SIGNUP}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: `snap+${Date.now()}@kessel.test`, password: "Sup3r-Secret-Pw!", name: "snap" }),
+      body: JSON.stringify({ acceptTerms: true, email: `snap+${Date.now()}@kessel.test`, password: "Sup3r-Secret-Pw!", name: "snap" }),
     });
     cookie = cookieFrom(su);
     const orgRes = await fetch(`${app.baseUrl}${CREATE_ORG}`, {

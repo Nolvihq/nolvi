@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, Trash2, X } from "lucide-react";
 import {
   formatDuration,
@@ -50,6 +51,7 @@ interface EditableLineProps {
 }
 
 export function EditableLine({ entry, onDelete }: EditableLineProps) {
+  const { t } = useTranslation();
   const update = useUpdateTimeEntry();
   const serverDuration = formatDuration(entry.durationMinutes);
   const [duration, setDuration] = useSyncedText(serverDuration);
@@ -104,7 +106,7 @@ export function EditableLine({ entry, onDelete }: EditableLineProps) {
           inputMode="decimal"
           className={cn(DURATION_INPUT_CLASS, error !== null && "border-red-400")}
           value={duration}
-          aria-label="Durée"
+          aria-label={t("time:popover.line.duration")}
           aria-invalid={error !== null}
           aria-busy={update.isPending}
           onChange={(event) => setDuration(event.target.value)}
@@ -114,8 +116,8 @@ export function EditableLine({ entry, onDelete }: EditableLineProps) {
         <Input
           type="text"
           className="h-9 min-w-0 flex-1"
-          placeholder="Description"
-          aria-label="Description"
+          placeholder={t("time:popover.line.description")}
+          aria-label={t("time:popover.line.description")}
           maxLength={MAX_DESCRIPTION_LENGTH}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
@@ -128,13 +130,13 @@ export function EditableLine({ entry, onDelete }: EditableLineProps) {
             disabled={update.isPending}
             onCheckedChange={(billable) => update.mutate({ id: entry.id, patch: { billable } })}
           />
-          Facturable
+          {t("time:popover.line.billable")}
         </label>
         <Button
           variant="ghost"
           size="sm"
           className="w-8 shrink-0 px-0"
-          aria-label="Supprimer la saisie"
+          aria-label={t("time:popover.line.delete")}
           onClick={() => onDelete(entry)}
         >
           <Trash2 className="h-4 w-4" />
@@ -153,6 +155,7 @@ interface NewLineProps {
 
 // Ligne locale : la durée est requise avant création (billable à true par défaut, A-06).
 export function NewLine({ row, day, onClose }: NewLineProps) {
+  const { t } = useTranslation();
   const create = useCreateTimeEntry();
   const [duration, setDuration] = useState("");
   const [description, setDescription] = useState("");
@@ -195,7 +198,7 @@ export function NewLine({ row, day, onClose }: NewLineProps) {
           className={cn(DURATION_INPUT_CLASS, error !== null && "border-red-400")}
           placeholder="0:00"
           value={duration}
-          aria-label="Durée de la nouvelle saisie"
+          aria-label={t("time:popover.line.new_duration")}
           aria-invalid={error !== null}
           aria-busy={create.isPending}
           disabled={create.isPending}
@@ -205,8 +208,8 @@ export function NewLine({ row, day, onClose }: NewLineProps) {
         <Input
           type="text"
           className="h-9 min-w-0 flex-1"
-          placeholder="Description"
-          aria-label="Description de la nouvelle saisie"
+          placeholder={t("time:popover.line.description")}
+          aria-label={t("time:popover.line.new_description")}
           maxLength={MAX_DESCRIPTION_LENGTH}
           value={description}
           disabled={create.isPending}
@@ -215,13 +218,13 @@ export function NewLine({ row, day, onClose }: NewLineProps) {
         />
         <label className="flex shrink-0 items-center gap-1 text-xs text-slate-700">
           <Checkbox checked={billable} disabled={create.isPending} onCheckedChange={setBillable} />
-          Facturable
+          {t("time:popover.line.billable")}
         </label>
         <Button
           variant="ghost"
           size="sm"
           className="w-8 shrink-0 px-0"
-          aria-label="Enregistrer la saisie"
+          aria-label={t("time:popover.line.save")}
           disabled={create.isPending}
           onClick={save}
         >
@@ -231,7 +234,7 @@ export function NewLine({ row, day, onClose }: NewLineProps) {
           variant="ghost"
           size="sm"
           className="w-8 shrink-0 px-0"
-          aria-label="Retirer la saisie"
+          aria-label={t("time:popover.line.remove")}
           disabled={create.isPending}
           onClick={onClose}
         >

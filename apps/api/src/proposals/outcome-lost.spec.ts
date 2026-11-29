@@ -39,6 +39,7 @@ describe("e2e LOST (AI-01) — ProposalOutcome(LOST) en effet de bord de deal->L
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,

@@ -5,12 +5,13 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Logger,
   PayloadTooLargeException,
 } from "@nestjs/common";
-import { basePrisma, forOrg } from "@kessel/db";
+import { basePrisma, forOrg, type Prisma } from "@kessel/db";
 import { InvoicePdfService } from "@kessel/invoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
-import type { InvoiceDto, InvoicePayLinkDto } from "@kessel/shared";
+import type { DepositEmailStatus, InvoiceDto, InvoicePayLinkDto } from "@kessel/shared";
 import { MAILER, MailerError, type MailAttachment, type MailerPort } from "../mail/mailer.port";
 import type { MailBranding } from "../mail/templates/layout";
 import { resolveMailLocale } from "../mail/templates/mail-helpers";
@@ -25,6 +26,9 @@ import { InvoicesReadService } from "./invoices-read.service";
 // D-09 : langue = `locale` demandé, sinon Organization.defaultLocale, repli FR.
 // RECUR-04 (phase 5) réutilisera `send` hors HTTP.
 
+// Statuts d'une tentative d'envoi automatique d'acompte (D-19) : valeurs fixes, jamais un message d'erreur.
+type DepositSendOutcome = Exclude<DepositEmailStatus, "PENDING">;
+
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 export type InvoiceEmailKind = "invoice" | "reminder";
@@ -36,16 +40,19 @@ export interface SendInvoiceEmailOptions {
 }
 
 const CENTS_PER_EURO = 100;
-const SMTP_NOT_CONFIGURED = "SMTP non configuré";
-const NOT_FOUND_MESSAGE = "Facture introuvable dans l'organisation.";
-const NOT_SENDABLE_MESSAGE = "Envoi possible uniquement sur une facture émise.";
-const NOT_OVERDUE_MESSAGE = "Relance possible uniquement sur une facture émise en retard.";
-const ATTACHMENT_TOO_LARGE_MESSAGE =
-  "Le PDF dépasse 10 Mo : copiez le lien de paiement et envoyez la facture manuellement.";
-const SEND_FAILED: Record<InvoiceEmailKind, string> = {
-  invoice: "Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.",
-  reminder: "Impossible d'envoyer la relance. Réessayez.",
-};
+
+// Refus utilisateur : message français conservé, clé du catalogue mail.json traduite par le filtre de bord (I18N-01).
+function sendFailedException(kind: InvoiceEmailKind): BadGatewayException {
+  return kind === "invoice"
+    ? new BadGatewayException({
+        message: "Échec de l'envoi. Vérifiez la configuration SMTP ou réessayez.",
+        i18nKey: "mail.send_failed",
+      })
+    : new BadGatewayException({
+        message: "Impossible d'envoyer la relance. Réessayez.",
+        i18nKey: "mail.reminder_send_failed",
+      });
+}
 
 interface OrgMailContext {
   name: string;
@@ -53,8 +60,16 @@ interface OrgMailContext {
   branding: MailBranding;
 }
 
+// G-03-6 : date d'encaissement figée sur une facture d'acompte, null pour toute autre facture.
+function depositCollectedAt(invoice: InvoiceDto): Date | null {
+  if (invoice.depositPaymentId == null || !invoice.depositSnapshot) return null;
+  return new Date(invoice.depositSnapshot.collectedAt);
+}
+
 @Injectable()
 export class InvoiceEmailService {
+  private readonly logger = new Logger(InvoiceEmailService.name);
+
   // @Inject explicite : esbuild/SWC n'émet pas design:paramtypes de façon fiable.
   constructor(
     @Inject(MAILER) private readonly mailer: MailerPort,
@@ -78,9 +93,11 @@ export class InvoiceEmailService {
         branding: org.branding,
         invoiceNumber: invoice.invoiceNumber ?? invoice.id,
         amountTtcCents: Math.round(Number(invoice.ttcTotal ?? 0) * CENTS_PER_EURO),
-        dueDate: invoice.dueDate ? new Date(invoice.dueDate) : null,
+        // Un acompte naît payé : aucune échéance à mentionner.
+        dueDate: invoice.dueDate && invoice.depositPaymentId == null ? new Date(invoice.dueDate) : null,
         payUrl: payLink?.url ?? null,
         payLinkExpiresAt: payLink ? new Date(payLink.expiresAt) : null,
+        depositCollectedAt: depositCollectedAt(invoice),
       },
       resolveMailLocale(opts.locale ?? org.defaultLocale),
     );
@@ -95,26 +112,105 @@ export class InvoiceEmailService {
         meta: { kind: opts.kind, resourceId: invoiceId },
       });
     } catch (err) {
-      if (err instanceof MailerError) throw new BadGatewayException(SEND_FAILED[opts.kind]);
+      if (err instanceof MailerError) throw sendFailedException(opts.kind);
       throw err;
     }
 
     // D-06.2 / T-01-49 : compteur incrémenté APRÈS envoi réussi seulement.
     if (opts.kind === "reminder") await this.recordReminder(orgId, invoiceId);
+    // D-19 : un renvoi réussi d'une facture d'acompte efface l'échec affiché sur la fiche.
+    if (opts.kind === "invoice" && invoice.depositPaymentId != null) {
+      await this.recordDepositEmail(orgId, invoiceId, "SENT");
+    }
     return { sent: true, to: opts.to };
   }
 
+  // D-19 : envoi automatique d'une facture d'acompte émise. Ne lève JAMAIS : l'émission est déjà committée, un
+  // échec devient un statut fixe persisté (FAILED, NO_SMTP, NO_RECIPIENT), sans message brut (T-3-22).
+  async sendDepositInvoiceAutomatically(orgId: string, invoice: InvoiceDto): Promise<DepositEmailStatus> {
+    const outcome = await this.attemptDepositSend(orgId, invoice);
+    // SENT est déjà écrit par `send` ; seuls les échecs restent à enregistrer.
+    if (outcome !== "SENT") await this.recordDepositEmail(orgId, invoice.id, outcome);
+    return outcome;
+  }
+
+  // 03 WR-02 : enregistre l'échec d'une livraison automatique qui a levé AVANT ou HORS de l'envoi (réservation,
+  // génération du document). Le statut FAILED déclenche l'avis déjà affiché sur la fiche. Ne lève JAMAIS : appelée
+  // depuis un catch, un échec d'écriture ne doit pas faire rejouer le webhook (T-3-22, journal limité au type).
+  // 07.1 WR-01 : écriture conditionnelle (compare-and-set sur PENDING) : un envoi qui a abouti entre-temps (SENT,
+  // renvoi manuel) n'est jamais réécrit en FAILED. Retourne true si la ligne est bien passée à FAILED.
+  async recordFailedDelivery(orgId: string, invoiceId: string): Promise<boolean> {
+    try {
+      const { count } = await forOrg(orgId).invoice.updateMany({
+        where: { id: invoiceId, depositEmailStatus: "PENDING" },
+        data: { depositEmailStatus: "FAILED", depositEmailAt: new Date() } satisfies Prisma.InvoiceUncheckedUpdateManyInput,
+      });
+      return count > 0;
+    } catch (err: unknown) {
+      const type = err instanceof Error ? err.name : "unknown";
+      this.logger.warn(`Facture d'acompte ${invoiceId} : statut d'email non enregistré (${type})`);
+      return false;
+    }
+  }
+
+  private async attemptDepositSend(orgId: string, invoice: InvoiceDto): Promise<DepositSendOutcome> {
+    if (!this.mailer.configured) return "NO_SMTP";
+    try {
+      const to = await this.depositRecipient(orgId, invoice.projectId);
+      if (!to) return "NO_RECIPIENT";
+      await this.send(orgId, invoice.id, { to, kind: "invoice" });
+      return "SENT";
+    } catch (err: unknown) {
+      const type = err instanceof Error ? err.name : "unknown";
+      this.logger.warn(`Facture d'acompte ${invoice.id} : envoi automatique en échec (${type})`);
+      return "FAILED";
+    }
+  }
+
+  // T-3-21 : contact du deal relu via le projet de la facture, filtré par orgId, jamais tiré d'un événement.
+  private async depositRecipient(orgId: string, projectId: string | null): Promise<string | null> {
+    if (!projectId) return null;
+    const project = await basePrisma.project.findFirst({
+      where: { id: projectId, orgId },
+      select: { deal: { select: { contact: { select: { email: true } } } } },
+    });
+    const email = project?.deal.contact.email.trim();
+    return email ? email : null;
+  }
+
+  // Statut d'envoi d'un acompte, jamais bloquant : un échec d'écriture ne doit pas faire croire à un échec d'envoi.
+  private async recordDepositEmail(orgId: string, invoiceId: string, status: DepositEmailStatus): Promise<void> {
+    try {
+      await forOrg(orgId).invoice.update({
+        where: { id: invoiceId },
+        data: { depositEmailStatus: status, depositEmailAt: new Date() } satisfies Prisma.InvoiceUncheckedUpdateInput,
+      });
+    } catch (err: unknown) {
+      const type = err instanceof Error ? err.name : "unknown";
+      this.logger.warn(`Facture d'acompte ${invoiceId} : statut d'email non enregistré (${type})`);
+    }
+  }
+
   private async assertSendable(orgId: string, invoiceId: string, kind: InvoiceEmailKind): Promise<InvoiceDto> {
-    if (!this.mailer.configured) throw new ConflictException(SMTP_NOT_CONFIGURED);
+    if (!this.mailer.configured) throw new ConflictException({ message: "SMTP non configuré", i18nKey: "mail.smtp_not_configured" });
     const invoice = await this.invoicesRead.getForOrg(orgId, invoiceId);
-    if (!invoice) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    if (!invoice) throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "mail.invoice_not_found",
+      });
     if (invoice.docType === "CREDIT_NOTE" || (invoice.status !== "ISSUED" && invoice.status !== "PAID")) {
-      throw new BadRequestException(NOT_SENDABLE_MESSAGE);
+      throw new BadRequestException({
+        message: "Envoi possible uniquement sur une facture émise.",
+        i18nKey: "mail.invoice_not_sendable",
+      });
     }
     if (kind === "reminder") {
       // WR-01 / WR-02 : même définition du retard que la liste et que la relance record-only.
       const overdue = await this.invoicesRead.isOverdue(orgId, invoiceId);
-      if (invoice.status !== "ISSUED" || !overdue) throw new BadRequestException(NOT_OVERDUE_MESSAGE);
+      if (invoice.status !== "ISSUED" || !overdue) throw new BadRequestException({
+          message: "Relance possible uniquement sur une facture émise en retard.",
+          i18nKey: "mail.reminder_not_overdue",
+        });
     }
     return invoice;
   }
@@ -141,7 +237,10 @@ export class InvoiceEmailService {
       }
     }
     content ??= await this.invoicePdf.getOrRender(orgId, invoice);
-    if (content.length > MAX_ATTACHMENT_BYTES) throw new PayloadTooLargeException(ATTACHMENT_TOO_LARGE_MESSAGE);
+    if (content.length > MAX_ATTACHMENT_BYTES) throw new PayloadTooLargeException({
+        message: "Le PDF dépasse 10 Mo : copiez le lien de paiement et envoyez la facture manuellement.",
+        i18nKey: "mail.attachment_too_large",
+      });
     // T-01-51 : nom de fichier assaini.
     const safeName = (invoice.invoiceNumber ?? invoice.id).replace(/[^A-Za-z0-9_-]/g, "-");
     return { filename: `${safeName}.pdf`, content, contentType: "application/pdf" };
@@ -152,7 +251,7 @@ export class InvoiceEmailService {
       where: { id: orgId },
       select: { name: true, logo: true, brandColor: true, defaultLocale: true },
     });
-    if (!org) throw new NotFoundException("Organisation introuvable");
+    if (!org) throw new NotFoundException({ message: "Organisation introuvable", i18nKey: "mail.org_not_found" });
     return {
       name: org.name,
       defaultLocale: org.defaultLocale,

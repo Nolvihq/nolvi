@@ -11,6 +11,7 @@ import {
   StreamableFile,
 } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
+import { I18nContext } from "nestjs-i18n";
 import { auth } from "@kessel/auth";
 import type {
   MemberProfileDto,
@@ -18,6 +19,7 @@ import type {
   ProjectProfitabilityDto,
   RevenueDto,
 } from "@kessel/shared";
+import { toApiLocale, type ApiLocale } from "../i18n/locale";
 import { requireOrg } from "../shared/require-org";
 import { ProfitabilityReadService } from "./profitability-read.service";
 import { RevenueReadService } from "./revenue-read.service";
@@ -29,6 +31,9 @@ import { ProfitabilityWindowQuery } from "./dto/profitability-window.query";
 import { UpdateMemberProfileDto } from "./dto/update-member-profile.dto";
 
 const CSV_CONTENT_TYPE = "text/csv; charset=utf-8";
+
+// Langue des en-têtes CSV : celle de la requête web, réduite à fr ou en (A-B26).
+const requestLocale = (): ApiLocale => toApiLocale(I18nContext.current()?.lang);
 
 // Rentabilité, occupation, exports comptables et profil membre (PROFIT-01..04).
 // D-14 : OWNER SEUL pour toutes les routes (admin exclu). Le décorateur de classe est lu par le
@@ -58,7 +63,10 @@ export class ProfitabilityController {
   ): Promise<ProjectProfitabilityDto> {
     const project = await this.profitability.getProject(requireOrg(session), id);
     if (!project) {
-      throw new NotFoundException("Projet introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Projet introuvable dans l'organisation.",
+        i18nKey: "api.projects.not_found_in_org",
+      });
     }
     return project;
   }
@@ -87,7 +95,7 @@ export class ProfitabilityController {
     @Query() q: ProfitabilityWindowQuery,
   ): Promise<StreamableFile> {
     const w = parseWindow(q.from, q.to, new Date());
-    const buf = await this.exports.exportInvoices(requireOrg(session), w);
+    const buf = await this.exports.exportInvoices(requireOrg(session), w, requestLocale());
     return new StreamableFile(buf, {
       type: CSV_CONTENT_TYPE,
       disposition: `attachment; filename="factures_${w.from}_${w.to}.csv"`,
@@ -101,7 +109,7 @@ export class ProfitabilityController {
     @Query() q: ProfitabilityWindowQuery,
   ): Promise<StreamableFile> {
     const w = parseWindow(q.from, q.to, new Date());
-    const buf = await this.exports.exportTimeEntries(requireOrg(session), w);
+    const buf = await this.exports.exportTimeEntries(requireOrg(session), w, requestLocale());
     return new StreamableFile(buf, {
       type: CSV_CONTENT_TYPE,
       disposition: `attachment; filename="temps_${w.from}_${w.to}.csv"`,

@@ -1,22 +1,47 @@
-# Caddy — reverse-proxy unique de la stack Kessel (FOUND-04).
-# En local : écoute sur :80 (pas de TLS auto, accessible via http://localhost).
-# En prod : remplacer `:80` par le domaine (ex. kessel.example.com) -> Caddy gère le TLS auto.
+# Caddy: the single reverse proxy of the Kessel stack (FOUND-04).
+# Locally: listens on :80 (no automatic TLS, reachable through http://localhost).
+# In production: replace `:80` with the domain (e.g. kessel.example.com) -> Caddy handles TLS automatically.
 
 :80 {
-	# /api/health -> l'api NestJS sert /health (route liveness anonyme). On réécrit le préfixe
-	# car Caddy expose /api/health mais l'app sert /health (le healthcheck Docker du compose, lui,
-	# tape directement /health en interne).
+	# Security headers set on every response (web, API, Caddy errors), replacing those of the upstream.
+	# - Referrer-Policy: no outgoing Referer. The password reset link carries its token in the
+	#   query and the web page loads resources; without this header the full URL could be sent to a third party.
+	# - X-Content-Type-Options: the browser does not interpret an export or a portal file other than
+	#   by its Content-Type.
+	# - X-Frame-Options: no Kessel page is designed to be embedded in the iframe of another site
+	#   (Stripe payment is a Stripe iframe inside our pages, the reverse does not exist).
+	# Strict-Transport-Security is deliberately absent: this site listens on HTTP (:80), without TLS; enabling it
+	# is done when switching to the domain (see UPGRADE.md, "Security headers").
+	header {
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+	}
+
+	# /api/health -> the NestJS api serves /health (anonymous liveness route). The prefix is rewritten
+	# because Caddy exposes /api/health but the app serves /health (the Docker healthcheck of the compose file,
+	# for its part, hits /health directly, internally).
 	handle /api/health {
 		rewrite * /health
 		reverse_proxy api:3000
 	}
 
-	# /api/* -> api NestJS. Better Auth monte ses routes sous /api/auth/* (préfixe conservé).
+	# /api/* -> NestJS api. Better Auth mounts its routes under /api/auth/* (prefix kept).
 	handle /api/* {
 		reverse_proxy api:3000
 	}
 
-	# Tout le reste -> front web (nginx servant le build Vite, fallback SPA).
+	# MCP server and OAuth discovery (RFC 9728, RFC 8414) -> NestJS api, at the site root: without these routes the
+	# SPA would answer 200 HTML (index.html fallback) and the Claude and ChatGPT connectors would find nothing.
+	handle /mcp* {
+		reverse_proxy api:3000
+	}
+
+	handle /.well-known/oauth-* {
+		reverse_proxy api:3000
+	}
+
+	# Everything else -> web front end (nginx serving the Vite build, SPA fallback).
 	handle {
 		reverse_proxy web:80
 	}

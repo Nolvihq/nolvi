@@ -1,0 +1,112 @@
+{
+  "page": {
+    "title": "API and webhooks",
+    "tab_keys": "API keys",
+    "tab_endpoints": "Endpoints",
+    "tab_deliveries": "Deliveries"
+  },
+  "table": {
+    "status": "Status",
+    "actions": "Actions"
+  },
+  "keys": {
+    "title": "API keys",
+    "generate": "Generate a key",
+    "empty_title": "No API keys",
+    "empty_body": "Generate a key to connect your external tools to Kessel.",
+    "col_name": "Name",
+    "col_prefix": "Prefix",
+    "col_created": "Created on",
+    "revoke": "Revoke",
+    "mcp_read_only_label": "Read-only on MCP",
+    "mcp_read_only_hint": "This key is not linked to any user: an assistant can only read with it. Generate a new key to allow drafts.",
+    "status_active": "Active",
+    "status_revoked": "Revoked"
+  },
+  "webhooks": {
+    "title": "Webhook endpoints",
+    "add": "Add an endpoint",
+    "empty_title": "No endpoints configured",
+    "empty_body": "Add an endpoint to receive Kessel events in real time.",
+    "col_url": "URL",
+    "col_events": "Events",
+    "active_label": "Endpoint active",
+    "inactive_label": "Endpoint inactive",
+    "delete": "Delete"
+  },
+  "deliveries": {
+    "title": "Recent deliveries",
+    "empty_title": "No deliveries",
+    "empty_body": "Deliveries will appear here as soon as an event is emitted.",
+    "col_event": "Event",
+    "col_endpoint": "Endpoint",
+    "col_http_code": "HTTP code",
+    "col_timestamp": "Timestamp",
+    "replay": "Replay",
+    "replaying": "Sending…",
+    "status_pending": "Pending",
+    "status_delivered": "Delivered",
+    "status_failed": "Failed"
+  },
+  "events": {
+    "deal_created": "Deal created",
+    "proposal_signed": "Proposal signed",
+    "project_created": "Project created",
+    "payment_received": "Payment received"
+  },
+  "errors": {
+    "url_invalid": "Invalid URL",
+    "events_required": "Select at least one event"
+  },
+  "toasts": {
+    "key_generated": "API key generated",
+    "key_generate_failed": "Generation failed. Try again.",
+    "key_copied": "Key copied",
+    "key_revoked": "Key revoked",
+    "key_revoke_failed": "Revocation failed. Try again.",
+    "endpoint_added": "Endpoint added",
+    "endpoint_add_failed": "Adding failed. Try again.",
+    "endpoint_deleted": "Endpoint deleted",
+    "endpoint_delete_failed": "Deletion failed. Try again.",
+    "endpoint_update_failed": "Unable to update the endpoint",
+    "endpoint_enabled": "Endpoint enabled",
+    "endpoint_disabled": "Endpoint disabled",
+    "delivery_replayed": "Delivery replayed",
+    "delivery_replay_failed": "Replay failed. Check the logs."
+  },
+  "dialogs": {
+    "generate_key": {
+      "title": "Generate an API key",
+      "name_label": "Key name",
+      "name_placeholder": "E.g. Zapier integration",
+      "cancel": "Cancel",
+      "submit": "Generate",
+      "submitting": "Generating…",
+      "one_time_warning": "Copy this key now. It will not be shown again.",
+      "copy": "Copy the key",
+      "close": "Close"
+    },
+    "revoke_key": {
+      "title": "Revoke this key?",
+      "body": "The key <code>{{prefix}}</code> will be revoked immediately. All integrations using this key will stop working.",
+      "cancel": "Cancel",
+      "confirm": "Revoke",
+      "pending": "Revoking…"
+    },
+    "add_endpoint": {
+      "title": "Add an endpoint",
+      "url_label": "Target URL",
+      "events_legend": "Events",
+      "cancel": "Cancel",
+      "submit": "Add",
+      "submitting": "Adding…"
+    },
+    "delete_endpoint": {
+      "title": "Delete this endpoint?",
+      "body": "Pending deliveries will be abandoned. This action cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete",
+      "pending": "Deleting…"
+    }
+  }
+}

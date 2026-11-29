@@ -6,6 +6,9 @@
 // `credentials: "include"` envoie le cookie de session Better Auth (autorisation prouvée serveur).
 // Le web ne stocke AUCUN token (cookie httpOnly) — défense XSS par défaut.
 
+import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { languageHeaders } from "@/shared/i18n";
+
 type QueryParams = Record<string, string>;
 
 // Erreur HTTP typée : porte le code statut pour que l'UI distingue les classes d'échec sans parser
@@ -22,6 +25,23 @@ export class ApiError extends Error {
   }
 }
 
+/** 403 de la garde API des CGU : l'utilisateur doit accepter la version en vigueur (code TERMS_PENDING). */
+export function isTermsPendingError(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 403) return false;
+  const body = error.body;
+  return typeof body === "object" && body !== null && (body as { code?: unknown }).code === ACCOUNT_ERROR_CODE.TERMS_PENDING;
+}
+
+// Corps JSON d'une réponse en erreur (ex. `QUOTA_EXCEEDED`), undefined s'il est absent ou non JSON.
+async function readErrorBody(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    // Corps absent ou non JSON : l'erreur reste portée par le seul statut.
+    return undefined;
+  }
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -33,19 +53,13 @@ async function request<T>(
   const res = await fetch(`/api${path}${qs}`, {
     method,
     credentials: "include",
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers: { ...languageHeaders(), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
   });
 
   if (!res.ok) {
-    let errorBody: unknown;
-    try {
-      errorBody = await res.json();
-    } catch {
-      // Corps absent ou non JSON : l'erreur reste portée par le seul statut.
-    }
-    throw new ApiError(res.status, errorBody);
+    throw new ApiError(res.status, await readErrorBody(res));
   }
 
   // 204 No Content : pas de corps à parser.
@@ -55,9 +69,9 @@ async function request<T>(
 // GET binaire (export PDF) : récupère un Blob via la même session (credentials:include). Aucun token
 // en localStorage — le download PDF passe par le cookie httpOnly (T-3-web-auth).
 async function getBlob(path: string): Promise<Blob> {
-  const res = await fetch(`/api${path}`, { method: "GET", credentials: "include" });
+  const res = await fetch(`/api${path}`, { method: "GET", credentials: "include", headers: languageHeaders() });
   if (!res.ok) {
-    throw new ApiError(res.status);
+    throw new ApiError(res.status, await readErrorBody(res));
   }
   return res.blob();
 }

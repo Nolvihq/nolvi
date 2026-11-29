@@ -4,6 +4,7 @@ import { generateHTML } from "@tiptap/html";
 import { PROPOSAL_EXTENSIONS } from "@kessel/shared";
 import type { QuoteLineDto, VatTotalsDto } from "@kessel/shared";
 import { wrapTemplate, type PdfTemplateLine } from "./pdf-template";
+import { pdfFormatters, type PdfLocale } from "./pdf.i18n";
 
 // PdfService — rend une proposition en PDF FIDÈLE à l'éditeur (PROP-07).
 //
@@ -18,28 +19,21 @@ import { wrapTemplate, type PdfTemplateLine } from "./pdf-template";
 // executablePath via PUPPETEER_EXECUTABLE_PATH en Docker (Chromium apt), sinon Chromium bundlé en dev.
 // setContent(html, {waitUntil:"load"}) — HTML AUTONOME inline, JAMAIS de navigation vers une URL externe (T-3-pdf-ssrf).
 
-// Montant -> "12,35 €" (fr-FR, EUR). Les valeurs arrivent en string (Decimal->string au boundary).
-const EUR = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
-
-function formatEur(amount: string): string {
-  const n = Number(amount);
-  return Number.isFinite(n) ? EUR.format(n) : amount;
-}
-
-// Date du jour formatée fr-FR (ex "13 juin 2026") pour le header du PDF.
-function formatDateFr(date: Date): string {
-  return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" }).format(date);
-}
+// Montants et date du header formatés dans la langue du document (fr-FR "12,35 €" ou en-GB "€12.35"), voir
+// pdf.i18n.ts. Les valeurs arrivent en string (Decimal->string au boundary).
 
 // Entrées de rendu : tout ce que le service a besoin pour produire le document (issu de getProposal
 // + nom de l'org). bodyJson est un document ProseMirror org-owned ; montants en string.
 export interface RenderProposalInput {
   title: string;
   bodyJson: unknown;
-  lines: QuoteLineDto[];
+  // Sans le marqueur interne needsReview (D-07) : le PDF et le lien client ne le voient jamais.
+  lines: Omit<QuoteLineDto, "needsReview">[];
   grandTotal: string;
   vatTotals?: VatTotalsDto; // bloc HT/TVA/TTC + mention légale (TVA-02/03/04)
   org: { name: string };
+  // Langue du document (langue de l'organisation au rendu) ; absente = fr.
+  locale?: PdfLocale;
 }
 
 @Injectable()
@@ -70,21 +64,24 @@ export class PdfService implements OnModuleInit, OnModuleDestroy {
     // FIDÉLITÉ : même extensions que l'éditeur -> même HTML. bodyJson est un doc ProseMirror valide.
     const bodyHtml = generateHTML(input.bodyJson as never, PROPOSAL_EXTENSIONS as never);
 
+    const locale = input.locale ?? "fr";
+    const fmt = pdfFormatters(locale);
     const templateLines: PdfTemplateLine[] = input.lines.map((l) => ({
       description: l.description,
       quantity: l.quantity,
-      unitPriceFormatted: formatEur(l.unitPrice),
-      lineTotalFormatted: formatEur(l.lineTotal),
+      unitPriceFormatted: fmt.eur(l.unitPrice),
+      lineTotalFormatted: fmt.eur(l.lineTotal),
     }));
 
     const html = wrapTemplate({
       orgName: input.org.name,
-      date: formatDateFr(new Date()),
+      date: fmt.date(new Date()),
       title: input.title,
       bodyHtml,
       lines: templateLines,
-      grandTotalFormatted: formatEur(input.grandTotal),
+      grandTotalFormatted: fmt.eur(input.grandTotal),
       vatTotals: input.vatTotals,
+      locale,
     });
 
     return this.renderHtmlPdf(html);

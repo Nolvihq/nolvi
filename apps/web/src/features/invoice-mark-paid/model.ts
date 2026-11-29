@@ -1,25 +1,36 @@
 import type { InvoicePaymentMethod, MarkInvoicePaidInput } from "@kessel/shared";
-import { formatDateParis, parisDate } from "@/entities/invoice/model";
+import { i18n } from "@/shared/i18n";
+import { formatDate } from "@/shared/lib/format";
+import { mutationErrorMessage, parisDate } from "@/entities/invoice/model";
 
 // Logique pure du dialog « Marquer comme payée » (D-13, C-04, C-12) : testable en node, sans DOM.
 // Le serveur reste l'autorité (400 / 403 / 409) ; ici, aide UX uniquement.
 
+// Libellés résolus à l'appel (getters) : les noms et la forme de l'export restent ceux que les specs lisent.
 export const PAYMENT_METHOD_OPTIONS: ReadonlyArray<{ value: InvoicePaymentMethod; label: string }> = [
-  { value: "TRANSFER", label: "Virement" },
-  { value: "CHECK", label: "Chèque" },
-  { value: "OTHER", label: "Autre" },
+  {
+    value: "TRANSFER",
+    get label() {
+      return i18n.t("invoice-payment:mark_paid.method.transfer");
+    },
+  },
+  {
+    value: "CHECK",
+    get label() {
+      return i18n.t("invoice-payment:mark_paid.method.check");
+    },
+  },
+  {
+    value: "OTHER",
+    get label() {
+      return i18n.t("invoice-payment:mark_paid.method.other");
+    },
+  },
 ];
 
-export const MARK_PAID_OWNER_ONLY_TOAST = "Seul le propriétaire peut marquer une facture comme payée.";
-export const MARK_PAID_CONFLICT_TOAST =
-  "Cette facture ne peut plus être marquée comme payée (avoir existant ou déjà payée).";
-export const MARK_PAID_INVALID_DATE_TOAST = "Date de paiement invalide.";
-export const MARK_PAID_GENERIC_ERROR_TOAST = "Impossible d'enregistrer le paiement. Réessayez.";
-
-const DATE_REQUIRED = "Date de paiement requise.";
-const DATE_IN_FUTURE = "La date de paiement ne peut pas être dans le futur.";
-const DATE_BEFORE_ISSUE = "La date de paiement ne peut pas précéder la date d'émission.";
-const METHOD_REQUIRED = "Choisissez un moyen de paiement.";
+const HTTP_BAD_REQUEST = 400;
+const HTTP_FORBIDDEN = 403;
+const HTTP_CONFLICT = 409;
 
 export type MarkPaidForm = { date: string; method: InvoicePaymentMethod | "" };
 export type MarkPaidErrors = Partial<Record<"date" | "method", string>>;
@@ -39,10 +50,10 @@ export function validateMarkPaid(
   bounds: { today: string; issuedOn: string | null },
 ): MarkPaidErrors {
   const errors: MarkPaidErrors = {};
-  if (!form.date) errors.date = DATE_REQUIRED;
-  else if (form.date > bounds.today) errors.date = DATE_IN_FUTURE;
-  else if (bounds.issuedOn !== null && form.date < bounds.issuedOn) errors.date = DATE_BEFORE_ISSUE;
-  if (!form.method) errors.method = METHOD_REQUIRED;
+  if (!form.date) errors.date = i18n.t("invoice-payment:mark_paid.validation.date_required");
+  else if (form.date > bounds.today) errors.date = i18n.t("invoice-payment:mark_paid.validation.date_future");
+  else if (bounds.issuedOn !== null && form.date < bounds.issuedOn) errors.date = i18n.t("invoice-payment:mark_paid.validation.date_before_issue");
+  if (!form.method) errors.method = i18n.t("invoice-payment:mark_paid.validation.method_required");
   return errors;
 }
 
@@ -52,10 +63,27 @@ export function toMarkPaidInput(form: { date: string; method: InvoicePaymentMeth
 }
 
 export function paidNoticeText(paidAt: string, method: InvoicePaymentMethod | null): string {
-  const base = `Payée le ${formatDateParis(paidAt)}`;
-  return method === null ? base : `${base} · ${paymentMethodLabel(method)}`;
+  const date = formatDate(paidAt);
+  return method === null
+    ? i18n.t("invoice-payment:mark_paid.paid_on", { date })
+    : i18n.t("invoice-payment:mark_paid.paid_on_method", { date, method: paymentMethodLabel(method) });
 }
 
 export function markPaidSuccessMessage(invoiceNumber: string | null): string {
-  return invoiceNumber ? `Facture ${invoiceNumber} marquée comme payée.` : "Facture marquée comme payée.";
+  return invoiceNumber
+    ? i18n.t("invoice-payment:mark_paid.toast.success_numbered", { number: invoiceNumber })
+    : i18n.t("invoice-payment:mark_paid.toast.success");
+}
+
+/** Message de toast d'une erreur de marquage : 403 owner-only, 409 avoir ou déjà payée, 400 date invalide. */
+export function markPaidErrorMessage(error: unknown): string {
+  return mutationErrorMessage(
+    error,
+    {
+      [HTTP_FORBIDDEN]: i18n.t("invoice-payment:mark_paid.toast.owner_only"),
+      [HTTP_CONFLICT]: i18n.t("invoice-payment:mark_paid.toast.conflict"),
+      [HTTP_BAD_REQUEST]: i18n.t("invoice-payment:mark_paid.toast.invalid_date"),
+    },
+    i18n.t("invoice-payment:mark_paid.toast.generic_error"),
+  );
 }

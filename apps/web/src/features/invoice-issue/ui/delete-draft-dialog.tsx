@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import {
   AlertDialog,
@@ -20,9 +21,6 @@ import { mutationErrorMessage } from "@/entities/invoice/model";
 const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
 
-const NOT_DRAFT_TOAST = "Cette facture n'est plus un brouillon et ne peut pas être supprimée.";
-const GENERIC_ERROR_TOAST = "Impossible de supprimer le brouillon. Réessayez.";
-
 interface DeleteDraftDialogProps {
   invoiceId: string;
   open: boolean;
@@ -30,6 +28,7 @@ interface DeleteDraftDialogProps {
 }
 
 export function DeleteDraftDialog({ invoiceId, open, onOpenChange }: DeleteDraftDialogProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { mutate, isPending } = useDeleteInvoice();
 
@@ -43,16 +42,17 @@ export function DeleteDraftDialog({ invoiceId, open, onOpenChange }: DeleteDraft
     if (isPending) return;
     mutate(invoiceId, {
       onSuccess: () => {
-        toast.success("Brouillon supprimé.");
+        toast.success(t("invoice-issue:delete_draft.toast.deleted"));
         onOpenChange(false);
         navigate("/invoices");
       },
       onError: (error) => {
+        const notDraft = t("invoice-issue:delete_draft.toast.not_draft");
         toast.error(
           mutationErrorMessage(
             error,
-            { [HTTP_FORBIDDEN]: NOT_DRAFT_TOAST, [HTTP_CONFLICT]: NOT_DRAFT_TOAST },
-            GENERIC_ERROR_TOAST,
+            { [HTTP_FORBIDDEN]: notDraft, [HTTP_CONFLICT]: notDraft },
+            t("invoice-issue:delete_draft.toast.generic_error"),
           ),
         );
         onOpenChange(false);
@@ -64,21 +64,18 @@ export function DeleteDraftDialog({ invoiceId, open, onOpenChange }: DeleteDraft
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Supprimer ce brouillon ?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Le brouillon sera supprimé définitivement. Les saisies de temps qu'il contenait redeviennent
-            facturables.
-          </AlertDialogDescription>
+          <AlertDialogTitle>{t("invoice-issue:delete_draft.title")}</AlertDialogTitle>
+          <AlertDialogDescription>{t("invoice-issue:delete_draft.description")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button variant="outline" disabled={isPending}>
-              Garder le brouillon
+              {t("invoice-issue:delete_draft.cancel")}
             </Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild onClick={handleDelete}>
             <Button className="bg-red-600 text-white hover:bg-red-700" disabled={isPending} aria-busy={isPending}>
-              {isPending ? "Suppression…" : "Supprimer le brouillon"}
+              {isPending ? t("invoice-issue:delete_draft.confirm_pending") : t("invoice-issue:delete_draft.confirm")}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>

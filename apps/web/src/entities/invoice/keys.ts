@@ -5,6 +5,8 @@ import { TIME_ENTRIES_KEY } from "@/entities/time-entry/api";
 
 export const INVOICES_KEY = ["invoices"] as const;
 export const BILLABLE_TIME_KEY = ["invoices", "billable-time"] as const;
+// Acomptes repris sur une facture finale (D-09) : sous INVOICES_KEY, invalidés avec toute mutation de facture.
+export const AVAILABLE_DEPOSITS_KEY = ["invoices", "available-deposits"] as const;
 
 type QueryKeys = readonly (readonly unknown[])[];
 

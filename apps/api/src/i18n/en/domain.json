@@ -1,0 +1,76 @@
+{
+  "invoicing": {
+    "deposit_refs_invalid": "Invalid deposit references.",
+    "no_project_no_deposit": "An invoice without a project cannot carry over any deposit.",
+    "project_not_found": "Project not found in the organisation.",
+    "organization_not_found": "Organisation not found.",
+    "not_found": "Invoice not found in the organisation.",
+    "immutable": "Issued invoice: it can no longer be changed.",
+    "line_vat_rate_normal_only": "The VAT rate per line can only be changed under the standard VAT regime.",
+    "deposit_unavailable": "A selected deposit is no longer available.",
+    "deposit_rate_invalid": "Invalid deposit rate.",
+    "deposit_draft_locked": "Deposit draft locked.",
+    "operation_category_required": "The operation category cannot be empty.",
+    "delivery_address_incomplete": "The delivery address must include street, postal code, city and country.",
+    "no_project_no_time": "An invoice without a project cannot contain any time entry.",
+    "entries_not_in_project": "Some time entries do not belong to the project of the invoice.",
+    "budget_already_billed": "The project budget has already been invoiced.",
+    "deposit_line_rate_locked": "The rate of a deposit carry-over line cannot be changed.",
+    "deposit_deduction_rate_locked": "The rate of a deposit deduction line cannot be changed.",
+    "budget_lines_rate_locked": "The rate of the budget lines is locked: deducted deposits depend on them.",
+    "only_draft_deletable": "Only a draft invoice can be deleted."
+  },
+  "credit_note": {
+    "only_issued": "Only an issued invoice can be corrected by a credit note.",
+    "not_cancellable": "A credit note cannot be cancelled by a credit note.",
+    "already_exists": "A credit note already exists for this invoice.",
+    "deposit_cited": "This deposit is deducted on an invoice."
+  },
+  "issue": {
+    "already_issued": "Invoice already issued: it can no longer be changed.",
+    "deposit_draft_pending": "A deposit of the project is still a draft.",
+    "deposit_available_unselected": "A deposit of the project has not been deducted from this final invoice."
+  },
+  "proposals": {
+    "not_found": "Proposal not found in the organisation.",
+    "template_id_not_found": "templateId not found in the organisation.",
+    "line_not_found": "Line not found in the proposal.",
+    "deal_id_not_found": "dealId not found in the organisation.",
+    "template_not_found": "Template not found in the organisation.",
+    "grid_item_not_found": "Pricing grid item not found in the organisation."
+  },
+  "projects": {
+    "not_found_in_org": "Project not found in the organisation.",
+    "not_found": "Project not found.",
+    "only_active_closable": "Only an ACTIVE project can be closed. The reverse transition is not allowed.",
+    "target_status_not_allowed": "Target status \"{status}\" is not allowed. Accepted values: COMPLETED, CANCELLED.",
+    "task_not_found": "Task not found in the organisation.",
+    "tasks_locked": "The tasks of a completed or cancelled project cannot be changed."
+  },
+  "crm": {
+    "client_org_id_not_found": "clientOrgId not found in the organisation.",
+    "routing_address_siren": "The e-invoicing address must start with the SIREN of the client.",
+    "deal_id_not_found": "dealId not found in the organisation.",
+    "contact_id_not_found": "contactId not found in the organisation."
+  },
+  "timer": {
+    "no_active": "No active timer.",
+    "already_stopped": "This timer has already been stopped.",
+    "concurrent": "Another timer has just been started. Please reload.",
+    "project_not_found": "Project not found in the organisation.",
+    "project_not_active": "Project not active: unable to start a timer."
+  },
+  "time_entry": {
+    "not_found": "Time entry not found in the organisation.",
+    "not_author": "Only the author can change this time entry.",
+    "locked_status": "Time entry submitted or approved: locked.",
+    "invoiced": "Time entry invoiced: locked (TIME-07).",
+    "task_not_in_project": "Task not found in this project.",
+    "owner_only_read": "Only the owner can view the time of another member.",
+    "concurrent_change": "Time entry changed in the meantime. Please reload the page.",
+    "transition_not_allowed": "Transition {from} -> {to} is not allowed."
+  },
+  "legal_identity": {
+    "incomplete": "Incomplete legal identity: issuing is not possible."
+  }
+}

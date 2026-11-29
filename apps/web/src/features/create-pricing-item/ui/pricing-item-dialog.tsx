@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useTranslation } from "react-i18next";
 import {
   Dialog,
   DialogContent,
@@ -38,6 +39,7 @@ const EMPTY: PricingItemFormInput = {
 };
 
 export function PricingItemDialog({ open, onOpenChange, item }: PricingItemDialogProps) {
+  const { t } = useTranslation();
   const isEdit = Boolean(item);
 
   const {
@@ -83,13 +85,13 @@ export function PricingItemDialog({ open, onOpenChange, item }: PricingItemDialo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Modifier le tarif" : "Nouveau tarif"}</DialogTitle>
+          <DialogTitle>{isEdit ? t("pricing:dialog.title_edit") : t("pricing:dialog.title_new")}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col">
             <Label htmlFor="name" className="mb-1.5">
-              Prestation
+              {t("pricing:dialog.name_label")}
             </Label>
             <Input
               id="name"
@@ -102,7 +104,7 @@ export function PricingItemDialog({ open, onOpenChange, item }: PricingItemDialo
 
           <div className="flex flex-col">
             <Label htmlFor="unitPrice" className="mb-1.5">
-              Prix unitaire (€)
+              {t("pricing:dialog.price_label")}
             </Label>
             <Input
               id="unitPrice"
@@ -119,17 +121,21 @@ export function PricingItemDialog({ open, onOpenChange, item }: PricingItemDialo
 
           <div className="flex flex-col">
             <Label htmlFor="unit" className="mb-1.5">
-              Unité (optionnel)
+              {t("pricing:dialog.unit_label")}
             </Label>
-            <Input id="unit" placeholder="ex. jour" {...register("unit")} />
+            <Input id="unit" placeholder={t("pricing:dialog.unit_placeholder")} {...register("unit")} />
           </div>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={isPending}>
-              Annuler
+              {t("common:actions.cancel")}
             </Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Enregistrement…" : isEdit ? "Enregistrer" : "Créer"}
+              {isPending
+                ? t("common:actions.saving")
+                : isEdit
+                  ? t("common:actions.save")
+                  : t("pricing:dialog.create")}
             </Button>
           </DialogFooter>
         </form>

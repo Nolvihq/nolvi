@@ -1,0 +1,106 @@
+{
+  "issue": {
+    "title_deposit": "Émettre cette facture d'acompte ?",
+    "title_default": "Émettre cette facture ?",
+    "description": "Un numéro définitif sera attribué et la facture ne pourra plus être modifiée. La seule correction possible sera un avoir.",
+    "deposit_note": "Elle sera marquée Payée à l'émission, à la date d'encaissement, et envoyée par email au contact du deal, PDF joint.",
+    "deductions_note": "Les acomptes déduits sont soustraits de la facture. Si le net à payer est de 0 €, elle est marquée Payée dès l'émission, sans lien de paiement ni relance.",
+    "public_note": "Ce client est une entité publique : après l'émission, vous devrez déposer la facture vous-même sur Chorus Pro.",
+    "cancel": "Ne pas émettre",
+    "confirm": "Émettre la facture",
+    "confirm_pending": "Émission…",
+    "toast": {
+      "legal_missing": "Informations manquantes ou invalides. Corrigez-les puis réessayez.",
+      "owner_only": "Seul le propriétaire peut émettre une facture.",
+      "generic_error": "Impossible d'émettre la facture. Réessayez.",
+      "deposit_pending": "Un acompte du projet est encore en brouillon. Émettez-le d'abord.",
+      "undeducted_fallback": "Un acompte du projet n'est pas déduit de ce solde. Rechargez la page et réessayez.",
+      "deduct_unavailable": "Un acompte sélectionné n'est plus disponible. Relancez l'émission pour obtenir la liste à jour.",
+      "deduct_error": "Impossible de déduire l'acompte. Réessayez.",
+      "issued_numbered": "Facture {{number}} émise.",
+      "issued": "Facture émise."
+    },
+    "deposit_pending": {
+      "title": "Un acompte du projet attend sa facture.",
+      "balance": "Émettez d'abord la facture d'acompte. Vous la déduirez ensuite de ce solde avant de l'émettre.",
+      "other": "Émettez d'abord la facture d'acompte, puis émettez celle-ci.",
+      "link": "Voir le brouillon d'acompte"
+    },
+    "rate_fallback": {
+      "title": "Taux de TVA à vérifier.",
+      "body": "Le budget du projet est illisible : la TVA de cet acompte a été calculée au taux de {{rates}}. Vérifiez-le avant d'émettre, une facture émise ne se corrige que par un avoir.",
+      "corrected_title": "Taux de TVA corrigé.",
+      "corrected_body": "Taux corrigé le {{date}} : {{rates}}. Vérifiez-le avant d'émettre, une facture émise ne se corrige que par un avoir.",
+      "rate": "{{rate}} %",
+      "join": " et "
+    },
+    "undeducted": {
+      "deduct": "Déduire de cette facture",
+      "deducting": "Déduction…"
+    }
+  },
+  "credit_note": {
+    "this_invoice": "cette facture",
+    "title": "Créer un avoir pour {{label}} ?",
+    "description": "L'avoir annule intégralement la facture : mêmes lignes, montants négatifs. Il reçoit son propre numéro (AV-…) et ne peut pas être modifié. Les avoirs partiels ne sont pas disponibles.",
+    "release_time": "Les saisies de temps de cette facture redeviendront facturables.",
+    "release_budget": "Le budget du projet pourra être facturé de nouveau.",
+    "refund_warning": "Cette facture est déjà payée : le remboursement est à effectuer manuellement.",
+    "deposit_no_longer_deductible": "L'acompte ne sera plus déductible. Le remboursement du client reste à faire hors de Kessel.",
+    "deposits_released": "Les acomptes déduits par cette facture redeviendront disponibles.",
+    "draft_entry": "Brouillon",
+    "invoice_entry": "Facture {{number}}",
+    "legal_missing": {
+      "title": "Identité légale incomplète : l'avoir ne peut pas être créé.",
+      "body": "Complétez ces informations puis cliquez de nouveau sur Créer l'avoir :"
+    },
+    "cited": {
+      "title": "Cet acompte est déduit sur une facture : l'avoir ne peut pas être créé.",
+      "body": "Créez d'abord un avoir sur la facture de solde pour libérer l'acompte, puis revenez ici :"
+    },
+    "cancel": "Ne pas créer l'avoir",
+    "confirm": "Créer l'avoir",
+    "confirm_pending": "Création…",
+    "toast": {
+      "owner_only": "Seul le propriétaire peut créer un avoir.",
+      "exists": "Un avoir existe déjà pour cette facture.",
+      "generic_error": "Impossible de créer l'avoir. Réessayez.",
+      "created_numbered": "Avoir {{number}} créé.",
+      "created": "Avoir créé.",
+      "view": "Voir l'avoir"
+    }
+  },
+  "attach_client": {
+    "title": "Rattacher un client",
+    "label": "Client",
+    "placeholder": "Choisir un client",
+    "close": "Fermer sans rattacher",
+    "submit": "Rattacher le client",
+    "submit_pending": "Enregistrement…",
+    "toast": {
+      "success": "Client rattaché.",
+      "error": "Impossible de rattacher le client. Réessayez."
+    }
+  },
+  "delete_draft": {
+    "title": "Supprimer ce brouillon ?",
+    "description": "Le brouillon sera supprimé définitivement. Les saisies de temps qu'il contenait redeviennent facturables.",
+    "cancel": "Garder le brouillon",
+    "confirm": "Supprimer le brouillon",
+    "confirm_pending": "Suppression…",
+    "toast": {
+      "deleted": "Brouillon supprimé.",
+      "not_draft": "Cette facture n'est plus un brouillon et ne peut pas être supprimée.",
+      "generic_error": "Impossible de supprimer le brouillon. Réessayez."
+    }
+  },
+  "free_lines": {
+    "description": "Description",
+    "quantity": "Quantité",
+    "unit_price": "Prix unitaire HT",
+    "vat": "TVA",
+    "remove": "Retirer la ligne",
+    "estimate": "HT estimé {{amount}}",
+    "add": "Ajouter une ligne libre"
+  }
+}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   DndContext,
   DragOverlay,
@@ -59,6 +60,7 @@ function groupByStatus(deals: Deal[]): Record<DealStatus, Deal[]> {
 }
 
 export function PipelinePage() {
+  const { t } = useTranslation();
   const { data: deals, isPending, isError, refetch } = useDeals();
   const contactNameMap = useContactNameMap();
   const moveDeal = useMoveDeal();
@@ -136,11 +138,11 @@ export function PipelinePage() {
     return (
       <div className="flex flex-col items-center gap-3 py-12 text-center">
         <p className="text-sm font-semibold text-red-600">
-          Impossible de charger le pipeline.
+          {t("crm:pipeline.load_error")}
         </p>
-        <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
+        <p className="text-sm text-slate-500">{t("crm:pipeline.load_error_hint")}</p>
         <Button variant="outline" onClick={() => refetch()} className="mt-1">
-          Réessayer
+          {t("common:actions.retry")}
         </Button>
       </div>
     );
@@ -149,7 +151,7 @@ export function PipelinePage() {
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Pipeline</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("crm:pipeline.title")}</h1>
       </header>
 
       <DndContext

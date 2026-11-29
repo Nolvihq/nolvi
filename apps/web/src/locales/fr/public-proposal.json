@@ -1,0 +1,45 @@
+{
+  "render": {
+    "quote_heading": "Devis",
+    "col_description": "Description",
+    "col_quantity": "Qté",
+    "col_unit_price": "Prix unit.",
+    "col_total": "Total",
+    "total": "Total",
+    "vat_summary_label": "Récapitulatif TVA",
+    "download_pdf": "Télécharger le PDF"
+  },
+  "signing": {
+    "title": "Signer la proposition",
+    "name_label": "Nom complet",
+    "name_placeholder": "Votre nom complet",
+    "email_label": "Email",
+    "email_placeholder": "vous@exemple.com",
+    "consent": "J'ai lu la proposition et je consens à la signer électroniquement.",
+    "submit": "Signer la proposition",
+    "in_progress": "Signature en cours…",
+    "proof_note": "Signature électronique horodatée et conservée comme preuve.",
+    "errors": {
+      "name_required": "Votre nom est requis.",
+      "email_invalid": "Adresse email invalide.",
+      "unavailable": "La signature est momentanément indisponible. Réessayez plus tard.",
+      "generic": "Impossible de signer la proposition. Réessayez."
+    },
+    "success": {
+      "title": "Proposition signée",
+      "body": "Merci. Votre signature a bien été enregistrée. Une copie signée est disponible ci-dessous.",
+      "download": "Télécharger le PDF signé",
+      "signed_by": "Signé le {{date}} par {{name}}. Document horodaté et conservé."
+    }
+  },
+  "states": {
+    "status_sent": "Envoyée",
+    "status_signed": "Signée",
+    "already_signed": "Proposition déjà signée",
+    "download_signed_pdf": "Télécharger le PDF signé",
+    "invalid_title": "Lien indisponible",
+    "invalid_body": "Ce lien n'est plus valide ou a expiré. Contactez la personne qui vous l'a envoyé pour obtenir un nouveau lien.",
+    "powered_by": "Propulsé par Kessel",
+    "footer_signature": "Signature électronique simple (eIDAS SES), horodatée et scellée (PAdES)."
+  }
+}

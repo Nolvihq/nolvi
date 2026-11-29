@@ -1,4 +1,4 @@
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import type { bootTestApp } from "../test-app";
 
 // Helpers e2e partagés (temps / grille) : sessions réelles Better Auth, Postgres réel, aucun mock.
@@ -38,11 +38,41 @@ export async function signup(app: TestApp, label: string): Promise<SignedUp> {
   const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password: TEST_PASSWORD, name: label }),
+    body: JSON.stringify({ acceptTerms: true, email, password: TEST_PASSWORD, name: label }),
   });
   expect([200, 201]).toContain(res.status);
   const body = (await res.json()) as { user: { id: string } };
   return { cookie: cookieFrom(res), userId: body.user.id, email, password: TEST_PASSWORD };
+}
+
+/**
+ * Signup d'une instance AVEC SMTP (`bootTestApp({ smtp: true })`) : le compte n'est actif qu'après le lien
+ * reçu par le MAILER. Le lien est lu dans `fakeMailer.sent`, suivi sans redirection automatique, puis connexion.
+ */
+export async function signUpVerified(app: TestApp, label: string): Promise<SignedUp> {
+  const email = `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`;
+  const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ acceptTerms: true, email, password: TEST_PASSWORD, name: label, callbackURL: "/verify-email" }),
+  });
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { user: { id: string } };
+
+  const mail = await vi.waitFor(() => {
+    const found = app.fakeMailer.sent.find((m) => m.meta.kind === "verify-email" && m.to === email);
+    if (!found) throw new Error("email de vérification absent");
+    return found;
+  });
+  const link = /https?:\/\/\S+/.exec(mail.text)?.[0];
+  expect(link).toBeDefined();
+  // Better Auth écrit BETTER_AUTH_URL (http://localhost) : on vise le port éphémère du harnais.
+  const url = new URL(link as string);
+  const verified = await fetch(`${app.baseUrl}${url.pathname}${url.search}`, { redirect: "manual" });
+  expect(verified.status).toBe(302);
+
+  const cookie = await signIn(app, email, TEST_PASSWORD);
+  return { cookie, userId: body.user.id, email, password: TEST_PASSWORD };
 }
 
 /** Nouvelle session (cookie) pour un utilisateur existant. */

@@ -59,6 +59,7 @@ export class PublicPaymentsController {
     dto.amountCents = view.amountCents;
     dto.currency = view.currency;
     dto.orgName = view.orgName;
+    dto.locale = view.locale;
     return dto;
   }
 }

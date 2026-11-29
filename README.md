@@ -140,8 +140,13 @@ Copy `.env.example` to `.env` and fill in real values. Never commit secrets.
 | `BETTER_AUTH_URL` | Trusted public URL (cookies/CSRF) | `http://localhost` |
 | `PORT` | NestJS API listen port | `3000` |
 | `APP_ORIGIN` | Public origin for client-facing links | `http://localhost` |
-| `ANTHROPIC_API_KEY` | Claude API key; absent → AI generation returns 503 | `changeme-anthropic-api-key` |
-| `KESSEL_AI_MODEL` | Generation model (optional) | `claude-sonnet-4-6` |
+| `AI_PROVIDER` | AI provider: `anthropic`, `bedrock` or `openai-compatible`. Empty → AI disabled (generation returns 503). No default provider or model; an incomplete setup stops the API from starting | *(empty)* |
+| `KESSEL_AI_MODEL` | Model identifier, required as soon as `AI_PROVIDER` is set | *(empty)* |
+| `ANTHROPIC_API_KEY` | Anthropic API key, required for `anthropic` | `changeme-anthropic-api-key` |
+| `AI_BASE_URL` | Base URL of the API, required for `openai-compatible` | *(empty)* |
+| `AI_API_KEY` | API key for `openai-compatible` (optional, e.g. local server without key) | *(empty)* |
+| `AI_AWS_REGION` | AWS region, required for `bedrock` (credentials from the default AWS chain) | *(empty)* |
+| `PROCESSOR_AI_NAME` / `PROCESSOR_AI_COUNTRY` / `PROCESSOR_AI_REGION` | AI processor name, country and region shown in the privacy policy (declared by you, never inferred) | *(empty)* |
 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | MinIO root credentials | `kessel` / `changeme-minio` |
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | MinIO access keys used by the API | `kessel` / `changeme-minio` |
 | `MINIO_BUCKET` | Bucket for signed PDFs | `kessel-signed` |

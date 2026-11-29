@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationOptions } from "@tanstack/react-query";
 import { publicApi } from "@/shared/api/public-client";
 
 // Couche data de la surface PUBLIQUE /p/:token. Tous les appels passent par `publicApi` (fetch SANS
@@ -33,6 +33,8 @@ export interface PublicProposal {
   }[];
   grandTotal: string;
   orgName: string;
+  // Langue de l'organisation : la page s'ouvre dans cette langue (I18N-01, Q3), sauf choix mémorisé du visiteur.
+  locale: "fr" | "en";
   status: string;
   vatTotals: VatTotalsDto;
 }
@@ -54,9 +56,13 @@ export interface SignInput {
 // Lecture de la proposition par token. 404 (token inconnu/révoqué/expiré) -> remonte la PublicApiError
 // telle quelle (la page la traduit en état invalid-token, copie neutre, anti-énumération). `retry: false`
 // pour ne pas marteler un endpoint rate-limité sur un 404 légitime.
+export function publicProposalKey(token: string) {
+  return ["public-proposal", token] as const;
+}
+
 export function usePublicProposal(token: string) {
   return useQuery<PublicProposal>({
-    queryKey: ["public-proposal", token],
+    queryKey: publicProposalKey(token),
     queryFn: () => publicApi.get<PublicProposal>(`/public/proposals/${token}`),
     enabled: Boolean(token),
     retry: false,
@@ -78,10 +84,25 @@ export function useRecordView(token: string) {
 
 // Signature : POST /sign. Renvoie la SignResult (succès ou already-signed idempotent). Les erreurs
 // (PublicApiError 503 cert absent, 4xx/5xx) remontent à l'appelant qui affiche un message sobre.
-export function useSignProposal(token: string) {
-  return useMutation<SignResult, Error, SignInput>({
+// Au succès, le cache passe à SIGNED en local pour que le badge « Envoyée » devienne « Signée ». Pas de
+// refetch : la requête n'a pas de retry et la page affiche « lien invalide » sur toute erreur, donc un
+// échec réseau juste après la signature remplacerait la confirmation. Le serveur est déjà à jour.
+export function signProposalOptions(
+  queryClient: QueryClient,
+  token: string,
+): UseMutationOptions<SignResult, Error, SignInput> {
+  return {
     mutationFn: (input) => publicApi.post<SignResult>(`/public/proposals/${token}/sign`, input),
-  });
+    onSuccess: () => {
+      queryClient.setQueryData<PublicProposal>(publicProposalKey(token), (old) =>
+        old ? { ...old, status: "SIGNED" } : old,
+      );
+    },
+  };
+}
+
+export function useSignProposal(token: string) {
+  return useMutation(signProposalOptions(useQueryClient(), token));
 }
 
 // Déclenche un download navigateur depuis un Blob (helper interne — pas d'<a download> fabriqué deux fois).

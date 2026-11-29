@@ -1,0 +1,45 @@
+{
+  "render": {
+    "quote_heading": "Quote",
+    "col_description": "Description",
+    "col_quantity": "Qty",
+    "col_unit_price": "Unit price",
+    "col_total": "Total",
+    "total": "Total",
+    "vat_summary_label": "VAT summary",
+    "download_pdf": "Download PDF"
+  },
+  "signing": {
+    "title": "Sign the proposal",
+    "name_label": "Full name",
+    "name_placeholder": "Your full name",
+    "email_label": "Email",
+    "email_placeholder": "you@example.com",
+    "consent": "I have read the proposal and I consent to signing it electronically.",
+    "submit": "Sign the proposal",
+    "in_progress": "Signing…",
+    "proof_note": "Time-stamped electronic signature, kept as proof.",
+    "errors": {
+      "name_required": "Your name is required.",
+      "email_invalid": "Enter a valid email address.",
+      "unavailable": "Signing is temporarily unavailable. Try again later.",
+      "generic": "Could not sign the proposal. Try again."
+    },
+    "success": {
+      "title": "Proposal signed",
+      "body": "Thank you. Your signature has been recorded. A signed copy is available below.",
+      "download": "Download the signed PDF",
+      "signed_by": "Signed on {{date}} by {{name}}. The document is time-stamped and kept on file."
+    }
+  },
+  "states": {
+    "status_sent": "Sent",
+    "status_signed": "Signed",
+    "already_signed": "Proposal already signed",
+    "download_signed_pdf": "Download the signed PDF",
+    "invalid_title": "Link unavailable",
+    "invalid_body": "This link is no longer valid or has expired. Contact the person who sent it to you to get a new link.",
+    "powered_by": "Powered by Kessel",
+    "footer_signature": "Simple electronic signature (eIDAS SES), time-stamped and sealed (PAdES)."
+  }
+}

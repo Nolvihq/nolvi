@@ -7,9 +7,11 @@ import type {
   TimerDto,
 } from "@kessel/shared";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import { PROFITABILITY_KEY } from "@/entities/profitability/api";
 import { isRetryable } from "@/entities/profitability/model";
+import { refusalMessage } from "@/entities/time-entry/model";
 
 // Couche data du chrono (couche `entities`). Le serveur est la source de vérité : pas de mise à jour
 // optimiste, la réponse de chaque mutation est écrite dans le cache. Les toasts de succès sont émis par
@@ -44,9 +46,10 @@ function invalidateEntries(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: PROFITABILITY_KEY });
 }
 
-// Erreur (409 inclus) : message utilisateur puis recalage sur l'état serveur.
-function reportFailure(queryClient: QueryClient, message: string): void {
-  toast.error(message);
+// Erreur (409 inclus) : refus du serveur affiché depuis son code s'il est connu, sinon message de l'action ;
+// puis recalage sur l'état serveur.
+function reportFailure(queryClient: QueryClient, error: unknown, fallback: string): void {
+  toast.error(refusalMessage(error) ?? fallback);
   void queryClient.invalidateQueries({ queryKey: TIMER_KEY });
 }
 
@@ -58,7 +61,7 @@ export function useStartTimer() {
       writeTimer(queryClient, result.timer);
       invalidateEntries(queryClient);
     },
-    onError: () => reportFailure(queryClient, "Impossible de démarrer le chrono. Réessayez."),
+    onError: (error) => reportFailure(queryClient, error, i18n.t("time-entry:timer.start_failed")),
   });
 }
 
@@ -67,7 +70,7 @@ export function usePauseTimer() {
   return useMutation({
     mutationFn: () => api.post<TimerDto>("/timer/pause"),
     onSuccess: (timer) => writeTimer(queryClient, timer),
-    onError: () => reportFailure(queryClient, "Impossible de mettre le chrono en pause. Réessayez."),
+    onError: (error) => reportFailure(queryClient, error, i18n.t("time-entry:timer.pause_failed")),
   });
 }
 
@@ -76,7 +79,7 @@ export function useResumeTimer() {
   return useMutation({
     mutationFn: () => api.post<TimerDto>("/timer/resume"),
     onSuccess: (timer) => writeTimer(queryClient, timer),
-    onError: () => reportFailure(queryClient, "Impossible de reprendre le chrono. Réessayez."),
+    onError: (error) => reportFailure(queryClient, error, i18n.t("time-entry:timer.resume_failed")),
   });
 }
 
@@ -88,6 +91,6 @@ export function useStopTimer() {
       writeTimer(queryClient, null);
       invalidateEntries(queryClient);
     },
-    onError: () => reportFailure(queryClient, "Impossible d'arrêter le chrono. Réessayez."),
+    onError: (error) => reportFailure(queryClient, error, i18n.t("time-entry:timer.stop_failed")),
   });
 }

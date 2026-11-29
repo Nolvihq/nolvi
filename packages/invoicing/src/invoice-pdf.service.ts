@@ -1,7 +1,78 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { PdfService, StorageService } from "@kessel/proposals";
-import type { InvoiceDto } from "@kessel/shared";
+import { isVatOnDebitsApplicable, type InvoiceDto } from "@kessel/shared";
 import { renderInvoiceHtml, type InvoicePdfInput } from "./invoice-template";
+import { depositFacts, invoiceBillingRole, readDocumentLocale } from "./facturx-payload";
+import { readBuyerLegal, readSellerLegal } from "./legal-snapshot";
+
+// Construit les entrées de rendu depuis un InvoiceDto (snapshots figés). Les snapshots sont typés
+// `unknown` au contrat -> cast borné pour nom/TVA/pays, identifiants via legal-snapshot (lecture tolérante).
+// D-09 (TVA sur les débits) est évaluée ICI, une seule fois ; le template reçoit un booléen.
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
+  const seller = invoice.sellerSnapshot as { name: string; vatNumber: string | null; country: string } | null;
+  const buyer = invoice.buyerSnapshot as { name: string } | null;
+  const sellerRecord = (invoice.sellerSnapshot ?? {}) as Record<string, unknown>;
+  const buyerRecord = (invoice.buyerSnapshot ?? {}) as Record<string, unknown>;
+  const sellerLegal = readSellerLegal(invoice.sellerSnapshot);
+  const buyerLegal = readBuyerLegal(invoice.buyerSnapshot);
+  const billingRole = invoiceBillingRole(invoice);
+
+  return {
+    docType: invoice.docType,
+    // Langue figée à l'émission ; un snapshot antérieur n'en a pas : français.
+    locale: readDocumentLocale(invoice.sellerSnapshot),
+    invoiceNumber: invoice.invoiceNumber,
+    issuedAt: invoice.issuedAt,
+    dueDate: invoice.dueDate,
+    seller: seller
+      ? {
+          name: seller.name,
+          vatNumber: seller.vatNumber ?? null,
+          country: seller.country ?? "FR",
+          siren: sellerLegal.siren,
+          siret: sellerLegal.siret,
+          street: textOrNull(sellerRecord["legalStreet"]),
+          postalCode: textOrNull(sellerRecord["legalPostalCode"]),
+          city: textOrNull(sellerRecord["legalCity"]),
+        }
+      : null,
+    buyer: buyer
+      ? {
+          name: buyer.name,
+          siren: buyerLegal.siren,
+          siret: buyerLegal.siret,
+          country: textOrNull(buyerRecord["country"]),
+          street: textOrNull(buyerRecord["street"]),
+          postalCode: textOrNull(buyerRecord["postalCode"]),
+          city: textOrNull(buyerRecord["city"]),
+        }
+      : null,
+    lines: invoice.lines.map((l) => ({
+      description: l.description,
+      quantity: l.quantity,
+      unitPrice: l.unitPrice,
+      vatRate: l.vatRate,
+    })),
+    vatTotals: invoice.vatSnapshot ?? undefined,
+    operationCategory: invoice.operationCategory ?? null,
+    deliveryAddress: invoice.deliveryAddress ?? null,
+    billingRole,
+    priorInvoices: invoice.priorInvoiceRefs.map((ref) => ({ number: ref.number, issuedAt: ref.issuedAt })),
+    deposit: billingRole === "DEPOSIT_PAID" && invoice.depositSnapshot ? depositFacts(invoice.depositSnapshot) : null,
+    // Références Chorus Pro (D-15) : imprimées pour un acheteur public seulement.
+    commitmentNumber: buyerLegal.isPublicEntity ? (textOrNull(invoice.commitmentNumber)?.trim() ?? null) : null,
+    serviceCode: buyerLegal.isPublicEntity ? (textOrNull(buyerRecord["serviceCode"])?.trim() ?? null) : null,
+    vatOnDebitsApplies: isVatOnDebitsApplicable({
+      vatOnDebits: sellerLegal.vatOnDebits,
+      vatRegime: invoice.vatSnapshot?.regime,
+      operationCategory: invoice.operationCategory,
+    }),
+  };
+}
 
 // InvoicePdfService — rend le PDF d'une facture ÉMISE et le stocke sur MinIO (INV-07).
 //
@@ -22,35 +93,9 @@ export class InvoicePdfService {
     @Inject(StorageService) private readonly storage: StorageService,
   ) {}
 
-  // Construit les entrées de rendu depuis un InvoiceDto (snapshots figés). Les snapshots sont typés
-  // `unknown` au contrat -> cast borné vers les vues d'affichage (champs échappés dans le template).
-  private toInput(invoice: InvoiceDto): InvoicePdfInput {
-    const seller = invoice.sellerSnapshot as
-      | { name: string; vatNumber: string | null; country: string }
-      | null;
-    const buyer = invoice.buyerSnapshot as { name: string; siren: string | null } | null;
-
-    return {
-      invoiceNumber: invoice.invoiceNumber,
-      issuedAt: invoice.issuedAt,
-      dueDate: invoice.dueDate,
-      seller: seller
-        ? { name: seller.name, vatNumber: seller.vatNumber ?? null, country: seller.country ?? "FR" }
-        : null,
-      buyer: buyer ? { name: buyer.name, siren: buyer.siren ?? null } : null,
-      lines: invoice.lines.map((l) => ({
-        description: l.description,
-        quantity: l.quantity,
-        unitPrice: l.unitPrice,
-        vatRate: l.vatRate,
-      })),
-      vatTotals: invoice.vatSnapshot ?? undefined,
-    };
-  }
-
   // Rend le PDF (Buffer "%PDF") depuis les snapshots figés — aucune I/O de stockage.
   private renderBytes(invoice: InvoiceDto): Promise<Buffer> {
-    const html = renderInvoiceHtml(this.toInput(invoice));
+    const html = renderInvoiceHtml(toInvoicePdfInput(invoice));
     return this.pdf.renderHtmlPdf(html);
   }
 

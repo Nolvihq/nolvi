@@ -1,14 +1,14 @@
-# Override temporaire pour exposer Postgres au host (prisma migrate dev depuis l'host)
-# Utilisé uniquement en dev local — ne pas committer dans l'image de prod
+# Temporary override to expose Postgres to the host (prisma migrate dev from the host)
+# Used only in local development; do not include it in the production image
 services:
   postgres:
     ports:
       - "5433:5432"
-  # API lancée sur l'host (pnpm dev) : MinIO doit être joignable sur localhost:9000
+  # API running on the host (pnpm dev): MinIO must be reachable on localhost:9000
   minio:
     ports:
       - "127.0.0.1:9000:9000"
-  # Idem Factur-X : l'api de l'host l'appelle via FACTURX_URL=http://127.0.0.1:8000 (localhost seul)
+  # Same for Factur-X: the host api calls it through FACTURX_URL=http://127.0.0.1:8000 (localhost only)
   facturx:
     ports:
       - "127.0.0.1:8000:8000"

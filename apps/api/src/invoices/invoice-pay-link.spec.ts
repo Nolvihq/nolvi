@@ -234,6 +234,72 @@ describe("e2e liens de paiement — expiration, régénération, rotation (real 
     });
   });
 
+  describe("I18N-01 refus d'un lien de paiement dans la langue de la requête", () => {
+    async function creditNoteId(): Promise<string> {
+      const res = await post(`${await issuedInvoice()}/credit-note`);
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { id: string }).id;
+    }
+
+    function payLinkWith(id: string, headers: Record<string, string>): Promise<Response> {
+      return fetch(`${app.baseUrl}/api/invoices/${id}/pay-link`, { method: "POST", headers: { cookie: ownerCookie, ...headers } });
+    }
+
+    it("avoir : message anglais avec Accept-Language en, statut et corps inchangés", async () => {
+      const res = await payLinkWith(await creditNoteId(), { "accept-language": "en" });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        statusCode: 400,
+        error: "Bad Request",
+        message: "A payment link is not available for a credit note.",
+      });
+    });
+
+    it("avoir : cookie kessel_lang=en donne aussi l'anglais", async () => {
+      const res = await payLinkWith(await creditNoteId(), { cookie: `${ownerCookie}; kessel_lang=en` });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { message: string }).message).toBe("A payment link is not available for a credit note.");
+    });
+
+    it("avoir : sans langue, le message français d'origine, sans clé", async () => {
+      const res = await payLinkWith(await creditNoteId(), {});
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        statusCode: 400,
+        error: "Bad Request",
+        message: "Lien de paiement indisponible pour un avoir.",
+      });
+    });
+
+    it("facture d'une autre organisation : même texte anglais qu'une facture inconnue (anti-énumération)", async () => {
+      const foreign = await fetch(`${app.baseUrl}/api/invoices/${await issuedInvoice()}/pay-link`, {
+        method: "POST",
+        headers: { cookie: outsiderCookie, "accept-language": "en" },
+      });
+      const unknown = await fetch(`${app.baseUrl}/api/invoices/${randomUUID()}/pay-link`, {
+        method: "POST",
+        headers: { cookie: ownerCookie, "accept-language": "en" },
+      });
+      expect(foreign.status).toBe(404);
+      expect(unknown.status).toBe(404);
+      const [foreignBody, unknownBody] = [await foreign.json(), await unknown.json()];
+      expect(foreignBody).toEqual(unknownBody);
+      expect((foreignBody as { message: string }).message).toBe("Invoice not found in the organisation.");
+
+      // Français : l'apostrophe traverse le formateur du catalogue sans altération, avec ou sans en-tête.
+      const french = await fetch(`${app.baseUrl}/api/invoices/${randomUUID()}/pay-link`, {
+        method: "POST",
+        headers: { cookie: ownerCookie, "accept-language": "fr-FR,fr;q=0.9" },
+      });
+      expect(french.status).toBe(404);
+      expect(await french.json()).toEqual({
+        statusCode: 404,
+        error: "Not Found",
+        message: "Facture introuvable dans l'organisation.",
+      });
+    });
+  });
+
   describe("D-05 rotation et liens hérités", () => {
     it("après rotation, le même lien est ré-affiché sans réécrire l'empreinte", async () => {
       const id = await issuedInvoice();

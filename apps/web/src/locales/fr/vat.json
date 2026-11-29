@@ -1,0 +1,7 @@
+{
+  "ht": "Total HT",
+  "vat_rate": "TVA {{rate}}%",
+  "ttc": "Total TTC",
+  "mention_franchise": "TVA non applicable, art. 293 B du CGI",
+  "mention_intracom": "Autoliquidation : TVA due par le preneur"
+}

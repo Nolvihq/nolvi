@@ -1,13 +1,21 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { db, forOrg } from "@kessel/db";
+import Decimal from "decimal.js";
 import { sql } from "kysely";
 import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
-import type {
-  BillableTimeListDto,
-  InvoiceDetailDto,
-  InvoiceDto,
-  InvoiceListItemDto,
-  InvoicePaymentMethod,
+import { TransmissionReadService } from "../einvoicing/transmission-read.service";
+import { TransmissionRulesService } from "../einvoicing/transmission-rules.service";
+import { isDueDateRequired } from "./draft-issuance-facts";
+import {
+  InvoiceDocType,
+  InvoiceStatus,
+  type BillableTimeListDto,
+  type DepositEmailStatus,
+  type DepositSnapshot,
+  type InvoiceDetailDto,
+  type InvoiceDto,
+  type InvoiceListItemDto,
+  type InvoicePaymentMethod,
 } from "@kessel/shared";
 
 // InvoicesReadService — read-model de facturation (INV-07/10, INVUI-01/03).
@@ -22,6 +30,9 @@ import type {
 
 // Pool de temps facturable : borne anti-DoS (T-6-19).
 const BILLABLE_TIME_LIMIT = 1000;
+
+const CENTS_PER_UNIT = 100;
+const AMOUNT_DECIMALS = 2;
 
 type ListRow = {
   id: string;
@@ -48,6 +59,12 @@ type ListRow = {
   correctedInvoiceId: string | null;
   hasCreditNote: boolean;
   hasBudgetLines: boolean;
+  depositPaymentId: string | null;
+  // Résumé de transmission PA (jointure gauche) : tous nuls si la facture n'a pas de transmission.
+  transmissionStatus: string | null;
+  transmissionLifecycleCode: string | null;
+  transmissionReasonCode: string | null;
+  connectionStatus: string | null;
 };
 
 type BillableTimeRow = {
@@ -76,6 +93,9 @@ const overdueExpr = sql<boolean>`coalesce("Invoice"."status" = 'ISSUED'
 
 @Injectable()
 export class InvoicesReadService {
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(@Inject(TransmissionRulesService) private readonly transmissionRules: TransmissionRulesService) {}
+
   // INV-10 : la facture est-elle en retard maintenant (même règle que le filtre de liste) ? Org explicite.
   async isOverdue(orgId: string, id: string): Promise<boolean> {
     const row = await db
@@ -108,6 +128,11 @@ export class InvoicesReadService {
       .leftJoin("Project", (j) =>
         j.onRef("Project.id", "=", "Invoice.projectId").onRef("Project.orgId", "=", "Invoice.orgId"),
       )
+      // v1.3 P6 : résumé de transmission, jointures à égalité d'orgId (une transmission par facture, une connexion par org).
+      .leftJoin("InvoiceTransmission", (j) =>
+        j.onRef("InvoiceTransmission.invoiceId", "=", "Invoice.id").onRef("InvoiceTransmission.orgId", "=", "Invoice.orgId"),
+      )
+      .leftJoin("EInvoiceConnection", (j) => j.onRef("EInvoiceConnection.orgId", "=", "Invoice.orgId"))
       .where("Invoice.orgId", "=", orgId) // ISOLATION org (T-02-01) — WHERE orgId manuel (lecture Kysely)
       .select([
         "Invoice.id",
@@ -131,6 +156,11 @@ export class InvoicesReadService {
         "Invoice.projectId",
         "Project.title as projectTitle",
         "Invoice.correctedInvoiceId",
+        "Invoice.depositPaymentId",
+        "InvoiceTransmission.status as transmissionStatus",
+        "InvoiceTransmission.lifecycleCode as transmissionLifecycleCode",
+        "InvoiceTransmission.reasonCode as transmissionReasonCode",
+        "EInvoiceConnection.status as connectionStatus",
         hasCreditNoteExpr.as("hasCreditNote"),
         hasBudgetLinesExpr.as("hasBudgetLines"),
         overdueExpr.as("overdue"),
@@ -165,11 +195,11 @@ export class InvoicesReadService {
     const base = await this.getForOrg(orgId, id);
     if (!base) return null;
 
-    const [client, project, original, creditNote, paid] = await Promise.all([
+    const [client, project, original, creditNote, paid, citedBy] = await Promise.all([
       base.clientOrgId
         ? db
             .selectFrom("ClientOrg")
-            .select("name")
+            .select(["name", "country", "isPublicEntity"])
             .where("id", "=", base.clientOrgId)
             .where("orgId", "=", orgId)
             .executeTakeFirst()
@@ -205,7 +235,17 @@ export class InvoicesReadService {
         .where("id", "=", id)
         .where("orgId", "=", orgId)
         .executeTakeFirst(),
+      this.listCitedBy(orgId, id),
     ]);
+
+    const flags = await this.transmissionRules.flagsFor(
+      orgId,
+      client ? { country: client.country ?? null, isPublicEntity: client.isPublicEntity === true } : null,
+    );
+    const dueDateRequired = await this.isDueDateRequiredFor(orgId, base);
+
+    const isDeposit = base.depositPaymentId != null;
+    const snapshot: DepositSnapshot | null = isDeposit ? base.depositSnapshot : null;
 
     return {
       ...base,
@@ -215,7 +255,58 @@ export class InvoicesReadService {
       creditNoteId: creditNote?.id ?? null,
       creditNoteNumber: creditNote?.invoiceNumber ?? null,
       paymentMethod: (paid?.paymentMethod ?? null) as InvoicePaymentMethod | null,
+      isDeposit,
+      transmissionRulesApply: flags.transmissionRulesApply,
+      dueDateRequired,
+      publicRoutingMode: flags.publicRoutingMode,
+      collectedAt: snapshot?.collectedAt ?? null,
+      collectedAmountTtc: snapshot
+        ? new Decimal(snapshot.collectedCents).div(CENTS_PER_UNIT).toFixed(AMOUNT_DECIMALS)
+        : null,
+      roundingGapCents: snapshot && snapshot.gapCents !== 0 ? snapshot.gapCents : null,
+      citedBy,
+      autoEmail:
+        base.depositEmailStatus == null
+          ? null
+          : { status: base.depositEmailStatus as DepositEmailStatus, at: base.depositEmailAt },
     };
+  }
+
+  // D-16 : échéance exigée seulement sur un brouillon de facture ; un avoir ou un document émis n'a plus à la saisir.
+  // Même fonction que la garde d'émission (exemptions acompte et net nul décidées une seule fois côté serveur).
+  private async isDueDateRequiredFor(orgId: string, base: InvoiceDto): Promise<boolean> {
+    if (base.status !== InvoiceStatus.DRAFT || base.docType !== InvoiceDocType.INVOICE) return false;
+    const org = await forOrg(orgId).organization.findUnique({ where: { id: orgId }, select: { vatRegime: true } });
+    return isDueDateRequired(base, (org?.vatRegime ?? "NORMAL") as "FRANCHISE" | "NORMAL" | "INTRACOM");
+  }
+
+  // D-20 : factures qui reprennent cet acompte tant que la reprise est ACTIVE (INVOICE DRAFT/ISSUED/PAID sans avoir),
+  // même définition que l'avoir d'un acompte. InvoiceLine n'a pas d'orgId : Invoice.orgId explicite dans la jointure
+  // (T-3-27). Une ligne par taux possible : ids distincts.
+  private async listCitedBy(orgId: string, depositInvoiceId: string): Promise<{ id: string; invoiceNumber: string | null }[]> {
+    const rows = await db
+      .selectFrom("InvoiceLine")
+      .innerJoin("Invoice", "Invoice.id", "InvoiceLine.invoiceId")
+      .where("Invoice.orgId", "=", orgId)
+      .where("InvoiceLine.depositInvoiceId", "=", depositInvoiceId)
+      .where("Invoice.docType", "=", InvoiceDocType.INVOICE)
+      .where("Invoice.status", "in", [InvoiceStatus.DRAFT, InvoiceStatus.ISSUED, InvoiceStatus.PAID])
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom("Invoice as cn")
+              .select("cn.id")
+              .whereRef("cn.correctedInvoiceId", "=", "Invoice.id")
+              .whereRef("cn.orgId", "=", "Invoice.orgId"),
+          ),
+        ),
+      )
+      .select(["Invoice.id", "Invoice.invoiceNumber", "Invoice.createdAt"])
+      .distinct()
+      .orderBy("Invoice.createdAt", "asc")
+      .orderBy("Invoice.id", "asc")
+      .execute();
+    return rows.map((r) => ({ id: r.id, invoiceNumber: r.invoiceNumber ?? null }));
   }
 
   // INVUI-01/D-18 : pool de temps facturable d'un projet (APPROVED + billable + non facturé), toute l'org.
@@ -306,6 +397,18 @@ export class InvoicesReadService {
       correctedInvoiceId: r.correctedInvoiceId ?? null,
       hasCreditNote: r.hasCreditNote === true,
       hasBudgetLines: r.hasBudgetLines === true,
+      isDeposit: r.depositPaymentId != null,
+      transmission:
+        r.transmissionStatus == null
+          ? null
+          : TransmissionReadService.toBadge(
+              {
+                status: r.transmissionStatus,
+                lifecycleCode: r.transmissionLifecycleCode,
+                reasonCode: r.transmissionReasonCode,
+              },
+              r.connectionStatus,
+            ),
     };
   }
 }

@@ -9,3 +9,10 @@ onlyBuiltDependencies:
   - prisma
   - esbuild
   - "@swc/core"
+
+# @hookform/resolvers importe zod (resolvers/zod) sans le déclarer en peer : on le déclare
+# pour que pnpm lie le zod de l'application au lieu de dépendre d'un hoisting implicite.
+packageExtensions:
+  "@hookform/resolvers":
+    peerDependencies:
+      zod: "*"

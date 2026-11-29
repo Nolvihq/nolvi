@@ -18,15 +18,16 @@ const TOO_LONG_MESSAGE = "La période ne peut pas dépasser 12 mois.";
 
 type WindowFailure = Extract<WindowValidation, { ok: false }>;
 
-function messageFor(reason: WindowFailure["reason"]): string {
+// Chaque refus garde son message français et porte sa clé de catalogue (I18N-01).
+function refusalFor(reason: WindowFailure["reason"]): { message: string; i18nKey: string } {
   switch (reason) {
     case "inverted":
-      return INVERTED_MESSAGE;
+      return { message: INVERTED_MESSAGE, i18nKey: "api.profitability.window_inverted" };
     case "tooLong":
-      return TOO_LONG_MESSAGE;
+      return { message: TOO_LONG_MESSAGE, i18nKey: "api.profitability.window_too_long" };
     case "invalid":
     case "partial":
-      return INVALID_PERIOD_MESSAGE;
+      return { message: INVALID_PERIOD_MESSAGE, i18nKey: "api.profitability.window_invalid" };
   }
 }
 
@@ -46,7 +47,7 @@ export function parseWindow(
   now: Date,
 ): DateWindow & { days: number } {
   const check = validateWindow(from, to);
-  if (!check.ok) throw new BadRequestException(messageFor(check.reason));
+  if (!check.ok) throw new BadRequestException(refusalFor(check.reason));
 
   const window: DateWindow =
     from === undefined || to === undefined

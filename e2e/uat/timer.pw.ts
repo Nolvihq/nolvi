@@ -33,7 +33,10 @@ function clockSeconds(text: string): number {
 
 async function chooseProject(page: Page, title: string): Promise<void> {
   await page.getByRole("combobox", { name: "Projet" }).click();
-  await page.getByRole("option", { name: title, exact: true }).click();
+  // L'org du seed accumule des projets au fil des specs : la liste Radix déborde du viewport et le clic de Playwright
+  // ne la fait pas défiler. Le focus fait défiler l'option dans la liste, Entrée la choisit.
+  await page.getByRole("option", { name: title, exact: true }).focus();
+  await page.keyboard.press("Enter");
 }
 
 async function toastText(page: Page, pattern: RegExp) {

@@ -60,7 +60,10 @@ export class PortalFilesController {
     @Req() req: { body?: { sizeBytes?: string } },
   ): Promise<{ id: string; filename: string; sizeBytes: number; uploadedAt: string }> {
     if (!file) {
-      throw new BadRequestException("Aucun fichier reçu ou type MIME non supporté.");
+      throw new BadRequestException({
+        message: "Aucun fichier reçu ou type MIME non supporté.",
+        i18nKey: "api.crm.portal_file_missing",
+      });
     }
 
     // Validation taille (T-8-upload) : double-check côté serveur.
@@ -69,7 +72,10 @@ export class PortalFilesController {
     //    Un client honnête l'envoie pour permettre un rejet précoce.
     const declaredSize = req.body?.sizeBytes ? Number(req.body.sizeBytes) : 0;
     if (file.size > MAX_SIZE_BYTES || declaredSize > MAX_SIZE_BYTES) {
-      throw new BadRequestException("Fichier trop volumineux (max 25 Mo).");
+      throw new BadRequestException({
+        message: "Fichier trop volumineux (max 25 Mo).",
+        i18nKey: "api.crm.portal_file_too_large",
+      });
     }
 
     const orgId = requireOrg(session);
@@ -80,7 +86,10 @@ export class PortalFilesController {
     // Même pattern que portal-auth.service.ts (vérif contact.orgId avant émission du magic-link).
     const contact = await forOrg(orgId).contact.findFirst({ where: { id: contactId } });
     if (!contact) {
-      throw new NotFoundException("Contact introuvable dans cette organisation.");
+      throw new NotFoundException({
+        message: "Contact introuvable dans cette organisation.",
+        i18nKey: "api.crm.contact_not_found_in_this_org",
+      });
     }
 
     const fileId = crypto.randomUUID();

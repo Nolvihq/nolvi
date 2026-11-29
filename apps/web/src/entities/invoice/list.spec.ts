@@ -36,6 +36,7 @@ const item = (over: Partial<InvoiceListItemDto> = {}): InvoiceListItemDto => ({
   correctedInvoiceId: null,
   hasCreditNote: false,
   hasBudgetLines: false,
+  isDeposit: false,
   ...over,
 });
 

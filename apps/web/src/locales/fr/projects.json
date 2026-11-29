@@ -1,0 +1,94 @@
+{
+  "status": {
+    "active": "Actif",
+    "completed": "Terminé",
+    "cancelled": "Annulé"
+  },
+  "list": {
+    "title": "Projets",
+    "col_title": "Titre",
+    "col_status": "Statut",
+    "col_budget": "Budget",
+    "col_deal": "Deal source",
+    "col_date": "Date",
+    "load_error": "Impossible de charger les projets.",
+    "empty_title": "Aucun projet pour l'instant",
+    "empty_body": "Les projets sont créés automatiquement à la signature d'une proposition."
+  },
+  "status_control": {
+    "mark_completed": "Marquer comme terminé",
+    "cancel_project": "Annuler le projet",
+    "complete_title": "Terminer le projet ?",
+    "complete_body": "Cette action est irréversible. Le projet sera marqué comme terminé.",
+    "complete_confirm": "Terminer",
+    "cancel_title": "Annuler le projet ?",
+    "cancel_body": "Cette action est irréversible. Le projet sera marqué comme annulé et ne pourra plus être modifié.",
+    "back": "Revenir"
+  },
+  "errors": {
+    "status_updated": "Statut mis à jour",
+    "status_failed": "Impossible de changer le statut. Réessayez.",
+    "task_failed": "Impossible de mettre à jour la tâche. Réessayez."
+  },
+  "hourly_rate": {
+    "invalid": "Taux invalide : saisissez un montant en euros, 2 décimales maximum.",
+    "saved": "Taux horaire enregistré.",
+    "saved_backfill": "Taux horaire enregistré. Les saisies non facturées à 0 € ont été mises à jour.",
+    "label": "Taux horaire",
+    "unit": "€ / h",
+    "submit": "Enregistrer le taux",
+    "help": "S'applique aux nouvelles saisies. Les saisies déjà valorisées ou facturées ne changent pas.",
+    "forbidden": "Seul le propriétaire peut modifier le taux horaire.",
+    "save_error": "Impossible d'enregistrer le taux horaire. Réessayez."
+  },
+  "detail": {
+    "back": "← Projets",
+    "budget_frozen": "Budget figé : {{amount}} · Signé le {{date}}",
+    "invoices": {
+      "title": "Factures",
+      "create": "Facturer ce projet",
+      "load_error": "Impossible de charger les factures.",
+      "empty": "Aucune facture pour ce projet.",
+      "col_number": "Numéro",
+      "col_status": "Statut",
+      "col_total": "Total TTC",
+      "draft": "Brouillon",
+      "deposit": "Acompte"
+    },
+    "payments": {
+      "title": "Paiements",
+      "empty": "Aucun paiement déclenché.",
+      "line": "{{kind}} · {{amount}}"
+    },
+    "profitability": {
+      "title": "Rentabilité",
+      "load_error": "Impossible de charger la rentabilité.",
+      "budgeted": "Budget signé HT",
+      "cost": "Coût réel",
+      "invoiced": "Facturé HT",
+      "margin_realized": "Marge réalisée",
+      "margin_planned": "Marge prévue : {{amount}}",
+      "margin_planned_pct": "Marge prévue : {{amount}} ({{pct}})",
+      "time_value": "Valeur du temps au taux facturé : {{amount}} (hors coût interne)",
+      "partial_cost": "{{hours}} sans coût interne : marge indisponible.",
+      "fill_costs": "Renseigner les coûts"
+    },
+    "time_rate": {
+      "title": "Temps et taux horaire",
+      "rate_label": "Taux horaire",
+      "undefined": "Non défini",
+      "per_hour": "{{amount}} / h",
+      "read_only_help": "Modifiable par le propriétaire de l'organisation.",
+      "warning_title": "Taux horaire non défini",
+      "warning_body_owner": "Les saisies de ce projet sont valorisées à 0 € tant qu'aucun taux n'est renseigné. Renseignez-le ci-dessus : les saisies non facturées à 0 € seront mises à jour.",
+      "warning_body_member": "Les saisies de ce projet sont valorisées à 0 € tant qu'aucun taux n'est renseigné. Le propriétaire de l'organisation peut le définir.",
+      "aggregate_error": "Impossible de charger le temps du projet.",
+      "aggregate_empty": "Aucune saisie de temps sur ce projet.",
+      "aggregate_note": "Hors saisies rejetées. Valeur calculée au taux de chaque saisie.",
+      "billable_hours": "Heures facturables",
+      "billable_value": "Valeur facturable",
+      "non_billable_hours": "Heures non facturables",
+      "non_billable_value": "Valeur non facturable"
+    }
+  }
+}

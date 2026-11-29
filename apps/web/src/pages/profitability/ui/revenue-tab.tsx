@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 import { TrendingUp } from "lucide-react";
 import type { DateWindow, RevenuePointDto } from "@kessel/shared";
@@ -11,6 +12,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/table";
+import { i18n } from "@/shared/i18n";
+import { toAppLanguage } from "@/shared/i18n/language";
+import { formatNumber, intlLocale } from "@/shared/lib/format";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import {
@@ -36,19 +40,28 @@ const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
 const ZERO_LINE_STROKE = "#cbd5e1"; // slate-300
 const GRID_STROKE = "#e2e8f0"; // slate-200
 
-const chartConfig: ChartConfig = {
-  invoiced: { label: "Facturé", color: "var(--chart-1)" },
-  collected: { label: "Encaissé", color: "var(--chart-2)" },
-};
+// Formateurs de mois construits à l'appel dans la langue active (cache par langue), jamais à l'import.
+const monthFormatCache = new Map<string, Intl.DateTimeFormat>();
 
-const monthShortFormat = new Intl.DateTimeFormat("fr-FR", { month: "short", year: "2-digit", timeZone: "UTC" });
-const monthLongFormat = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
-const compactEurFormat = new Intl.NumberFormat("fr-FR", {
-  notation: "compact",
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 0,
-});
+function monthFormat(kind: "short" | "long"): Intl.DateTimeFormat {
+  const lang = toAppLanguage(i18n.language);
+  const key = `${lang}|${kind}`;
+  let formatter = monthFormatCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(
+      intlLocale(lang),
+      kind === "short"
+        ? { month: "short", year: "2-digit", timeZone: "UTC" }
+        : { month: "long", year: "numeric", timeZone: "UTC" },
+    );
+    monthFormatCache.set(key, formatter);
+  }
+  return formatter;
+}
+
+function formatCompactEur(value: number): string {
+  return formatNumber(value, { notation: "compact", style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+}
 
 function monthToDate(month: string): Date {
   const [year, monthNumber] = month.split("-").map(Number);
@@ -56,11 +69,11 @@ function monthToDate(month: string): Date {
 }
 
 function formatMonthShort(month: string): string {
-  return monthShortFormat.format(monthToDate(month));
+  return monthFormat("short").format(monthToDate(month));
 }
 
 function formatMonthLong(month: string): string {
-  return monthLongFormat.format(monthToDate(month));
+  return monthFormat("long").format(monthToDate(month));
 }
 
 // Décision de signe sur la chaîne (pas de Number sur un montant).
@@ -94,6 +107,7 @@ interface RevenueTabProps {
 }
 
 export function RevenueTab({ window, onForbidden }: RevenueTabProps) {
+  const { t } = useTranslation();
   const { data, isPending, isError, isFetching, error, refetch } = useRevenue(window);
 
   useEffect(() => {
@@ -106,7 +120,7 @@ export function RevenueTab({ window, onForbidden }: RevenueTabProps) {
   if (isPending) return <LoadingState />;
   if (isError) {
     return (
-      <PageError onRetry={() => refetch()} heading="Impossible de charger le chiffre d'affaires." />
+      <PageError onRetry={() => refetch()} heading={t("profitability:revenue.load_error")} />
     );
   }
   // État vide = aucun document sur la période (flag serveur), pas des montants nets à 0 : une facture et son
@@ -114,12 +128,16 @@ export function RevenueTab({ window, onForbidden }: RevenueTabProps) {
   if (!data.hasActivity) return <EmptyState />;
 
   const chartData = toChartData(data.points);
+  const chartConfig: ChartConfig = {
+    invoiced: { label: t("profitability:chart.invoiced"), color: "var(--chart-1)" },
+    collected: { label: t("profitability:chart.collected"), color: "var(--chart-2)" },
+  };
 
   return (
     <div className={isFetching ? "opacity-60 transition-opacity" : "transition-opacity"}>
       <div className="mb-6 grid grid-cols-2 gap-4 md:max-w-xl">
-        <KpiCard label="Facturé HT" value={formatEur(data.totals.invoiced)} />
-        <KpiCard label="Encaissé HT" value={formatEur(data.totals.collected)} />
+        <KpiCard label={t("profitability:revenue.kpi_invoiced")} value={formatEur(data.totals.invoiced)} />
+        <KpiCard label={t("profitability:revenue.kpi_collected")} value={formatEur(data.totals.collected)} />
       </div>
 
       <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -127,7 +145,7 @@ export function RevenueTab({ window, onForbidden }: RevenueTabProps) {
           config={chartConfig}
           className={CHART_HEIGHT_CLASS}
           role="img"
-          aria-label="Chiffre d'affaires mensuel HT, facturé et encaissé"
+          aria-label={t("profitability:chart.aria_label")}
         >
           <BarChart data={chartData} barGap={BAR_GAP}>
             <CartesianGrid vertical={false} stroke={GRID_STROKE} />
@@ -143,7 +161,7 @@ export function RevenueTab({ window, onForbidden }: RevenueTabProps) {
               width={Y_AXIS_WIDTH}
               tickLine={false}
               axisLine={false}
-              tickFormatter={(value: number) => compactEurFormat.format(value)}
+              tickFormatter={(value: number) => formatCompactEur(value)}
             />
             <ChartTooltip
               content={
@@ -155,7 +173,7 @@ export function RevenueTab({ window, onForbidden }: RevenueTabProps) {
                         <span>{formatMonthLong(String(label))}</span>
                         {datum?.partial ? (
                           <span className="block text-xs font-normal text-slate-500">
-                            Mois partiel (période tronquée)
+                            {t("profitability:chart.partial_month")}
                           </span>
                         ) : null}
                       </>
@@ -190,17 +208,16 @@ export function RevenueTab({ window, onForbidden }: RevenueTabProps) {
         </ChartContainer>
       </div>
       <p className="mb-6 mt-2 text-xs text-slate-500">
-        Montants HT. Les avoirs sont déduits du mois d&apos;émission de l&apos;avoir. L&apos;encaissé
-        correspond aux factures payées, avoirs exclus.
+        {t("profitability:revenue.note")}
       </p>
 
       <TableContainer>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Mois</TableHead>
-              <TableHead className="text-right">Facturé HT</TableHead>
-              <TableHead className="text-right">Encaissé HT</TableHead>
+              <TableHead>{t("profitability:revenue.col_month")}</TableHead>
+              <TableHead className="text-right">{t("profitability:revenue.kpi_invoiced")}</TableHead>
+              <TableHead className="text-right">{t("profitability:revenue.kpi_collected")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -252,13 +269,12 @@ function LoadingState() {
 }
 
 function EmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <TrendingUp className="h-10 w-10 text-slate-300" />
-      <h2 className="text-sm font-semibold text-slate-900">Aucune facture sur cette période</h2>
-      <p className="max-w-sm text-sm text-slate-500">
-        Émettez une facture ou élargissez la période pour voir le chiffre d&apos;affaires.
-      </p>
+      <h2 className="text-sm font-semibold text-slate-900">{t("profitability:revenue.empty_title")}</h2>
+      <p className="max-w-sm text-sm text-slate-500">{t("profitability:revenue.empty_body")}</p>
     </div>
   );
 }

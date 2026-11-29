@@ -113,7 +113,7 @@ describe("DashboardPage", () => {
   it("renders payment rows with kind labels and badges", async () => {
     vi.mocked(api.portalApi.payments).mockResolvedValue([
       { id: "pay1", kind: "DEPOSIT", status: "PAID", amountCents: 50000, currency: "EUR" },
-      { id: "pay2", kind: "BALANCE", status: "PENDING", amountCents: 100000, currency: "EUR" },
+      { id: "pay2", kind: "BALANCE", status: "PAID", amountCents: 100000, currency: "EUR" },
       // WR-03 : un paiement de facture n'est pas affiché comme un solde.
       { id: "pay3", kind: "INVOICE", status: "FAILED", amountCents: 20000, currency: "EUR" },
     ]);
@@ -122,13 +122,40 @@ describe("DashboardPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Acompte")).toBeInTheDocument();
+      // D-17 : un solde payé garde son libellé.
       expect(screen.getByText("Solde")).toBeInTheDocument();
       expect(screen.getByText("Facture")).toBeInTheDocument();
-      // PAID badge
-      expect(screen.getByText("Payé")).toBeInTheDocument();
-      // PENDING badge
-      expect(screen.getByText("En attente")).toBeInTheDocument();
+      expect(screen.getAllByText("Payé")).toHaveLength(2);
+      expect(screen.getByText("Échoué")).toBeInTheDocument();
     });
+  });
+
+  it("masque un solde en attente parmi d'autres paiements (D-17)", async () => {
+    vi.mocked(api.portalApi.payments).mockResolvedValue([
+      { id: "pay1", kind: "DEPOSIT", status: "PAID", amountCents: 50000, currency: "EUR" },
+      { id: "pay2", kind: "BALANCE", status: "PENDING", amountCents: 100000, currency: "EUR" },
+    ]);
+
+    render(<DashboardPage />, { wrapper });
+
+    await waitFor(() => {
+      expect(screen.getByText("Acompte")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Solde")).not.toBeInTheDocument();
+    expect(screen.queryByText("En attente")).not.toBeInTheDocument();
+  });
+
+  it("affiche la copy vide quand le seul paiement est un solde en attente (D-17)", async () => {
+    vi.mocked(api.portalApi.payments).mockResolvedValue([
+      { id: "pay2", kind: "BALANCE", status: "PENDING", amountCents: 100000, currency: "EUR" },
+    ]);
+
+    render(<DashboardPage />, { wrapper });
+
+    await waitFor(() => {
+      expect(screen.getByText("Aucun paiement enregistré.")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Solde")).not.toBeInTheDocument();
   });
 
   it("renders footer in French", async () => {

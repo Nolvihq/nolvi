@@ -1,0 +1,39 @@
+{
+  "app": {
+    "title": "Kessel"
+  },
+  "language": {
+    "switch_label": "Interface language",
+    "org_effect": "This language also applies to your organisation's emails and documents.",
+    "fr_name": "Français",
+    "en_name": "English"
+  },
+  "actions": {
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "close": "Close",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "back": "Back",
+    "continue": "Continue",
+    "edit": "Edit",
+    "copy": "Copy",
+    "copied": "Copied"
+  },
+  "states": {
+    "error": {
+      "heading": "Could not load the data.",
+      "body": "Check your connection and try again.",
+      "retry": "Try again"
+    },
+    "forbidden": {
+      "heading": "Restricted access",
+      "body": "Restricted to the organisation owner."
+    }
+  },
+  "_i18n_ignore": [
+    "language.fr_name"
+  ]
+}

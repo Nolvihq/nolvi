@@ -80,7 +80,7 @@ export class TimeEntriesController {
     const orgId = requireOrg(session);
     const target = query.userId ?? session.user.id;
     if (target !== session.user.id) {
-      await this.assertOwner(orgId, session.user.id, TIME_ENTRY_ERRORS.OWNER_ONLY_READ);
+      await this.assertOwner(orgId, session.user.id, TIME_ENTRY_ERRORS.OWNER_ONLY_READ, "api.time.read_other_owner_only");
     }
     if (query.from !== undefined || query.to !== undefined) {
       this.assertValidWindow(query.from, query.to);
@@ -98,14 +98,14 @@ export class TimeEntriesController {
   @Get("approvals")
   async approvals(@Session() session: UserSession<typeof auth>): Promise<TimeEntryViewDto[]> {
     const orgId = requireOrg(session);
-    await this.assertOwner(orgId, session.user.id, TEAM_MESSAGE);
+    await this.assertOwner(orgId, session.user.id, TEAM_MESSAGE, "api.time.team_owner_only");
     return this.read.approvals(orgId);
   }
 
   @Get("members")
   async members(@Session() session: UserSession<typeof auth>): Promise<TeamMemberDto[]> {
     const orgId = requireOrg(session);
-    await this.assertOwner(orgId, session.user.id, TEAM_MESSAGE);
+    await this.assertOwner(orgId, session.user.id, TEAM_MESSAGE, "api.time.team_owner_only");
     return this.read.members(orgId);
   }
 
@@ -175,7 +175,7 @@ export class TimeEntriesController {
     @Param("id") id: string,
   ): Promise<TimeEntryDto> {
     const orgId = requireOrg(session);
-    await this.assertOwner(orgId, session.user.id, APPROVE_REJECT_MESSAGE);
+    await this.assertOwner(orgId, session.user.id, APPROVE_REJECT_MESSAGE, "api.time.approve_reject_owner_only");
     return this.timetrack.transitionStatus(orgId, id, TimeEntryStatus.APPROVED, session.user.id);
   }
 
@@ -186,7 +186,7 @@ export class TimeEntriesController {
     @Param("id") id: string,
   ): Promise<TimeEntryDto> {
     const orgId = requireOrg(session);
-    await this.assertOwner(orgId, session.user.id, APPROVE_REJECT_MESSAGE);
+    await this.assertOwner(orgId, session.user.id, APPROVE_REJECT_MESSAGE, "api.time.approve_reject_owner_only");
     return this.timetrack.transitionStatus(orgId, id, TimeEntryStatus.REJECTED, session.user.id);
   }
 
@@ -194,14 +194,14 @@ export class TimeEntriesController {
   // (fail-closed — les erreurs de lookup propagent). Tout rôle != "owner" (member/admin/viewer/null) ->
   // 403. Le RolesGuard ne couvre PAS ce cas (il ne bloque que viewer) : l'escalade d'approbation par un
   // membre non-owner DOIT être refusée ici.
-  private async assertOwner(orgId: string, userId: string, message: string): Promise<void> {
+  private async assertOwner(orgId: string, userId: string, message: string, i18nKey: string): Promise<void> {
     const role = await getMemberRole(orgId, userId);
     if (role !== "owner") {
-      throw new ForbiddenException(message);
+      throw new ForbiddenException({ message, i18nKey });
     }
   }
 
   private assertValidWindow(from: string | undefined, to: string | undefined): void {
-    if (!validateWindow(from, to).ok) throw new BadRequestException(INVALID_WINDOW_MESSAGE);
+    if (!validateWindow(from, to).ok) throw new BadRequestException({ message: INVALID_WINDOW_MESSAGE, i18nKey: "api.time.invalid_window" });
   }
 }

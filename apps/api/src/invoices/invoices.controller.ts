@@ -25,6 +25,7 @@ import {
 } from "@kessel/invoicing";
 import { StorageService, facturxPdfKey } from "@kessel/proposals";
 import type {
+  AvailableDepositDto,
   BillableTimeListDto,
   InvoiceDetailDto,
   InvoiceDto,
@@ -37,11 +38,13 @@ import { InvoicesReadService } from "./invoices-read.service";
 import { InvoiceFinalizationService } from "./invoice-finalization.service";
 import { InvoicePayService } from "./invoice-pay.service";
 import { InvoiceEmailService } from "./invoice-email.service";
+import { DepositInvoiceService } from "./deposit-invoice.service";
 import { InvoiceLegalGuard } from "./invoice-legal.guard";
 import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "./dto/update-invoice.dto";
 import { SendInvoiceEmailDto } from "./dto/send-invoice-email.dto";
 import { MarkInvoicePaidDto } from "./dto/mark-paid.dto";
+import { AvailableDepositsQueryDto } from "./dto/available-deposits-query.dto";
 import { BillableTimeQueryDto } from "./dto/billable-time-query.dto";
 import { ListInvoicesQueryDto } from "./dto/list-invoices-query.dto";
 
@@ -69,6 +72,7 @@ export class InvoicesController {
     @Inject(InvoiceLegalGuard) private readonly legalGuard: InvoiceLegalGuard,
     @Inject(InvoiceFinalizationService) private readonly finalization: InvoiceFinalizationService,
     @Inject(InvoiceEmailService) private readonly invoiceEmail: InvoiceEmailService,
+    @Inject(DepositInvoiceService) private readonly deposits: DepositInvoiceService,
   ) {}
 
   // INV-07/10 : liste des factures de l'org, plus récentes d'abord, avec overdue dérivé.
@@ -94,6 +98,16 @@ export class InvoicesController {
     return this.invoicesRead.listBillableTime(requireOrg(session), query);
   }
 
+  // D-09 : acomptes proposables à la reprise sur une facture du projet, scopés à l'organisation (lisibles par tous les
+  // membres). Route statique déclarée AVANT `:id` (sinon capturée comme un id).
+  @Get("available-deposits")
+  async availableDeposits(
+    @Session() session: UserSession<typeof auth>,
+    @Query() query: AvailableDepositsQueryDto,
+  ): Promise<AvailableDepositDto[]> {
+    return this.invoicing.listAvailableDeposits(requireOrg(session), query.projectId);
+  }
+
   // INVUI-01/03 : détail (lignes, totaux, statut Factur-X, libellés, avoir lié). Cross-org / inconnu -> 404.
   // T-6-15 : id non-UUID -> 404 sans requête (Prisma lèverait sinon).
   @Get(":id")
@@ -103,7 +117,10 @@ export class InvoicesController {
   ): Promise<InvoiceDetailDto> {
     const detail = isUUID(id) ? await this.invoicesRead.getDetail(requireOrg(session), id) : null;
     if (!detail) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     return detail;
   }
@@ -138,13 +155,19 @@ export class InvoicesController {
   }
 
   // INV-05/06 : DRAFT -> ISSUED + PDF + Factur-X best-effort, portés par InvoiceFinalizationService.
+  // D-05, D-19 : le brouillon d'une facture d'acompte s'émet par ce clic (PAID à la date d'encaissement) et part
+  // par email au contact du deal, comme à l'émission automatique. L'envoi ne lève jamais : un échec reste visible
+  // sur la fiche. Le DTO retourné est celui de l'émission, l'interface relit le détail ensuite.
   @Post(":id/issue")
   @OrgRoles(["owner"])
   async issueInvoice(
     @Session() session: UserSession<typeof auth>,
     @Param("id") id: string,
   ): Promise<InvoiceDto> {
-    return this.finalization.finalize(requireOrg(session), id);
+    const orgId = requireOrg(session);
+    const dto = await this.finalization.finalize(orgId, id);
+    if (dto.depositPaymentId != null) await this.deposits.deliverIssued(orgId, dto, { documentsReady: true });
+    return dto;
   }
 
   // INV-09 : avoir (CREDIT_NOTE, série AV) contre une facture émise. DRAFT -> 403, cross-org -> 404.
@@ -157,7 +180,10 @@ export class InvoicesController {
     const orgId = requireOrg(session);
     const original = await this.invoicesRead.getForOrg(orgId, id);
     if (!original) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     // Les 409 (double avoir, avoir d'avoir) sont portés par le domaine, sous verrou de ligne (D-17).
     const dto = await this.creditNote.createCreditNote(orgId, id);
@@ -183,13 +209,19 @@ export class InvoicesController {
     const orgId = requireOrg(session);
     // T-6-15 : id non-UUID -> 404 sans requête (Prisma lèverait sinon).
     if (!isUUID(id)) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     await this.invoicePay.markInvoicePaidManually(orgId, id, dto);
     await this.invoicePay.cancelPendingPayments(orgId, id);
     const detail = await this.invoicesRead.getDetail(orgId, id);
     if (!detail) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     return detail;
   }
@@ -255,14 +287,18 @@ export class InvoicesController {
       | { status: string }
       | null;
     if (!invoice) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     // WR-01 / WR-02 : même définition du retard que la liste (jour Paris, facture non avoirée).
     const overdue = await this.invoicesRead.isOverdue(orgId, id);
     if (invoice.status !== "ISSUED" || !overdue) {
-      throw new BadRequestException(
-        "Relance possible uniquement sur une facture émise en retard.",
-      );
+      throw new BadRequestException({
+        message: "Relance possible uniquement sur une facture émise en retard.",
+        i18nKey: "api.invoices.reminder_not_overdue",
+      });
     }
     // Record-only : lastReminderAt + reminderCount (increment: 1) — surfacés dans la liste (INV-10).
     await forOrg(orgId).invoice.update({
@@ -271,7 +307,10 @@ export class InvoicesController {
     });
     const dto = await this.invoicesRead.getForOrg(orgId, id);
     if (!dto) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     return dto;
   }
@@ -286,7 +325,10 @@ export class InvoicesController {
     const orgId = requireOrg(session);
     const invoice = await this.invoicesRead.getForOrg(orgId, id);
     if (!invoice) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     const buf = await this.invoicePdf.getOrRender(orgId, invoice);
     return new StreamableFile(buf, {
@@ -306,13 +348,19 @@ export class InvoicesController {
     const orgId = requireOrg(session);
     const invoice = await this.invoicesRead.getForOrg(orgId, id);
     if (!invoice || invoice.facturxStatus !== "DONE") {
-      throw new NotFoundException("PDF Factur-X indisponible pour cette facture.");
+      throw new NotFoundException({
+        message: "PDF Factur-X indisponible pour cette facture.",
+        i18nKey: "api.invoices.facturx_unavailable",
+      });
     }
     let buf: Buffer;
     try {
       buf = await this.storage.getFacturxPdf(facturxPdfKey(orgId, id));
     } catch {
-      throw new NotFoundException("PDF Factur-X indisponible pour cette facture.");
+      throw new NotFoundException({
+        message: "PDF Factur-X indisponible pour cette facture.",
+        i18nKey: "api.invoices.facturx_unavailable",
+      });
     }
     return new StreamableFile(buf, {
       type: "application/pdf",
@@ -332,10 +380,16 @@ export class InvoicesController {
     const orgId = requireOrg(session);
     const invoice = await this.invoicesRead.getForOrg(orgId, id);
     if (!invoice) {
-      throw new NotFoundException("Facture introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Facture introuvable dans l'organisation.",
+        i18nKey: "api.invoices.not_found",
+      });
     }
     if (invoice.status !== "ISSUED" && invoice.status !== "PAID") {
-      throw new BadRequestException("Factur-X possible uniquement sur une facture émise.");
+      throw new BadRequestException({
+        message: "Factur-X possible uniquement sur une facture émise.",
+        i18nKey: "api.invoices.facturx_only_issued",
+      });
     }
     return this.finalization.regenerateFacturx(orgId, invoice);
   }

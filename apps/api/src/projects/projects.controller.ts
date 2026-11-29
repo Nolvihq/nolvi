@@ -28,7 +28,7 @@ export class ProjectsController {
     @Param("id") id: string,
   ): Promise<ProjectDto> {
     const project = await this.projects.getProject(requireOrg(session), id);
-    if (!project) throw new NotFoundException("Projet introuvable.");
+    if (!project) throw new NotFoundException({ message: "Projet introuvable.", i18nKey: "api.projects.not_found" });
     return project;
   }
 

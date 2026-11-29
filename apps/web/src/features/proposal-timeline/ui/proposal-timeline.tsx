@@ -1,4 +1,5 @@
 import { CheckCircle2, Eye, Mail, Send } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -30,11 +31,12 @@ const MAX_VISIBLE = 8;
 
 // Palette d'icône + label par type de ligne (05-UI-SPEC §Timeline event palette). SENT/SIGNED portent
 // la hue de milestone (bleu/vert), OPENED/VIEWED restent neutres (activité passive du client).
-const EVENT_META: Record<TimelineRowType, { icon: LucideIcon; tint: string; label: string }> = {
-  SENT: { icon: Send, tint: "text-blue-600", label: "Envoyée" },
-  OPENED: { icon: Mail, tint: "text-slate-500", label: "Ouverte" },
-  VIEWED: { icon: Eye, tint: "text-slate-500", label: "Vue" },
-  SIGNED: { icon: CheckCircle2, tint: "text-green-600", label: "Signée" },
+// Le label est résolu au rendu (eventLabel), pas dans cette table : il suit la langue active.
+const EVENT_META: Record<TimelineRowType, { icon: LucideIcon; tint: string }> = {
+  SENT: { icon: Send, tint: "text-blue-600" },
+  OPENED: { icon: Mail, tint: "text-slate-500" },
+  VIEWED: { icon: Eye, tint: "text-slate-500" },
+  SIGNED: { icon: CheckCircle2, tint: "text-green-600" },
 };
 
 interface ProposalTimelineProps {
@@ -43,6 +45,7 @@ interface ProposalTimelineProps {
 }
 
 export function ProposalTimeline({ proposalId, status }: ProposalTimelineProps) {
+  const { t } = useTranslation();
   // On ne charge la timeline que dès que la proposition est partie (SENT/SIGNED) ; en DRAFT, l'empty
   // state suffit (pas d'appel réseau inutile).
   const enabled = status !== "DRAFT";
@@ -51,7 +54,9 @@ export function ProposalTimeline({ proposalId, status }: ProposalTimelineProps) 
   return (
     <div className="rounded-lg border border-slate-200 bg-white">
       <div className="flex h-10 items-center border-b border-slate-200 px-4">
-        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Suivi</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          {t("proposals:timeline.title")}
+        </span>
       </div>
       <TimelineBody
         status={status}
@@ -77,12 +82,13 @@ function TimelineBody({
   error: boolean;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation();
   // Empty : la proposition n'est pas encore envoyée (DRAFT).
   if (status === "DRAFT") {
     return (
       <div className="py-8 text-center text-sm text-slate-500">
-        <p className="font-medium text-slate-600">Pas encore envoyée.</p>
-        <p className="mt-1 text-slate-500">Envoyez la proposition pour suivre son ouverture.</p>
+        <p className="font-medium text-slate-600">{t("proposals:timeline.empty_title")}</p>
+        <p className="mt-1 text-slate-500">{t("proposals:timeline.empty_body")}</p>
       </div>
     );
   }
@@ -100,9 +106,9 @@ function TimelineBody({
   if (error) {
     return (
       <div className="flex flex-col items-center gap-2 py-8 text-center">
-        <p className="text-sm text-red-600">Impossible de charger le suivi.</p>
+        <p className="text-sm text-red-600">{t("proposals:timeline.error")}</p>
         <Button variant="outline" size="sm" onClick={onRetry}>
-          Réessayer
+          {t("proposals:timeline.retry")}
         </Button>
       </div>
     );
@@ -114,7 +120,7 @@ function TimelineBody({
     // SENT mais aucun event encore matérialisé (rare) : ligne neutre plutôt qu'un panneau vide.
     return (
       <div className="py-8 text-center text-sm text-slate-500">
-        <p>Aucune activité pour l'instant.</p>
+        <p>{t("proposals:timeline.none")}</p>
       </div>
     );
   }
@@ -125,7 +131,9 @@ function TimelineBody({
   return (
     <div className="py-2">
       {overflow > 0 && (
-        <p className="px-4 py-2 text-xs text-slate-500">+ {overflow} autres consultations</p>
+        <p className="px-4 py-2 text-xs text-slate-500">
+          {t("proposals:timeline.more", { count: overflow })}
+        </p>
       )}
       {visible.map((row) => (
         <TimelineEventRow key={row.key} row={row} />
@@ -135,7 +143,14 @@ function TimelineBody({
 }
 
 function TimelineEventRow({ row }: { row: TimelineRow }) {
+  const { t } = useTranslation();
   const meta = EVENT_META[row.type];
+  const labels: Record<TimelineRowType, string> = {
+    SENT: t("proposals:timeline.event.sent"),
+    OPENED: t("proposals:timeline.event.opened"),
+    VIEWED: t("proposals:timeline.event.viewed"),
+    SIGNED: t("proposals:timeline.event.signed"),
+  };
   const Icon = meta.icon;
   return (
     <div className="flex items-start gap-2 px-4 py-2">
@@ -143,10 +158,12 @@ function TimelineEventRow({ row }: { row: TimelineRow }) {
         <Icon className={cn("h-4 w-4", meta.tint)} />
       </div>
       <div className="min-w-0">
-        <p className="text-sm font-semibold text-slate-900">{meta.label}</p>
+        <p className="text-sm font-semibold text-slate-900">{labels[row.type]}</p>
         <p className="text-sm text-slate-500">{formatTimestamp(row.occurredAt)}</p>
         {row.type === "SIGNED" && row.signerName ? (
-          <p className="text-sm text-slate-900">Signée par {row.signerName}</p>
+          <p className="text-sm text-slate-900">
+            {t("proposals:timeline.signed_by", { name: row.signerName })}
+          </p>
         ) : null}
       </div>
     </div>

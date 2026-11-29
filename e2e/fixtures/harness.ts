@@ -13,7 +13,7 @@ export const SEED_FILE = resolve(AUTH_DIR, "seed.json");
 export interface CapturedMail {
   to: string;
   subject: string;
-  kind: "test" | "invoice" | "reminder" | "portal-access";
+  kind: "test" | "invoice" | "reminder" | "portal-access" | "deposit-draft-alert";
   resourceId: string | null;
   text: string;
 }
@@ -34,6 +34,24 @@ export const setMailerConfigured = (configured: boolean): Promise<unknown> =>
   call("POST", "/mailer/configured", { configured });
 /** Passe `tokenExpiresAt` du lien de paiement actif de la facture dans le passé. */
 export const expirePayLink = (invoiceId: string): Promise<unknown> => call("POST", "/time/expire-pay-link", { invoiceId });
+
+/** Encaisse un acompte par le chemin du webhook (Payment PAID puis facture d'acompte). `invoiceId` null sans facture créée. */
+export const payDeposit = (
+  projectId: string,
+  amountCents: number,
+  unreadableBudget = false,
+): Promise<{ paymentId: string; invoiceId: string | null }> =>
+  call("POST", "/time/pay-deposit", { projectId, amountCents, unreadableBudget });
+
+/** UAT 07 : pousse un événement dans la fausse PA (code de cycle de vie « 212 » ou code brut « ppf:... »). */
+export const pushPaEvent = (paInvoiceId: string, code: string, reason?: string): Promise<{ paEventId: string }> =>
+  call("POST", "/einvoicing/pa-event", { paInvoiceId, code, reason });
+/** UAT 07 : identifiant PA de la transmission d'une facture (fake-N), null avant l'envoi. */
+export const paInvoiceIdOf = (invoiceId: string): Promise<{ paInvoiceId: string | null }> =>
+  call("POST", "/einvoicing/pa-invoice", { invoiceId });
+/** UAT 07 : déclenche un cron arrêté de la facturation électronique (envoi, relevé, notices d'encaissement). */
+export const runEInvoicingJob = (job: "dispatch" | "poll" | "collection"): Promise<unknown> =>
+  call("POST", "/einvoicing/run-job", { job });
 
 export function seed(): UatSeed {
   return JSON.parse(readFileSync(SEED_FILE, "utf8")) as UatSeed;

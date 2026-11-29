@@ -57,12 +57,18 @@ export interface PricingItemDto {
 }
 
 // === Ligne de devis (QuoteLine) — snapshot (description/unitPrice copiés à l'ajout) ===
+// Plafond de quantity et de unitPrice d'une ligne : QuoteLine.quantity et QuoteLine.unitPrice sont des Decimal(12,2),
+// au-delà Prisma refuse l'écriture (numeric overflow) et l'appelant reçoit une 500.
+export const QUOTE_LINE_MAX_AMOUNT = 9_999_999_999.99;
+
 export interface QuoteLineInput {
   description: string;
   quantity: number;
   unitPrice: number;
   position: number;
   vatRate?: number; // ex. 0.20 pour 20% — optionnel, défaut 0.20 côté serveur
+  // Marqueur interne « à vérifier » (D-07) : prix proposé par un assistant, hors de la grille. Défaut faux.
+  needsReview?: boolean;
 }
 export interface QuoteLineDto {
   id: string;
@@ -72,6 +78,8 @@ export interface QuoteLineDto {
   lineTotal: string; // calculé serveur (decimal.js), non stocké
   position: number;
   vatRate: string;   // ex. "0.2000" — Decimal->string au boundary
+  // Interne (D-07) : jamais présent dans le DTO public du lien client, le PDF, l'email ni le portail.
+  needsReview: boolean;
 }
 
 // === Templates de proposition ===

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { STRIPE_CLIENT } from "@kessel/payments";
 
-// e2e RED spec — PAY-02 / PAY-05 / T-3-enum
+// e2e RED spec — PAY-02 / T-3-enum
 // Wave 0 : getPublicPaymentByToken est un stub "not implemented" → ces tests ÉCHOUENT.
 // Plan 02 les rend GREEN.
 //
@@ -10,7 +10,6 @@ import { STRIPE_CLIENT } from "@kessel/payments";
 //  PAY-02 : GET /api/public/payments/:token → 200 + { clientSecret, kind, amountCents, currency, orgName }
 //           après qu'un dépôt Payment(DEPOSIT, PENDING) a été créé à la signature.
 //  T-3-enum : token inconnu/aléatoire → 404 (indifférencié — pas de leak, anti-énumération).
-//  PAY-05 : BALANCE Payment accessible via son propre token après acompte PAID.
 
 const SIGNUP = "/api/auth/sign-up/email";
 const CREATE_ORG = "/api/auth/organization/create";
@@ -30,7 +29,7 @@ function cookieFrom(res: Response): string {
     .join("; ");
 }
 
-describe("e2e GET /api/public/payments/:token (PAY-02/05 / T-3-enum — RED Wave 0)", () => {
+describe("e2e GET /api/public/payments/:token (PAY-02 / T-3-enum — RED Wave 0)", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let cookie: string;
   let orgId: string;
@@ -41,6 +40,7 @@ describe("e2e GET /api/public/payments/:token (PAY-02/05 / T-3-enum — RED Wave
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
@@ -131,6 +131,7 @@ describe("e2e GET /api/public/payments/:token (PAY-02/05 / T-3-enum — RED Wave
       amountCents?: number;
       currency?: string;
       orgName?: string;
+      locale?: string;
       alreadyPaid?: boolean;
       invoice?: unknown;
     };
@@ -143,6 +144,21 @@ describe("e2e GET /api/public/payments/:token (PAY-02/05 / T-3-enum — RED Wave
     expect(body.amountCents).toBeGreaterThan(0);
     expect(body.currency).toBe("EUR");
     expect(body.orgName).toBeTruthy();
+    // Langue de l'organisation (defaultLocale par défaut : fr).
+    expect(body.locale).toBe("fr");
+  });
+
+  it("I18N-01 : le DTO de paiement public expose locale en quand defaultLocale de l'organisation vaut en", async () => {
+    const paymentToken = await createSignedProposal();
+    await app.basePrisma.organization.update({ where: { id: orgId }, data: { defaultLocale: "en" } });
+    try {
+      const res = await fetch(`${app.baseUrl}/api/public/payments/${paymentToken}`);
+
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { locale?: string }).locale).toBe("en");
+    } finally {
+      await app.basePrisma.organization.update({ where: { id: orgId }, data: { defaultLocale: "fr" } });
+    }
   });
 
   it("T-3-enum: token inconnu (garbage) → 404 indifférencié (anti-énumération)", async () => {

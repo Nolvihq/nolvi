@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
-import type { GenerateProposalRequest, ProposalEventDto } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
+import {
+  ACCOUNT_ERROR_CODE,
+  type GenerateProposalRequest,
+  type ProposalDepositReadinessDto,
+  type ProposalEventDto,
+} from "@kessel/shared";
 import type { Proposal } from "./model";
 
 // Couche data de l'entité Proposal (couche `entities`). Hooks TanStack Query consommant /api/proposals
@@ -16,6 +22,8 @@ import type { Proposal } from "./model";
 const PROPOSALS_KEY = ["proposals"] as const;
 const proposalKey = (id: string) => [...PROPOSALS_KEY, id] as const;
 const proposalEventsKey = (id: string) => [...proposalKey(id), "events"] as const;
+const DEPOSIT_READINESS_PATH = "deposit-readiness";
+const depositReadinessKey = (id: string) => [...proposalKey(id), DEPOSIT_READINESS_PATH] as const;
 
 export function useProposals() {
   return useQuery({
@@ -44,10 +52,10 @@ export function useCreateProposal(onSuccess?: (proposal: Proposal) => void) {
     mutationFn: (vars: CreateProposalVars) => api.post<Proposal>("/proposals", vars),
     onSuccess: (proposal) => {
       queryClient.invalidateQueries({ queryKey: PROPOSALS_KEY });
-      toast.success("Proposition créée");
+      toast.success(i18n.t("proposals:toast.created"));
       onSuccess?.(proposal);
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.save_failed")),
   });
 }
 
@@ -76,25 +84,40 @@ export function useDeleteProposal(onSuccess?: () => void) {
     mutationFn: (id: string) => api.del<void>(`/proposals/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PROPOSALS_KEY });
-      toast.success("Proposition supprimée");
+      toast.success(i18n.t("proposals:toast.deleted"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de la suppression. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.delete_failed")),
   });
 }
 
 // === Génération IA (POST /api/proposals/generate, Plan 04-02/03) ===
 // Le serveur a déjà persisté une Proposal DRAFT (corps + lignes) -> on reçoit une ProposalDto standard.
-// Deux classes d'échec distinctes pour l'UI (04-UI-SPEC) :
-//   - 503 -> IA désactivée (clé ANTHROPIC_API_KEY absente serveur) : pas de retry utile.
-//   - autre -> échec générique (LLM/réseau/IDOR) : retry possible, jamais de détail serveur leaké.
+// Trois classes d'échec distinctes pour l'UI (04-UI-SPEC, 05-UI-SPEC S5) :
+//   - 503 -> IA non configurée : pas de retry utile. 503 + AI_PROVIDER_UNAVAILABLE (limite de débit, panne ou délai
+//     du fournisseur) : défaillance transitoire, même état « failed » réessayable qu'une erreur générique.
+//   - 502 + code MODEL_OUTPUT_MALFORMED -> sortie du modèle inexploitable après le réessai serveur (D-16) :
+//     l'essai n'est pas décompté du quota.
+//   - autre -> échec générique (fournisseur/réseau/IDOR) : retry possible, jamais de détail serveur leaké.
+// La classification lit le statut et le code, jamais le message du serveur.
 // L'annulation passe par un AbortController (signal) : l'UI abort -> la requête in-flight est coupée,
 // le brief reste préservé côté Dialog (state local, pas dans cette mutation).
 
-export type GenerationError = "ai-disabled" | "failed";
+export type GenerationError = "ai-disabled" | "malformed" | "failed";
+
+const HTTP_BAD_GATEWAY = 502;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+
+function hasErrorCode(error: ApiError, code: string): boolean {
+  return typeof error.body === "object" && error.body !== null && (error.body as { code?: unknown }).code === code;
+}
 
 export function classifyGenerationError(error: unknown): GenerationError {
-  if (error instanceof ApiError && error.status === 503) return "ai-disabled";
+  if (!(error instanceof ApiError)) return "failed";
+  if (error.status === HTTP_SERVICE_UNAVAILABLE) {
+    return hasErrorCode(error, ACCOUNT_ERROR_CODE.AI_PROVIDER_UNAVAILABLE) ? "failed" : "ai-disabled";
+  }
+  if (error.status === HTTP_BAD_GATEWAY && hasErrorCode(error, ACCOUNT_ERROR_CODE.MODEL_OUTPUT_MALFORMED)) return "malformed";
   return "failed";
 }
 
@@ -132,13 +155,20 @@ export function useAddQuoteLine(proposalId: string) {
     mutationFn: (line: AddQuoteLineVars) =>
       api.post<Proposal>(`/proposals/${proposalId}/lines`, line),
     onSuccess: (proposal) => queryClient.setQueryData(proposalKey(proposalId), proposal),
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.save_failed")),
   });
 }
 
 interface UpdateQuoteLineVars {
   lineId: string;
-  patch: { description?: string; quantity?: number; unitPrice?: number };
+  // needsReview n'est jamais envoyé à vrai : le web ne fait que lever le marqueur (D-07).
+  patch: { description?: string; quantity?: number; unitPrice?: number; needsReview?: false };
+}
+
+// Vrai quand le PATCH ne porte que la levée du marqueur « à vérifier » (bouton Check, UI-SPEC S6).
+function isReviewOnlyPatch(patch: UpdateQuoteLineVars["patch"]): boolean {
+  const keys = Object.keys(patch);
+  return keys.length === 1 && keys[0] === "needsReview";
 }
 
 export function useUpdateQuoteLine(proposalId: string) {
@@ -147,7 +177,12 @@ export function useUpdateQuoteLine(proposalId: string) {
     mutationFn: ({ lineId, patch }: UpdateQuoteLineVars) =>
       api.patch<Proposal>(`/proposals/${proposalId}/lines/${lineId}`, patch),
     onSuccess: (proposal) => queryClient.setQueryData(proposalKey(proposalId), proposal),
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: (_error, { patch }) =>
+      toast.error(
+        isReviewOnlyPatch(patch)
+          ? i18n.t("proposals:errors.review_save_failed")
+          : i18n.t("proposals:errors.save_failed"),
+      ),
   });
 }
 
@@ -157,7 +192,7 @@ export function useDeleteQuoteLine(proposalId: string) {
     mutationFn: (lineId: string) =>
       api.del<Proposal>(`/proposals/${proposalId}/lines/${lineId}`),
     onSuccess: (proposal) => queryClient.setQueryData(proposalKey(proposalId), proposal),
-    onError: () => toast.error("Échec de la suppression. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.delete_failed")),
   });
 }
 
@@ -167,7 +202,7 @@ export function useReorderQuoteLines(proposalId: string) {
     mutationFn: (orderedIds: string[]) =>
       api.patch<Proposal>(`/proposals/${proposalId}/lines/reorder`, { orderedIds }),
     onSuccess: (proposal) => queryClient.setQueryData(proposalKey(proposalId), proposal),
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("proposals:errors.save_failed")),
   });
 }
 
@@ -208,6 +243,16 @@ export function useProposalEvents(id: string, enabled = true) {
     queryFn: () => api.get<ProposalEventDto[]>(`/proposals/${id}/events`),
     enabled: enabled && id !== "",
     refetchOnWindowFocus: true,
+  });
+}
+
+// D-03 : avertissement avant envoi, jamais bloquant. Sous proposalKey(id) : invalidé avec la proposition
+// (donc après un envoi) ; l'appelant l'active seulement tant que la proposition est modifiable.
+export function useDepositReadiness(id: string, enabled = true) {
+  return useQuery({
+    queryKey: depositReadinessKey(id),
+    queryFn: () => api.get<ProposalDepositReadinessDto>(`/proposals/${id}/${DEPOSIT_READINESS_PATH}`),
+    enabled: enabled && id !== "",
   });
 }
 

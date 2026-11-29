@@ -60,6 +60,7 @@ describe("e2e deposit resilience (PAY-01 / T-3-amount / T-3-resilience — RED W
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,

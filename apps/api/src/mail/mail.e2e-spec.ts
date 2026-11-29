@@ -30,7 +30,7 @@ async function signup(label: string): Promise<{ cookie: string; userId: string; 
   const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password: "Sup3r-Secret-Pw!", name: label }),
+    body: JSON.stringify({ acceptTerms: true, email, password: "Sup3r-Secret-Pw!", name: label }),
   });
   expect([200, 201]).toContain(res.status);
   const body = (await res.json()) as { user: { id: string } };

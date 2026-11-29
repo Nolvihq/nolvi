@@ -10,6 +10,7 @@ import { EventEmitter2 } from "@nestjs/event-emitter";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { PaymentService, STRIPE_CLIENT, type StripeLike } from "@kessel/payments";
 import { InvoicePayService } from "../invoices/invoice-pay.service";
+import { DepositInvoiceService } from "../invoices/deposit-invoice.service";
 
 // StripeWebhookController — POST /api/webhooks/stripe
 //
@@ -39,6 +40,7 @@ export class StripeWebhookController {
     @Inject(STRIPE_CLIENT) private readonly stripe: StripeLike,
     @Inject(PaymentService) private readonly payments: PaymentService,
     @Inject(InvoicePayService) private readonly invoicePay: InvoicePayService,
+    @Inject(DepositInvoiceService) private readonly depositInvoices: DepositInvoiceService,
     @Inject(EventEmitter2) private readonly events: EventEmitter2,
   ) {}
 
@@ -86,6 +88,8 @@ export class StripeWebhookController {
       if (event.type === "payment_intent.succeeded") {
         const paymentIntent = event.data.object as { id: string };
         await this.invoicePay.markInvoicePaidForPaymentIntent(paymentIntent.id);
+        // DEP-01 (D-01) : facture d'acompte FA payée, rejouable à chaque livraison ; un refus de checklist ne lève pas.
+        await this.depositInvoices.ensureForPaymentIntent(paymentIntent.id);
       }
     } finally {
       // Le Payment est PAID une fois handleWebhookEvent commité : payment.received reste émis même si la

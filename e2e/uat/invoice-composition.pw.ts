@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   addApprovedTime,
   apiAs,
+  availableDepositRefs,
   createCreditNote,
   createDraft,
   createProject,
@@ -17,7 +18,7 @@ import { storageStatePath } from "../fixtures/harness";
 import { shotRef } from "../fixtures/shots";
 
 // UAT v1.2 07 #4 (composition : budget déjà facturé, saisies à 0 €, TVA des lignes libres à 10 %) et 07 #5 (marquer
-// payée hors Stripe, TVA par ligne sur brouillon, lignes « Acompte déjà versé »). L'org du seed est basculée en régime
+// payée hors Stripe, TVA par ligne sur brouillon, lignes « Reprise acompte versé »). L'org du seed est basculée en régime
 // normal à 10 % par scénario et restaurée ensuite : les specs suivantes retrouvent l'état du seed.
 
 const SLOW_UI_TIMEOUT_MS = 15_000;
@@ -136,7 +137,7 @@ test.describe("07 #4 : composition", () => {
 test.describe("07 #5 : détail facture", () => {
   test.use({ storageState: storageStatePath("owner") });
 
-  test("07-5 : TVA par ligne sur brouillon, lignes « Acompte déjà versé », verrouillage hors régime normal", async ({ page }) => {
+  test("07-5 : TVA par ligne sur brouillon, lignes « Reprise acompte versé », verrouillage hors régime normal", async ({ page }) => {
     const owner = await apiAs("owner");
     const project = await createProject(owner, {
       title: uniqueTitle("Acompte versé"),
@@ -145,17 +146,20 @@ test.describe("07 #5 : détail facture", () => {
       deposits: [{ kind: "DEPOSIT", amountCents: DEPOSIT_CENTS }],
     });
     const timeIds = await addApprovedTime(owner, project.id, TIME_ENTRIES);
-    const draft = await createDraft(owner, { projectId: project.id, budgetLines: true, timeEntryIds: timeIds });
+    // Reprise explicite (D-09) : l'acompte v1.1 sans facture est repris par sa référence de paiement.
+    const depositRefs = await availableDepositRefs(owner, project.id);
+    expect(depositRefs).toHaveLength(1);
+    const draft = await createDraft(owner, { projectId: project.id, budgetLines: true, timeEntryIds: timeIds, depositRefs });
 
     await page.goto(`/invoices/${draft.id}`);
     await expect(page.getByRole("heading", { name: "Modifier le brouillon" })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
-    const deduction = page.getByRole("row", { name: /Acompte déjà versé \(\d{2}\/\d{2}\/\d{4}\)/ });
+    const deduction = page.getByRole("row", { name: /Reprise acompte versé le \d{2}\/\d{2}\/\d{4}/ });
     await expect(deduction).toBeVisible();
     await expect(deduction.getByText("Acompte déduit")).toBeVisible();
-    // Déduction et budget verrouillés (texte, pas de sélecteur) ; lignes de temps éditables.
+    // Reprise recalculée par le serveur (texte, pas de sélecteur) ; budget et lignes de temps éditables.
     await expect(deduction.getByRole("combobox")).toHaveCount(0);
-    await expect(page.getByRole("row", { name: /Conception/ }).getByRole("combobox")).toHaveCount(0);
-    await expect(page.getByText("Taux des lignes budget verrouillé : des acomptes déduits en dépendent.")).toBeVisible();
+    await expect(page.getByRole("row", { name: /Conception/ }).getByRole("combobox")).toBeEnabled();
+    await expect(page.getByText("Les acomptes déduits sont recalculés à chaque modification du brouillon.")).toBeVisible();
     const timeVat = page.getByRole("combobox", { name: "TVA de la ligne « Atelier de cadrage »" });
     await expect(timeVat).toBeEnabled();
     await shotRef(page, "07-5", "brouillon-acompte");

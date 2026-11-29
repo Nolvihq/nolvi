@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { PricingItemDto } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
 
 // Modèle de l'entité PricingItem côté web (couche `entities`).
 //
@@ -14,11 +15,12 @@ export type PricingItem = PricingItemDto;
 // unitPrice : l'Input number de rhf renvoie une string ; on coerce en number et exige >= 0 (miroir
 // @Min(0) serveur). Champ REQUIS (un tarif a toujours un prix) — pas de preprocess optionnel ici.
 // unit : texte libre optionnel ("jour", "heure", "forfait") — vide => undefined (envoyé null serveur).
+// Messages zod : fonctions évaluées au parse, pour suivre la langue active.
 export const pricingItemFormSchema = z.object({
-  name: z.string().trim().min(1, "La prestation est requise"),
+  name: z.string().trim().min(1, { error: () => i18n.t("pricing:errors.name_required") }),
   unitPrice: z.coerce
-    .number({ message: "Le prix doit être un nombre" })
-    .min(0, "Le prix doit être positif"),
+    .number({ error: () => i18n.t("pricing:errors.price_number") })
+    .min(0, { error: () => i18n.t("pricing:errors.price_positive") }),
   unit: z.preprocess(
     (v) => (v === "" || v === undefined || v === null ? undefined : v),
     z.string().trim().optional(),

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { MemberOccupancyDto } from "@kessel/shared";
 import {
@@ -40,6 +41,7 @@ function initialValues(member: MemberOccupancyDto): MemberProfileFormInput {
 }
 
 export function MemberProfileDialog({ member, open, onOpenChange }: MemberProfileDialogProps) {
+  const { t } = useTranslation();
   const {
     register,
     handleSubmit,
@@ -66,13 +68,13 @@ export function MemberProfileDialog({ member, open, onOpenChange }: MemberProfil
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Profil de {member.name}</DialogTitle>
+          <DialogTitle>{t("profitability:member.title", { name: member.name })}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col">
             <Label htmlFor="member-capacity" className="mb-1.5">
-              Capacité hebdomadaire (heures)
+              {t("profitability:member.capacity_label")}
             </Label>
             <Input
               id="member-capacity"
@@ -92,7 +94,7 @@ export function MemberProfileDialog({ member, open, onOpenChange }: MemberProfil
 
           <div className="flex flex-col">
             <Label htmlFor="member-cost" className="mb-1.5">
-              Coût horaire interne (€/h)
+              {t("profitability:member.cost_label")}
             </Label>
             <Input
               id="member-cost"
@@ -105,17 +107,16 @@ export function MemberProfileDialog({ member, open, onOpenChange }: MemberProfil
             />
             {errors.costRate && <p className="mt-1 text-xs text-red-600">{errors.costRate.message}</p>}
             <p className="mt-1 text-xs text-slate-500">
-              Visible uniquement par le propriétaire, jamais exporté. S&apos;applique aux nouvelles
-              saisies : l&apos;historique n&apos;est pas modifié.
+              {t("profitability:member.cost_hint")}
             </p>
           </div>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={updateProfile.isPending}>
-              Fermer sans enregistrer
+              {t("profitability:member.close")}
             </Button>
             <Button type="submit" disabled={updateProfile.isPending}>
-              {updateProfile.isPending ? "Enregistrement du profil…" : "Enregistrer le profil"}
+              {updateProfile.isPending ? t("profitability:member.saving") : t("profitability:member.save")}
             </Button>
           </DialogFooter>
         </form>

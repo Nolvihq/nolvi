@@ -1,0 +1,115 @@
+{
+  "pay_link": {
+    "credit_note_unavailable": "A payment link is not available for a credit note.",
+    "invoice_not_issued": "A payment link is only available on an issued invoice.",
+    "cancelled_by_credit_note": "This invoice is cancelled by a credit note, so it cannot be paid.",
+    "no_total": "This invoice has no total including VAT because its issue is incomplete.",
+    "nothing_to_pay": "Nothing to pay: the deposits already paid cover this invoice.",
+    "revoke_in_progress": "A payment is in progress on this link. Try again in a few minutes.",
+    "credit_note_not_payable": "A credit note cannot be marked as paid.",
+    "card_payment_received": "A card payment has already been received for this invoice.",
+    "card_payment_unverified": "The card payment needs checking, so marking the invoice as paid is not possible for now.",
+    "card_payment_in_progress": "A card payment is in progress or received for this invoice. Check it before marking the invoice as paid.",
+    "paid_date_future": "The payment date cannot be in the future.",
+    "paid_date_before_issue": "The payment date cannot be earlier than the invoice issue date."
+  },
+  "invoices": {
+    "not_found": "Invoice not found in the organisation.",
+    "already_paid": "This invoice is already paid.",
+    "only_issued_markable_paid": "Only an issued invoice can be marked as paid.",
+    "cancelled_by_credit_note": "This invoice is cancelled by a credit note.",
+    "reminder_not_overdue": "A reminder is only possible on an issued invoice that is overdue.",
+    "facturx_unavailable": "The Factur-X PDF is not available for this invoice.",
+    "facturx_only_issued": "Factur-X is only possible on an issued invoice."
+  },
+  "legal": {
+    "client_not_found": "Client not found in the organisation.",
+    "identity_incomplete": "The legal identity is incomplete, so issuing is not possible."
+  },
+  "crm": {
+    "legal_fields_owner_only": "Only the owner can change the legal fields of the client.",
+    "client_not_found": "Client not found.",
+    "portal_file_missing": "No file received, or the file type is not supported.",
+    "portal_file_too_large": "File too large (maximum 25 MB).",
+    "contact_not_found_in_this_org": "Contact not found in this organisation.",
+    "contact_not_found": "Contact not found in the organisation.",
+    "client_not_found_in_org": "Client not found in the organisation."
+  },
+  "profitability": {
+    "member_not_found": "Member not found in the organisation.",
+    "window_invalid": "Invalid period: dates must use the YYYY-MM-DD format.",
+    "window_inverted": "The end date must be after the start date.",
+    "window_too_long": "The period cannot be longer than 12 months."
+  },
+  "projects": {
+    "not_found_in_org": "Project not found in the organisation.",
+    "not_found": "Project not found."
+  },
+  "proposals": {
+    "not_found": "Proposal not found in the organisation.",
+    "org_not_found": "Organisation not found."
+  },
+  "public": {
+    "signature_unavailable": "Signing is temporarily unavailable."
+  },
+  "org_ai": {
+    "disabled": "AI is disabled for this organisation."
+  },
+  "time": {
+    "read_other_owner_only": "Only the owner can view the time of another member.",
+    "team_owner_only": "Only the owner can view the team.",
+    "approve_reject_owner_only": "Only the owner can approve or reject a time entry.",
+    "invalid_window": "Invalid period."
+  },
+  "quotas": {
+    "exceeded": "Monthly quota reached ({limit}/{limit}). It resets on {resetDate}."
+  },
+  "exports": {
+    "in_progress": "An export is already in progress.",
+    "expired": "The export has expired. Request a new one.",
+    "not_ready": "The export is not ready yet.",
+    "not_found": "Export not found in the organisation.",
+    "period_not_rerunnable": "This period cannot be run again.",
+    "period_in_progress": "An export for this period is already in progress.",
+    "smtp_not_configured": "The monthly export needs email sending, which is not configured on this instance."
+  },
+  "org_deletion": {
+    "other_owner": "This organisation has another owner.",
+    "owns_other_org": "This account also owns another organisation.",
+    "export_in_progress": "An export is in progress. Wait for it to finish.",
+    "invalid_password": "Incorrect password.",
+    "keep_invoices_required": "Confirm that you have kept your invoices.",
+    "org_name_mismatch": "The name you entered does not match the name of the organisation.",
+    "export_not_downloaded": "First download a recent full export of your data.",
+    "timeout": "The deletion could not finish in time. Try again in a moment.",
+    "org_not_found": "Organisation not found."
+  },
+  "einvoicing": {
+    "transmission_not_found": "Transmission not found in this organisation.",
+    "invoice_not_found": "Invoice not found in this organisation.",
+    "retry_not_allowed": "This transmission cannot be resent: correct it with a credit note.",
+    "collection_resend_not_allowed": "This payment notice cannot be resent.",
+    "collection_not_found": "Payment notice not found in this organisation.",
+    "retry_credited": "This invoice is already corrected by a credit note: it can no longer be resent.",
+    "file_not_ready": "The Factur-X file of this invoice is not ready: regenerate it before resending.",
+    "transmission_frozen": "The file of this invoice was frozen when it was sent to the approved platform, so it can no longer be regenerated.",
+    "connection": {
+      "invalid_credentials": "The approved platform rejected the client identifier or secret.",
+      "siren_mismatch": "The SIREN of the approved platform company does not match the SIREN of the organisation.",
+      "unsupported_company": "This company is not supported by the approved platform.",
+      "unavailable": "The approved platform is unavailable, try again later.",
+      "unknown": "Unexpected response from the approved platform.",
+      "not_configured": "Credential encryption is not configured on this instance.",
+      "org_siren_missing": "Enter the SIRET of the organisation before connecting an approved platform.",
+      "not_connected": "There is no connection to an approved platform."
+    },
+    "connection_validation": {
+      "client_id_string": "clientId must be a string",
+      "client_id_empty": "clientId must not be empty",
+      "client_id_max": "clientId must not exceed 200 characters",
+      "client_secret_string": "clientSecret must be a string",
+      "client_secret_empty": "clientSecret must not be empty",
+      "client_secret_max": "clientSecret must not exceed 500 characters"
+    }
+  }
+}

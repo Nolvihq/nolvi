@@ -1,0 +1,25 @@
+{
+  "page": {
+    "title": "Legal identity",
+    "intro": "This information appears on your invoices and in the Factur-X file. It is required to issue an invoice.",
+    "vat_on_debits_label": "Option to pay VAT on a debit basis",
+    "vat_on_debits_help": "The mention appears on invoices for services and for goods and services. It is frozen at issue: a change does not affect invoices already issued.",
+    "vat_on_debits_disabled_help": "Not available under the basic VAT exemption scheme.",
+    "routing_label": "E-invoicing address (optional)",
+    "routing_help": "Leave empty: your SIREN is used. Enter a specific address registered in the directory, for example SIREN_SIRET.",
+    "routing_placeholder": "{{siren}}_{suffix}",
+    "routing_siren_placeholder": "{SIREN}",
+    "contact_email_label": "Contact email",
+    "contact_email_help": "Shown to clients on expired links and used as the reply address for emails.",
+    "contact_email_placeholder": "contact@your-agency.com",
+    "toast_saved": "Legal identity saved.",
+    "toast_error": "Could not save the legal identity. Try again.",
+    "saving": "Saving…",
+    "save": "Save the legal identity",
+    "load_error_heading": "Could not load the legal identity.",
+    "retry_load": "Retry loading"
+  },
+  "_i18n_ignore": [
+    "page.routing_placeholder"
+  ]
+}

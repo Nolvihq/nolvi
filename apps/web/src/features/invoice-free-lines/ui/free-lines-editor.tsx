@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
-import { formatEur } from "@/shared/lib/format-eur";
+import { formatEur } from "@/shared/lib/format";
 import {
   VAT_RATE_OPTIONS,
   estimateLineHt,
@@ -31,6 +32,7 @@ function fieldClass(error: string | undefined): string | undefined {
 }
 
 export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked, disabled = false }: FreeLinesEditorProps) {
+  const { t } = useTranslation();
   const descriptionRefs = useRef(new Map<string, HTMLInputElement>());
   const focusKey = useRef<string | null>(null);
 
@@ -67,10 +69,12 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked
         const estimate = estimateLineHt(line.quantity, line.unitPrice);
         return (
           <div key={line.key} className="border-b border-slate-100 pb-4 last:border-0">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_6rem_9rem_7rem_auto] md:items-start">
-              <div className="flex flex-col">
+            {/* 768 px est la plus petite largeur servie : la colonne de contenu n'y mesure que 430 px. Entre md et xl, la
+                description prend sa propre ligne (4 colonnes dessous) ; la rangée unique demande la largeur xl. */}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,6rem)_minmax(0,9rem)_minmax(0,7rem)_auto] md:items-start xl:grid-cols-[minmax(0,1fr)_6rem_9rem_7rem_auto]">
+              <div className="flex min-w-0 flex-col md:col-span-4 xl:col-span-1">
                 <Label htmlFor={`free-desc-${line.key}`} className="mb-1.5">
-                  Description
+                  {t("invoice-issue:free_lines.description")}
                 </Label>
                 <Input
                   id={`free-desc-${line.key}`}
@@ -89,7 +93,7 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked
 
               <div className="flex flex-col">
                 <Label htmlFor={`free-qty-${line.key}`} className="mb-1.5">
-                  Quantité
+                  {t("invoice-issue:free_lines.quantity")}
                 </Label>
                 <Input
                   id={`free-qty-${line.key}`}
@@ -105,7 +109,7 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked
 
               <div className="flex flex-col">
                 <Label htmlFor={`free-price-${line.key}`} className="mb-1.5">
-                  Prix unitaire HT
+                  {t("invoice-issue:free_lines.unit_price")}
                 </Label>
                 <Input
                   id={`free-price-${line.key}`}
@@ -121,7 +125,7 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked
 
               <div className="flex flex-col">
                 <Label htmlFor={`free-vat-${line.key}`} className="mb-1.5">
-                  TVA
+                  {t("invoice-issue:free_lines.vat")}
                 </Label>
                 <Select
                   value={String(line.vatRate)}
@@ -145,16 +149,18 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="px-2 md:mt-7"
-                aria-label="Retirer la ligne"
+                className="px-2 md:mt-7 md:justify-self-start"
+                aria-label={t("invoice-issue:free_lines.remove")}
                 disabled={disabled}
                 onClick={() => remove(line.key)}
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
             {estimate !== null && (
-              <p className="mt-1 text-xs tabular-nums text-slate-500">HT estimé {formatEur(estimate)}</p>
+              <p className="mt-1 text-xs tabular-nums text-slate-500">
+                {t("invoice-issue:free_lines.estimate", { amount: formatEur(estimate) })}
+              </p>
             )}
           </div>
         );
@@ -163,7 +169,7 @@ export function FreeLinesEditor({ lines, onChange, errors, defaultVat, vatLocked
       <div>
         <Button type="button" variant="ghost" disabled={disabled} onClick={add}>
           <Plus className="h-4 w-4" />
-          Ajouter une ligne libre
+          {t("invoice-issue:free_lines.add")}
         </Button>
       </div>
     </div>

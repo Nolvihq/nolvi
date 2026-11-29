@@ -26,10 +26,15 @@ export interface GenerateProposalWonExample {
   lines: GenerateProposalWonLine[];
 }
 
+export type ProposalLocale = "fr" | "en";
+
 export interface GenerateProposalInput {
   brief: string;
   pricing: GenerateProposalPricingItem[];
   wonExamples: GenerateProposalWonExample[];
+  // Langue de rédaction de la proposition (langue de l'organisation, I18N-01). Absente = français : le prompt
+  // reste alors celui d'avant, donc aucun fournisseur n'est modifié.
+  locale?: ProposalLocale;
 }
 
 // === Sortie de génération ===
@@ -56,7 +61,9 @@ export interface GeneratedProposal {
 }
 
 export interface ProposalGenerator {
-  generate(input: GenerateProposalInput): Promise<GeneratedProposal>;
+  // `onProviderResponse` : appelé dès que le fournisseur a répondu, avant toute validation de la
+  // réponse (l'appel est alors facturé même si la réponse est inexploitable).
+  generate(input: GenerateProposalInput, onProviderResponse?: () => void): Promise<GeneratedProposal>;
 }
 
 // Token DI (Symbol) — voir le commentaire d'en-tête : obligatoire, pas optionnel.

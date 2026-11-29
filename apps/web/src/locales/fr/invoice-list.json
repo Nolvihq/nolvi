@@ -1,0 +1,54 @@
+{
+  "page": {
+    "title": "Factures",
+    "new_invoice": "Nouvelle facture",
+    "load_error": "Impossible de charger les factures.",
+    "retry_load": "Réessayer le chargement",
+    "pagination_label": "Pagination",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "page_of": "Page {{page}} sur {{total}}"
+  },
+  "filters": {
+    "status": "Statut",
+    "all_statuses": "Tous les statuts",
+    "client": "Client",
+    "all_clients": "Tous les clients",
+    "from": "Du",
+    "to": "Au"
+  },
+  "columns": {
+    "number": "Numéro",
+    "client": "Client",
+    "project": "Projet",
+    "issue_date": "Date d'émission",
+    "due_date": "Échéance",
+    "total_incl_vat": "Total TTC",
+    "status": "Statut",
+    "facturx": "Factur-X"
+  },
+  "row": {
+    "deposit_badge": "Acompte"
+  },
+  "empty": {
+    "title": "Aucune facture",
+    "body": "Créez une facture à partir du budget d'un projet, du temps approuvé ou de lignes libres.",
+    "create": "Nouvelle facture"
+  },
+  "filtered_empty": {
+    "title": "Aucun résultat",
+    "body": "Aucune facture ne correspond à ces filtres.",
+    "reset": "Réinitialiser les filtres"
+  },
+  "new_dialog": {
+    "title": "Nouvelle facture",
+    "client": "Client",
+    "client_placeholder": "Choisir un client",
+    "project": "Projet (facultatif)",
+    "no_project": "Aucun projet",
+    "project_help": "Sans projet, vous composerez la facture à partir de lignes libres.",
+    "selection_required": "Choisissez un client ou un projet.",
+    "cancel": "Annuler la création",
+    "continue": "Continuer vers la composition"
+  }
+}

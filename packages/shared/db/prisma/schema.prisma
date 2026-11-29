@@ -48,7 +48,10 @@ model Organization {
   country       String    @default("FR")
   defaultLocale String    @default("fr")
   // === Identité légale vendeur (v1.2 Phase 3, FX-01 — EN16931 BR-CO-26 / BR-09) — Prisma-only, Better Auth ignore ===
-  siren           String?
+  siret           String? // SIRET 14 chiffres (v1.3 P2, D-01) ; une valeur héritée à 9 chiffres est signalée SIRET manquant par la checklist, D-02
+  vatOnDebits     Boolean @default(false) // v1.3 P2 D-08 : option TVA sur les débits (owner-only, NORMAL seulement)
+  defaultOperationCategory OperationCategory @default(SERVICES) // v1.3 P2 D-05
+  routingAddress  String? // v1.3 P2 D-10 : surcharge facultative de l'adresse de routage (BT-34)
   legalStreet     String?
   legalPostalCode String?
   legalCity       String?
@@ -80,6 +83,23 @@ model Organization {
   memberProfiles    MemberProfile[]
   // v1.2 Phase 5 — chrono persisté (SCOPED_MODEL orgId direct)
   timerSessions     TimerSession[]
+  // v1.3 Phase 4 — colonnes Prisma-only (assistant de premier lancement, IA, export mensuel)
+  onboardingCompletedAt DateTime? // D-06b : posée sur les orgs antérieures par la migration ; null = assistant à faire
+  aiEnabled             Boolean   @default(true)
+  invoiceExportEnabled  Boolean   @default(false)
+  // v1.3 Phase 4 — relations inverses (SCOPED_MODELS orgId direct)
+  usageCounters     UsageCounter[]
+  orgExports        OrgExport[]
+  // v1.3 Phase 5 — interrupteur MCP par organisation (D-05 : activé par défaut) + relations inverses
+  mcpEnabled        Boolean   @default(true)
+  mcpConnections    McpConnection[]
+  mcpAudits         McpAudit[]
+  // v1.3 Phase 6 — relations inverses de la transmission PA (SCOPED_MODELS orgId direct)
+  eInvoiceConnection        EInvoiceConnection?
+  invoiceTransmissions      InvoiceTransmission[]
+  invoiceTransmissionEvents InvoiceTransmissionEvent[]
+  // v1.3 Phase 7 — relation inverse de la notification d'encaissement (SCOPED_MODELS orgId direct)
+  invoiceCollectionNotices  InvoiceCollectionNotice[]
 
   @@map("organization")
 }
@@ -105,6 +125,13 @@ enum VatRegime {
   FRANCHISE
   NORMAL
   INTRACOM
+}
+
+// OperationCategory : nature de l'opération (v1.3 P2, LEGAL-03) — biens, services ou mixte.
+enum OperationCategory {
+  GOODS
+  SERVICES
+  MIXED
 }
 
 // === CRM minimal (Phase 2) ===
@@ -281,6 +308,8 @@ model QuoteLine {
   unitPrice   Decimal @db.Decimal(12, 2)
   vatRate     Decimal @default(0.20) @db.Decimal(5, 4) // taux TVA par ligne (0.20 = 20%) — backfill 0.20 sur lignes existantes
   position    Int
+  // v1.3 Phase 5 (D-07) — ligne générée par l'IA à vérifier ; interne, jamais dans un DTO public
+  needsReview Boolean @default(false)
   proposal    Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
 
   @@index([proposalId])
@@ -389,11 +418,21 @@ enum InvoiceSeries {
   AV
 }
 
-// InvoiceSource : provenance d'une ligne de facture — budget projet, temps facturable (T&M), ou libre.
+// InvoiceSource : provenance d'une ligne de facture — budget projet, temps facturable (T&M), libre, ou acompte (v1.3 P3).
 enum InvoiceSource {
   BUDGET
   TIME
   FREE
+  DEPOSIT
+}
+
+// DepositEmailStatus : v1.3 P3 — état de l'envoi par email d'une facture d'acompte ; NULL = facture hors acompte.
+enum DepositEmailStatus {
+  PENDING
+  SENT
+  FAILED
+  NO_SMTP
+  NO_RECIPIENT
 }
 
 // InvoicePaymentMethod : D-13 : moyen d'un paiement manuel hors Stripe ; NULL = Stripe ou historique.
@@ -542,6 +581,9 @@ model Invoice {
   vatSnapshot        Json? // VatTotals figé à l'émission (INV-06)
   sellerSnapshot     Json? // identité org figée (name, vatNumber, country, regime)
   buyerSnapshot      Json? // identité client figée (name, siren) — immuabilité légale
+  // v1.3 P2 : nullable, une facture émise avant la phase garde NULL (aucune catégorie inventée) ; les brouillons reçoivent SERVICES par défaut
+  operationCategory  OperationCategory? @default(SERVICES)
+  deliveryAddress    Json? // {street, postalCode, city, country} facultatif (D-12, BG-15)
   htTotal            Decimal?       @db.Decimal(12, 2)
   vatTotal           Decimal?       @db.Decimal(12, 2)
   ttcTotal           Decimal?       @db.Decimal(12, 2)
@@ -552,6 +594,15 @@ model Invoice {
   paymentMethod      InvoicePaymentMethod?
   lastReminderAt     DateTime?
   reminderCount      Int            @default(0)
+  // v1.3 P3 : facture d'acompte. depositPaymentId @unique = une facture d'acompte par Payment (C-02, idempotence en base).
+  depositPaymentId   String?        @unique
+  depositSnapshot    Json? // { collectedAt, collectedCents, gapCents } figé à l'émission (D-23)
+  priorInvoiceRefs   Json? // factures d'acompte déduites par une facture finale : [{ number, issuedAt }] (BT-25/26)
+  depositSelection   Json? // choix des acomptes repris sur un brouillon de facture finale
+  depositEmailStatus DepositEmailStatus?
+  depositEmailAt     DateTime?
+  // v1.3 P3 (D-15, C-03) : posé par la migration sur les factures déjà émises à la bascule, par instance.
+  issuedBeforeDepositCutover Boolean @default(false)
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
   org                Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -559,9 +610,15 @@ model Invoice {
   clientOrg          ClientOrg?     @relation(fields: [clientOrgId], references: [id], onDelete: SetNull)
   correctedInvoice   Invoice?       @relation("InvoiceCorrection", fields: [correctedInvoiceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   creditNotes        Invoice[]      @relation("InvoiceCorrection")
-  lines              InvoiceLine[]
+  lines              InvoiceLine[]  @relation("InvoiceLines")
   timeEntries        TimeEntry[]
-  payments           Payment[]
+  payments           Payment[]      @relation("InvoicePayments")
+  depositPayment     Payment?       @relation("DepositInvoice", fields: [depositPaymentId], references: [id], onDelete: Restrict)
+  depositReprises    InvoiceLine[]  @relation("LineDepositInvoice")
+  transmission       InvoiceTransmission? // v1.3 P6 : transmission à la PA (au plus une par facture)
+  // v1.3 P7 (D-15, EINV-08) : n° d'engagement Chorus Pro, modifiable sur un brouillon, figé par l'immuabilité après émission
+  commitmentNumber   String?
+  collectionNotice   InvoiceCollectionNotice? // v1.3 P7 : notification d'encaissement (212) de cette facture
 
   @@unique([orgId, invoiceNumber])
   @@index([orgId])
@@ -582,9 +639,18 @@ model InvoiceLine {
   unitPrice   Decimal       @db.Decimal(12, 2)
   vatRate     Decimal       @default("0.20") @db.Decimal(5, 4)
   position    Int
-  invoice     Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  // v1.3 P3 : ligne de reprise d'un acompte sur une facture finale. Au plus un des deux liens (CHECK en base).
+  depositInvoiceId String?
+  depositPaymentId String?
+  invoice     Invoice       @relation("InvoiceLines", fields: [invoiceId], references: [id], onDelete: Cascade)
+  depositInvoice Invoice?   @relation("LineDepositInvoice", fields: [depositInvoiceId], references: [id], onDelete: Restrict)
+  depositPayment Payment?   @relation("LineDepositPayment", fields: [depositPaymentId], references: [id], onDelete: Restrict)
 
+  @@unique([invoiceId, depositInvoiceId, vatRate])
+  @@unique([invoiceId, depositPaymentId, vatRate])
   @@index([invoiceId])
+  @@index([depositInvoiceId])
+  @@index([depositPaymentId])
 }
 
 // InvoiceCounter : compteur séquentiel gapless par org/an/série (INV-04). SCOPED_MODEL pour les ops
@@ -638,11 +704,16 @@ model Payment {
   tokenExpiresAt        DateTime? // v1.3 PROD-01/D-01 — lien de facture valable 30 j ; NULL = pas d'expiration (acomptes/soldes)
   tokenRevokedAt        DateTime? // v1.3 D-02 — lien remplacé ; jamais FAILED comme marqueur
   tokenKid              String? // v1.3 PROD-02 — identifiant du secret de dérivation ; NULL = lien hérité (kid logique legacy, BETTER_AUTH_SECRET)
+  paidAt                DateTime? // v1.3 P3 C-05 — date d'encaissement (event.created), écrite dans la transaction du passage PAID
+  legacyUninvoiced      Boolean       @default(false) // v1.3 P3 C-03 — acompte/solde PAID avant la bascule : jamais de facture d'acompte rétroactive
+  legacySweptAt         DateTime? // v1.3 P3 G-03-1 — date du rattachement par le balayage du démarrage ; NULL pour un paiement marqué par la migration (A-2) ou non historique
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
   org                   Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   project               Project?      @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  invoice               Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  invoice               Invoice?      @relation("InvoicePayments", fields: [invoiceId], references: [id], onDelete: SetNull)
+  depositInvoice        Invoice?      @relation("DepositInvoice")
+  depositReprises       InvoiceLine[] @relation("LineDepositPayment")
 
   @@index([orgId])
   @@index([projectId])
@@ -672,9 +743,13 @@ model ApiKey {
   prefix    String // "ksl_live_" + 8 chars (affiché pour identification)
   revokedAt DateTime?
   createdAt DateTime     @default(now())
+  // v1.3 Phase 5 (D-02) — créateur de la clé, SANS clé étrangère (la table "user" n'existe pas encore
+  // au migrate deploy d'une installation neuve, précédent LegalAcceptance). Null = clé historique : lecture seule sur MCP.
+  userId    String?
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   @@index([orgId])
+  @@index([userId])
 }
 
 // === Webhooks sortants (Phase 5, API-03/05) ===
@@ -756,6 +831,9 @@ model ClientOrg {
   street     String?
   postalCode String?
   city       String?
+  isPublicEntity Boolean @default(false) // v1.3 P2 D-04 : entité publique => SIRET 14 chiffres exigé
+  routingAddress String? // v1.3 P2 D-10 : surcharge facultative de l'adresse de routage (BT-49)
+  serviceCode    String? // v1.3 P7 D-15 : code service Chorus Pro, valeur par défaut des factures du client (EINV-08)
   createdAt DateTime  @default(now())
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   contacts  Contact[]
@@ -817,4 +895,295 @@ model PortalFile {
   @@index([orgId])
   @@index([contactId])
   @@index([orgId, contactId])
+}
+
+// === v1.3 Phase 4 — inscription, onboarding, RGPD ===
+
+// LegalDocumentKind : documents légaux soumis à acceptation (CGU, politique de confidentialité).
+enum LegalDocumentKind {
+  TERMS
+  PRIVACY
+}
+
+// LegalAcceptance : preuve d'acceptation d'une version d'un document par un utilisateur.
+// userId SANS clé étrangère : la table `user` (Better Auth) n'existe pas encore au `migrate deploy`
+// d'une installation neuve. PAS d'orgId (hors SCOPED_MODELS). Aucune IP ni agent utilisateur
+// (minimisation, U-21).
+model LegalAcceptance {
+  id         String            @id @default(uuid())
+  userId     String
+  document   LegalDocumentKind
+  version    String
+  acceptedAt DateTime          @default(now())
+
+  @@unique([userId, document, version])
+  @@index([userId])
+}
+
+// UsageKind : nature d'un quota mensuel (génération IA, export PDF).
+enum UsageKind {
+  AI
+  PDF
+}
+
+// UsageCounter : consommation mensuelle (période AAAA-MM, heure de Paris) par org et par nature.
+// orgId direct -> DANS SCOPED_MODELS.
+model UsageCounter {
+  id           String       @id @default(uuid())
+  orgId        String
+  kind         UsageKind
+  period       String
+  count        Int          @default(0)
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, kind, period])
+}
+
+enum OrgExportKind {
+  RGPD
+  INVOICES
+}
+
+enum OrgExportStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum OrgExportDelivery {
+  ATTACHMENT
+  LINK
+}
+
+// OrgExport : export RGPD ou export mensuel des factures. orgId direct -> DANS SCOPED_MODELS.
+// Postgres traite les NULL comme distincts : l'index unique ne contraint que les exports mensuels
+// (period non nul).
+model OrgExport {
+  id           String            @id @default(uuid())
+  orgId        String
+  kind         OrgExportKind
+  period       String?
+  status       OrgExportStatus   @default(PENDING)
+  delivery     OrgExportDelivery?
+  objectKey    String?
+  sizeBytes    BigInt?
+  requestedBy  String?
+  errorCode    String?
+  createdAt    DateTime          @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  expiresAt    DateTime?
+  downloadedAt DateTime?
+  organization Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, kind, period])
+  @@index([orgId, kind, createdAt])
+}
+
+// InstanceState : marqueurs d'état d'instance (reprise D-06 une seule fois). PAS d'orgId.
+model InstanceState {
+  key       String   @id
+  value     String?
+  createdAt DateTime @default(now())
+}
+
+// === Pilotage par assistant IA (v1.3 Phase 5, MCP-01..04) ===
+// McpConnection : une connexion d'assistant = un (org, utilisateur, application) (D-03), une seule org.
+// SCOPED_MODELS orgId direct. userId SANS clé étrangère (table "user" absente au migrate deploy d'une
+// installation neuve). Une connexion révoquée est supprimée, pas archivée.
+model McpConnection {
+  id         String       @id @default(uuid())
+  orgId      String
+  userId     String
+  clientId   String
+  clientName String
+  readOnly   Boolean
+  createdAt  DateTime     @default(now())
+  lastUsedAt DateTime?
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId, clientId])
+  @@index([userId])
+}
+
+// McpToolOutcome : issue d'un appel d'outil MCP journalisé.
+enum McpToolOutcome {
+  OK
+  REFUSED_SCOPE
+  REFUSED_ROLE
+  VALIDATION_ERROR
+  NOT_FOUND
+  ERROR
+}
+
+// McpAudit : journal des appels d'outils MCP. JAMAIS d'arguments d'outil ni de contenu client.
+// SCOPED_MODELS orgId direct.
+model McpAudit {
+  id           String         @id @default(uuid())
+  orgId        String
+  userId       String?
+  connectionId String?
+  apiKeyId     String?
+  tool         String
+  outcome      McpToolOutcome
+  targetId     String?
+  createdAt    DateTime       @default(now())
+  org          Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+}
+
+// === Transmission à la plateforme agréée (v1.3 Phase 6, EINV-01..03 / EINV-05) ===
+enum EInvoiceProvider {
+  SUPER_PDP
+}
+
+enum EInvoiceConnectionStatus {
+  ACTIVE
+  BLOCKED
+  DISCONNECTED
+}
+
+// EInvoiceConnection : connexion de l'org à sa PA (D-05), au plus une par org (unique orgId).
+// SCOPED_MODELS orgId direct. Les identifiants ne sont stockés que chiffrés (credentialsCipher) et ne sont
+// jamais exportés. À la déconnexion la ligne reste (DISCONNECTED, identifiants effacés, curseur gardé).
+model EInvoiceConnection {
+  id                String                   @id @default(uuid())
+  orgId             String                   @unique
+  provider          EInvoiceProvider         @default(SUPER_PDP)
+  status            EInvoiceConnectionStatus
+  credentialsCipher String?
+  credentialsKeyId  String?
+  env               String?
+  companySiren      String?
+  activatedAt       DateTime?
+  lastTestAt        DateTime?
+  lastTestOk        Boolean?
+  lastTestErrorCode String?
+  lastEventId       BigInt? // curseur du relevé des événements PA (06-06)
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  org               Organization             @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+enum InvoiceTransmissionStatus {
+  PENDING
+  SUBMITTING
+  SUBMITTED
+  DEPOSITED
+  REJECTED
+  REFUSED
+  FAILED
+  NOT_APPLICABLE
+}
+
+// InvoiceTransmission : machine à états de la transmission d'une facture à la PA (D-06) et ligne d'outbox
+// (D-07, D-09 : bail, prochain essai, compteurs). Une transmission par facture (unique invoiceId).
+// SCOPED_MODELS orgId direct. frozenKey/frozenSha256 : copie figée des octets transmis (D-10).
+model InvoiceTransmission {
+  id              String                     @id @default(uuid())
+  orgId           String
+  invoiceId       String                     @unique
+  status          InvoiceTransmissionStatus
+  reasonCode      String?
+  lifecycleCode   String?
+  paInvoiceId     String?
+  paReason        String?
+  frozenKey       String?
+  frozenSha256    String?
+  attempts        Int                        @default(0)
+  fileAttempts    Int                        @default(0)
+  nextAttemptAt   DateTime?
+  lockedUntil     DateTime?
+  submitStartedAt DateTime?
+  lastEventAt     DateTime?
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+  org             Organization               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice         Invoice                    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  events          InvoiceTransmissionEvent[]
+  collectionNotice InvoiceCollectionNotice? // v1.3 P7 : notification d'encaissement (212) de cette transmission
+
+  @@index([orgId, status])
+  @@index([status, nextAttemptAt])
+  @@index([orgId, paInvoiceId])
+}
+
+enum InvoiceTransmissionEventKind {
+  QUEUED
+  FILE_FROZEN
+  SENT
+  FAILED
+  RETRIED
+  PA_LIFECYCLE
+  PA_REJECTED
+  PA_OTHER
+  // v1.3 P7 : événements propres à Kessel de la notification d'encaissement (jamais affichés avec une ligne de détail)
+  COLLECTION_QUEUED
+  COLLECTION_SENT
+  COLLECTION_RETRYING
+  COLLECTION_FAILED
+}
+
+// InvoiceTransmissionEvent : historique en ajout seul d'une transmission. Porte son propre orgId
+// (SCOPED_MODELS) : le relevé (06-06) l'écrit en transaction non scopée avec orgId explicite et le web
+// le lit par forOrg. paEventId nul pour les événements propres à Kessel (plusieurs NULL admis par l'unique).
+model InvoiceTransmissionEvent {
+  id             String                       @id @default(uuid())
+  orgId          String
+  transmissionId String
+  kind           InvoiceTransmissionEventKind
+  paEventId      String?
+  lifecycleCode  String?
+  rawCode        String?
+  reason         String?
+  occurredAt     DateTime
+  createdAt      DateTime                     @default(now())
+  org            Organization                 @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  transmission   InvoiceTransmission          @relation(fields: [transmissionId], references: [id], onDelete: Cascade)
+
+  @@unique([transmissionId, paEventId])
+  @@index([orgId, transmissionId, occurredAt])
+}
+
+enum InvoiceCollectionNoticeStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+  NOT_DUE
+}
+
+// InvoiceCollectionNotice : ligne d'outbox de la notification d'encaissement (statut 212) poussée à la PA
+// quand une facture transmise est payée (v1.3 phase 7, EINV-04, D-01). Table séparée de InvoiceTransmission
+// (ajout à côté, pas de généralisation) : nextAttemptAt / lockedUntil de la transmission servent déjà au
+// verrou d'envoi et au marqueur de rattrapage du relevé, et invoiceId y reste unique.
+// SCOPED_MODELS orgId direct. transmissionId @unique et invoiceId @unique : garde d'idempotence en base du
+// push (une seule notification par transmission et par facture, même sous deux paiements concurrents).
+// reportedData : tableau figé [{ vatRatePercent, amount }] ([] pour NOT_DUE). lastErrorCode porte la raison
+// de non-exigibilité (NOT_DUE) ou le code de refus / RETRIES_EXHAUSTED / NEGATIVE_RATE_SPLIT (FAILED).
+model InvoiceCollectionNotice {
+  id             String                        @id @default(uuid())
+  orgId          String
+  invoiceId      String                        @unique
+  transmissionId String                        @unique
+  status         InvoiceCollectionNoticeStatus
+  reportedData   Json
+  paidOn         String
+  currency       String                        @default("EUR")
+  attempts       Int                           @default(0)
+  nextAttemptAt  DateTime?
+  lockedUntil    DateTime?
+  sendStartedAt  DateTime?
+  paEventId      String?
+  lastErrorCode  String?
+  createdAt      DateTime                      @default(now())
+  updatedAt      DateTime                      @updatedAt
+  org            Organization                  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice        Invoice                       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  transmission   InvoiceTransmission           @relation(fields: [transmissionId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status])
+  @@index([status, nextAttemptAt])
 }

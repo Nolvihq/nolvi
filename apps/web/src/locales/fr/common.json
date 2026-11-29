@@ -1,0 +1,36 @@
+{
+  "app": {
+    "title": "Kessel"
+  },
+  "language": {
+    "switch_label": "Langue de l'interface",
+    "org_effect": "Cette langue s'applique aussi aux e-mails et aux documents de votre organisation.",
+    "fr_name": "Français",
+    "en_name": "English"
+  },
+  "actions": {
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "cancel": "Annuler",
+    "retry": "Réessayer",
+    "close": "Fermer",
+    "delete": "Supprimer",
+    "confirm": "Confirmer",
+    "back": "Retour",
+    "continue": "Continuer",
+    "edit": "Modifier",
+    "copy": "Copier",
+    "copied": "Copié"
+  },
+  "states": {
+    "error": {
+      "heading": "Impossible de charger les données.",
+      "body": "Vérifiez votre connexion et réessayez.",
+      "retry": "Réessayer"
+    },
+    "forbidden": {
+      "heading": "Accès réservé",
+      "body": "Cette page est réservée au propriétaire de l'organisation."
+    }
+  }
+}

@@ -8,7 +8,7 @@ import "@/app/styles.css";
 // ni de feature métier (ajoutés aux phases suivantes via la couche `pages`).
 const rootElement = document.getElementById("root");
 if (!rootElement) {
-  throw new Error("Root element #root introuvable dans index.html");
+  throw new Error("Root element #root introuvable dans index.html"); // i18n-ignore: erreur de démarrage développeur
 }
 
 createRoot(rootElement).render(

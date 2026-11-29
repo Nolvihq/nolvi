@@ -55,6 +55,7 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
@@ -160,6 +161,35 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
       body: JSON.stringify({ dueDate: "2027-01-01T00:00:00.000Z" }),
     });
     expect(res.status).toBe(403);
+  });
+
+  // I18N-01 : la garde d'immuabilité vient de @kessel/invoicing (clé domain.invoicing.immutable), traduite par le filtre de l'API.
+  describe("refus d'immuabilité traduit (I18N-01)", () => {
+    async function patchIssued(headers: Record<string, string>): Promise<Response> {
+      const draft = await createDraft(ownerCookie);
+      expect((await issue(ownerCookie, draft.id)).status).toBe(201);
+      return fetch(`${app.baseUrl}/api/invoices/${draft.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: ownerCookie, ...headers },
+        body: JSON.stringify({ dueDate: "2027-01-01T00:00:00.000Z" }),
+      });
+    }
+
+    it("Accept-Language en : message anglais, même statut 403, sans clé dans le corps", async () => {
+      const res = await patchIssued({ "accept-language": "en" });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        statusCode: 403,
+        error: "Forbidden",
+        message: "Issued invoice: it can no longer be changed.",
+      });
+    });
+
+    it("sans langue : message français inchangé, même statut 403", async () => {
+      const res = await patchIssued({});
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ statusCode: 403, error: "Forbidden", message: "Facture émise : immuable." });
+    });
   });
 
   it("INV-05 (T-02-22) : DELETE sur une facture ISSUED -> 403", async () => {
@@ -459,6 +489,135 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     const overdue = (await getJson<{ id: string }[]>(ownerCookie, "/api/invoices?overdue=true")).body;
     expect(overdue.map((i) => i.id)).not.toContain(draft.id);
     expect((await reminder(ownerCookie, draft.id)).status).toBe(400);
+  });
+
+  // === v1.3 P2 : catégorie d'opération et adresse de livraison du brouillon (D-05, D-12) ===
+
+  async function patchInvoice(id: string, body: unknown): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/invoices/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie: ownerCookie },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const DELIVERY = { street: "3 rue du Dépôt", postalCode: "13001", city: "Marseille", country: "fr" };
+
+  it("D-05/D-12 : PATCH catégorie + adresse -> 200, pays normalisé en FR ; SERVICES efface l'adresse", async () => {
+    const draft = await createDraft(ownerCookie);
+
+    const res = await patchInvoice(draft.id, { operationCategory: "GOODS", deliveryAddress: DELIVERY });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { operationCategory: string; deliveryAddress: { country: string } };
+    expect(body.operationCategory).toBe("GOODS");
+    expect(body.deliveryAddress).toEqual({ ...DELIVERY, country: "FR" });
+
+    const back = await patchInvoice(draft.id, { operationCategory: "SERVICES" });
+    expect(back.status).toBe(200);
+    expect(((await back.json()) as { deliveryAddress: unknown }).deliveryAddress).toBeNull();
+  });
+
+  it("D-12 : adresse invalide (pays absent ou ZZ, rue de 201 caractères) ou catégorie inconnue -> 400", async () => {
+    const draft = await createDraft(ownerCookie);
+    const bad = [
+      { deliveryAddress: { street: "x", postalCode: "1", city: "y" } },
+      { deliveryAddress: { ...DELIVERY, country: "ZZ" } },
+      { deliveryAddress: { ...DELIVERY, street: "a".repeat(201) } },
+      { operationCategory: "OTHER" },
+    ];
+    for (const body of bad) {
+      expect((await patchInvoice(draft.id, body)).status).toBe(400);
+    }
+  });
+
+  it("revue 02-04 : tableau, adresse blanche ou catégorie null -> 400, base inchangée", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect((await patchInvoice(draft.id, { operationCategory: "GOODS", deliveryAddress: DELIVERY })).status).toBe(200);
+    const bad = [
+      { deliveryAddress: [DELIVERY] },
+      { deliveryAddress: [] },
+      { deliveryAddress: { ...DELIVERY, street: "   " } },
+      { deliveryAddress: { ...DELIVERY, postalCode: "  " } },
+      { deliveryAddress: { ...DELIVERY, city: "\t" } },
+      { deliveryAddress: { ...DELIVERY, country: "  " } },
+      { operationCategory: null },
+    ];
+    for (const body of bad) {
+      expect((await patchInvoice(draft.id, body)).status).toBe(400);
+    }
+    const after = (await getJson<{ operationCategory: string; deliveryAddress: unknown }>(
+      ownerCookie,
+      `/api/invoices/${draft.id}`,
+    )).body;
+    expect(after.operationCategory).toBe("GOODS");
+    expect(after.deliveryAddress).toEqual({ ...DELIVERY, country: "FR" });
+  });
+
+  it("revue 02-04 : adresse valide entourée d'espaces -> 200, stockée sans espaces", async () => {
+    const draft = await createDraft(ownerCookie);
+    const res = await patchInvoice(draft.id, {
+      operationCategory: "GOODS",
+      deliveryAddress: { street: "  3 rue du Dépôt ", postalCode: " 13001 ", city: " Marseille  ", country: " fr " },
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { deliveryAddress: unknown }).deliveryAddress).toEqual({
+      ...DELIVERY,
+      country: "FR",
+    });
+  });
+
+  it("T-02-17 : sellerSnapshot dans le PATCH est ignoré (whitelist)", async () => {
+    const draft = await createDraft(ownerCookie);
+    const res = await patchInvoice(draft.id, { sellerSnapshot: { name: "Pirate" }, operationCategory: "MIXED" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { sellerSnapshot: unknown }).sellerSnapshot).toBeNull();
+  });
+
+  it("T-02-16 : PATCH catégorie sur une facture ISSUED -> 403", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect((await issue(ownerCookie, draft.id)).status).toBe(201);
+    expect((await patchInvoice(draft.id, { operationCategory: "GOODS" })).status).toBe(403);
+  });
+
+  // === Phase 7 (07-14) : numéro d'engagement Chorus Pro du brouillon (D-15) ===
+
+  it("D-15 : PATCH commitmentNumber -> 200, relu par GET, rogné ; vide l'efface", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect(((await getJson<{ commitmentNumber: unknown }>(ownerCookie, `/api/invoices/${draft.id}`)).body).commitmentNumber).toBeNull();
+
+    const res = await patchInvoice(draft.id, { commitmentNumber: "  EJ-2026-0042 " });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { commitmentNumber: string }).commitmentNumber).toBe("EJ-2026-0042");
+    const back = (await getJson<{ commitmentNumber: string }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
+    expect(back.commitmentNumber).toBe("EJ-2026-0042");
+
+    const cleared = await patchInvoice(draft.id, { commitmentNumber: "   " });
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as { commitmentNumber: unknown }).commitmentNumber).toBeNull();
+  });
+
+  it("D-15 : commitmentNumber de 101 caractères ou avec caractère de contrôle -> 400, valeur inchangée", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect((await patchInvoice(draft.id, { commitmentNumber: "EJ-1" })).status).toBe(200);
+    expect((await patchInvoice(draft.id, { commitmentNumber: "a".repeat(100) })).status).toBe(200);
+    for (const bad of ["a".repeat(101), "EJ\u0000-1", "EJ\n1", "EJ\uFFFE1", "EJ\uFFFF1", 42]) {
+      expect((await patchInvoice(draft.id, { commitmentNumber: bad })).status).toBe(400);
+    }
+    const after = (await getJson<{ commitmentNumber: string }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
+    expect(after.commitmentNumber).toBe("a".repeat(100));
+  });
+
+  it("D-15 / T-07-43 : PATCH commitmentNumber sur une facture ISSUED -> 403, valeur inchangée", async () => {
+    const draft = await createDraft(ownerCookie);
+    expect((await patchInvoice(draft.id, { commitmentNumber: "EJ-2026-0042" })).status).toBe(200);
+    expect((await issue(ownerCookie, draft.id)).status).toBe(201);
+    // CR-01 : le client de ce spec est privé, le n° d'engagement résiduel est effacé à l'émission.
+    const issued = (await getJson<{ commitmentNumber: string | null }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
+    expect(issued.commitmentNumber).toBeNull();
+
+    expect((await patchInvoice(draft.id, { commitmentNumber: "EJ-AUTRE" })).status).toBe(403);
+    const after = (await getJson<{ commitmentNumber: string | null }>(ownerCookie, `/api/invoices/${draft.id}`)).body;
+    expect(after.commitmentNumber).toBeNull();
   });
 
   // === Phase 7 (07-04) : taux de TVA par ligne sur brouillon (D-07) ===

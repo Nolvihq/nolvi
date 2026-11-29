@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Download } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { DateWindow } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
 import { formatDateFr } from "@/entities/profitability/model";
@@ -15,29 +16,28 @@ interface ExportsTabProps {
 }
 
 export function ExportsTab({ window, onForbidden }: ExportsTabProps) {
+  const { t } = useTranslation();
   return (
     <div>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <ExportCard
           kind="invoices"
-          title="Factures"
-          description="Factures émises et payées, avoirs en montants négatifs. Brouillons exclus. Filtré sur la date d'émission."
-          buttonLabel="Télécharger les factures"
+          title={t("profitability:exports.invoices_title")}
+          description={t("profitability:exports.invoices_description")}
+          buttonLabel={t("profitability:exports.invoices_button")}
           window={window}
           onForbidden={onForbidden}
         />
         <ExportCard
           kind="time-entries"
-          title="Temps"
-          description="Temps saisi hors saisies rejetées, avec membre et montant au taux facturé. Le coût interne n'est jamais inclus."
-          buttonLabel="Télécharger le temps"
+          title={t("profitability:exports.time_title")}
+          description={t("profitability:exports.time_description")}
+          buttonLabel={t("profitability:exports.time_button")}
           window={window}
           onForbidden={onForbidden}
         />
       </div>
-      <p className="mt-4 text-xs text-slate-500">
-        Format Excel FR : séparateur point-virgule, virgule décimale, dates JJ/MM/AAAA, encodage UTF-8.
-      </p>
+      <p className="mt-4 text-xs text-slate-500">{t("profitability:exports.format_note")}</p>
     </div>
   );
 }
@@ -50,6 +50,7 @@ interface ExportCardProps extends ExportsTabProps {
 }
 
 function ExportCard({ kind, title, description, buttonLabel, window, onForbidden }: ExportCardProps) {
+  const { t } = useTranslation();
   const { download, isPending, forbidden } = useCsvDownload(kind);
 
   useEffect(() => {
@@ -62,7 +63,7 @@ function ExportCard({ kind, title, description, buttonLabel, window, onForbidden
       <p className="text-sm text-slate-500">{description}</p>
       {window !== null && (
         <p className="text-xs text-slate-500">
-          Du {formatDateFr(window.from)} au {formatDateFr(window.to)}
+          {t("profitability:period.range", { from: formatDateFr(window.from), to: formatDateFr(window.to) })}
         </p>
       )}
       <Button
@@ -74,7 +75,7 @@ function ExportCard({ kind, title, description, buttonLabel, window, onForbidden
         }}
       >
         <Download className="h-4 w-4" />
-        {isPending ? "Préparation…" : buttonLabel}
+        {isPending ? t("profitability:exports.preparing") : buttonLabel}
       </Button>
     </div>
   );

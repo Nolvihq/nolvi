@@ -1,0 +1,77 @@
+{
+  "checklist": {
+    "title": "Getting started",
+    "progress": "{{done}} of {{total}}",
+    "subtitle": "This list follows the real state of your workspace.",
+    "hide": "Hide",
+    "hide_aria": "Hide the getting started checklist",
+    "hidden_line": "Getting started checklist hidden.",
+    "show": "Show",
+    "step_done": "Done",
+    "step_todo": "To do",
+    "missing": "Missing: {{labels}}.",
+    "owner_hint": "To be completed by the organisation owner.",
+    "complete_cta": "Complete",
+    "steps": {
+      "legal_identity": {
+        "title": "Complete legal identity"
+      },
+      "first_client": {
+        "title": "Create your first client",
+        "body": "You need a client to issue an invoice.",
+        "cta": "Add a client"
+      },
+      "first_proposal_sent": {
+        "title": "Send your first proposal",
+        "body": "Create a proposal from a deal, then send it to your client.",
+        "cta": "View proposals"
+      },
+      "first_invoice_issued": {
+        "title": "Issue your first invoice",
+        "body": "Issue an invoice once your legal identity is complete.",
+        "cta": "View invoices"
+      }
+    },
+    "instance": {
+      "title": "Instance",
+      "help": "These settings are made in the API configuration.",
+      "smtp_ok": "Email (SMTP): configured.",
+      "smtp_missing": "Email (SMTP) not configured: no email verification, no password reset by email, no monthly invoice export.",
+      "stripe_ok": "Payment (Stripe): configured.",
+      "stripe_missing": "Payment (Stripe) not configured: payment links are not available.",
+      "ai_missing": "AI not configured: proposal generation with AI is unavailable.",
+      "ai_configured": "AI: configured ({{provider}}, {{model}}). {{status}}",
+      "ai_model_tested": "Model tested by the project.",
+      "ai_model_untested": "Model not tested.",
+      "public_url_local": "The public URL of the instance points to localhost: the links in emails will not work from another machine."
+    }
+  },
+  "wizard": {
+    "save_error": "Could not save. Try again.",
+    "ready_toast": "Your workspace is ready.",
+    "name_required": "Enter the name of your organisation.",
+    "save_continue": "Save and continue",
+    "save_finish": "Save and finish",
+    "pending": "Saving…",
+    "back": "Back",
+    "skip": "Skip this step",
+    "org_name_label": "Organisation name",
+    "progress_step": "Step {{step}} of {{total}}",
+    "progress_label": "Setup progress",
+    "sign_out": "Sign out",
+    "steps": {
+      "name": {
+        "title": "What is your organisation called?",
+        "help": "It appears on your proposals and invoices. You can change it later."
+      },
+      "legal": {
+        "title": "Your legal information",
+        "help": "It is required to issue an invoice. You can complete it later from the checklist."
+      },
+      "branding": {
+        "title": "Your logo and colour",
+        "help": "They customise your clients' portal. You can change them at any time in Branding."
+      }
+    }
+  }
+}

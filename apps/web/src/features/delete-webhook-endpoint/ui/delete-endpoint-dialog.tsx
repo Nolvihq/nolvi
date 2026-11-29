@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +21,7 @@ interface DeleteEndpointDialogProps {
 }
 
 export function DeleteEndpointDialog({ endpoint, onOpenChange }: DeleteEndpointDialogProps) {
+  const { t } = useTranslation();
   const { mutate: deleteEndpoint, isPending } = useDeleteEndpoint(() => onOpenChange(false));
 
   function handleDelete() {
@@ -31,19 +33,17 @@ export function DeleteEndpointDialog({ endpoint, onOpenChange }: DeleteEndpointD
     <AlertDialog open={endpoint !== null} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Supprimer cet endpoint ?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Les livraisons en cours seront abandonnées. Cette action est irréversible.
-          </AlertDialogDescription>
+          <AlertDialogTitle>{t("settings-api:dialogs.delete_endpoint.title")}</AlertDialogTitle>
+          <AlertDialogDescription>{t("settings-api:dialogs.delete_endpoint.body")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isPending}>Annuler</AlertDialogCancel>
+          <AlertDialogCancel disabled={isPending}>{t("settings-api:dialogs.delete_endpoint.cancel")}</AlertDialogCancel>
           <AlertDialogAction
             onClick={handleDelete}
             disabled={isPending}
             className="border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
           >
-            {isPending ? "Suppression…" : "Supprimer"}
+            {isPending ? t("settings-api:dialogs.delete_endpoint.pending") : t("settings-api:dialogs.delete_endpoint.confirm")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

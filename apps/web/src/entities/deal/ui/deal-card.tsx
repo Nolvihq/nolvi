@@ -1,24 +1,13 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Deal } from "@/entities/deal/model";
+import { formatEur } from "@/shared/lib/format";
 
 // DealCard — composant draggable pour le kanban pipeline (CRM-04).
 // Utilise useSortable(@dnd-kit/sortable) : spread attributes+listeners sur le conteneur,
 // transform CSS pour l'animation de déplacement, opacity réduite pendant le drag.
 // Badge ClientOrg violet (bg-violet-100 text-violet-700) affiché uniquement si clientOrgId renseigné
 // (UI-SPEC — badge réservé exclusivement à l'organisation cliente).
-
-const amountFormatter = new Intl.NumberFormat("fr-FR", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 2,
-});
-
-function formatAmount(amount: string | null): string {
-  if (amount == null) return "—";
-  const n = Number(amount);
-  return Number.isNaN(n) ? "—" : amountFormatter.format(n);
-}
 
 interface DealCardProps {
   deal: Deal;
@@ -67,7 +56,7 @@ export function DealCard({ deal, isDragging = false, contactName, orgName }: Dea
 
       {/* Line 3: montant + badge ClientOrg */}
       <div className="mt-1 flex items-center justify-between gap-2">
-        <span className="tabular-nums text-xs text-slate-700">{formatAmount(deal.amount)}</span>
+        <span className="tabular-nums text-xs text-slate-700">{formatEur(deal.amount)}</span>
         {deal.clientOrgId && orgName && (
           <span className="bg-violet-100 text-violet-700 text-xs rounded px-1.5 py-0.5 truncate max-w-[120px]">
             {orgName}
@@ -95,7 +84,7 @@ export function DealCardOverlay({
         <p className="mt-0.5 text-xs text-slate-500 truncate">{contactName}</p>
       )}
       <div className="mt-1 flex items-center justify-between gap-2">
-        <span className="tabular-nums text-xs text-slate-700">{formatAmount(deal.amount)}</span>
+        <span className="tabular-nums text-xs text-slate-700">{formatEur(deal.amount)}</span>
         {deal.clientOrgId && orgName && (
           <span className="bg-violet-100 text-violet-700 text-xs rounded px-1.5 py-0.5 truncate max-w-[120px]">
             {orgName}

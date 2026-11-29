@@ -1,0 +1,115 @@
+{
+  "pay_link": {
+    "credit_note_unavailable": "Lien de paiement indisponible pour un avoir.",
+    "invoice_not_issued": "Lien de paiement disponible uniquement sur une facture émise.",
+    "cancelled_by_credit_note": "Facture annulée par un avoir : paiement impossible.",
+    "no_total": "Facture sans total TTC : émission incomplète.",
+    "nothing_to_pay": "Rien à régler : les acomptes déjà versés couvrent cette facture.",
+    "revoke_in_progress": "Un paiement est en cours sur ce lien. Réessayez dans quelques minutes.",
+    "credit_note_not_payable": "Un avoir ne peut pas être marqué payé.",
+    "card_payment_received": "Un paiement par carte a déjà été reçu pour cette facture.",
+    "card_payment_unverified": "Paiement par carte à vérifier : marquage manuel impossible pour le moment.",
+    "card_payment_in_progress": "Un paiement par carte est en cours ou reçu pour cette facture : à vérifier avant de la marquer payée.",
+    "paid_date_future": "La date de paiement ne peut pas être dans le futur.",
+    "paid_date_before_issue": "La date de paiement ne peut pas précéder l'émission de la facture."
+  },
+  "invoices": {
+    "not_found": "Facture introuvable dans l'organisation.",
+    "already_paid": "Facture déjà payée.",
+    "only_issued_markable_paid": "Seule une facture émise peut être marquée payée.",
+    "cancelled_by_credit_note": "Facture annulée par un avoir.",
+    "reminder_not_overdue": "Relance possible uniquement sur une facture émise en retard.",
+    "facturx_unavailable": "PDF Factur-X indisponible pour cette facture.",
+    "facturx_only_issued": "Factur-X possible uniquement sur une facture émise."
+  },
+  "legal": {
+    "client_not_found": "Client introuvable dans l'organisation.",
+    "identity_incomplete": "Identité légale incomplète : émission impossible."
+  },
+  "crm": {
+    "legal_fields_owner_only": "Seul le propriétaire peut modifier les champs légaux du client.",
+    "client_not_found": "ClientOrg introuvable.",
+    "portal_file_missing": "Aucun fichier reçu ou type MIME non supporté.",
+    "portal_file_too_large": "Fichier trop volumineux (max 25 Mo).",
+    "contact_not_found_in_this_org": "Contact introuvable dans cette organisation.",
+    "contact_not_found": "Contact introuvable dans l'organisation.",
+    "client_not_found_in_org": "ClientOrg introuvable dans l'organisation."
+  },
+  "profitability": {
+    "member_not_found": "Membre introuvable dans l'organisation.",
+    "window_invalid": "Période invalide : dates attendues au format AAAA-MM-JJ.",
+    "window_inverted": "La date de fin doit suivre la date de début.",
+    "window_too_long": "La période ne peut pas dépasser 12 mois."
+  },
+  "projects": {
+    "not_found_in_org": "Projet introuvable dans l'organisation.",
+    "not_found": "Projet introuvable."
+  },
+  "proposals": {
+    "not_found": "Proposition introuvable dans l'organisation.",
+    "org_not_found": "Organisation introuvable."
+  },
+  "public": {
+    "signature_unavailable": "La signature est temporairement indisponible."
+  },
+  "org_ai": {
+    "disabled": "L'IA est désactivée pour cette organisation."
+  },
+  "time": {
+    "read_other_owner_only": "Seul l'owner peut consulter le temps d'un autre membre.",
+    "team_owner_only": "Seul l'owner peut consulter l'équipe.",
+    "approve_reject_owner_only": "Seul l'owner peut approuver ou rejeter une saisie de temps.",
+    "invalid_window": "Période invalide."
+  },
+  "quotas": {
+    "exceeded": "Quota du mois atteint ({limit}/{limit}), remis à zéro le {resetDate}."
+  },
+  "exports": {
+    "in_progress": "Un export est déjà en cours.",
+    "expired": "L'export a expiré : demandez-en un nouveau.",
+    "not_ready": "L'export n'est pas encore prêt.",
+    "not_found": "Export introuvable dans l'organisation.",
+    "period_not_rerunnable": "Cette période ne peut pas être relancée.",
+    "period_in_progress": "Un export de cette période est déjà en cours.",
+    "smtp_not_configured": "L'export mensuel nécessite l'envoi d'emails, non configuré sur cette instance."
+  },
+  "org_deletion": {
+    "other_owner": "Cette organisation a un autre propriétaire.",
+    "owns_other_org": "Ce compte est aussi propriétaire d'une autre organisation.",
+    "export_in_progress": "Un export est en cours : attendez sa fin.",
+    "invalid_password": "Mot de passe incorrect.",
+    "keep_invoices_required": "Confirmez que vous avez conservé vos factures.",
+    "org_name_mismatch": "Le nom saisi ne correspond pas au nom de l'organisation.",
+    "export_not_downloaded": "Téléchargez d'abord un export complet récent de vos données.",
+    "timeout": "La suppression n'a pas pu aboutir à temps : réessayez dans un instant.",
+    "org_not_found": "Organisation introuvable."
+  },
+  "einvoicing": {
+    "transmission_not_found": "Transmission introuvable dans l'organisation.",
+    "invoice_not_found": "Facture introuvable dans l'organisation.",
+    "retry_not_allowed": "Cette transmission ne peut pas être renvoyée : corrigez par un avoir.",
+    "collection_resend_not_allowed": "Cette notification d'encaissement ne peut pas être renvoyée.",
+    "collection_not_found": "Notification d'encaissement introuvable dans l'organisation.",
+    "retry_credited": "Cette facture est déjà corrigée par un avoir : elle ne peut plus être renvoyée.",
+    "file_not_ready": "Le Factur-X de cette facture n'est pas prêt : régénérez-le avant de renvoyer.",
+    "transmission_frozen": "Le fichier de cette facture a été figé à sa transmission à la plateforme : il ne peut plus être régénéré.",
+    "connection": {
+      "invalid_credentials": "Identifiant ou secret refusé par la plateforme agréée.",
+      "siren_mismatch": "Le SIREN de la société de la plateforme agréée ne correspond pas à celui de l'organisation.",
+      "unsupported_company": "Cette société n'est pas prise en charge par la plateforme agréée.",
+      "unavailable": "La plateforme agréée est indisponible, réessayez plus tard.",
+      "unknown": "Réponse inattendue de la plateforme agréée.",
+      "not_configured": "Le chiffrement des identifiants n'est pas configuré sur cette instance.",
+      "org_siren_missing": "Renseignez le SIRET de l'organisation avant de connecter une plateforme agréée.",
+      "not_connected": "Aucune connexion à une plateforme agréée."
+    },
+    "connection_validation": {
+      "client_id_string": "clientId doit être une chaîne",
+      "client_id_empty": "clientId ne peut pas être vide",
+      "client_id_max": "clientId ne doit pas dépasser 200 caractères",
+      "client_secret_string": "clientSecret doit être une chaîne",
+      "client_secret_empty": "clientSecret ne peut pas être vide",
+      "client_secret_max": "clientSecret ne doit pas dépasser 500 caractères"
+    }
+  }
+}

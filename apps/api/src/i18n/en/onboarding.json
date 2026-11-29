@@ -1,0 +1,6 @@
+{
+  "terms": {
+    "required": "Accept the current version of the terms of use to continue.",
+    "version_outdated": "Version {version} of the terms is no longer the current version."
+  }
+}

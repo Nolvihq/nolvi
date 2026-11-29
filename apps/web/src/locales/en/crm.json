@@ -1,0 +1,143 @@
+{
+  "deal_status": {
+    "lead": "Lead",
+    "proposal_sent": "Proposal sent",
+    "won": "Won",
+    "lost": "Lost"
+  },
+  "deal": {
+    "toast": {
+      "created": "Deal created",
+      "updated": "Deal updated",
+      "marked_lost": "Deal marked as lost",
+      "save_failed": "Could not save. Try again.",
+      "move_failed": "Could not move the deal. Try again."
+    },
+    "errors": {
+      "amount_positive": "The amount must be positive",
+      "title_required": "The title is required",
+      "contact_required": "Select a contact"
+    },
+    "column_empty": "No deals in this column"
+  },
+  "lost": {
+    "errors": {
+      "reason_max": "The reason must not exceed 2000 characters"
+    },
+    "title": "Mark as lost",
+    "description": "The deal <strong>{{title}}</strong> will be set to Lost. It will enrich the learning dataset.",
+    "reason_label": "Reason (optional)",
+    "reason_placeholder": "Why was this deal lost? (budget, timing, competitor…)"
+  },
+  "pipeline": {
+    "title": "Pipeline",
+    "load_error": "Could not load the pipeline.",
+    "load_error_hint": "Check your connection and try again."
+  },
+  "contact": {
+    "toast": {
+      "created": "Contact created",
+      "updated": "Contact updated",
+      "save_failed": "Could not save. Try again."
+    },
+    "errors": {
+      "name_required": "The name is required",
+      "email_invalid": "Enter a valid email address"
+    },
+    "dialog": {
+      "title_edit": "Edit contact",
+      "title_new": "New contact",
+      "name": "Name",
+      "email": "Email",
+      "organization_name": "Organisation (free text)",
+      "client_org": "Client organisation",
+      "none": "(None)",
+      "create": "Create"
+    }
+  },
+  "contacts": {
+    "title": "Contacts",
+    "import": "Import contacts",
+    "new": "New contact",
+    "col_name": "Name",
+    "col_email": "Email",
+    "col_org": "Organisation",
+    "empty_title": "No contacts yet",
+    "empty_body": "Create your first contact to start tracking your prospects.",
+    "detail": {
+      "org_badge": "Organisation",
+      "deals_heading": "Related deals",
+      "proposals_heading": "Proposals",
+      "projects_heading": "Projects",
+      "activity_heading": "Activity",
+      "no_deal": "No deals yet. Add a deal to track activities.",
+      "empty_section": "No items",
+      "col_title": "Title",
+      "col_status": "Status",
+      "col_amount": "Amount",
+      "files": {
+        "heading": "Shared files",
+        "drop": "Drag a file here or click to select",
+        "hint": "PDF, ZIP, images (max 25 MB)",
+        "error_size": "File too large (max 25 MB).",
+        "error_type": "Unsupported file type. Accepted formats: PDF, ZIP, images.",
+        "empty": "No files shared with this client yet.",
+        "shared": "File shared with the client.",
+        "upload_failed": "Could not upload the file. Check your connection and try again.",
+        "size_bytes": "{{value}} B",
+        "size_kb": "{{value}} KB",
+        "size_mb": "{{value}} MB"
+      }
+    }
+  },
+  "deals": {
+    "title": "Deals",
+    "new": "New deal",
+    "tab_all": "All",
+    "col_title": "Title",
+    "col_contact": "Contact",
+    "col_status": "Status",
+    "col_amount": "Amount",
+    "col_date": "Date",
+    "col_proposal": "Proposal",
+    "new_proposal": "New proposal from a brief",
+    "actions_label": "Deal actions",
+    "empty_title": "No deals yet",
+    "empty_body": "Create a deal linked to a contact to track your opportunities.",
+    "filtered_empty": "No deals with this status"
+  },
+  "deal_dialog": {
+    "title_edit": "Edit deal",
+    "title_new": "New deal",
+    "title": "Title",
+    "contact": "Contact",
+    "contact_placeholder": "Select a contact",
+    "status": "Status",
+    "amount": "Amount (optional)",
+    "client_org": "Client organisation",
+    "none": "(None)",
+    "create": "Create"
+  },
+  "activity": {
+    "types": {
+      "note": "Note",
+      "call": "Call",
+      "email": "Email",
+      "meeting": "Meeting"
+    },
+    "heading": "Activity",
+    "add": "Add an activity",
+    "type_label": "Type",
+    "note_label": "Note",
+    "placeholder": "Describe the activity…",
+    "errors": {
+      "content_required": "The content is required",
+      "content_max": "Limited to 5000 characters"
+    },
+    "toast": {
+      "save_failed": "Could not save the activity. Try again."
+    },
+    "load_error": "Could not load the activities.",
+    "empty": "No activities yet. Add a note or a call."
+  }
+}

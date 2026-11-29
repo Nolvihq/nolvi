@@ -1,0 +1,53 @@
+{
+  "nav": {
+    "contacts": "Contacts",
+    "deals": "Deals",
+    "pipeline": "Pipeline",
+    "organisations": "Organisations",
+    "projects": "Projets",
+    "time": "Temps",
+    "profitability": "Rentabilité",
+    "invoices": "Factures",
+    "proposals": "Propositions",
+    "dataset": "Dataset IA",
+    "pricing": "Tarifs",
+    "templates": "Templates",
+    "api": "API & Webhooks",
+    "assistants": "Assistants connectés",
+    "vat": "TVA & Localisation",
+    "legal": "Identité légale",
+    "branding": "Branding",
+    "ai": "IA & quotas",
+    "data": "Données & RGPD"
+  },
+  "legal_links": {
+    "terms": "Conditions d'utilisation",
+    "privacy": "Confidentialité"
+  },
+  "sign_out": "Déconnexion",
+  "loading": "Chargement…",
+  "banners": {
+    "monthly_export_failed": {
+      "title": "L'export mensuel des factures {{period}} a échoué.",
+      "body": "Aucun email n'a été envoyé. Relancez l'export depuis les réglages.",
+      "link": "Relancer l'export"
+    }
+  },
+  "access_gate": {
+    "heading": "Conditions d'utilisation",
+    "first_acceptance_body": "Kessel a ajouté des conditions d'utilisation et une politique de confidentialité. Vous devez les accepter pour continuer.",
+    "new_version_body": "Nos textes ont changé. Relisez-les et acceptez la nouvelle version pour continuer."
+  },
+  "mobile_notice": {
+    "title": "La version mobile arrive bientôt",
+    "body": "Kessel s'utilise pour l'instant sur un ordinateur ou une tablette. Reconnectez-vous depuis un écran plus large.",
+    "sign_out": "Se déconnecter"
+  },
+  "onboarding": {
+    "brand_color_invalid": "Format invalide. Utilisez un code hexadécimal (ex. #4F46E5)."
+  },
+  "errors": {
+    "chart_context": "useChart doit être utilisé dans un <ChartContainer />",
+    "stripe_key_missing": "[Kessel] VITE_STRIPE_PUBLISHABLE_KEY manquant. Définissez-le dans apps/web/.env avant de prendre un paiement."
+  }
+}

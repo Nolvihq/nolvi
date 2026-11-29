@@ -61,6 +61,7 @@ describe("e2e quote grandTotal = règle facture (CR-01 / D-GAP-04 : rendu public
   ): Promise<{ orgId: string; token: string }> {
     const rnd = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const signup = await post(SIGNUP, "", {
+      acceptTerms: true,
       email: `${label}+${rnd}@kessel.test`,
       password: "Sup3r-Secret-Pw!",
       name: label,

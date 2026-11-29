@@ -1,0 +1,96 @@
+{
+  "status": {
+    "draft": "Draft",
+    "submitted": "Submitted",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "invoiced": "Invoiced",
+    "draft_invoice": "In draft invoice"
+  },
+  "lock": {
+    "submitted": "Locked: awaiting approval.",
+    "approved": "Locked: entry approved.",
+    "invoiced": "Locked: entry invoiced.",
+    "draft_invoice": "Included in a draft invoice. Locked until the draft is deleted.",
+    "rejected": "Rejected: edit the entry to return it to draft."
+  },
+  "messages": {
+    "duration_invalid": "Invalid duration. Enter for example 1:30, 1h30 or 1.5.",
+    "duration_max": "An entry cannot exceed 24 h.",
+    "duration_min": "The duration must be at least 1 minute.",
+    "refuse_description": "This entry has a description: delete it from the line details in the List tab."
+  },
+  "week": {
+    "same_month": "Week of {{fromDay}} to {{toDay}} {{month}} {{year}}",
+    "cross_month": "Week of {{fromDay}} {{fromMonth}} to {{toDay}} {{toMonth}} {{year}}",
+    "cross_year": "Week of {{fromDay}} {{fromMonth}} {{fromYear}} to {{toDay}} {{toMonth}} {{toYear}}"
+  },
+  "errors": {
+    "NO_ACTIVE": "No active timer.",
+    "ALREADY_STOPPED": "This timer has already been stopped.",
+    "CONCURRENT": "Another timer has just been started. Reload the page.",
+    "PROJECT_NOT_FOUND": "Project not found in the organisation.",
+    "PROJECT_NOT_ACTIVE": "The project is not active. You cannot start a timer on it.",
+    "NOT_FOUND": "Time entry not found in the organisation.",
+    "NOT_AUTHOR": "Only the author can edit this entry.",
+    "LOCKED_STATUS": "Entry submitted or approved: locked.",
+    "INVOICED": "Entry invoiced: locked (TIME-07).",
+    "TASK_NOT_IN_PROJECT": "Task not found in this project.",
+    "OWNER_ONLY_READ": "Only the owner can view the time of another member.",
+    "CONCURRENT_CHANGE": "The entry was changed in the meantime. Reload the page."
+  },
+  "toasts": {
+    "locked": "This entry is locked and can no longer be changed.",
+    "save_failed": "Could not save the entry. Try again.",
+    "deleted": "Entry deleted.",
+    "delete_failed": "Could not delete the entry. Try again.",
+    "submit_failed": "Could not submit the entry. Try again.",
+    "submit_week_failed": "Could not submit the week. Try again.",
+    "submitted_none": "No entries to submit.",
+    "submitted_one": "{{count}} entry submitted for approval.",
+    "submitted_other": "{{count}} entries submitted for approval."
+  },
+  "timer": {
+    "start_failed": "Could not start the timer. Try again.",
+    "pause_failed": "Could not pause the timer. Try again.",
+    "resume_failed": "Could not resume the timer. Try again.",
+    "stop_failed": "Could not stop the timer. Try again.",
+    "auto_stopped": "Previous timer stopped: {{duration}} on {{project}}.",
+    "auto_stopped_truncated": "Previous timer stopped: {{duration}} on {{project}}. Duration capped at 24 h: check the entry.",
+    "unavailable": "Timer unavailable.",
+    "retry_load": "Retry loading",
+    "start": "Start a timer",
+    "saved": "Entry saved: {{duration}} on {{project}}.",
+    "saved_truncated": "Entry saved: {{duration}} on {{project}}. Duration capped at 24 h: check the entry.",
+    "view_entry": "View the entry",
+    "paused": "Paused",
+    "long_badge": "Long timer",
+    "long_tooltip": "This timer has been running for more than 10 h or since yesterday. Check the duration after stopping.",
+    "resume": "Resume",
+    "pause": "Pause",
+    "stop": "Stop the timer"
+  },
+  "start_form": {
+    "title": "Start a timer",
+    "project": "Project",
+    "no_active_projects": "No active projects.",
+    "see_projects": "View projects",
+    "choose_project": "Choose a project",
+    "project_required": "Choose a project.",
+    "task_label": "Task (optional)",
+    "no_task": "No task",
+    "description_label": "Description (optional)",
+    "description_placeholder": "What are you working on?",
+    "billable": "Billable",
+    "stop_and_start": "Stop and start this timer",
+    "start": "Start the timer",
+    "running_note": "A timer is already running on ‘{{project}}’. Starting it here stops that timer and creates its entry."
+  },
+  "submit_week": {
+    "button": "Submit the week",
+    "title": "Submit the week?",
+    "confirm_one": "{{count}} entry, {{duration}} in total, will become ‘Submitted’. It cannot be edited again unless the owner rejects it.",
+    "confirm_other": "{{count}} entries, {{duration}} in total, will become ‘Submitted’. They cannot be edited again unless the owner rejects them.",
+    "back": "Back to the grid"
+  }
+}

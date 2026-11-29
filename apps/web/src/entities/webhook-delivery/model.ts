@@ -1,7 +1,9 @@
+import { i18n } from "@/shared/i18n";
+
 // Modèle de l'entité WebhookDelivery côté web (couche `entities`).
 //
 // WebhookDeliveryDto : shape retournée par GET /api/settings/webhooks/deliveries.
-// DELIVERY_STATUS_META : lookup badge par statut (PENDING / DELIVERED / FAILED).
+// DELIVERY_STATUS_META : lookup badge par statut (PENDING / DELIVERED / FAILED) ; `label` est lu à l'appel.
 
 export interface WebhookDeliveryDto {
   id: string;
@@ -23,15 +25,21 @@ export interface DeliveryStatusMeta {
 
 export const DELIVERY_STATUS_META: Record<DeliveryStatus, DeliveryStatusMeta> = {
   PENDING: {
-    label: "En attente",
+    get label() {
+      return i18n.t("settings-api:deliveries.status_pending");
+    },
     className: "bg-yellow-100 text-yellow-700",
   },
   DELIVERED: {
-    label: "Livré",
+    get label() {
+      return i18n.t("settings-api:deliveries.status_delivered");
+    },
     className: "bg-green-100 text-green-700",
   },
   FAILED: {
-    label: "Échec",
+    get label() {
+      return i18n.t("settings-api:deliveries.status_failed");
+    },
     className: "bg-red-100 text-red-700",
   },
 };

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Upload, Loader2, FileText, Image, Archive, File } from "lucide-react";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Badge } from "@/shared/ui/badge";
@@ -13,6 +14,8 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/sonner";
+import { i18n } from "@/shared/i18n";
+import { formatDate, formatEur } from "@/shared/lib/format";
 import { useActiveRole } from "@/shared/lib/use-is-owner";
 import { PortalAccessSection } from "@/features/portal-access/ui/portal-access-section";
 import { useContactOverview } from "@/entities/client-org/api";
@@ -26,19 +29,8 @@ import type { OverviewDealDto, OverviewProposalDto, OverviewProjectDto } from "@
 // Si le contact n'a aucun deal : empty-state (pas de montage ActivityTimeline, pas de crash).
 // dealId calculé = deals[0]?.id (serveur retourne les deals ordonnés par createdAt desc).
 
-const amountFormatter = new Intl.NumberFormat("fr-FR", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 2,
-});
-
-function formatAmount(amount: string | null): string {
-  if (amount == null) return "—";
-  const n = Number(amount);
-  return Number.isNaN(n) ? "—" : amountFormatter.format(n);
-}
-
 export function ContactDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const { isViewer } = useActiveRole();
   const { data: overview, isPending, isError } = useContactOverview(id ?? "");
@@ -50,8 +42,8 @@ export function ContactDetailPage() {
   if (isError || !overview) {
     return (
       <div className="flex flex-col items-center gap-3 py-12 text-center">
-        <p className="text-sm font-semibold text-red-600">Impossible de charger les données.</p>
-        <p className="text-sm text-slate-500">Vérifiez votre connexion et réessayez.</p>
+        <p className="text-sm font-semibold text-red-600">{t("common:states.error.heading")}</p>
+        <p className="text-sm text-slate-500">{t("common:states.error.body")}</p>
       </div>
     );
   }
@@ -69,14 +61,14 @@ export function ContactDetailPage() {
         <div className="mt-1 flex items-center gap-2">
           <span className="text-sm text-slate-500">{contact.email}</span>
           {contact.clientOrgId && (
-            <Badge className="bg-violet-100 text-violet-700">Organisation</Badge>
+            <Badge className="bg-violet-100 text-violet-700">{t("crm:contacts.detail.org_badge")}</Badge>
           )}
         </div>
       </header>
 
       {/* Section Deals */}
       <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">Deals associés</h2>
+        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("crm:contacts.detail.deals_heading")}</h2>
         <TableContainer>
           {deals.length === 0 ? (
             <EmptySectionState />
@@ -88,7 +80,7 @@ export function ContactDetailPage() {
 
       {/* Section Propositions */}
       <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">Propositions</h2>
+        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("crm:contacts.detail.proposals_heading")}</h2>
         <TableContainer>
           {proposals.length === 0 ? (
             <EmptySectionState />
@@ -100,7 +92,7 @@ export function ContactDetailPage() {
 
       {/* Section Projets */}
       <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">Projets</h2>
+        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("crm:contacts.detail.projects_heading")}</h2>
         <TableContainer>
           {projects.length === 0 ? (
             <EmptySectionState />
@@ -113,12 +105,12 @@ export function ContactDetailPage() {
       {/* Section Activité — ActivityTimeline du deal le plus récent.
           mostRecentDealId null = contact sans deal = empty-state ; pas de crash, pas d'appel /deals/undefined/activities. */}
       <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">Activité</h2>
+        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("crm:contacts.detail.activity_heading")}</h2>
         {mostRecentDealId !== null ? (
           <ActivityTimeline dealId={mostRecentDealId} />
         ) : (
           <p className="py-4 text-center text-sm text-slate-400">
-            Aucun deal — ajoutez un deal pour suivre les activités.
+            {t("crm:contacts.detail.no_deal")}
           </p>
         )}
       </section>
@@ -133,13 +125,14 @@ export function ContactDetailPage() {
 }
 
 function DealsTable({ deals }: { deals: OverviewDealDto[] }) {
+  const { t } = useTranslation();
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Titre</TableHead>
-          <TableHead>Statut</TableHead>
-          <TableHead className="text-right">Montant</TableHead>
+          <TableHead>{t("crm:contacts.detail.col_title")}</TableHead>
+          <TableHead>{t("crm:contacts.detail.col_status")}</TableHead>
+          <TableHead className="text-right">{t("crm:contacts.detail.col_amount")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -147,7 +140,7 @@ function DealsTable({ deals }: { deals: OverviewDealDto[] }) {
           <TableRow key={deal.id} className="h-10">
             <TableCell className="font-medium">{deal.title}</TableCell>
             <TableCell className="text-slate-500">{deal.status}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatAmount(deal.amount)}</TableCell>
+            <TableCell className="text-right tabular-nums">{formatEur(deal.amount)}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -156,12 +149,13 @@ function DealsTable({ deals }: { deals: OverviewDealDto[] }) {
 }
 
 function ProposalsTable({ proposals }: { proposals: OverviewProposalDto[] }) {
+  const { t } = useTranslation();
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Titre</TableHead>
-          <TableHead>Statut</TableHead>
+          <TableHead>{t("crm:contacts.detail.col_title")}</TableHead>
+          <TableHead>{t("crm:contacts.detail.col_status")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -177,12 +171,13 @@ function ProposalsTable({ proposals }: { proposals: OverviewProposalDto[] }) {
 }
 
 function ProjectsTable({ projects }: { projects: OverviewProjectDto[] }) {
+  const { t } = useTranslation();
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Titre</TableHead>
-          <TableHead>Statut</TableHead>
+          <TableHead>{t("crm:contacts.detail.col_title")}</TableHead>
+          <TableHead>{t("crm:contacts.detail.col_status")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -198,8 +193,9 @@ function ProjectsTable({ projects }: { projects: OverviewProjectDto[] }) {
 }
 
 function EmptySectionState() {
+  const { t } = useTranslation();
   return (
-    <p className="py-4 text-center text-sm text-slate-400">Aucun élément</p>
+    <p className="py-4 text-center text-sm text-slate-400">{t("crm:contacts.detail.empty_section")}</p>
   );
 }
 
@@ -235,10 +231,11 @@ type SharedFile = {
   uploadedAt: string;
 };
 
+// Lu à l'appel (langue active) : les unités changent de langue (o / Ko / Mo en fr, B / KB / MB en en).
 function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  if (bytes < 1024) return i18n.t("crm:contacts.detail.files.size_bytes", { value: bytes });
+  if (bytes < 1024 * 1024) return i18n.t("crm:contacts.detail.files.size_kb", { value: (bytes / 1024).toFixed(0) });
+  return i18n.t("crm:contacts.detail.files.size_mb", { value: (bytes / (1024 * 1024)).toFixed(1) });
 }
 
 function FileIcon({ contentType }: { contentType: string }) {
@@ -249,6 +246,7 @@ function FileIcon({ contentType }: { contentType: string }) {
 }
 
 function PortalFilesSection({ contactId }: { contactId: string }) {
+  const { t } = useTranslation();
   const [uploadState, setUploadState] = useState<UploadState>("idle");
   const [files, setFiles] = useState<SharedFile[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -290,18 +288,18 @@ function PortalFilesSection({ contactId }: { contactId: string }) {
             setUploadState("error_size");
           } else {
             setUploadState("error_server");
-            toast.error("Échec de l'upload. Vérifiez votre connexion et réessayez.");
+            toast.error(i18n.t("crm:contacts.detail.files.upload_failed"));
           }
           return;
         }
         const created = (await res.json()) as SharedFile;
         setFiles((prev) => [{ ...created, contentType: file.type }, ...prev]);
         setUploadState("idle");
-        toast.success("Fichier partagé avec le client.");
+        toast.success(i18n.t("crm:contacts.detail.files.shared"));
         if (inputRef.current) inputRef.current.value = "";
       } catch {
         setUploadState("error_server");
-        toast.error("Échec de l'upload. Vérifiez votre connexion et réessayez.");
+        toast.error(i18n.t("crm:contacts.detail.files.upload_failed"));
       }
     },
     [contactId],
@@ -330,7 +328,7 @@ function PortalFilesSection({ contactId }: { contactId: string }) {
 
   return (
     <section>
-      <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">Fichiers partagés</h2>
+      <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("crm:contacts.detail.files.heading")}</h2>
 
       {/* Drop zone */}
       <label
@@ -351,8 +349,8 @@ function PortalFilesSection({ contactId }: { contactId: string }) {
         ) : (
           <Upload className="h-8 w-8 text-slate-300" aria-hidden="true" />
         )}
-        <span className="text-sm text-slate-500">Glissez un fichier ou cliquez pour sélectionner</span>
-        <span className="text-xs text-slate-400">PDF, ZIP, images — max 25 Mo</span>
+        <span className="text-sm text-slate-500">{t("crm:contacts.detail.files.drop")}</span>
+        <span className="text-xs text-slate-400">{t("crm:contacts.detail.files.hint")}</span>
         <input
           ref={inputRef}
           type="file"
@@ -367,26 +365,26 @@ function PortalFilesSection({ contactId }: { contactId: string }) {
       {/* Inline error alerts */}
       {uploadState === "error_size" && (
         <p role="alert" className="mt-2 text-xs text-red-600">
-          Fichier trop volumineux (max 25 Mo).
+          {t("crm:contacts.detail.files.error_size")}
         </p>
       )}
       {uploadState === "error_type" && (
         <p role="alert" className="mt-2 text-xs text-red-600">
-          Type de fichier non supporté. Formats acceptés : PDF, ZIP, images.
+          {t("crm:contacts.detail.files.error_type")}
         </p>
       )}
 
       {/* File list */}
       {files.length === 0 ? (
-        <p className="py-4 text-center text-sm text-slate-400">Aucun fichier partagé avec ce client.</p>
+        <p className="py-4 text-center text-sm text-slate-400">{t("crm:contacts.detail.files.empty")}</p>
       ) : (
-        <ul className="mt-4" aria-label="Fichiers partagés">
+        <ul className="mt-4" aria-label={t("crm:contacts.detail.files.heading")}>
           {files.map((f) => (
             <li key={f.id} className="flex items-center gap-3 py-3 border-b border-slate-100 h-11">
               <FileIcon contentType={f.contentType} />
               <span className="flex-1 text-sm text-slate-900 truncate">{f.filename}</span>
               <span className="text-xs text-slate-500">
-                {new Date(f.uploadedAt).toLocaleDateString("fr-FR")}
+                {formatDate(f.uploadedAt)}
               </span>
               <span className="text-xs text-slate-400">{formatFileSize(f.sizeBytes)}</span>
             </li>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Label } from "@/shared/ui/label";
@@ -10,9 +11,6 @@ import { useUpdateInvoice } from "@/entities/invoice/api";
 // Rattachement d'un client à un brouillon (PATCH clientOrgId). Le Select ne propose que les clients
 // de l'organisation ; le serveur vérifie de toute façon l'appartenance (assertClientInOrg, T-6-44).
 
-const SUCCESS_TOAST = "Client rattaché.";
-const ERROR_TOAST = "Impossible de rattacher le client. Réessayez.";
-
 interface AttachClientDialogProps {
   invoiceId: string;
   open: boolean;
@@ -20,6 +18,7 @@ interface AttachClientDialogProps {
 }
 
 export function AttachClientDialog({ invoiceId, open, onOpenChange }: AttachClientDialogProps) {
+  const { t } = useTranslation();
   const [clientOrgId, setClientOrgId] = useState("");
   const { data: clients = [] } = useClientOrgs();
   const { mutate, isPending } = useUpdateInvoice(invoiceId);
@@ -35,10 +34,10 @@ export function AttachClientDialog({ invoiceId, open, onOpenChange }: AttachClie
       { clientOrgId },
       {
         onSuccess: () => {
-          toast.success(SUCCESS_TOAST);
+          toast.success(t("invoice-issue:attach_client.toast.success"));
           onOpenChange(false);
         },
-        onError: () => toast.error(ERROR_TOAST),
+        onError: () => toast.error(t("invoice-issue:attach_client.toast.error")),
       },
     );
   };
@@ -47,16 +46,16 @@ export function AttachClientDialog({ invoiceId, open, onOpenChange }: AttachClie
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Rattacher un client</DialogTitle>
+          <DialogTitle>{t("invoice-issue:attach_client.title")}</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col">
           <Label htmlFor="attach-client-select" className="mb-1.5">
-            Client
+            {t("invoice-issue:attach_client.label")}
           </Label>
           <Select value={clientOrgId} onValueChange={setClientOrgId} disabled={isPending}>
             <SelectTrigger id="attach-client-select">
-              <SelectValue placeholder="Choisir un client" />
+              <SelectValue placeholder={t("invoice-issue:attach_client.placeholder")} />
             </SelectTrigger>
             <SelectContent>
               {clients.map((c) => (
@@ -70,10 +69,10 @@ export function AttachClientDialog({ invoiceId, open, onOpenChange }: AttachClie
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-            Fermer sans rattacher
+            {t("invoice-issue:attach_client.close")}
           </Button>
           <Button type="button" onClick={attach} disabled={isPending || !clientOrgId} aria-busy={isPending}>
-            {isPending ? "Enregistrement…" : "Rattacher le client"}
+            {isPending ? t("invoice-issue:attach_client.submit_pending") : t("invoice-issue:attach_client.submit")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,0 +1,66 @@
+{
+  "quote": {
+    "title": "Devis",
+    "add_line": "Ajouter une ligne",
+    "from_grid": "Depuis la grille de tarifs",
+    "free_line": "Ligne libre",
+    "free_line_description": "Nouvelle ligne",
+    "empty": "Aucune ligne. Ajoutez une prestation pour chiffrer.",
+    "total": "Total",
+    "move_up": "Monter",
+    "move_down": "Descendre",
+    "description_placeholder": "Description",
+    "remove_line": "Supprimer la ligne",
+    "review_badge": "À vérifier",
+    "review_hint": "Prix proposé par un assistant, absent de votre grille tarifaire.",
+    "review_check": "Marquer la ligne comme vérifiée",
+    "review_notice_one": "{{count}} ligne à vérifier : prix proposé par un assistant, hors de votre grille tarifaire.",
+    "review_notice_other": "{{count}} lignes à vérifier : prix proposés par un assistant, hors de votre grille tarifaire.",
+    "picker_service": "Prestation",
+    "picker_placeholder": "Choisir une prestation",
+    "picker_cancel": "Annuler",
+    "picker_add": "Ajouter"
+  },
+  "toolbar": {
+    "heading": "Titre",
+    "subheading": "Sous-titre",
+    "bold": "Gras",
+    "italic": "Italique",
+    "bullet_list": "Liste à puces",
+    "ordered_list": "Liste numérotée",
+    "link": "Lien",
+    "link_remove": "Retirer"
+  },
+  "autosave": {
+    "saving": "Enregistrement…",
+    "error": "Échec, nouvel essai…",
+    "saved": "Enregistré"
+  },
+  "export": {
+    "action": "Exporter PDF",
+    "generating": "Génération…",
+    "file_prefix": "proposition"
+  },
+  "pages": {
+    "untitled_proposal": "Proposition sans titre",
+    "untitled_template": "Template sans titre"
+  },
+  "deposit_readiness": {
+    "title": "Identité légale incomplète : l'acompte ne sera pas facturé automatiquement.",
+    "body": "Le client peut signer et payer l'acompte normalement. Sa facture d'acompte restera en brouillon tant que ces informations manquent :"
+  },
+  "send": {
+    "error": "Impossible d'envoyer la proposition. Réessayez.",
+    "copied": "Lien copié",
+    "download_error": "Impossible de télécharger le PDF signé. Réessayez.",
+    "sending": "Envoi…",
+    "copy_client_link": "Copier le lien client",
+    "downloading": "Téléchargement…",
+    "download_signed": "Télécharger le PDF signé",
+    "send": "Envoyer",
+    "client_link": "Lien client",
+    "copy_aria": "Copier le lien",
+    "manual_hint": "Copie automatique indisponible : copiez le lien manuellement.",
+    "file_signed_suffix": "signee"
+  }
+}

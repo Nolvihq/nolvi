@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { FolderOpen } from "lucide-react";
 import type { ProjectProfitabilityDto, ProjectStatus } from "@kessel/shared";
@@ -37,6 +38,7 @@ interface ProjectsTabProps {
 }
 
 export function ProjectsTab({ onForbidden }: ProjectsTabProps) {
+  const { t } = useTranslation();
   const { data, isPending, isError, error, refetch } = useProjectsProfitability();
 
   useEffect(() => {
@@ -47,16 +49,14 @@ export function ProjectsTab({ onForbidden }: ProjectsTabProps) {
 
   return (
     <div>
-      <p className="mb-4 text-xs text-slate-500">
-        Cumul depuis le début de chaque projet, hors saisies rejetées.
-      </p>
+      <p className="mb-4 text-xs text-slate-500">{t("profitability:projects.note")}</p>
       <TableContainer>
         {isPending ? (
           <LoadingState />
         ) : isError ? (
           <PageError
             onRetry={() => refetch()}
-            heading="Impossible de charger la rentabilité des projets."
+            heading={t("profitability:projects.load_error")}
           />
         ) : data.length === 0 ? (
           <EmptyState />
@@ -69,19 +69,20 @@ export function ProjectsTab({ onForbidden }: ProjectsTabProps) {
 }
 
 function ProjectsTable({ projects }: { projects: ProjectProfitabilityDto[] }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Projet</TableHead>
-          <TableHead>Statut</TableHead>
-          <TableHead className="text-right">Budget signé HT</TableHead>
-          <TableHead className="text-right">Coût réel</TableHead>
-          <TableHead className="text-right">Facturé HT</TableHead>
-          <TableHead className="text-right">Marge prévue</TableHead>
-          <TableHead className="text-right">Marge réalisée</TableHead>
+          <TableHead>{t("profitability:projects.col_project")}</TableHead>
+          <TableHead>{t("profitability:projects.col_status")}</TableHead>
+          <TableHead className="text-right">{t("profitability:projects.col_budgeted")}</TableHead>
+          <TableHead className="text-right">{t("profitability:projects.col_cost")}</TableHead>
+          <TableHead className="text-right">{t("profitability:projects.col_invoiced")}</TableHead>
+          <TableHead className="text-right">{t("profitability:projects.col_margin_planned")}</TableHead>
+          <TableHead className="text-right">{t("profitability:projects.col_margin_realized")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -114,10 +115,10 @@ function ProjectsTable({ projects }: { projects: ProjectProfitabilityDto[] }) {
                 {isPartialCost ? <Dash /> : <MoneyOrDash amount={project.cost} />}
                 {isPartialCost ? (
                   <p className="text-xs text-amber-700">
-                    {formatHoursFromMinutes(project.uncostedMinutes)} sans coût interne
+                    {t("profitability:projects.uncosted", { hours: formatHoursFromMinutes(project.uncostedMinutes) })}
                   </p>
                 ) : project.minutes === 0 ? (
-                  <p className="text-xs text-slate-500">Aucun temps saisi</p>
+                  <p className="text-xs text-slate-500">{t("profitability:projects.no_time")}</p>
                 ) : null}
               </TableCell>
               <TableCell className="text-right tabular-nums">{formatEur(project.invoiced)}</TableCell>
@@ -187,13 +188,12 @@ function LoadingState() {
 }
 
 function EmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <FolderOpen className="h-10 w-10 text-slate-300" />
-      <h2 className="text-sm font-semibold text-slate-900">Aucun projet à analyser</h2>
-      <p className="max-w-sm text-sm text-slate-500">
-        Les projets apparaissent ici dès la signature d&apos;une proposition.
-      </p>
+      <h2 className="text-sm font-semibold text-slate-900">{t("profitability:projects.empty_title")}</h2>
+      <p className="max-w-sm text-sm text-slate-500">{t("profitability:projects.empty_body")}</p>
     </div>
   );
 }

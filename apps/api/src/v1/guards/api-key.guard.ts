@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common";
 import { basePrisma } from "@kessel/db";
+import { toApiLocale, type ApiLocale } from "../../i18n/locale";
 
 // ApiKeyGuard (API-02) — authentifie les requêtes API v1 via Bearer ksl_live_ + SHA-256 lookup.
 //
@@ -19,6 +20,8 @@ export interface RequestWithApiOrg {
   };
   apiOrgId?: string;
   apiKeyHash?: string;
+  // Langue de l'organisation de la clé (defaultLocale) : langue des erreurs v1 quand la requête n'en demande aucune.
+  apiOrgLocale?: ApiLocale;
 }
 
 @Injectable()
@@ -37,7 +40,11 @@ export class ApiKeyGuard implements CanActivate {
     // Hash SHA-256 pour le lookup — rawKey jamais persisté/loggé (T-5-apikey).
     const keyHash = createHash("sha256").update(rawKey).digest("hex");
 
-    const apiKey = await basePrisma.apiKey.findUnique({ where: { keyHash } });
+    // La langue de l'organisation se lit avec la clé (06 IN-03, D-23) : une seule requête, aucune lecture de plus.
+    const apiKey = await basePrisma.apiKey.findUnique({
+      where: { keyHash },
+      include: { org: { select: { defaultLocale: true } } },
+    });
 
     // 401 uniforme : clé inconnue OU clé révoquée → même réponse (T-5-enum).
     if (!apiKey || apiKey.revokedAt !== null) {
@@ -47,6 +54,7 @@ export class ApiKeyGuard implements CanActivate {
     // Injecter l'identité sur la requête pour les controllers et le throttler.
     req.apiOrgId = apiKey.orgId;
     req.apiKeyHash = keyHash;
+    req.apiOrgLocale = toApiLocale(apiKey.org.defaultLocale);
 
     return true;
   }

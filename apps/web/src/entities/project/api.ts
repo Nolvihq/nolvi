@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import {
   HOURLY_RATE_INVALIDATES,
@@ -49,9 +50,9 @@ export function useUpdateProjectStatus(id: string) {
       // Le statut projet est définitif — on refetch serveur (pas optimistic), statut figé.
       queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
       queryClient.invalidateQueries({ queryKey: ["project", id] });
-      toast.success("Statut mis à jour");
+      toast.success(i18n.t("projects:errors.status_updated"));
     },
-    onError: () => toast.error("Impossible de changer le statut. Réessayez."),
+    onError: () => toast.error(i18n.t("projects:errors.status_failed")),
   });
 }
 
@@ -106,7 +107,7 @@ export function useUpdateTask(projectId: string) {
       if (context?.previous !== undefined) {
         queryClient.setQueryData(tasksKey, context.previous);
       }
-      toast.error("Impossible de mettre à jour la tâche. Réessayez.");
+      toast.error(i18n.t("projects:errors.task_failed"));
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["project", projectId, "tasks"] });

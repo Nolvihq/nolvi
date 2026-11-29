@@ -10,7 +10,7 @@ export * from "./contracts/proposals";
 // Liste d'extensions Tiptap PARTAGÉE éditeur(web)/generateHTML(serveur) — framework-agnostique (React-free).
 export * from "./tiptap-extensions";
 
-// Contrat de génération IA (Phase 4) : forme de la requête web (brief/dealId/templateId), framework-free.
+// Contrat de génération IA (Phase 4) : forme de la requête web (brief/dealId), framework-free.
 export * from "./contracts/ai";
 
 // Contrats de la boucle de données flywheel (Phase 6, AI-01) : OutcomeKind + ProposalOutcomeContext
@@ -46,6 +46,9 @@ export * from "./contracts/invoicing";
 // Contrats rentabilité (Phase 4 v1.2, PROFIT-*)
 export * from "./contracts/profitability";
 
+// Date de remise à zéro d'un quota (05 IN-06) : un seul format pour l'API, le MCP et le web.
+export * from "./reset-date";
+
 // Contrats timer + grille hebdomadaire (Phase 5 v1.2, TIME-02/05)
 export * from "./contracts/time-grid";
 export * from "./contracts/timer";
@@ -55,3 +58,32 @@ export * from "./contracts/legal-identity";
 
 // Déduction d'acomptes/soldes v1.1 sur la facture de budget (Phase 7 v1.2, D-11) : fonction pure.
 export * from "./deposit-deduction";
+
+// Facture d'acompte (Phase 3 v1.3, D-23) : encaissé -> lignes par taux, TTC le plus proche, écart tracé.
+export * from "./deposit-invoice";
+
+// Reprise des acomptes sur la facture de solde (Phase 3 v1.3, D-07/D-09/D-18) : reste par taux, lignes, libellés.
+export * from "./deposit-reprise";
+
+// Libellés de lignes générés (acompte, reprise) en fr ou en selon la langue de l'organisation (I18N-01).
+export * from "./deposit-labels.i18n";
+
+// v1.3 Phase 4 — config d'instance pure (mode, quotas, périodes de Paris, code d'installation) et contrat d'API
+// d'inscription, d'onboarding et de RGPD, source de vérité unique api/web.
+export * from "./contracts/instance-config";
+export * from "./contracts/account";
+
+// v1.3 Phase 5 — contrat du pilotage par assistant IA (DTO MCP, scopes, codes d'erreur).
+export * from "./contracts/mcp";
+
+// v1.3 Phase 5 — liste publique des modèles testés et statut d'un couple (fournisseur, modèle) (D-14).
+export * from "./contracts/validated-models";
+
+// v1.3 Phase 5 — assainissement des textes de tiers (zero-width, bidi, tags Unicode, contrôles), partagé api/ai/web.
+export * from "./untrusted-text";
+
+// v1.3 Phase 6 — contrat de la transmission à la plateforme agréée (connexion PA, statuts, historique).
+export * from "./contracts/einvoicing";
+
+// Version du produit, source unique de la version annoncée par le serveur MCP (05 IN-06).
+export * from "./version";

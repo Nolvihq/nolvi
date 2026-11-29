@@ -1,9 +1,14 @@
 import { NavLink, Navigate, Outlet } from "react-router-dom";
-import { Brain, Briefcase, Building2, Clock, Columns3, FileText, FolderKanban, Globe, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, ReceiptText, Scale, Tag, TrendingUp, Users } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Bot, Brain, Briefcase, Building2, Clock, Columns3, FileCheck2, FileText, FolderKanban, Key, LayoutTemplate, LogOut, Paintbrush, Receipt, ReceiptText, Scale, ShieldCheck, Sparkles, Tag, TrendingUp, Users } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
-import { useLang } from "@/shared/lib/use-lang";
 import { useSession, useSignOut } from "@/shared/lib/use-session";
 import { TimerWidget } from "@/features/timer-widget/ui/timer-widget";
+import { AccessGate } from "@/widgets/access-gate/ui/access-gate";
+import { MobileGate } from "@/widgets/mobile-notice/ui/mobile-gate";
+import { DepositDraftBanner } from "./deposit-draft-banner";
+import { LanguageSwitch } from "./language-switch";
+import { MonthlyExportFailedBanner } from "./monthly-export-failed-banner";
 
 // App-shell — couche `widgets` de la FSD. Layout unique (02-UI-SPEC) réutilisé par toutes les
 // pages : sidebar fixe 240px (bg-white border-r) + zone content slate-50.
@@ -39,67 +44,64 @@ function NavItem({ to, icon: Icon, label }: NavItemProps) {
   );
 }
 
+// Liens permanents vers les textes légaux (RGPD-03) : liste statique, aucune requête, nouvel onglet.
+// Le libellé est résolu au rendu (clé littérale, langue active) : la liste ne porte que `to` et la clé.
+const LEGAL_LINKS = [
+  { to: "/legal/cgu", labelKey: "shell:legal_links.terms" },
+  { to: "/legal/confidentialite", labelKey: "shell:legal_links.privacy" },
+] as const;
+
 function Sidebar() {
-  const { lang, switchLang } = useLang();
   const signOut = useSignOut();
+  const { t } = useTranslation();
 
   return (
     <aside className="flex w-60 flex-col border-r border-slate-200 bg-white">
       <div className="px-4 py-5 text-base font-semibold tracking-tight">Kessel</div>
       <nav className="flex flex-col gap-1 px-2">
-        <NavItem to="/" icon={Users} label="Contacts" />
-        <NavItem to="/deals" icon={Briefcase} label="Deals" />
-        <NavItem to="/pipeline" icon={Columns3} label="Pipeline" />
-        <NavItem to="/organisations" icon={Building2} label="Organisations" />
-        <NavItem to="/projects" icon={FolderKanban} label="Projets" />
-        <NavItem to="/time" icon={Clock} label="Temps" />
-        <NavItem to="/profitability" icon={TrendingUp} label="Rentabilité" />
-        <NavItem to="/invoices" icon={ReceiptText} label="Factures" />
-        <NavItem to="/proposals" icon={FileText} label="Propositions" />
-        <NavItem to="/dataset" icon={Brain} label="Dataset IA" />
-        <NavItem to="/pricing" icon={Tag} label="Tarifs" />
-        <NavItem to="/templates" icon={LayoutTemplate} label="Templates" />
-        <NavItem to="/settings/api" icon={Key} label="API & Webhooks" />
-        <NavItem to="/settings/vat" icon={Receipt} label="TVA & Localisation" />
-        <NavItem to="/settings/legal" icon={Scale} label="Identité légale" />
-        <NavItem to="/settings/branding" icon={Paintbrush} label="Branding" />
+        <NavItem to="/" icon={Users} label={t("shell:nav.contacts")} />
+        <NavItem to="/deals" icon={Briefcase} label={t("shell:nav.deals")} />
+        <NavItem to="/pipeline" icon={Columns3} label={t("shell:nav.pipeline")} />
+        <NavItem to="/organisations" icon={Building2} label={t("shell:nav.organisations")} />
+        <NavItem to="/projects" icon={FolderKanban} label={t("shell:nav.projects")} />
+        <NavItem to="/time" icon={Clock} label={t("shell:nav.time")} />
+        <NavItem to="/profitability" icon={TrendingUp} label={t("shell:nav.profitability")} />
+        <NavItem to="/invoices" icon={ReceiptText} label={t("shell:nav.invoices")} />
+        <NavItem to="/proposals" icon={FileText} label={t("shell:nav.proposals")} />
+        <NavItem to="/dataset" icon={Brain} label={t("shell:nav.dataset")} />
+        <NavItem to="/pricing" icon={Tag} label={t("shell:nav.pricing")} />
+        <NavItem to="/templates" icon={LayoutTemplate} label={t("shell:nav.templates")} />
+        <NavItem to="/settings/api" icon={Key} label={t("shell:nav.api")} />
+        <NavItem to="/settings/assistants" icon={Bot} label={t("shell:nav.assistants")} />
+        <NavItem to="/settings/vat" icon={Receipt} label={t("shell:nav.vat")} />
+        <NavItem to="/settings/legal" icon={Scale} label={t("shell:nav.legal")} />
+        <NavItem to="/settings/einvoicing" icon={FileCheck2} label={t("einvoicing:nav.label")} />
+        <NavItem to="/settings/branding" icon={Paintbrush} label={t("shell:nav.branding")} />
+        <NavItem to="/settings/ai" icon={Sparkles} label={t("shell:nav.ai")} />
+        <NavItem to="/settings/data" icon={ShieldCheck} label={t("shell:nav.data")} />
       </nav>
       <div className="mt-auto border-t border-slate-200 px-4 py-3 flex flex-col gap-2">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <Globe className="h-3.5 w-3.5" />
-          <button
-            aria-pressed={lang === "fr"}
-            className={cn(
-              "h-6 rounded px-2 text-xs",
-              lang === "fr"
-                ? "bg-slate-900 font-semibold text-white"
-                : "text-slate-600 hover:bg-slate-100",
-            )}
-            onClick={() => switchLang("fr")}
-          >
-            FR
-          </button>
-          <span className="text-slate-300">|</span>
-          <button
-            aria-pressed={lang === "en"}
-            className={cn(
-              "h-6 rounded px-2 text-xs",
-              lang === "en"
-                ? "bg-slate-900 font-semibold text-white"
-                : "text-slate-600 hover:bg-slate-100",
-            )}
-            onClick={() => switchLang("en")}
-          >
-            EN
-          </button>
-        </div>
+        <LanguageSwitch />
         <button
           onClick={() => signOut().then(() => window.location.replace("/login"))}
           className="flex h-8 items-center gap-2 rounded-md px-3 text-xs text-slate-500 hover:bg-slate-50"
         >
           <LogOut className="h-3.5 w-3.5" />
-          Déconnexion
+          {t("shell:sign_out")}
         </button>
+        <div className="flex flex-wrap gap-x-3 px-3 text-xs text-slate-500">
+          {LEGAL_LINKS.map((link) => (
+            <a
+              key={link.to}
+              href={link.to}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-6 items-center hover:underline"
+            >
+              {t(link.labelKey)}
+            </a>
+          ))}
+        </div>
       </div>
     </aside>
   );
@@ -107,13 +109,25 @@ function Sidebar() {
 
 // Guard de session — bloque le rendu du dashboard tant que la session n'est pas vérifiée.
 // Pas de session → redirect /login. Better Auth pose le cookie httpOnly ; l'app ne stocke aucun token.
-function AuthGuard({ children }: { children: React.ReactNode }) {
+// Ordre des gardes (04-UI-SPEC U-01) : session, textes en attente, assistant (owner), application.
+// AccessGate porte les trois dernières ; AppShell, WideAppShell et /onboarding passent par ce guard.
+// Sous 768 px (md), MobileGate affiche la page « version mobile à venir » à la place de l'interface.
+// Les routes publiques n'utilisent pas ce guard.
+// `allowMobile` : écran à ouvrir aussi sur mobile (consentement d'un assistant IA, lancé depuis un téléphone),
+// sans la page « version mobile à venir ». Les gardes de session et d'accès restent appliquées.
+interface AuthGuardProps {
+  children: React.ReactNode;
+  allowMobile?: boolean;
+}
+
+export function AuthGuard({ children, allowMobile = false }: AuthGuardProps) {
   const { data: session, isPending } = useSession();
+  const { t } = useTranslation();
 
   if (isPending) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-400">
-        Chargement…
+        {t("shell:loading")}
       </div>
     );
   }
@@ -122,7 +136,13 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
-  return <>{children}</>;
+  if (allowMobile) return <AccessGate>{children}</AccessGate>;
+
+  return (
+    <MobileGate>
+      <AccessGate>{children}</AccessGate>
+    </MobileGate>
+  );
 }
 
 // Barre haute globale (A-01) : h-12 sticky, ne contient que le widget chrono (D-04).
@@ -140,10 +160,12 @@ export function AppShell() {
     <AuthGuard>
       <div className="flex min-h-screen bg-slate-50 text-slate-900">
         <Sidebar />
-        <main className="flex-1">
+        <main className="min-w-0 flex-1">
           <AppTopBar />
           <div className="px-8 py-8">
             <div className="mx-auto max-w-6xl">
+              <DepositDraftBanner />
+              <MonthlyExportFailedBanner />
               <Outlet />
             </div>
           </div>

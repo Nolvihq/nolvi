@@ -1,0 +1,39 @@
+{
+  "title": "VAT & localisation",
+  "regime": {
+    "label": "VAT regime",
+    "franchise": "VAT exempt (article 293B)",
+    "normal": "Standard regime",
+    "intracom": "Intra-EU (reverse charge)"
+  },
+  "default_vat_rate": {
+    "label": "Default VAT rate",
+    "helper": "Applied to time lines on new invoices and to budgets without a rate. Editable line by line on a draft.",
+    "helper_non_normal": "The selected regime forces a 0% rate, so this setting is ignored.",
+    "error": "Invalid VAT rate."
+  },
+  "vat_number": {
+    "label": "VAT number",
+    "placeholder": "FR12345678901",
+    "helper": "Format validated for the selected country.",
+    "error_invalid": "Invalid VAT number for this country."
+  },
+  "country": {
+    "label": "Country"
+  },
+  "default_locale": {
+    "label": "Default language",
+    "fr": "Français (FR)",
+    "en": "English (EN)"
+  },
+  "save_button": "Save",
+  "save_pending": "Saving…",
+  "toast_success": "Settings saved.",
+  "toast_error": "Could not save. Check the fields and try again.",
+  "load_error_heading": "Could not load the settings.",
+  "load_error_body": "Check your connection and try again.",
+  "retry": "Try again",
+  "_i18n_ignore": [
+    "default_locale.fr"
+  ]
+}

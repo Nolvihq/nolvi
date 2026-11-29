@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +21,7 @@ interface RevokeKeyDialogProps {
 }
 
 export function RevokeKeyDialog({ apiKey, onOpenChange }: RevokeKeyDialogProps) {
+  const { t } = useTranslation();
   const { mutate: revoke, isPending } = useRevokeApiKey(() => onOpenChange(false));
 
   function handleRevoke() {
@@ -31,22 +33,23 @@ export function RevokeKeyDialog({ apiKey, onOpenChange }: RevokeKeyDialogProps) 
     <AlertDialog open={apiKey !== null} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Révoquer cette clé ?</AlertDialogTitle>
+          <AlertDialogTitle>{t("settings-api:dialogs.revoke_key.title")}</AlertDialogTitle>
           <AlertDialogDescription>
-            La clé{" "}
-            <code className="font-mono">{apiKey?.prefix}</code>{" "}
-            sera révoquée immédiatement. Toutes les intégrations utilisant cette clé cesseront de
-            fonctionner.
+            <Trans
+              i18nKey="settings-api:dialogs.revoke_key.body"
+              values={{ prefix: apiKey?.prefix ?? "" }}
+              components={{ code: <code className="font-mono" /> }}
+            />
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isPending}>Annuler</AlertDialogCancel>
+          <AlertDialogCancel disabled={isPending}>{t("settings-api:dialogs.revoke_key.cancel")}</AlertDialogCancel>
           <AlertDialogAction
             onClick={handleRevoke}
             disabled={isPending}
             className="border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
           >
-            {isPending ? "Révocation…" : "Révoquer"}
+            {isPending ? t("settings-api:dialogs.revoke_key.pending") : t("settings-api:dialogs.revoke_key.confirm")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -9,34 +9,15 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Separator } from "@/shared/ui/separator";
 import { portalApi, PortalUnauthorizedError, type PortalFileDto } from "@/shared/lib/api";
 import { usePortalLang } from "@/shared/lib/use-portal-lang";
+import { formatFileSize, formatMoney } from "@/shared/lib/format";
 import { PROPOSAL_STATUS_META } from "@/entities/proposal/status";
 import { PROJECT_STATUS_META } from "@/entities/project/status";
-import { PAYMENT_KIND_LABEL, PAYMENT_STATUS_META } from "@/entities/payment/model";
+import { PAYMENT_KIND_LABEL, PAYMENT_STATUS_META, isHiddenPayment } from "@/entities/payment/model";
 
 // Screen 2 — Dashboard portail client (lecture seule).
 // 3 sections : Mes propositions (PORT-02), Mon projet (PORT-03), Paiements (PORT-04).
 // Toute réponse 401 redirige vers / (JWT expiré — UI-SPEC States & Transitions).
 // Aucun contrôle d'écriture : pas de checkbox, pas de bouton d'action (T-4-ui-write).
-
-// Formate une taille en octets en chaîne lisible (Ko / Mo).
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
-}
-
-// Cache des Intl.NumberFormat par devise : instancier un formatter dans .map() le recrée à CHAQUE
-// render (coûteux). Un formatter par devise, réutilisé (perf, code-review 2026-06-26).
-const currencyFormatters = new Map<string, Intl.NumberFormat>();
-function formatCents(amountCents: number, currency: string): string {
-  const cur = currency || "EUR";
-  let fmt = currencyFormatters.get(cur);
-  if (!fmt) {
-    fmt = new Intl.NumberFormat("fr-FR", { style: "currency", currency: cur });
-    currencyFormatters.set(cur, fmt);
-  }
-  return fmt.format(amountCents / 100);
-}
 
 // Icône lucide selon le contentType du fichier (UI-SPEC Surface 2 file icon pattern).
 function FileIcon({ contentType }: { contentType: string }) {
@@ -74,6 +55,8 @@ export function DashboardPage() {
   const paymentsQuery = usePortalQuery("payments", portalApi.payments);
   // PORT-05 : fichiers portail — staleTime 0 (TTL présignée 5 min, pas de cache côté client).
   const filesQuery = usePortalQuery("files", portalApi.files);
+  // Filtre avant le test de liste vide : un solde en attente seul affiche la copy vide (D-17).
+  const visiblePayments = paymentsQuery.data?.filter((payment) => !isHiddenPayment(payment));
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -81,7 +64,7 @@ export function DashboardPage() {
         {/* Header */}
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {t("portal.dashboard.title")}
+            {t("portal:dashboard.title")}
           </h1>
         </div>
 
@@ -93,7 +76,7 @@ export function DashboardPage() {
             id="section-proposals"
             className="text-base font-semibold text-slate-900"
           >
-            {t("portal.proposals.title")}
+            {t("portal:proposals.title")}
           </h2>
 
           {proposalsQuery.isLoading ? (
@@ -104,7 +87,7 @@ export function DashboardPage() {
             </div>
           ) : !proposalsQuery.data || proposalsQuery.data.length === 0 ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-slate-500">{t("portal.proposals.empty")}</p>
+              <p className="text-sm text-slate-500">{t("portal:proposals.empty")}</p>
             </div>
           ) : (
             <ul className="mt-2">
@@ -118,7 +101,7 @@ export function DashboardPage() {
                     <span className="text-sm text-slate-900">{proposal.title}</span>
                     <Badge
                       className={meta.badge}
-                      aria-label={`Statut : ${meta.label}`}
+                      aria-label={t("portal:status_aria", { label: meta.label })}
                     >
                       {meta.label}
                     </Badge>
@@ -137,7 +120,7 @@ export function DashboardPage() {
             id="section-project"
             className="text-base font-semibold text-slate-900"
           >
-            {t("portal.project.title")}
+            {t("portal:project.title")}
           </h2>
 
           {projectQuery.isLoading ? (
@@ -146,7 +129,7 @@ export function DashboardPage() {
             </div>
           ) : !projectQuery.data ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-slate-500">{t("portal.project.empty")}</p>
+              <p className="text-sm text-slate-500">{t("portal:project.empty")}</p>
             </div>
           ) : (
             <div className="mt-2 rounded-lg border border-slate-200 bg-white p-4">
@@ -159,7 +142,7 @@ export function DashboardPage() {
                   return (
                     <Badge
                       className={meta.badge}
-                      aria-label={`Statut : ${meta.label}`}
+                      aria-label={t("portal:status_aria", { label: meta.label })}
                     >
                       {meta.label}
                     </Badge>
@@ -170,7 +153,7 @@ export function DashboardPage() {
               <Separator className="my-3 bg-slate-200" />
 
               {projectQuery.data.tasks.length === 0 ? (
-                <p className="text-sm text-slate-500 py-4">{t("portal.project.tasks_empty")}</p>
+                <p className="text-sm text-slate-500 py-4">{t("portal:project.tasks_empty")}</p>
               ) : (
                 <ul>
                   {projectQuery.data.tasks.map((task) => {
@@ -209,7 +192,7 @@ export function DashboardPage() {
             id="section-payments"
             className="text-base font-semibold text-slate-900"
           >
-            {t("portal.payments.title")}
+            {t("portal:payments.title")}
           </h2>
 
           {paymentsQuery.isLoading ? (
@@ -217,16 +200,16 @@ export function DashboardPage() {
               <Skeleton className="h-10 w-full" aria-hidden="true" />
               <Skeleton className="h-10 w-full" aria-hidden="true" />
             </div>
-          ) : !paymentsQuery.data || paymentsQuery.data.length === 0 ? (
+          ) : !visiblePayments || visiblePayments.length === 0 ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-slate-500">{t("portal.payments.empty")}</p>
+              <p className="text-sm text-slate-500">{t("portal:payments.empty")}</p>
             </div>
           ) : (
             <ul className="mt-2">
-              {paymentsQuery.data.map((payment) => {
+              {visiblePayments.map((payment) => {
                 const kindLabel = PAYMENT_KIND_LABEL[payment.kind];
                 const meta = PAYMENT_STATUS_META[payment.status];
-                const formattedAmount = formatCents(payment.amountCents, payment.currency);
+                const formattedAmount = formatMoney(payment.amountCents, payment.currency);
 
                 return (
                   <li
@@ -239,7 +222,7 @@ export function DashboardPage() {
                     </div>
                     <Badge
                       className={meta.badge}
-                      aria-label={`Statut : ${meta.label}`}
+                      aria-label={t("portal:status_aria", { label: meta.label })}
                     >
                       {meta.label}
                     </Badge>
@@ -258,7 +241,7 @@ export function DashboardPage() {
             id="section-files"
             className="text-base font-semibold text-slate-900"
           >
-            {t("portal.files.title")}
+            {t("portal:files.title")}
           </h2>
 
           {filesQuery.isLoading ? (
@@ -268,10 +251,10 @@ export function DashboardPage() {
             </div>
           ) : !filesQuery.data || filesQuery.data.length === 0 ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-slate-500">{t("portal.files.empty")}</p>
+              <p className="text-sm text-slate-500">{t("portal:files.empty")}</p>
             </div>
           ) : (
-            <ul className="mt-2" aria-label={t("portal.files.title")}>
+            <ul className="mt-2" aria-label={t("portal:files.title")}>
               {filesQuery.data.map((file) => (
                 <li
                   key={file.id}
@@ -287,9 +270,9 @@ export function DashboardPage() {
                       href={file.presignedUrl}
                       download
                       rel="noopener noreferrer"
-                      aria-label={`${t("portal.files.download")} ${file.filename}`}
+                      aria-label={`${t("portal:files.download")} ${file.filename}`}
                     >
-                      {t("portal.files.download")}
+                      {t("portal:files.download")}
                     </a>
                   </Button>
                 </li>
@@ -299,16 +282,20 @@ export function DashboardPage() {
         </section>
 
         <footer className="mt-8 text-center text-xs text-slate-500">
-          <p>{t("portal.footer")}</p>
+          <p>{t("portal:footer")}</p>
 
           {/* Toggle FR/EN — Surface 4 (07-UI-SPEC) */}
-          <div className="mt-4 flex justify-center gap-3 text-xs text-slate-500">
+          <div
+            role="group"
+            aria-label={t("common:language.switch_label")}
+            className="mt-4 flex justify-center gap-3 text-xs text-slate-500"
+          >
             <button
               aria-pressed={lang === "fr"}
               className={`underline-offset-2 ${lang === "fr" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
               onClick={() => switchPortalLang("fr")}
             >
-              {t("portal.lang_toggle.fr")}
+              {t("common:lang_toggle.fr")}
             </button>
             <span aria-hidden="true">·</span>
             <button
@@ -316,7 +303,7 @@ export function DashboardPage() {
               className={`underline-offset-2 ${lang === "en" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
               onClick={() => switchPortalLang("en")}
             >
-              {t("portal.lang_toggle.en")}
+              {t("common:lang_toggle.en")}
             </button>
           </div>
         </footer>

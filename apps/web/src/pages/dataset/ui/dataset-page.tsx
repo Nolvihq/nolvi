@@ -1,4 +1,5 @@
 import { Brain } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
   Table,
   TableBody,
@@ -13,6 +14,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import { useOutcomes } from "@/entities/outcome/api";
 import { OUTCOME_KIND_META } from "@/entities/outcome/status";
+import { EM_DASH, formatDate, formatEur } from "@/shared/lib/format";
 
 // Page Dataset (couche `pages`). Vue READ-ONLY du jeu de données d'apprentissage de l'org : la liste
 // des propositions résolues (gagné/perdu) avec leur CONTEXTE comme matière d'apprentissage (AI-01,
@@ -25,39 +27,19 @@ import { OUTCOME_KIND_META } from "@/entities/outcome/status";
 
 const SKELETON_ROWS = 6;
 
-// amount string au boundary (Pitfall 2) : parsé UNIQUEMENT pour l'affichage, jamais pour recalcul.
-const amountFormatter = new Intl.NumberFormat("fr-FR", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 2,
-});
-
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
-function formatAmount(amount: string): string {
-  const n = Number(amount);
-  return Number.isNaN(n) ? "—" : amountFormatter.format(n);
-}
+// amount string au boundary (Pitfall 2) : formatEur ne le parse que pour l'affichage, jamais pour recalcul.
 
 export function DatasetPage() {
+  const { t } = useTranslation();
   const { data: outcomes, isPending, isError, refetch } = useOutcomes();
 
   return (
     <div>
       <header className="mb-2 flex items-center gap-2">
         <Brain className="h-5 w-5 text-slate-400" />
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Dataset d'apprentissage
-        </h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("organisations:dataset.title")}</h1>
       </header>
-      <p className="mb-8 max-w-2xl text-sm text-slate-500">
-        Chaque proposition résolue (signée ou marquée perdue) enrichit ce jeu de données. Il calibre
-        l'IA sur vos succès passés — aucune saisie dédiée, il grossit à chaque deal résolu.
-      </p>
+      <p className="mb-8 max-w-2xl text-sm text-slate-500">{t("organisations:dataset.intro")}</p>
 
       <TableContainer>
         {isPending ? (
@@ -70,12 +52,12 @@ export function DatasetPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Proposition</TableHead>
-                <TableHead>Issue</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead className="text-right">Montant</TableHead>
-                <TableHead className="text-right">Lignes</TableHead>
-                <TableHead>Raison</TableHead>
+                <TableHead>{t("organisations:dataset.col_proposal")}</TableHead>
+                <TableHead>{t("organisations:dataset.col_outcome")}</TableHead>
+                <TableHead>{t("organisations:dataset.col_date")}</TableHead>
+                <TableHead className="text-right">{t("organisations:dataset.col_amount")}</TableHead>
+                <TableHead className="text-right">{t("organisations:dataset.col_lines")}</TableHead>
+                <TableHead>{t("organisations:dataset.col_reason")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -87,16 +69,14 @@ export function DatasetPage() {
                     <TableCell>
                       <Badge className={meta.badge}>{meta.label}</Badge>
                     </TableCell>
-                    <TableCell className="text-slate-500">
-                      {dateFormatter.format(new Date(outcome.decidedAt))}
-                    </TableCell>
+                    <TableCell className="text-slate-500">{formatDate(outcome.decidedAt)}</TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {formatAmount(outcome.context.amount)}
+                      {formatEur(outcome.context.amount)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-slate-500">
                       {outcome.context.lineCount}
                     </TableCell>
-                    <TableCell className="text-slate-500">{outcome.reason ?? "—"}</TableCell>
+                    <TableCell className="text-slate-500">{outcome.reason ?? EM_DASH}</TableCell>
                   </TableRow>
                 );
               })}
@@ -128,16 +108,12 @@ function LoadingState() {
 }
 
 function EmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Brain className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">
-        Aucune proposition résolue pour l'instant
-      </h2>
-      <p className="max-w-sm text-sm text-slate-500">
-        Signez une proposition ou marquez un deal perdu — le jeu de données se remplira
-        automatiquement.
-      </p>
+      <h2 className="text-base font-semibold text-slate-900">{t("organisations:dataset.empty_title")}</h2>
+      <p className="max-w-sm text-sm text-slate-500">{t("organisations:dataset.empty_body")}</p>
     </div>
   );
 }

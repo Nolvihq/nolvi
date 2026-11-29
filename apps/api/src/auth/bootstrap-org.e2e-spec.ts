@@ -46,7 +46,7 @@ describe("bootstrap-org e2e — signup seul → forOrg 200 (real Postgres)", () 
     const signup = await fetch(`${app.baseUrl}${SIGNUP}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password: "Sup3r-Secret-Pw!", name: "Bootstrap Test" }),
+      body: JSON.stringify({ acceptTerms: true, email, password: "Sup3r-Secret-Pw!", name: "Bootstrap Test" }),
     });
     expect([200, 201]).toContain(signup.status);
 

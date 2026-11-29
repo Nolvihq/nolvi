@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PROFITABILITY_KEY } from "@/entities/profitability/api";
 import { TIME_ENTRIES_KEY } from "@/entities/time-entry/api";
 import {
+  AVAILABLE_DEPOSITS_KEY,
   BILLABLE_TIME_KEY,
   CREATE_DRAFT_INVALIDATES,
   CREDIT_NOTE_INVALIDATES,
@@ -31,6 +32,13 @@ describe("listes d'invalidation par mutation (D-17)", () => {
     expect(CREDIT_NOTE_INVALIDATES).toContainEqual(TIME_ENTRIES_KEY);
     expect(CREDIT_NOTE_INVALIDATES).toContainEqual(PROFITABILITY_KEY);
     expect(CREDIT_NOTE_INVALIDATES).toContainEqual(BILLABLE_TIME_KEY);
+  });
+  it("acomptes disponibles : préfixés par INVOICES_KEY, donc invalidés avec les factures", () => {
+    expect(AVAILABLE_DEPOSITS_KEY.slice(0, INVOICES_KEY.length)).toEqual([...INVOICES_KEY]);
+    expect(AVAILABLE_DEPOSITS_KEY).toContain("available-deposits");
+    for (const keys of [CREATE_DRAFT_INVALIDATES, ISSUE_INVALIDATES, CREDIT_NOTE_INVALIDATES]) {
+      expect(keys).toContainEqual(INVOICES_KEY);
+    }
   });
   it("émission : INVOICES, TIME_ENTRIES, PROFITABILITY (comportement historique)", () => {
     expect(ISSUE_INVALIDATES).toContainEqual(INVOICES_KEY);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DEAL_STATUS_VALUES, type DealDto, type DealStatus } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
 
 // Modèle de l'entité Deal côté web (couche `entities`).
 //
@@ -11,17 +12,18 @@ import { DEAL_STATUS_VALUES, type DealDto, type DealStatus } from "@kessel/share
 export type Deal = DealDto;
 export { DEAL_STATUS_VALUES, type DealStatus };
 
+// Messages zod : fonctions évaluées au parse, dans la langue active (une chaîne de module resterait figée à l'import).
 // amount : Input number renvoie une string ; vide ("" / undefined) = absent (optionnel). On préprocesse
 // pour ne coercer en number QUE si une valeur est saisie — sinon `z.coerce.number().optional()` transforme
 // undefined en NaN et casse le cas "sans montant". Une valeur saisie est validée >= 0 (miroir @Min(0)).
 const optionalAmount = z.preprocess(
   (v) => (v === "" || v === undefined || v === null ? undefined : v),
-  z.coerce.number().min(0, "Le montant doit être positif").optional(),
+  z.coerce.number().min(0, { error: () => i18n.t("crm:deal.errors.amount_positive") }).optional(),
 );
 
 export const dealFormSchema = z.object({
-  title: z.string().trim().min(1, "Le titre est requis"),
-  contactId: z.string().uuid("Sélectionnez un contact"),
+  title: z.string().trim().min(1, { error: () => i18n.t("crm:deal.errors.title_required") }),
+  contactId: z.string().uuid({ error: () => i18n.t("crm:deal.errors.contact_required") }),
   status: z.enum(DEAL_STATUS_VALUES as [DealStatus, ...DealStatus[]]),
   amount: optionalAmount,
   // CRM-06 : rattachement optionnel à une organisation cliente (null = aucune)
@@ -40,7 +42,7 @@ export const markLostFormSchema = z.object({
   reason: z
     .string()
     .trim()
-    .max(2000, "La raison ne doit pas dépasser 2000 caractères")
+    .max(2000, { error: () => i18n.t("crm:lost.errors.reason_max") })
     .optional(),
 });
 

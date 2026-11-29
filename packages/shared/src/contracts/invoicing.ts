@@ -9,6 +9,8 @@
 // (ex. 0.20) côté Input pour l'appel computeVatTotals, string côté Dto (reflet de la colonne Decimal).
 
 import type { VatTotals } from "../vat";
+import type { MissingLegalField } from "./legal-identity";
+import type { InvoiceTransmissionBadgeDto } from "./einvoicing";
 
 // === Enums const-object (miroirs des enums Prisma) ===
 
@@ -20,6 +22,57 @@ export const InvoiceStatus = {
 } as const;
 export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
 export const INVOICE_STATUS_VALUES = Object.values(InvoiceStatus) as InvoiceStatus[];
+
+// v1.3 P2 (LEGAL-03) : nature de l'opération, miroir de l'enum Prisma OperationCategory.
+export const OperationCategory = {
+  GOODS: "GOODS",
+  SERVICES: "SERVICES",
+  MIXED: "MIXED",
+} as const;
+export type OperationCategory = (typeof OperationCategory)[keyof typeof OperationCategory];
+
+/** Libellés UI de la catégorie d'opération. */
+export const OPERATION_CATEGORY_LABEL: Record<OperationCategory, string> = {
+  SERVICES: "Prestation de services",
+  GOODS: "Livraison de biens",
+  MIXED: "Biens et services",
+};
+
+/** Libellés PDF de la catégorie d'opération (mention de nature de l'opération). */
+export const OPERATION_CATEGORY_PDF_LABEL: Record<OperationCategory, string> = {
+  SERVICES: "Prestation de services",
+  GOODS: "Livraison de biens",
+  MIXED: "Livraison de biens et prestation de services",
+};
+
+/** Mention légale de l'option TVA sur les débits (D-09). */
+export const VAT_ON_DEBITS_MENTION = "Option pour le paiement de la taxe d'après les débits.";
+
+// Mentions de paiement du Code de commerce (L441-9, L441-10, D441-5) : texte fixe, non configurable (D-17).
+// Mêmes mots que les notes PMD, PMT et AAB du CII (services/facturx/app/cii.py).
+export const LATE_PENALTIES_MENTION = "En cas de retard de paiement, pénalités au taux de trois fois le taux d'intérêt légal.";
+export const RECOVERY_INDEMNITY_MENTION = "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €.";
+export const NO_DISCOUNT_MENTION = "Pas d'escompte pour paiement anticipé.";
+
+// Équivalents anglais des libellés PDF (D-23) : traductions de courtoisie, à faire relire par un comptable
+// avant la première facture anglaise envoyée à un vrai client (UI-SPEC A-10). Pas de tiret cadratin ni demi-cadratin.
+export const OPERATION_CATEGORY_PDF_LABEL_EN: Record<OperationCategory, string> = {
+  SERVICES: "Provision of services",
+  GOODS: "Supply of goods",
+  MIXED: "Supply of goods and provision of services",
+};
+export const VAT_ON_DEBITS_MENTION_EN = "Option for payment of VAT on debits.";
+export const LATE_PENALTIES_MENTION_EN = "In case of late payment, penalties at three times the legal interest rate.";
+export const RECOVERY_INDEMNITY_MENTION_EN = "Flat-rate indemnity for recovery costs in case of late payment: €40.";
+export const NO_DISCOUNT_MENTION_EN = "No discount for early payment.";
+
+/** Adresse de livraison facultative d'une facture (D-12, BG-15). */
+export interface DeliveryAddress {
+  street: string;
+  postalCode: string;
+  city: string;
+  country: string;
+}
 
 // D-13 : moyen d'un paiement manuel hors Stripe (NULL = Stripe ou historique).
 export const InvoicePaymentMethod = {
@@ -41,11 +94,12 @@ export interface InvoiceLineVatRateInput {
   vatRate: number;
 }
 
-// Provenance d'une ligne : budget projet, temps facturable (T&M), ou saisie libre.
+// Provenance d'une ligne : budget projet, temps facturable (T&M), saisie libre, ou acompte encaissé (v1.3 P3).
 export const InvoiceSource = {
   BUDGET: "BUDGET",
   TIME: "TIME",
   FREE: "FREE",
+  DEPOSIT: "DEPOSIT",
 } as const;
 export type InvoiceSource = (typeof InvoiceSource)[keyof typeof InvoiceSource];
 export const INVOICE_SOURCE_VALUES = Object.values(InvoiceSource) as InvoiceSource[];
@@ -65,6 +119,143 @@ export const InvoiceDocType = {
 } as const;
 export type InvoiceDocType = (typeof InvoiceDocType)[keyof typeof InvoiceDocType];
 export const INVOICE_DOC_TYPE_VALUES = Object.values(InvoiceDocType) as InvoiceDocType[];
+
+// === Factures d'acompte (v1.3 P3, DEP-*) ===
+
+/**
+ * Liste fermée des taux de TVA français que le web propose et que le serveur accepte à la correction du taux d'un
+ * brouillon d'acompte (03 IN-08) : une seule source, pour qu'un sélecteur n'offre jamais un taux refusé en 400.
+ */
+export const FRENCH_VAT_RATE_CHOICES: readonly number[] = [0.2, 0.1, 0.055, 0.021, 0];
+
+/** Encaissement figé sur une facture d'acompte (D-23) : `gapCents` = TTC de la facture moins l'encaissé, en centimes signés. */
+export interface DepositSnapshot {
+  collectedAt: string; // ISO, Payment.paidAt
+  collectedCents: number; // Payment.amountCents
+  gapCents: number;
+  /** G-03-10 : budget illisible, TVA au taux par défaut de l'org, à vérifier avant émission ; clé absente sinon. */
+  rateFallback?: true;
+  /**
+   * 03 IN-07 : date ISO de la dernière correction du taux par le propriétaire ; clé absente tant que le taux n'a pas
+   * été corrigé. `rateFallback` reste posé, pour que le taux reste corrigeable ; cette clé distingue un taux corrigé
+   * d'un taux jamais confirmé.
+   */
+  rateCorrectedAt?: string;
+}
+
+/** Facture d'acompte citée par une facture finale (BT-25/BT-26) ; `issuedAt` = YYYY-MM-DD Europe/Paris. */
+export interface PriorInvoiceRef {
+  number: string;
+  issuedAt: string;
+}
+
+export type DepositEmailStatus = "PENDING" | "SENT" | "FAILED" | "NO_SMTP" | "NO_RECIPIENT";
+
+/** Acompte repris sur une facture finale : une facture d'acompte émise, ou un paiement v1.1 sans facture. */
+export interface DepositRef {
+  kind: "INVOICE" | "PAYMENT";
+  id: string;
+}
+
+/**
+ * Nombre maximal de références d'acompte d'une facture : une seule borne pour les DTO de création et d'édition, le
+ * service (normalizeDepositRefs) et l'outil MCP, afin qu'aucune liste acceptée à l'entrée ne soit refusée plus loin
+ * (03 IN-03, IN-05). C'est la valeur que le service appliquait déjà : aucune sélection stockée ne devient invalide.
+ */
+export const MAX_DEPOSIT_REFS = 50;
+
+/** Acompte proposé à la reprise sur une facture finale (D-09) : reste disponible, par taux. Montants en string. */
+export interface AvailableDepositDto {
+  ref: DepositRef;
+  invoiceNumber: string | null; // null pour un acompte v1.1 sans facture (D-18)
+  collectedAt: string; // ISO
+  collectedAmountTtc: string; // "1200.00"
+  remainingHt: string;
+  byRate: { vatRate: string; remainingHt: string }[];
+  partiallyDeducted: boolean;
+}
+
+export const INVOICE_ERROR_CODE = {
+  BUDGET_ALREADY_BILLED: "BUDGET_ALREADY_BILLED",
+  DEPOSIT_UNAVAILABLE: "DEPOSIT_UNAVAILABLE",
+  DEPOSIT_DRAFT_PENDING: "DEPOSIT_DRAFT_PENDING",
+  DEPOSIT_AVAILABLE_UNSELECTED: "DEPOSIT_AVAILABLE_UNSELECTED",
+  DEPOSIT_DRAFT_LOCKED: "DEPOSIT_DRAFT_LOCKED",
+  DEPOSIT_CITED: "DEPOSIT_CITED",
+  CREDIT_NOTE_EXISTS: "CREDIT_NOTE_EXISTS",
+} as const;
+export type InvoiceErrorCode = (typeof INVOICE_ERROR_CODE)[keyof typeof INVOICE_ERROR_CODE];
+
+// Libellés PDF partagés TS / render.py (contrôlés par facturx-contract.spec.ts).
+export const DEPOSIT_INVOICE_TITLE = "Facture d'acompte";
+export const DEPOSIT_PAID_ON_LABEL = "Acompte versé le";
+export const DEPOSIT_NET_DUE_LABEL = "Net à payer";
+export const DEPOSIT_REFERENCES_LABEL = "Factures d'acompte";
+export const DEPOSIT_GAP_NOTE_SUFFIX = "arrondi du HT et de la TVA.";
+// Références Chorus Pro (D-15) imprimées dans l'en-tête des deux PDF.
+export const COMMITMENT_NUMBER_LABEL = "Numéro d'engagement :";
+export const SERVICE_CODE_LABEL = "Code service :";
+export const COMMITMENT_NUMBER_LABEL_EN = "Commitment number:";
+export const SERVICE_CODE_LABEL_EN = "Service code:";
+export const DEPOSIT_INVOICE_TITLE_EN = "Deposit invoice";
+export const DEPOSIT_PAID_ON_LABEL_EN = "Deposit paid on";
+export const DEPOSIT_NET_DUE_LABEL_EN = "Net payable";
+export const DEPOSIT_REFERENCES_LABEL_EN = "Deposit invoices";
+export const DEPOSIT_GAP_NOTE_SUFFIX_EN = "rounding of the total excl. VAT and of VAT.";
+
+/** Langue du texte visible d'un document PDF. */
+export type PdfLegalLocale = "fr" | "en";
+
+export interface PdfLegalLabels {
+  operationCategory: Record<OperationCategory, string>;
+  vatOnDebitsMention: string;
+  latePenaltiesMention: string;
+  recoveryIndemnityMention: string;
+  noDiscountMention: string;
+  depositInvoiceTitle: string;
+  depositPaidOnLabel: string;
+  depositNetDueLabel: string;
+  depositReferencesLabel: string;
+  depositGapNoteSuffix: string;
+  commitmentNumberLabel: string;
+  serviceCodeLabel: string;
+}
+
+const PDF_LEGAL_LABELS: Record<PdfLegalLocale, PdfLegalLabels> = {
+  fr: {
+    operationCategory: OPERATION_CATEGORY_PDF_LABEL,
+    vatOnDebitsMention: VAT_ON_DEBITS_MENTION,
+    latePenaltiesMention: LATE_PENALTIES_MENTION,
+    recoveryIndemnityMention: RECOVERY_INDEMNITY_MENTION,
+    noDiscountMention: NO_DISCOUNT_MENTION,
+    depositInvoiceTitle: DEPOSIT_INVOICE_TITLE,
+    depositPaidOnLabel: DEPOSIT_PAID_ON_LABEL,
+    depositNetDueLabel: DEPOSIT_NET_DUE_LABEL,
+    depositReferencesLabel: DEPOSIT_REFERENCES_LABEL,
+    depositGapNoteSuffix: DEPOSIT_GAP_NOTE_SUFFIX,
+    commitmentNumberLabel: COMMITMENT_NUMBER_LABEL,
+    serviceCodeLabel: SERVICE_CODE_LABEL,
+  },
+  en: {
+    operationCategory: OPERATION_CATEGORY_PDF_LABEL_EN,
+    vatOnDebitsMention: VAT_ON_DEBITS_MENTION_EN,
+    latePenaltiesMention: LATE_PENALTIES_MENTION_EN,
+    recoveryIndemnityMention: RECOVERY_INDEMNITY_MENTION_EN,
+    noDiscountMention: NO_DISCOUNT_MENTION_EN,
+    depositInvoiceTitle: DEPOSIT_INVOICE_TITLE_EN,
+    depositPaidOnLabel: DEPOSIT_PAID_ON_LABEL_EN,
+    depositNetDueLabel: DEPOSIT_NET_DUE_LABEL_EN,
+    depositReferencesLabel: DEPOSIT_REFERENCES_LABEL_EN,
+    depositGapNoteSuffix: DEPOSIT_GAP_NOTE_SUFFIX_EN,
+    commitmentNumberLabel: COMMITMENT_NUMBER_LABEL_EN,
+    serviceCodeLabel: SERVICE_CODE_LABEL_EN,
+  },
+};
+
+/** Libellés légaux partagés des PDF (Factur-X et Puppeteer) pour la langue d'un document. */
+export function pdfLegalLabels(locale: PdfLegalLocale): PdfLegalLabels {
+  return PDF_LEGAL_LABELS[locale];
+}
 
 // === Shapes Input (boundary d'écriture) ===
 
@@ -88,6 +279,7 @@ export interface CreateInvoiceInput {
   budgetLines?: boolean; // true => matérialise les lignes depuis Project.budgetSnapshot
   timeEntryIds?: string[];
   freeLines?: InvoiceLineInput[];
+  depositRefs?: DepositRef[]; // v1.3 P3 : acomptes à reprendre sur la facture finale
 }
 
 // === Shapes Dto (boundary de lecture) — Decimal -> string, dates ISO string ===
@@ -116,8 +308,12 @@ export interface InvoiceDto {
   dueDate: string | null;
   correctedInvoiceId: string | null;
   vatSnapshot: VatTotals | null; // figé à l'émission (INV-06)
-  sellerSnapshot: unknown | null; // identité org figée (name, vatNumber, country, regime)
-  buyerSnapshot: unknown | null; // identité client figée (name, siren)
+  sellerSnapshot: unknown | null; // identité org figée (name, vatNumber, country, regime, siret, vatOnDebits, routingAddress)
+  buyerSnapshot: unknown | null; // identité client figée (name, siren, isPublicEntity, routingAddress)
+  operationCategory: OperationCategory | null; // null = facture émise avant la phase 2, jamais inventé
+  deliveryAddress: DeliveryAddress | null;
+  // Numéro d'engagement Chorus Pro (BT-13), modifiable sur un brouillon seulement, figé à l'émission (D-15).
+  commitmentNumber: string | null;
   htTotal: string | null;
   vatTotal: string | null;
   ttcTotal: string | null;
@@ -127,6 +323,11 @@ export interface InvoiceDto {
   paidAt: string | null;
   lastReminderAt: string | null;
   reminderCount: number;
+  depositPaymentId: string | null; // v1.3 P3 : paiement dont cette facture est la facture d'acompte
+  depositSnapshot: DepositSnapshot | null;
+  priorInvoiceRefs: PriorInvoiceRef[]; // [] si aucune facture d'acompte citée
+  depositEmailStatus: DepositEmailStatus | null;
+  depositEmailAt: string | null;
   overdue: boolean; // DÉRIVÉ (ISSUED + dueDate < now, INV-10) — jamais stocké
   lines: InvoiceLineDto[];
   createdAt: string;
@@ -161,7 +362,12 @@ export interface InvoiceListItemDto {
   correctedInvoiceId: string | null;
   hasCreditNote: boolean;
   hasBudgetLines: boolean; // D-09 : la facture porte au moins une ligne BUDGET
+  isDeposit: boolean; // v1.3 P3 : facture d'acompte (depositPaymentId non nul)
+  transmission?: InvoiceTransmissionBadgeDto | null; // v1.3 P6 : résumé de transmission PA, rempli par 06-06
 }
+
+/** D-14 : routage d'une facture à un client public ; manuel tant que la PA ne prend pas le B2G. */
+export type PublicRoutingMode = "manual" | "via_pa";
 
 /** Détail d'une facture : DTO complet + libellés résolus et avoir lié. */
 export interface InvoiceDetailDto extends InvoiceDto {
@@ -171,6 +377,23 @@ export interface InvoiceDetailDto extends InvoiceDto {
   creditNoteId: string | null; // avoir existant pour cette facture
   creditNoteNumber: string | null;
   paymentMethod: InvoicePaymentMethod | null; // D-13 ; NULL = Stripe ou historique
+  isDeposit: boolean;
+  // 07-06 : calculés par le serveur (un membre ne lit pas la connexion PA), jamais dérivés par le web (D-08, D-14).
+  transmissionRulesApply: boolean; // les règles de transmission s'appliquent à cette facture
+  dueDateRequired: boolean; // échéance exigée à l'émission (D-16), faux hors brouillon et pour un avoir
+  publicRoutingMode: PublicRoutingMode | null; // null pour un client privé ou sans client
+  collectedAt: string | null; // ISO, acompte seulement (depositSnapshot)
+  collectedAmountTtc: string | null; // "1200.00", acompte seulement
+  roundingGapCents: number | null; // D-23 : non nul seulement si l'écart est non nul
+  citedBy: { id: string; invoiceNumber: string | null }[]; // factures actives qui reprennent cet acompte (D-20)
+  autoEmail: { status: DepositEmailStatus; at: string | null } | null; // D-19
+}
+
+/** Avertissement avant envoi d'une proposition (D-03) : acompte prévu et informations légales manquantes. Jamais bloquant. */
+export interface ProposalDepositReadinessDto {
+  depositPlanned: boolean; // proposal.depositPercent ?? org.defaultDepositPercent > 0
+  clientOrgId: string | null; // Deal.clientOrgId
+  missing: MissingLegalField[]; // computeLegalChecklist(org, client)
 }
 
 /** Pool de temps facturable : `truncated` = true quand le pool dépasse la borne et que des saisies sont omises (WR-11). */

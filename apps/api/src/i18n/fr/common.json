@@ -10,6 +10,9 @@
     "IS_ENUM": "{{property}} doit être l'une des valeurs: {{constraints.0}}",
     "IS_OBJECT": "{{property}} doit être un objet",
     "IS_URL": "{{property}} doit être une URL valide",
+    "SIRET_LENGTH": "{{property}} doit contenir exactement 14 chiffres",
+    "IS_BOOLEAN": "{{property}} doit être un booléen",
+    "ROUTING_ADDRESS": "{{property}} : SIREN puis suffixes séparés par « _ » (lettres, chiffres, « . », « - »), 125 caractères max",
     "IS_EMAIL": "Adresse email invalide"
   },
   "errors": {
@@ -17,6 +20,9 @@
     "forbidden": "Accès refusé",
     "unauthorized": "Non authentifié",
     "vat_number_invalid": "Numéro de TVA invalide pour ce pays",
+    "vat_on_debits_requires_normal": "L'option pour la TVA sur les débits n'est possible qu'en régime de TVA normal.",
+    "siret_siren_differs_from_pa_connection": "Ce SIRET a un autre SIREN que celui de la connexion à la plateforme agréée. Déconnectez la plateforme avant de changer de société.",
+    "routing_address_prefix_mismatch": "L'adresse de facturation électronique doit commencer par le SIREN de l'organisation.",
     "brand_color_invalid": "brandColor doit être un code hexadécimal valide (#RRGGBB)"
   }
 }

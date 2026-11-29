@@ -1,0 +1,111 @@
+{
+  "format": {
+    "hours": "{{value}} h",
+    "pct": "{{value}}%"
+  },
+  "tabs": {
+    "title": "Profitability",
+    "revenue": "Revenue",
+    "projects": "Projects",
+    "team": "Team",
+    "exports": "Exports"
+  },
+  "period": {
+    "aria_label": "Period",
+    "last_90": "Last 90 days",
+    "prev_month": "Previous month",
+    "prev_quarter": "Previous quarter",
+    "ytd": "Year to date",
+    "custom": "Custom…",
+    "from": "From",
+    "to": "To",
+    "range": "From {{from}} to {{to}}",
+    "too_long": "The period cannot exceed 12 months.",
+    "inverted": "The end date must come after the start date."
+  },
+  "owner_only": {
+    "title": "Owner only",
+    "body": "Only the organisation owner can view profitability and exports."
+  },
+  "projects": {
+    "note": "Cumulative since the start of each project, excluding rejected entries.",
+    "load_error": "Could not load the project profitability.",
+    "col_project": "Project",
+    "col_status": "Status",
+    "col_budgeted": "Signed budget excl. VAT",
+    "col_cost": "Actual cost",
+    "col_invoiced": "Invoiced excl. VAT",
+    "col_margin_planned": "Planned margin",
+    "col_margin_realized": "Realised margin",
+    "uncosted": "{{hours}} without internal cost",
+    "no_time": "No time entered",
+    "empty_title": "No projects to analyse",
+    "empty_body": "Projects appear here once a proposal is signed."
+  },
+  "revenue": {
+    "load_error": "Could not load the revenue.",
+    "kpi_invoiced": "Invoiced excl. VAT",
+    "kpi_collected": "Collected excl. VAT",
+    "note": "Amounts excl. VAT. Credit notes are deducted from the month the credit note was issued. Collected covers paid invoices, credit notes excluded.",
+    "col_month": "Month",
+    "empty_title": "No invoices in this period",
+    "empty_body": "Issue an invoice or widen the period to see the revenue."
+  },
+  "chart": {
+    "invoiced": "Invoiced",
+    "collected": "Collected",
+    "aria_label": "Monthly revenue excl. VAT, invoiced and collected",
+    "partial_month": "Partial month (truncated period)"
+  },
+  "team": {
+    "load_error": "Could not load the team occupancy.",
+    "note": "Capacity = weekly hours × length of the period (days ÷ 7). Leave and public holidays are not deducted. Rejected entries excluded.",
+    "col_member": "Member",
+    "col_capacity": "Capacity",
+    "col_cost": "Hourly cost",
+    "col_billable_hours": "Billable hours",
+    "col_total_hours": "Total hours",
+    "billable_occupancy": "Billable occupancy",
+    "billable_occupancy_hint": "Billable hours ÷ capacity of the period",
+    "total_occupancy": "Total occupancy",
+    "total_occupancy_hint": "All entered hours ÷ capacity of the period",
+    "hours_per_week": "{{value}} h/wk",
+    "default_capacity": "default",
+    "cost_not_set": "Not set",
+    "cost_per_hour": "{{amount}}/h",
+    "edit_aria": "Edit the profile of {{name}}",
+    "edit_profile": "Edit profile"
+  },
+  "exports": {
+    "invoices_title": "Invoices",
+    "invoices_description": "Issued and paid invoices, credit notes as negative amounts. Drafts excluded. Filtered on the issue date.",
+    "invoices_button": "Download the invoices",
+    "time_title": "Time",
+    "time_description": "Time entered excluding rejected entries, with member and amount at the billed rate. Internal cost is never included.",
+    "time_button": "Download the time",
+    "format_note": "French Excel format: semicolon separator, decimal comma, dates DD/MM/YYYY, UTF-8 encoding.",
+    "preparing": "Preparing…",
+    "filename_invoices": "invoices_{{from}}_{{to}}.csv",
+    "filename_time": "time_{{from}}_{{to}}.csv",
+    "header_only": "No rows in this period: the file only contains the headers.",
+    "downloaded": "File downloaded: {{filename}}",
+    "error": "Could not generate the export. Try again."
+  },
+  "member": {
+    "title": "Profile of {{name}}",
+    "capacity_label": "Weekly capacity (hours)",
+    "cost_label": "Internal hourly cost (€/h)",
+    "cost_hint": "Visible to the owner only, never exported. Applies to new entries: history is not changed.",
+    "close": "Close without saving",
+    "saving": "Saving the profile…",
+    "save": "Save the profile",
+    "saved": "Profile saved.",
+    "save_error": "Could not save the profile. Try again.",
+    "errors": {
+      "capacity": "Capacity must be greater than 0 and no more than {{max}} h.",
+      "cost": "Hourly cost must be zero or a positive number.",
+      "capacity_decimals": "Capacity accepts at most two decimal places.",
+      "cost_decimals": "Hourly cost accepts at most two decimal places."
+    }
+  }
+}

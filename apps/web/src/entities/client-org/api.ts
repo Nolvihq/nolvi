@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import type { ClientOrg, ClientOrgFormValues } from "./model";
+import { invalidateEInvoicingReadiness } from "@/entities/einvoicing/readiness-api";
 import { INVOICES_KEY } from "@/entities/invoice/api";
 import type { ClientOrgPatch } from "@/entities/legal/model";
 import type { ClientOrgOverviewDto, ContactOverviewDto } from "@kessel/shared";
@@ -26,10 +28,12 @@ export function useCreateClientOrg(onSuccess?: () => void) {
       api.post<ClientOrg>("/client-orgs", { name: values.name }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: CLIENT_ORGS_KEY });
-      toast.success("Organisation créée");
+      // Un nouveau client (France, sans SIREN) entre dans le décompte `frenchWithoutSiren` de l'état de préparation.
+      void invalidateEInvoicingReadiness(queryClient);
+      toast.success(i18n.t("organisations:client_org.toast.created"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("organisations:client_org.toast.save_failed")),
   });
 }
 
@@ -58,6 +62,8 @@ export function useUpdateClientOrg(id: string) {
       queryClient.invalidateQueries({ queryKey: CLIENT_ORGS_KEY });
       queryClient.invalidateQueries({ queryKey: [...CLIENT_ORGS_KEY, id, "overview"] });
       queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
+      // SIREN, pays et statut d'entité publique du client sont des entrées de l'état de préparation.
+      void invalidateEInvoicingReadiness(queryClient);
     },
   });
 }

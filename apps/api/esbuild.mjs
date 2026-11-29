@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { transform as swcTransform } from "@swc/core";
+import { copyI18nCatalogues } from "./copy-i18n.mjs";
+import { assertExternalsResolvable } from "./check-bundle-externals.mjs";
 
 // Build de l'API NestJS pour l'image Docker (Plan 05, FOUND-04).
 //
@@ -31,6 +33,7 @@ const alias = {
   "@kessel/crm": resolve(repoRoot, "packages/crm/src/index.ts"),
   "@kessel/proposals": resolve(repoRoot, "packages/proposals/src/index.ts"),
   "@kessel/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
+  "@kessel/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
 };
 
 // Plugin SWC : esbuild N'ÉMET PAS design:paramtypes (emitDecoratorMetadata non supporté) — sans cela,
@@ -80,20 +83,35 @@ const common = {
   packages: "external", // node_modules résolus au runtime (Prisma/pg/better-auth/NestJS)
   alias,
   sourcemap: true,
+  metafile: true, // lue par assertExternalsResolvable
   banner,
   plugins: [swcDecoratorMetadataPlugin], // émet design:paramtypes (DI + ValidationPipe) — cf. plugin ci-dessus
 };
 
-// main.js : serveur NestJS. migrate.js : bootstrap Prisma (migrate deploy + baseline) puis migration additive Better Auth.
-await build({
-  ...common,
-  entryPoints: [resolve(here, "src/main.ts")],
-  outfile: resolve(outDir, "main.js"),
-});
-await build({
-  ...common,
-  entryPoints: [resolve(here, "src/migrate-entrypoint.ts")],
-  outfile: resolve(outDir, "migrate.js"),
-});
+// Après chaque bundle, assertExternalsResolvable vérifie que ses imports externes se résolvent depuis apps/api/dist :
+// le build Docker et la CI échouent ici, au lieu de produire une image qui boucle sur migrate.js (G-07-1).
 
-console.log("api build OK -> apps/api/dist/main.js + migrate.js");
+// Une seule liste, une seule boucle : ajouter une entrée ne peut pas contourner la garde.
+const entries = [
+  // main.js : serveur NestJS.
+  ["main", "src/main.ts"],
+  // migrate.js : bootstrap Prisma (migrate deploy + baseline) puis migration additive Better Auth.
+  ["migrate", "src/migrate-entrypoint.ts"],
+  // cli.js : commandes d'exploitation (reset-password), sortie sur le terminal de l'opérateur.
+  ["cli", "src/cli.ts"],
+];
+
+for (const [name, entry] of entries) {
+  const outfile = resolve(outDir, `${name}.js`);
+  const result = await build({
+    ...common,
+    entryPoints: [resolve(here, entry)],
+    outfile,
+  });
+  assertExternalsResolvable(result.metafile, outfile);
+}
+
+// Catalogues i18n (fr/, en/) à côté des bundles : nestjs-i18n les lit au runtime depuis le dossier du bundle.
+await copyI18nCatalogues(outDir);
+
+console.log("api build OK -> apps/api/dist/main.js + migrate.js + cli.js");

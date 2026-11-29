@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
@@ -214,5 +214,92 @@ describe("bootstrapDatabase (Postgres réel)", () => {
     const result = await bootstrapDatabase(opts(uri));
     expect(result.state).toBe("migrated");
     expect(await appliedMigrations(uri)).toEqual(migrationDirs);
+  }, TEST_TIMEOUT_MS);
+
+  it("G : paiement encaissé par l'ancienne version après migrate deploy -> rattaché aux acomptes historiques au démarrage suivant", async () => {
+    const uri = await newDatabase();
+    await bootstrapDatabase(opts(uri));
+
+    await withClient(uri, async (c) => {
+      await c.query(`INSERT INTO "organization" ("id", "name", "slug") VALUES ('org-g', 'Org G', 'org-g')`);
+      await c.query(
+        `INSERT INTO "Invoice" ("id", "orgId", "updatedAt") VALUES ('inv-g6', 'org-g', now()), ('inv-g7', 'org-g', now())`,
+      );
+      const insertPayment = `INSERT INTO "Payment"
+        ("id", "orgId", "invoiceId", "stripePaymentIntentId", "kind", "status", "amountCents", "paidAt", "updatedAt")
+        VALUES ($1, 'org-g', $2, $3, $4::"PaymentKind", $5::"PaymentStatus", 1000, $6, '2026-05-10T10:00:00Z')`;
+      const rows: Array<[string, string | null, string, string, string, string | null]> = [
+        ["pay-g1", null, "pi_g1", "DEPOSIT", "PAID", null],
+        ["pay-g2", null, "pi_g2", "BALANCE", "PAID", null],
+        ["pay-g3", null, "pi_g3", "INVOICE", "PAID", null],
+        ["pay-g4", null, "pi_g4", "DEPOSIT", "PAID", "2026-06-01T10:00:00Z"],
+        ["pay-g5", null, "pi_g5", "DEPOSIT", "PENDING", null],
+        ["pay-g6", null, "pi_g6", "DEPOSIT", "PAID", null],
+        ["pay-g7", "inv-g7", "pi_g7", "BALANCE", "PAID", null],
+      ];
+      for (const row of rows) await c.query(insertPayment, row);
+      await c.query(
+        `INSERT INTO "Invoice" ("id", "orgId", "depositPaymentId", "updatedAt") VALUES ('inv-g6-dep', 'org-g', 'pay-g6', now())`,
+      );
+    });
+
+    type PaymentRow = { id: string; paidAt: Date | null; updatedAt: Date; legacyUninvoiced: boolean; legacySweptAt: Date | null };
+    const read = () =>
+      withClient(uri, async (c) => {
+        const res = await c.query<PaymentRow>(
+          `SELECT "id", "paidAt", "updatedAt", "legacyUninvoiced", "legacySweptAt" FROM "Payment" ORDER BY "id"`,
+        );
+        return new Map(res.rows.map((r) => [r.id, r]));
+      });
+
+    const before = await read();
+    const result = await bootstrapDatabase(opts(uri));
+    expect(result.state).toBe("migrated");
+
+    const after = await read();
+    for (const id of ["pay-g1", "pay-g2"]) {
+      expect(after.get(id)?.legacyUninvoiced).toBe(true);
+      expect(after.get(id)?.paidAt).toEqual(after.get(id)?.updatedAt);
+      expect(after.get(id)?.legacySweptAt).not.toBeNull();
+    }
+    for (const id of ["pay-g3", "pay-g4", "pay-g5", "pay-g6", "pay-g7"]) {
+      expect(after.get(id)?.legacySweptAt).toBeNull();
+    }
+    for (const id of ["pay-g3", "pay-g6", "pay-g7"]) {
+      expect(after.get(id)?.legacyUninvoiced).toBe(false);
+      expect(after.get(id)?.paidAt).toEqual(after.get(id)?.updatedAt);
+    }
+    expect(after.get("pay-g4")?.legacyUninvoiced).toBe(false);
+    expect(after.get("pay-g4")?.paidAt).toEqual(before.get("pay-g4")?.paidAt);
+    expect(after.get("pay-g4")?.paidAt).not.toBeNull();
+    expect(after.get("pay-g5")?.legacyUninvoiced).toBe(false);
+    expect(after.get("pay-g5")?.paidAt).toBeNull();
+
+    await bootstrapDatabase(opts(uri));
+    expect(await read()).toEqual(after);
+  }, TEST_TIMEOUT_MS);
+
+  it("H : le point d entrée du conteneur sort en code 2 sur une instance héritée divergente, sans rien écrire (PROD-03)", async () => {
+    const uri = await legacyDatabase();
+    await withClient(uri, (c) => c.query(`ALTER TABLE "Project" ADD COLUMN "rogue" text`));
+    const repoRoot = resolve(dbPackageDir, "../../..");
+    const tsxCli = createRequire(import.meta.url).resolve("tsx/cli");
+
+    const run = spawnSync(process.execPath, [tsxCli, "apps/api/src/migrate-entrypoint.ts"], {
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        DATABASE_URL: uri,
+        BETTER_AUTH_URL: "http://localhost",
+        BETTER_AUTH_SECRET: "migrate-baseline-spec-secret-0123456789",
+        TSX_TSCONFIG_PATH: resolve(repoRoot, "apps/api/tsconfig.json"),
+      },
+      encoding: "utf8",
+      timeout: TEST_TIMEOUT_MS,
+    });
+
+    expect(run.status).toBe(2);
+    expect(run.stderr).toMatch(/UPGRADE.md/);
+    expect(await tableExists(uri, "_prisma_migrations")).toBe(false);
   }, TEST_TIMEOUT_MS);
 });

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Briefcase, MoreHorizontal, Sparkles, XCircle } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
   Table,
   TableBody,
@@ -27,6 +28,11 @@ import {
   BriefDialog,
   type LockedDeal,
 } from "@/features/generate-proposal/ui/brief-dialog";
+import { useIsOwner } from "@/shared/lib/use-is-owner";
+import { EM_DASH, formatDate, formatEur } from "@/shared/lib/format";
+import { useOrgAi } from "@/entities/org-ai/api";
+import { aiEntryState, isAiDisabledState } from "@/entities/org-ai/model";
+import { AiDisabledHint, AiDisabledNotice } from "@/features/generate-proposal/ui/ai-entry";
 import { useDeals } from "@/entities/deal/api";
 import { DEAL_STATUS_META } from "@/entities/deal/status";
 import { DEAL_STATUS_VALUES, type Deal, type DealStatus } from "@/entities/deal/model";
@@ -40,25 +46,6 @@ import { useContacts } from "@/entities/contact/api";
 const SKELETON_ROWS = 5;
 const ALL_TAB = "ALL";
 
-// amount string au boundary (Pitfall 2) : parsé UNIQUEMENT pour l'affichage, jamais pour recalcul.
-const amountFormatter = new Intl.NumberFormat("fr-FR", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 2,
-});
-
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
-function formatAmount(amount: string | null): string {
-  if (amount == null) return "—";
-  const n = Number(amount);
-  return Number.isNaN(n) ? "—" : amountFormatter.format(n);
-}
-
 function isDealStatus(value: string | null): value is DealStatus {
   return value != null && (DEAL_STATUS_VALUES as string[]).includes(value);
 }
@@ -70,7 +57,11 @@ function isResolved(status: DealStatus): boolean {
 }
 
 export function DealsPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
+  const { isOwner } = useIsOwner();
+  const { data: orgAi } = useOrgAi();
+  const aiDisabled = isAiDisabledState(aiEntryState(orgAi, isOwner));
   const [searchParams, setSearchParams] = useSearchParams();
   const statusParam = searchParams.get("status");
   // Statut courant : valide -> filtre serveur ; sinon (absent/invalide) -> "Tous" (pas de param).
@@ -116,13 +107,13 @@ export function DealsPage() {
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Deals</h1>
-        <Button onClick={openCreate}>Nouveau deal</Button>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("crm:deals.title")}</h1>
+        <Button onClick={openCreate}>{t("crm:deals.new")}</Button>
       </header>
 
       <Tabs value={activeStatus ?? ALL_TAB} onValueChange={onTabChange} className="mb-6">
         <TabsList>
-          <TabsTrigger value={ALL_TAB}>Tous</TabsTrigger>
+          <TabsTrigger value={ALL_TAB}>{t("crm:deals.tab_all")}</TabsTrigger>
           {DEAL_STATUS_VALUES.map((status) => (
             <TabsTrigger key={status} value={status}>
               {DEAL_STATUS_META[status].label}
@@ -130,6 +121,8 @@ export function DealsPage() {
           ))}
         </TabsList>
       </Tabs>
+
+      {aiDisabled && <AiDisabledNotice isOwner={isOwner} />}
 
       <TableContainer>
         {isPending ? (
@@ -146,12 +139,12 @@ export function DealsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Titre</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead>Statut</TableHead>
-                <TableHead className="text-right">Montant</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead className="text-right">Proposition</TableHead>
+                <TableHead>{t("crm:deals.col_title")}</TableHead>
+                <TableHead>{t("crm:deals.col_contact")}</TableHead>
+                <TableHead>{t("crm:deals.col_status")}</TableHead>
+                <TableHead className="text-right">{t("crm:deals.col_amount")}</TableHead>
+                <TableHead>{t("crm:deals.col_date")}</TableHead>
+                <TableHead className="text-right">{t("crm:deals.col_proposal")}</TableHead>
                 <TableHead className="w-12" />
               </TableRow>
             </TableHeader>
@@ -166,33 +159,50 @@ export function DealsPage() {
                   >
                     <TableCell className="font-medium">{deal.title}</TableCell>
                     <TableCell className="text-slate-500">
-                      {contactNameById.get(deal.contactId) ?? "—"}
+                      {contactNameById.get(deal.contactId) ?? EM_DASH}
                     </TableCell>
                     <TableCell>
                       <Badge className={meta.badge}>{meta.label}</Badge>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {formatAmount(deal.amount)}
+                      {formatEur(deal.amount)}
                     </TableCell>
                     <TableCell className="text-slate-500">
-                      {dateFormatter.format(new Date(deal.createdAt))}
+                      {formatDate(deal.createdAt)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setBriefDeal({
-                            id: deal.id,
-                            title: deal.title,
-                            contactName: contactNameById.get(deal.contactId) ?? null,
-                          });
-                        }}
-                      >
-                        <Sparkles className="mr-2 h-3.5 w-3.5 text-slate-500" />
-                        Nouvelle proposition depuis un brief
-                      </Button>
+                      {aiDisabled ? (
+                        <AiDisabledHint id={`ai-disabled-${deal.id}`} isOwner={isOwner}>
+                          {(describedBy) => (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled
+                              aria-describedby={describedBy}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Sparkles className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                              {t("crm:deals.new_proposal")}
+                            </Button>
+                          )}
+                        </AiDisabledHint>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBriefDeal({
+                              id: deal.id,
+                              title: deal.title,
+                              contactName: contactNameById.get(deal.contactId) ?? null,
+                            });
+                          }}
+                        >
+                          <Sparkles className="mr-2 h-3.5 w-3.5 text-slate-500" />
+                          {t("crm:deals.new_proposal")}
+                        </Button>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       {/* Action par ligne : visible uniquement pour les deals NON résolus (un deal
@@ -203,7 +213,7 @@ export function DealsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              aria-label="Actions du deal"
+                              aria-label={t("crm:deals.actions_label")}
                               onClick={(e) => e.stopPropagation()}
                             >
                               <MoreHorizontal className="h-4 w-4 text-slate-500" />
@@ -215,7 +225,7 @@ export function DealsPage() {
                               onSelect={() => setLosingDeal(deal)}
                             >
                               <XCircle className="h-3.5 w-3.5" />
-                              Marquer comme perdu
+                              {t("crm:lost.title")}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -276,25 +286,27 @@ function LoadingState() {
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Briefcase className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">Aucun deal pour l'instant</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("crm:deals.empty_title")}</h2>
       <p className="max-w-sm text-sm text-slate-500">
-        Créez un deal rattaché à un contact pour suivre vos opportunités.
+        {t("crm:deals.empty_body")}
       </p>
       <Button onClick={onCreate} className="mt-1">
-        Nouveau deal
+        {t("crm:deals.new")}
       </Button>
     </div>
   );
 }
 
 function FilteredEmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Briefcase className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">Aucun deal avec ce statut</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("crm:deals.filtered_empty")}</h2>
     </div>
   );
 }

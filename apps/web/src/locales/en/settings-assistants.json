@@ -1,0 +1,50 @@
+{
+  "page": {
+    "title": "Connected assistants",
+    "intro": "The AI assistants you have authorised to read your data and prepare drafts in Kessel.",
+    "disabled_notice": "Assistant connections are disabled for this organisation. Assistants that are already connected are refused until the owner enables them again."
+  },
+  "connect": {
+    "title": "Connect an assistant",
+    "address_label": "Server address",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copy_success": "Address copied.",
+    "copy_failure": "Unable to copy. Select the address and copy it.",
+    "local_url_notice": "The public URL of the instance points to localhost: Claude and ChatGPT will not be able to reach this server.",
+    "help": "In Claude or ChatGPT, add a custom connector and paste this address. You will then confirm the rights granted.",
+    "api_key_help": "For Claude Code or a script, use an API key instead.",
+    "api_keys_link": "API keys"
+  },
+  "org": {
+    "title": "Organisation connections",
+    "switch_label": "Allow AI assistants to connect",
+    "help_owner": "When disabled, all connections are refused, existing ones as well as new ones. This setting is independent of AI and quotas: the assistant uses the user's AI, not Kessel's.",
+    "help_member": "This setting is managed by the organisation owner."
+  },
+  "connections": {
+    "title": "Connections",
+    "subtitle_owner": "All the organisation's connections.",
+    "subtitle_member": "Your connections.",
+    "legend": "Assistant names are declared by the applications themselves: Kessel does not verify them.",
+    "load_error": "Unable to load the connections.",
+    "empty_title": "No connected assistants",
+    "empty_body": "Add Kessel as a connector in your AI assistant with the address above: it will appear here once authorised."
+  },
+  "table": {
+    "assistant": "Assistant",
+    "user": "User",
+    "rights": "Rights",
+    "connected_on": "Connected on",
+    "last_used": "Last used",
+    "actions": "Actions",
+    "revoke": "Revoke",
+    "revoke_aria": "Revoke the {{name}} connection"
+  },
+  "revoke_dialog": {
+    "title": "Revoke this connection?",
+    "cancel": "Cancel",
+    "confirm": "Revoke",
+    "pending": "Revoking…"
+  }
+}

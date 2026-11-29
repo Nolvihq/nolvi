@@ -43,7 +43,10 @@ export class CrmOverviewService {
       .executeTakeFirst();
 
     if (!contactRow) {
-      throw new NotFoundException("Contact introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Contact introuvable dans l'organisation.",
+        i18nKey: "api.crm.contact_not_found",
+      });
     }
 
     const contact: ContactDto = {
@@ -133,12 +136,18 @@ export class CrmOverviewService {
         "ClientOrg.street",
         "ClientOrg.postalCode",
         "ClientOrg.city",
+        "ClientOrg.isPublicEntity",
+        "ClientOrg.routingAddress",
+        "ClientOrg.serviceCode",
         "ClientOrg.createdAt",
       ])
       .executeTakeFirst();
 
     if (!clientOrgRow) {
-      throw new NotFoundException("ClientOrg introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "ClientOrg introuvable dans l'organisation.",
+        i18nKey: "api.crm.client_not_found_in_org",
+      });
     }
 
     const clientOrg: ClientOrgDto = {
@@ -149,6 +158,9 @@ export class CrmOverviewService {
       street: clientOrgRow.street ?? null,
       postalCode: clientOrgRow.postalCode ?? null,
       city: clientOrgRow.city ?? null,
+      isPublicEntity: clientOrgRow.isPublicEntity ?? false,
+      routingAddress: clientOrgRow.routingAddress ?? null,
+      serviceCode: clientOrgRow.serviceCode ?? null,
       createdAt:
         clientOrgRow.createdAt instanceof Date
           ? clientOrgRow.createdAt.toISOString()

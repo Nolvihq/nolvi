@@ -127,7 +127,10 @@ export class PublicProposalsController {
     } catch (err: unknown) {
       // Cert manquant -> 503 gracieux (configuration serveur), JAMAIS un 500/stack trace ENOENT.
       if (err instanceof SigningCertNotConfiguredError) {
-        throw new ServiceUnavailableException("La signature est temporairement indisponible.");
+        throw new ServiceUnavailableException({
+          message: "La signature est temporairement indisponible.",
+          i18nKey: "api.public.signature_unavailable",
+        });
       }
       throw err;
     }

@@ -14,7 +14,7 @@ import type {
   UpdateProposalInput,
   VatTotalsDto,
 } from "@kessel/shared";
-import { computeVatTotals } from "@kessel/shared";
+import { computeVatTotals, depositLabelLocale } from "@kessel/shared";
 import { grandTotal, lineTotal } from "./money";
 
 // ProposalsService — logique domaine propositions & tarifs (@kessel/proposals, type:domain scope:proposals).
@@ -45,6 +45,7 @@ type QuoteLineRow = {
   unitPrice: DecimalLike;
   position: number;
   vatRate: DecimalLike;
+  needsReview: boolean;
 };
 
 type ProposalRow = {
@@ -86,6 +87,7 @@ function toQuoteLineDto(row: QuoteLineRow): QuoteLineDto {
     lineTotal: lineTotal(quantity, unitPrice),
     position: row.position,
     vatRate: row.vatRate.toString(),
+    needsReview: row.needsReview,
   };
 }
 
@@ -192,13 +194,16 @@ export class ProposalsService {
   async renderPdf(orgId: string, id: string): Promise<Buffer> {
     const proposal = await this.getProposal(orgId, id);
     if (!proposal) {
-      throw new NotFoundException("Proposition introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Proposition introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.not_found",
+      });
     }
     // Organization n'est PAS dans SCOPED_MODELS (table d'identité) : findUnique par id canonique
     // (= orgId) la renvoie en pass-through. orgId vient de la session -> l'org existe toujours.
     const org = (await forOrg(orgId).organization.findUnique({
       where: { id: orgId },
-    })) as { name: string } | null;
+    })) as { name: string; defaultLocale?: string | null } | null;
 
     return this.pdf.renderProposalPdf({
       title: proposal.title,
@@ -207,6 +212,8 @@ export class ProposalsService {
       grandTotal: proposal.grandTotal,
       vatTotals: proposal.vatTotals,
       org: { name: org?.name ?? "" },
+      // Langue de l'organisation au moment du rendu (le PDF d'une proposition n'est pas un document figé).
+      locale: depositLabelLocale(org?.defaultLocale),
     });
   }
 
@@ -235,6 +242,7 @@ export class ProposalsService {
               unitPrice: l.unitPrice,
               position: l.position,
               vatRate: l.vatRate ?? 0.20,
+              needsReview: l.needsReview ?? false,
             })),
           },
         } as never,
@@ -252,7 +260,10 @@ export class ProposalsService {
       where: { id: input.templateId },
     });
     if (!template) {
-      throw new NotFoundException("templateId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "templateId introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.template_id_not_found",
+      });
     }
     await this.assertDealInOrg(orgId, input.dealId);
 
@@ -290,6 +301,47 @@ export class ProposalsService {
     return toProposalDto(row as unknown as ProposalRow, vatRegime);
   }
 
+  // Modification d'un brouillon par l'assistant (D-10) : titre, corps et lignes (remplacement complet) seulement tant
+  // que la proposition est un brouillon. L'écriture est conditionnelle (`status: "DRAFT"` dans le where de l'updateMany)
+  // et le remplacement des lignes vit dans la MÊME transaction : une proposition envoyée entre la lecture et
+  // l'écriture touche 0 ligne et rien n'est modifié. Les méthodes web (updateProposal, lignes) ne changent pas.
+  async updateDraftContent(
+    orgId: string,
+    id: string,
+    patch: { title?: string; bodyJson?: unknown; lines?: QuoteLineInput[] },
+  ): Promise<"not_found" | "not_draft" | ProposalDto> {
+    const existing = (await forOrg(orgId).proposal.findFirst({ where: { id } })) as { status: string } | null;
+    if (!existing) return "not_found";
+    if (existing.status !== "DRAFT") return "not_draft";
+
+    const data: Record<string, unknown> = { updatedAt: new Date() };
+    if (patch.title !== undefined) data.title = patch.title;
+    if (patch.bodyJson !== undefined) data.bodyJson = patch.bodyJson;
+
+    const row = await forOrg(orgId).$transaction(async (tx) => {
+      const written = await tx.proposal.updateMany({ where: { id, status: "DRAFT" } as never, data: data as never });
+      if (written.count === 0) return null;
+      if (patch.lines !== undefined) {
+        // QuoteLine n'a pas d'orgId : la proposition parente, scopée et verrouillée par l'updateMany ci-dessus, prouve l'org.
+        await tx.quoteLine.deleteMany({ where: { proposalId: id } });
+        await tx.quoteLine.createMany({
+          data: patch.lines.map((line) => ({
+            proposalId: id,
+            description: line.description,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            position: line.position,
+            vatRate: line.vatRate ?? 0.2,
+            needsReview: line.needsReview ?? false,
+          })) as never,
+        });
+      }
+      return tx.proposal.findFirst({ where: { id }, include: INCLUDE_LINES as never });
+    });
+    if (!row) return "not_draft";
+    return toProposalDto(row as unknown as ProposalRow, await readOrgVatRegime(orgId));
+  }
+
   async deleteProposal(orgId: string, id: string): Promise<void> {
     await this.assertProposalInOrg(orgId, id);
     // Cascade delete des lignes via le schéma (QuoteLine.proposalId onDelete: Cascade).
@@ -314,6 +366,7 @@ export class ProposalsService {
               unitPrice: input.unitPrice,
               position: input.position,
               vatRate: input.vatRate ?? 0.20,
+              needsReview: input.needsReview ?? false,
             },
           },
         } as never,
@@ -339,6 +392,8 @@ export class ProposalsService {
     if (input.unitPrice !== undefined) data.unitPrice = input.unitPrice;
     if (input.position !== undefined) data.position = input.position;
     if (input.vatRate !== undefined) data.vatRate = input.vatRate;
+    // Persisté tel que reçu : le service ne déduit rien (la levée côté web est décidée par l'écran).
+    if (input.needsReview !== undefined) data.needsReview = input.needsReview;
 
     // Update nested : la ligne est ciblée VIA sa Proposal scopée (lines.update where id).
     const [row, vatRegime] = await Promise.all([
@@ -373,7 +428,10 @@ export class ProposalsService {
     const ownIds = new Set(proposal.lines.map((l) => l.id));
     for (const id of orderedIds) {
       if (!ownIds.has(id)) {
-        throw new NotFoundException("Ligne introuvable dans la proposition.");
+        throw new NotFoundException({
+          message: "Ligne introuvable dans la proposition.",
+          i18nKey: "domain.proposals.line_not_found",
+        });
       }
     }
     // Réécrit les positions selon l'ordre fourni (nested updates via la Proposal scopée).
@@ -491,7 +549,10 @@ export class ProposalsService {
   private async assertDealInOrg(orgId: string, dealId: string): Promise<void> {
     const deal = await forOrg(orgId).deal.findUnique({ where: { id: dealId } });
     if (!deal) {
-      throw new NotFoundException("dealId introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "dealId introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.deal_id_not_found",
+      });
     }
   }
 
@@ -501,7 +562,10 @@ export class ProposalsService {
       include: INCLUDE_LINES as never,
     });
     if (!proposal) {
-      throw new NotFoundException("Proposition introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Proposition introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.not_found",
+      });
     }
     return proposal as unknown as ProposalRow;
   }
@@ -509,14 +573,20 @@ export class ProposalsService {
   private async assertTemplateInOrg(orgId: string, templateId: string): Promise<void> {
     const template = await forOrg(orgId).proposalTemplate.findUnique({ where: { id: templateId } });
     if (!template) {
-      throw new NotFoundException("Template introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Template introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.template_not_found",
+      });
     }
   }
 
   private async assertPricingItemInOrg(orgId: string, id: string): Promise<void> {
     const item = await forOrg(orgId).pricingItem.findUnique({ where: { id } });
     if (!item) {
-      throw new NotFoundException("Élément de grille introuvable dans l'organisation.");
+      throw new NotFoundException({
+        message: "Élément de grille introuvable dans l'organisation.",
+        i18nKey: "domain.proposals.grid_item_not_found",
+      });
     }
   }
 
@@ -527,7 +597,10 @@ export class ProposalsService {
   ): Promise<void> {
     const proposal = await this.assertProposalInOrg(orgId, proposalId);
     if (!proposal.lines.some((l) => l.id === lineId)) {
-      throw new NotFoundException("Ligne introuvable dans la proposition.");
+      throw new NotFoundException({
+        message: "Ligne introuvable dans la proposition.",
+        i18nKey: "domain.proposals.line_not_found",
+      });
     }
   }
 }

@@ -5,10 +5,13 @@
   "main": "src/index.ts",
   "types": "src/index.ts",
   "scripts": {
-    "auth:migrate": "tsx src/migrate.ts"
+    "auth:migrate": "tsx src/migrate-cli.ts"
   },
   "dependencies": {
+    "@better-auth/oauth-provider": "1.6.18",
+    "altcha-lib": "2.9.0",
     "better-auth": "1.6.18",
+    "mailchecker": "6.0.21",
     "pg": "8.21.0"
   },
   "devDependencies": {

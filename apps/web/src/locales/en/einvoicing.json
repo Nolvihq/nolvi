@@ -1,0 +1,293 @@
+{
+  "nav": {
+    "label": "E-invoicing"
+  },
+  "page": {
+    "title": "E-invoicing",
+    "intro": "Connect your approved e-invoicing platform (PA) so that Kessel sends your invoices, credit notes and deposit invoices for you."
+  },
+  "connection": {
+    "title": "Connection to your platform",
+    "scope_note": "Only documents issued after you connect, and addressed to companies based in France (excluding public bodies), are sent.",
+    "pricing_hint": "Sending fees depend on your platform."
+  },
+  "provider": {
+    "help": "In your SUPER PDP account, create an application for your company, then copy its client ID and secret here.",
+    "link": "Open SUPER PDP"
+  },
+  "field": {
+    "client_id": "Client ID",
+    "client_secret": "Client secret",
+    "client_secret_help": "The secret is encrypted and will never be shown again."
+  },
+  "action": {
+    "connect": "Connect and test",
+    "connect_pending": "Connecting…",
+    "save_replace": "Save and test",
+    "test": "Test connection",
+    "test_pending": "Testing…",
+    "replace": "Replace credentials",
+    "disconnect": "Disconnect",
+    "correct": "Correct with a credit note",
+    "view_credit_note": "View credit note {{number}}",
+    "retry": "Send again"
+  },
+  "empty": {
+    "heading": "No platform connected",
+    "body": "Connect SUPER PDP to send your invoices without leaving Kessel."
+  },
+  "load_error": {
+    "heading": "Could not load the connection."
+  },
+  "disconnect": {
+    "title": "Disconnect the platform?",
+    "body": "Invoices issued from now on will no longer be sent, and documents already sent will no longer be tracked. Your saved credentials will be deleted.",
+    "confirm": "Disconnect"
+  },
+  "row": {
+    "platform": "Platform",
+    "environment": "Environment",
+    "company_siren": "Company SIREN",
+    "last_test": "Last test",
+    "sending_since": "Sending since",
+    "credentials": "Credentials",
+    "credentials_value": "Saved, encrypted"
+  },
+  "last_test": {
+    "ok": "Passed on {{date}}",
+    "failed": "Failed on {{date}}"
+  },
+  "connection_status": {
+    "connected": "Connected",
+    "blocked": "Needs attention",
+    "none": "Not connected"
+  },
+  "env": {
+    "production": "Production",
+    "sandbox": "Sandbox"
+  },
+  "notice": {
+    "sandbox": "Test environment: your invoices go to fictitious companies, not to your clients.",
+    "siren_missing": "Enter your organisation's SIREN before connecting a platform.",
+    "siren_missing_link": "Legal identity",
+    "blocked": "The platform no longer accepts your credentials. New invoices wait to be sent until you update them."
+  },
+  "error": {
+    "invalid_credentials": "The platform did not accept this client ID or secret. Check them and try again.",
+    "siren_mismatch": "This application belongs to another company (SIREN {{paSiren}}). Your organisation has SIREN {{orgSiren}}. Create the application in your own company's account.",
+    "unsupported_company": "The company of this application is not identified by a SIREN. Kessel cannot connect it.",
+    "unavailable": "The platform is not responding. Try again in a few minutes.",
+    "not_configured": "E-invoicing is not configured on this instance yet. Contact its administrator.",
+    "unknown": "The connection failed. Try again. If the problem continues, contact your platform.",
+    "nothing_saved": "Nothing was saved."
+  },
+  "toast": {
+    "connected": "Connection established.",
+    "tested": "Connection checked.",
+    "disconnected": "Platform disconnected.",
+    "request_failed": "Could not save. Try again.",
+    "retry_ok": "Send again scheduled.",
+    "retry_error": "Could not schedule the send. Try again."
+  },
+  "list": {
+    "column": "Transmission"
+  },
+  "card": {
+    "title": "Sending to the platform",
+    "updating": "Updates automatically.",
+    "last_event": "Last event on {{date}}",
+    "frozen": "File frozen when sent. SHA-256 fingerprint: {{hash}}"
+  },
+  "sr": {
+    "status_changed": "Transmission status: {{label}}"
+  },
+  "status": {
+    "pending": "Waiting to send",
+    "blocked": "Sending blocked",
+    "submitting": "Sending",
+    "submitted": "Being checked",
+    "failed_precheck": "Not transmitted",
+    "failed_exhausted": "Sending failed",
+    "failed_file": "File not ready",
+    "failed_altered": "File altered",
+    "failed_replaced": "Tracking stopped",
+    "not_applicable": "Not applicable",
+    "public_manual": "To file on Chorus Pro"
+  },
+  "lifecycle": {
+    "deposited": "Submitted",
+    "issued_by_platform": "Sent",
+    "received": "Received",
+    "made_available": "Made available",
+    "acknowledged": "Acknowledged",
+    "accepted": "Accepted",
+    "partly_accepted": "Partly accepted",
+    "disputed": "Disputed",
+    "on_hold": "On hold",
+    "completed": "Completed",
+    "refused": "Refused",
+    "payment_sent": "Payment sent",
+    "collected": "Payment received",
+    "rejected": "Rejected",
+    "unknown": "Other platform event",
+    "collected_note": "Payment notified to the platform. This status is separate from the Paid status in Kessel."
+  },
+  "rejected": {
+    "title": "Rejected by the platform",
+    "body": "This invoice cannot be edited or sent again under the same number. Correct it with a credit note, then issue a new invoice.",
+    "body_credit_note": "This credit note cannot be edited. Check the reason with your platform or your accountant."
+  },
+  "refused": {
+    "title": "Refused by your client",
+    "body": "Your client refused this invoice. It cannot be edited or sent again under the same number. Correct it with a credit note, then issue a new invoice."
+  },
+  "reason": {
+    "label": "Reason given",
+    "none": "No reason was given."
+  },
+  "failed_precheck": {
+    "body": "The client cannot be reached on the platform network yet. This invoice was not rejected. Check the client's SIREN or e-invoicing address, then send the same file again."
+  },
+  "failed_exhausted": {
+    "body": "Kessel could not send this invoice after several attempts. The file has not changed. Send it again later."
+  },
+  "failed_file": {
+    "body": "The Factur-X file for this invoice is not ready, so it was not sent. Regenerate it in the Factur-X card, then send again."
+  },
+  "failed_altered": {
+    "body": "The frozen file of this invoice no longer matches its fingerprint, so it was not sent. It cannot be resent: correct it with a credit note, then issue a new invoice."
+  },
+  "failed_replaced": {
+    "body": "This document was sent with the previous platform connection. Kessel stopped tracking its status when the connection changed."
+  },
+  "blocked": {
+    "body_owner": "The connection to your platform needs to be restored.",
+    "link": "Open settings",
+    "body_member": "Ask the organisation owner to restore the connection to the platform."
+  },
+  "retry": {
+    "disabled_file": "The Factur-X file must be ready before you send again."
+  },
+  "collection": {
+    "waiting_deposit": "The payment notice will be sent as soon as the platform has taken the invoice.",
+    "queued": "Payment notice waiting to be sent to the platform.",
+    "sent": "Notice sent. The Payment received status will appear once the platform confirms it.",
+    "retrying": "Kessel could not tell the platform about the payment. Automatic retry scheduled for {{date}}.",
+    "failed": "Kessel could not tell the platform about the payment after several attempts. The invoice stays paid in Kessel.",
+    "action": {
+      "retry": "Resend the notice"
+    },
+    "toast": {
+      "retry_ok": "Notice scheduled to be sent again.",
+      "retry_error": "Could not schedule the notice again. Try again."
+    }
+  },
+  "public": {
+    "notice": {
+      "title": "Public body client: to be filed on Chorus Pro",
+      "body_manual": "Kessel does not send this invoice to your client. Issue it, download the Factur-X file, then file it yourself on Chorus Pro. The service code and the commitment number are included in the file.",
+      "body_via_pa": "Kessel sends this invoice to Chorus Pro through your platform."
+    },
+    "service_code": "Service code",
+    "commitment": "Commitment number",
+    "not_set": "Not set",
+    "link": "Open Chorus Pro"
+  },
+  "not_applicable": {
+    "private_buyer": "The client is a private individual: this invoice is not sent by Kessel.",
+    "foreign_buyer": "The client is based outside France: this invoice is not sent by Kessel.",
+    "public_entity": "The client is a public body: Kessel does not send this invoice. File it yourself on Chorus Pro.",
+    "corrects_rejected": "This credit note cancels a rejected or refused invoice: it stays internal and is not sent.",
+    "corrects_unaccepted": "This credit note cancels an invoice that the platform never accepted: it stays internal and is not sent."
+  },
+  "timeline": {
+    "title": "History",
+    "queued": "Queued for sending",
+    "frozen": "File frozen",
+    "sent": "Sent to the platform",
+    "failed": "Sending failed",
+    "retried": "Send again requested",
+    "connection_replaced": "Connection replaced",
+    "collection_queued": "Payment notice queued",
+    "collection_sent": "Payment notice sent to the platform",
+    "collection_retrying": "Payment notice failed, retry scheduled",
+    "collection_failed": "Payment notice failed",
+    "show_earlier_one": "Show the earlier event",
+    "show_earlier_other": "Show the {{count}} earlier events",
+    "hide_earlier": "Hide earlier events"
+  },
+  "readiness": {
+    "title": "Ready for {{date}}",
+    "intro": "What Kessel has checked so that you can issue and send e-invoices by that date.",
+    "overall": {
+      "ready": "Ready",
+      "todo": "To do"
+    },
+    "state": {
+      "done": "Done",
+      "todo": "To do",
+      "info": "Information"
+    },
+    "legal": {
+      "title": "Legal identity",
+      "ok": "Legal identity complete.",
+      "todo_one": "{{count}} item to complete: {{labels}}",
+      "todo_other": "{{count}} items to complete: {{labels}}"
+    },
+    "load_error": {
+      "heading": "Could not load the readiness overview."
+    },
+    "countdown": {
+      "value_unit_one": "day left",
+      "value_unit_other": "days left",
+      "until": "until {{date}}",
+      "today": "It is today: {{date}}.",
+      "passed": "The date of {{date}} has passed."
+    },
+    "connection": {
+      "title": "Platform connection",
+      "ok": "Connected to {{platform}}. Last test: passed on {{date}}.",
+      "last_failed": "Connected to {{platform}}. Last test: failed on {{date}}.",
+      "none": "No platform connected.",
+      "blocked": "The platform no longer accepts your credentials.",
+      "sandbox": "Sandbox connection: your real invoices are not sent.",
+      "link_connect": "Connect a platform",
+      "link_fix": "Restore the connection"
+    },
+    "invoices": {
+      "title": "Invoices sent",
+      "empty": "No invoice sent yet. They will appear here once your platform is connected and an invoice is issued.",
+      "count": {
+        "waiting": "Waiting or sending",
+        "tracked": "Submitted and tracked",
+        "collected": "Payment received",
+        "rejected": "Rejected or refused",
+        "failed": "Not sent"
+      },
+      "errors_title": "Latest errors"
+    },
+    "clients": {
+      "title": "Your clients",
+      "no_siren": "French clients without a SIREN",
+      "no_siren_help": "Without a SIREN, an invoice cannot be issued to this client.",
+      "public": "Public clients",
+      "public_help": "Their invoices are to be filed on Chorus Pro.",
+      "link": "View organisations"
+    }
+  },
+  "dashboard": {
+    "ready_line": "Ready for {{date}}.",
+    "link": "See the details",
+    "todo": {
+      "legal_one": "Legal identity incomplete: {{count}} item to complete",
+      "legal_other": "Legal identity incomplete: {{count}} items to complete",
+      "connection_none": "No platform connected.",
+      "connection_blocked": "The connection to your platform needs to be restored.",
+      "connection_sandbox": "The platform is connected in sandbox mode.",
+      "invoices_one": "{{count}} invoice with a sending error",
+      "invoices_other": "{{count}} invoices with a sending error",
+      "clients_one": "{{count}} French client without a SIREN",
+      "clients_other": "{{count}} French clients without a SIREN"
+    }
+  }
+}

@@ -8,9 +8,11 @@ import type {
   TimeEntryViewDto,
 } from "@kessel/shared";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import { PROFITABILITY_KEY } from "@/entities/profitability/api";
 import { isForbidden, isRetryable } from "@/entities/profitability/model";
+import { refusalMessage } from "./model";
 
 // Couche data des saisies de temps (couche `entities`). Le serveur reste l'autorité (verrous, rôles) :
 // pas de mise à jour optimiste, chaque mutation invalide la grille et la rentabilité.
@@ -18,7 +20,6 @@ import { isForbidden, isRetryable } from "@/entities/profitability/model";
 export const TIME_ENTRIES_KEY = ["time-entries"] as const;
 
 const STALE_TIME_MS = 30_000;
-const LOCKED_MESSAGE = "Cette saisie est verrouillée et ne peut plus être modifiée.";
 
 export interface TimeEntriesParams {
   userId?: string;
@@ -75,9 +76,9 @@ function useRefreshAfterMutation(): () => void {
   return () => void invalidate();
 }
 
-// 403 = verrou/statut/auteur (D-12) ; sinon message propre à l'action.
+// Code de refus connu = son texte ; 403 = verrou/statut/auteur (D-12) ; sinon message propre à l'action.
 function failureMessage(error: unknown, fallback: string): string {
-  return isForbidden(error) ? LOCKED_MESSAGE : fallback;
+  return refusalMessage(error) ?? (isForbidden(error) ? i18n.t("time-entry:toasts.locked") : fallback);
 }
 
 export function useCreateTimeEntry() {
@@ -85,7 +86,7 @@ export function useCreateTimeEntry() {
   return useMutation({
     mutationFn: (input: TimeEntryInput) => api.post<TimeEntryDto>("/time-entries", input),
     onSuccess: refresh,
-    onError: (error) => toast.error(failureMessage(error, "Impossible d'enregistrer la saisie. Réessayez.")),
+    onError: (error) => toast.error(failureMessage(error, i18n.t("time-entry:toasts.save_failed"))),
   });
 }
 
@@ -100,7 +101,7 @@ export function useUpdateTimeEntry() {
     mutationFn: ({ id, patch }: UpdateTimeEntryVars) => api.patch<TimeEntryDto>(`/time-entries/${id}`, patch),
     onSuccess: refresh,
     onError: (error) => {
-      toast.error(failureMessage(error, "Impossible d'enregistrer la saisie. Réessayez."));
+      toast.error(failureMessage(error, i18n.t("time-entry:toasts.save_failed")));
       refresh();
     },
   });
@@ -111,11 +112,11 @@ export function useDeleteTimeEntry() {
   return useMutation({
     mutationFn: (id: string) => api.del<void>(`/time-entries/${id}`),
     onSuccess: () => {
-      toast.success("Saisie supprimée.");
+      toast.success(i18n.t("time-entry:toasts.deleted"));
       refresh();
     },
     onError: (error) => {
-      toast.error(failureMessage(error, "Impossible de supprimer la saisie. Réessayez."));
+      toast.error(failureMessage(error, i18n.t("time-entry:toasts.delete_failed")));
       refresh();
     },
   });
@@ -126,20 +127,19 @@ export function useSubmitTimeEntry() {
   return useMutation({
     mutationFn: (id: string) => api.patch<TimeEntryDto>(`/time-entries/${id}/submit`),
     onSuccess: () => {
-      toast.success("1 saisie soumise pour approbation.");
+      toast.success(submittedMessage(1));
       refresh();
     },
     onError: (error) => {
-      toast.error(failureMessage(error, "Impossible de soumettre la saisie. Réessayez."));
+      toast.error(failureMessage(error, i18n.t("time-entry:toasts.submit_failed")));
       refresh();
     },
   });
 }
 
 function submittedMessage(count: number): string {
-  if (count === 0) return "Aucune saisie à soumettre.";
-  if (count === 1) return "1 saisie soumise pour approbation.";
-  return `${count} saisies soumises pour approbation.`;
+  if (count === 0) return i18n.t("time-entry:toasts.submitted_none");
+  return i18n.t("time-entry:toasts.submitted", { count });
 }
 
 export function useSubmitWeek() {
@@ -151,7 +151,7 @@ export function useSubmitWeek() {
       refresh();
     },
     onError: (error) => {
-      toast.error(failureMessage(error, "Impossible de soumettre la semaine. Réessayez."));
+      toast.error(failureMessage(error, i18n.t("time-entry:toasts.submit_week_failed")));
       refresh();
     },
   });

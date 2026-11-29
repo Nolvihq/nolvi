@@ -17,8 +17,6 @@ import { generateTestP12 } from "../test-cert";
 //     aucune clé name/email (RGPD T-6-pii).
 
 const SIGNUP = "/api/auth/sign-up/email";
-const CREATE_ORG = "/api/auth/organization/create";
-const SET_ACTIVE = "/api/auth/organization/set-active";
 
 
 function cookieFrom(res: Response): string {
@@ -70,6 +68,7 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
@@ -77,22 +76,6 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
     });
     expect([200, 201]).toContain(res.status);
     return cookieFrom(res);
-  }
-
-  async function setupOrg(cookie: string, name: string): Promise<string> {
-    const createRes = await fetch(`${baseUrl}${CREATE_ORG}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ name, slug: `${name.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
-    });
-    expect([200, 201]).toContain(createRes.status);
-    const org = (await createRes.json()) as { id: string };
-    await fetch(`${baseUrl}${SET_ACTIVE}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ organizationId: org.id }),
-    });
-    return org.id;
   }
 
   async function createDeal(cookie: string): Promise<string> {
@@ -170,6 +153,8 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
     process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
     process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
     process.env.BETTER_AUTH_URL = "http://localhost";
+    // Boot inline sans bootTestApp : le mode d'inscription par défaut est fermé, ces specs inscrivent des comptes.
+    process.env.SIGNUP_MODE = "open";
 
     const { p12Path, passphrase } = generateTestP12();
     process.env.SIGNING_P12_PATH = p12Path;
@@ -210,11 +195,11 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
       await app.close();
       await db.closeDb();
       await closeAuthPool();
+      delete process.env.SIGNUP_MODE;
       await pg.stop();
     };
 
     cookieA = await signup("won-A");
-    await setupOrg(cookieA, "OrgWonA");
     dealAId = await createDeal(cookieA);
   });
 

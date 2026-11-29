@@ -63,7 +63,7 @@ export function computeVatTotals(
       tva: [],
       ttc: exactHt.toFixed(2),
       regime,
-      legalMention: "Article 293B du CGI — TVA non applicable",
+      legalMention: "TVA non applicable, art. 293 B du CGI",
     };
   }
 
@@ -73,7 +73,7 @@ export function computeVatTotals(
       tva: [],
       ttc: exactHt.toFixed(2),
       regime,
-      legalMention: "Autoliquidation — TVA due par le preneur",
+      legalMention: "Autoliquidation : TVA due par le preneur",
     };
   }
 

@@ -21,8 +21,6 @@ import { generateTestP12 } from "../test-cert";
 //  7. Rate-limit : marteler /sign au-delà de 5/min -> au moins une 429.
 
 const SIGNUP = "/api/auth/sign-up/email";
-const CREATE_ORG = "/api/auth/organization/create";
-const SET_ACTIVE = "/api/auth/organization/set-active";
 
 
 function cookieFrom(res: Response): string {
@@ -88,6 +86,7 @@ describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PA
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
@@ -95,22 +94,6 @@ describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PA
     });
     expect([200, 201]).toContain(res.status);
     return cookieFrom(res);
-  }
-
-  async function setupOrg(cookie: string, name: string): Promise<string> {
-    const createRes = await fetch(`${baseUrl}${CREATE_ORG}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ name, slug: `${name.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
-    });
-    expect([200, 201]).toContain(createRes.status);
-    const org = (await createRes.json()) as { id: string };
-    await fetch(`${baseUrl}${SET_ACTIVE}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ organizationId: org.id }),
-    });
-    return org.id;
   }
 
   async function createDeal(cookie: string): Promise<string> {
@@ -179,6 +162,8 @@ describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PA
     // WEBHOOK_ENCRYPTION_KEY requis au boot (64 hex). Clé de test factice (jamais réelle).
     process.env.WEBHOOK_ENCRYPTION_KEY = process.env.WEBHOOK_ENCRYPTION_KEY ?? "a".repeat(64);
     process.env.BETTER_AUTH_URL = "http://localhost";
+    // Boot inline sans bootTestApp : le mode d'inscription par défaut est fermé, ces specs inscrivent des comptes.
+    process.env.SIGNUP_MODE = "open";
 
     // Cert de TEST réel (généré en tmpdir) -> SIGNING_P12_PATH/PASSPHRASE AVANT le boot. La signature
     // est testée pour de vrai (crypto réelle), pas mockée.
@@ -223,15 +208,14 @@ describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PA
       await app.close();
       await db.closeDb();
       await closeAuthPool();
+      delete process.env.SIGNUP_MODE;
       await pg.stop();
     };
 
     cookieA = await signup("sign-A");
-    await setupOrg(cookieA, "OrgSignA");
     dealAId = await createDeal(cookieA);
 
     cookieB = await signup("sign-B");
-    await setupOrg(cookieB, "OrgSignB");
   });
 
   // Reset du compteur throttler avant chaque test (le test 7 martèle ensuite dans sa propre fenêtre).

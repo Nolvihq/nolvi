@@ -1,10 +1,14 @@
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { CheckCircle2, LinkIcon, Download } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Separator } from "@/shared/ui/separator";
 import { cn } from "@/shared/lib/utils";
+import { applyOrgLanguage } from "@/shared/i18n";
 import {
   downloadSignedPdf,
   usePublicProposal,
@@ -21,10 +25,16 @@ import { SigningPanel } from "./signing-panel";
 // already-signed / invalid-token.) Microcopie de confiance HONNÊTE : eIDAS SES uniquement, aucun
 // over-claim de poids légal supérieur (cf. Trust Signals 05-UI-SPEC).
 
-const PUBLIC_STATUS_BADGE: Record<string, { label: string; badge: string }> = {
-  SENT: { label: "Envoyée", badge: "bg-blue-100 text-blue-700" },
-  SIGNED: { label: "Signée", badge: "bg-green-100 text-green-700" },
+const PUBLIC_STATUS_BADGE: Record<string, string> = {
+  SENT: "bg-blue-100 text-blue-700",
+  SIGNED: "bg-green-100 text-green-700",
 };
+
+function publicStatusLabel(status: string, t: TFunction): string | null {
+  if (status === "SENT") return t("public-proposal:states.status_sent");
+  if (status === "SIGNED") return t("public-proposal:states.status_signed");
+  return null;
+}
 
 export function PublicProposalPage() {
   const { token = "" } = useParams();
@@ -33,6 +43,13 @@ export function PublicProposalPage() {
   // View-tracking (POST /view -> OPENED/VIEWED) au montage, invisible au client (RGPD : aucun pixel
   // tiers). Hook appelé inconditionnellement (ordre des hooks stable) ; no-op si token vide.
   useRecordView(token);
+
+  // La page s'ouvre dans la langue de l'organisation, sauf choix mémorisé du visiteur. Rien n'est écrit :
+  // ni stockage ni PATCH (T-06-125).
+  const orgLocale = query.data?.locale;
+  useEffect(() => {
+    if (orgLocale) void applyOrgLanguage(orgLocale);
+  }, [orgLocale]);
 
   if (query.isPending) return <PublicShell><DocumentSkeleton /></PublicShell>;
 
@@ -44,19 +61,24 @@ export function PublicProposalPage() {
     return <InvalidToken />;
   }
 
-  return <ResolvedProposal token={token} proposal={query.data} />;
+  return <ResolvedProposal key={token} token={token} proposal={query.data} />;
 }
 
 function ResolvedProposal({ token, proposal }: { token: string; proposal: PublicProposal }) {
-  const isSigned = proposal.status === "SIGNED";
-  const badge = PUBLIC_STATUS_BADGE[proposal.status];
+  // Le bloc du bas se décide sur le statut vu au premier rendu : après la signature, le cache passe à
+  // SIGNED et basculer sur le statut vivant démonterait SigningPanel, donc sa confirmation « Proposition
+  // signée ». Le badge, lui, suit le statut vivant. Un lien déjà signé à l'ouverture reste « déjà signée ».
+  const [signedOnLoad] = useState(proposal.status === "SIGNED");
+  const { t } = useTranslation();
+  const badgeClass = PUBLIC_STATUS_BADGE[proposal.status];
+  const badgeLabel = publicStatusLabel(proposal.status, t);
 
   return (
     <PublicShell>
       <div className="rounded-lg border border-slate-200 bg-white p-8">
         <div className="flex items-center justify-between">
           <span className="text-sm font-semibold text-slate-900">{proposal.orgName}</span>
-          {badge && <Badge className={cn(badge.badge)}>{badge.label}</Badge>}
+          {badgeClass && badgeLabel && <Badge className={cn(badgeClass)}>{badgeLabel}</Badge>}
         </div>
         <Separator className="my-4 bg-slate-200" />
         <h1 className="mb-8 text-3xl font-semibold tracking-tight text-slate-900">
@@ -67,7 +89,7 @@ function ResolvedProposal({ token, proposal }: { token: string; proposal: Public
 
         <Separator className="my-8 bg-slate-200" />
 
-        {isSigned ? (
+        {signedOnLoad ? (
           <AlreadySigned token={token} />
         ) : (
           <SigningPanel token={token} />
@@ -81,15 +103,16 @@ function ResolvedProposal({ token, proposal }: { token: string; proposal: Public
 // État already-signed : la proposition est déjà SIGNED (re-ouverture du lien). Aucun formulaire ;
 // bloc muté + download du PDF signé (publicApi.getBlob /signed-pdf, sans credentials).
 function AlreadySigned({ token }: { token: string }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-4 py-8 text-center">
       <CheckCircle2 className="h-10 w-10 text-green-600" />
       <h2 className="text-xl font-semibold tracking-tight text-slate-900">
-        Proposition déjà signée
+        {t("public-proposal:states.already_signed")}
       </h2>
       <Button variant="outline" onClick={() => downloadSignedPdf(token)}>
         <Download className="mr-2 h-4 w-4" />
-        Télécharger le PDF signé
+        {t("public-proposal:states.download_signed_pdf")}
       </Button>
     </div>
   );
@@ -105,12 +128,11 @@ function PublicShell({ children }: { children: React.ReactNode }) {
 }
 
 function PublicFooter() {
+  const { t } = useTranslation();
   return (
     <footer className="mt-8 text-center text-xs text-slate-500">
-      <p>Propulsé par Kessel</p>
-      <p className="mt-1">
-        Signature électronique simple (eIDAS SES) — horodatée et scellée (PAdES).
-      </p>
+      <p>{t("public-proposal:states.powered_by")}</p>
+      <p className="mt-1">{t("public-proposal:states.footer_signature")}</p>
     </footer>
   );
 }
@@ -133,18 +155,18 @@ function DocumentSkeleton() {
 // Carte neutre invalid-token : copie IDENTIQUE pour inconnu/révoqué/expiré/réseau (anti-énumération).
 // Aucun document, aucun org, aucune info de statut. Une seule ligne footer.
 function InvalidToken() {
+  const { t } = useTranslation();
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="mx-auto max-w-md px-4 py-16 text-center">
         <LinkIcon className="mx-auto h-10 w-10 text-slate-400" />
         <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">
-          Lien indisponible
+          {t("public-proposal:states.invalid_title")}
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
-          Ce lien n'est plus valide ou a expiré. Contactez la personne qui vous l'a envoyé pour
-          obtenir un nouveau lien.
+          {t("public-proposal:states.invalid_body")}
         </p>
-        <p className="mt-8 text-xs text-slate-500">Propulsé par Kessel</p>
+        <p className="mt-8 text-xs text-slate-500">{t("public-proposal:states.powered_by")}</p>
       </div>
     </div>
   );

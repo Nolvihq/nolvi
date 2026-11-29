@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { MoreHorizontal, Tag } from "lucide-react";
 import {
   Table,
@@ -29,6 +30,7 @@ import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
+import { EM_DASH, formatEur } from "@/shared/lib/format";
 import { PricingItemDialog } from "@/features/create-pricing-item/ui/pricing-item-dialog";
 import {
   usePricingItems,
@@ -44,19 +46,8 @@ import type { PricingItem } from "@/entities/pricing-item/model";
 
 const SKELETON_ROWS = 5;
 
-// unitPrice string au boundary (Pitfall 2) : parsé UNIQUEMENT pour l'affichage, jamais pour recalcul.
-const priceFormatter = new Intl.NumberFormat("fr-FR", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 2,
-});
-
-function formatPrice(unitPrice: string): string {
-  const n = Number(unitPrice);
-  return Number.isNaN(n) ? "—" : priceFormatter.format(n);
-}
-
 export function PricingPage() {
+  const { t } = useTranslation();
   const { data: items, isPending, isError, refetch } = usePricingItems();
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -78,8 +69,10 @@ export function PricingPage() {
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Tarifs</h1>
-        <Button onClick={openCreate}>Nouveau tarif</Button>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+          {t("pricing:page.title")}
+        </h1>
+        <Button onClick={openCreate}>{t("pricing:page.new")}</Button>
       </header>
 
       <TableContainer>
@@ -93,9 +86,9 @@ export function PricingPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Prestation</TableHead>
-                <TableHead>Unité</TableHead>
-                <TableHead className="text-right">Prix unitaire</TableHead>
+                <TableHead>{t("pricing:page.col_name")}</TableHead>
+                <TableHead>{t("pricing:page.col_unit")}</TableHead>
+                <TableHead className="text-right">{t("pricing:page.col_price")}</TableHead>
                 <TableHead className="w-12" />
               </TableRow>
             </TableHeader>
@@ -107,9 +100,9 @@ export function PricingPage() {
                   onClick={() => openEdit(item)}
                 >
                   <TableCell className="font-medium">{item.name}</TableCell>
-                  <TableCell className="text-slate-500">{item.unit ?? "—"}</TableCell>
+                  <TableCell className="text-slate-500">{item.unit ?? EM_DASH}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatPrice(item.unitPrice)}
+                    {formatEur(item.unitPrice)}
                   </TableCell>
                   <TableCell
                     className="text-right"
@@ -119,20 +112,20 @@ export function PricingPage() {
                       <DropdownMenuTrigger asChild>
                         <button
                           className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-900"
-                          aria-label="Actions"
+                          aria-label={t("pricing:page.actions_label")}
                         >
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onSelect={() => openEdit(item)}>
-                          Modifier
+                          {t("common:actions.edit")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           destructive
                           onSelect={() => setPendingDelete(item)}
                         >
-                          Supprimer
+                          {t("common:actions.delete")}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -152,15 +145,15 @@ export function PricingPage() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Supprimer ce tarif ?</AlertDialogTitle>
+            <AlertDialogTitle>{t("pricing:delete.title")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Les devis existants ne sont pas affectés (valeurs figées).
+              {t("pricing:delete.body")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
               <Button variant="outline" disabled={deleteItem.isPending}>
-                Annuler
+                {t("common:actions.cancel")}
               </Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild>
@@ -172,7 +165,7 @@ export function PricingPage() {
                   if (pendingDelete) deleteItem.mutate(pendingDelete.id);
                 }}
               >
-                {deleteItem.isPending ? "Suppression…" : "Supprimer"}
+                {deleteItem.isPending ? t("pricing:delete.pending") : t("common:actions.delete")}
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -200,15 +193,16 @@ function LoadingState() {
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Tag className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">Aucun tarif pour l'instant</h2>
+      <h2 className="text-base font-semibold text-slate-900">{t("pricing:empty.title")}</h2>
       <p className="max-w-sm text-sm text-slate-500">
-        Définissez vos prestations et leurs prix pour chiffrer plus vite.
+        {t("pricing:empty.body")}
       </p>
       <Button onClick={onCreate} className="mt-1">
-        Nouveau tarif
+        {t("pricing:empty.cta")}
       </Button>
     </div>
   );

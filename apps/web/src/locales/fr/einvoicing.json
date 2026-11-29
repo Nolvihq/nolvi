@@ -1,0 +1,293 @@
+{
+  "nav": {
+    "label": "Facturation électronique"
+  },
+  "page": {
+    "title": "Facturation électronique",
+    "intro": "Connectez votre plateforme agréée (PA) pour que Kessel transmette automatiquement vos factures, avoirs et factures d'acompte."
+  },
+  "connection": {
+    "title": "Connexion à votre plateforme",
+    "scope_note": "Seuls les documents émis après la connexion, à destination d'entreprises établies en France (hors entités publiques), sont transmis.",
+    "pricing_hint": "La tarification de la transmission dépend de votre plateforme."
+  },
+  "provider": {
+    "help": "Dans votre compte SUPER PDP, créez une application pour votre société, puis copiez son identifiant et son secret ici.",
+    "link": "Ouvrir SUPER PDP"
+  },
+  "field": {
+    "client_id": "Identifiant client",
+    "client_secret": "Secret client",
+    "client_secret_help": "Le secret est chiffré et ne sera plus jamais affiché."
+  },
+  "action": {
+    "connect": "Connecter et tester",
+    "connect_pending": "Connexion…",
+    "save_replace": "Enregistrer et tester",
+    "test": "Tester la connexion",
+    "test_pending": "Test en cours…",
+    "replace": "Remplacer les identifiants",
+    "disconnect": "Déconnecter",
+    "correct": "Corriger par un avoir",
+    "view_credit_note": "Voir l'avoir {{number}}",
+    "retry": "Renvoyer"
+  },
+  "empty": {
+    "heading": "Aucune plateforme connectée",
+    "body": "Connectez SUPER PDP pour transmettre vos factures sans quitter Kessel."
+  },
+  "load_error": {
+    "heading": "Impossible de charger la connexion."
+  },
+  "disconnect": {
+    "title": "Déconnecter la plateforme ?",
+    "body": "Les factures émises à partir de maintenant ne seront plus transmises, et les documents déjà envoyés ne seront plus suivis. Vos identifiants enregistrés seront supprimés.",
+    "confirm": "Déconnecter"
+  },
+  "row": {
+    "platform": "Plateforme",
+    "environment": "Environnement",
+    "company_siren": "SIREN de la société",
+    "last_test": "Dernier test",
+    "sending_since": "Transmission depuis le",
+    "credentials": "Identifiants",
+    "credentials_value": "Enregistrés, chiffrés"
+  },
+  "last_test": {
+    "ok": "Réussi le {{date}}",
+    "failed": "Échoué le {{date}}"
+  },
+  "connection_status": {
+    "connected": "Connectée",
+    "blocked": "À rétablir",
+    "none": "Non connectée"
+  },
+  "env": {
+    "production": "Production",
+    "sandbox": "Bac à sable"
+  },
+  "notice": {
+    "sandbox": "Environnement de test : vos factures sont envoyées à des sociétés fictives, pas à vos clients.",
+    "siren_missing": "Renseignez le SIREN de votre organisation avant de connecter une plateforme.",
+    "siren_missing_link": "Identité légale",
+    "blocked": "La plateforme n'accepte plus vos identifiants. Les nouvelles factures restent en attente d'envoi tant que vous ne les mettez pas à jour."
+  },
+  "error": {
+    "invalid_credentials": "La plateforme n'a pas accepté cet identifiant ou ce secret. Vérifiez-les et réessayez.",
+    "siren_mismatch": "Cette application appartient à une autre société (SIREN {{paSiren}}). Votre organisation a le SIREN {{orgSiren}}. Créez l'application dans le compte de votre société.",
+    "unsupported_company": "La société de cette application n'est pas identifiée par un SIREN. Kessel ne peut pas la connecter.",
+    "unavailable": "La plateforme ne répond pas. Réessayez dans quelques minutes.",
+    "not_configured": "La facturation électronique n'est pas encore configurée sur cette instance. Contactez son administrateur.",
+    "unknown": "La connexion a échoué. Réessayez. Si le problème continue, contactez votre plateforme.",
+    "nothing_saved": "Rien n'a été enregistré."
+  },
+  "toast": {
+    "connected": "Connexion établie.",
+    "tested": "Connexion vérifiée.",
+    "disconnected": "Plateforme déconnectée.",
+    "request_failed": "Impossible d'enregistrer. Réessayez.",
+    "retry_ok": "Renvoi programmé.",
+    "retry_error": "Impossible de programmer le renvoi. Réessayez."
+  },
+  "list": {
+    "column": "Transmission"
+  },
+  "card": {
+    "title": "Transmission à la plateforme",
+    "updating": "Mise à jour automatique.",
+    "last_event": "Dernier événement le {{date}}",
+    "frozen": "Fichier figé à l'envoi. Empreinte SHA-256 : {{hash}}"
+  },
+  "sr": {
+    "status_changed": "Statut de transmission : {{label}}"
+  },
+  "status": {
+    "pending": "En attente d'envoi",
+    "blocked": "Envoi bloqué",
+    "submitting": "Envoi en cours",
+    "submitted": "Contrôle en cours",
+    "failed_precheck": "Non transmise",
+    "failed_exhausted": "Échec de l'envoi",
+    "failed_file": "Fichier non prêt",
+    "failed_altered": "Fichier altéré",
+    "failed_replaced": "Suivi arrêté",
+    "not_applicable": "Non concernée",
+    "public_manual": "À déposer sur Chorus Pro"
+  },
+  "lifecycle": {
+    "deposited": "Déposée",
+    "issued_by_platform": "Émise par la plateforme",
+    "received": "Reçue par la plateforme",
+    "made_available": "Mise à disposition",
+    "acknowledged": "Prise en charge",
+    "accepted": "Approuvée",
+    "partly_accepted": "Approuvée partiellement",
+    "disputed": "En litige",
+    "on_hold": "Suspendue",
+    "completed": "Complétée",
+    "refused": "Refusée",
+    "payment_sent": "Paiement transmis",
+    "collected": "Encaissée",
+    "rejected": "Rejetée",
+    "unknown": "Autre événement de la plateforme",
+    "collected_note": "Encaissement notifié à la plateforme. Ce statut est distinct du statut Payée de Kessel."
+  },
+  "rejected": {
+    "title": "Rejetée par la plateforme",
+    "body": "Cette facture ne peut pas être modifiée ni renvoyée sous le même numéro. Corrigez-la avec un avoir, puis émettez une nouvelle facture.",
+    "body_credit_note": "Cet avoir ne peut pas être modifié. Vérifiez le motif auprès de votre plateforme ou de votre comptable."
+  },
+  "refused": {
+    "title": "Refusée par votre client",
+    "body": "Votre client a refusé cette facture. Elle ne peut pas être modifiée ni renvoyée sous le même numéro. Corrigez-la avec un avoir, puis émettez une nouvelle facture."
+  },
+  "reason": {
+    "label": "Motif indiqué",
+    "none": "Aucun motif n'a été communiqué."
+  },
+  "failed_precheck": {
+    "body": "Le client n'est pas encore joignable sur le réseau des plateformes. Cette facture n'a pas été rejetée. Vérifiez le SIREN ou l'adresse de facturation électronique du client, puis renvoyez le même fichier."
+  },
+  "failed_exhausted": {
+    "body": "Kessel n'a pas réussi à envoyer cette facture après plusieurs essais. Le fichier n'a pas changé. Renvoyez-la plus tard."
+  },
+  "failed_file": {
+    "body": "Le Factur-X de cette facture n'est pas prêt, donc elle n'a pas été envoyée. Régénérez-le dans la carte Factur-X, puis renvoyez."
+  },
+  "failed_altered": {
+    "body": "Le fichier figé de cette facture ne correspond plus à son empreinte, donc elle n'a pas été envoyée. Elle ne peut pas être renvoyée : corrigez-la avec un avoir, puis émettez une nouvelle facture."
+  },
+  "failed_replaced": {
+    "body": "Ce document a été envoyé avec la connexion précédente à la plateforme. Kessel ne suit plus son statut depuis le changement de connexion."
+  },
+  "blocked": {
+    "body_owner": "La connexion à votre plateforme doit être rétablie.",
+    "link": "Ouvrir les réglages",
+    "body_member": "Demandez au propriétaire de l'organisation de rétablir la connexion à la plateforme."
+  },
+  "retry": {
+    "disabled_file": "Le Factur-X doit être prêt avant le renvoi."
+  },
+  "collection": {
+    "waiting_deposit": "La notification d'encaissement sera envoyée dès que la plateforme aura pris en charge la facture.",
+    "queued": "Notification d'encaissement en attente d'envoi à la plateforme.",
+    "sent": "Notification envoyée. Le statut Encaissée apparaîtra quand la plateforme l'aura confirmé.",
+    "retrying": "Kessel n'a pas pu prévenir la plateforme du paiement. Nouvel essai automatique prévu le {{date}}.",
+    "failed": "Kessel n'a pas réussi à prévenir la plateforme du paiement après plusieurs essais. La facture reste payée dans Kessel.",
+    "action": {
+      "retry": "Renvoyer la notification"
+    },
+    "toast": {
+      "retry_ok": "Renvoi de la notification programmé.",
+      "retry_error": "Impossible de programmer le renvoi de la notification. Réessayez."
+    }
+  },
+  "public": {
+    "notice": {
+      "title": "Client public : à déposer sur Chorus Pro",
+      "body_manual": "Kessel n'envoie pas cette facture à votre client. Émettez-la, téléchargez le Factur-X, puis déposez-la vous-même sur Chorus Pro. Le code service et le numéro d'engagement sont repris dans le fichier.",
+      "body_via_pa": "Kessel transmet cette facture à Chorus Pro par l'intermédiaire de votre plateforme."
+    },
+    "service_code": "Code service",
+    "commitment": "Numéro d'engagement",
+    "not_set": "Non renseigné",
+    "link": "Ouvrir Chorus Pro"
+  },
+  "not_applicable": {
+    "private_buyer": "Le client est un particulier : cette facture n'est pas transmise par Kessel.",
+    "foreign_buyer": "Le client est établi hors de France : cette facture n'est pas transmise par Kessel.",
+    "public_entity": "Le client est une entité publique : Kessel ne transmet pas cette facture. Déposez-la vous-même sur Chorus Pro.",
+    "corrects_rejected": "Cet avoir annule une facture rejetée ou refusée : il reste interne et n'est pas transmis.",
+    "corrects_unaccepted": "Cet avoir annule une facture que la plateforme n'a jamais acceptée : il reste interne et n'est pas transmis."
+  },
+  "timeline": {
+    "title": "Historique",
+    "queued": "Mise en file d'envoi",
+    "frozen": "Fichier figé",
+    "sent": "Envoyée à la plateforme",
+    "failed": "Échec de l'envoi",
+    "retried": "Renvoi demandé",
+    "connection_replaced": "Connexion remplacée",
+    "collection_queued": "Notification d'encaissement mise en file d'envoi",
+    "collection_sent": "Notification d'encaissement envoyée à la plateforme",
+    "collection_retrying": "Notification d'encaissement en échec, nouvel essai prévu",
+    "collection_failed": "Notification d'encaissement en échec",
+    "show_earlier_one": "Afficher l'événement précédent",
+    "show_earlier_other": "Afficher les {{count}} événements précédents",
+    "hide_earlier": "Masquer les événements précédents"
+  },
+  "readiness": {
+    "title": "Prêt pour le {{date}}",
+    "intro": "Ce que Kessel a vérifié pour que vous puissiez émettre et transmettre vos factures électroniques à cette date.",
+    "overall": {
+      "ready": "Prêt",
+      "todo": "À compléter"
+    },
+    "state": {
+      "done": "Fait",
+      "todo": "À faire",
+      "info": "Information"
+    },
+    "legal": {
+      "title": "Identité légale",
+      "ok": "Identité légale complète.",
+      "todo_one": "{{count}} information à compléter : {{labels}}",
+      "todo_other": "{{count}} informations à compléter : {{labels}}"
+    },
+    "load_error": {
+      "heading": "Impossible de charger le tableau de préparation."
+    },
+    "countdown": {
+      "value_unit_one": "jour restant",
+      "value_unit_other": "jours restants",
+      "until": "avant le {{date}}",
+      "today": "C'est aujourd'hui : le {{date}}.",
+      "passed": "La date du {{date}} est passée."
+    },
+    "connection": {
+      "title": "Connexion à la plateforme",
+      "ok": "Connectée à {{platform}}. Dernier test : réussi le {{date}}.",
+      "last_failed": "Connectée à {{platform}}. Dernier test : échoué le {{date}}.",
+      "none": "Aucune plateforme connectée.",
+      "blocked": "La plateforme n'accepte plus vos identifiants.",
+      "sandbox": "Connexion en bac à sable : vos vraies factures ne sont pas envoyées.",
+      "link_connect": "Connecter une plateforme",
+      "link_fix": "Rétablir la connexion"
+    },
+    "invoices": {
+      "title": "Factures transmises",
+      "empty": "Aucune facture transmise pour l'instant. Elles apparaîtront ici dès que votre plateforme sera connectée et qu'une facture sera émise.",
+      "count": {
+        "waiting": "En attente ou en cours d'envoi",
+        "tracked": "Déposées et suivies",
+        "collected": "Encaissées",
+        "rejected": "Rejetées ou refusées",
+        "failed": "Non envoyées"
+      },
+      "errors_title": "Dernières erreurs"
+    },
+    "clients": {
+      "title": "Vos clients",
+      "no_siren": "Clients français sans SIREN",
+      "no_siren_help": "Sans SIREN, une facture ne peut pas être émise à ce client.",
+      "public": "Clients publics",
+      "public_help": "Leurs factures sont à déposer sur Chorus Pro.",
+      "link": "Voir les organisations"
+    }
+  },
+  "dashboard": {
+    "ready_line": "Prêt pour le {{date}}.",
+    "link": "Voir le détail",
+    "todo": {
+      "legal_one": "Identité légale incomplète : {{count}} information à compléter",
+      "legal_other": "Identité légale incomplète : {{count}} informations à compléter",
+      "connection_none": "Aucune plateforme connectée.",
+      "connection_blocked": "La connexion à votre plateforme doit être rétablie.",
+      "connection_sandbox": "La plateforme est connectée en bac à sable.",
+      "invoices_one": "{{count}} facture en erreur de transmission",
+      "invoices_other": "{{count}} factures en erreur de transmission",
+      "clients_one": "{{count}} client français sans SIREN",
+      "clients_other": "{{count}} clients français sans SIREN"
+    }
+  }
+}

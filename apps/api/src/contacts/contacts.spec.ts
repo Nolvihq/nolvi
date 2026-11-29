@@ -30,6 +30,7 @@ describe("e2e /api/contacts (CRM-01, real Postgres)", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
@@ -154,6 +155,7 @@ describe("e2e /api/contacts (CRM-01, real Postgres)", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `crm07-idor-${Date.now()}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: "OrgB-CRM07",

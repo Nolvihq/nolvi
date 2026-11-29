@@ -27,6 +27,7 @@ export default defineConfig({
       "@kessel/timetrack": resolve(repoRoot, "packages/timetrack/src/index.ts"),
       "@kessel/invoicing": resolve(repoRoot, "packages/invoicing/src/index.ts"),
       "@kessel/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
+      "@kessel/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
       "@kessel/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
     },
   },

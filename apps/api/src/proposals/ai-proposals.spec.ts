@@ -19,7 +19,7 @@ import { applyMigrations } from "../../../../tests/setup/migrations";
 //  - Test 1 (PROP-04/05) : POST /generate -> 201 DRAFT, bodyJson doc valide, QuoteLine snapshot,
 //    grandTotal decimal EXACT + lines.length = nb quoteLines de la sortie fake (persistance prouvée) ;
 //  - Test 2 (PROP-06) : la Proposal générée est lisible/éditable par les endpoints Phase 3 (round-trip) ;
-//  - Test 3 (T-4-idor) : dealId/templateId d'org-B -> 404 + 0 proposition créée (basePrisma.count) ;
+//  - Test 3 (T-4-idor) : dealId d'org-B -> 404 + 0 proposition créée (basePrisma.count) ;
 //  - Test 4 (T-4-iso) : org A ne reçoit JAMAIS l'historique WON d'org B (fake capture wonExamples) ;
 //  - Test 6 (AI-02) : org AVEC WON -> wonExamples[0].bodyText NON VIDE + Proposal DIFFÉRENTE de org SANS.
 //
@@ -28,8 +28,17 @@ import { applyMigrations } from "../../../../tests/setup/migrations";
 // On ne réutilise PAS bootTestApp (qui n'override pas le provider) : on inline le même boot + override.
 
 const SIGNUP = "/api/auth/sign-up/email";
-const CREATE_ORG = "/api/auth/organization/create";
-const SET_ACTIVE = "/api/auth/organization/set-active";
+
+// Variables posées pour le boot : la génération est refusée avant tout appel quand l'IA n'est pas configurée
+// sur l'instance. Valeurs factices ; sauvegardées puis restaurées autour du boot.
+const BOOT_ENV: Record<string, string> = {
+  AI_PROVIDER: "anthropic",
+  KESSEL_AI_MODEL: "claude-test",
+  ANTHROPIC_API_KEY: "sk-ant-api03-test",
+  PORTAL_JWT_SECRET: "test-portal-secret-0123456789abcdef0123456789",
+  WEBHOOK_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  PAYMENT_LINK_SECRET: "test-payment-link-secret-0123456789abcdef",
+};
 
 
 // Wrapper qui MÉMORISE le dernier input reçu (pour asserter wonExamples transmis) en déléguant à un
@@ -80,6 +89,7 @@ const FIXED_GRAND_TOTAL = "1037.05";
 describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generator fakée)", () => {
   let baseUrl: string;
   let stop: () => Promise<void>;
+  const savedEnv = new Map<string, string | undefined>();
   let basePrisma: typeof import("@kessel/db").basePrisma;
   // Generators initialisés dans beforeAll (après le chargement dynamique de @kessel/ai).
   // - capturing : fake qui mémorise wonExamples reçu (Test 4 + 6), sortie dépendante de l'historique ;
@@ -104,6 +114,7 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        acceptTerms: true,
         email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
@@ -111,22 +122,6 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
     });
     expect([200, 201]).toContain(res.status);
     return cookieFrom(res);
-  }
-
-  async function setupOrg(cookie: string, name: string): Promise<string> {
-    const createRes = await fetch(`${baseUrl}${CREATE_ORG}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ name, slug: `${name.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2)}` }),
-    });
-    expect([200, 201]).toContain(createRes.status);
-    const org = (await createRes.json()) as { id: string };
-    await fetch(`${baseUrl}${SET_ACTIVE}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ organizationId: org.id }),
-    });
-    return org.id;
   }
 
   async function createDeal(cookie: string, status = "LEAD"): Promise<string> {
@@ -179,11 +174,17 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
   }
 
   beforeAll(async () => {
+    for (const [key, value] of Object.entries(BOOT_ENV)) {
+      savedEnv.set(key, process.env[key]);
+      process.env[key] = value;
+    }
     const pg = await startPostgres();
     process.env.DATABASE_URL = pg.uri;
     process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
     process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
     process.env.BETTER_AUTH_URL = "http://localhost";
+    // Boot inline sans bootTestApp : le mode d'inscription par défaut est fermé, ces specs inscrivent des comptes.
+    process.env.SIGNUP_MODE = "open";
 
     applyMigrations(pg.uri);
 
@@ -215,17 +216,20 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
       await app.close();
       await db.closeDb();
       await closeAuthPool();
+      delete process.env.SIGNUP_MODE;
+      for (const [key, value] of savedEnv) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
       await pg.stop();
     };
 
     // Seed : org A AVEC historique WON (bodyJson non trivial), org B SANS.
     cookieA = await signup("ai-A");
-    await setupOrg(cookieA, "OrgAiA");
     dealAId = await createDeal(cookieA);
     await createWonProposal(cookieA, WON_DOC);
 
     cookieB = await signup("ai-B");
-    await setupOrg(cookieB, "OrgAiB");
     dealBId = await createDeal(cookieB);
   });
 

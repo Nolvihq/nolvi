@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useTranslation } from "react-i18next";
 import {
   Dialog,
   DialogContent,
@@ -51,6 +52,7 @@ const EMPTY: DealFormInput = {
 };
 
 export function DealDialog({ open, onOpenChange, deal }: DealDialogProps) {
+  const { t } = useTranslation();
   const isEdit = Boolean(deal);
   const { data: contacts } = useContacts();
   const { data: clientOrgs } = useClientOrgs();
@@ -102,13 +104,13 @@ export function DealDialog({ open, onOpenChange, deal }: DealDialogProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Modifier le deal" : "Nouveau deal"}</DialogTitle>
+          <DialogTitle>{isEdit ? t("crm:deal_dialog.title_edit") : t("crm:deal_dialog.title_new")}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col">
             <Label htmlFor="title" className="mb-1.5">
-              Titre
+              {t("crm:deal_dialog.title")}
             </Label>
             <Input
               id="title"
@@ -121,7 +123,7 @@ export function DealDialog({ open, onOpenChange, deal }: DealDialogProps) {
 
           <div className="flex flex-col">
             <Label htmlFor="contactId" className="mb-1.5">
-              Contact
+              {t("crm:deal_dialog.contact")}
             </Label>
             <Controller
               name="contactId"
@@ -132,7 +134,7 @@ export function DealDialog({ open, onOpenChange, deal }: DealDialogProps) {
                     id="contactId"
                     className={cn(errors.contactId && "border-red-400")}
                   >
-                    <SelectValue placeholder="Sélectionner un contact" />
+                    <SelectValue placeholder={t("crm:deal_dialog.contact_placeholder")} />
                   </SelectTrigger>
                   <SelectContent>
                     {(contacts ?? []).map((contact) => (
@@ -151,7 +153,7 @@ export function DealDialog({ open, onOpenChange, deal }: DealDialogProps) {
 
           <div className="flex flex-col">
             <Label htmlFor="status" className="mb-1.5">
-              Statut
+              {t("crm:deal_dialog.status")}
             </Label>
             <Controller
               name="status"
@@ -175,7 +177,7 @@ export function DealDialog({ open, onOpenChange, deal }: DealDialogProps) {
 
           <div className="flex flex-col">
             <Label htmlFor="amount" className="mb-1.5">
-              Montant (optionnel)
+              {t("crm:deal_dialog.amount")}
             </Label>
             <Input
               id="amount"
@@ -191,7 +193,7 @@ export function DealDialog({ open, onOpenChange, deal }: DealDialogProps) {
           {/* CRM-06 : rattachement à une organisation cliente */}
           <div className="flex flex-col">
             <Label htmlFor="deal-clientOrgId" className="mb-1.5">
-              Organisation cliente
+              {t("crm:deal_dialog.client_org")}
             </Label>
             <Controller
               name="clientOrgId"
@@ -202,10 +204,10 @@ export function DealDialog({ open, onOpenChange, deal }: DealDialogProps) {
                   onValueChange={(v) => field.onChange(v === "__none__" ? null : v)}
                 >
                   <SelectTrigger id="deal-clientOrgId">
-                    <SelectValue placeholder="(Aucune)" />
+                    <SelectValue placeholder={t("crm:deal_dialog.none")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">(Aucune)</SelectItem>
+                    <SelectItem value="__none__">{t("crm:deal_dialog.none")}</SelectItem>
                     {(clientOrgs ?? []).map((org) => (
                       <SelectItem key={org.id} value={org.id}>
                         {org.name}
@@ -219,10 +221,14 @@ export function DealDialog({ open, onOpenChange, deal }: DealDialogProps) {
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close} disabled={isPending}>
-              Annuler
+              {t("common:actions.cancel")}
             </Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Enregistrement…" : isEdit ? "Enregistrer" : "Créer"}
+              {isPending
+                ? t("common:actions.saving")
+                : isEdit
+                  ? t("common:actions.save")
+                  : t("crm:deal_dialog.create")}
             </Button>
           </DialogFooter>
         </form>

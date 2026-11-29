@@ -11,4 +11,5 @@ export class PaymentTokenResponseDto {
   amountCents!: number;
   currency!: string;
   orgName!: string;
+  locale!: "fr" | "en"; // langue de l'organisation (defaultLocale), pour ouvrir la page dans cette langue
 }

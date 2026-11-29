@@ -1,8 +1,9 @@
+import { useTranslation } from "react-i18next";
 import type { InvoiceDocType, InvoiceLineDto, InvoiceStatus } from "@kessel/shared";
 import { EM_DASH, formatEur } from "@/shared/lib/format-eur";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { canEditLineVatRate, hasDepositDeductionLines, VAT_RATE_OPTIONS } from "@/entities/invoice/compose";
+import { canEditLineVatRate, hasLegacyDeductionLines, VAT_RATE_OPTIONS } from "@/entities/invoice/compose";
 import {
   formatQuantity,
   formatVatRate,
@@ -33,15 +34,18 @@ export interface InvoiceLinesEdit {
 interface InvoiceLinesTableProps {
   lines: readonly InvoiceLineDto[];
   totals: InvoiceTotals;
+  /** Type du document : un avoir ne porte jamais de reprise (D-18). INVOICE par défaut. */
+  docType?: InvoiceDocType;
   edit?: InvoiceLinesEdit;
+  /** D-11 : net à payer nul grâce aux acomptes déduits (facture émise). */
+  fullyCovered?: boolean;
+  /** D-23 : note d'écart d'arrondi, sous les totaux ; absente sans écart. */
+  roundingNote?: string | null;
 }
 
-const NUM_CELL = "text-right tabular-nums";
-const PENDING_TOTALS_NOTE = "Les totaux HT, TVA et TTC sont calculés par le serveur à l'émission.";
-const NON_NORMAL_REGIME_HELP = "Le régime de TVA de l'organisation impose un taux de 0 %.";
-const BUDGET_LOCKED_HELP = "Taux des lignes budget verrouillé : des acomptes déduits en dépendent.";
-const ALL_TIME_LABEL = "Appliquer à toutes les lignes de temps";
-const ALL_TIME_PLACEHOLDER = "Choisir un taux";
+// Largeurs fixes des colonnes numériques à partir de lg seulement : à 768 px elles prenaient la place de la
+// description (UI-REVIEW 07). En dessous, ces colonnes suivent leur contenu, sans retour à la ligne.
+const NUM_CELL = "whitespace-nowrap text-right tabular-nums";
 const MIN_TIME_LINES_FOR_BULK = 2;
 const NORMAL_REGIME = "NORMAL";
 const HELP_CLASS = "mt-2 text-xs text-slate-500";
@@ -78,12 +82,13 @@ function VatSelect({ ariaLabel, current, disabled = false, onChange }: VatSelect
 }
 
 function AllTimeVatSelect({ onChange }: { onChange: (rate: number) => void }) {
+  const { t } = useTranslation();
   return (
     <div className="mb-3 flex items-center gap-2">
-      <span className="text-sm text-slate-500">{ALL_TIME_LABEL}</span>
+      <span className="text-sm text-slate-500">{t("invoice-detail:lines.all_time_label")}</span>
       <Select value="" onValueChange={(value) => onChange(Number(value))}>
-        <SelectTrigger aria-label={ALL_TIME_LABEL} className="h-9 w-40">
-          <SelectValue placeholder={ALL_TIME_PLACEHOLDER} />
+        <SelectTrigger aria-label={t("invoice-detail:lines.all_time_label")} className="h-9 w-40">
+          <SelectValue placeholder={t("invoice-detail:lines.all_time_placeholder")} />
         </SelectTrigger>
         <SelectContent>
           {VAT_RATE_OPTIONS.map((option) => (
@@ -97,13 +102,21 @@ function AllTimeVatSelect({ onChange }: { onChange: (rate: number) => void }) {
   );
 }
 
-export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProps) {
+export function InvoiceLinesTable({
+  lines,
+  totals,
+  docType: documentType,
+  edit,
+  fullyCovered = false,
+  roundingNote = null,
+}: InvoiceLinesTableProps) {
+  const { t } = useTranslation();
   const sorted = [...lines].sort((a, b) => a.position - b.position);
   const hasTotals = totals.htTotal !== null;
   const show = (value: string | null) => (hasTotals ? formatEur(value) : EM_DASH);
 
-  const docType = edit?.docType ?? "INVOICE";
-  const hasDeduction = edit ? hasDepositDeductionLines(lines, edit.docType) : false;
+  const docType = edit?.docType ?? documentType ?? "INVOICE";
+  const hasDeduction = edit ? hasLegacyDeductionLines(lines, edit.docType) : false;
   // Éditable par type de ligne et statut, indépendamment du régime (le régime pilote Select actif / désactivé).
   const isRateEditable = (line: InvoiceLineDto): boolean =>
     edit !== undefined && canEditLineVatRate(line, edit.docType, edit.status, NORMAL_REGIME, hasDeduction);
@@ -112,10 +125,12 @@ export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProp
   const showBulk = edit !== undefined && isNormalRegime && editableTimeCount >= MIN_TIME_LINES_FOR_BULK;
   const showNonNormalHelp = edit !== undefined && !isNormalRegime && sorted.some(isRateEditable);
   const showBudgetLockedHelp = edit !== undefined && isNormalRegime && hasDeduction;
+  const showRecomputedHelp =
+    edit !== undefined && lines.some((l) => l.sourceType === "DEPOSIT" && isDepositDeductionLine(l, docType));
 
   const renderVat = (line: InvoiceLineDto) => {
     if (!edit || !isRateEditable(line)) return formatVatRate(line.vatRate);
-    const label = `TVA de la ligne « ${line.description} »`;
+    const label = t("invoice-detail:lines.line_vat_label", { description: line.description });
     if (!isNormalRegime) {
       return <VatSelect ariaLabel={label} current={0} disabled onChange={() => undefined} />;
     }
@@ -130,18 +145,18 @@ export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProp
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead scope="col">Description</TableHead>
-              <TableHead scope="col" className={`w-24 ${NUM_CELL}`}>
-                Qté
+              <TableHead scope="col">{t("invoice-detail:lines.description")}</TableHead>
+              <TableHead scope="col" className={`lg:w-24 ${NUM_CELL}`}>
+                {t("invoice-detail:lines.quantity")}
               </TableHead>
-              <TableHead scope="col" className={`w-28 ${NUM_CELL}`}>
-                PU HT
+              <TableHead scope="col" className={`lg:w-28 ${NUM_CELL}`}>
+                {t("invoice-detail:lines.unit_price")}
               </TableHead>
-              <TableHead scope="col" className={`${edit ? "w-28" : "w-20"} ${NUM_CELL}`}>
-                TVA
+              <TableHead scope="col" className={`${edit ? "lg:w-28" : "lg:w-20"} ${NUM_CELL}`}>
+                {t("invoice-detail:lines.vat")}
               </TableHead>
-              <TableHead scope="col" className={`w-32 ${NUM_CELL}`}>
-                Total HT
+              <TableHead scope="col" className={`lg:w-32 ${NUM_CELL}`}>
+                {t("invoice-detail:lines.total_ht")}
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -149,7 +164,7 @@ export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProp
             {sorted.map((line) => (
               <TableRow key={line.id} className={isDepositDeductionLine(line, docType) ? "bg-slate-50" : undefined}>
                 <TableCell>
-                  <div className="text-sm text-slate-900">{line.description}</div>
+                  <div className="whitespace-normal break-words text-sm text-slate-900">{line.description}</div>
                   <div className="text-xs text-slate-500">{lineOriginLabel(line, docType)}</div>
                 </TableCell>
                 <TableCell className={NUM_CELL}>{formatQuantity(line.quantity)}</TableCell>
@@ -161,24 +176,27 @@ export function InvoiceLinesTable({ lines, totals, edit }: InvoiceLinesTableProp
           </TableBody>
         </Table>
       </TableContainer>
-      {showNonNormalHelp && <p className={HELP_CLASS}>{NON_NORMAL_REGIME_HELP}</p>}
-      {showBudgetLockedHelp && <p className={HELP_CLASS}>{BUDGET_LOCKED_HELP}</p>}
+      {showNonNormalHelp && <p className={HELP_CLASS}>{t("invoice-detail:lines.non_normal_regime_help")}</p>}
+      {showBudgetLockedHelp && <p className={HELP_CLASS}>{t("invoice-detail:lines.budget_locked_help")}</p>}
+      {showRecomputedHelp && <p className={HELP_CLASS}>{t("invoice-detail:lines.deposit_recomputed_help")}</p>}
 
       <dl className="ml-auto mt-4 w-72 text-sm">
         <div className="flex justify-between py-1">
-          <dt className="text-slate-500">Total HT</dt>
+          <dt className="text-slate-500">{t("invoice-detail:lines.total_ht")}</dt>
           <dd className="tabular-nums text-slate-900">{show(totals.htTotal)}</dd>
         </div>
         <div className="flex justify-between py-1">
-          <dt className="text-slate-500">TVA</dt>
+          <dt className="text-slate-500">{t("invoice-detail:lines.vat")}</dt>
           <dd className="tabular-nums text-slate-900">{show(totals.vatTotal)}</dd>
         </div>
         <div className="mt-1 flex justify-between border-t border-slate-200 pt-2">
-          <dt className="font-semibold text-slate-900">Total TTC</dt>
+          <dt className="font-semibold text-slate-900">{t("invoice-detail:lines.total_ttc")}</dt>
           <dd className="font-semibold tabular-nums text-slate-900">{show(totals.ttcTotal)}</dd>
         </div>
-        {!hasTotals && <p className="mt-2 text-xs text-slate-500">{PENDING_TOTALS_NOTE}</p>}
+        {fullyCovered && <p className="mt-2 text-xs text-slate-500">{t("invoice-detail:lines.fully_covered")}</p>}
+        {!hasTotals && <p className="mt-2 text-xs text-slate-500">{t("invoice-detail:lines.pending_totals")}</p>}
       </dl>
+      {roundingNote && <p className="mt-2 text-right text-xs text-slate-500">{roundingNote}</p>}
     </div>
   );
 }

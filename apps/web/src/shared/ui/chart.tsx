@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as RechartsPrimitive from "recharts";
 import type { DefaultLegendContentProps, LegendPayload, TooltipPayloadEntry } from "recharts";
+import { i18n } from "@/shared/i18n";
 import { cn } from "@/shared/lib/utils";
 
 // Chart — port shadcn manuel (recharts v3), pas de components.json. Adapté de ui.shadcn.com/docs/components/chart :
@@ -19,7 +20,7 @@ const ChartContext = React.createContext<ChartContextValue | null>(null);
 function useChart(): ChartContextValue {
   const context = React.useContext(ChartContext);
   if (!context) {
-    throw new Error("useChart doit être utilisé dans un <ChartContainer />");
+    throw new Error(i18n.t("shell:errors.chart_context"));
   }
   return context;
 }

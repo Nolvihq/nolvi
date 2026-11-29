@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import type { Contact, ContactFormValues } from "./model";
 
@@ -33,10 +34,10 @@ export function useCreateContact(onSuccess?: () => void) {
     mutationFn: (values: ContactFormValues) => api.post<Contact>("/contacts", toPayload(values)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: CONTACTS_KEY });
-      toast.success("Contact créé");
+      toast.success(i18n.t("crm:contact.toast.created"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("crm:contact.toast.save_failed")),
   });
 }
 
@@ -47,10 +48,10 @@ export function useUpdateContact(id: string, onSuccess?: () => void) {
       api.patch<Contact>(`/contacts/${id}`, toPayload(values)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: CONTACTS_KEY });
-      toast.success("Contact mis à jour");
+      toast.success(i18n.t("crm:contact.toast.updated"));
       onSuccess?.();
     },
-    onError: () => toast.error("Échec de l'enregistrement. Réessayez."),
+    onError: () => toast.error(i18n.t("crm:contact.toast.save_failed")),
   });
 }
 

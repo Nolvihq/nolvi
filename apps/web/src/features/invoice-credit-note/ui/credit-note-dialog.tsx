@@ -1,7 +1,9 @@
-import type { MouseEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle } from "lucide-react";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import { useTranslation } from "react-i18next";
+import type { InvoiceDetailDto, MissingLegalField } from "@kessel/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,38 +16,55 @@ import {
 } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
+import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
 import { useCreateCreditNote } from "@/entities/invoice/api";
-import { mutationErrorMessage } from "@/entities/invoice/model";
-import { creditNoteRefundWarning } from "../model";
+import {
+  apiErrorCode,
+  citedByFromError,
+  legalMissingFromError,
+  mutationErrorMessage,
+} from "@/entities/invoice/model";
+import { ORG_SETTINGS_KEY } from "@/entities/legal/api";
+import { citedRefusalEntries, creditNoteDepositNotices, creditNoteRefundWarning } from "../model";
 
 // Confirmation destructive avant création d'un avoir total (D-05, B-06). Le serveur reste l'autorité
-// (owner-only 403, un seul avoir par facture 409). Le dialog reste ouvert pendant l'envoi.
+// (owner-only 403, un seul avoir par facture 409 CREDIT_NOTE_EXISTS, acompte cité 409 DEPOSIT_CITED D-20,
+// identité légale incomplète 400). Le 409 est aiguillé sur le code du corps, jamais sur le statut seul. Le dialog
+// reste ouvert pendant l'envoi et après un refus légal ou d'acompte cité : il liste les manques ou les
+// factures à avoirer d'abord, un nouvel essai se fait en un clic.
 
 const HTTP_FORBIDDEN = 403;
-const HTTP_CONFLICT = 409;
-
-const OWNER_ONLY_TOAST = "Seul le propriétaire peut créer un avoir.";
-const EXISTS_TOAST = "Un avoir existe déjà pour cette facture.";
-const GENERIC_ERROR_TOAST = "Impossible de créer l'avoir. Réessayez.";
-const RELEASE_TIME_NOTICE = "Les saisies de temps de cette facture redeviendront facturables.";
-const RELEASE_BUDGET_NOTICE = "Le budget du projet pourra être facturé de nouveau.";
+const CREDIT_NOTE_EXISTS_CODE = "CREDIT_NOTE_EXISTS";
+const DEPOSIT_CITED_CODE = "DEPOSIT_CITED";
+const LINK_CLASS = "text-slate-900 underline underline-offset-2";
 
 interface CreditNoteDialogProps {
-  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "lines">;
+  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "lines" | "isDeposit" | "docType">;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Slot fourni par la page : mêmes libellés et actions que la checklist d'émission (la feature n'importe pas la page). */
+  renderLegalMissing: (missing: readonly MissingLegalField[]) => ReactNode;
 }
 
-export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDialogProps) {
+export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissing }: CreditNoteDialogProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [legalMissing, setLegalMissing] = useState<MissingLegalField[] | null>(null);
+  const [citedBy, setCitedBy] = useState<{ id: string; label: string }[] | null>(null);
   const { mutate, isPending } = useCreateCreditNote();
-  const label = invoice.invoiceNumber ?? "cette facture";
+  const label = invoice.invoiceNumber ?? t("invoice-issue:credit_note.this_invoice");
   const refundWarning = creditNoteRefundWarning(invoice.status);
   const hasTimeLines = invoice.lines.some((line) => line.sourceType === "TIME");
   const hasBudgetLines = invoice.lines.some((line) => line.sourceType === "BUDGET");
+  const depositNotices = creditNoteDepositNotices(invoice);
 
   const handleOpenChange = (next: boolean) => {
     if (isPending) return;
+    if (!next) {
+      setLegalMissing(null);
+      setCitedBy(null);
+    }
     onOpenChange(next);
   };
 
@@ -53,21 +72,47 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
     // Radix ferme l'AlertDialog au clic sur Action : on garde la main jusqu'à la réponse.
     event.preventDefault();
     if (isPending) return;
+    setLegalMissing(null);
+    setCitedBy(null);
     mutate(invoice.id, {
       onSuccess: (creditNote) => {
         toast.success(
-          creditNote.invoiceNumber ? `Avoir ${creditNote.invoiceNumber} créé.` : "Avoir créé.",
-          { action: { label: "Voir l'avoir", onClick: () => navigate(`/invoices/${creditNote.id}`) } },
+          creditNote.invoiceNumber
+            ? t("invoice-issue:credit_note.toast.created_numbered", { number: creditNote.invoiceNumber })
+            : t("invoice-issue:credit_note.toast.created"),
+          {
+            action: {
+              label: t("invoice-issue:credit_note.toast.view"),
+              onClick: () => navigate(`/invoices/${creditNote.id}`),
+            },
+          },
         );
         onOpenChange(false);
       },
       onError: (error) => {
+        const missing = legalMissingFromError(error);
+        if (missing && missing.length > 0) {
+          setLegalMissing(missing);
+          queryClient.invalidateQueries({ queryKey: ORG_SETTINGS_KEY });
+          queryClient.invalidateQueries({ queryKey: CLIENT_ORGS_KEY });
+          return;
+        }
+        const code = apiErrorCode(error);
+        if (code === DEPOSIT_CITED_CODE) {
+          const entries = citedRefusalEntries(citedByFromError(error));
+          if (entries.length > 0) {
+            setCitedBy(entries);
+            return;
+          }
+        }
         toast.error(
-          mutationErrorMessage(
-            error,
-            { [HTTP_FORBIDDEN]: OWNER_ONLY_TOAST, [HTTP_CONFLICT]: EXISTS_TOAST },
-            GENERIC_ERROR_TOAST,
-          ),
+          code === CREDIT_NOTE_EXISTS_CODE
+            ? t("invoice-issue:credit_note.toast.exists")
+            : mutationErrorMessage(
+                error,
+                { [HTTP_FORBIDDEN]: t("invoice-issue:credit_note.toast.owner_only") },
+                t("invoice-issue:credit_note.toast.generic_error"),
+              ),
         );
         onOpenChange(false);
       },
@@ -78,27 +123,64 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Créer un avoir pour {label} ?</AlertDialogTitle>
-          <AlertDialogDescription>
-            L'avoir annule intégralement la facture : mêmes lignes, montants négatifs. Il reçoit son propre
-            numéro (AV-…) et ne peut pas être modifié. Les avoirs partiels ne sont pas disponibles.
-          </AlertDialogDescription>
-          {hasTimeLines && <p className="text-xs text-slate-500">{RELEASE_TIME_NOTICE}</p>}
-          {hasBudgetLines && <p className="text-xs text-slate-500">{RELEASE_BUDGET_NOTICE}</p>}
+          <AlertDialogTitle>{t("invoice-issue:credit_note.title", { label })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("invoice-issue:credit_note.description")}</AlertDialogDescription>
+          {hasTimeLines && <p className="text-xs text-slate-500">{t("invoice-issue:credit_note.release_time")}</p>}
+          {hasBudgetLines && <p className="text-xs text-slate-500">{t("invoice-issue:credit_note.release_budget")}</p>}
+          {depositNotices.map((notice) => (
+            <p key={notice} className="text-xs text-slate-500">
+              {notice}
+            </p>
+          ))}
         </AlertDialogHeader>
         {refundWarning && (
           <div
             role="status"
             className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
             <p className="flex-1">{refundWarning}</p>
+          </div>
+        )}
+        {legalMissing && (
+          <div
+            role="alert"
+            className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="flex-1">
+                <p className="text-sm font-semibold">{t("invoice-issue:credit_note.legal_missing.title")}</p>
+                <p className="mt-1 text-xs">{t("invoice-issue:credit_note.legal_missing.body")}</p>
+                {renderLegalMissing(legalMissing)}
+              </div>
+            </div>
+          </div>
+        )}
+        {citedBy && (
+          <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-700">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="flex-1">
+                <p className="text-sm font-semibold">{t("invoice-issue:credit_note.cited.title")}</p>
+                <p className="mt-1 text-xs">{t("invoice-issue:credit_note.cited.body")}</p>
+                <ul className="mt-2 list-inside list-disc text-xs">
+                  {citedBy.map((entry) => (
+                    <li key={entry.id}>
+                      <Link to={`/invoices/${entry.id}`} onClick={() => handleOpenChange(false)} className={LINK_CLASS}>
+                        {entry.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button variant="outline" disabled={isPending}>
-              Ne pas créer l'avoir
+              {t("invoice-issue:credit_note.cancel")}
             </Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild onClick={handleCreate}>
@@ -107,7 +189,7 @@ export function CreditNoteDialog({ invoice, open, onOpenChange }: CreditNoteDial
               disabled={isPending}
               aria-busy={isPending}
             >
-              {isPending ? "Création…" : "Créer l'avoir"}
+              {isPending ? t("invoice-issue:credit_note.confirm_pending") : t("invoice-issue:credit_note.confirm")}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>

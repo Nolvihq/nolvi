@@ -102,3 +102,12 @@ export const TIMER_ERRORS = {
   PROJECT_NOT_FOUND: "Projet introuvable dans l'organisation.",
   PROJECT_NOT_ACTIVE: "Projet non actif : impossible de démarrer un chrono.",
 } as const;
+
+/** Clés de catalogue API (domain.json) des messages ci-dessus, mêmes noms de propriété : posées au site de levée. */
+export const TIMER_ERROR_KEYS = {
+  NO_ACTIVE: "domain.timer.no_active",
+  ALREADY_STOPPED: "domain.timer.already_stopped",
+  CONCURRENT: "domain.timer.concurrent",
+  PROJECT_NOT_FOUND: "domain.timer.project_not_found",
+  PROJECT_NOT_ACTIVE: "domain.timer.project_not_active",
+} as const satisfies Record<keyof typeof TIMER_ERRORS, string>;

@@ -10,6 +10,12 @@ export const VatRegime = {
     INTRACOM: "INTRACOM"
 } as const;
 export type VatRegime = (typeof VatRegime)[keyof typeof VatRegime];
+export const OperationCategory = {
+    GOODS: "GOODS",
+    SERVICES: "SERVICES",
+    MIXED: "MIXED"
+} as const;
+export type OperationCategory = (typeof OperationCategory)[keyof typeof OperationCategory];
 export const DealStatus = {
     LEAD: "LEAD",
     PROPOSAL_SENT: "PROPOSAL_SENT",
@@ -73,9 +79,18 @@ export type InvoiceSeries = (typeof InvoiceSeries)[keyof typeof InvoiceSeries];
 export const InvoiceSource = {
     BUDGET: "BUDGET",
     TIME: "TIME",
-    FREE: "FREE"
+    FREE: "FREE",
+    DEPOSIT: "DEPOSIT"
 } as const;
 export type InvoiceSource = (typeof InvoiceSource)[keyof typeof InvoiceSource];
+export const DepositEmailStatus = {
+    PENDING: "PENDING",
+    SENT: "SENT",
+    FAILED: "FAILED",
+    NO_SMTP: "NO_SMTP",
+    NO_RECIPIENT: "NO_RECIPIENT"
+} as const;
+export type DepositEmailStatus = (typeof DepositEmailStatus)[keyof typeof DepositEmailStatus];
 export const InvoicePaymentMethod = {
     TRANSFER: "TRANSFER",
     CHECK: "CHECK",
@@ -111,6 +126,86 @@ export const DeliveryStatus = {
     FAILED: "FAILED"
 } as const;
 export type DeliveryStatus = (typeof DeliveryStatus)[keyof typeof DeliveryStatus];
+export const LegalDocumentKind = {
+    TERMS: "TERMS",
+    PRIVACY: "PRIVACY"
+} as const;
+export type LegalDocumentKind = (typeof LegalDocumentKind)[keyof typeof LegalDocumentKind];
+export const UsageKind = {
+    AI: "AI",
+    PDF: "PDF"
+} as const;
+export type UsageKind = (typeof UsageKind)[keyof typeof UsageKind];
+export const OrgExportKind = {
+    RGPD: "RGPD",
+    INVOICES: "INVOICES"
+} as const;
+export type OrgExportKind = (typeof OrgExportKind)[keyof typeof OrgExportKind];
+export const OrgExportStatus = {
+    PENDING: "PENDING",
+    RUNNING: "RUNNING",
+    DONE: "DONE",
+    FAILED: "FAILED"
+} as const;
+export type OrgExportStatus = (typeof OrgExportStatus)[keyof typeof OrgExportStatus];
+export const OrgExportDelivery = {
+    ATTACHMENT: "ATTACHMENT",
+    LINK: "LINK"
+} as const;
+export type OrgExportDelivery = (typeof OrgExportDelivery)[keyof typeof OrgExportDelivery];
+export const McpToolOutcome = {
+    OK: "OK",
+    REFUSED_SCOPE: "REFUSED_SCOPE",
+    REFUSED_ROLE: "REFUSED_ROLE",
+    VALIDATION_ERROR: "VALIDATION_ERROR",
+    NOT_FOUND: "NOT_FOUND",
+    ERROR: "ERROR"
+} as const;
+export type McpToolOutcome = (typeof McpToolOutcome)[keyof typeof McpToolOutcome];
+export const EInvoiceProvider = {
+    SUPER_PDP: "SUPER_PDP"
+} as const;
+export type EInvoiceProvider = (typeof EInvoiceProvider)[keyof typeof EInvoiceProvider];
+export const EInvoiceConnectionStatus = {
+    ACTIVE: "ACTIVE",
+    BLOCKED: "BLOCKED",
+    DISCONNECTED: "DISCONNECTED"
+} as const;
+export type EInvoiceConnectionStatus = (typeof EInvoiceConnectionStatus)[keyof typeof EInvoiceConnectionStatus];
+export const InvoiceTransmissionStatus = {
+    PENDING: "PENDING",
+    SUBMITTING: "SUBMITTING",
+    SUBMITTED: "SUBMITTED",
+    DEPOSITED: "DEPOSITED",
+    REJECTED: "REJECTED",
+    REFUSED: "REFUSED",
+    FAILED: "FAILED",
+    NOT_APPLICABLE: "NOT_APPLICABLE"
+} as const;
+export type InvoiceTransmissionStatus = (typeof InvoiceTransmissionStatus)[keyof typeof InvoiceTransmissionStatus];
+export const InvoiceTransmissionEventKind = {
+    QUEUED: "QUEUED",
+    FILE_FROZEN: "FILE_FROZEN",
+    SENT: "SENT",
+    FAILED: "FAILED",
+    RETRIED: "RETRIED",
+    PA_LIFECYCLE: "PA_LIFECYCLE",
+    PA_REJECTED: "PA_REJECTED",
+    PA_OTHER: "PA_OTHER",
+    COLLECTION_QUEUED: "COLLECTION_QUEUED",
+    COLLECTION_SENT: "COLLECTION_SENT",
+    COLLECTION_RETRYING: "COLLECTION_RETRYING",
+    COLLECTION_FAILED: "COLLECTION_FAILED"
+} as const;
+export type InvoiceTransmissionEventKind = (typeof InvoiceTransmissionEventKind)[keyof typeof InvoiceTransmissionEventKind];
+export const InvoiceCollectionNoticeStatus = {
+    QUEUED: "QUEUED",
+    SENDING: "SENDING",
+    SENT: "SENT",
+    FAILED: "FAILED",
+    NOT_DUE: "NOT_DUE"
+} as const;
+export type InvoiceCollectionNoticeStatus = (typeof InvoiceCollectionNoticeStatus)[keyof typeof InvoiceCollectionNoticeStatus];
 export type ApiKey = {
     id: string;
     orgId: string;
@@ -119,6 +214,7 @@ export type ApiKey = {
     prefix: string;
     revokedAt: Timestamp | null;
     createdAt: Generated<Timestamp>;
+    userId: string | null;
 };
 export type ClientOrg = {
     id: string;
@@ -129,6 +225,9 @@ export type ClientOrg = {
     street: string | null;
     postalCode: string | null;
     city: string | null;
+    isPublicEntity: Generated<boolean>;
+    routingAddress: string | null;
+    serviceCode: string | null;
     createdAt: Generated<Timestamp>;
 };
 export type Contact = {
@@ -160,6 +259,28 @@ export type DealActivity = {
     content: string;
     createdAt: Generated<Timestamp>;
 };
+export type EInvoiceConnection = {
+    id: string;
+    orgId: string;
+    provider: Generated<EInvoiceProvider>;
+    status: EInvoiceConnectionStatus;
+    credentialsCipher: string | null;
+    credentialsKeyId: string | null;
+    env: string | null;
+    companySiren: string | null;
+    activatedAt: Timestamp | null;
+    lastTestAt: Timestamp | null;
+    lastTestOk: boolean | null;
+    lastTestErrorCode: string | null;
+    lastEventId: string | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
+};
+export type InstanceState = {
+    key: string;
+    value: string | null;
+    createdAt: Generated<Timestamp>;
+};
 export type Invoice = {
     id: string;
     orgId: string;
@@ -175,6 +296,8 @@ export type Invoice = {
     vatSnapshot: unknown | null;
     sellerSnapshot: unknown | null;
     buyerSnapshot: unknown | null;
+    operationCategory: Generated<OperationCategory | null>;
+    deliveryAddress: unknown | null;
     htTotal: string | null;
     vatTotal: string | null;
     ttcTotal: string | null;
@@ -185,6 +308,32 @@ export type Invoice = {
     paymentMethod: InvoicePaymentMethod | null;
     lastReminderAt: Timestamp | null;
     reminderCount: Generated<number>;
+    depositPaymentId: string | null;
+    depositSnapshot: unknown | null;
+    priorInvoiceRefs: unknown | null;
+    depositSelection: unknown | null;
+    depositEmailStatus: DepositEmailStatus | null;
+    depositEmailAt: Timestamp | null;
+    issuedBeforeDepositCutover: Generated<boolean>;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
+    commitmentNumber: string | null;
+};
+export type InvoiceCollectionNotice = {
+    id: string;
+    orgId: string;
+    invoiceId: string;
+    transmissionId: string;
+    status: InvoiceCollectionNoticeStatus;
+    reportedData: unknown;
+    paidOn: string;
+    currency: Generated<string>;
+    attempts: Generated<number>;
+    nextAttemptAt: Timestamp | null;
+    lockedUntil: Timestamp | null;
+    sendStartedAt: Timestamp | null;
+    paEventId: string | null;
+    lastErrorCode: string | null;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
@@ -205,6 +354,68 @@ export type InvoiceLine = {
     unitPrice: string;
     vatRate: Generated<string>;
     position: number;
+    depositInvoiceId: string | null;
+    depositPaymentId: string | null;
+};
+export type InvoiceTransmission = {
+    id: string;
+    orgId: string;
+    invoiceId: string;
+    status: InvoiceTransmissionStatus;
+    reasonCode: string | null;
+    lifecycleCode: string | null;
+    paInvoiceId: string | null;
+    paReason: string | null;
+    frozenKey: string | null;
+    frozenSha256: string | null;
+    attempts: Generated<number>;
+    fileAttempts: Generated<number>;
+    nextAttemptAt: Timestamp | null;
+    lockedUntil: Timestamp | null;
+    submitStartedAt: Timestamp | null;
+    lastEventAt: Timestamp | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
+};
+export type InvoiceTransmissionEvent = {
+    id: string;
+    orgId: string;
+    transmissionId: string;
+    kind: InvoiceTransmissionEventKind;
+    paEventId: string | null;
+    lifecycleCode: string | null;
+    rawCode: string | null;
+    reason: string | null;
+    occurredAt: Timestamp;
+    createdAt: Generated<Timestamp>;
+};
+export type LegalAcceptance = {
+    id: string;
+    userId: string;
+    document: LegalDocumentKind;
+    version: string;
+    acceptedAt: Generated<Timestamp>;
+};
+export type McpAudit = {
+    id: string;
+    orgId: string;
+    userId: string | null;
+    connectionId: string | null;
+    apiKeyId: string | null;
+    tool: string;
+    outcome: McpToolOutcome;
+    targetId: string | null;
+    createdAt: Generated<Timestamp>;
+};
+export type McpConnection = {
+    id: string;
+    orgId: string;
+    userId: string;
+    clientId: string;
+    clientName: string;
+    readOnly: boolean;
+    createdAt: Generated<Timestamp>;
+    lastUsedAt: Timestamp | null;
 };
 export type MemberProfile = {
     id: string;
@@ -228,13 +439,37 @@ export type Organization = {
     defaultVatRate: Generated<string>;
     country: Generated<string>;
     defaultLocale: Generated<string>;
-    siren: string | null;
+    siret: string | null;
+    vatOnDebits: Generated<boolean>;
+    defaultOperationCategory: Generated<OperationCategory>;
+    routingAddress: string | null;
     legalStreet: string | null;
     legalPostalCode: string | null;
     legalCity: string | null;
     legalCountry: Generated<string>;
     brandColor: string | null;
     contactEmail: string | null;
+    onboardingCompletedAt: Timestamp | null;
+    aiEnabled: Generated<boolean>;
+    invoiceExportEnabled: Generated<boolean>;
+    mcpEnabled: Generated<boolean>;
+};
+export type OrgExport = {
+    id: string;
+    orgId: string;
+    kind: OrgExportKind;
+    period: string | null;
+    status: Generated<OrgExportStatus>;
+    delivery: OrgExportDelivery | null;
+    objectKey: string | null;
+    sizeBytes: string | null;
+    requestedBy: string | null;
+    errorCode: string | null;
+    createdAt: Generated<Timestamp>;
+    startedAt: Timestamp | null;
+    finishedAt: Timestamp | null;
+    expiresAt: Timestamp | null;
+    downloadedAt: Timestamp | null;
 };
 export type OrgNote = {
     id: string;
@@ -257,6 +492,9 @@ export type Payment = {
     tokenExpiresAt: Timestamp | null;
     tokenRevokedAt: Timestamp | null;
     tokenKid: string | null;
+    paidAt: Timestamp | null;
+    legacyUninvoiced: Generated<boolean>;
+    legacySweptAt: Timestamp | null;
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
@@ -350,6 +588,7 @@ export type QuoteLine = {
     unitPrice: string;
     vatRate: Generated<string>;
     position: number;
+    needsReview: Generated<boolean>;
 };
 export type Signature = {
     id: string;
@@ -405,6 +644,13 @@ export type TimerSession = {
     createdAt: Generated<Timestamp>;
     updatedAt: Timestamp;
 };
+export type UsageCounter = {
+    id: string;
+    orgId: string;
+    kind: UsageKind;
+    period: string;
+    count: Generated<number>;
+};
 export type WebhookDelivery = {
     id: string;
     webhookEndpointId: string;
@@ -432,11 +678,20 @@ export type DB = {
     Contact: Contact;
     Deal: Deal;
     DealActivity: DealActivity;
+    EInvoiceConnection: EInvoiceConnection;
+    InstanceState: InstanceState;
     Invoice: Invoice;
+    InvoiceCollectionNotice: InvoiceCollectionNotice;
     InvoiceCounter: InvoiceCounter;
     InvoiceLine: InvoiceLine;
+    InvoiceTransmission: InvoiceTransmission;
+    InvoiceTransmissionEvent: InvoiceTransmissionEvent;
+    LegalAcceptance: LegalAcceptance;
+    McpAudit: McpAudit;
+    McpConnection: McpConnection;
     MemberProfile: MemberProfile;
     organization: Organization;
+    OrgExport: OrgExport;
     OrgNote: OrgNote;
     Payment: Payment;
     PortalFile: PortalFile;
@@ -453,6 +708,7 @@ export type DB = {
     Task: Task;
     TimeEntry: TimeEntry;
     TimerSession: TimerSession;
+    UsageCounter: UsageCounter;
     WebhookDelivery: WebhookDelivery;
     WebhookEndpoint: WebhookEndpoint;
 };

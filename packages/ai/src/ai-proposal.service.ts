@@ -1,14 +1,17 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { forOrg } from "@kessel/db";
 import { ProposalsService } from "@kessel/proposals";
-import type { ProposalDto } from "@kessel/shared";
+import { sanitizeUntrustedText, type ProposalDto } from "@kessel/shared";
 import {
   PROPOSAL_GENERATOR,
   type GenerateProposalPricingItem,
+  type GeneratedProposal,
   type GenerateProposalWonExample,
+  type ProposalLocale,
   type ProposalGenerator,
 } from "./proposal-generator";
 import { sectionsToProseMirror } from "./body-doc";
+import { flagOffGridLines } from "./grid-match";
 import { proseMirrorToText } from "./body-text";
 
 // AiProposalService — la JONCTION : le cœur pur (Plan 01) rencontre les données réelles de l'org
@@ -36,6 +39,27 @@ import { proseMirrorToText } from "./body-text";
 const WON_FEW_SHOT_LIMIT = 5;
 // Titre borné (la colonne title et le DTO Phase 3 bornent à 200).
 const TITLE_MAX = 200;
+
+// Sans plafond : l'assainissement retire les caractères invisibles, il ne tronque pas (les bornes restent celles de la validation).
+const NO_LIMIT = Number.POSITIVE_INFINITY;
+
+function clean(value: string): string {
+  return sanitizeUntrustedText(value, NO_LIMIT).text;
+}
+
+// Seuls les champs texte persistés sont assainis ; deliverables et effortNotes ne sortent pas du service.
+function sanitizeGenerated(out: GeneratedProposal): GeneratedProposal {
+  return {
+    ...out,
+    scope: clean(out.scope),
+    bodySections: out.bodySections.map((section) => ({
+      heading: clean(section.heading),
+      paragraphs: section.paragraphs.map(clean),
+      bullets: section.bullets.map(clean),
+    })),
+    quoteLines: out.quoteLines.map((line) => ({ ...line, description: clean(line.description) })),
+  };
+}
 
 type DecimalLike = { toString(): string };
 
@@ -67,18 +91,26 @@ export class AiProposalService {
 
   // Génère une Proposal DRAFT pour un deal à partir d'un brief : lit la grille + l'historique gagné
   // de l'org (forOrg), appelle le generator, assemble le bodyJson, persiste via ProposalsService.
+  // `onProviderResponse` est appelé dès que le fournisseur a répondu : à partir de là l'appel est facturé,
+  // l'appelant ne doit plus rendre son unité de quota si la suite échoue.
   async generateForDeal(
     orgId: string,
     dealId: string,
-    _templateId: string | null | undefined,
     brief: string,
+    onProviderResponse?: () => void,
+    locale?: ProposalLocale,
   ): Promise<ProposalDto> {
     const pricing = await this.readPricing(orgId);
     const wonExamples = await this.readResolvedOutcomes(orgId);
 
     // Frontière LLM (fakée en test). AiUnavailableError remonte -> 503 côté controller.
-    const out = await this.generator.generate({ brief, pricing, wonExamples });
+    // Le generator signale lui-même la réponse (avant de la valider) ; l'appel ci-dessous couvre un
+    // generator qui ne le fait pas (idempotent côté appelant).
+    const raw = await this.generator.generate({ brief, pricing, wonExamples, ...(locale ? { locale } : {}) }, onProviderResponse);
+    onProviderResponse?.();
 
+    // R2 (07.1-19) : la sortie du modèle est une donnée de tiers, assainie à l'écriture (pas seulement à la sortie MCP).
+    const out = sanitizeGenerated(raw);
     const bodyJson = sectionsToProseMirror(out.bodySections);
 
     // Persistance via ProposalsService ÉTENDU (lines nested numériques, atomique). quantity/unitPrice
@@ -88,11 +120,14 @@ export class AiProposalService {
       dealId,
       title: out.scope.slice(0, TITLE_MAX),
       bodyJson,
-      lines: out.quoteLines.map((l, position) => ({
+      // D-07 : le serveur compare chaque ligne à la grille lue ci-dessus (le modèle ne peut pas se
+      // déclarer « dans la grille ») et marque les prix hors grille « à vérifier ».
+      lines: flagOffGridLines(out.quoteLines, pricing).map((l, position) => ({
         description: l.description,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         position,
+        needsReview: l.needsReview,
       })),
     });
   }

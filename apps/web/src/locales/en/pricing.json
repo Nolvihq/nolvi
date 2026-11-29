@@ -1,0 +1,41 @@
+{
+  "page": {
+    "title": "Pricing",
+    "new": "New price",
+    "col_name": "Service",
+    "col_unit": "Unit",
+    "col_price": "Unit price",
+    "actions_label": "Actions"
+  },
+  "delete": {
+    "title": "Delete this price?",
+    "body": "Existing quotes are not affected (values are frozen).",
+    "pending": "Deleting…"
+  },
+  "empty": {
+    "title": "No prices yet",
+    "body": "Define your services and their prices to quote faster.",
+    "cta": "New price"
+  },
+  "dialog": {
+    "title_edit": "Edit the price",
+    "title_new": "New price",
+    "name_label": "Service",
+    "price_label": "Unit price (€)",
+    "unit_label": "Unit (optional)",
+    "unit_placeholder": "e.g. day",
+    "create": "Create"
+  },
+  "errors": {
+    "name_required": "The service is required",
+    "price_number": "The price must be a number",
+    "price_positive": "The price must be positive"
+  },
+  "toast": {
+    "created": "Price created",
+    "updated": "Price updated",
+    "deleted": "Price deleted",
+    "save_error": "Could not save. Try again.",
+    "delete_error": "Could not delete. Try again."
+  }
+}

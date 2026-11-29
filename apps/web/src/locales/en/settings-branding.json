@@ -1,0 +1,40 @@
+{
+  "branding": {
+    "page": {
+      "title": "Appearance and branding",
+      "load_error": "Could not load the settings."
+    },
+    "form": {
+      "color_invalid": "Invalid format. Use a hexadecimal code (for example #4F46E5).",
+      "saved_toast": "Branding updated.",
+      "update_error": "Could not update the branding. Try again.",
+      "saving": "Saving…",
+      "save": "Save branding"
+    },
+    "fields": {
+      "logo_label": "Organisation logo",
+      "logo_helper": "URL of the image shown in the header of the client portal.",
+      "logo_alt": "Logo preview",
+      "color_label": "Main colour",
+      "picker_aria": "Colour picker",
+      "hex_aria": "Colour as hexadecimal",
+      "color_helper": "Used for the header and the accents of the client portal."
+    }
+  },
+  "mail": {
+    "disabled_reason": "SMTP not configured",
+    "disabled_tooltip": "SMTP not configured: sending emails is turned off. You can still copy the link."
+  },
+  "test_email": {
+    "title": "Test email",
+    "body": "Send a test email to check the SMTP configuration.",
+    "smtp_missing": "SMTP is not configured. Emails are not sent; links can still be copied. Set the SMTP_* variables of the server, then restart the API.",
+    "generic_error": "Could not send the email. Check the SMTP configuration or try again.",
+    "forbidden": "Only the owner can send a test email.",
+    "sent": "Test email sent to {{to}}.",
+    "invalid_email": "Enter a valid email address.",
+    "send_to": "Send to",
+    "sending": "Sending…",
+    "send": "Send a test email"
+  }
+}

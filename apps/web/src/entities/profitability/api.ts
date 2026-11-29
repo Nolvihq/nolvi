@@ -7,6 +7,7 @@ import type {
   RevenueDto,
 } from "@kessel/shared";
 import { api } from "@/shared/api/client";
+import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import { isRetryable, type MemberProfileFormValues } from "./model";
 
@@ -68,9 +69,9 @@ export function useUpdateMemberProfile(userId: string, onSuccess?: () => void) {
       api.put<MemberProfileDto>(`/profitability/members/${userId}`, values),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...PROFITABILITY_KEY] });
-      toast.success("Profil enregistré.");
+      toast.success(i18n.t("profitability:member.saved"));
       onSuccess?.();
     },
-    onError: () => toast.error("Impossible d'enregistrer le profil. Réessayez."),
+    onError: () => toast.error(i18n.t("profitability:member.save_error")),
   });
 }

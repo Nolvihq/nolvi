@@ -8,7 +8,9 @@ import {
 import { forOrg, type OrgScopedCreate, type Prisma } from "@kessel/db";
 import {
   ALLOWED_TRANSITIONS,
+  TIME_ENTRY_ERROR_KEYS,
   TIME_ENTRY_ERRORS,
+  TIMER_ERROR_KEYS,
   TIMER_ERRORS,
   TimeEntryStatus,
   type SubmitWeekInput,
@@ -76,7 +78,10 @@ export class TimetrackService {
       // Projet absent -> createWithin lève le 404 existant.
       const project = await tx.project.findFirst({ where: { id: input.projectId } });
       if (project && project.status !== "ACTIVE") {
-        throw new BadRequestException(TIMER_ERRORS.PROJECT_NOT_ACTIVE);
+        throw new BadRequestException({
+          message: TIMER_ERRORS.PROJECT_NOT_ACTIVE,
+          i18nKey: TIMER_ERROR_KEYS.PROJECT_NOT_ACTIVE,
+        });
       }
       return this.createWithin(tx, userId, input);
     });
@@ -89,12 +94,18 @@ export class TimetrackService {
   async createWithin(tx: Tx, userId: string, input: TimeEntryInput): Promise<TimeEntryDto> {
     const project = await tx.project.findFirst({ where: { id: input.projectId } });
     if (!project) {
-      throw new NotFoundException(TIMER_ERRORS.PROJECT_NOT_FOUND);
+      throw new NotFoundException({
+        message: TIMER_ERRORS.PROJECT_NOT_FOUND,
+        i18nKey: TIMER_ERROR_KEYS.PROJECT_NOT_FOUND,
+      });
     }
     if (input.taskId) {
       const task = await tx.task.findFirst({ where: { id: input.taskId, projectId: input.projectId } });
       if (!task) {
-        throw new BadRequestException(TIME_ENTRY_ERRORS.TASK_NOT_IN_PROJECT);
+        throw new BadRequestException({
+          message: TIME_ENTRY_ERRORS.TASK_NOT_IN_PROJECT,
+          i18nKey: TIME_ENTRY_ERROR_KEYS.TASK_NOT_IN_PROJECT,
+        });
       }
     }
     const profile = await tx.memberProfile.findFirst({ where: { userId } });
@@ -180,10 +191,28 @@ export class TimetrackService {
   // l'erreur la plus précise, dans l'ordre 404 -> NOT_AUTHOR -> INVOICED -> LOCKED_STATUS.
   private async explainRefusal(tx: Tx, id: string, actorUserId: string): Promise<never> {
     const row = (await tx.timeEntry.findFirst({ where: { id } })) as TimeEntryRow | null;
-    if (!row) throw new NotFoundException(TIME_ENTRY_ERRORS.NOT_FOUND);
-    if (row.userId !== actorUserId) throw new ForbiddenException(TIME_ENTRY_ERRORS.NOT_AUTHOR);
-    if (row.invoicedAt) throw new ForbiddenException(TIME_ENTRY_ERRORS.INVOICED);
-    throw new ForbiddenException(TIME_ENTRY_ERRORS.LOCKED_STATUS);
+    if (!row) {
+      throw new NotFoundException({
+        message: TIME_ENTRY_ERRORS.NOT_FOUND,
+        i18nKey: TIME_ENTRY_ERROR_KEYS.NOT_FOUND,
+      });
+    }
+    if (row.userId !== actorUserId) {
+      throw new ForbiddenException({
+        message: TIME_ENTRY_ERRORS.NOT_AUTHOR,
+        i18nKey: TIME_ENTRY_ERROR_KEYS.NOT_AUTHOR,
+      });
+    }
+    if (row.invoicedAt) {
+      throw new ForbiddenException({
+        message: TIME_ENTRY_ERRORS.INVOICED,
+        i18nKey: TIME_ENTRY_ERROR_KEYS.INVOICED,
+      });
+    }
+    throw new ForbiddenException({
+      message: TIME_ENTRY_ERRORS.LOCKED_STATUS,
+      i18nKey: TIME_ENTRY_ERROR_KEYS.LOCKED_STATUS,
+    });
   }
 
   // TIME-08 : transition d'état GÉNÉRIQUE du workflow d'approbation, scopée org.
@@ -208,16 +237,23 @@ export class TimetrackService {
     return forOrg(orgId).$transaction(async (tx) => {
       const entry = await tx.timeEntry.findFirst({ where: { id } });
       if (!entry) {
-        throw new NotFoundException(TIME_ENTRY_ERRORS.NOT_FOUND);
+        throw new NotFoundException({ message: TIME_ENTRY_ERRORS.NOT_FOUND, i18nKey: TIME_ENTRY_ERROR_KEYS.NOT_FOUND });
       }
       // D-11 : seul l'auteur soumet sa saisie (avant le contrôle de transition).
       if (target === TimeEntryStatus.SUBMITTED && (entry as TimeEntryRow).userId !== actorUserId) {
-        throw new ForbiddenException(TIME_ENTRY_ERRORS.NOT_AUTHOR);
+        throw new ForbiddenException({
+          message: TIME_ENTRY_ERRORS.NOT_AUTHOR,
+          i18nKey: TIME_ENTRY_ERROR_KEYS.NOT_AUTHOR,
+        });
       }
       const current = (entry as TimeEntryRow).status;
       const allowed = ALLOWED_TRANSITIONS[current] ?? [];
       if (!allowed.includes(target)) {
-        throw new BadRequestException(`Transition ${current} -> ${target} non autorisée.`);
+        throw new BadRequestException({
+          message: `Transition ${current} -> ${target} non autorisée.`,
+          i18nKey: "domain.time_entry.transition_not_allowed",
+          i18nArgs: { from: current, to: target },
+        });
       }
       const data: Prisma.TimeEntryUncheckedUpdateManyInput = { status: target };
       if (target === TimeEntryStatus.APPROVED || target === TimeEntryStatus.REJECTED) {
@@ -229,10 +265,23 @@ export class TimetrackService {
         data,
       });
       const row = (await tx.timeEntry.findFirst({ where: { id } })) as TimeEntryRow | null;
-      if (!row) throw new NotFoundException(TIME_ENTRY_ERRORS.NOT_FOUND);
+      if (!row) {
+        throw new NotFoundException({
+          message: TIME_ENTRY_ERRORS.NOT_FOUND,
+          i18nKey: TIME_ENTRY_ERROR_KEYS.NOT_FOUND,
+        });
+      }
       if (res.count === 0) {
-        if (row.invoicedAt) throw new ForbiddenException(TIME_ENTRY_ERRORS.INVOICED);
-        throw new ConflictException(TIME_ENTRY_ERRORS.CONCURRENT_CHANGE);
+        if (row.invoicedAt) {
+          throw new ForbiddenException({
+            message: TIME_ENTRY_ERRORS.INVOICED,
+            i18nKey: TIME_ENTRY_ERROR_KEYS.INVOICED,
+          });
+        }
+        throw new ConflictException({
+          message: TIME_ENTRY_ERRORS.CONCURRENT_CHANGE,
+          i18nKey: TIME_ENTRY_ERROR_KEYS.CONCURRENT_CHANGE,
+        });
       }
       return this.toDto(row);
     });

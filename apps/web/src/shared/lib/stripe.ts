@@ -1,4 +1,5 @@
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
+import { i18n } from "@/shared/i18n";
 
 // Singleton Stripe.js PARESSEUX — résolu à la PREMIÈRE utilisation (page de paiement), jamais au
 // module-eval. La clé est UNIQUEMENT la publishable key (pk_test_... / pk_live_...) — jamais la secret.
@@ -15,9 +16,7 @@ export function getStripe(): Promise<Stripe | null> {
 
   const publishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string | undefined;
   if (!publishableKey) {
-    throw new Error(
-      "[Kessel] VITE_STRIPE_PUBLISHABLE_KEY manquant. Définissez-le dans apps/web/.env avant de prendre un paiement.",
-    );
+    throw new Error(i18n.t("shell:errors.stripe_key_missing"));
   }
 
   cached = loadStripe(publishableKey);

@@ -4,6 +4,8 @@ import {
   validateWindow,
   type DateWindow,
 } from "@kessel/shared";
+import { useTranslation } from "react-i18next";
+import { i18n } from "@/shared/i18n";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
@@ -27,16 +29,24 @@ export const PERIOD_VALUES: readonly PeriodValue[] = [
 
 export const DEFAULT_PERIOD: PeriodValue = PeriodShortcut.LAST_90;
 
+// Libellés en getters : la langue est lue à chaque lecture, jamais à l'import.
 const PERIOD_LABELS: Record<PeriodValue, string> = {
-  [PeriodShortcut.LAST_90]: "90 derniers jours",
-  [PeriodShortcut.PREV_MONTH]: "Mois précédent",
-  [PeriodShortcut.PREV_QUARTER]: "Trimestre précédent",
-  [PeriodShortcut.YTD]: "Année en cours",
-  [CUSTOM_PERIOD]: "Personnalisée…",
+  get [PeriodShortcut.LAST_90]() {
+    return i18n.t("profitability:period.last_90");
+  },
+  get [PeriodShortcut.PREV_MONTH]() {
+    return i18n.t("profitability:period.prev_month");
+  },
+  get [PeriodShortcut.PREV_QUARTER]() {
+    return i18n.t("profitability:period.prev_quarter");
+  },
+  get [PeriodShortcut.YTD]() {
+    return i18n.t("profitability:period.ytd");
+  },
+  get [CUSTOM_PERIOD]() {
+    return i18n.t("profitability:period.custom");
+  },
 };
-
-const TOO_LONG_MESSAGE = "La période ne peut pas dépasser 12 mois.";
-const INVERTED_MESSAGE = "La date de fin doit suivre la date de début.";
 
 export interface PageWindow {
   window: DateWindow | null;
@@ -60,8 +70,8 @@ export function resolvePageWindow(
   if (!from || !to) return { window: null, error: null };
   const validation = validateWindow(from, to);
   if (validation.ok) return { window: { from, to }, error: null };
-  if (validation.reason === "tooLong") return { window: null, error: TOO_LONG_MESSAGE };
-  if (validation.reason === "inverted") return { window: null, error: INVERTED_MESSAGE };
+  if (validation.reason === "tooLong") return { window: null, error: i18n.t("profitability:period.too_long") };
+  if (validation.reason === "inverted") return { window: null, error: i18n.t("profitability:period.inverted") };
   return { window: null, error: null };
 }
 
@@ -80,6 +90,7 @@ interface PeriodControlProps {
 }
 
 export function PeriodControl({ period, from, to, onChange, resolved }: PeriodControlProps) {
+  const { t } = useTranslation();
   const isCustom = period === CUSTOM_PERIOD;
 
   const handlePeriodChange = (value: string) => {
@@ -96,7 +107,7 @@ export function PeriodControl({ period, from, to, onChange, resolved }: PeriodCo
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-end gap-2">
         <Select value={period} onValueChange={handlePeriodChange}>
-          <SelectTrigger className="w-56" aria-label="Période">
+          <SelectTrigger className="w-56" aria-label={t("profitability:period.aria_label")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -110,7 +121,7 @@ export function PeriodControl({ period, from, to, onChange, resolved }: PeriodCo
         {isCustom ? (
           <>
             <div className="flex items-center gap-2">
-              <Label htmlFor="profitability-from">Du</Label>
+              <Label htmlFor="profitability-from">{t("profitability:period.from")}</Label>
               <Input
                 id="profitability-from"
                 type="date"
@@ -120,7 +131,7 @@ export function PeriodControl({ period, from, to, onChange, resolved }: PeriodCo
               />
             </div>
             <div className="flex items-center gap-2">
-              <Label htmlFor="profitability-to">Au</Label>
+              <Label htmlFor="profitability-to">{t("profitability:period.to")}</Label>
               <Input
                 id="profitability-to"
                 type="date"
@@ -138,7 +149,10 @@ export function PeriodControl({ period, from, to, onChange, resolved }: PeriodCo
         </p>
       ) : resolved.window ? (
         <p className="text-xs text-slate-500">
-          Du {formatDateFr(resolved.window.from)} au {formatDateFr(resolved.window.to)}
+          {t("profitability:period.range", {
+            from: formatDateFr(resolved.window.from),
+            to: formatDateFr(resolved.window.to),
+          })}
         </p>
       ) : null}
     </div>

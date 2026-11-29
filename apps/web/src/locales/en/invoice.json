@@ -1,0 +1,103 @@
+{
+  "status": {
+    "draft": "Draft",
+    "issued": "Issued",
+    "overdue": "Overdue",
+    "paid": "Paid",
+    "credit_note": "Credit note"
+  },
+  "facturx_status": {
+    "pending": "In progress",
+    "done": "Ready",
+    "failed": "Failed"
+  },
+  "line_source": {
+    "budget": "Budget",
+    "time": "Time",
+    "free": "Free",
+    "deposit": "Deposit"
+  },
+  "tooltip": {
+    "owner_only": "Restricted to the organisation owner.",
+    "legal_incomplete": "Complete the invoice information before issuing.",
+    "credit_note_exists": "A credit note already exists for this invoice."
+  },
+  "legal_field": {
+    "siret": "SIRET of your organisation (14 digits)",
+    "siren": "SIREN or SIRET of the client (French clients)",
+    "buyer_siret": "SIRET of the client (14 digits, public entity)",
+    "operation_category": "Operation category of the invoice",
+    "legal_street": "Legal address: street",
+    "legal_postal_code": "Legal address: postal code",
+    "legal_city": "Legal address: city",
+    "legal_country": "Legal address: country",
+    "street": "Client address: street",
+    "postal_code": "Client address: postal code",
+    "city": "Client address: city",
+    "country": "Client address: country",
+    "client": "No client attached. Attach a client before issuing.",
+    "vat_number": "Your organisation VAT number",
+    "routing_address": "Routing address (SIREN followed by at most two suffixes)",
+    "due_date": "Invoice due date",
+    "lines": "At least one invoice line"
+  },
+  "legal_invalid": {
+    "buyer_siren": "The client SIREN or SIRET is not valid: check the digits.",
+    "buyer_routing": "The client e-invoicing address is not valid.",
+    "seller_siret": "Your organisation SIRET is not valid: check the digits.",
+    "seller_routing": "Your e-invoicing address is not valid.",
+    "due_date_past": "The due date is before the issue date: change it."
+  },
+  "title": {
+    "draft_deposit": "Draft deposit invoice",
+    "draft": "Draft invoice",
+    "credit_note": "Credit note {{number}}",
+    "deposit": "Deposit invoice {{number}}",
+    "invoice": "Invoice {{number}}"
+  },
+  "vat_rate": "{{value}}%",
+  "errors": {
+    "description_required": "Description required.",
+    "quantity_invalid": "Invalid quantity.",
+    "price_invalid": "Invalid price.",
+    "selection_required": "Select at least one line or time entry, or add a free line.",
+    "legal_identity_unavailable": "Legal identity unavailable: VAT rate unknown. Reload the page and try again.",
+    "delivery_address": "Complete the street, postal code and city, or clear the address.",
+    "delivery_country": "Choose a country for the delivery address."
+  },
+  "deposit": {
+    "undeducted_title_one": "A project deposit is not deducted from this final invoice.",
+    "undeducted_title_other": "{{count}} project deposits are not deducted from this final invoice.",
+    "undeducted_sentence_one": "The client has already paid it: deduct it from this final invoice before issuing.",
+    "undeducted_sentence_other": "The client has already paid them: deduct them from this final invoice before issuing.",
+    "undeducted_success_one": "Deposit deducted. Check the net amount to pay, then issue the invoice.",
+    "undeducted_success_other": "Deposits deducted. Check the net amount to pay, then issue the invoice.",
+    "undeducted_label": "Deposit {{number}} · {{date}}",
+    "undeducted_label_no_invoice": "Deposit collected on {{date}} (no invoice)",
+    "deduction_label": "Deposit deducted",
+    "banner_title_one": "A deposit invoice is waiting to be issued.",
+    "banner_title_other": "{{count}} deposit invoices are waiting to be issued.",
+    "banner_body_one": "The client's payment is recorded. Check the draft, complete what is missing, then issue it in one click.",
+    "banner_body_other": "The clients' payments are recorded. Check each draft, complete what is missing, then issue it in one click.",
+    "banner_link_one": "View the draft",
+    "banner_link_other": "View the drafts"
+  },
+  "notice": {
+    "rounding_gap": "Gap of {{gap}} between the invoice total incl. VAT and the amount collected ({{collected}}): rounding of the amount excl. VAT and of the VAT.",
+    "auto_email_failed": "Sending by email failed. The invoice was still issued. Send it again with \"Send by email\".",
+    "auto_email_no_smtp": "Email not sent: SMTP is not configured. Download the PDF to send it yourself.",
+    "auto_email_no_recipient": "Email not sent: the deal contact has no email address. Use \"Send by email\" to enter the recipient."
+  },
+  "payment": {
+    "status": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "failed": "Failed"
+    },
+    "kind": {
+      "deposit": "Deposit",
+      "balance": "Balance",
+      "invoice": "Invoice"
+    }
+  }
+}

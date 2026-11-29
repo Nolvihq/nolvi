@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 import { generateTestP12 } from "./test-cert";
@@ -13,6 +14,11 @@ import { FakeMailer } from "./test-helpers/fake-mailer";
 //      organization.id (Better Auth) === FK OrgNote.orgId.
 //   3. import dynamique des modules (auth/db lisent DATABASE_URL à la construction — on la fixe avant) ;
 //   4. boot de l'app NestJS sur un port éphémère, exposée par fetch.
+//
+// TermsGuard (RGPD-03) : tout compte créé par POST /api/auth/sign-up/email avec `acceptTerms: true` (helpers
+// `signup` / `signUpVerified`, seed e2e) reçoit son acceptation à la version courante des textes, donc passe
+// le guard par défaut. Aucune option ne le désactive. Cas « en attente » : changer LEGAL_TERMS_VERSION dans
+// process.env pour la durée du test (relue à chaque requête, restaurée par la spec ; voir terms-guard.spec.ts).
 //
 // Renvoie l'URL de base + une fonction de teardown déterministe (ferme app + pools + conteneur).
 
@@ -30,17 +36,71 @@ type BootedApp = {
   stop: () => Promise<void>;
 };
 
+// RÈGLE : un seul bootTestApp par fichier de spec. @kessel/auth et @kessel/db sont mis en cache par
+// fichier et stop() ferme leurs pools. Les options figées à l'import de @kessel/auth
+// (requireEmailVerification, limite de débit Better Auth, options du plugin organization) le sont au
+// premier import du fichier : `smtp`, `productionAuth` et `allowOrgCreateRoute` imposent donc leur
+// propre fichier. Le reste (mode, quotas, captcha, versions) varie par process.env entre deux requêtes
+// d'un même boot, avec restauration en afterAll.
 export interface BootTestAppOptions {
+  // Mode d'inscription (SIGNUP_MODE). Défaut : "open".
+  signupMode?: "open" | "closed";
+  // Vrai : SMTP_HOST et MAIL_FROM posés (le MAILER reste le FakeMailer). Faux : les deux supprimés.
+  smtp?: boolean;
+  // Vrai : NODE_ENV = "production" avant l'import de @kessel/auth (limite de débit Better Auth active).
+  productionAuth?: boolean;
+  // Clés posées avant les imports dynamiques ; `undefined` supprime la clé. Restaurées par stop().
+  env?: Record<string, string | undefined>;
+  // Faux : la route de harnais POST /api/auth/organization/create n'est pas installée (spec de production).
+  allowOrgCreateRoute?: boolean;
   disableThrottle?: boolean;
   stripeClient?: object;
+  // Générateur IA substitué au générateur de production (PROPOSAL_GENERATOR) : seule I/O IA fakée.
+  proposalGenerator?: object;
+  // Port PA substitué (PA_PORT). Défaut : FakePaAdapter, appliqué dans tous les cas : aucune spec ne joint la PA (D-03).
+  paPort?: object;
   // Port d'écoute fixe (UAT Playwright : le proxy Vite vise localhost:3000). Défaut : port éphémère.
   port?: number;
   // Origine publique du web (UAT Playwright) : liens de paiement et baseURL Better Auth. Défaut : http://localhost.
   publicOrigin?: string;
 }
 
+// Crons de la facturation électronique, arrêtés dans toute app de test : ils tournent chaque minute et
+// rendraient les specs non déterministes. Les specs de job appellent run() directement (précédent invoice-export.spec.ts).
+const EINVOICE_CRON_NAMES = ["einvoice-dispatch", "einvoice-poll", "einvoice-reconcile", "einvoice-collection"];
+
+const TEST_SMTP_HOST = "smtp.kessel.test";
+// Joi .email() refuse le TLD .test (liste IANA) : example.com est accepté.
+const TEST_MAIL_FROM = "kessel@example.com";
+
+// Écrit chaque clé (affectation, ou suppression si la valeur est undefined) et renvoie la fonction qui
+// restaure les valeurs d'avant. Écriture inconditionnelle : singleFork fait tourner toutes les specs dans
+// un seul processus, un `??=` hériterait du mode de la spec précédente (T-04-06).
+function overrideEnv(values: Record<string, string | undefined>): () => void {
+  const saved = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(values)) {
+    saved.set(key, process.env[key]);
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  return () => {
+    for (const [key, previous] of saved) {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+  };
+}
+
 export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<BootedApp> {
   const pg = await startPostgres();
+
+  const restoreEnv = overrideEnv({
+    SIGNUP_MODE: opts.signupMode ?? "open",
+    SMTP_HOST: opts.smtp ? TEST_SMTP_HOST : undefined,
+    MAIL_FROM: opts.smtp ? TEST_MAIL_FROM : undefined,
+    NODE_ENV: opts.productionAuth ? "production" : "test",
+    ...opts.env,
+  });
 
   // Fixer DATABASE_URL AVANT tout import des modules db/auth (URL lue à la construction du module).
   process.env.DATABASE_URL = pg.uri;
@@ -81,6 +141,17 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   const { auth, runBetterAuthMigrations, closeAuthPool } = await import("@kessel/auth");
   await runBetterAuthMigrations();
 
+  // 2bis. Reprise D-06, dans l'ordre de migrate-entrypoint.ts (Better Auth puis reprise).
+  const { Client } = await import("pg");
+  const { grandfatherExistingUsers } = await import("@kessel/auth");
+  const grandfatherClient = new Client({ connectionString: pg.uri });
+  await grandfatherClient.connect();
+  try {
+    await grandfatherExistingUsers(grandfatherClient);
+  } finally {
+    await grandfatherClient.end();
+  }
+
   const { forOrg, basePrisma, closeDb } = await import("@kessel/db");
 
   // 3. Boot NestJS via Test.createTestingModule (comme sign-proposal.spec.ts) pour pouvoir
@@ -90,15 +161,17 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   const { AppModule } = await import("./app.module");
   const { StorageService } = await import("@kessel/proposals");
   const { STRIPE_CLIENT } = await import("@kessel/payments");
+  const { PA_PORT, FakePaAdapter } = await import("@kessel/einvoicing");
+  const { SchedulerRegistry } = await import("@nestjs/schedule");
   const { MAILER } = await import("./mail/mailer.port");
   const { Test } = await import("@nestjs/testing");
   const { default: Stripe } = await import("stripe");
 
-  // Default e2e Stripe stub — couvre PAY-01/02/03/04/05 sans appel réseau réel.
+  // Default e2e Stripe stub — couvre PAY-01/02/03/04 sans appel réseau réel.
   //
   // paymentIntents.create : retourne un PI fake (id + client_secret).
   //   deposit-resilience.spec.ts utilise vi.spyOn pour remplacer create par test (stripeClient option).
-  //   PAY-05 : createBalance l'utilise après DEPOSIT PAID (webhook handler).
+  //   D-16 : plus de solde automatique, seuls l'acompte et les liens de facture l'utilisent.
   //
   // paymentIntents.retrieve : retourne un client_secret fake déterministe (PAY-02 getPublicPaymentByToken).
   //
@@ -161,6 +234,17 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
       if (!buf) throw new Error(`objet absent: ${key}`);
       return buf;
     }
+    // Copie figée transmise à la PA (D-10) : même schéma de clé que transmittedPdfKey, lève si absente.
+    async putTransmittedPdf(orgId: string, invoiceId: string, transmissionId: string, pdf: Buffer): Promise<string> {
+      const key = `invoices/${orgId}/${invoiceId}/transmitted-${transmissionId}.pdf`;
+      this.store.set(key, pdf);
+      return key;
+    }
+    async getTransmittedPdf(key: string): Promise<Buffer> {
+      const buf = this.store.get(key);
+      if (!buf) throw new Error(`objet absent: ${key}`);
+      return buf;
+    }
     async putPortalFile(
       orgId: string,
       contactId: string,
@@ -176,6 +260,39 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     async presignedGetObject(objectKey: string, _ttlSeconds = 300): Promise<string> {
       // Retourne une URL factice déterministe (MinIO indisponible en test). Non loggée.
       return `http://minio.test/kessel-portal-files/${objectKey}?X-Amz-Expires=300`;
+    }
+    // Export RGPD (phase 4, plan 16) : lecture d'un fichier du portail par sa clé.
+    async getPortalFileStream(objectKey: string): Promise<Readable> {
+      const buf = this.store.get(objectKey);
+      if (!buf) throw new Error(`objet absent: ${objectKey}`);
+      return Readable.from([buf]);
+    }
+    // Export RGPD (phase 4, plan 13) : le flux est lu en entier dans la Map (accepté en test).
+    exportObjectKey(orgId: string, exportId: string): string {
+      return `exports/${orgId}/${exportId}.zip`;
+    }
+    async putExportObject(key: string, stream: Readable): Promise<void> {
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+      }
+      this.store.set(key, Buffer.concat(chunks));
+    }
+    async getExportStream(key: string): Promise<Readable> {
+      const buf = this.store.get(key);
+      if (!buf) throw new Error(`objet absent: ${key}`);
+      return Readable.from([buf]);
+    }
+    async statObjectSize(key: string): Promise<number> {
+      const buf = this.store.get(key);
+      if (!buf) throw new Error(`objet absent: ${key}`);
+      return buf.length;
+    }
+    async listObjectKeys(_bucket: "signed" | "portal", prefix: string): Promise<string[]> {
+      return [...this.store.keys()].filter((key) => key.startsWith(prefix));
+    }
+    async removeObjectKeys(_bucket: "signed" | "portal", keys: string[]): Promise<void> {
+      for (const key of keys) this.store.delete(key);
     }
   }
 
@@ -195,7 +312,15 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     .useValue(defaultStripeStub)
     // PROD-06 : aucun SMTP en e2e ; les envois sont capturés par FakeMailer.
     .overrideProvider(MAILER)
-    .useValue(fakeMailer);
+    .useValue(fakeMailer)
+    // D-03 : le port PA est TOUJOURS remplacé, aucune spec automatisée ne peut joindre SUPER PDP.
+    .overrideProvider(PA_PORT)
+    .useValue(opts.paPort ?? new FakePaAdapter());
+
+  if (opts.proposalGenerator) {
+    const { PROPOSAL_GENERATOR } = await import("@kessel/ai");
+    builder.overrideProvider(PROPOSAL_GENERATOR).useValue(opts.proposalGenerator);
+  }
 
   if (opts.disableThrottle) {
     const { ThrottlerGuard } = await import("@nestjs/throttler");
@@ -224,7 +349,61 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   app.use(bodyParser.urlencoded({ verify: rawBodyBuffer as any, extended: true }));
 
+  // ROUTE DE HARNAIS UNIQUEMENT : la création publique d'org est fermée en production (D-10). Ici, les
+  // specs gardent leur seconde org par l'appel système de Better Auth (userId de la session, sans
+  // en-têtes), qui contourne allowUserToCreateOrganization mais n'active pas l'org créée : on l'active
+  // explicitement sur la session, sauf keepCurrentActiveOrganization. Définie dans ce fichier seul,
+  // jamais importé par main.ts : aucune surface en production (T-04-05).
+  if (opts.allowOrgCreateRoute !== false) {
+    const { APIError } = await import("better-auth/api");
+    type OrgCreateBody = {
+      name?: string;
+      slug?: string;
+      logo?: string;
+      metadata?: Record<string, unknown>;
+      keepCurrentActiveOrganization?: boolean;
+    };
+    app.use(
+      "/api/auth/organization/create",
+      async (
+        req: { method: string; headers: Record<string, string | string[] | undefined>; body?: OrgCreateBody },
+        res: { status: (code: number) => { json: (payload: unknown) => void } },
+        next: () => void,
+      ) => {
+        if (req.method !== "POST") return next();
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(req.headers)) {
+          if (typeof value === "string") headers.set(name, value);
+          else if (value) headers.set(name, value.join(", "));
+        }
+        try {
+          const session = await auth.api.getSession({ headers });
+          if (!session) return res.status(401).json({ message: "Unauthorized" });
+          const body = req.body ?? {};
+          const organization = await auth.api.createOrganization({
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            body: { name: body.name, slug: body.slug, logo: body.logo, metadata: body.metadata, userId: session.user.id } as any,
+          });
+          if (body.keepCurrentActiveOrganization !== true) {
+            await auth.api.setActiveOrganization({ body: { organizationId: organization.id }, headers });
+          }
+          return res.status(200).json(organization);
+        } catch (error) {
+          if (error instanceof APIError) {
+            return res.status(Number(error.statusCode)).json(error.body ?? { message: error.message });
+          }
+          throw error;
+        }
+      },
+    );
+  }
+
   await app.listen(opts.port ?? 0); // port éphémère par défaut
+  // Arrêt des crons d'e-invoicing (garde doesExist : sans effet tant que les jobs n'existent pas).
+  const schedulerRegistry = app.get(SchedulerRegistry);
+  for (const name of EINVOICE_CRON_NAMES) {
+    if (schedulerRegistry.doesExist("cron", name)) schedulerRegistry.getCronJob(name).stop();
+  }
   const server = app.getHttpServer();
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 3000;
@@ -238,10 +417,14 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     fakeMailer,
     _nestApp: app,
     stop: async () => {
-      await app.close();
-      await closeDb();
-      await closeAuthPool();
-      await pg.stop();
+      try {
+        await app.close();
+        await closeDb();
+        await closeAuthPool();
+        await pg.stop();
+      } finally {
+        restoreEnv();
+      }
     },
   };
 }

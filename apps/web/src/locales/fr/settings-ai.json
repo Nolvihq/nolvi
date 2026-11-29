@@ -1,0 +1,42 @@
+{
+  "page": {
+    "title": "IA & quotas",
+    "intro": "Réglez l'usage de l'IA pour votre organisation et suivez vos quotas du mois.",
+    "load_error": "Impossible de charger les réglages."
+  },
+  "generation": {
+    "title": "Génération par IA",
+    "switch_label": "Activer l'IA pour mon organisation",
+    "switch_help_owner": "Quand l'IA est désactivée, les boutons de génération restent visibles mais inactifs, et l'API refuse toute génération.",
+    "switch_help_member": "Ce réglage est géré par le propriétaire de l'organisation.",
+    "not_configured_owner": "L'IA n'est pas configurée sur cette instance. Renseignez le fournisseur, le modèle et la clé dans la configuration de l'API.",
+    "not_configured_member": "L'IA n'est pas disponible sur cette instance.",
+    "not_provided": "Non renseigné",
+    "provider": "Fournisseur",
+    "model": "Modèle",
+    "processing": "Traitement",
+    "untested_notice": "Ce modèle ne figure pas dans la liste des modèles validés par le projet. Il peut fonctionner, mais la qualité des propositions n'est pas vérifiée : relisez-les avant envoi.",
+    "subprocessors_link": "Voir la liste des sous-traitants",
+    "enabled_toast": "IA activée pour votre organisation.",
+    "disabled_toast": "IA désactivée pour votre organisation.",
+    "update_error": "Impossible de modifier le réglage. Réessayez."
+  },
+  "model_badge": {
+    "tested": "Testé par le projet",
+    "untested": "Non testé"
+  },
+  "usage": {
+    "title": "Utilisation du mois",
+    "ai_label": "Générations IA",
+    "pdf_label": "Propositions en PDF",
+    "unlimited": "{{used}} ce mois-ci · illimité",
+    "reached": "Quota atteint.",
+    "reset_note": "Remis à zéro le {{date}}.",
+    "quota_note": "Le quota ne bloque jamais l'émission d'une facture, son PDF, Factur-X ni les avoirs. Les liens envoyés à vos clients restent ouverts."
+  },
+  "quota": {
+    "ai_message": "Quota IA du mois atteint ({{used}}/{{limit}}), remis à zéro le {{date}}. Vous pouvez toujours rédiger la proposition à la main.",
+    "pdf_message": "Quota de PDF du mois atteint ({{used}}/{{limit}}), remis à zéro le {{date}}.",
+    "pdf_export_failed": "Impossible de générer le PDF. Réessayez."
+  }
+}

@@ -1,46 +1,29 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { ExternalLink } from "lucide-react";
-import type { ClientOrgDto } from "@kessel/shared";
+import { useTranslation } from "react-i18next";
+import { i18n } from "@/shared/i18n";
 import { cn } from "@/shared/lib/utils";
-import { ClientOrgEditDialog } from "@/features/client-org-edit/ui/client-org-edit-dialog";
-import type { MissingLegalField } from "@/entities/invoice/model";
-import { legalItemLabel } from "@/entities/invoice/status";
+import { groupChecklist, LEGAL_CHECKLIST_ID } from "@/entities/invoice/model";
+import { LegalMissingList, type LegalMissingListProps } from "@/widgets/legal-missing-list/ui/legal-missing-list";
 
-// Carte de pré-émission (D-08, B-05) : chaque champ légal manquant + le chemin direct de correction.
-// Vendeur -> /settings/legal (owner) ; acheteur -> dialog « Modifier l'organisation » en mode strict ;
-// pas de client -> rattachement. Le serveur reste l'autorité (garde d'identité légale à l'émission).
+// Carte de pré-émission (D-08, B-05) : encadré « Avant d'émettre » autour de la liste des manques légaux.
+// La liste elle-même vit dans le widget legal-missing-list (réutilisée par le dialogue d'avoir et l'éditeur de proposition).
 
-export const LEGAL_CHECKLIST_ID = "legal-checklist-title";
+// L'id vit dans l'entité (une seule source) : le dialogue d'émission y renvoie le focus après un refus serveur.
+export { LEGAL_CHECKLIST_ID };
 
-const LINK_BUTTON_CLASS = "text-xs text-slate-900 underline underline-offset-2 hover:no-underline";
-const OWNER_HINT = "À compléter par le propriétaire de l'organisation.";
-const NO_CLIENT_HINT = "Aucun client rattaché. Rattachez un client avant d'émettre.";
-
-interface LegalChecklistProps {
-  missing: readonly MissingLegalField[];
-  isOwner: boolean;
-  client: ClientOrgDto | null;
+interface LegalChecklistProps extends Omit<LegalMissingListProps, "onAttachClient"> {
   onAttachClient: () => void;
 }
 
 function summaryText(count: number): string {
-  return count === 0 ? "Aucune information à compléter" : `${count} information(s) à compléter`;
+  return i18n.t("invoice-detail:legal_checklist.summary", { count });
 }
 
-function SellerAction({ isOwner }: { isOwner: boolean }) {
-  if (!isOwner) return <span className="text-xs text-slate-500">{OWNER_HINT}</span>;
-  return (
-    <Link to="/settings/legal" className={cn(LINK_BUTTON_CLASS, "inline-flex items-center gap-1")}>
-      Compléter dans Identité légale
-      <ExternalLink className="h-3 w-3" aria-hidden="true" />
-    </Link>
-  );
-}
-
-export function LegalChecklist({ missing, isOwner, client, onAttachClient }: LegalChecklistProps) {
-  const [editOpen, setEditOpen] = useState(false);
+export function LegalChecklist({ missing, isOwner, client, onAttachClient, onFocusTarget }: LegalChecklistProps) {
+  const { t } = useTranslation();
   const complete = missing.length === 0;
+  const groups = groupChecklist(missing);
+  const hasGroups = groups.transmission.length > 0;
+  const listProps = { isOwner, client, onAttachClient, onFocusTarget };
 
   return (
     <section
@@ -50,52 +33,33 @@ export function LegalChecklist({ missing, isOwner, client, onAttachClient }: Leg
         complete ? "border-green-200 bg-green-50 text-green-700" : "border-amber-300 bg-amber-50 text-amber-700",
       )}
     >
-      <h2 id={LEGAL_CHECKLIST_ID} className="text-sm font-semibold">
-        Avant d'émettre
+      <h2 id={LEGAL_CHECKLIST_ID} tabIndex={-1} className="text-sm font-semibold">
+        {t("invoice-detail:legal_checklist.title")}
       </h2>
       <p role="status" aria-live="polite" className="sr-only">
         {summaryText(missing.length)}
       </p>
 
       {complete ? (
-        <p className="mt-1 text-sm">Identité légale complète. La facture peut être émise.</p>
+        <p className="mt-1 text-sm">{t("invoice-detail:legal_checklist.complete")}</p>
       ) : (
         <>
-          <p className="mt-1 text-sm">Complétez ces informations pour pouvoir émettre la facture :</p>
-          <ul role="list" className="mt-3 flex flex-col gap-2">
-            {missing.map((item) => (
-              <li key={`${item.scope}-${item.field}`} className="flex flex-col gap-0.5 text-sm text-slate-900">
-                {item.scope === "buyer" && item.field === "client" ? (
-                  <>
-                    <span>{NO_CLIENT_HINT}</span>
-                    <button type="button" className={cn(LINK_BUTTON_CLASS, "self-start")} onClick={onAttachClient}>
-                      Choisir un client
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span>{legalItemLabel(item)}</span>
-                    {item.scope === "seller" ? (
-                      <SellerAction isOwner={isOwner} />
-                    ) : (
-                      <button
-                        type="button"
-                        className={cn(LINK_BUTTON_CLASS, "self-start")}
-                        onClick={() => setEditOpen(true)}
-                      >
-                        Modifier le client
-                      </button>
-                    )}
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
+          <p className="mt-1 text-sm">{t("invoice-detail:legal_checklist.incomplete")}</p>
+          {hasGroups ? (
+            <>
+              {groups.legal.length > 0 && (
+                <>
+                  <h3 className="mt-3 text-xs font-semibold">{t("invoice-detail:legal_checklist.group_legal")}</h3>
+                  <LegalMissingList missing={groups.legal} {...listProps} />
+                </>
+              )}
+              <h3 className="mt-3 text-xs font-semibold">{t("invoice-detail:legal_checklist.group_transmission")}</h3>
+              <LegalMissingList missing={groups.transmission} {...listProps} />
+            </>
+          ) : (
+            <LegalMissingList missing={missing} {...listProps} />
+          )}
         </>
-      )}
-
-      {client && (
-        <ClientOrgEditDialog open={editOpen} onOpenChange={setEditOpen} clientOrg={client} strict />
       )}
     </section>
   );

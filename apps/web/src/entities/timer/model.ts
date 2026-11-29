@@ -1,4 +1,5 @@
 import { formatDuration, TimerState, type TimerDto } from "@kessel/shared";
+import { i18n } from "@/shared/i18n";
 
 // Modèle d'affichage du chrono (couche `entities`). Le serveur reste la source de vérité : on ne fait que
 // prolonger visuellement `elapsedSeconds` entre deux réponses, sans jamais envoyer d'heure client à l'API.
@@ -37,7 +38,10 @@ export function autoStopMessage(
   projectTitle: string,
 ): string {
   if (stopped.truncated) {
-    return `Chrono précédent arrêté : ${MAX_DURATION_LABEL} sur ${projectTitle}. Durée plafonnée à 24 h : vérifiez la saisie.`;
+    return i18n.t("time-entry:timer.auto_stopped_truncated", { duration: MAX_DURATION_LABEL, project: projectTitle });
   }
-  return `Chrono précédent arrêté : ${formatDuration(stopped.entry.durationMinutes)} sur ${projectTitle}.`;
+  return i18n.t("time-entry:timer.auto_stopped", {
+    duration: formatDuration(stopped.entry.durationMinutes),
+    project: projectTitle,
+  });
 }

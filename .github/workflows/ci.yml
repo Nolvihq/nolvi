@@ -105,10 +105,29 @@ jobs:
         env:
           DATABASE_URL: postgresql://build:build@localhost:5432/build
 
+      # Même build que le Dockerfile : échoue si un import d'un bundle ne se résout pas depuis apps/api/dist (G-07-1).
+      - name: API production bundle (esbuild.mjs, externals resolvable from apps/api/dist)
+        run: node apps/api/esbuild.mjs
+
       - name: Shared (VAT) + invoicing unit/integration tests
         run: |
           pnpm exec vitest run --root packages/shared src/vat.spec.ts src/money.spec.ts src/branding.spec.ts src/budget-snapshot.spec.ts
           pnpm exec vitest run --root packages/invoicing
+
+      # Suite du paquet IA (validateur, fournisseurs, controles d'evaluation du niveau CI) : elle ne tournait pas en CI.
+      - name: AI package (validator, providers, evals CI tier)
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --root packages/ai
+
+      # Suite du paquet einvoicing (port PA, faux adaptateur, statut dérivé) : aucune base, aucun réseau.
+      - name: E-invoicing package (port, fake adapter, status map)
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --root packages/einvoicing
+
+      # Contrat de module public (MODULES.md) : CLAUDE.md par package, imports @kessel/*, liste revue de basePrisma.
+      - name: Module contract
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --project root tests/module-contract.spec.ts tests/agent-ready.spec.ts tests/api-bundle-externals.spec.ts tests/api-dependency-pins.spec.ts tests/dev-migrate-tsx.spec.ts tests/no-library-self-run.spec.ts
 
       # Chaine de migrations (`prisma migrate deploy`, D-11) + isolation, garde anti `db push`.
       - name: Database migrations + isolation (migrate deploy, D-11)
@@ -142,6 +161,8 @@ jobs:
       PORTAL_JWT_SECRET: test-portal-secret-32chars-minimum-ok
       WEBHOOK_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       PAYMENT_LINK_SECRET: test-payment-link-secret-min-32-chars-ok
+      # UAT facturation électronique (einvoicing-readiness.pw.ts) : le Factur-X est produit par le service Python.
+      FACTURX_URL: http://127.0.0.1:8000
     steps:
       - uses: actions/checkout@v4
         with:
@@ -164,6 +185,17 @@ jobs:
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
+
+      # Sans le service Factur-X, la transmission reste en FILE_NOT_READY ; pdftotext (poppler) lit les mentions des PDF.
+      - name: Factur-X service and pdftotext for the e-invoicing UAT
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          docker build -t kessel-facturx:ci services/facturx
+          docker run -d --name kessel-facturx -p 127.0.0.1:8000:8000 kessel-facturx:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 2; done
+          docker logs kessel-facturx
+          exit 1
 
       - name: UAT Playwright (facturation)
         run: pnpm test:uat

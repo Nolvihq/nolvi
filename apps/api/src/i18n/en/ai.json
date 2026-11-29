@@ -1,0 +1,4 @@
+{
+  "unavailable": "AI generation is unavailable.",
+  "malformed_output": "The model did not return a usable proposal. Try again or write it by hand."
+}

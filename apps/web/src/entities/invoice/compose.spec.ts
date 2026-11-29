@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { InvoiceLineDto, InvoiceListItemDto } from "@kessel/shared";
+import { FRENCH_VAT_RATE_CHOICES, type DepositRef, type InvoiceLineDto, type InvoiceListItemDto } from "@kessel/shared";
 import {
   alignFreeLineVatRates,
   buildCreateInvoiceInput,
@@ -10,17 +10,20 @@ import {
   countIgnoredTimeEntries,
   countZeroAmountEntries,
   findBudgetInvoice,
-  hasDepositDeductionLines,
+  depositRefKey,
+  hasLegacyDeductionLines,
   isZeroAmount,
+  resolveDepositChecked,
   defaultVatRate,
   orgDefaultVatRate,
   estimateLineHt,
   freeLineDraftsFromInvoice,
   freeLinesEqual,
   hasSelection,
-  SELECTION_REQUIRED_MESSAGE,
+  selectionRequiredMessage,
   sumMinutes,
   validateFreeLine,
+  VAT_RATE_OPTIONS,
   type ComposeSelection,
   type FreeLineDraft,
 } from "./compose";
@@ -41,6 +44,7 @@ const sel = (over: Partial<ComposeSelection> = {}): ComposeSelection => ({
   includeBudget: false,
   timeEntryIds: [],
   freeLines: [],
+  depositRefs: [],
   ...over,
 });
 
@@ -103,7 +107,7 @@ describe("buildCreateInvoiceInput", () => {
 describe("hasSelection", () => {
   it("faux sans rien", () => {
     expect(hasSelection(sel())).toBe(false);
-    expect(SELECTION_REQUIRED_MESSAGE).toBe("Sélectionnez au moins une ligne, une saisie ou ajoutez une ligne libre.");
+    expect(selectionRequiredMessage()).toBe("Sélectionnez au moins une ligne, une saisie ou ajoutez une ligne libre.");
   });
   it("vrai avec budget, saisie ou ligne libre", () => {
     expect(hasSelection(sel({ includeBudget: true }))).toBe(true);
@@ -221,6 +225,7 @@ const listItem = (over: Partial<InvoiceListItemDto> = {}): InvoiceListItemDto =>
   correctedInvoiceId: null,
   hasCreditNote: false,
   hasBudgetLines: true,
+  isDeposit: false,
   ...over,
 });
 
@@ -340,12 +345,6 @@ describe("lignes de déduction et taux par ligne (D-07, D-11)", () => {
   const deduction = dto({ sourceType: "BUDGET", quantity: "-1" });
   const budget = dto({ sourceType: "BUDGET", quantity: "1" });
 
-  it("hasDepositDeductionLines", () => {
-    expect(hasDepositDeductionLines([budget, deduction], "INVOICE")).toBe(true);
-    expect(hasDepositDeductionLines([budget], "INVOICE")).toBe(false);
-    expect(hasDepositDeductionLines([budget, deduction], "CREDIT_NOTE")).toBe(false);
-  });
-
   it("canEditLineVatRate : TIME éditable en DRAFT NORMAL", () => {
     expect(canEditLineVatRate(dto(), "INVOICE", "DRAFT", "NORMAL", false)).toBe(true);
   });
@@ -379,5 +378,74 @@ describe("isFreeLineVatRateUnknown : pas de taux 20 % implicite si l'identité l
   it("identité chargée (y compris null ou régime non renseigné) : taux connu", () => {
     expect(isFreeLineVatRateUnknown({ vatRegime: "NORMAL", defaultVatRate: "0.1000" }, [line()])).toBe(false);
     expect(isFreeLineVatRateUnknown(null, [line()])).toBe(false);
+  });
+});
+
+describe("acomptes à la composition (D-09)", () => {
+  const invoiceRef: DepositRef = { kind: "INVOICE", id: "inv-1" };
+  const paymentRef: DepositRef = { kind: "PAYMENT", id: "pay-1" };
+
+  it("buildCreateInvoiceInput : depositRefs absent si vide, présent sinon", () => {
+    expect(buildCreateInvoiceInput(sel({ includeBudget: true }))).not.toHaveProperty("depositRefs");
+    expect(buildCreateInvoiceInput(sel({ includeBudget: true, depositRefs: [invoiceRef, paymentRef] })).depositRefs).toEqual([
+      invoiceRef,
+      paymentRef,
+    ]);
+  });
+  it("hasSelection : une sélection d'acompte seule ne compte pas", () => {
+    expect(hasSelection(sel({ depositRefs: [invoiceRef] }))).toBe(false);
+    expect(hasSelection(sel({ includeBudget: true, depositRefs: [invoiceRef] }))).toBe(true);
+  });
+  it("depositRefKey distingue le type et l'identifiant", () => {
+    expect(depositRefKey(invoiceRef)).not.toBe(depositRefKey({ kind: "PAYMENT", id: "inv-1" }));
+    expect(depositRefKey(invoiceRef)).toBe(depositRefKey({ kind: "INVOICE", id: "inv-1" }));
+  });
+  it("resolveDepositChecked : non touchée, suit includeBudget", () => {
+    const touched = new Map<string, boolean>();
+    expect(resolveDepositChecked(invoiceRef, true, touched)).toBe(true);
+    expect(resolveDepositChecked(invoiceRef, false, touched)).toBe(false);
+  });
+  it("resolveDepositChecked : touchée, garde sa valeur quel que soit includeBudget", () => {
+    const touched = new Map([
+      [depositRefKey(invoiceRef), false],
+      [depositRefKey(paymentRef), true],
+    ]);
+    expect(resolveDepositChecked(invoiceRef, true, touched)).toBe(false);
+    expect(resolveDepositChecked(paymentRef, false, touched)).toBe(true);
+  });
+});
+
+describe("reprises DEPOSIT et verrou de taux (D-07, D-18)", () => {
+  const depositReprise = dto({ sourceType: "DEPOSIT", quantity: "-1" });
+  const legacyReprise = dto({ sourceType: "BUDGET", quantity: "-1" });
+  const budget = dto({ sourceType: "BUDGET", quantity: "1" });
+
+  it("hasLegacyDeductionLines ne reconnaît que les BUDGET négatifs", () => {
+    expect(hasLegacyDeductionLines([budget, legacyReprise], "INVOICE")).toBe(true);
+    expect(hasLegacyDeductionLines([budget, depositReprise], "INVOICE")).toBe(false);
+    expect(hasLegacyDeductionLines([budget, legacyReprise], "CREDIT_NOTE")).toBe(false);
+  });
+  it("ligne BUDGET éditable avec reprises DEPOSIT, verrouillée avec lignes BUDGET négatives", () => {
+    const withDeposit = [budget, depositReprise];
+    const withLegacy = [budget, legacyReprise];
+    expect(
+      canEditLineVatRate(budget, "INVOICE", "DRAFT", "NORMAL", hasLegacyDeductionLines(withDeposit, "INVOICE")),
+    ).toBe(true);
+    expect(
+      canEditLineVatRate(budget, "INVOICE", "DRAFT", "NORMAL", hasLegacyDeductionLines(withLegacy, "INVOICE")),
+    ).toBe(false);
+  });
+  it("une ligne de reprise n'est jamais éditable", () => {
+    expect(canEditLineVatRate(depositReprise, "INVOICE", "DRAFT", "NORMAL", false)).toBe(false);
+    expect(canEditLineVatRate(legacyReprise, "INVOICE", "DRAFT", "NORMAL", false)).toBe(false);
+  });
+});
+
+describe("VAT_RATE_OPTIONS (03 IN-08)", () => {
+  it("la liste partagée contient les taux français, dans l'ordre", () => {
+    expect([...FRENCH_VAT_RATE_CHOICES]).toEqual([0.2, 0.1, 0.055, 0.021, 0]);
+  });
+  it("le sélecteur propose exactement la liste partagée avec le serveur", () => {
+    expect(VAT_RATE_OPTIONS.map((option) => option.value)).toEqual([...FRENCH_VAT_RATE_CHOICES]);
   });
 });

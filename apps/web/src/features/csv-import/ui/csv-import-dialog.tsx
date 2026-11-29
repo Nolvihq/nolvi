@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +25,7 @@ interface CsvImportDialogProps {
 type ImportState = "idle" | "loading" | "done";
 
 export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
+  const { t } = useTranslation();
   const [file, setFile] = useState<File | null>(null);
   const [importState, setImportState] = useState<ImportState>("idle");
   const [result, setResult] = useState<CsvImportResultDto | null>(null);
@@ -46,7 +48,7 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
     if (!selected) return;
     // Guard UI 5MB (T-6-13)
     if (selected.size > 5 * 1024 * 1024) {
-      toast.error("Fichier trop volumineux (max 5 Mo)");
+      toast.error(t("organisations:import.toast.too_large"));
       e.target.value = "";
       return;
     }
@@ -76,10 +78,10 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
       setResult(data);
       setImportState("done");
       queryClient.invalidateQueries({ queryKey: ["contacts"] });
-      toast.success("Import terminé");
+      toast.success(t("organisations:import.toast.done"));
     } catch {
       setImportState("idle");
-      toast.error("L'importation a échoué. Vérifiez le format du fichier.");
+      toast.error(t("organisations:import.toast.failed"));
     }
   };
 
@@ -87,11 +89,8 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Importer des contacts depuis un CSV</DialogTitle>
-          <p className="text-sm text-slate-500">
-            Colonnes attendues : nom, email, organisation (optionnel). Les contacts existants (même
-            email) sont ignorés.
-          </p>
+          <DialogTitle>{t("organisations:import.title")}</DialogTitle>
+          <p className="text-sm text-slate-500">{t("organisations:import.hint")}</p>
         </DialogHeader>
 
         {importState === "done" && result ? (
@@ -106,7 +105,7 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
               {file ? (
                 <span className="text-sm font-medium text-slate-900">{file.name}</span>
               ) : (
-                "Cliquez pour sélectionner un fichier CSV"
+                t("organisations:import.pick_file")
               )}
               <input
                 ref={fileInputRef}
@@ -125,7 +124,7 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
                   if (fileInputRef.current) fileInputRef.current.value = "";
                 }}
               >
-                Changer
+                {t("organisations:import.change")}
               </button>
             )}
           </div>
@@ -134,7 +133,7 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
         <DialogFooter>
           {importState === "done" ? (
             <Button variant="outline" onClick={() => handleOpenChange(false)}>
-              Fermer
+              {t("organisations:import.close")}
             </Button>
           ) : (
             <>
@@ -144,7 +143,7 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
                 onClick={() => handleOpenChange(false)}
                 disabled={importState === "loading"}
               >
-                Annuler
+                {t("organisations:import.cancel")}
               </Button>
               <Button
                 type="button"
@@ -154,10 +153,10 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
                 {importState === "loading" ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Importation…
+                    {t("organisations:import.importing")}
                   </>
                 ) : (
-                  "Importer"
+                  t("organisations:import.submit")
                 )}
               </Button>
             </>
@@ -169,13 +168,14 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
 }
 
 function ImportSummary({ result }: { result: CsvImportResultDto }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm text-green-700">{result.imported} contact(s) importé(s)</p>
-      <p className="text-sm text-slate-500">{result.skipped} ignoré(s) (déjà existants)</p>
+      <p className="text-sm text-green-700">{t("organisations:import.summary.imported", { count: result.imported })}</p>
+      <p className="text-sm text-slate-500">{t("organisations:import.summary.skipped", { count: result.skipped })}</p>
       {result.errors.length > 0 && (
         <div>
-          <p className="text-sm text-red-600">Erreurs :</p>
+          <p className="text-sm text-red-600">{t("organisations:import.summary.errors_title")}</p>
           <ul className="pl-2">
             {result.errors.map((err, i) => (
               <li key={i} className="text-xs font-mono text-red-500">

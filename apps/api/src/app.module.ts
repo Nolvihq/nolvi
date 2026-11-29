@@ -15,7 +15,7 @@ import {
   SigningService,
   StorageService,
 } from "@kessel/proposals";
-import { AiProposalService, AnthropicProposalGenerator, PROPOSAL_GENERATOR } from "@kessel/ai";
+import { AiProposalService, PROPOSAL_GENERATOR, createProposalGenerator, readAiProviderConfig } from "@kessel/ai";
 import { ProjectsService } from "@kessel/projects";
 import { TimerService, TimetrackService } from "@kessel/timetrack";
 import {
@@ -36,7 +36,9 @@ import { ClientOrgsController } from "./client-orgs/client-orgs.controller";
 import { ContactsController } from "./contacts/contacts.controller";
 import { DealsController } from "./deals/deals.controller";
 import { ProposalsController } from "./proposals/proposals.controller";
+import { ProposalDepositReadinessService } from "./proposals/proposal-deposit-readiness.service";
 import { AiProposalsController } from "./proposals/ai-proposals.controller";
+import { AiGenerationService } from "./ai/ai-generation.service";
 import { OutcomesController } from "./proposals/outcomes.controller";
 import { TemplatesController } from "./proposals/templates.controller";
 import { PricingController } from "./pricing/pricing.controller";
@@ -54,6 +56,7 @@ import { TimeEntriesReadService } from "./time-entries/time-entries-read.service
 import { ProfitabilityController } from "./profitability/profitability.controller";
 import { ProfitabilityReadService } from "./profitability/profitability-read.service";
 import { RevenueReadService } from "./profitability/revenue-read.service";
+import { LegacyDepositsReadService } from "./profitability/legacy-deposits-read.service";
 import { OccupancyReadService } from "./profitability/occupancy-read.service";
 import { ExportsService } from "./profitability/exports.service";
 import { MemberProfileService } from "./profitability/member-profile.service";
@@ -61,6 +64,9 @@ import { InvoicesController } from "./invoices/invoices.controller";
 import { InvoicesReadService } from "./invoices/invoices-read.service";
 import { InvoiceFinalizationService } from "./invoices/invoice-finalization.service";
 import { InvoicePayService } from "./invoices/invoice-pay.service";
+import { DepositInvoiceService } from "./invoices/deposit-invoice.service";
+import { DepositEmailSweepJob } from "./invoices/deposit-email-sweep.job";
+import { DepositDraftAlertService } from "./invoices/deposit-draft-alert.service";
 import { InvoiceEmailService } from "./invoices/invoice-email.service";
 import { InvoiceLegalGuard } from "./invoices/invoice-legal.guard";
 import { PortalAuthService } from "./portal/portal-auth.service";
@@ -71,7 +77,15 @@ import { WebhooksOutboundModule } from "./webhooks/webhooks-outbound.module";
 import { RbacModule } from "./rbac/rbac.module";
 import { JobsModule } from "./jobs/jobs.module";
 import { MailModule } from "./mail/mail.module";
+import { InstanceModule } from "./instance/instance.module";
+import { OrgAiModule } from "./org-ai/org-ai.module";
+import { OnboardingModule } from "./onboarding/onboarding.module";
 import { CrmOverviewService } from "./crm/crm-overview.service";
+import { OrgDeletionController } from "./org-deletion/org-deletion.controller";
+import { OrgDeletionService } from "./org-deletion/org-deletion.service";
+import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports/data-exports.providers";
+import { MCP_CONTROLLERS, MCP_PROVIDERS } from "./mcp/mcp.providers";
+import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvoicing.providers";
 
 // App shell NestJS (FOUND-02/03). AuthModule.forRoot monte l'instance Better Auth (source
 // canonique org) + installe un AuthGuard GLOBAL : toutes les routes sont protégées par défaut.
@@ -102,6 +116,9 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     JobsModule,
     MailModule,
     RbacModule,
+    InstanceModule,
+    OrgAiModule,
+    OnboardingModule,
   ],
   controllers: [
     HealthController,
@@ -129,19 +146,26 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     TimerController,
     InvoicesController,
     ProfitabilityController,
+    ...DATA_EXPORTS_CONTROLLERS,
+    ...MCP_CONTROLLERS,
+    ...EINVOICING_CONTROLLERS,
+    OrgDeletionController,
   ],
-  // PROPOSAL_GENERATOR (token DI Symbol) bindé à l'impl Anthropic en prod. En test e2e, on l'override
+  // PROPOSAL_GENERATOR (token DI Symbol) : fournisseur déclaré par AI_PROVIDER, lu au démarrage (D-12, D-13) ;
+  // sans AI_PROVIDER, un générateur qui lève AiUnavailableError (503). En test e2e, on l'override
   // par FakeProposalGenerator (.overrideProvider) — la SEULE I/O fakée (la DB reste réelle).
   providers: [
     CrmService,
     CrmOverviewService,
     PdfService,
     ProposalsService,
+    ProposalDepositReadinessService,
     SigningService,
     StorageService,
     DeliveryService,
     OutcomeService,
     AiProposalService,
+    AiGenerationService,
     ProjectsService,
     TimetrackService,
     TimerService,
@@ -149,6 +173,7 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     TimeEntriesReadService,
     ProfitabilityReadService,
     RevenueReadService,
+    LegacyDepositsReadService,
     OccupancyReadService,
     ExportsService,
     MemberProfileService,
@@ -159,16 +184,23 @@ import { CrmOverviewService } from "./crm/crm-overview.service";
     FacturxClientService,
     InvoicesReadService,
     InvoicePayService,
+    DepositInvoiceService,
+    DepositDraftAlertService,
+    DepositEmailSweepJob,
     InvoiceEmailService,
     InvoiceFinalizationService,
     InvoiceLegalGuard,
     PaymentService,
     stripeProvider,
-    { provide: PROPOSAL_GENERATOR, useClass: AnthropicProposalGenerator },
+    { provide: PROPOSAL_GENERATOR, useFactory: () => createProposalGenerator(readAiProviderConfig(process.env)) },
     PortalAuthService,
     PortalDataService,
     ClientPortalGuard,
     OrgSettingsService,
+    ...DATA_EXPORTS_PROVIDERS,
+    ...MCP_PROVIDERS,
+    ...EINVOICING_PROVIDERS,
+    OrgDeletionService,
   ],
 })
 export class AppModule {}

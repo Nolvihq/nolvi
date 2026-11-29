@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { describe, expect, it } from "vitest";
 import { computeVatTotals, type InvoiceDto, type InvoiceLineDto } from "@kessel/shared";
-import { allocateLineTotals, toFacturxPayload } from "./facturx-payload";
+import { allocateLineTotals, invoiceBillingRole, toFacturxPayload } from "./facturx-payload";
 
 // Mapper pur InvoiceDto -> payload du service Factur-X (FX-02 / FX-03). Aucun I/O.
 // Invariants : snapshots et totaux recopiés VERBATIM ; seul lineTotal est dérivé, et il doit
@@ -42,6 +42,8 @@ function issuedDto(
     issuedAt: "2026-07-05T09:30:00.000Z",
     dueDate: "2026-08-04T00:00:00.000Z",
     correctedInvoiceId: null,
+    operationCategory: null,
+    deliveryAddress: null,
     vatSnapshot: vat,
     sellerSnapshot: {
       name: "Kessel SAS",
@@ -66,11 +68,17 @@ function issuedDto(
     vatTotal,
     ttcTotal: vat.ttc,
     currency: "EUR",
+    commitmentNumber: null,
     facturxStatus: null,
     facturxError: null,
     paidAt: null,
     lastReminderAt: null,
     reminderCount: 0,
+    depositPaymentId: null,
+    depositSnapshot: null,
+    priorInvoiceRefs: [],
+    depositEmailStatus: null,
+    depositEmailAt: null,
     overdue: false,
     lines,
     createdAt: "2026-07-01T00:00:00.000Z",
@@ -223,6 +231,78 @@ describe("toFacturxPayload", () => {
     expect(p.buyer).toMatchObject({ country: "FR", siren: null, street: null });
   });
 
+  describe("langue du document (D-23)", () => {
+    const sellerWith = (extra: Record<string, unknown>) => ({
+      name: "Kessel SAS",
+      country: "FR",
+      vatRegime: "NORMAL",
+      siren: "912345678",
+      ...extra,
+    });
+
+    it("snapshot figé en anglais -> locale en, normalisée", () => {
+      for (const value of ["en", "EN", "en-GB"]) {
+        const dto = issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", {
+          sellerSnapshot: sellerWith({ locale: value }),
+        });
+        expect(toFacturxPayload(dto).locale).toBe("en");
+      }
+    });
+
+    it("locale absente, inconnue ou non textuelle -> fr", () => {
+      for (const extra of [{}, { locale: "de" }, { locale: null }, { locale: 3 }]) {
+        const dto = issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", { sellerSnapshot: sellerWith(extra) });
+        expect(toFacturxPayload(dto).locale).toBe("fr");
+      }
+    });
+  });
+
+  describe("références Chorus Pro (D-15, hypothèse A3)", () => {
+    const buyerWith = (extra: Record<string, unknown>) => ({
+      name: "Mairie",
+      siren: "852147963",
+      isPublicEntity: true,
+      country: "FR",
+      ...extra,
+    });
+
+    it("code service figé -> buyerReference (BT-10), engagement -> orderReference (BT-13), espaces retirés", () => {
+      const p = toFacturxPayload(
+        issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", {
+          buyerSnapshot: buyerWith({ serviceCode: "  SERV-01 " }),
+          commitmentNumber: " EJ-2026-0042 ",
+        }),
+      );
+      expect(p.buyerReference).toBe("SERV-01");
+      expect(p.orderReference).toBe("EJ-2026-0042");
+    });
+
+    it("absents, vides ou snapshot ancien sans serviceCode -> null", () => {
+      const none = toFacturxPayload(issuedDto([dtoLine(0, "1", "10", "0.2000")]));
+      expect(none.buyerReference).toBeNull();
+      expect(none.orderReference).toBeNull();
+      const blank = toFacturxPayload(
+        issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", {
+          buyerSnapshot: buyerWith({ serviceCode: "   " }),
+          commitmentNumber: "  ",
+        }),
+      );
+      expect(blank.buyerReference).toBeNull();
+      expect(blank.orderReference).toBeNull();
+    });
+  });
+
+  it("CR-01 : acheteur non public -> buyerReference et orderReference restent null malgré des valeurs résiduelles", () => {
+    const p = toFacturxPayload(
+      issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", {
+        buyerSnapshot: { name: "Client SARL", siren: "852147963", isPublicEntity: false, country: "FR", serviceCode: "SERV-01" },
+        commitmentNumber: "EJ-2026-0042",
+      }),
+    );
+    expect(p.buyerReference).toBeNull();
+    expect(p.orderReference).toBeNull();
+  });
+
   it("buyer null conservé tel quel (Python le refusera en 422)", () => {
     const p = toFacturxPayload(issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", { buyerSnapshot: null }));
     expect(p.buyer).toBeNull();
@@ -274,5 +354,252 @@ describe("toFacturxPayload", () => {
     };
     // Act / Assert
     expect(() => toFacturxPayload(legacy)).toThrow(/BR-CO-10/);
+  });
+
+  describe("identité de la réforme", () => {
+    const lines = [dtoLine(0, "1", "100", "0.2000")];
+    const newSeller = {
+      name: "Kessel SAS",
+      vatNumber: "FR12912345678",
+      country: "FR",
+      vatRegime: "NORMAL",
+      siret: "91234567800019",
+      vatOnDebits: true,
+      routingAddress: null,
+      legalStreet: "10 Rue de la Paix",
+      legalPostalCode: "75002",
+      legalCity: "Paris",
+      legalCountry: "FR",
+    };
+    const delivery = { street: "3 rue du Dépôt", postalCode: "13001", city: "Marseille", country: "FR" };
+
+    it("facture nouvelle : SIREN 9, SIRET, routage, catégorie et livraison recopiés", () => {
+      const p = toFacturxPayload(
+        issuedDto(lines, "NORMAL", {
+          sellerSnapshot: newSeller,
+          operationCategory: "SERVICES",
+          deliveryAddress: delivery,
+        }),
+      );
+      expect(p.seller).toMatchObject({ siren: "912345678", siret: "91234567800019", routingAddress: "912345678" });
+      expect(p.seller).not.toHaveProperty("vatOnDebits");
+      expect(p.buyer).toMatchObject({ siren: "852147963", siret: null, routingAddress: "852147963" });
+      expect(p.operationCategory).toBe("SERVICES");
+      expect(p.deliveryAddress).toEqual(delivery);
+    });
+
+    it("snapshot vendeur figé avec une surcharge de routage périmée : le payload porte le SIREN nu (02 WR-03)", () => {
+      // Arrange
+      const staleSeller = { ...newSeller, routingAddress: "999999999_OLD" };
+
+      // Act
+      const p = toFacturxPayload(issuedDto(lines, "NORMAL", { sellerSnapshot: staleSeller }));
+
+      // Assert
+      expect(p.seller.routingAddress).toBe("912345678");
+    });
+
+    it.each([
+      ["SERVICES", true, "NORMAL", true],
+      ["MIXED", true, "NORMAL", true],
+      ["GOODS", true, "NORMAL", false],
+      [null, true, "NORMAL", false],
+      ["SERVICES", false, "NORMAL", false],
+      ["SERVICES", true, "FRANCHISE", false],
+    ] as const)("vatOnDebitsApplies : %s, option %s, %s -> %s", (category, option, regime, expected) => {
+      const p = toFacturxPayload(
+        issuedDto(lines, regime, {
+          sellerSnapshot: { ...newSeller, vatOnDebits: option },
+          operationCategory: category,
+        }),
+      );
+      expect(p.vatOnDebitsApplies).toBe(expected);
+    });
+
+    it("snapshot v1.2 vendeur siren 14 chiffres : SIREN = 9 premiers (BT-30), SIRET conservé", () => {
+      const p = toFacturxPayload(
+        issuedDto(lines, "NORMAL", { sellerSnapshot: { ...newSeller, siret: undefined, siren: "91234567800019" } }),
+      );
+      expect(p.seller.siren).toBe("912345678");
+      expect(p.seller.siret).toBe("91234567800019");
+    });
+
+    it("facture antérieure : catégorie null, pas de livraison, pas de débits", () => {
+      const p = toFacturxPayload(issuedDto(lines));
+      expect([p.operationCategory, p.deliveryAddress, p.vatOnDebitsApplies]).toEqual([null, null, false]);
+    });
+  });
+});
+
+describe("rôle de facturation et champs d'acompte (phase 3)", () => {
+  const collectedAt = "2026-03-15T10:00:00.000Z";
+  const reference = { number: "FA-2026-0001", issuedAt: "2026-03-15" };
+
+  function sourced(position: number, sourceType: InvoiceLineDto["sourceType"], unitPrice: string): InvoiceLineDto {
+    return { ...dtoLine(position, "1", unitPrice, "0.2000"), sourceType };
+  }
+
+  // Acompte de 100,00 TTC : 83,33 HT + 16,67 de TVA. `gapCents` = TTC de la facture - encaissé.
+  function depositInvoice(
+    overrides: Partial<InvoiceDto> = {},
+    lines: InvoiceLineDto[] = [dtoLine(0, "1", "83.33", "0.2000")],
+  ): InvoiceDto {
+    return issuedDto(lines, "NORMAL", {
+      operationCategory: "SERVICES",
+      dueDate: null,
+      depositPaymentId: "pay-1",
+      depositSnapshot: { collectedAt, collectedCents: 10000, gapCents: 0 },
+      ...overrides,
+    });
+  }
+
+  function finalInvoice(
+    overrides: Partial<InvoiceDto> = {},
+    lines: InvoiceLineDto[] = [sourced(0, "BUDGET", "1000"), sourced(1, "DEPOSIT", "-83.33")],
+  ): InvoiceDto {
+    return issuedDto(lines, "NORMAL", {
+      operationCategory: "SERVICES",
+      priorInvoiceRefs: [reference],
+      ...overrides,
+    });
+  }
+
+  describe("invoiceBillingRole", () => {
+    it("acompte émis : DEPOSIT_PAID", () => {
+      expect(invoiceBillingRole(depositInvoice())).toBe("DEPOSIT_PAID");
+    });
+
+    it("facture avec une ligne DEPOSIT : FINAL_AFTER_DEPOSIT", () => {
+      expect(invoiceBillingRole(finalInvoice())).toBe("FINAL_AFTER_DEPOSIT");
+    });
+
+    it("avoir de l'acompte (depositSnapshot non nul) : DEPOSIT_CREDIT_NOTE, avant la règle des lignes", () => {
+      const creditNote = depositInvoice(
+        { docType: "CREDIT_NOTE", series: "AV", depositPaymentId: null },
+        [dtoLine(0, "-1", "83.33", "0.2000")],
+      );
+      expect(invoiceBillingRole(creditNote)).toBe("DEPOSIT_CREDIT_NOTE");
+    });
+
+    it("avoir de solde (ligne DEPOSIT, pas de depositSnapshot) : FINAL_AFTER_DEPOSIT", () => {
+      const creditNote = finalInvoice({ docType: "CREDIT_NOTE", series: "AV" }, [
+        sourced(0, "BUDGET", "-1000"),
+        sourced(1, "DEPOSIT", "83.33"),
+      ]);
+      expect(invoiceBillingRole(creditNote)).toBe("FINAL_AFTER_DEPOSIT");
+    });
+
+    it("lignes BUDGET négatives sans ligne DEPOSIT : STANDARD (D-18)", () => {
+      const legacy = issuedDto([sourced(0, "BUDGET", "1000"), sourced(1, "BUDGET", "-200")]);
+      expect(invoiceBillingRole(legacy)).toBe("STANDARD");
+    });
+
+    it("facture ordinaire : STANDARD", () => {
+      expect(invoiceBillingRole(issuedDto([dtoLine(0, "5", "19.99", "0.2000")]))).toBe("STANDARD");
+    });
+  });
+
+  describe("toFacturxPayload", () => {
+    it("acompte : paidAmount = TTC, reste à payer 0.00, échéance = date d'encaissement, faits d'encaissement", () => {
+      const p = toFacturxPayload(depositInvoice());
+      expect(p.billingRole).toBe("DEPOSIT_PAID");
+      expect(p.ttcTotal).toBe("100.00");
+      expect(p.paidAmount).toBe("100.00");
+      expect(p.duePayableAmount).toBe("0.00");
+      expect(p.dueDate).toBe("2026-03-15");
+      expect(p.deposit).toEqual({ collectedAt: "2026-03-15", collectedAmount: "100.00", gapAmount: "0.00" });
+      expect(p.priorInvoices).toEqual([]);
+    });
+
+    it("encaissement à 23 h 30 UTC un 31 décembre : date Paris du 1er janvier", () => {
+      const p = toFacturxPayload(
+        depositInvoice({ depositSnapshot: { collectedAt: "2026-12-31T23:30:00.000Z", collectedCents: 10000, gapCents: 0 } }),
+      );
+      expect(p.dueDate).toBe("2027-01-01");
+      expect(p.deposit?.collectedAt).toBe("2027-01-01");
+    });
+
+    it("écart d'arrondi : gapAmount en valeur absolue, quel que soit le signe", () => {
+      const over = toFacturxPayload(
+        depositInvoice({ depositSnapshot: { collectedAt, collectedCents: 10000, gapCents: 1 } }, [
+          dtoLine(0, "1", "83.34", "0.2000"),
+        ]),
+      );
+      const under = toFacturxPayload(
+        depositInvoice({ depositSnapshot: { collectedAt, collectedCents: 10000, gapCents: -2 } }, [
+          dtoLine(0, "1", "83.32", "0.2000"),
+        ]),
+      );
+      expect(over.deposit?.gapAmount).toBe("0.01");
+      expect(under.deposit?.gapAmount).toBe("0.02");
+    });
+
+    it("encaissé converti en euros sans dérive flottante (centimes)", () => {
+      const p = toFacturxPayload(
+        depositInvoice({ depositSnapshot: { collectedAt, collectedCents: 10007, gapCents: 0 } }),
+      );
+      expect(p.deposit?.collectedAmount).toBe("100.07");
+    });
+
+    it("acompte sans depositSnapshot : lève plutôt que d'inventer une date d'encaissement", () => {
+      expect(() => toFacturxPayload(depositInvoice({ depositSnapshot: null }))).toThrow(/encaissement/);
+    });
+
+    it("solde : FINAL_AFTER_DEPOSIT, références recopiées, ni paidAmount ni deposit ni duePayableAmount", () => {
+      const refs = [reference, { number: "FA-2026-0002", issuedAt: "2026-04-02" }];
+      const p = toFacturxPayload(finalInvoice({ priorInvoiceRefs: refs }));
+      expect(p.billingRole).toBe("FINAL_AFTER_DEPOSIT");
+      expect(p.priorInvoices).toEqual(refs);
+      expect([p.paidAmount, p.duePayableAmount, p.deposit]).toEqual([null, null, null]);
+      expect(p.dueDate).toBe("2026-08-04");
+    });
+
+    it("solde dont l'acompte est historique : aucune référence", () => {
+      const p = toFacturxPayload(finalInvoice({ priorInvoiceRefs: [] }));
+      expect(p.billingRole).toBe("FINAL_AFTER_DEPOSIT");
+      expect(p.priorInvoices).toEqual([]);
+    });
+
+    it("la garde BR-CO-10 reste valable sur un solde à lignes négatives", () => {
+      const fixed = finalInvoice();
+      const stale = { ...fixed, vatSnapshot: { ...fixed.vatSnapshot!, ht: "916.68" }, htTotal: "916.68" };
+      expect(() => toFacturxPayload(stale)).toThrow(/BR-CO-10/);
+      expect(toFacturxPayload(fixed).lines.map((l) => l.lineTotal)).toEqual(["1000.00", "-83.33"]);
+    });
+
+    it("avoir de l'acompte : DEPOSIT_CREDIT_NOTE, facture d'origine en référence, sans paidAmount", () => {
+      const p = toFacturxPayload(
+        depositInvoice(
+          {
+            docType: "CREDIT_NOTE",
+            series: "AV",
+            invoiceNumber: "AV-2026-0001",
+            depositPaymentId: null,
+            priorInvoiceRefs: [reference],
+          },
+          [dtoLine(0, "-1", "83.33", "0.2000")],
+        ),
+      );
+      expect(p.billingRole).toBe("DEPOSIT_CREDIT_NOTE");
+      expect(p.priorInvoices).toEqual([reference]);
+      expect([p.paidAmount, p.duePayableAmount, p.deposit]).toEqual([null, null, null]);
+    });
+
+    it("avoir de solde : FINAL_AFTER_DEPOSIT", () => {
+      const p = toFacturxPayload(
+        finalInvoice({ docType: "CREDIT_NOTE", series: "AV" }, [
+          sourced(0, "BUDGET", "-1000"),
+          sourced(1, "DEPOSIT", "83.33"),
+        ]),
+      );
+      expect(p.billingRole).toBe("FINAL_AFTER_DEPOSIT");
+    });
+
+    it("facture antérieure à la phase, lignes BUDGET négatives : STANDARD, champs neutres (D-18)", () => {
+      const p = toFacturxPayload(issuedDto([sourced(0, "BUDGET", "1000"), sourced(1, "BUDGET", "-200")]));
+      expect(p.billingRole).toBe("STANDARD");
+      expect(p.priorInvoices).toEqual([]);
+      expect([p.paidAmount, p.duePayableAmount, p.deposit]).toEqual([null, null, null]);
+    });
   });
 });

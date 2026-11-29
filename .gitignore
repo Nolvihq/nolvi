@@ -31,8 +31,9 @@ graphify-out/
 .planning/
 .gstack/
 
-# Claude Code local config (private)
-.claude/
+# Claude Code local config (private) : seul .claude/skills/ est versionné
+**/.claude/*
+!.claude/skills/
 
 # graphify local index
 .graphify_python
@@ -53,3 +54,6 @@ e2e/artifacts/
 e2e/.auth/
 playwright-report/
 test-results/
+
+# Évaluation IA live (AI-SPEC §5) : brouillons complets pour la revue humaine, jamais commités
+packages/ai/evals/out/

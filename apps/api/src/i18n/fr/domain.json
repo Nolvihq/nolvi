@@ -1,0 +1,76 @@
+{
+  "invoicing": {
+    "deposit_refs_invalid": "Références d'acompte invalides.",
+    "no_project_no_deposit": "Une facture sans projet ne peut reprendre aucun acompte.",
+    "project_not_found": "Projet introuvable dans l'organisation.",
+    "organization_not_found": "Organisation introuvable.",
+    "not_found": "Facture introuvable dans l'organisation.",
+    "immutable": "Facture émise : immuable.",
+    "line_vat_rate_normal_only": "Le taux de TVA par ligne n'est modifiable qu'en régime de TVA normal.",
+    "deposit_unavailable": "Un acompte sélectionné n'est plus disponible.",
+    "deposit_rate_invalid": "Taux de l'acompte invalide.",
+    "deposit_draft_locked": "Brouillon d'acompte verrouillé.",
+    "operation_category_required": "La catégorie d'opération ne peut pas être vide.",
+    "delivery_address_incomplete": "L'adresse de livraison doit comporter rue, code postal, ville et pays.",
+    "no_project_no_time": "Une facture sans projet ne peut contenir aucune saisie de temps.",
+    "entries_not_in_project": "Certaines saisies n'appartiennent pas au projet de la facture.",
+    "budget_already_billed": "Le budget du projet est déjà facturé.",
+    "deposit_line_rate_locked": "Le taux d'une ligne de reprise d'acompte n'est pas modifiable.",
+    "deposit_deduction_rate_locked": "Le taux d'une ligne de déduction d'acompte n'est pas modifiable.",
+    "budget_lines_rate_locked": "Le taux des lignes budget est verrouillé : des acomptes déduits en dépendent.",
+    "only_draft_deletable": "Seule une facture brouillon peut être supprimée."
+  },
+  "credit_note": {
+    "only_issued": "Seule une facture émise peut être corrigée par un avoir.",
+    "not_cancellable": "Un avoir ne peut pas être annulé par un avoir.",
+    "already_exists": "Un avoir existe déjà pour cette facture.",
+    "deposit_cited": "Cet acompte est déduit sur une facture."
+  },
+  "issue": {
+    "already_issued": "Facture déjà émise (immuable).",
+    "deposit_draft_pending": "Un acompte du projet est encore en brouillon.",
+    "deposit_available_unselected": "Un acompte du projet n'est pas déduit de ce solde."
+  },
+  "proposals": {
+    "not_found": "Proposition introuvable dans l'organisation.",
+    "template_id_not_found": "templateId introuvable dans l'organisation.",
+    "line_not_found": "Ligne introuvable dans la proposition.",
+    "deal_id_not_found": "dealId introuvable dans l'organisation.",
+    "template_not_found": "Template introuvable dans l'organisation.",
+    "grid_item_not_found": "Élément de grille introuvable dans l'organisation."
+  },
+  "projects": {
+    "not_found_in_org": "Projet introuvable dans l'organisation.",
+    "not_found": "Projet introuvable.",
+    "only_active_closable": "Seul un projet ACTIVE peut être fermé. Transition inverse interdite.",
+    "target_status_not_allowed": "Statut cible \"{status}\" non autorisé. Valeurs acceptées : COMPLETED, CANCELLED.",
+    "task_not_found": "Tâche introuvable dans l'organisation.",
+    "tasks_locked": "Les tâches d'un projet terminé ou annulé ne peuvent pas être modifiées."
+  },
+  "crm": {
+    "client_org_id_not_found": "clientOrgId introuvable dans l'organisation.",
+    "routing_address_siren": "L'adresse de facturation électronique doit commencer par le SIREN du client.",
+    "deal_id_not_found": "dealId introuvable dans l'organisation.",
+    "contact_id_not_found": "contactId introuvable dans l'organisation."
+  },
+  "timer": {
+    "no_active": "Aucun chrono actif.",
+    "already_stopped": "Ce chrono a déjà été arrêté.",
+    "concurrent": "Un autre chrono vient d'être démarré. Rechargez.",
+    "project_not_found": "Projet introuvable dans l'organisation.",
+    "project_not_active": "Projet non actif : impossible de démarrer un chrono."
+  },
+  "time_entry": {
+    "not_found": "Saisie de temps introuvable dans l'organisation.",
+    "not_author": "Seul l'auteur peut modifier cette saisie.",
+    "locked_status": "Saisie soumise ou approuvée : verrouillée.",
+    "invoiced": "Saisie facturée : verrouillée (TIME-07).",
+    "task_not_in_project": "Tâche introuvable dans ce projet.",
+    "owner_only_read": "Seul l'owner peut consulter le temps d'un autre membre.",
+    "concurrent_change": "Saisie modifiée entre-temps. Rechargez la page.",
+    "transition_not_allowed": "Transition {from} -> {to} non autorisée."
+  },
+  "legal_identity": {
+    "incomplete": "Identité légale incomplète : émission impossible."
+  }
+}

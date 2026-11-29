@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Building2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   Table,
   TableBody,
@@ -15,19 +16,15 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import { ClientOrgDialog } from "@/features/create-client-org/ui/client-org-dialog";
 import { useClientOrgs } from "@/entities/client-org/api";
+import { formatDate } from "@/shared/lib/format";
 
 // Page /organisations (couche `pages`). CRM-05 : liste des organisations clientes + création.
 // Row click -> vue 360 /organisations/:id. Empty state Building2 + CTA.
 
 const SKELETON_ROWS = 4;
 
-const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
 export function OrganisationsPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: orgs, isPending, isError, refetch } = useClientOrgs();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -35,8 +32,8 @@ export function OrganisationsPage() {
   return (
     <div>
       <header className="mb-8 flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Organisations</h1>
-        <Button onClick={() => setDialogOpen(true)}>Nouvelle organisation</Button>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t("organisations:list.title")}</h1>
+        <Button onClick={() => setDialogOpen(true)}>{t("organisations:list.new")}</Button>
       </header>
 
       <TableContainer>
@@ -50,8 +47,8 @@ export function OrganisationsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Nom</TableHead>
-                <TableHead>Date création</TableHead>
+                <TableHead>{t("organisations:list.col_name")}</TableHead>
+                <TableHead>{t("organisations:list.col_created")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -62,9 +59,7 @@ export function OrganisationsPage() {
                   onClick={() => navigate(`/organisations/${org.id}`)}
                 >
                   <TableCell className="font-medium">{org.name}</TableCell>
-                  <TableCell className="text-slate-500">
-                    {dateFormatter.format(new Date(org.createdAt))}
-                  </TableCell>
+                  <TableCell className="text-slate-500">{formatDate(org.createdAt)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -94,15 +89,14 @@ function LoadingState() {
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
       <Building2 className="h-10 w-10 text-slate-300" />
-      <h2 className="text-base font-semibold text-slate-900">Aucune organisation pour l'instant</h2>
-      <p className="max-w-sm text-sm text-slate-500">
-        Créez votre première organisation cliente pour regrouper contacts et deals.
-      </p>
+      <h2 className="text-base font-semibold text-slate-900">{t("organisations:list.empty_title")}</h2>
+      <p className="max-w-sm text-sm text-slate-500">{t("organisations:list.empty_body")}</p>
       <Button onClick={onCreate} className="mt-1">
-        Nouvelle organisation
+        {t("organisations:list.new")}
       </Button>
     </div>
   );

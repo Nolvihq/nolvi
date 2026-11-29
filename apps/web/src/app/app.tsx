@@ -1,6 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { AppShell, WideAppShell } from "@/widgets/app-shell/ui/app-shell";
+import { AppShell, AuthGuard, WideAppShell } from "@/widgets/app-shell/ui/app-shell";
 import { ContactsPage } from "@/pages/contacts/ui/contacts-page";
 import { ContactDetailPage } from "@/pages/contacts/ui/contact-detail-page";
 import { DealsPage } from "@/pages/deals/ui/deals-page";
@@ -25,27 +25,60 @@ import { OrganisationDetailPage } from "@/pages/organisations/ui/organisation-de
 import { SettingsApiPage } from "@/pages/settings-api/ui/settings-api-page";
 import { SettingsVatPage } from "@/pages/settings-vat/ui/settings-vat-page";
 import { SettingsLegalPage } from "@/pages/settings-legal/ui/settings-legal-page";
+import { SettingsEinvoicingPage } from "@/pages/settings-einvoicing/ui/settings-einvoicing-page";
 import { SettingsBrandingPage } from "@/pages/settings-branding/ui/settings-branding-page";
+import { SettingsAiPage } from "@/pages/settings-ai/ui/settings-ai-page";
+import { SettingsAssistantsPage } from "@/pages/settings-assistants/ui/settings-assistants-page";
+import { SettingsDataPage } from "@/pages/settings-data/ui/settings-data-page";
 import { LoginPage } from "@/pages/login/ui/login-page";
+import { ForgotPasswordPage } from "@/pages/forgot-password/ui/forgot-password-page";
+import { ResetPasswordPage } from "@/pages/reset-password/ui/reset-password-page";
+import { VerifyEmailPage } from "@/pages/verify-email/ui/verify-email-page";
+import { OnboardingPage } from "@/pages/onboarding/ui/onboarding-page";
+import { ConsentPage } from "@/pages/consent/ui/consent-page";
+import { LegalPage } from "@/pages/legal/ui/legal-page";
 import { Toaster } from "@/shared/ui/sonner";
+import { createQueryClient } from "./query-client";
 
 // App shell (couche `app` de la FSD). Câble UNE SEULE FOIS la couche data : QueryClientProvider
 // (cache server-state TanStack), BrowserRouter + routes dans le layout AppShell, et le Toaster sonner.
 // Les pages métier vivent dans la couche `pages`.
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { refetchOnWindowFocus: false, retry: 1 },
-  },
-});
+const queryClient = createQueryClient();
 
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Routes>
-          {/* Login/signup — hors AppShell, pas de session requise. */}
+          {/* Login/signup, mot de passe oublié et réinitialisation — hors AppShell, pas de session requise. */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          {/* Textes légaux publics (RGPD-03) : hors shells, sans session, client public sans cookie. */}
+          <Route path="/legal/cgu" element={<LegalPage slug="cgu" />} />
+          <Route path="/legal/confidentialite" element={<LegalPage slug="confidentialite" />} />
+          {/* Assistant d'après inscription : shell de concentration (sans sidebar), sous la garde de session
+              et d'acceptation des textes, sans la redirection d'assistant (U-02). */}
+          <Route
+            path="/onboarding"
+            element={
+              <AuthGuard>
+                <OnboardingPage />
+              </AuthGuard>
+            }
+          />
+          {/* Consentement d'un assistant IA (MCP-04) : même enveloppe que /onboarding, sans la redirection
+              d'assistant, et ouvert aussi sur mobile (le flux démarre depuis un client IA). */}
+          <Route
+            path="/consent"
+            element={
+              <AuthGuard allowMobile>
+                <ConsentPage />
+              </AuthGuard>
+            }
+          />
           <Route element={<AppShell />}>
             <Route path="/" element={<ContactsPage />} />
             <Route path="/contacts/:id" element={<ContactDetailPage />} />
@@ -65,9 +98,13 @@ export function App() {
             <Route path="/organisations" element={<OrganisationsPage />} />
             <Route path="/organisations/:id" element={<OrganisationDetailPage />} />
             <Route path="/settings/api" element={<SettingsApiPage />} />
+            <Route path="/settings/assistants" element={<SettingsAssistantsPage />} />
             <Route path="/settings/vat" element={<SettingsVatPage />} />
             <Route path="/settings/legal" element={<SettingsLegalPage />} />
+            <Route path="/settings/einvoicing" element={<SettingsEinvoicingPage />} />
             <Route path="/settings/branding" element={<SettingsBrandingPage />} />
+            <Route path="/settings/ai" element={<SettingsAiPage />} />
+            <Route path="/settings/data" element={<SettingsDataPage />} />
           </Route>
           {/* Éditeur pleine largeur (échappe au cap max-w-6xl) : proposition + template. */}
           <Route element={<WideAppShell />}>

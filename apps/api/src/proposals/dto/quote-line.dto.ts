@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -9,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
-import type { QuoteLineInput } from "@kessel/shared";
+import { QUOTE_LINE_MAX_AMOUNT, type QuoteLineInput } from "@kessel/shared";
 
 // DTO ligne de devis (snapshot, PROP-03). description non vide bornée ; quantity/unitPrice >= 0 ;
 // position entier >= 0. SNAPSHOT : ces valeurs sont copiées telles quelles dans la QuoteLine
@@ -23,10 +24,12 @@ export class QuoteLineDto implements QuoteLineInput {
 
   @IsNumber()
   @Min(0)
+  @Max(QUOTE_LINE_MAX_AMOUNT)
   quantity!: number;
 
   @IsNumber()
   @Min(0)
+  @Max(QUOTE_LINE_MAX_AMOUNT)
   unitPrice!: number;
 
   @IsInt()
@@ -38,6 +41,11 @@ export class QuoteLineDto implements QuoteLineInput {
   @Min(0)
   @Max(1)
   vatRate?: number;
+
+  // Marqueur interne « à vérifier » (D-07) : le web ne le pose jamais à vrai, seulement à faux.
+  @IsOptional()
+  @IsBoolean()
+  needsReview?: boolean;
 }
 
 // PATCH partiel d'une ligne : tous les champs optionnels, validés quand présents.
@@ -51,11 +59,13 @@ export class UpdateQuoteLineDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(QUOTE_LINE_MAX_AMOUNT)
   quantity?: number;
 
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(QUOTE_LINE_MAX_AMOUNT)
   unitPrice?: number;
 
   @IsOptional()
@@ -68,6 +78,11 @@ export class UpdateQuoteLineDto {
   @Min(0)
   @Max(1)
   vatRate?: number;
+
+  // Marqueur interne « à vérifier » (D-07) : le web ne le pose jamais à vrai, seulement à faux.
+  @IsOptional()
+  @IsBoolean()
+  needsReview?: boolean;
 }
 
 // Réordonnancement : liste ordonnée d'ids de lignes (réécrit les positions côté serveur).

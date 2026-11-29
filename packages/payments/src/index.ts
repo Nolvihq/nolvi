@@ -7,8 +7,6 @@ export type {
   CreateDepositArgs,
   CreateDepositResult,
   CreateDepositPending,
-  CreateBalanceArgs,
-  CreateBalanceResult,
   PublicPaymentView,
   ExpiredPaymentView,
   PaymentWriter,

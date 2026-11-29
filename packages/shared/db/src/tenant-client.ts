@@ -56,6 +56,22 @@ const SCOPED_MODELS = new Set<string>([
   "MemberProfile",
   // v1.2 Phase 5 — orgId direct (chrono persisté, TIME-02)
   "TimerSession",
+  // v1.3 Phase 4 — orgId direct
+  "UsageCounter",
+  "OrgExport",
+  // v1.3 phase 5 — orgId direct
+  "McpConnection",
+  "McpAudit",
+  // v1.3 phase 6 — orgId direct (les événements portent leur orgId pour le relevé en transaction non scopée)
+  "EInvoiceConnection",
+  "InvoiceTransmission",
+  "InvoiceTransmissionEvent",
+  // v1.3 phase 7 — orgId direct (outbox de la notification d'encaissement 212)
+  "InvoiceCollectionNotice",
+  // LegalAcceptance et InstanceState sont VOLONTAIREMENT ABSENTS de ce Set (v1.3 Phase 4) : ils n'ont PAS de colonne orgId
+  // (LegalAcceptance est rattachée à un userId sans clé étrangère, InstanceState est un état d'instance). Les y ajouter
+  // injecterait un orgId fantôme dans le where/data et casserait les requêtes.
+  //
   // InvoiceLine est VOLONTAIREMENT ABSENT de ce Set (T-02-02) : il n'a PAS de colonne orgId — il est
   // scopé-via-parent Invoice (pattern QuoteLine). L'y ajouter injecterait un orgId fantôme dans le
   // where/data et casserait les requêtes. Son isolation est prouvée via l'inaccessibilité du parent

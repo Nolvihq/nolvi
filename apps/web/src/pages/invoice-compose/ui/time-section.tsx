@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, ExternalLink } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { formatDuration } from "@kessel/shared";
 import { Button } from "@/shared/ui/button";
@@ -17,11 +18,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/table";
-import { EM_DASH, formatEur } from "@/shared/lib/format-eur";
+import { EM_DASH, formatDate, formatEur } from "@/shared/lib/format";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
 import { useBillableTime } from "@/entities/invoice/api";
 import { countZeroAmountEntries, isZeroAmount, sumMinutes } from "@/entities/invoice/compose";
-import { formatDateFr } from "@/entities/profitability/model";
 
 // Section « Temps approuvé » : saisies APPROVED non facturées du projet, saisie par saisie (D-03).
 // Toutes cochées à chaque nouveau jeu de données ; le montant HT vient de l'API, jamais recalculé.
@@ -37,18 +37,6 @@ interface TimeSectionProps {
   onSelectedChange: (ids: string[]) => void;
 }
 
-const ZERO_RATE_LABEL = "Taux horaire non défini";
-const SET_RATE_LINK_LABEL = "Définir le taux dans le projet";
-const SET_RATE_OWNER_ONLY = "À définir par le propriétaire de l'organisation.";
-
-function pluralSaisies(count: number): string {
-  return `${count} ${count === 1 ? "saisie sélectionnée" : "saisies sélectionnées"}`;
-}
-
-function zeroAmountBanner(count: number): string {
-  return `${count} ${count === 1 ? "saisie sélectionnée" : "saisies sélectionnées"} à 0 € : taux horaire non défini.`;
-}
-
 export function TimeSection({
   projectId,
   included,
@@ -56,6 +44,7 @@ export function TimeSection({
   selectedIds,
   onSelectedChange,
 }: TimeSectionProps) {
+  const { t } = useTranslation();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const { isOwner } = useIsOwner();
@@ -92,25 +81,25 @@ export function TimeSection({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Checkbox
-            aria-label="Inclure le temps approuvé"
+            aria-label={t("invoice-compose:time.include_aria")}
             checked={included}
             onCheckedChange={onIncludedChange}
           />
-          <h2 className="text-base font-semibold text-slate-900">Temps approuvé</h2>
+          <h2 className="text-base font-semibold text-slate-900">{t("invoice-compose:time.title")}</h2>
         </div>
-        <p className="text-xs text-slate-500">{entries.length} disponible(s)</p>
+        <p className="text-xs text-slate-500">{t("invoice-compose:time.available", { count: entries.length })}</p>
       </div>
 
       {included && (
         <div className="mt-3">
           <p className="text-xs text-slate-500">
-            Saisies approuvées et pas encore facturées. Toutes sont cochées par défaut.
+            {t("invoice-compose:time.help")}
           </p>
 
           <div className="my-3 flex flex-wrap items-end gap-2">
             <div className="flex w-40 flex-col">
               <Label htmlFor="compose-time-from" className="mb-1.5">
-                Du
+                {t("invoice-compose:time.from")}
               </Label>
               <Input
                 id="compose-time-from"
@@ -122,7 +111,7 @@ export function TimeSection({
             </div>
             <div className="flex w-40 flex-col">
               <Label htmlFor="compose-time-to" className="mb-1.5">
-                Au
+                {t("invoice-compose:time.to")}
               </Label>
               <Input
                 id="compose-time-to"
@@ -141,7 +130,7 @@ export function TimeSection({
                   setTo("");
                 }}
               >
-                Réinitialiser
+                {t("invoice-compose:time.reset")}
               </Button>
             )}
           </div>
@@ -152,13 +141,13 @@ export function TimeSection({
             ) : isError ? (
               <PageError
                 onRetry={() => refetch()}
-                heading="Impossible de charger les éléments à facturer."
-                retryLabel="Réessayer le chargement"
+                heading={t("invoice-compose:time.load_error")}
+                retryLabel={t("invoice-compose:time.retry_load")}
               />
             ) : entries.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-12 text-center">
-                <p className="text-sm font-semibold text-slate-900">Aucun temps à facturer</p>
-                <p className="text-sm text-slate-500">Les saisies doivent être approuvées pour apparaître ici.</p>
+                <p className="text-sm font-semibold text-slate-900">{t("invoice-compose:time.empty_title")}</p>
+                <p className="text-sm text-slate-500">{t("invoice-compose:time.empty_body")}</p>
               </div>
             ) : (
               <Table>
@@ -166,27 +155,27 @@ export function TimeSection({
                   <TableRow>
                     <TableHead className="w-10">
                       <Checkbox
-                        aria-label="Tout sélectionner"
+                        aria-label={t("invoice-compose:time.select_all")}
                         checked={allSelected}
                         onCheckedChange={toggleAll}
                       />
                     </TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Membre</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead className="text-right">Durée</TableHead>
-                    <TableHead className="text-right">Montant HT</TableHead>
+                    <TableHead>{t("invoice-compose:time.col_date")}</TableHead>
+                    <TableHead>{t("invoice-compose:time.col_member")}</TableHead>
+                    <TableHead>{t("invoice-compose:time.col_description")}</TableHead>
+                    <TableHead className="text-right">{t("invoice-compose:time.col_duration")}</TableHead>
+                    <TableHead className="text-right">{t("invoice-compose:time.col_amount")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {entries.map((entry) => {
-                    const date = formatDateFr(entry.date.slice(0, YMD_LENGTH));
+                    const date = formatDate(entry.date.slice(0, YMD_LENGTH));
                     const member = entry.userName ?? EM_DASH;
                     return (
                       <TableRow key={entry.id} className="h-11" data-state={selected.has(entry.id) ? "selected" : undefined}>
                         <TableCell>
                           <Checkbox
-                            aria-label={`Sélectionner la saisie de ${member} du ${date}`}
+                            aria-label={t("invoice-compose:time.select_entry", { member, date })}
                             checked={selected.has(entry.id)}
                             onCheckedChange={(checked) => toggle(entry.id, checked)}
                           />
@@ -205,7 +194,7 @@ export function TimeSection({
                           {isZeroAmount(entry.amountHt) ? (
                             <span className="inline-flex items-center justify-end gap-1 text-amber-700">
                               {formatEur(entry.amountHt)}
-                              <AlertTriangle className="h-4 w-4" role="img" aria-label={ZERO_RATE_LABEL} />
+                              <AlertTriangle className="h-4 w-4" role="img" aria-label={t("invoice-compose:time.zero_rate")} />
                             </span>
                           ) : (
                             formatEur(entry.amountHt)
@@ -225,29 +214,29 @@ export function TimeSection({
               className="mt-2 flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-700"
             >
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{zeroAmountBanner(zeroCount)}</span>
+              <span>{t("invoice-compose:time.zero_banner", { count: zeroCount })}</span>
               {isOwner ? (
                 <Link
                   to={`/projects/${projectId}`}
                   className="inline-flex items-center gap-1 text-xs font-semibold underline"
                 >
-                  {SET_RATE_LINK_LABEL}
+                  {t("invoice-compose:time.set_rate_link")}
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 </Link>
               ) : (
-                <span>{SET_RATE_OWNER_ONLY}</span>
+                <span>{t("invoice-compose:time.set_rate_owner_only")}</span>
               )}
             </div>
           )}
 
           {entries.length > 0 && (
             <p className="mt-2 text-xs text-slate-500">
-              {pluralSaisies(chosen.length)} · {formatDuration(sumMinutes(chosen))}
+              {t("invoice-compose:time.chosen", { count: chosen.length })} · {formatDuration(sumMinutes(chosen))}
             </p>
           )}
           {isTruncated && (
             <p role="status" className="mt-2 text-xs font-medium text-amber-700">
-              Liste tronquée : seules les {entries.length} premières saisies sont affichées. Restreignez la période pour voir les autres.
+              {t("invoice-compose:time.truncated", { count: entries.length })}
             </p>
           )}
         </div>

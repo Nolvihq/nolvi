@@ -7,6 +7,8 @@
   "types": "src/index.ts",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
-    "@nestjs/common": "11.1.26"
+    "@aws-sdk/client-bedrock-runtime": "3.1170.0",
+    "@nestjs/common": "11.1.26",
+    "zod": "4.6.6"
   }
 }

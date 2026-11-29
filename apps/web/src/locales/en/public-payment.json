@@ -1,0 +1,35 @@
+{
+  "page": {
+    "powered_by": "Powered by Kessel",
+    "loading": "Loading",
+    "stripe_notice": "Payment secured by Stripe. No card data passes through this platform."
+  },
+  "checkout": {
+    "pay": "Pay {{amount}}",
+    "processing": "Processing…",
+    "load_error": "The payment form could not load. Try again later or contact the sender of the invoice.",
+    "failed": "The payment failed. Check your card details and try again.",
+    "in_progress": "The payment is being processed. Please wait."
+  },
+  "status": {
+    "title_deposit": "Pay your deposit",
+    "title_balance": "Pay the balance",
+    "title_invoice": "Amount to pay",
+    "invoice_subtitle": "Invoice {{number}}",
+    "due_date": "Due date: {{date}}",
+    "already_paid_invoice_heading": "Invoice already paid",
+    "already_paid_heading": "Payment already made",
+    "already_paid_invoice_body": "This invoice has already been paid. No further payment is needed.",
+    "already_paid_body": "This payment has already been made. No further payment is needed.",
+    "success_invoice_heading": "Payment received. Thank you!",
+    "success_invoice_body": "Your payment has been recorded.",
+    "success_heading": "Payment confirmed",
+    "success_body": "Thank you. Your payment has been recorded."
+  },
+  "expired": {
+    "heading_expired": "This link has expired",
+    "heading_unavailable": "Link unavailable",
+    "body_expired": "This payment link is no longer valid. Contact {{org}} to get a new one.",
+    "body_unavailable": "This link is not valid. Contact the person who sent it to you."
+  }
+}

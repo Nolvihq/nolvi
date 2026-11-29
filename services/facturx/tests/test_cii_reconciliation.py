@@ -299,3 +299,22 @@ def test_cii_source_has_no_monetary_arithmetic() -> None:
 
 def test_cii_source_disables_entity_resolution() -> None:
     assert "resolve_entities=False" in Path(cii.__file__).read_text(encoding="utf-8")
+
+
+PAYMENT_NOTE_CODES = {"PMT", "PMD", "AAB"}
+
+
+@pytest.mark.parametrize(
+    "fixture_id",
+    ["services", "depot_paye", "avoir_services", "avoir_depot", "solde_deux_taux"],
+)
+def test_cii_keeps_payment_notes_on_every_document_type(make_payload: Any, fixture_id: str) -> None:
+    """D-17 révisé le 2026-11-26 : le CII garde PMT, PMD et AAB sur tout document (380, 386, 381, 503).
+
+    Le schematron DGFiP (BR-FR-05) échoue sans ces trois notes. Seules les mentions visibles du PDF
+    sont conditionnelles (ni sur un acompte encaissé, ni sur un avoir) : cette garde échoue si un CII perd une note.
+    """
+    root = _build(make_payload(fixture_id))
+    codes = set(_texts(root, "//rsm:ExchangedDocument/ram:IncludedNote/ram:SubjectCode"))
+    assert PAYMENT_NOTE_CODES <= codes
+

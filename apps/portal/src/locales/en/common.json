@@ -1,0 +1,12 @@
+{
+  "app": {
+    "title": "Your client space · Kessel"
+  },
+  "language": {
+    "switch_label": "Interface language"
+  },
+  "lang_toggle": {
+    "fr": "FR",
+    "en": "EN"
+  }
+}

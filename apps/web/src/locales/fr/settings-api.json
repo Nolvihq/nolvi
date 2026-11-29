@@ -1,0 +1,112 @@
+{
+  "page": {
+    "title": "API & Webhooks",
+    "tab_keys": "Clés API",
+    "tab_endpoints": "Endpoints",
+    "tab_deliveries": "Livraisons"
+  },
+  "table": {
+    "status": "Statut",
+    "actions": "Actions"
+  },
+  "keys": {
+    "title": "Clés API",
+    "generate": "Générer une clé",
+    "empty_title": "Aucune clé API",
+    "empty_body": "Générez une clé pour connecter vos outils externes à Kessel.",
+    "col_name": "Nom",
+    "col_prefix": "Préfixe",
+    "col_created": "Créée le",
+    "revoke": "Révoquer",
+    "mcp_read_only_label": "Lecture seule sur MCP",
+    "mcp_read_only_hint": "Cette clé n'est reliée à aucun utilisateur : un assistant ne peut que lire avec elle. Générez une nouvelle clé pour autoriser les brouillons.",
+    "status_active": "Active",
+    "status_revoked": "Révoquée"
+  },
+  "webhooks": {
+    "title": "Endpoints Webhook",
+    "add": "Ajouter un endpoint",
+    "empty_title": "Aucun endpoint configuré",
+    "empty_body": "Ajoutez un endpoint pour recevoir les événements Kessel en temps réel.",
+    "col_url": "URL",
+    "col_events": "Événements",
+    "active_label": "Endpoint actif",
+    "inactive_label": "Endpoint inactif",
+    "delete": "Supprimer"
+  },
+  "deliveries": {
+    "title": "Livraisons récentes",
+    "empty_title": "Aucune livraison",
+    "empty_body": "Les livraisons apparaîtront ici dès qu'un événement sera émis.",
+    "col_event": "Événement",
+    "col_endpoint": "Endpoint",
+    "col_http_code": "Code HTTP",
+    "col_timestamp": "Horodatage",
+    "replay": "Rejouer",
+    "replaying": "Envoi…",
+    "status_pending": "En attente",
+    "status_delivered": "Livré",
+    "status_failed": "Échec"
+  },
+  "events": {
+    "deal_created": "Deal créé",
+    "proposal_signed": "Proposition signée",
+    "project_created": "Projet créé",
+    "payment_received": "Paiement reçu"
+  },
+  "errors": {
+    "url_invalid": "URL invalide",
+    "events_required": "Sélectionnez au moins un événement"
+  },
+  "toasts": {
+    "key_generated": "Clé API générée",
+    "key_generate_failed": "Échec de la génération. Réessayez.",
+    "key_copied": "Clé copiée",
+    "key_revoked": "Clé révoquée",
+    "key_revoke_failed": "Échec de la révocation. Réessayez.",
+    "endpoint_added": "Endpoint ajouté",
+    "endpoint_add_failed": "Échec de l'ajout. Réessayez.",
+    "endpoint_deleted": "Endpoint supprimé",
+    "endpoint_delete_failed": "Échec de la suppression. Réessayez.",
+    "endpoint_update_failed": "Impossible de mettre à jour l'endpoint",
+    "endpoint_enabled": "Endpoint activé",
+    "endpoint_disabled": "Endpoint désactivé",
+    "delivery_replayed": "Livraison rejouée",
+    "delivery_replay_failed": "Échec du rejeu. Vérifiez les logs."
+  },
+  "dialogs": {
+    "generate_key": {
+      "title": "Générer une clé API",
+      "name_label": "Nom de la clé",
+      "name_placeholder": "Ex : Intégration Zapier",
+      "cancel": "Annuler",
+      "submit": "Générer",
+      "submitting": "Génération…",
+      "one_time_warning": "Copiez cette clé maintenant. Elle ne sera plus affichée.",
+      "copy": "Copier la clé",
+      "close": "Fermer"
+    },
+    "revoke_key": {
+      "title": "Révoquer cette clé ?",
+      "body": "La clé <code>{{prefix}}</code> sera révoquée immédiatement. Toutes les intégrations utilisant cette clé cesseront de fonctionner.",
+      "cancel": "Annuler",
+      "confirm": "Révoquer",
+      "pending": "Révocation…"
+    },
+    "add_endpoint": {
+      "title": "Ajouter un endpoint",
+      "url_label": "URL cible",
+      "events_legend": "Événements",
+      "cancel": "Annuler",
+      "submit": "Ajouter",
+      "submitting": "Ajout…"
+    },
+    "delete_endpoint": {
+      "title": "Supprimer cet endpoint ?",
+      "body": "Les livraisons en cours seront abandonnées. Cette action est irréversible.",
+      "cancel": "Annuler",
+      "confirm": "Supprimer",
+      "pending": "Suppression…"
+    }
+  }
+}
