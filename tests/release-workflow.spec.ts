@@ -116,6 +116,33 @@ describe("image facturx (D-15)", () => {
   });
 });
 
+describe(".dockerignore (D-15, T-01-39)", () => {
+  // Défense en profondeur : les images de release partent d'un worktree propre, mais un build depuis l'arbre
+  // de travail ne doit pas non plus embarquer les dossiers privés ni la configuration locale des outils.
+  const entries = read(".dockerignore")
+    .split(/\r?\n/)
+    .map((line) => line.trim());
+
+  it.each([
+    "private",
+    "_nlnet-grant",
+    "_funding-ecosystem",
+    "graphify-out",
+    ".claude",
+    ".gstack",
+    ".gsd",
+    ".vscode",
+    ".github",
+    "e2e/artifacts",
+    ".planning",
+    "tmp",
+    ".env",
+    "!.env.example",
+  ])("liste %s sur une ligne entière", (entry) => {
+    expect(entries).toContain(entry);
+  });
+});
+
 describe("docker-compose.release.yml (D-17)", () => {
   const source = readCompose("docker-compose.yml");
   const release = readCompose("docker-compose.release.yml");
