@@ -158,6 +158,67 @@ describe("docs/readme-captures.md : captures à produire (D-08)", () => {
   });
 });
 
+// Section « ## [Unreleased] » de CHANGELOG.md, jusqu'à la section de version suivante.
+export function unreleased(changelog: string): string {
+  const start = changelog.indexOf("## [Unreleased]");
+  if (start < 0) return "";
+  const next = changelog.indexOf("\n## [", start + 1);
+  return changelog.slice(start, next < 0 ? undefined : next);
+}
+
+describe("CHANGELOG.md, AGENTS.md et gabarit de release (OSS-03, D-07)", () => {
+  const changelog = read("CHANGELOG.md");
+  const notes = unreleased(changelog);
+
+  it("la section Unreleased a Added, Changed et Security, sans tiret long", () => {
+    for (const subsection of ["### Added", "### Changed", "### Security"]) {
+      expect(notes, subsection).toContain(subsection);
+    }
+    expect(notes.split("\n").filter((line) => LONG_DASH.test(line))).toEqual([]);
+  });
+
+  it("Security annonce le refus des secrets d'exemple en production avec un renvoi vers UPGRADE.md", () => {
+    const security = notes.slice(notes.indexOf("### Security"));
+    expect(security).toMatch(/example secrets?/i);
+    expect(security).toMatch(/production/i);
+    expect(security).toContain("UPGRADE.md");
+  });
+
+  it("Added cite le pipeline de release, les images, le guide, l'installation de dev et les fichiers communautaires", () => {
+    const added = notes.slice(notes.indexOf("### Added"), notes.indexOf("### Changed"));
+    for (const needle of [
+      /release workflow/i,
+      /four (release )?images/i,
+      /portal image/i,
+      /docs\/self-hosting\.md/,
+      /pnpm dev:setup/,
+      /issue forms/i,
+      /CODE_OF_CONDUCT\.md/,
+      /CLA/,
+      /THIRD_PARTY_NOTICES/,
+      /secret scan/i,
+    ]) {
+      expect(added, String(needle)).toMatch(needle);
+    }
+  });
+
+  it("les notes de la release 1.3 restent celles de la section 1.3.0", () => {
+    const printed = execFileSync("node", ["scripts/release.mjs", "notes", "v1.3"], { cwd: ROOT, encoding: "utf8" });
+    expect(printed).toContain("Compliance & distribution");
+    expect(printed).not.toContain("RELEASING.md");
+    expect(printed).not.toContain("pnpm dev:setup");
+  });
+
+  it("AGENTS.md renvoie vers RELEASING.md et compte le compose de release parmi les gabarits anglais", () => {
+    const agents = read("AGENTS.md");
+    const readFirst = agents.slice(agents.indexOf("## Read this first"), agents.indexOf("## Skills"));
+    expect(readFirst).toMatch(/^\|[^\n]*\|\s*`RELEASING\.md`\s*\|$/m);
+    const language = agents.slice(agents.indexOf("## Language"), agents.indexOf("## Translations"));
+    expect(language).toContain("`docker-compose.release.yml`");
+    expect(read("tests/i18n-docs.spec.ts")).toMatch(/CONFIG_TEMPLATES[^;]*"docker-compose\.release\.yml"/);
+  });
+});
+
 describe("RELEASING.md : liste du propriétaire (D-02, D-12)", () => {
   const releasing = read("RELEASING.md");
 

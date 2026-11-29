@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Open-source readiness: the repository can be installed, contributed to and released by people who did not build
+it. The product features are those of 1.3.0.
+
+### Added
+- A release workflow on `v*` tags that builds four release images (`kessel-api`, `kessel-web`, `kessel-portal`,
+  `kessel-facturx`), starts them cold and runs the operator drill. Publishing to GitHub Container Registry and the
+  draft GitHub release are closed by default and need the maintainer's explicit approval. The same checks run
+  locally with `bash scripts/release-dry-run.sh`.
+- A client portal image, served by Caddy on its own origin, and `docker-compose.release.yml` to run the whole
+  stack from the release images.
+- `scripts/init-env.mjs`, which writes `.env` with freshly generated secrets.
+- A self-hosting guide, `docs/self-hosting.md`, from a blank machine to the first account, with backup, restore,
+  update and uninstall steps checked by the release smoke.
+- `pnpm dev:setup`, a single command that installs the development environment (dependencies, env files, local
+  services with Mailpit, migrations and demo data).
+- Community files: issue forms, a pull request template, `CODEOWNERS`, grouped Dependabot updates,
+  `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` and `SECURITY.md`.
+- A Contributor License Agreement (CLA) checked on every pull request.
+- A licence audit of every npm and Python dependency and a generated `THIRD_PARTY_NOTICES` file.
+- A secret scan of the full history with gitleaks, and a check that no private path was ever committed.
+- `RELEASING.md`, the release process and the maintainer checklist.
+
+### Changed
+- The dashboard image builds on Node 22 with a pinned nginx, and accepts the Stripe publishable key as a build
+  argument (`VITE_STRIPE_PUBLISHABLE_KEY`).
+- The compose files have a `portal` service and configurable Caddy ports.
+- The README describes the shipped features and the current status.
+
+### Security
+- In production, the API refuses to start while a secret still has an example value published in the repository.
+  Existing instances must rotate those secrets before upgrading: see `UPGRADE.md`, section "Example secrets
+  refused in production".
+
 ## [1.3.0] - 2026-11-29
 
 Compliance & distribution: Kessel runs in production for people who did not build it, follows the French
