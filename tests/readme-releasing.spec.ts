@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -28,6 +29,134 @@ export function section(markdown: string, title: string): string {
   }
   return start >= 0 ? lines.slice(start).join("\n") : "";
 }
+
+// Fichiers suivis ou ajoutables, chemins exacts (casse comprise : la CI Linux y est sensible, pas Windows).
+function repositoryFiles(): string[] {
+  return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
+    .split("\n")
+    .map((path) => path.trim())
+    .filter((path) => path !== "");
+}
+
+// Cibles relatives des liens et images Markdown ou HTML, sans ancre ; URL absolues et ancres pures ignorées.
+export function relativeTargets(markdown: string): string[] {
+  const targets = [
+    ...[...markdown.matchAll(/!?\[[^\]]*\]\(([^)\s]+)[^)]*\)/g)].map((match) => match[1]),
+    ...[...markdown.matchAll(/<(?:img|a)\s[^>]*(?:src|href)="([^"]+)"/g)].map((match) => match[1]),
+  ];
+  return targets
+    .filter((target) => !/^[a-z][a-z0-9+.-]*:/i.test(target) && !target.startsWith("#"))
+    .map((target) => target.split("#")[0].replace(/^\.\//, "").replace(/\/$/, ""));
+}
+
+// Cibles relatives des images seulement (Markdown ou balise img).
+export function imageTargets(markdown: string): string[] {
+  return relativeTargets(
+    [...markdown.matchAll(/!\[[^\]]*\]\([^)]+\)|<img\s[^>]*>/g)].map((match) => match[0]).join("\n"),
+  );
+}
+
+function exists(files: readonly string[], target: string): boolean {
+  return files.includes(target) || files.some((file) => file.startsWith(`${target}/`));
+}
+
+describe("README.md : structure, statut honnête et liens (OSS-05, D-08)", () => {
+  const readme = read("README.md");
+  const files = repositoryFiles();
+
+  it("a les sections de référence et une sous-section par module", () => {
+    for (const title of [
+      "Why Kessel",
+      "Features",
+      "Screenshots",
+      "Quick start",
+      "Self-hosting",
+      "Development",
+      "Status",
+      "Community",
+      "License",
+    ]) {
+      expect(section(readme, title), title).not.toBe("");
+    }
+    const features = section(readme, "Features");
+    for (const module of [
+      "CRM",
+      "Proposals and AI",
+      "Projects",
+      "Time tracking",
+      "Invoicing and Factur-X",
+      "E-invoicing transmission",
+      "Client portal",
+      "Public API and webhooks",
+      "MCP server for AI assistants",
+    ]) {
+      expect(features, module).toMatch(new RegExp(`^### ${module}\\s*$`, "m"));
+    }
+  });
+
+  it("ne garde aucune affirmation périmée et dit le statut réel", () => {
+    for (const stale of ["v1.2_shipped", "Planned (v2)", "70%", "Not started", "cp .env.example .env"]) {
+      expect(readme, stale).not.toContain(stale);
+    }
+    expect(readme.split("\n").filter((line) => LONG_DASH.test(line))).toEqual([]);
+    const status = section(readme, "Status");
+    expect(status).toMatch(/v1\.3[^\n]*shipped/i);
+    expect(status).toMatch(/v1\.4[^\n]*in progress/i);
+  });
+
+  it("renvoie vers le guide, la contribution, la sécurité, les notices, la licence et les Discussions", () => {
+    for (const link of [
+      "docs/self-hosting.md",
+      "CONTRIBUTING.md",
+      "SECURITY.md",
+      "THIRD_PARTY_NOTICES",
+      "LICENSE",
+      "https://github.com/assinscreedFC/kessel/discussions",
+    ]) {
+      expect(readme, link).toContain(link);
+    }
+  });
+
+  it("chaque lien relatif vise un fichier ou un dossier du dépôt, casse comprise", () => {
+    const targets = relativeTargets(readme);
+    expect(targets.length).toBeGreaterThan(5);
+    expect(targets.filter((target) => !exists(files, target))).toEqual([]);
+  });
+
+  it("n'affiche aucune image inventée : marqueur et liste des captures tant qu'aucune n'est validée", () => {
+    const images = imageTargets(readme);
+    expect(images.filter((target) => !files.includes(target))).toEqual([]);
+    if (images.length === 0) {
+      const screenshots = section(readme, "Screenshots");
+      expect(screenshots).toContain("<!-- README-CAPTURES: pending owner validation -->");
+      expect(screenshots).toContain("docs/readme-captures.md");
+    }
+    expect(readme.split("\n").filter((line) => line.includes("README-CAPTURES")).length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("docs/readme-captures.md : captures à produire (D-08)", () => {
+  const captures = read("docs/readme-captures.md");
+
+  it("liste au moins six captures avec tous leurs champs", () => {
+    const entries = captures.split(/\n(?=### )/).filter((block) => block.startsWith("### "));
+    expect(entries.length).toBeGreaterThanOrEqual(6);
+    for (const entry of entries) {
+      for (const field of ["Id:", "Screen:", "Shows:", "Demo data:", "Size:", "Target:"]) {
+        expect(entry, `${entry.split("\n")[0]} ${field}`).toContain(field);
+      }
+      expect(entry).toMatch(/Target:\s*`docs\/assets\/[^`]+`/);
+    }
+  });
+
+  it("décrit le circuit motion-lab, le contrôle d'image et la validation du propriétaire", () => {
+    expect(captures).toContain("routing-motion-lab");
+    expect(captures).toContain("node tools/controle_image.mjs");
+    expect(captures).toMatch(/owner/i);
+    expect(captures).toContain("README-CAPTURES");
+    expect(captures.split("\n").filter((line) => LONG_DASH.test(line))).toEqual([]);
+  });
+});
 
 describe("RELEASING.md : liste du propriétaire (D-02, D-12)", () => {
   const releasing = read("RELEASING.md");
