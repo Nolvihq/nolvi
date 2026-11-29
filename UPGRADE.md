@@ -1,4 +1,4 @@
-# Upgrading Kessel
+# Upgrading Nolvi
 
 This document describes how to upgrade an existing self-hosted instance (v1.2 to v1.3, and the release after 1.3.0). The full install, backup and update procedure is in [docs/self-hosting.md](docs/self-hosting.md).
 
@@ -6,12 +6,12 @@ Some startup errors and log lines are still written in French. They are quoted w
 
 ## Before any update
 
-Back up the database and the MinIO volume. Kessel does not make any backup automatically.
+Back up the database and the MinIO volume. Nolvi does not make any backup automatically.
 
 The commands below use `$COMPOSE`, defined in [docs/self-hosting.md](docs/self-hosting.md#backup-and-restore) on the compose file of your install, for example `COMPOSE="docker compose -f docker-compose.release.yml --env-file .env"`. They are the commands the release smoke runs.
 
 ```bash
-$COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > kessel-db.dump
+$COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > nolvi-db.dump
 ```
 
 The dump contains personal data: store it encrypted, off the host. To restore it into a recreated database:
@@ -19,11 +19,34 @@ The dump contains personal data: store it encrypted, off the host. To restore it
 ```bash
 $COMPOSE stop api
 $COMPOSE exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
-$COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < kessel-db.dump
+$COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < nolvi-db.dump
 $COMPOSE up -d api
 ```
 
 The MinIO volume backup and restore are in [docs/self-hosting.md](docs/self-hosting.md#backup-and-restore).
+
+## Renamed from Kessel to Nolvi
+
+The project was called Kessel up to 1.3.0. The old names are not read any more, so an instance installed under the name Kessel must change the items below before it starts the new version.
+
+| Before | After | What happens if you keep the old name |
+|--------|-------|----------------------------------------|
+| `KESSEL_AI_MODEL` | `NOLVI_AI_MODEL` | The model is empty, so AI generation is unavailable |
+| `KESSEL_IMAGE_TAG` | `NOLVI_IMAGE_TAG` | `docker-compose.release.yml` pulls `latest` instead of your pinned version |
+| `KESSEL_IMAGE_PREFIX` | `NOLVI_IMAGE_PREFIX` | The release scripts use the default prefix |
+| `ghcr.io/assinscreedfc/kessel-*` | `ghcr.io/assinscreedfc/nolvi-*` | The `kessel-*` images get no new version |
+| `X-Kessel-Event`, `X-Kessel-Timestamp`, `X-Kessel-Signature` | `X-Nolvi-Event`, `X-Nolvi-Timestamp`, `X-Nolvi-Signature` | Your webhook receivers no longer find the signature: update them before the upgrade |
+| MCP scopes `kessel:read`, `kessel:write` | `nolvi:read`, `nolvi:write` | Assistants connected through OAuth must connect again. API keys keep working |
+| Language cookie and storage key `kessel_lang` | `nolvi_lang` | Each user picks the language again once (the browser language applies meanwhile) |
+| Repository variable `KESSEL_RELEASE_PUBLISH` (forks that run the release workflow) | `NOLVI_RELEASE_PUBLISH` | The release workflow builds and checks the images but never publishes them |
+
+Storage names that are stored with your data keep working, because your `.env` already holds them: `POSTGRES_USER`, `POSTGRES_DB`, `MINIO_ROOT_USER`, `MINIO_ACCESS_KEY`, `MINIO_BUCKET` and `SIGNING_P12_PATH`. Only the defaults of `.env.example` changed. Do not rename them in an existing `.env`, and do not replace an existing `.env` with a copy of the new `.env.example`: PostgreSQL and MinIO read these names only when their volume is created, so the new defaults lock the API out of your data.
+
+The bucket of the client portal files had no variable in the compose files before. Its default is now `nolvi-portal-files`. To keep the files already shared on the portal, add this line to `.env`:
+
+```bash
+MINIO_PORTAL_BUCKET=kessel-portal-files
+```
 
 ## Example secrets refused in production
 
@@ -40,7 +63,7 @@ A new install generates every secret with `node scripts/init-env.mjs` (see [docs
 | `STRIPE_WEBHOOK_SECRET` | The signature of Stripe webhooks | Nothing: the example value never matched a Stripe signature, so Stripe webhooks were already rejected. Set the real secret of your Stripe webhook, or leave the variable empty. |
 | `MINIO_SECRET_KEY` | The access of the API to MinIO | Stored files are not touched. When the API uses the MinIO root account, set the same new value in `MINIO_ROOT_PASSWORD` and `MINIO_SECRET_KEY`. Back up the MinIO volume first: a root password change on an existing volume is not covered by the release smoke. |
 | `SIGNING_P12_PASSPHRASE` | The certificate that signs proposals | Without a mounted certificate, nothing. With one, create the `.p12` again with the new passphrase (commands in `.env.example`) and mount it. Proposals already signed keep their signature. |
-| `DATABASE_URL` | The password of the database role | PostgreSQL reads `POSTGRES_PASSWORD` only when its volume is created: change the role first: open `psql` with `$COMPOSE exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`, type `\password kessel` (your `POSTGRES_USER`) and the new password twice, then `\q`, then set the same password in `POSTGRES_PASSWORD` and in `DATABASE_URL`, then run `$COMPOSE up -d`. No data is lost. This change is not covered by the release smoke. |
+| `DATABASE_URL` | The password of the database role | PostgreSQL reads `POSTGRES_PASSWORD` only when its volume is created: change the role first: open `psql` with `$COMPOSE exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`, type `\password nolvi` (your `POSTGRES_USER`) and the new password twice, then `\q`, then set the same password in `POSTGRES_PASSWORD` and in `DATABASE_URL`, then run `$COMPOSE up -d`. No data is lost. This change is not covered by the release smoke. |
 
 `STRIPE_SECRET_KEY` and `ANTHROPIC_API_KEY` are not refused: an example key opens no access, and an instance without Stripe starts with the example `STRIPE_SECRET_KEY`.
 
@@ -48,10 +71,10 @@ A new install generates every secret with `node scripts/init-env.mjs` (see [docs
 
 The client portal now has its own service and its own origin:
 
-- The compose files have a `portal` service (the portal front end served by nginx, internal network only). `caddy` depends on it. A source install builds it with `$COMPOSE up -d --build`; a release install pulls `ghcr.io/assinscreedfc/kessel-portal`.
+- The compose files have a `portal` service (the portal front end served by nginx, internal network only). `caddy` depends on it. A source install builds it with `$COMPOSE up -d --build`; a release install pulls `ghcr.io/assinscreedfc/nolvi-portal`.
 - The bundled `Caddyfile` has a second site, `:5174`, that serves the portal and sends only `/portal/*` to the API. If you maintain your own `Caddyfile`, add this site. In production, replace `:5174` with the portal domain and set `PORTAL_APP_URL` to it: magic links are built from `PORTAL_APP_URL` and must land on this site.
 - Caddy publishes three host ports, configurable in `.env`: `CADDY_HTTP_PORT` (default 80), `CADDY_HTTPS_PORT` (default 443) and `CADDY_PORTAL_PORT` (default 5174). Change them only if a port is taken, and update `BETTER_AUTH_URL`, `APP_ORIGIN` and `PORTAL_APP_URL` accordingly.
-- Release installs use `docker-compose.release.yml` with `KESSEL_IMAGE_TAG` (default `latest`) to choose the version: see [docs/self-hosting.md](docs/self-hosting.md#update).
+- Release installs use `docker-compose.release.yml` with `NOLVI_IMAGE_TAG` (default `latest`) to choose the version: see [docs/self-hosting.md](docs/self-hosting.md#update).
 
 ## Upgrading a v1.2 instance
 
@@ -130,20 +153,20 @@ The API image is now based on `node:22-slim` (instead of `node:20-slim`). Rebuil
 
 ## AI: declared provider (AI_PROVIDER)
 
-AI no longer starts on the `ANTHROPIC_API_KEY` key alone, and Kessel no longer has a default model: the provider and the model are the ones you declare.
+AI no longer starts on the `ANTHROPIC_API_KEY` key alone, and Nolvi no longer has a default model: the provider and the model are the ones you declare.
 
 **If your instance used AI with `ANTHROPIC_API_KEY` alone**, add to your `.env`:
 
 ```
 AI_PROVIDER=anthropic
-KESSEL_AI_MODEL=<identifier of the model to use>
+NOLVI_AI_MODEL=<identifier of the model to use>
 ```
 
 Without `AI_PROVIDER`, the API starts, AI is disabled and the log says: `ANTHROPIC_API_KEY est renseignée mais AI_PROVIDER est vide : l'IA est désactivée. Ajoutez AI_PROVIDER=anthropic et le modèle pour la réactiver (voir UPGRADE.md).` In English: `ANTHROPIC_API_KEY` is set but `AI_PROVIDER` is empty, so AI is disabled; add `AI_PROVIDER=anthropic` and the model to enable it again.
 
 An incomplete configuration prevents the API from starting, with a message that names the missing variables (for example `Configuration IA incomplète : AI_PROVIDER=openai-compatible exige AI_BASE_URL. Renseignez-les, ou videz AI_PROVIDER pour désactiver l'IA.`, which means: incomplete AI configuration, `AI_PROVIDER=openai-compatible` requires `AI_BASE_URL`; set them, or empty `AI_PROVIDER` to disable AI). An unknown value of `AI_PROVIDER` is refused in the same way.
 
-Variables required per provider (`KESSEL_AI_MODEL` is always required):
+Variables required per provider (`NOLVI_AI_MODEL` is always required):
 
 | `AI_PROVIDER` | Required variables | Optional |
 |---------------|--------------------|----------|
@@ -230,7 +253,7 @@ Opening signup is the last setting to change. Until these points are in place, v
 - Never publish port 3000 of the API (no `ports:` on the `api` service): only Caddy must reach it. Direct access allows `X-Forwarded-For` to be forged and bypasses the signup rate limit.
 - If a CDN or another proxy sits in front of Caddy, declare it explicitly in the `trusted_proxies` of Caddy. Without this, Caddy does not trust the header passed by the CDN and every request appears to come from the CDN.
 - The installation code is written in clear text in the logs of the API container. Once the first account is created it is no longer useful, but it stays in the log aggregator if you use one: restrict access to these logs, or purge the line after installation.
-- After 20 wrong entries of the installation code (all addresses together), Kessel draws a new code and writes it to the logs again: the previous code is worth nothing. A third party can therefore make a code stale without guessing anything: if your entry is refused while the code is correct, read the last `Code d'installation` line of the API container logs and use that one. As long as the first account does not exist, the API must not be exposed to the Internet without access control.
+- After 20 wrong entries of the installation code (all addresses together), Nolvi draws a new code and writes it to the logs again: the previous code is worth nothing. A third party can therefore make a code stale without guessing anything: if your entry is refused while the code is correct, read the last `Code d'installation` line of the API container logs and use that one. As long as the first account does not exist, the API must not be exposed to the Internet without access control.
 - `BETTER_AUTH_URL` must be the public HTTPS URL: the links of the verification and reset emails are built from it.
 
 ### Security headers
@@ -239,7 +262,7 @@ The bundled `Caddyfile` sets three headers on all responses (web, API and Caddy 
 
 - `Referrer-Policy: no-referrer`: the password reset link carries its token in the URL.
 - `X-Content-Type-Options: nosniff`: the browser does not guess the type of a downloaded file (exports, portal files).
-- `X-Frame-Options: DENY`: no Kessel page can be embedded in an iframe of another site. Stripe payment is not affected: it is a Stripe iframe inside our pages, not the other way round. If you want to embed a Kessel page elsewhere, replace this header with `Content-Security-Policy "frame-ancestors https://your-site.example"`.
+- `X-Frame-Options: DENY`: no Nolvi page can be embedded in an iframe of another site. Stripe payment is not affected: it is a Stripe iframe inside our pages, not the other way round. If you want to embed a Nolvi page elsewhere, replace this header with `Content-Security-Policy "frame-ancestors https://your-site.example"`.
 
 `Strict-Transport-Security` is not set: the bundled `Caddyfile` listens on HTTP (`:80`), without TLS, and a browser ignores this header over HTTP. When you replace `:80` with your domain (Caddy then obtains the certificate and terminates TLS), add this to the `header` block:
 
@@ -253,9 +276,9 @@ After you edit the `Caddyfile`, validate it before restarting: `docker run --rm 
 
 ### Legal texts
 
-The terms of use and the privacy policy are templates. To replace them, mount a Markdown file read-only in the API container and give its path in `LEGAL_TERMS_FILE` and `LEGAL_PRIVACY_FILE`. Then change `LEGAL_TERMS_VERSION` and `LEGAL_PRIVACY_VERSION` (format `YYYY-MM-DD`): every account will have to accept the new version. Declare your processors with the `PROCESSOR_*` variables so that they appear in the privacy policy. Kessel does not set a retention period and is not legal advice: these choices are your responsibility.
+The terms of use and the privacy policy are templates. To replace them, mount a Markdown file read-only in the API container and give its path in `LEGAL_TERMS_FILE` and `LEGAL_PRIVACY_FILE`. Then change `LEGAL_TERMS_VERSION` and `LEGAL_PRIVACY_VERSION` (format `YYYY-MM-DD`): every account will have to accept the new version. Declare your processors with the `PROCESSOR_*` variables so that they appear in the privacy policy. Nolvi does not set a retention period and is not legal advice: these choices are your responsibility.
 
-Mount each file directly: a file bind mount (`./cgu.md:/legal/cgu.md:ro`), not a Docker secret directory or a Kubernetes ConfigMap. These mounts expose the file through a symbolic link (`..data/`) that leaves the directory of the designated file; Kessel refuses this case (protection against symbolic links to the outside) and the API answers 503 on the text concerned, permanently. When a text answers 503, the API logs carry a line `Texte légal indisponible : terms (ENOENT)` (legal text unavailable): the code is `ENOENT` (file missing), `EACCES` (read permission missing), `OUTSIDE_MOUNT` (symbolic link going out), `PATH_TRAVERSAL`, `NOT_A_FILE` or `TOO_LARGE` (more than 200 KB). The path never appears there.
+Mount each file directly: a file bind mount (`./cgu.md:/legal/cgu.md:ro`), not a Docker secret directory or a Kubernetes ConfigMap. These mounts expose the file through a symbolic link (`..data/`) that leaves the directory of the designated file; Nolvi refuses this case (protection against symbolic links to the outside) and the API answers 503 on the text concerned, permanently. When a text answers 503, the API logs carry a line `Texte légal indisponible : terms (ENOENT)` (legal text unavailable): the code is `ENOENT` (file missing), `EACCES` (read permission missing), `OUTSIDE_MOUNT` (symbolic link going out), `PATH_TRAVERSAL`, `NOT_A_FILE` or `TOO_LARGE` (more than 200 KB). The path never appears there.
 
 ### Exports
 
@@ -270,7 +293,7 @@ Some behaviours to know about:
 - **Manual retry.** It stays allowed when the monthly export is disabled: only the automatic run depends on the setting.
 - **Organisation deletion.** The route is limited to 5 requests per 15 minutes per user (429 beyond that). A lock or a statement that takes too long answers 503 without deleting anything: try again. If an export finished after the storage purge (an unlikely case), its archive would stay under `exports/{organisation id}/`: remove it by hand.
 - **Connection loss during organisation deletion.** If the connection to Postgres drops exactly during the `COMMIT`, the API answers with an error without knowing whether the deletion was committed. When it was, the data is gone but the storage purge did not happen: the objects stay under `invoices/{organisation id}/`, `exports/{organisation id}/` (signed bucket) and `portal/{organisation id}/` (portal bucket). If, after such an error, the organisation no longer exists, remove these prefixes by hand. Rare case, accepted: one instance per customer.
-- **Advisory lock and generation in progress.** The scheduled runs (monthly export, cleanup) execute under a Postgres advisory lock tied to the connection. If this connection drops, Postgres releases the lock but the task in progress is not stopped: a second instance could then take the lock and run the same pass in parallel. The status transitions of the exports are conditional in the database, but an export email can go out twice. Accepted case: Kessel assumes a single API instance per customer (see "Network and addresses").
+- **Advisory lock and generation in progress.** The scheduled runs (monthly export, cleanup) execute under a Postgres advisory lock tied to the connection. If this connection drops, Postgres releases the lock but the task in progress is not stopped: a second instance could then take the lock and run the same pass in parallel. The status transitions of the exports are conditional in the database, but an export email can go out twice. Accepted case: Nolvi assumes a single API instance per customer (see "Network and addresses").
 
 ### Variables passed by the compose file
 
