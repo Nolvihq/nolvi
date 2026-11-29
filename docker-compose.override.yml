@@ -1,9 +1,11 @@
-# Temporary override to expose Postgres to the host (prisma migrate dev from the host)
-# Used only in local development; do not include it in the production image
+# Local development override, loaded automatically by `docker compose` (no `-f`). Never used in production.
+# Every port is published on 127.0.0.1 only: the example database password is public, and a dev service
+# reachable from the local network would expose its data.
 services:
+  # Postgres for the host (pnpm dev:setup, prisma migrate dev from the host).
   postgres:
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
   # API running on the host (pnpm dev): MinIO must be reachable on localhost:9000
   minio:
     ports:
@@ -12,3 +14,12 @@ services:
   facturx:
     ports:
       - "127.0.0.1:8000:8000"
+  # Mail catcher for development: SMTP on localhost:1025, web inbox on http://localhost:8025.
+  # Profile dev: a bare `docker compose up` does not start it; pnpm dev:setup and pnpm dev:infra name it.
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    profiles: ["dev"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
