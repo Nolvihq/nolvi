@@ -68,6 +68,16 @@ describe("cla.yml : déclencheurs et permissions (D-13)", () => {
     expect(condition).toContain("recheck");
     expect(condition).toContain("pull_request_target");
   });
+
+  it("ignore les pull requests ouvertes par Dependabot et Renovate, jamais web-flow dans l'allowlist", () => {
+    // Arrange
+    const condition = workflow.jobs.cla.if ?? "";
+
+    // Assert
+    expect(condition).toContain("github.event.pull_request.user.login != 'dependabot[bot]'");
+    expect(condition).toContain("github.event.pull_request.user.login != 'renovate[bot]'");
+    expect(claStep().with?.allowlist ?? "").not.toContain("web-flow");
+  });
 });
 
 describe("cla.yml : aucun code de pull request exécuté (T-01-17)", () => {

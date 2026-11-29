@@ -31,7 +31,10 @@ jobs:
     name: cla
     runs-on: ubuntu-latest
     # Le job ne tourne que sur la phrase de signature, sur `recheck` ou sur un evenement de pull request.
-    if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the Nolvi CLA v1 and I hereby sign it.') || github.event_name == 'pull_request_target'
+    # Les pull requests ouvertes par Dependabot ou Renovate sont ignorees : leurs commits n'ont pas d'auteur GitHub
+    # (un bot n'est pas un User en GraphQL), l'action retient alors le committer `web-flow`, absent de l'allowlist.
+    # Ajouter `web-flow` a l'allowlist exempterait tout commit cree par l'API avec un auteur inconnu.
+    if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the Nolvi CLA v1 and I hereby sign it.') || (github.event_name == 'pull_request_target' && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'renovate[bot]')
     permissions:
       actions: write
       contents: write
