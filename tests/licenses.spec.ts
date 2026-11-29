@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   NOTICE_SECTIONS,
+  assertInventoryFloor,
   OVERRIDES,
   classifyPython,
   effectiveLicense,
@@ -496,3 +497,39 @@ describe("THIRD_PARTY_NOTICES livré (D-09)", () => {
   });
 });
 
+
+describe("assertInventoryFloor (MD-02)", () => {
+  it("refuse un inventaire vide ou anormalement petit au lieu de passer au vert", () => {
+    // Act
+    const empty = () => assertInventoryFloor([], 500, "npm");
+    const truncated = () => assertInventoryFloor(new Array(12).fill({ name: "x" }), 500, "npm");
+
+    // Assert
+    expect(empty).toThrow(/anormalement petit : 0 paquets/);
+    expect(truncated).toThrow(/12 paquets, au moins 500/);
+  });
+
+  it("rend l'inventaire inchangé quand il atteint le plancher", () => {
+    // Arrange
+    const packages = new Array(500).fill({ name: "x" });
+
+    // Act
+    const checked = assertInventoryFloor(packages, 500, "npm");
+
+    // Assert
+    expect(checked).toBe(packages);
+  });
+
+  it("licenses-audit.mjs applique le plancher à check-npm (prod et dev) et à write, aucune lecture npm n'y échappe", () => {
+    // Arrange
+    const source = readFileSync(resolve(ROOT, "scripts/licenses-audit.mjs"), "utf8");
+
+    // Act
+    const reads = source.match(/readNpmInventory\(/g) ?? [];
+    const floored = source.match(/assertInventoryFloor\(readNpmInventory\(/g) ?? [];
+
+    // Assert : la définition plus les deux appels gardés, rien d'autre.
+    expect(reads).toHaveLength(3);
+    expect(floored).toHaveLength(2);
+  });
+});

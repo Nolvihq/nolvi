@@ -270,6 +270,22 @@ export function classifyPython(dist) {
   return dist.license?.trim() ?? "";
 }
 
+// --- Plancher d'inventaire -------------------------------------------------------------------------------------------
+/**
+ * Refuse un inventaire anormalement petit : un `pnpm licenses list` qui sort 0 avec `{}` (installation cassée ou
+ * partielle) ferait sinon passer l'audit au vert sans avoir évalué un seul paquet.
+ * @param {unknown[]} packages
+ * @param {number} minimum
+ * @param {string} label
+ * @returns {unknown[]} l'inventaire, inchangé
+ */
+export function assertInventoryFloor(packages, minimum, label) {
+  if (packages.length < minimum) {
+    throw new Error(`inventaire ${label} anormalement petit : ${packages.length} paquets, au moins ${minimum} attendus`);
+  }
+  return packages;
+}
+
 // --- Binaires de plateforme ------------------------------------------------------------------------------------------
 // Ces paquets n'existent que pour un système et une architecture : les garder dans les mentions ferait différer le texte
 // généré entre Windows, Linux et macOS. Un jeton de plateforme doit être suivi d'une architecture, pour ne pas écarter

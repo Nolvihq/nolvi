@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   NOTICES_HEADER,
+  assertInventoryFloor,
   classifyPython,
   effectiveLicense,
   evaluateExpression,
@@ -30,6 +31,10 @@ const repoRoot = resolve(here, "..");
 const NOTICES_PATH = resolve(repoRoot, "THIRD_PARTY_NOTICES");
 const WRITE_HINT = "node scripts/licenses-audit.mjs write";
 const MAX_BUFFER = 256 * 1024 * 1024;
+// Planchers très en dessous des inventaires réels (environ 1300 paquets au total, 700 en production) : ils ne
+// servent qu'à refuser un inventaire vide ou tronqué, jamais à suivre la croissance des dépendances.
+const MIN_NPM_PACKAGES = 500;
+const MIN_NPM_PROD_PACKAGES = 300;
 
 // Inventaire npm : { "<licence>": [{ name, versions, license, homepage, ... }] } aplati en liste de paquets.
 function readNpmInventory(extraArgs) {
@@ -48,6 +53,8 @@ function readNpmInventory(extraArgs) {
     packages.map((pkg) => ({ ...pkg, license: pkg.license ?? license })),
   );
 }
+
+const readNpmProdInventory = () => assertInventoryFloor(readNpmInventory(["--prod"]), MIN_NPM_PROD_PACKAGES, "npm (prod)");
 
 // Évalue chaque paquet ; renvoie le décompte par licence et les violations.
 function audit(packages) {
@@ -100,8 +107,9 @@ function warnOnDrift(key, expected, label) {
 }
 
 function checkNpm() {
-  const violations = report("npm (prod et dev)", readNpmInventory([]));
-  const prod = renderNoticesSection(withEffectiveLicense(readNpmInventory(["--prod"])));
+  const all = assertInventoryFloor(readNpmInventory([]), MIN_NPM_PACKAGES, "npm");
+  const violations = report("npm (prod et dev)", all);
+  const prod = renderNoticesSection(withEffectiveLicense(readNpmProdInventory()));
   warnOnDrift("npm", prod, "npm");
   return violations === 0 ? 0 : 1;
 }
@@ -114,7 +122,7 @@ function checkPython([jsonPath]) {
 }
 
 function write(args) {
-  const sections = { npm: renderNoticesSection(withEffectiveLicense(readNpmInventory(["--prod"]))) };
+  const sections = { npm: renderNoticesSection(withEffectiveLicense(readNpmProdInventory())) };
   const flag = args.indexOf("--python-json");
   if (flag !== -1) sections.python = renderNoticesSection(readPythonInventory(args[flag + 1]));
   const base = existsSync(NOTICES_PATH) ? readNotices() : NOTICES_HEADER;
