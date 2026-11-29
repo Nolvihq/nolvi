@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@nestjs/common": "11.1.26",
-    "@nestjs/core": "11.1.26",
+    "@nestjs/core": "12.6.0",
     "@nestjs/platform-express": "11.1.26",
     "@thallesp/nestjs-better-auth": "2.6.1",
     "@tiptap/core": "3.26.1",
