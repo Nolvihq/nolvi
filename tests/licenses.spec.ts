@@ -1,13 +1,22 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  NOTICE_SECTIONS,
   OVERRIDES,
   classifyPython,
   effectiveLicense,
   evaluateExpression,
+  extractSection,
   isPlatformBinary,
+  mergeNotices,
   renderNoticesSection,
   validateOverrides,
 } from "../scripts/licenses-lib.mjs";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const readNotices = (): string => readFileSync(resolve(ROOT, "THIRD_PARTY_NOTICES"), "utf8").replace(/\r\n/g, "\n");
 
 // Garde des licences (phase 1 v1.4, OSS-07, D-09) : évaluateur d'expressions SPDX, filtre des binaires de plateforme,
 // rendu déterministe des mentions tierces. Cas purs : ni pnpm, ni Docker, ni réseau.
@@ -362,3 +371,128 @@ describe("renderNoticesSection pour Python", () => {
     ]);
   });
 });
+
+describe("mergeNotices : la section écrite à la main survit à la régénération (D-09)", () => {
+  const manuel =
+    "System components in the images\n===============================\n\nCaddy | x | Apache-2.0 | https://example.org\n";
+  const texte = [
+    "En-tête écrit à la main",
+    "",
+    NOTICE_SECTIONS.npm.begin,
+    "ancien | MIT | -",
+    NOTICE_SECTIONS.npm.end,
+    "",
+    NOTICE_SECTIONS.python.begin,
+    "vieux | MIT | -",
+    NOTICE_SECTIONS.python.end,
+    "",
+    manuel,
+  ].join("\n");
+
+  it("ne change que les blocs générés, le reste octet pour octet", () => {
+    // Act
+    const fusionne = mergeNotices(texte, { npm: "neuf | MIT | -", python: "frais | BSD | -" });
+
+    // Assert
+    expect(extractSection(fusionne, "npm")).toBe("neuf | MIT | -");
+    expect(extractSection(fusionne, "python")).toBe("frais | BSD | -");
+    expect(fusionne.startsWith("En-tête écrit à la main\n\n")).toBe(true);
+    expect(fusionne.endsWith(manuel)).toBe(true);
+  });
+
+  it("est idempotent", () => {
+    // Arrange
+    const sections = { npm: "neuf | MIT | -", python: "frais | BSD | -" };
+
+    // Act
+    const une = mergeNotices(texte, sections);
+    const deux = mergeNotices(une, sections);
+
+    // Assert
+    expect(deux).toBe(une);
+  });
+
+  it("ne touche pas au bloc absent de la fusion", () => {
+    // Act
+    const fusionne = mergeNotices(texte, { npm: "neuf | MIT | -" });
+
+    // Assert
+    expect(extractSection(fusionne, "python")).toBe("vieux | MIT | -");
+  });
+
+  it("accepte un fichier en fins de ligne CRLF", () => {
+    // Act
+    const fusionne = mergeNotices(texte.replace(/\n/g, "\r\n"), { npm: "neuf | MIT | -" });
+
+    // Assert
+    expect(extractSection(fusionne, "npm")).toBe("neuf | MIT | -");
+    expect(fusionne).not.toContain("\r");
+  });
+
+  it("ajoute à la fin un bloc dont les marqueurs manquent", () => {
+    // Act
+    const fusionne = mergeNotices("Début\n", { python: "frais | BSD | -" });
+
+    // Assert
+    expect(extractSection(fusionne, "python")).toBe("frais | BSD | -");
+    expect(fusionne.startsWith("Début\n")).toBe(true);
+  });
+});
+
+describe("THIRD_PARTY_NOTICES livré (D-09)", () => {
+  const notices = readNotices();
+  const system = notices.slice(notices.indexOf("System components in the images\n"));
+
+  it("a les blocs npm et Python générés, sans binaire de plateforme", () => {
+    // Act
+    const blocs = [extractSection(notices, "npm"), extractSection(notices, "python")];
+
+    // Assert
+    for (const bloc of blocs) {
+      expect(bloc).toBeTruthy();
+      expect(bloc).not.toMatch(/-(win32|linux|darwin)-/);
+    }
+    expect(extractSection(notices, "python")).toMatch(/^saxonche \| MPL-2\.0 \|/m);
+  });
+
+  it("place la section des composants système après les blocs générés", () => {
+    // Assert
+    expect(notices.indexOf("System components in the images\n")).toBeGreaterThan(
+      notices.indexOf(NOTICE_SECTIONS.python.end),
+    );
+  });
+
+  it.each([
+    "Debian",
+    "Chromium",
+    "Ghostscript",
+    "Eclipse Temurin",
+    "veraPDF",
+    "pango",
+    "cairo",
+    "gdk-pixbuf",
+    "nginx",
+    "Caddy",
+    "PostgreSQL",
+    "Redis",
+    "MinIO",
+  ])("nomme %s avec une licence et une source", (composant) => {
+    // Arrange
+    const ligne = system.split("\n").find((l) => l.startsWith(composant));
+
+    // Act
+    const champs = (ligne ?? "").split(" | ");
+
+    // Assert
+    expect(ligne, composant).toBeDefined();
+    expect(champs.length, composant).toBeGreaterThanOrEqual(4);
+    expect(champs.at(-1), composant).toMatch(/https:\/\/|\/usr\/share\/doc\/|\/opt\/verapdf\//);
+  });
+
+  it("ne cite ni .planning ni private/", () => {
+    // Assert
+    expect(notices).not.toContain(".planning");
+    expect(notices).not.toMatch(/(^|[\s/])private\//m);
+  });
+});
+
