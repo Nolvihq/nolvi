@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -144,4 +145,105 @@ describe("docker-compose.release.yml (D-17)", () => {
     expect(keys(release).length).toBeGreaterThan(0);
     expect(Object.keys(release.volumes ?? {}).sort()).toEqual(Object.keys(source.volumes ?? {}).sort());
   });
+});
+
+type WorkflowStep = { name?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown> };
+type WorkflowJob = { if?: string; permissions?: Record<string, string>; steps: WorkflowStep[] };
+type Workflow = {
+  on: { push?: { tags?: string[] }; workflow_dispatch?: { inputs?: Record<string, { type?: string; required?: boolean; default?: unknown }> } };
+  permissions?: Record<string, string>;
+  jobs: Record<string, WorkflowJob>;
+};
+
+describe(".github/workflows/release.yml (D-04)", () => {
+  const WORKFLOW = ".github/workflows/release.yml";
+  const raw = read(WORKFLOW);
+  const workflow = parse(raw) as Workflow;
+  const GATE = "vars.KESSEL_RELEASE_PUBLISH == 'true'";
+  const PIPELINE = ["scripts/release.mjs version", "scripts/release.mjs notes", "scripts/release-images.sh", "scripts/release-smoke.sh"];
+  const runOf = (job: WorkflowJob): string[] => job.steps.map((step) => step.run ?? "");
+  const indexOf = (job: WorkflowJob, needle: string): number => runOf(job).findIndex((run) => run.includes(needle));
+  const inner = (expr: string | undefined): string => (expr ?? "").replace(/^\$\{\{\s*/, "").replace(/\s*\}\}$/, "");
+
+  it("se déclenche sur les tags v* et sur workflow_dispatch (tag requis, publish booléen faux par défaut)", () => {
+    const inputs = workflow.on.workflow_dispatch?.inputs ?? {};
+
+    expect(workflow.on.push?.tags).toContain("v*");
+    expect(inputs.tag).toMatchObject({ type: "string", required: true });
+    expect(inputs.publish).toMatchObject({ type: "boolean", default: false });
+    expect(workflow.permissions).toEqual({ contents: "read" });
+  });
+
+  it("a exactement deux jobs, publish derrière la variable du dépôt et dry-run sur la négation exacte", () => {
+    const { "dry-run": dryRun, publish } = workflow.jobs;
+
+    expect(Object.keys(workflow.jobs).sort()).toEqual(["dry-run", "publish"]);
+    expect(publish.if).toContain(GATE);
+    expect(inner(dryRun.if)).toBe(`!(${inner(publish.if)})`);
+    expect(dryRun.permissions).toEqual({ contents: "read" });
+    expect(publish.permissions).toEqual({ contents: "write", packages: "write" });
+  });
+
+  it.each(["dry-run", "publish"])("le job %s appelle les mêmes scripts que le dry run local, dans l'ordre", (name) => {
+    const job = workflow.jobs[name];
+
+    const positions = PIPELINE.map((needle) => indexOf(job, needle));
+
+    expect(positions.every((position) => position >= 0), positions.join(",")).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  });
+
+  it("seul publish se connecte à GHCR, pousse et crée la release brouillon, après le smoke", () => {
+    const { "dry-run": dryRun, publish } = workflow.jobs;
+    const smoke = indexOf(publish, "scripts/release-smoke.sh");
+    const login = publish.steps.findIndex((step) => (step.uses ?? "").startsWith("docker/login-action@"));
+    const push = indexOf(publish, "scripts/release-push.sh");
+    const draft = indexOf(publish, "gh release create");
+
+    expect(JSON.stringify(dryRun)).not.toMatch(/docker\/login-action|release-push\.sh|gh release/);
+    expect(login).toBeGreaterThan(smoke);
+    expect(push).toBeGreaterThan(login);
+    expect(draft).toBeGreaterThan(push);
+  });
+
+  it("la release brouillon vérifie le tag, prend les notes du CHANGELOG et joint les fichiers d'installation", () => {
+    const line = runOf(workflow.jobs.publish).find((run) => run.includes("gh release create")) ?? "";
+
+    for (const part of ["--draft", "--verify-tag", "--notes-file", "docker-compose.release.yml", ".env.example", "Caddyfile"]) {
+      expect(line, part).toContain(part);
+    }
+  });
+
+  it("aucune expression dans un run, actions épinglées par SHA, seul secret GITHUB_TOKEN dans publish", () => {
+    const runs = Object.values(workflow.jobs).flatMap(runOf);
+    const usesLines = raw.split(/\r?\n/).filter((line) => /^\s*-?\s*uses:/.test(line));
+    const secrets = raw.match(/secrets\.[A-Za-z_]+/g) ?? [];
+
+    expect(runs.filter((run) => run.includes("${{"))).toEqual([]);
+    expect(usesLines.length).toBeGreaterThan(0);
+    for (const line of usesLines) expect(line).toMatch(/@[0-9a-f]{40} # v\d/);
+    expect(secrets).toEqual(["secrets.GITHUB_TOKEN"]);
+    expect(JSON.stringify(workflow.jobs.publish)).toContain("secrets.GITHUB_TOKEN");
+  });
+});
+
+describe("publication jamais appelée par le dry run (D-04)", () => {
+  const codeLines = (rel: string): string[] =>
+    read(rel)
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*#/.test(line));
+
+  it.each(["scripts/release-dry-run.sh", "scripts/release-smoke.sh"])("%s ne pousse ni ne se connecte", (rel) => {
+    expect(codeLines(rel).filter((line) => /release-push\.sh|docker push|docker login/.test(line))).toEqual([]);
+  });
+
+  it.each([[["1.3.0"]], [["9.9.9"]], [["1.3", "--confirm-push"]], [["1.3.0; id", "--confirm-push"]]])(
+    "scripts/release-push.sh refuse %j (sortie 2, aucun appel docker)",
+    (args) => {
+      const result = spawnSync("bash", ["scripts/release-push.sh", ...args], { cwd: ROOT, encoding: "utf8" });
+
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain("[release-push] REFUS");
+    },
+  );
 });
