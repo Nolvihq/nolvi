@@ -42,7 +42,7 @@
     "yaml": "2.9.1"
   },
   "dependencies": {
-    "@nestjs/common": "11.1.26",
+    "@nestjs/common": "12.6.0",
     "@nestjs/core": "11.1.26",
     "@nestjs/platform-express": "11.1.26",
     "@thallesp/nestjs-better-auth": "2.6.1",
