@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { OwnerOnlyState } from "./owner-only-state";
@@ -25,6 +25,29 @@ type TabValue = (typeof TAB_VALUES)[number];
 
 const DEFAULT_TAB: TabValue = "revenue";
 
+interface PageParams extends PeriodChange {
+  tab: TabValue;
+}
+
+function toSearchParams(next: PageParams): URLSearchParams {
+  const params = new URLSearchParams();
+  if (next.tab !== DEFAULT_TAB) params.set("tab", next.tab);
+  if (next.period !== DEFAULT_PERIOD) params.set("period", next.period);
+  if (next.period === CUSTOM_PERIOD) {
+    if (next.from) params.set("from", next.from);
+    if (next.to) params.set("to", next.to);
+  }
+  return params;
+}
+
+const WRITE_ID_KEY = "profitabilityWriteId";
+
+function readWriteId(state: unknown): number | null {
+  if (typeof state !== "object" || state === null) return null;
+  const value = (state as Record<string, unknown>)[WRITE_ID_KEY];
+  return typeof value === "number" ? value : null;
+}
+
 function isTabValue(value: string | null): value is TabValue {
   return value !== null && (TAB_VALUES as readonly string[]).includes(value);
 }
@@ -45,22 +68,38 @@ export function ProfitabilityPage() {
   // `new Date()` n'est que l'horloge passée à la résolution partagée (fuseau Europe/Paris).
   const resolved = useMemo(() => resolvePageWindow(period, from, to, new Date()), [period, from, to]);
 
-  const writeParams = (nextTab: TabValue, next: PeriodChange) => {
-    const params = new URLSearchParams();
-    if (nextTab !== DEFAULT_TAB) params.set("tab", nextTab);
-    if (next.period !== DEFAULT_PERIOD) params.set("period", next.period);
-    if (next.period === CUSTOM_PERIOD) {
-      if (next.from) params.set("from", next.from);
-      if (next.to) params.set("to", next.to);
-    }
-    setSearchParams(params, { replace: true });
+  // Dernier état écrit dans l'URL. React Router applique la navigation dans une transition : deux saisies
+  // rapprochées (« Du » puis « Au », ou une date puis un onglet) liraient sinon les valeurs du rendu précédent
+  // et écraseraient la première. La mise à jour fonctionnelle de setSearchParams part aussi de ce rendu.
+  // Chaque écriture porte un numéro dans le state de la navigation : un rendu intermédiaire d'une écriture
+  // plus ancienne ne resynchronise pas `latest`, une navigation externe (lien, retour arrière) le resynchronise.
+  const latest = useRef<PageParams>({ tab, period, from, to });
+  const lastWriteId = useRef(0);
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const locationWriteId = readWriteId(location.state);
+  useEffect(() => {
+    const isOwnStaleWrite =
+      navigationType === "REPLACE" && locationWriteId !== null && locationWriteId !== lastWriteId.current;
+    if (isOwnStaleWrite) return;
+    latest.current = { tab, period, from, to };
+  }, [location.key, navigationType, locationWriteId, tab, period, from, to]);
+
+  const writeParams = (change: Partial<PageParams>) => {
+    const before = toSearchParams(latest.current).toString();
+    const next = { ...latest.current, ...change };
+    const params = toSearchParams(next);
+    latest.current = next;
+    if (params.toString() === before) return;
+    lastWriteId.current += 1;
+    setSearchParams(params, { replace: true, state: { [WRITE_ID_KEY]: lastWriteId.current } });
   };
 
   const onTabChange = (value: string) => {
-    if (isTabValue(value)) writeParams(value, { period, from, to });
+    if (isTabValue(value)) writeParams({ tab: value });
   };
 
-  const onPeriodChange = (next: PeriodChange) => writeParams(tab, next);
+  const onPeriodChange = (next: Partial<PeriodChange>) => writeParams(next);
 
   return (
     <div>

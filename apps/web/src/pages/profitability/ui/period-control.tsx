@@ -75,6 +75,8 @@ export function resolvePageWindow(
   return { window: null, error: null };
 }
 
+// Une saisie de date n'envoie que le champ modifié, sans la période : la page fusionne avec le dernier
+// état écrit.
 export interface PeriodChange {
   period: PeriodValue;
   from?: string;
@@ -85,7 +87,7 @@ interface PeriodControlProps {
   period: PeriodValue;
   from?: string;
   to?: string;
-  onChange: (next: PeriodChange) => void;
+  onChange: (next: Partial<PeriodChange>) => void;
   resolved: PageWindow;
 }
 
@@ -127,7 +129,7 @@ export function PeriodControl({ period, from, to, onChange, resolved }: PeriodCo
                 type="date"
                 className="w-40"
                 value={from ?? ""}
-                onChange={(e) => onChange({ period, from: e.target.value, to })}
+                onChange={(e) => onChange({ from: e.target.value })}
               />
             </div>
             <div className="flex items-center gap-2">
@@ -137,7 +139,7 @@ export function PeriodControl({ period, from, to, onChange, resolved }: PeriodCo
                 type="date"
                 className="w-40"
                 value={to ?? ""}
-                onChange={(e) => onChange({ period, from, to: e.target.value })}
+                onChange={(e) => onChange({ to: e.target.value })}
               />
             </div>
           </>
