@@ -322,6 +322,22 @@ describe("classifyPython (D-09)", () => {
     expect(evaluateExpression(licence).allowed).toBe(true);
   });
 
+  it("refuse un classifier inconnu même à côté d'un classifier permissif (LW-09)", () => {
+    // Act
+    const mixed = classifyPython(
+      dist({ classifiers: ["License :: OSI Approved :: MIT License", "License :: Other/Proprietary License"] }),
+    );
+    const twoUnknown = classifyPython(
+      dist({ classifiers: ["License :: Other/Proprietary License", "License :: Free For Home Use"] }),
+    );
+
+    // Assert
+    expect(mixed).toBe("(MIT) AND Unknown");
+    expect(evaluateExpression(mixed).allowed).toBe(false);
+    expect(twoUnknown).toBe("Unknown");
+    expect(evaluateExpression(twoUnknown).allowed).toBe(false);
+  });
+
   it("traite un classifier inconnu comme inconnu, donc refusé", () => {
     // Act
     const licence = classifyPython(dist({ classifiers: ["License :: Other/Proprietary License"] }));

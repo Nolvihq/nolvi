@@ -254,7 +254,8 @@ const PYTHON_CLASSIFIERS = new Map([
 
 /**
  * Licence d'une distribution Python, en expression SPDX. Ordre : surcharge, License-Expression (PEP 639), classifiers
- * (plusieurs classifiers se lisent comme des alternatives, donc OR), puis champ License. Le champ License passe en
+ * (plusieurs classifiers connus se lisent comme des alternatives, donc OR ; un classifier inconnu parmi eux bloque
+ * le tout, car un classifier permissif ne doit pas absoudre un classifier non reconnu), puis champ License. Le champ License passe en
  * dernier : il contient souvent un texte de copyright. Sans aucune information : chaîne vide (donc inconnue).
  * @param {{ name: string, license_expression?: string, license?: string, classifiers?: string[] }} dist
  * @returns {string}
@@ -265,7 +266,10 @@ export function classifyPython(dist) {
   if (dist.license_expression?.trim()) return dist.license_expression.trim();
   const classifiers = dist.classifiers ?? [];
   if (classifiers.length > 0) {
-    return [...new Set(classifiers.map((c) => PYTHON_CLASSIFIERS.get(c.trim()) ?? "Unknown"))].join(" OR ");
+    const mapped = classifiers.map((c) => PYTHON_CLASSIFIERS.get(c.trim()) ?? "Unknown");
+    const known = [...new Set(mapped.filter((license) => license !== "Unknown"))];
+    if (known.length === mapped.length) return known.join(" OR ");
+    return known.length === 0 ? "Unknown" : `(${known.join(" OR ")}) AND Unknown`;
   }
   return dist.license?.trim() ?? "";
 }
