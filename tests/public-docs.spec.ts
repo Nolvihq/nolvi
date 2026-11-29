@@ -230,6 +230,17 @@ describe("guide d'auto-hébergement : cycle de vie complet (OSS-04)", () => {
   const smoke = read("scripts/release-smoke.sh");
   const operations = [...bashLines(section(guide, "Backup and restore")), ...bashLines(section(guide, "Update"))];
 
+  // IN-01 : le script du smoke répète le tag alpine en littéral, mot pour mot comme le guide (parité). Une montée de
+  // version qui oublie un des cinq endroits ferait diverger le guide de ce que le smoke éprouve.
+  it("utilise un seul tag alpine dans le guide et dans le smoke", () => {
+    const tags = (text: string): string[] => [...text.matchAll(/alpine:[0-9][0-9.]*/g)].map((match) => match[0]);
+
+    const all = [...tags(guide), ...tags(smoke)];
+
+    expect(all.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(all).size, all.join(" ")).toBe(1);
+  });
+
   // LW-04 : la garde de démarrage de l'api ne voit pas MINIO_ROOT_PASSWORD ; le guide doit dire de le remplacer.
   it("dit que MINIO_ROOT_PASSWORD n'est pas vérifié au démarrage et doit être remplacé", () => {
     const row = guide.split(/\r?\n/).find((line) => line.startsWith("| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`")) ?? "";
