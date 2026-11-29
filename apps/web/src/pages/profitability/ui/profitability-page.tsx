@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
@@ -25,6 +25,21 @@ type TabValue = (typeof TAB_VALUES)[number];
 
 const DEFAULT_TAB: TabValue = "revenue";
 
+interface PageParams extends PeriodChange {
+  tab: TabValue;
+}
+
+function toSearchParams(next: PageParams): URLSearchParams {
+  const params = new URLSearchParams();
+  if (next.tab !== DEFAULT_TAB) params.set("tab", next.tab);
+  if (next.period !== DEFAULT_PERIOD) params.set("period", next.period);
+  if (next.period === CUSTOM_PERIOD) {
+    if (next.from) params.set("from", next.from);
+    if (next.to) params.set("to", next.to);
+  }
+  return params;
+}
+
 function isTabValue(value: string | null): value is TabValue {
   return value !== null && (TAB_VALUES as readonly string[]).includes(value);
 }
@@ -45,22 +60,35 @@ export function ProfitabilityPage() {
   // `new Date()` n'est que l'horloge passée à la résolution partagée (fuseau Europe/Paris).
   const resolved = useMemo(() => resolvePageWindow(period, from, to, new Date()), [period, from, to]);
 
-  const writeParams = (nextTab: TabValue, next: PeriodChange) => {
-    const params = new URLSearchParams();
-    if (nextTab !== DEFAULT_TAB) params.set("tab", nextTab);
-    if (next.period !== DEFAULT_PERIOD) params.set("period", next.period);
-    if (next.period === CUSTOM_PERIOD) {
-      if (next.from) params.set("from", next.from);
-      if (next.to) params.set("to", next.to);
-    }
+  // Dernier état écrit dans l'URL. React Router applique la navigation dans une transition : deux saisies
+  // rapprochées (« Du » puis « Au », ou une date puis un onglet) liraient sinon les valeurs du rendu précédent
+  // et écraseraient la première. La mise à jour fonctionnelle de setSearchParams part aussi de ce rendu.
+  // `pendingSearch` : tant que l'URL n'a pas rattrapé la dernière écriture, un rendu intermédiaire ne
+  // resynchronise pas `latest` ; une navigation externe (retour arrière) le resynchronise.
+  const latest = useRef<PageParams>({ tab, period, from, to });
+  const pendingSearch = useRef<string | null>(null);
+  const search = searchParams.toString();
+  useEffect(() => {
+    if (pendingSearch.current !== null && pendingSearch.current !== search) return;
+    pendingSearch.current = null;
+    latest.current = { tab, period, from, to };
+  }, [search, tab, period, from, to]);
+
+  const writeParams = (change: Partial<PageParams>) => {
+    const before = toSearchParams(latest.current).toString();
+    const next = { ...latest.current, ...change };
+    const params = toSearchParams(next);
+    latest.current = next;
+    if (params.toString() === before) return;
+    pendingSearch.current = params.toString();
     setSearchParams(params, { replace: true });
   };
 
   const onTabChange = (value: string) => {
-    if (isTabValue(value)) writeParams(value, { period, from, to });
+    if (isTabValue(value)) writeParams({ tab: value });
   };
 
-  const onPeriodChange = (next: PeriodChange) => writeParams(tab, next);
+  const onPeriodChange = (next: PeriodChange) => writeParams(next);
 
   return (
     <div>
