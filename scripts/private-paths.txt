@@ -18,3 +18,8 @@ e2e/artifacts/
 packages/ai/evals/out/
 2026-06-24_candidature-nlnet-ngi-taler.md
 kessel-taler-genai-prompt-log.txt
+# Variantes imbriquées et matériel de clés : pathspecs glob de git (:(glob)), valables à toute profondeur.
+# .env.[!e]* couvre .env.production, .env.staging... sans toucher .env.example, qui est versionné.
+:(glob)**/.claude/settings.local.json
+:(glob)**/.env.[!e]*
+:(glob)**/*.p12

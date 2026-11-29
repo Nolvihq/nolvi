@@ -17,6 +17,8 @@ coverage/
 .env
 .env.*
 !.env.example
+# Certificats de signature (PKCS#12) : jamais versionnés, à aucune profondeur
+*.p12
 
 # Editor / OS
 .DS_Store

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -30,6 +31,9 @@ const REQUIRED_PATHS = [
   "packages/ai/evals/out/",
   "2026-06-24_candidature-nlnet-ngi-taler.md",
   "kessel-taler-genai-prompt-log.txt",
+  ":(glob)**/.claude/settings.local.json",
+  ":(glob)**/.env.[!e]*",
+  ":(glob)**/*.p12",
 ];
 
 // Copie du wrapper de agent-ready.spec.ts : importer ce spec ferait rejouer ses blocs describe dans ce run.
@@ -62,7 +66,15 @@ function privatePaths(): string[] {
 
 // Un dossier (entrée finissant par /) est interrogé par un fichier qu'il contiendrait : la réponse de
 // git check-ignore ne dépend alors pas de l'existence du dossier sur la machine (absent en CI).
+// Un pathspec glob (:(glob)**/motif) est interrogé par un fichier imbriqué qu'il doit couvrir.
+const GLOB_PREFIX = ":(glob)**/";
+
+function isGlobEntry(entry: string): boolean {
+  return entry.startsWith(GLOB_PREFIX);
+}
+
 function ignoreProbe(entry: string): string {
+  if (isGlobEntry(entry)) return `nested/dir/${entry.slice(GLOB_PREFIX.length).replace("[!e]*", "production").replace("*", "probe")}`;
   return entry.endsWith("/") ? `${entry}probe` : entry;
 }
 
@@ -78,6 +90,32 @@ describe("chemins privés", () => {
   it("tout chemin de la liste est ignoré par git", () => {
     for (const entry of privatePaths()) {
       expect(isIgnored(ignoreProbe(entry)), `non ignoré : ${entry}`).toBe(true);
+    }
+  });
+
+  // LW-07 : une entrée glob doit réellement couvrir un fichier imbriqué (et pas .env.example), sinon la preuve passerait
+  // à vide. Dépôt temporaire sans .gitignore : seuls les pathspecs de la liste sont en jeu.
+  it("les pathspecs glob de la liste couvrent les fichiers imbriqués, jamais .env.example", () => {
+    const globEntries = privatePaths().filter(isGlobEntry);
+    const dir = mkdtempSync(join(tmpdir(), "kessel-pathspec-"));
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: dir });
+      const probes = globEntries.map(ignoreProbe);
+      for (const file of [...probes, "apps/api/.env.example", ".env.example", "apps/x/keep.txt"]) {
+        mkdirSync(dirname(join(dir, file)), { recursive: true });
+        writeFileSync(join(dir, file), "x");
+      }
+      const matched = (entry: string): string[] =>
+        execFileSync("git", ["ls-files", "--others", "--", entry], { cwd: dir, encoding: "utf8" })
+          .split("\n")
+          .filter((line) => line.length > 0);
+
+      expect(globEntries.length).toBeGreaterThanOrEqual(3);
+      for (const entry of globEntries) {
+        expect(matched(entry), entry).toEqual([ignoreProbe(entry)]);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
