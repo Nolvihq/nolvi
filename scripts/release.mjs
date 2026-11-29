@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 //   node scripts/release.mjs version <tag> [--check-kessel-version]
 //       Affiche X.Y.Z pour un tag vX.Y ou vX.Y.Z (correctif absent = 0), rien d'autre sur stdout.
 //       Avec --check-kessel-version, échoue si KESSEL_VERSION (packages/shared/src/version.ts) diffère.
+//   node scripts/release.mjs notes <tag>
+//       Affiche le corps de la section ## [X.Y.Z] de CHANGELOG.md (notes de la release), échoue si elle manque.
 //
 // Code de sortie 1 et message sur stderr pour un tag refusé ou une sous-commande inconnue.
 
@@ -28,6 +30,25 @@ export function readKesselVersion(rootDir = ROOT) {
   const match = /export const KESSEL_VERSION = "([^"]+)"/.exec(readFileSync(file, "utf8"));
   if (!match) throw new Error("KESSEL_VERSION introuvable dans packages/shared/src/version.ts");
   return match[1];
+}
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Corps de la section `## [<version>]` de CHANGELOG.md (jusqu'au titre `## ` suivant), sans blancs autour.
+ * Lève une erreur si la section manque ou est vide : pas de release sans notes. Accepte LF et CRLF.
+ */
+export function extractChangelogSection(text, version) {
+  const heading = new RegExp(`^## \\[${escapeRegExp(version)}\\]`);
+  const lines = String(text).split(/\r?\n/);
+  const start = lines.findIndex((line) => heading.test(line));
+  if (start === -1) throw new Error(`Section ## [${version}] absente de CHANGELOG.md`);
+
+  const rest = lines.slice(start + 1);
+  const next = rest.findIndex((line) => line.startsWith("## "));
+  const body = (next === -1 ? rest : rest.slice(0, next)).join("\n").trim();
+  if (body === "") throw new Error(`Section ## [${version}] vide dans CHANGELOG.md`);
+  return body;
 }
 
 function fail(message) {
@@ -56,10 +77,24 @@ function runVersion(args) {
   process.stdout.write(`${version}\n`);
 }
 
+function runNotes(args) {
+  const [tag, ...extra] = args;
+  if (tag === undefined || extra.length > 0) fail("usage : node scripts/release.mjs notes <tag>");
+
+  try {
+    const version = normalizeTag(tag);
+    const changelog = readFileSync(resolve(ROOT, "CHANGELOG.md"), "utf8");
+    process.stdout.write(`${extractChangelogSection(changelog, version)}\n`);
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
 function main(argv) {
   const [command, ...args] = argv;
   if (command === "version") return runVersion(args);
-  fail(`sous-commande inconnue : ${command ?? "(aucune)"} (attendu : version)`);
+  if (command === "notes") return runNotes(args);
+  fail(`sous-commande inconnue : ${command ?? "(aucune)"} (attendu : version ou notes)`);
 }
 
 // CLI seulement quand ce fichier est le point d'entrée du processus, pas à l'import par une spec.
