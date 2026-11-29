@@ -128,3 +128,59 @@ describe("cla.yml : action épinglée et entrées (T-01-18, D-13)", () => {
     expect(String(claStep().with?.["lock-pullrequest-aftermerge"])).toBe("false");
   });
 });
+
+describe("CLA.md : texte et parité avec le workflow (D-06, D-13)", () => {
+  const cla = read(".github/CLA.md");
+  const claLines = cla.split(/\r?\n/);
+
+  it("a les sections attendues et déclare la version v1", () => {
+    // Arrange
+    const headings = claLines.filter((line) => /^#{1,3} /.test(line)).join("\n");
+
+    // Assert
+    for (const title of [
+      "Definitions",
+      "Copyright license",
+      "Patent license",
+      "Representations",
+      "Entities",
+      "No obligation",
+      "Governing law",
+    ]) {
+      expect(headings).toContain(title);
+    }
+    expect(cla).toContain("Version: v1");
+  });
+
+  it("contient verbatim la phrase de signature du workflow", () => {
+    // Arrange
+    const phrase = claStep().with?.["custom-pr-sign-comment"] ?? "";
+
+    // Assert
+    expect(phrase.length).toBeGreaterThan(0);
+    expect(cla).toContain(phrase);
+  });
+
+  it("nomme l'AGPL-3.0 et le droit de relicencier, dont une licence propriétaire pour /ee", () => {
+    expect(cla).toContain("AGPL-3.0");
+    expect(cla).toMatch(/relicense/i);
+    expect(cla).toMatch(/proprietary/i);
+    expect(cla).toContain("`/ee`");
+  });
+
+  it("annonce en tête un brouillon en attente de relecture juridique", () => {
+    // Arrange
+    const top = claLines.slice(0, 8).join("\n");
+
+    // Assert
+    expect(top).toMatch(/draft/i);
+    expect(top).toMatch(/legal review/i);
+  });
+
+  it("ne contient ni tiret long, ni référence à .planning ou private/", () => {
+    expect(cla).not.toContain("\u2014");
+    expect(cla).not.toContain("\u2013");
+    expect(cla).not.toContain(".planning");
+    expect(cla).not.toContain("private/");
+  });
+});
