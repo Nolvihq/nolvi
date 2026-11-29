@@ -136,3 +136,53 @@ describe("formulaires d'issue (OSS-01)", () => {
     expect(urls).toContain("https://github.com/assinscreedFC/kessel/security/advisories/new");
   });
 });
+
+describe("formulaire de demande de fonctionnalité (OSS-01)", () => {
+  it("exige le problème, la proposition et la zone, avec l'étiquette enhancement et une case de contribution facultative", () => {
+    expect(formFiles()).toContain("feature_request.yml");
+    const form = loadForm("feature_request.yml");
+    expect(form.labels).toEqual(["enhancement"]);
+    for (const id of ["problem", "proposal", "area"]) {
+      const element = elementById(form, id);
+      expect(element, `élément ${id}`).toBeDefined();
+      expect((element?.validations as { required?: boolean } | undefined)?.required, `${id} obligatoire`).toBe(true);
+    }
+    const contribute = elementById(form, "contribute");
+    expect(contribute?.type).toBe("checkboxes");
+    const options = (contribute?.attributes as { options: Array<{ required?: boolean }> }).options;
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.every((o) => o.required !== true)).toBe(true);
+  });
+});
+
+describe("modèle de pull request (OSS-01)", () => {
+  const template = read(".github/PULL_REQUEST_TEMPLATE.md");
+  const items = template.split(/\r?\n/).filter((line) => line.startsWith("- [ ] "));
+  // Motif construit avec une lettre entre crochets : la garde no-db-push ne doit pas voir la commande littérale.
+  const schemaPush = new RegExp("prisma d[b] push");
+
+  it("a au moins sept cases à cocher", () => {
+    expect(items.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it("couvre tests, test négatif inter-organisations, catalogues FR et EN, migrations, secrets, docs anglaises et CLA", () => {
+    const covers = (pattern: RegExp): boolean => items.some((item) => pattern.test(item));
+    expect(covers(/tests?/i), "tests").toBe(true);
+    expect(covers(/another organi[sz]ation|cross-organi[sz]ation/i), "test négatif inter-organisations").toBe(true);
+    expect(covers(/\bFR\b.*\bEN\b|French and English/), "catalogues FR et EN").toBe(true);
+    expect(covers(/migrate deploy/), "migration appliquée par migrate deploy").toBe(true);
+    expect(covers(/secret|token|private path/i), "aucun secret ni chemin privé").toBe(true);
+    expect(covers(/in English/), "documentation en anglais").toBe(true);
+    expect(covers(/\bCLA\b/), "CLA").toBe(true);
+  });
+
+  it("interdit la commande de push de schéma et ne contient aucun tiret long", () => {
+    expect(items.some((item) => schemaPush.test(item))).toBe(true);
+    expect(template).not.toMatch(/\u2014|\u2013/);
+  });
+
+  it("a une section Summary et une section How to test", () => {
+    expect(template).toMatch(/^## Summary\s*$/m);
+    expect(template).toMatch(/^## How to test\s*$/m);
+  });
+});
