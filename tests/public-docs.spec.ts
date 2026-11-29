@@ -230,6 +230,14 @@ describe("guide d'auto-hébergement : cycle de vie complet (OSS-04)", () => {
   const smoke = read("scripts/release-smoke.sh");
   const operations = [...bashLines(section(guide, "Backup and restore")), ...bashLines(section(guide, "Update"))];
 
+  // LW-04 : la garde de démarrage de l'api ne voit pas MINIO_ROOT_PASSWORD ; le guide doit dire de le remplacer.
+  it("dit que MINIO_ROOT_PASSWORD n'est pas vérifié au démarrage et doit être remplacé", () => {
+    const row = guide.split(/\r?\n/).find((line) => line.startsWith("| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`")) ?? "";
+
+    expect(row).toContain("never sees the password");
+    expect(row).toContain("always replace it");
+  });
+
   it("a les sections d'exploitation", () => {
     const found = headings(guide);
     for (const heading of [

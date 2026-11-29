@@ -173,7 +173,7 @@ The API checks these variables at startup and stops with a message that names th
 | `WEBHOOK_ENCRYPTION_KEY` | Encrypts the secrets of outgoing webhooks at rest | `openssl rand -hex 32` (exactly 64 hex characters) | Yes |
 | `STRIPE_SECRET_KEY` | Stripe secret key | Your Stripe key, or keep the placeholder without Stripe | Yes |
 | `STRIPE_WEBHOOK_SECRET` | Signature secret of the Stripe webhook | `stripe listen --print-secret` or the Stripe dashboard; leave empty until the webhook exists | No |
-| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | MinIO root account, read when MinIO starts | Keep the user, `openssl rand -hex 16` for the password | Yes |
+| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | MinIO root account, read when MinIO starts. The API never sees the password, so its startup check cannot refuse the example value: always replace it | Keep the user, `openssl rand -hex 16` for the password | Yes |
 | `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | Credentials the API uses for MinIO | The root account (same values), or a dedicated access key | Yes |
 | `MINIO_BUCKET` | Bucket of the signed documents | Keep `kessel-signed` | Yes |
 | `SIGNING_P12_PATH` | Path, inside the API container, of the certificate that signs proposals | Keep `/run/secrets/kessel-signing.p12` (see [Known limitations](#known-limitations)) | Yes |

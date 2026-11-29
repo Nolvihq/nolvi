@@ -30,6 +30,11 @@ export const PUBLISHED_SECRET_VALUES: Readonly<Record<string, readonly string[]>
 // Mots de passe de DATABASE_URL publiés : la valeur actuelle de .env.example et une plus ancienne de son historique.
 export const PUBLISHED_DATABASE_PASSWORDS: readonly string[] = Object.freeze(["changeme-postgres", "kessel"]);
 
+// MINIO_ROOT_PASSWORD (« changeme-minio » dans .env.example) n'est pas gardé non plus : le conteneur api ne le reçoit
+// pas, seul MinIO le lit. Un opérateur qui crée une clé d'accès dédiée et garde le mot de passe racine d'exemple passe
+// donc cette garde (MinIO reste sur le réseau interne de compose). docs/self-hosting.md demande de le remplacer.
+// POSTGRES_PASSWORD est couvert indirectement : il figure dans DATABASE_URL, et une valeur différente ne se connecte pas.
+
 // STRIPE_SECRET_KEY et ANTHROPIC_API_KEY ne sont pas refusées : une clé factice n'ouvre aucun accès, et une
 // instance sans Stripe doit démarrer avec la clé d'exemple exigée par env.validation.ts.
 
