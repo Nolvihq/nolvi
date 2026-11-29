@@ -24,7 +24,7 @@ docker compose version
 - Disk: the Kessel images take about 4.3 GB (API 2.75 GB, Factur-X 1.32 GB, dashboard and portal about 100 MB each), plus PostgreSQL, MinIO, Redis and Caddy. Plan at least 15 GB of free disk before your data. This is a starting point, not a measured minimum.
 - Memory: plan at least 4 GB of RAM for the whole stack. This figure has not been measured; confirm it on your own load. Building from source needs more while the API image builds.
 - `openssl` to generate secrets, and `git` plus Node.js 22 if you install from source or want `scripts/init-env.mjs` to generate the secrets for you.
-- Ports 80 and 443 free on the host (and 5174 if you keep the local portal origin).
+- Ports 80, 443 and 5174 free on the host. Caddy always publishes the three; [Troubleshooting](#troubleshooting) shows how to move them.
 
 ## Get the files
 
@@ -67,7 +67,7 @@ The script never overwrites an existing `.env` (it exits with an error instead).
 
 ```bash
 node scripts/init-env.mjs --out /opt/kessel/.env \
-  --set KESSEL_IMAGE_TAG=<version without the v, for example 1.3.1> \
+  --set KESSEL_IMAGE_TAG=1.3.1 \
   --set BETTER_AUTH_URL=https://kessel.example.com \
   --set APP_ORIGIN=https://kessel.example.com \
   --set PORTAL_APP_URL=https://portal.example.com
@@ -132,10 +132,15 @@ The API applies the database migrations itself when its container starts. Follow
 
 ```bash
 docker compose -f docker-compose.release.yml --env-file .env logs -f api
+```
+
+The migration line is `[entrypoint] migrations convergees`. Stop following the logs with Ctrl+C (the stack keeps running), then:
+
+```bash
 curl -fsS http://localhost/api/health
 ```
 
-The migration line is `[entrypoint] migrations convergees` and the health route answers `{"status":"ok"}`. For a source install, use `-f docker-compose.yml` in the first command.
+The health route answers `{"status":"ok"}`. For a source install, use `-f docker-compose.yml` in the logs command.
 
 ## First account
 
@@ -318,7 +323,7 @@ For a source install, use `-f docker-compose.yml` in both commands. Then remove 
 
 ## Known limitations
 
-- **Stripe card payment in the dashboard.** The prebuilt dashboard image is built without a Stripe publishable key. To accept cards in the dashboard, install from source and build the dashboard image with your key: `docker compose -f docker-compose.yml --env-file .env build --build-arg VITE_STRIPE_PUBLISHABLE_KEY=pk_live_... web`.
+- **Stripe card payment in the dashboard.** The prebuilt dashboard image is built without a Stripe publishable key. To accept cards in the dashboard, install from source and build the dashboard image with your key: `docker compose -f docker-compose.yml --env-file .env build --build-arg VITE_STRIPE_PUBLISHABLE_KEY=pk_live_... web`, then start the stack without `--build`. The compose file passes no build argument to `web`, so every later `up -d --build` rebuilds the dashboard without the key: run the build command again after each one.
 - **Proposal signature certificate.** Neither compose file mounts a signing certificate at `SIGNING_P12_PATH`. Until one is mounted, signing a proposal on its public page answers 503 and the rest of the application works. Create the `.p12` with the `openssl` commands of `.env.example` (with `SIGNING_P12_PASSPHRASE` as its passphrase) and mount it read-only in the `api` service, for example with the volume line `./kessel-signing.p12:/run/secrets/kessel-signing.p12:ro`. This mount is not covered by the release smoke.
 - **Architecture.** Images exist for `linux/amd64` only.
 - **Image size.** The API image is about 2.75 GB (Chromium is included to render PDFs), the Factur-X image about 1.32 GB.
