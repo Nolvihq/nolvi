@@ -1,0 +1,66 @@
+# Grouped version updates. Dependabot reads this file from the default branch only.
+#
+# Exact pins: the repository pins exact versions on purpose. "versioning-strategy:
+# increase" makes Dependabot raise the specifier to the new version and keep its style,
+# instead of widening it to a range.
+#
+# One pull request per dependency: "group-by: dependency-name" updates the same
+# dependency in every workspace manifest at once, so apps/api and the packages never
+# drift apart (tests/api-dependency-pins.spec.ts fails on drift and is the safety net).
+#
+# Cooldown: a new release waits 7 days before Dependabot proposes it, a buffer against
+# compromised or yanked releases (supply chain).
+#
+# Fallback: if the first run rewrites exact pins into ranges, switch to Renovate with
+# "rangeStrategy": "replace". The owner checks the first pull requests after the merge.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - "/"
+      - "/apps/*"
+      - "/packages/*"
+      - "/packages/shared/*"
+    schedule:
+      interval: weekly
+    versioning-strategy: increase
+    cooldown:
+      default-days: 7
+    groups:
+      npm-dependencies:
+        group-by: dependency-name
+        patterns:
+          - "*"
+
+  - package-ecosystem: uv
+    directory: "/services/facturx"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: docker
+    directories:
+      - "/apps/api"
+      - "/apps/web"
+      - "/apps/portal"
+      - "/services/facturx"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: docker-compose
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  # Keeps the full commit SHA pins of the actions (with their version comment) fresh.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

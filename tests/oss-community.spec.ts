@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,5 +185,110 @@ describe("modèle de pull request (OSS-01)", () => {
   it("a une section Summary et une section How to test", () => {
     expect(template).toMatch(/^## Summary\s*$/m);
     expect(template).toMatch(/^## How to test\s*$/m);
+  });
+});
+
+/** Fichiers suivis ou à suivre (hors ignorés) : la casse est celle de Git, donc celle de la CI Linux. */
+function trackedFiles(): string[] {
+  const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return out.split(/\r?\n/).filter((line) => line !== "");
+}
+
+/** Règles de CODEOWNERS : chemin puis propriétaires, commentaires et lignes vides exclus. */
+function codeownersRules(): Array<{ path: string; owners: string[] }> {
+  return read(".github/CODEOWNERS")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"))
+    .map((line) => {
+      const [path = "", ...owners] = line.split(/\s+/);
+      return { path, owners };
+    });
+}
+
+describe("CODEOWNERS (OSS-02)", () => {
+  const rules = codeownersRules();
+
+  it("la première règle attribue tout au mainteneur", () => {
+    expect(rules[0]).toEqual({ path: "*", owners: ["@assinscreedFC"] });
+    expect(rules.every((r) => r.owners.length > 0)).toBe(true);
+  });
+
+  it("nomme explicitement workflows, migrations, service Factur-X, config, compose, Caddyfile, sécurité et licence", () => {
+    const paths = rules.map((r) => r.path);
+    for (const expected of [
+      "/.github/",
+      "/packages/shared/db/prisma/migrations/",
+      "/services/facturx/",
+      "/apps/api/src/config/",
+      "/Caddyfile",
+      "/SECURITY.md",
+      "/LICENSE",
+    ]) {
+      expect(paths, expected).toContain(expected);
+    }
+    expect(paths.some((p) => p.startsWith("/docker-compose")), "fichiers compose").toBe(true);
+  });
+
+  it("chaque chemin sans glob existe dans Git, avec la même casse que sur Linux", () => {
+    const files = trackedFiles();
+    const missing = rules
+      .map((r) => r.path)
+      .filter((p) => !/[*?[]/.test(p))
+      .filter((p) => {
+        const rel = p.replace(/^\//, "").replace(/\/$/, "");
+        return !files.some((f) => f === rel || f.startsWith(`${rel}/`));
+      });
+    expect(missing).toEqual([]);
+  });
+});
+
+type DependabotUpdate = {
+  "package-ecosystem"?: string;
+  directory?: string;
+  directories?: string[];
+  schedule?: { interval?: string };
+  "versioning-strategy"?: string;
+  cooldown?: { "default-days"?: number };
+  groups?: Record<string, { "group-by"?: string }>;
+  "target-branch"?: string;
+};
+
+describe("Dependabot (OSS-02)", () => {
+  const config = parse(read(".github/dependabot.yml")) as { version?: number; updates?: DependabotUpdate[] };
+  const updates = config.updates ?? [];
+  const byEcosystem = (name: string): DependabotUpdate[] => updates.filter((u) => u["package-ecosystem"] === name);
+  const dirsOf = (u: DependabotUpdate): string[] => u.directories ?? (u.directory === undefined ? [] : [u.directory]);
+
+  it("est en version 2 et chaque entrée a un rythme hebdomadaire", () => {
+    expect(config.version).toBe(2);
+    expect(updates.length).toBeGreaterThanOrEqual(5);
+    expect(updates.every((u) => u.schedule?.interval === "weekly")).toBe(true);
+  });
+
+  it("npm couvre tous les manifestes du workspace, garde les versions exactes et regroupe par dépendance avec un délai de 7 jours", () => {
+    const [npm] = byEcosystem("npm");
+    expect(npm).toBeDefined();
+    expect(npm?.directories).toEqual(expect.arrayContaining(["/", "/apps/*", "/packages/*", "/packages/shared/*"]));
+    expect(npm?.["versioning-strategy"]).toBe("increase");
+    expect(npm?.cooldown?.["default-days"]).toBe(7);
+    expect(Object.values(npm?.groups ?? {}).some((g) => g["group-by"] === "dependency-name")).toBe(true);
+  });
+
+  it("uv, docker, compose et github-actions sont déclarés sur les bons dossiers", () => {
+    expect(byEcosystem("uv").flatMap(dirsOf)).toContain("/services/facturx");
+    expect(byEcosystem("docker").flatMap(dirsOf)).toEqual(
+      expect.arrayContaining(["/apps/api", "/apps/web", "/apps/portal", "/services/facturx"]),
+    );
+    expect(byEcosystem("docker-compose").flatMap(dirsOf)).toContain("/");
+    expect(byEcosystem("github-actions").flatMap(dirsOf)).toContain("/");
+  });
+
+  it("aucune entrée ne vise une autre branche que la branche par défaut", () => {
+    expect(updates.filter((u) => u["target-branch"] !== undefined)).toEqual([]);
   });
 });
