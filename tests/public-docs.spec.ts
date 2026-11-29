@@ -342,3 +342,48 @@ describe("SECURITY.md : versions maintenues", () => {
     expect(longDashLines(security)).toEqual([]);
   });
 });
+
+describe("CONTRIBUTING.md : installation en une commande et flux de contribution (OSS-08, D-10)", () => {
+  const contributing = read("CONTRIBUTING.md");
+  const signPhrase = /custom-pr-sign-comment:\s*(.+?)\s*$/m.exec(read(".github/workflows/cla.yml"))?.[1] ?? "";
+
+  it("a les sections et les étapes du fork au merge", () => {
+    const found = headings(contributing);
+    for (const heading of ["Development setup", "Running the app", "Tests", "Contribution flow"]) {
+      expect(found, heading).toContain(heading);
+    }
+    const flow = section(contributing, "Contribution flow");
+    for (const step of ["Fork", "Branch", "Tests", "Pull request", "CLA", "Review", "Merge"]) {
+      expect(headings(flow), step).toContain(step);
+    }
+  });
+
+  it("donne les commandes de dev, de test et de régénération des notices", () => {
+    for (const token of [
+      "pnpm dev:setup",
+      "--with-facturx",
+      "pnpm dev",
+      "Node 22",
+      "--maxWorkers=",
+      "docker rm -f $(docker ps -aq --filter label=org.testcontainers=true)",
+      "node scripts/licenses-audit.mjs write",
+    ]) {
+      expect(contributing, token).toContain(token);
+    }
+  });
+
+  it("cite la phrase de signature exacte du workflow CLA, le texte du CLA et recheck", () => {
+    expect(signPhrase.length).toBeGreaterThan(10);
+    const cla = section(contributing, "Contribution flow");
+    expect(cla).toContain(signPhrase);
+    expect(cla).toContain(".github/CLA.md");
+    expect(cla).toContain("recheck");
+  });
+
+  it("n'a plus les commandes périmées ni de tiret long", () => {
+    expect(contributing).not.toContain("prisma migrate dev");
+    expect(contributing).not.toContain("nx serve web");
+    expect(contributing).not.toContain("cp .env.example .env");
+    expect(longDashLines(contributing)).toEqual([]);
+  });
+});
