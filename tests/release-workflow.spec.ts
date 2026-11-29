@@ -98,6 +98,23 @@ describe("extractChangelogSection", () => {
   });
 });
 
+describe("image facturx (D-15)", () => {
+  it("copie uv depuis un tag de release épinglé x.y.z, jamais depuis un tag flottant", () => {
+    // Arrange : lignes hors commentaires, LF comme CRLF.
+    const lines = read("services/facturx/Dockerfile")
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*#/.test(line));
+
+    // Act
+    const uvSources = lines.filter((line) => line.includes("ghcr.io/astral-sh/uv"));
+
+    // Assert
+    expect(uvSources).toHaveLength(1);
+    expect(uvSources[0]).toMatch(/ghcr\.io\/astral-sh\/uv:\d+\.\d+\.\d+\s/);
+    expect(lines.filter((line) => /astral-sh\/uv:latest/.test(line))).toEqual([]);
+  });
+});
+
 describe("docker-compose.release.yml (D-17)", () => {
   const source = readCompose("docker-compose.yml");
   const release = readCompose("docker-compose.release.yml");

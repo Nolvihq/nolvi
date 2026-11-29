@@ -70,7 +70,8 @@ RUN curl -fsSL "https://software.verapdf.org/rel/${VERAPDF_VERSION%.*}/verapdf-g
     && verapdf --version
 
 # --- uv --------------------------------------------------------------------
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# Pinned uv release (no floating tag in a release image); Dependabot (docker ecosystem) keeps it fresh.
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 
