@@ -80,21 +80,25 @@ passes. The repository is `assinscreedFC/kessel`.
   - Option B, rewrite before going public. Consequences: every branch and every tag (`v1.0` to `v1.3`) gets new
     commit IDs and must be force-pushed; `main` is protected, so force pushes must be allowed on it for the
     duration and turned off again; the pull request refs `refs/pull/1` and `refs/pull/2` that GitHub keeps
-    still point to the old commits, and any existing clone or fork keeps them too; every collaborator re-clones.
-    Do it in a separate fresh clone, never in your working copy, with `git filter-repo` (installed separately),
-    and compare the counts before pushing anything:
+    still point to the old commits, and any existing clone or fork keeps them too; every collaborator, you
+    included, re-clones afterwards.
+    Run it after item 4 (the phase branch exists only locally until then, so a rewrite before the merge would
+    miss it and the merge would bring the trailers back). Work in a separate bare clone, never in your working
+    copy, with `git filter-repo` (installed separately). `git filter-repo` removes the `origin` remote, so add it
+    back before pushing, then push each branch and each tag you keep by name:
 
     ```bash
-    git clone https://github.com/assinscreedFC/kessel.git kessel-rewrite
-    cd kessel-rewrite
-    git fetch origin '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+    git clone --bare https://github.com/assinscreedFC/kessel.git kessel-rewrite.git
+    cd kessel-rewrite.git
     git filter-repo --message-callback 'import re; return re.sub(rb"(?mi)^co-authored-by:.*claude.*\n?", b"", message)'
     git log --all --format=%B | grep -i -c '^co-authored-by:.*claude'
+    git remote add origin https://github.com/assinscreedFC/kessel.git
+    git push --force origin main
+    git push --force origin v1.0 v1.1 v1.2 v1.3
     ```
 
-    Then push each branch you keep and each tag explicitly by name with `git push --force origin <branch>` and
-    `git push --force origin <tag>`. This rewrite has not been run in this repository; try it on a throwaway
-    copy first.
+    The count must print `0` before any push. The recipe was rehearsed on a scratch repository (bare clone,
+    rewrite, remote added back, push by name), not on this repository.
   - Rules for both options: history is never rewritten without this decision. Never use `git push --mirror` and
     never use `git push --all`: both would publish local-only branches. `backup/pre-coauthor-rewrite` must never
     be pushed; delete it locally once the decision is made:
@@ -117,8 +121,7 @@ passes. The repository is `assinscreedFC/kessel`.
 
 - [ ] **4. Merge the phase branch into `main` through a pull request.**
   Why: everything under `.github/` (CLA check, issue forms, Dependabot, CODEOWNERS, release workflow) acts only
-  from the default branch. Prerequisites: item 2 decided (a rewrite happens before this merge, on both
-  branches). Pull request #2 (v1.3) is already merged into `main` and the tag `v1.3` is pushed; this phase is
+  from the default branch. Prerequisites: item 2 decided. Pull request #2 (v1.3) is already merged into `main` and the tag `v1.3` is pushed; this phase is
   the next pull request.
 
   ```bash
@@ -128,7 +131,8 @@ passes. The repository is `assinscreedFC/kessel`.
   gh pr checks gsd/v1.4-phase-01-open-source --repo assinscreedFC/kessel --watch
   ```
 
-  Wait for the required checks `facturx-conformance` and `api-tests`, then merge.
+  Wait for the required checks `facturx-conformance` and `api-tests`, then merge. With option B of item 2, run
+  the rewrite now, delete the merged phase branch on the remote, and re-clone before going on.
 
 - [ ] **5. Add the new jobs to the required status checks of `main`.**
   Why: `main` requires only `facturx-conformance` and `api-tests` today. The secret scan and the licence audit
@@ -182,8 +186,11 @@ passes. The repository is `assinscreedFC/kessel`.
   git push origin "$sha:refs/heads/cla-signatures"
   ```
 
-  Do not add a protection rule to `cla-signatures`. Then, from a second GitHub account: fork the repository,
-  open a small pull request, check that the CLA comment appears, sign by commenting
+  Do not add a protection rule to `cla-signatures`. Then, from a second GitHub account: while the repository is
+  private, invite that account as a read collaborator first
+  (`gh api -X PUT repos/assinscreedFC/kessel/collaborators/<second-account> -f permission=pull`) and remove it
+  after the test; if it still cannot fork, run this test right after item 17, before announcing the repository.
+  Fork the repository, open a small pull request, check that the CLA comment appears, sign by commenting
   `I have read the Kessel CLA v1 and I hereby sign it.`, and check that the check turns green and that
   `signatures/v1/cla.json` appears on `cla-signatures`. Check that a Dependabot pull request is not blocked (the
   bot is in the allowlist). If the action fails to start, apply the vendored fallback of item 1. Once the check
@@ -232,7 +239,8 @@ passes. The repository is `assinscreedFC/kessel`.
 
 ## First public release
 
-The first public tag is `v1.3.1`. The tag `v1.3` stays untouched: it points to the commit before the packaging
+The first public tag is `v1.3.1` (product code is that of 1.3.0; `v1.4.0` is the alternative if you prefer to
+wait for the v1.4 features). The tag `v1.3` stays untouched: it points to the commit before the packaging
 and is never moved or deleted.
 
 - [ ] **12. Prepare the release commit.**
@@ -307,7 +315,9 @@ and is never moved or deleted.
   gh release edit v1.3.1 --repo assinscreedFC/kessel --draft=false
   ```
 
-  If the supported line changed, update the table of `SECURITY.md` (Supported Versions) in a pull request.
+  Then, in a pull request: remove the README sentence that says release images are not published yet (section
+  Status) and the "once a release is published" wording of its Quick start, and update the table of
+  `SECURITY.md` (Supported Versions) if the supported line changed.
 
 ## Switch the repository to public
 

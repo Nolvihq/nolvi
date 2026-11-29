@@ -158,12 +158,17 @@ describe("docs/readme-captures.md : captures à produire (D-08)", () => {
   });
 });
 
-// Section « ## [Unreleased] » de CHANGELOG.md, jusqu'à la section de version suivante.
+// Notes de la préparation open source : la section « ## [Unreleased] » de CHANGELOG.md tant qu'elle a des
+// sous-sections, sinon la section de version suivante (la release v1.3.1 renomme Unreleased et en recrée une vide,
+// RELEASING.md point 12) : la garde reste verte après la release.
 export function unreleased(changelog: string): string {
   const start = changelog.indexOf("## [Unreleased]");
   if (start < 0) return "";
   const next = changelog.indexOf("\n## [", start + 1);
-  return changelog.slice(start, next < 0 ? undefined : next);
+  const notes = changelog.slice(start, next < 0 ? undefined : next);
+  if (notes.includes("\n### ") || next < 0) return notes;
+  const after = changelog.indexOf("\n## [", next + 1);
+  return changelog.slice(next + 1, after < 0 ? undefined : after);
 }
 
 describe("CHANGELOG.md, AGENTS.md et gabarit de release (OSS-03, D-07)", () => {
