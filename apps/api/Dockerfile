@@ -9,7 +9,7 @@
 
 # ---- Stage build ----
 # node:22 : @nestjs/schedule@12 exige Node >= 20.19, alignement CI Node 22.
-FROM node:22-slim AS build
+FROM node:25-slim AS build
 WORKDIR /app
 
 # Puppeteer NE DOIT PAS télécharger son Chromium bundlé (~150 Mo glibc inutile : on utilise le
@@ -43,7 +43,7 @@ RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" \
 # node_modules par-package (symlinks pnpm). Le bundle apps/api/dist/ résout ses externes en
 # remontant apps/api/node_modules -> node_modules racine. C'est l'arbre pnpm intact qui garantit
 # la résolution (notamment le client Prisma généré, à côté de @prisma/client, jamais hoisté).
-FROM node:22-slim AS runtime
+FROM node:25-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
