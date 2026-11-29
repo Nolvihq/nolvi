@@ -35,13 +35,13 @@ const jobs = Object.values(workflow.jobs);
 const claStep = (): WorkflowStep => workflow.jobs.cla.steps[0];
 
 describe("cla.yml : déclencheurs et permissions (D-13)", () => {
-  it("écoute pull_request_target (opened, closed, synchronize) et issue_comment (created)", () => {
+  it("écoute pull_request_target (opened, reopened, closed, synchronize) et issue_comment (created)", () => {
     // Arrange / Act
     const triggers = workflow.on;
 
     // Assert
     expect(Object.keys(triggers).sort()).toEqual(["issue_comment", "pull_request_target"]);
-    expect([...(triggers.pull_request_target.types ?? [])].sort()).toEqual(["closed", "opened", "synchronize"]);
+    expect([...(triggers.pull_request_target.types ?? [])].sort()).toEqual(["closed", "opened", "reopened", "synchronize"]);
     expect(triggers.issue_comment.types).toEqual(["created"]);
   });
 
