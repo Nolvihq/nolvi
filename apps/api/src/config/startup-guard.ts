@@ -1,5 +1,6 @@
 import { isConfiguredValue, resolveInstanceConfig } from "@kessel/shared";
 import { INVALID_AUTH_URL, isAbsoluteHttpUrl, StartupConfigError } from "./migration-config";
+import { assertNoPublishedSecrets } from "./published-secrets";
 
 // assertMigrationConfig vit dans migration-config.ts (sans import de @kessel/shared, voir son en-tête) ; il est
 // réexporté ici pour que les gardes de configuration restent au même endroit pour leurs appelants.
@@ -30,6 +31,11 @@ export function assertStartupConfig(env: Record<string, string | undefined>): vo
   const authUrl = (env.BETTER_AUTH_URL ?? "").trim();
   if (authUrl !== "" && !isAbsoluteHttpUrl(authUrl)) {
     throw new StartupConfigError(INVALID_AUTH_URL);
+  }
+  // D-14 : seconde barrière après la migration (code 3), pour une API lancée sans passer par l'entrypoint.
+  // Production seulement : dev, specs et CI utilisent les valeurs d'exemple, publiques de toute façon.
+  if (env.NODE_ENV === "production") {
+    assertNoPublishedSecrets(env);
   }
 }
 
