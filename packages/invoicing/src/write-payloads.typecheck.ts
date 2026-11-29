@@ -1,6 +1,6 @@
 // Garde de compilation (03 IN-03) : ce fichier échoue à tsc si les payloads d'écriture Prisma des colonnes
 // d'acompte cessent d'être contrôlés (régression : retour de `as never`). Aucun runtime ; non exécuté par vitest.
-import type { Prisma } from "@kessel/db";
+import type { Prisma } from "@nolvi/db";
 
 // Champ mal orthographié sur la mise à jour d'une facture.
 const badEmailStatus: Prisma.InvoiceUncheckedUpdateInput = {

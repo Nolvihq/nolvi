@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parisToday } from "@kessel/shared";
+import { parisToday } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 
 // e2e /api/profitability/* (PROFIT-01..04) — Postgres RÉEL, vrai membre (addMember), AUCUN mock.
@@ -56,7 +56,7 @@ describe("e2e /api/profitability (owner-only, validation, CSV, confidentialité 
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),

@@ -1,7 +1,7 @@
 // PaymentService — domaine paiements Stripe (Phase 3, PAY-01..05).
 // handleWebhookEvent + getPublicPaymentByToken implémentés (PAY-02..04). Pas de solde automatique (D-16).
 //
-// FOUND-05 : ce service importe UNIQUEMENT @kessel/db + @kessel/shared (+ node:crypto).
+// FOUND-05 : ce service importe UNIQUEMENT @nolvi/db + @nolvi/shared (+ node:crypto).
 // L'orchestration cross-domaine (proposals → payments) est faite dans apps/api (Plan 02).
 //
 // T-3-card : client_secret JAMAIS loggé. STRIPE_SECRET_KEY lu uniquement depuis env (stripe.provider.ts).
@@ -13,7 +13,7 @@
 import { randomUUID } from "node:crypto";
 import { Injectable, Inject, Logger } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { toCents } from "@kessel/shared";
+import { toCents } from "@nolvi/shared";
 import {
   STRIPE_CLIENT,
   type StripeLike,
@@ -23,19 +23,19 @@ import {
   isPayablePaymentIntent,
 } from "./stripe.tokens";
 
-// Chargement paresseux de basePrisma : @kessel/db/client.ts lit DATABASE_URL au chargement du
+// Chargement paresseux de basePrisma : @nolvi/db/client.ts lit DATABASE_URL au chargement du
 // module et lève une erreur si absent. En test, DATABASE_URL est fixé dynamiquement dans
 // bootTestApp AVANT le premier appel aux méthodes async — le dynamic import() garantit que le
 // module DB n'est chargé qu'à l'exécution, pas à la collecte des specs.
 // Note : pas de cache module-level (_basePrisma singleton) pour éviter les problèmes d'isolation
 // entre tests dans le même process vitest.
-async function getBasePrisma(): Promise<typeof import("@kessel/db").basePrisma> {
-  const mod = await import("@kessel/db");
+async function getBasePrisma(): Promise<typeof import("@nolvi/db").basePrisma> {
+  const mod = await import("@nolvi/db");
   return mod.basePrisma;
 }
 
-async function getDb(): Promise<typeof import("@kessel/db").db> {
-  const mod = await import("@kessel/db");
+async function getDb(): Promise<typeof import("@nolvi/db").db> {
+  const mod = await import("@nolvi/db");
   return mod.db;
 }
 
@@ -109,7 +109,7 @@ function toPublicLocale(value: string | null | undefined): "fr" | "en" {
 }
 
 // PaymentReceivedPayload — exported so apps/api StripeWebhookController can type the result.
-// FOUND-05 : ce type est défini ICI (@kessel/payments) — jamais de @nestjs/event-emitter import.
+// FOUND-05 : ce type est défini ICI (@nolvi/payments) — jamais de @nestjs/event-emitter import.
 // apps/api/webhook-events.ts#PaymentReceivedEvent mirrors this shape.
 export interface PaymentReceivedPayload {
   paymentId: string;
@@ -134,7 +134,7 @@ export class PaymentService {
 
   constructor(
     @Inject(STRIPE_CLIENT) private readonly stripe: StripeLike,
-    // basePrisma injected via module-level import (not DI) — same pattern as @kessel/proposals
+    // basePrisma injected via module-level import (not DI) — same pattern as @nolvi/proposals
   ) {}
 
   /**
@@ -294,7 +294,7 @@ export class PaymentService {
     let invoiceView: PublicPaymentView["invoice"] = null;
     let invoicePaid = false;
     if (payment.invoiceId) {
-      // Lecture SQL de la table Invoice (autorisée FOUND-05 : aucun import @kessel/invoicing).
+      // Lecture SQL de la table Invoice (autorisée FOUND-05 : aucun import @nolvi/invoicing).
       const invoice = await kysely
         .selectFrom("Invoice")
         .where("id", "=", payment.invoiceId)
@@ -392,7 +392,7 @@ export class PaymentService {
       .selectAll()
       .executeTakeFirst();
 
-    // PI inconnu de Kessel (pas dans notre DB) → ignorer silencieusement.
+    // PI inconnu de Nolvi (pas dans notre DB) → ignorer silencieusement.
     if (!payment) return;
 
     // Forward-only : PAID est terminal (T-3-replay). FAILED ne bloque que les événements d'échec : un

@@ -1,6 +1,6 @@
 import { HttpException, HttpStatus } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ACCOUNT_ERROR_CODE, QUOTE_LINE_MAX_AMOUNT } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE, QUOTE_LINE_MAX_AMOUNT } from "@nolvi/shared";
 import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError } from "../run-tool";
 import { McpValidationError } from "../validate-dto";

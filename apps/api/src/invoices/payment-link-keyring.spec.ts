@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { derivePaymentToken, hashPaymentToken } from "@kessel/payments";
+import { derivePaymentToken, hashPaymentToken } from "@nolvi/payments";
 import {
   LEGACY_KID,
   buildKeyring,

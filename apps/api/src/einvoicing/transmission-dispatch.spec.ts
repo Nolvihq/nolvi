@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { FAKE_LOST_RESPONSE, FakePaAdapter, fakeLifecycleEvents } from "@kessel/einvoicing";
+import { FAKE_LOST_RESPONSE, FakePaAdapter, fakeLifecycleEvents } from "@nolvi/einvoicing";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
@@ -35,7 +35,7 @@ interface Queued {
 
 type DispatchModule = typeof import("./transmission-dispatch.service");
 type JobModule = typeof import("./transmission-dispatch.job");
-type StorageModule = typeof import("@kessel/proposals");
+type StorageModule = typeof import("@nolvi/proposals");
 type FinalizationModule = typeof import("../invoices/invoice-finalization.service");
 
 describe("envoi des transmissions à la plateforme agréée (real Postgres, faux adaptateur)", () => {
@@ -132,7 +132,7 @@ describe("envoi des transmissions à la plateforme agréée (real Postgres, faux
     app = await bootTestApp({ env: { EINVOICE_CREDENTIALS_KEYS: KEYRING }, paPort: fake, disableThrottle: true });
     dispatchModule = await import("./transmission-dispatch.service");
     jobModule = await import("./transmission-dispatch.job");
-    storageModule = await import("@kessel/proposals");
+    storageModule = await import("@nolvi/proposals");
     finalizationModule = await import("../invoices/invoice-finalization.service");
     sharedOrg = await newOrg("DispatchShared");
     await connect(sharedOrg);

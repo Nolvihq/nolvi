@@ -1,7 +1,7 @@
 import { Controller, Get, Header } from "@nestjs/common";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
-import { auth, mcpResourceUrl, oauthIssuerUrl } from "@kessel/auth";
-import { MCP_SCOPES } from "@kessel/shared";
+import { auth, mcpResourceUrl, oauthIssuerUrl } from "@nolvi/auth";
+import { MCP_SCOPES } from "@nolvi/shared";
 
 // Métadonnées de découverte OAuth (MCP-04, D-01). Servies par Nest, hors /api/auth : les clients les cherchent à la
 // racine du site (Caddy et le proxy Vite les routent ici, jamais vers la SPA, qui répondrait 200 HTML).

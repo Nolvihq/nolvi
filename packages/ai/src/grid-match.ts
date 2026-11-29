@@ -1,4 +1,4 @@
-import { toCents } from "@kessel/shared";
+import { toCents } from "@nolvi/shared";
 
 // grid-match.ts : règle pure « hors grille » (D-07), partagée par le serveur, le MCP et l'évaluation live.
 //

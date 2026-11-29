@@ -1,7 +1,7 @@
 import { Logger } from "@nestjs/common";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { FAULT_SECRET, injectClientFault } from "../test-helpers/pg-client-faults";
 import { signup, TEST_PASSWORD, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
@@ -153,13 +153,13 @@ describe("e2e suppression d'organisation : délais et état relu sous verrou (RG
     limits.timeouts.statementMs = SHORT_STATEMENT_TIMEOUT_MS;
     const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
     await app.basePrisma.$executeRawUnsafe(`
-      CREATE FUNCTION kessel_test_slow_org_delete() RETURNS trigger AS $$
+      CREATE FUNCTION nolvi_test_slow_org_delete() RETURNS trigger AS $$
       BEGIN
         IF OLD."id" = '${orgId}' THEN PERFORM pg_sleep(${TRIGGER_SLEEP_SECONDS}); END IF;
         RETURN OLD;
       END $$ LANGUAGE plpgsql`);
     await app.basePrisma.$executeRawUnsafe(
-      `CREATE TRIGGER kessel_test_slow_org_delete BEFORE DELETE ON "organization" FOR EACH ROW EXECUTE FUNCTION kessel_test_slow_org_delete()`,
+      `CREATE TRIGGER nolvi_test_slow_org_delete BEFORE DELETE ON "organization" FOR EACH ROW EXECUTE FUNCTION nolvi_test_slow_org_delete()`,
     );
     try {
       const res = await postDeletion(app, owner.cookie, body());
@@ -170,8 +170,8 @@ describe("e2e suppression d'organisation : délais et état relu sous verrou (RG
     } finally {
       limits.timeouts.statementMs = previous;
       errors.mockRestore();
-      await app.basePrisma.$executeRawUnsafe(`DROP TRIGGER kessel_test_slow_org_delete ON "organization"`);
-      await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION kessel_test_slow_org_delete()`);
+      await app.basePrisma.$executeRawUnsafe(`DROP TRIGGER nolvi_test_slow_org_delete ON "organization"`);
+      await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION nolvi_test_slow_org_delete()`);
     }
     const rows = await rowCounts(app, orgId, owner.userId);
     expect(rows.organization).toBe(1);

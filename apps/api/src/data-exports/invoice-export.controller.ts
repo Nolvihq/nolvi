@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, Inject, Patch, Post } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import type { MonthlyExportSettingsDto, OrgExportDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import type { MonthlyExportSettingsDto, OrgExportDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { RerunInvoiceExportDto, UpdateInvoiceExportDto } from "./invoice-export.dto";
 import { InvoiceExportService } from "./invoice-export.service";

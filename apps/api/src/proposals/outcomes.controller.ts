@@ -1,8 +1,8 @@
 import { Controller, Get, Inject } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { OutcomeService } from "@kessel/proposals";
-import type { ProposalOutcomeDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import { OutcomeService } from "@nolvi/proposals";
+import type { ProposalOutcomeDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 
 // GET /api/outcomes (AI-01 critère 2) — dataset d'apprentissage forOrg, READ-ONLY.

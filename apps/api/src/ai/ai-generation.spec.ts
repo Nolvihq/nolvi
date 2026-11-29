@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Logger } from "@nestjs/common";
-import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@kessel/ai";
+import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@nolvi/ai";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e AiGenerationService (D-16, D-12, D-05, D-06) : Postgres réel, seule I/O fakée : le générateur IA,
 // dont le comportement est choisi par cas. Un seul boot ; chaque cas utilise une org fraîche (compteur nul).
-// Les classes d'erreur de @kessel/ai sont chargées après le boot (le module lit DATABASE_URL au chargement).
+// Les classes d'erreur de @nolvi/ai sont chargées après le boot (le module lit DATABASE_URL au chargement).
 
 const CREATE_ORG = "/api/auth/organization/create";
 const NEUTRAL_503 = "Génération IA indisponible.";
@@ -39,7 +39,7 @@ describe("e2e AiGenerationService : unité rendue sur sortie inexploitable, 502 
   let behavior: Behavior = async () => OUTPUT;
   let generatorCalls = 0;
   let lastInput: GenerateProposalInput | undefined;
-  let ai: typeof import("@kessel/ai");
+  let ai: typeof import("@nolvi/ai");
   let quotas: typeof import("../quotas/usage.service");
 
   const generator: ProposalGenerator = {
@@ -89,9 +89,9 @@ describe("e2e AiGenerationService : unité rendue sur sortie inexploitable, 502 
     for (const key of ENV_KEYS) savedEnv.set(key, process.env[key]);
     app = await bootTestApp({
       proposalGenerator: generator,
-      env: { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
+      env: { AI_PROVIDER: "anthropic", NOLVI_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
     });
-    ai = await import("@kessel/ai");
+    ai = await import("@nolvi/ai");
     quotas = await import("../quotas/usage.service");
   });
 

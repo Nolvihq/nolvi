@@ -1,1 +1,1 @@
-"""Kessel Factur-X microservice package."""
+"""Nolvi Factur-X microservice package."""

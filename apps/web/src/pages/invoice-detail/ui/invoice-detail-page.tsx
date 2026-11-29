@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { parisToday, refreshStalePrefilledDueDate, type InvoiceDetailDto, type MissingLegalField } from "@kessel/shared";
+import { parisToday, refreshStalePrefilledDueDate, type InvoiceDetailDto, type MissingLegalField } from "@nolvi/shared";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { AlertTriangle, ChevronLeft, X } from "lucide-react";
 import { ApiError } from "@/shared/api/client";

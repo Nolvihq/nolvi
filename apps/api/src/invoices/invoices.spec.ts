@@ -56,7 +56,7 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),
@@ -163,7 +163,7 @@ describe("e2e /api/invoices (INV-01/05/06/07/09/10 — real Postgres + Chromium)
     expect(res.status).toBe(403);
   });
 
-  // I18N-01 : la garde d'immuabilité vient de @kessel/invoicing (clé domain.invoicing.immutable), traduite par le filtre de l'API.
+  // I18N-01 : la garde d'immuabilité vient de @nolvi/invoicing (clé domain.invoicing.immutable), traduite par le filtre de l'API.
   describe("refus d'immuabilité traduit (I18N-01)", () => {
     async function patchIssued(headers: Record<string, string>): Promise<Response> {
       const draft = await createDraft(ownerCookie);

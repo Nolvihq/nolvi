@@ -25,9 +25,9 @@ import {
   type DepositRef,
   type InvoiceLineInput,
   type InvoiceSource,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
-// DTO boundary serveur (T-02-21/24) — dérive du contrat @kessel/shared CreateInvoiceInput.
+// DTO boundary serveur (T-02-21/24) — dérive du contrat @nolvi/shared CreateInvoiceInput.
 // Validé par le ValidationPipe global (whitelist+transform) : tout champ hors DTO est STRIPPÉ, donc
 // invoiceNumber/status/totaux (calculés serveur, INV-05/06) ne peuvent JAMAIS être fournis par le client.
 //

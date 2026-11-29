@@ -61,7 +61,7 @@
     "title": "Monthly invoice export",
     "body": "On the 1st of the month, you receive by email a ZIP archive of the invoices, credit notes and deposit invoices issued the previous month (PDF and Factur-X). If the archive is too large, the email contains a download link instead of the attachment.",
     "switch_label": "Receive the export every month",
-    "archive_notice": "Keep these archives yourself: Kessel is not your legal archive.",
+    "archive_notice": "Keep these archives yourself: Nolvi is not your legal archive.",
     "switch_help_recipient": "Sent to {{recipient}}. {{notice}}",
     "rerun_label": "Run a past month again",
     "rerun_button": "Run the export again",
@@ -82,7 +82,7 @@
   },
   "delete": {
     "title": "Delete the organisation",
-    "body": "Your account, your organisation, all your data and all your files are deleted immediately. Other members lose access. Kessel is not your legal archive: keep your own copy of your invoices.",
+    "body": "Your account, your organisation, all your data and all your files are deleted immediately. Other members lose access. Nolvi is not your legal archive: keep your own copy of your invoices.",
     "open": "Delete the organisation…",
     "dialog": {
       "title": "Delete {{name}}?",

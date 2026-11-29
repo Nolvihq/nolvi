@@ -1,5 +1,5 @@
 // Gabarits d'email purs (data, locale) => { subject, html, text } — aucune I/O, aucun log (D-07, D-09).
-import { formatVatRatePercent, type MissingLegalField } from "@kessel/shared";
+import { formatVatRatePercent, type MissingLegalField } from "@nolvi/shared";
 import { renderLayout, renderTextLayout, type LayoutOptions, type MailBranding } from "./layout";
 import { formatMailDate, formatMailMoney, type MailLocale } from "./mail-helpers";
 import { MESSAGES } from "./messages";

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, X } from "lucide-react";
-import { formatDuration, type TimeEntryViewDto } from "@kessel/shared";
+import { formatDuration, type TimeEntryViewDto } from "@nolvi/shared";
 import {
   Table,
   TableBody,

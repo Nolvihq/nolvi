@@ -14,7 +14,7 @@ set -e
 # DATABASE_URL et BETTER_AUTH_SECRET sont fournis par l'environnement (compose .env) — jamais hardcodes.
 
 echo "[entrypoint] 1/2 migrations (prisma + better-auth)"
-# prisma est un devDep de @kessel/db confine dans le store .pnpm (pas de symlink top-level sous
+# prisma est un devDep de @nolvi/db confine dans le store .pnpm (pas de symlink top-level sous
 # l'isolement strict pnpm). On localise son entree CLI dans le store au boot (pas de chemin code en dur).
 PRISMA_BIN=$(find /app/node_modules/.pnpm -path "*/prisma/build/index.js" 2>/dev/null | head -n 1)
 if [ -z "$PRISMA_BIN" ]; then

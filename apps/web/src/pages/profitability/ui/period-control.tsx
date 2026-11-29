@@ -3,7 +3,7 @@ import {
   resolvePeriodShortcut,
   validateWindow,
   type DateWindow,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { useTranslation } from "react-i18next";
 import { i18n } from "@/shared/i18n";
 import { Input } from "@/shared/ui/input";
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { formatDateFr } from "@/entities/profitability/model";
 
 // Contrôle de période partagé par CA, Équipe et Exports (04-UI-SPEC Surface 1, D-17). Les fenêtres
-// sont résolues par `resolvePeriodShortcut` / `validateWindow` de @kessel/shared (fuseau Europe/Paris) :
+// sont résolues par `resolvePeriodShortcut` / `validateWindow` de @nolvi/shared (fuseau Europe/Paris) :
 // aucune arithmétique de dates locale ici. Fenêtre invalide => `window: null`, aucune requête émise.
 
 export const CUSTOM_PERIOD = "custom";

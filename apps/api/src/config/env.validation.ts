@@ -1,5 +1,5 @@
 import Joi from "joi";
-import { AI_PROVIDER_KINDS, missingAiProviderVars } from "@kessel/shared";
+import { AI_PROVIDER_KINDS, missingAiProviderVars } from "@nolvi/shared";
 
 // Sous-traitants déclarés pour la politique de confidentialité : nom, pays, rôle, tous facultatifs.
 const PROCESSOR_MAX_LENGTH = 200;
@@ -120,7 +120,7 @@ export const envValidationSchema = Joi.object({
       "any.only": `AI_PROVIDER doit valoir ${AI_PROVIDER_VALUES_LABEL} (reçu : {#value}).`,
     }),
   ANTHROPIC_API_KEY: Joi.string().empty("").optional(),
-  KESSEL_AI_MODEL: Joi.string().empty("").optional(),
+  NOLVI_AI_MODEL: Joi.string().empty("").optional(),
   AI_BASE_URL: Joi.string().empty("").uri().optional(),
   AI_API_KEY: Joi.string().empty("").optional(),
   AI_AWS_REGION: Joi.string().empty("").optional(),

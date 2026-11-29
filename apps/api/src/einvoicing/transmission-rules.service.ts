@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
-import { PA_PORT, type PaPort } from "@kessel/einvoicing";
-import { isFrenchLegalCountry, type PublicRoutingMode } from "@kessel/shared";
+import { forOrg } from "@nolvi/db";
+import { PA_PORT, type PaPort } from "@nolvi/einvoicing";
+import { isFrenchLegalCountry, type PublicRoutingMode } from "@nolvi/shared";
 
 // TransmissionRulesService : les deux valeurs que le web ne peut pas calculer seul (07-06, D-08, D-14).
 //

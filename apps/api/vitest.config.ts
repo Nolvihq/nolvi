@@ -9,7 +9,7 @@ const repoRoot = resolve(here, "../..");
 // Config vitest de l'app api. Tests e2e/intégration sur Postgres réel (Testcontainers) — pas de mock.
 // hookTimeout élevé : démarrage conteneur Postgres + migrations Better Auth + prisma migrate deploy (~30-90s).
 // Tests séquentiels (singleFork) : chaque spec démarre son propre conteneur ; pas de partage d'état.
-// alias : réplique les paths @kessel/* de tsconfig.base.json pour que vitest résolve les packages.
+// alias : réplique les paths @nolvi/* de tsconfig.base.json pour que vitest résolve les packages.
 //
 // SWC (unplugin-swc) remplace le transform esbuild par défaut de vitest : esbuild N'ÉMET PAS
 // design:paramtypes (emitDecoratorMetadata non supporté) -> sans lui, le DI NestJS et le ValidationPipe
@@ -18,17 +18,17 @@ export default defineConfig({
   plugins: [swc.vite()],
   resolve: {
     alias: {
-      "@kessel/auth": resolve(repoRoot, "packages/auth/src/index.ts"),
-      "@kessel/db": resolve(repoRoot, "packages/shared/db/src/index.ts"),
-      "@kessel/crm": resolve(repoRoot, "packages/crm/src/index.ts"),
-      "@kessel/payments": resolve(repoRoot, "packages/payments/src/index.ts"),
-      "@kessel/proposals": resolve(repoRoot, "packages/proposals/src/index.ts"),
-      "@kessel/projects": resolve(repoRoot, "packages/projects/src/index.ts"),
-      "@kessel/timetrack": resolve(repoRoot, "packages/timetrack/src/index.ts"),
-      "@kessel/invoicing": resolve(repoRoot, "packages/invoicing/src/index.ts"),
-      "@kessel/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
-      "@kessel/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
-      "@kessel/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
+      "@nolvi/auth": resolve(repoRoot, "packages/auth/src/index.ts"),
+      "@nolvi/db": resolve(repoRoot, "packages/shared/db/src/index.ts"),
+      "@nolvi/crm": resolve(repoRoot, "packages/crm/src/index.ts"),
+      "@nolvi/payments": resolve(repoRoot, "packages/payments/src/index.ts"),
+      "@nolvi/proposals": resolve(repoRoot, "packages/proposals/src/index.ts"),
+      "@nolvi/projects": resolve(repoRoot, "packages/projects/src/index.ts"),
+      "@nolvi/timetrack": resolve(repoRoot, "packages/timetrack/src/index.ts"),
+      "@nolvi/invoicing": resolve(repoRoot, "packages/invoicing/src/index.ts"),
+      "@nolvi/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
+      "@nolvi/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
+      "@nolvi/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
     },
   },
   test: {

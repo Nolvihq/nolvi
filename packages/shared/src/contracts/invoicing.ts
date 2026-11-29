@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/invoicing — Contrats partagés du moteur de facturation (Phase 2 v1.2, INV-*).
+// @nolvi/shared/contracts/invoicing — Contrats partagés du moteur de facturation (Phase 2 v1.2, INV-*).
 //
 // SOURCE DE VÉRITÉ UNIQUE front/back : enums const-object (miroirs des enums Prisma, anti-drift,
 // pattern DealStatus/TimeEntryStatus), et shapes Input/Dto consommés par les controllers NestJS

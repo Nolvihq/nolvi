@@ -1,7 +1,7 @@
 import { Controller, Get, Header, Inject, InternalServerErrorException, NotFoundException, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
-import { altchaSecretFromEnv, createAltchaChallenge } from "@kessel/auth";
+import { altchaSecretFromEnv, createAltchaChallenge } from "@nolvi/auth";
 import { InstanceConfigService } from "./instance-config.service";
 
 // GET /api/public/altcha/challenge : défi ALTCHA signé pour le widget du formulaire d'inscription (ONB-03,

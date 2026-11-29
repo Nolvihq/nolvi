@@ -5,9 +5,9 @@ import { fileURLToPath } from "node:url";
 
 // Outils de release partagés par le dry run local et le workflow de release (D-11).
 //
-//   node scripts/release.mjs version <tag> [--check-kessel-version]
+//   node scripts/release.mjs version <tag> [--check-nolvi-version]
 //       Affiche X.Y.Z pour un tag vX.Y ou vX.Y.Z (correctif absent = 0), rien d'autre sur stdout.
-//       Avec --check-kessel-version, échoue si KESSEL_VERSION (packages/shared/src/version.ts) diffère.
+//       Avec --check-nolvi-version, échoue si NOLVI_VERSION (packages/shared/src/version.ts) diffère.
 //   node scripts/release.mjs notes <tag>
 //       Affiche le corps de la section ## [X.Y.Z] de CHANGELOG.md (notes de la release), échoue si elle manque.
 //
@@ -57,11 +57,11 @@ export function isHighestVersion(tag, allTags) {
   });
 }
 
-/** KESSEL_VERSION lue comme tests/kessel-version.spec.ts (declaredVersion). */
-export function readKesselVersion(rootDir = ROOT) {
+/** NOLVI_VERSION lue comme tests/nolvi-version.spec.ts (declaredVersion). */
+export function readNolviVersion(rootDir = ROOT) {
   const file = resolve(rootDir, "packages", "shared", "src", "version.ts");
-  const match = /export const KESSEL_VERSION = "([^"]+)"/.exec(readFileSync(file, "utf8"));
-  if (!match) throw new Error("KESSEL_VERSION introuvable dans packages/shared/src/version.ts");
+  const match = /export const NOLVI_VERSION = "([^"]+)"/.exec(readFileSync(file, "utf8"));
+  if (!match) throw new Error("NOLVI_VERSION introuvable dans packages/shared/src/version.ts");
   return match[1];
 }
 
@@ -91,8 +91,8 @@ function fail(message) {
 
 function runVersion(args) {
   const [tag, ...flags] = args;
-  if (tag === undefined) fail("usage : node scripts/release.mjs version <tag> [--check-kessel-version]");
-  const unknown = flags.filter((flag) => flag !== "--check-kessel-version");
+  if (tag === undefined) fail("usage : node scripts/release.mjs version <tag> [--check-nolvi-version]");
+  const unknown = flags.filter((flag) => flag !== "--check-nolvi-version");
   if (unknown.length > 0) fail(`option inconnue : ${unknown.join(" ")}`);
 
   let version;
@@ -101,10 +101,10 @@ function runVersion(args) {
   } catch (error) {
     fail(error.message);
   }
-  if (flags.includes("--check-kessel-version")) {
-    const declared = readKesselVersion();
+  if (flags.includes("--check-nolvi-version")) {
+    const declared = readNolviVersion();
     if (declared !== version) {
-      fail(`le tag ${tag} donne ${version} mais KESSEL_VERSION vaut ${declared} : alignez packages/shared/src/version.ts`);
+      fail(`le tag ${tag} donne ${version} mais NOLVI_VERSION vaut ${declared} : alignez packages/shared/src/version.ts`);
     }
   }
   process.stdout.write(`${version}\n`);

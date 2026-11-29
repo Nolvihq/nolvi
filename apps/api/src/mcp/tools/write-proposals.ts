@@ -1,8 +1,8 @@
 import { HttpException } from "@nestjs/common";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { flagOffGridLines, sectionsToProseMirror } from "@kessel/ai";
-import { ACCOUNT_ERROR_CODE, QUOTE_LINE_MAX_AMOUNT, formatResetDate, type ProposalDto, type QuoteLineInput } from "@kessel/shared";
+import { flagOffGridLines, sectionsToProseMirror } from "@nolvi/ai";
+import { ACCOUNT_ERROR_CODE, QUOTE_LINE_MAX_AMOUNT, formatResetDate, type ProposalDto, type QuoteLineInput } from "@nolvi/shared";
 import { CreateProposalDto } from "../../proposals/dto/create-proposal.dto";
 import { GenerateProposalDto } from "../../proposals/dto/generate-proposal.dto";
 import { QuoteLineDto } from "../../proposals/dto/quote-line.dto";
@@ -161,7 +161,7 @@ function isUsableQuotaBody(used: unknown, limit: unknown, resetAt: unknown): res
   return Number.isFinite(used) && Number.isFinite(limit) && typeof resetAt === "string" && !Number.isNaN(Date.parse(resetAt));
 }
 
-// Erreurs de AiGenerationService -> messages de l'UI-SPEC. Chaque refus tombe avant que le brief ne sorte de Kessel ;
+// Erreurs de AiGenerationService -> messages de l'UI-SPEC. Chaque refus tombe avant que le brief ne sorte de Nolvi ;
 // un fournisseur indisponible ou toute autre erreur retombe sur le message générique de runTool.
 // Exportée pour sa spec.
 export function toGenerationError(error: unknown, i18n: McpI18n): unknown {

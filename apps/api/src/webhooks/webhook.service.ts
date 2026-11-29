@@ -1,7 +1,7 @@
 import { Injectable, Inject, NotFoundException } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
-import { basePrisma } from "@kessel/db";
-import { forOrg } from "@kessel/db";
+import { basePrisma } from "@nolvi/db";
+import { forOrg } from "@nolvi/db";
 import { encryptWebhookSecret } from "./webhook-crypto";
 import { WebhookDispatchListener } from "./webhook-dispatch.listener";
 import type { CreateWebhookEndpointDto } from "./dto/create-webhook-endpoint.dto";

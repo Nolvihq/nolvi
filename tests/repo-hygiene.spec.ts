@@ -97,7 +97,7 @@ describe("chemins privés", () => {
   // à vide. Dépôt temporaire sans .gitignore : seuls les pathspecs de la liste sont en jeu.
   it("les pathspecs glob de la liste couvrent les fichiers imbriqués, jamais .env.example", () => {
     const globEntries = privatePaths().filter(isGlobEntry);
-    const dir = mkdtempSync(join(tmpdir(), "kessel-pathspec-"));
+    const dir = mkdtempSync(join(tmpdir(), "nolvi-pathspec-"));
     try {
       execFileSync("git", ["init", "-q"], { cwd: dir });
       const probes = globEntries.map(ignoreProbe);

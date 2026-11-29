@@ -1,5 +1,5 @@
 import { request, type APIRequestContext, type APIResponse } from "@playwright/test";
-import type { AvailableDepositDto, DepositRef } from "@kessel/shared";
+import type { AvailableDepositDto, DepositRef } from "@nolvi/shared";
 import { INSPECT_URL, seed, storageStatePath } from "./harness";
 
 // Données propres aux UAT du plan 01-17 (composition, paiement manuel, réglages, temps). Tout passe par l'API

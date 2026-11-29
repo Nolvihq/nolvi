@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AccessStateDto } from "@kessel/shared";
+import type { AccessStateDto } from "@nolvi/shared";
 import {
   accessDecision,
   brandingStepColorError,

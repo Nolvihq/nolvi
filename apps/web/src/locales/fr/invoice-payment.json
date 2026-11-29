@@ -99,7 +99,7 @@
   },
   "reminder": {
     "title": "Enregistrer une relance ?",
-    "description": "Kessel n'envoie aucun e-mail. Cette action note seulement la date de relance dans l'historique de la facture. Contactez votre client vous-même.",
+    "description": "Nolvi n'envoie aucun e-mail. Cette action note seulement la date de relance dans l'historique de la facture. Contactez votre client vous-même.",
     "cancel": "Ne pas enregistrer la relance",
     "confirm": "Enregistrer la relance",
     "confirm_pending": "Enregistrement…",

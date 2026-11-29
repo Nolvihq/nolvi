@@ -4,7 +4,7 @@ import type {
   InvoiceTransmissionBadgeDto,
   InvoiceTransmissionEventDto,
   InvoiceTransmissionStatus,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // Fonctions pures d'affichage de la transmission à la plateforme agréée (06-UI-SPEC S4a, S4c, S6, D-06, D-12).
 // Le serveur reste l'autorité : on lit le DTO, on ne recalcule ni statut, ni périmètre, ni droit de renvoi.
@@ -22,7 +22,7 @@ export const TRANSMISSION_HUE_CLASS: Record<Hue, string> = {
   failure: "bg-red-100 text-red-700",
 };
 
-// Marqueur de l'historique : même teinte que la pastille, en plein ; les événements propres à Kessel restent gris.
+// Marqueur de l'historique : même teinte que la pastille, en plein ; les événements propres à Nolvi restent gris.
 export const TRANSMISSION_MARKER_CLASS: Record<Hue, string> = {
   neutral: "bg-slate-400",
   progress: "bg-yellow-500",
@@ -32,7 +32,7 @@ export const TRANSMISSION_MARKER_CLASS: Record<Hue, string> = {
   failure: "bg-red-500",
 };
 
-export const KESSEL_EVENT_MARKER_CLASS = "bg-slate-300";
+export const NOLVI_EVENT_MARKER_CLASS = "bg-slate-300";
 
 const REFETCH_INTERVAL_MS = 30_000; // le cron serveur relève toutes les 2 minutes : 30 s suffit (S6, A-20)
 const TIMELINE_CAP = 5;
@@ -222,7 +222,7 @@ export function eventLabelKey(event: Pick<InvoiceTransmissionEventDto, "kind" | 
 }
 
 // Seuls les événements de la PA portent un détail (motif en texte brut) : le `reason` d'un événement propre
-// à Kessel est un code interne, jamais affiché.
+// à Nolvi est un code interne, jamais affiché.
 export function isPaEvent(event: Pick<InvoiceTransmissionEventDto, "kind">): boolean {
   return event.kind === "PA_LIFECYCLE" || event.kind === "PA_REJECTED" || event.kind === "PA_OTHER";
 }
@@ -236,6 +236,6 @@ export function eventMarkerClass(event: Pick<InvoiceTransmissionEventDto, "kind"
     case "PA_OTHER":
       return TRANSMISSION_MARKER_CLASS.neutral;
     default:
-      return KESSEL_EVENT_MARKER_CLASS;
+      return NOLVI_EVENT_MARKER_CLASS;
   }
 }

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { ProcessorDto } from "@kessel/shared";
+import type { ProcessorDto } from "@nolvi/shared";
 import {
   Table,
   TableBody,

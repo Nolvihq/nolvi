@@ -1,11 +1,11 @@
 ---
 name: add-mcp-tool
-description: Use when adding or changing a tool of the Kessel MCP server (`/mcp`), the surface an AI assistant uses to read Kessel data and prepare drafts.
+description: Use when adding or changing a tool of the Nolvi MCP server (`/mcp`), the surface an AI assistant uses to read Nolvi data and prepare drafts.
 ---
 
 # Add an MCP tool
 
-Kessel exposes a small, reviewed set of tools to AI assistants. A tool is a thin wrapper
+Nolvi exposes a small, reviewed set of tools to AI assistants. A tool is a thin wrapper
 over an existing domain service: it adds no business rule of its own. Read `MODULES.md`
 (section "Exposing a module") first; this skill is the step-by-step version.
 
@@ -21,7 +21,7 @@ Do not use it for a REST endpoint (use `add-v1-endpoint`) or for a new business 
 
 - Tools read data and create or edit **drafts** only. Never add a tool that issues,
   sends, signs, deletes, cancels or transmits anything (to a client, to an accounting
-  platform, to a payment provider). Those actions stay in the Kessel UI.
+  platform, to a payment provider). Those actions stay in the Nolvi UI.
 - No tool input carries an organization id. The organization comes from the principal
   (the authenticated connection or API key) only.
 - Tool names and descriptions must not contain the verbs `issue`, `send`, `sign`, `delete`,

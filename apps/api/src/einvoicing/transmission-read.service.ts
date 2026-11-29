@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { forOrg } from "@nolvi/db";
 import { isNonResendableNoticeCode } from "./collection-notice";
 import { hasIssuedCreditNote, isNonRetryableFailureReason } from "./transmission-failure";
 import {
@@ -12,7 +12,7 @@ import {
   type InvoiceTransmissionStatus,
   type TransmissionEventKind,
   type TransmissionLifecycleCode,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // TransmissionReadService : lectures de la transmission pour le web (EINV-03, D-11, D-12). Le web affiche ce que l'API
 // dérive, sans recalcul. Toutes les lectures passent par forOrg(orgId) : une facture d'une autre org est introuvable.

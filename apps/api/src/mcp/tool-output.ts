@@ -1,4 +1,4 @@
-import { sanitizeUntrustedText } from "@kessel/shared";
+import { sanitizeUntrustedText } from "@nolvi/shared";
 
 // Bornes des réponses d'outils : un texte de tiers va à un modèle qui dispose d'autres outils (T-05-17).
 export const MCP_FIELD_MAX_CHARS = 2000;

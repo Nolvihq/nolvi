@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common";
-import { basePrisma } from "@kessel/db";
+import { basePrisma } from "@nolvi/db";
 import { toApiLocale, type ApiLocale } from "../../i18n/locale";
 
 // ApiKeyGuard (API-02) — authentifie les requêtes API v1 via Bearer ksl_live_ + SHA-256 lookup.

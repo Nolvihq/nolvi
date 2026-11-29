@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { HttpException, HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { I18nContext } from "nestjs-i18n";
-import { basePrisma, forOrg } from "@kessel/db";
+import { basePrisma, forOrg } from "@nolvi/db";
 import {
   ACCOUNT_ERROR_CODE,
   formatResetDate,
@@ -10,7 +10,7 @@ import {
   type QuotaExceededBody,
   type UsageKind,
   type UsageSummaryDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { toApiLocale } from "../i18n/locale";
 

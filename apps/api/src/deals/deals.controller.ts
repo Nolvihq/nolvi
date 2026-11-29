@@ -1,10 +1,10 @@
 import { Body, Controller, Get, Inject, Param, Patch, Post, Query } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { CrmService } from "@kessel/crm";
-import { OutcomeService } from "@kessel/proposals";
-import type { DealActivityDto, DealDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import { CrmService } from "@nolvi/crm";
+import { OutcomeService } from "@nolvi/proposals";
+import type { DealActivityDto, DealDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { CreateActivityDto } from "./dto/create-activity.dto";
 import { CreateDealDto } from "./dto/create-deal.dto";
@@ -16,13 +16,13 @@ import type { DealCreatedEvent } from "../webhooks/webhook-events";
 // GET/POST/PATCH /api/deals (CRM-02/03) — derrière l'AuthGuard global, préfixe "api/" (Pitfall 1).
 // AUCUNE restriction de rôle org (member autorisé). Scoping ORM via CrmService -> forOrg.
 //
-// ORCHESTRATION FLYWHEEL (AI-01, FOUND-05) : ce controller (couche app) injecte CrmService (@kessel/crm)
-// ET OutcomeService (@kessel/proposals). Quand un deal passe à LOST, il enregistre le ProposalOutcome(LOST)
+// ORCHESTRATION FLYWHEEL (AI-01, FOUND-05) : ce controller (couche app) injecte CrmService (@nolvi/crm)
+// ET OutcomeService (@nolvi/proposals). Quand un deal passe à LOST, il enregistre le ProposalOutcome(LOST)
 // EN EFFET DE BORD via OutcomeService — exactement comme AiProposalsController orchestre AiProposalService.
-// @kessel/crm n'importe JAMAIS @kessel/proposals (domain->domain interdit) : l'orchestration vit ICI.
+// @nolvi/crm n'importe JAMAIS @nolvi/proposals (domain->domain interdit) : l'orchestration vit ICI.
 //
 // WEBHOOKS (API-04, FOUND-05) : emission de deal.created ICI (couche orchestration apps/api) après
-// createDeal() — JAMAIS depuis @kessel/crm (domain->infrastructure interdit).
+// createDeal() — JAMAIS depuis @nolvi/crm (domain->infrastructure interdit).
 @Controller("api/deals")
 export class DealsController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
@@ -58,7 +58,7 @@ export class DealsController {
     const orgId = requireOrg(session);
     const deal = await this.crm.createDeal(orgId, dto);
     // WEBHOOKS (API-04, FOUND-05) : émission deal.created depuis la couche orchestration apps/api.
-    // @kessel/crm ne connaît pas EventEmitter2 (domain->infrastructure interdit).
+    // @nolvi/crm ne connaît pas EventEmitter2 (domain->infrastructure interdit).
     // emit() (fire-and-forget) : la réponse HTTP de création de deal NE DOIT PAS attendre la livraison
     // réseau du webhook (jusqu'à AbortSignal.timeout(10_000) sur un endpoint lent/tombé). Le listener
     // @OnEvent trace la WebhookDelivery (PENDING -> DELIVERED/FAILED) de façon asynchrone, hors du
@@ -83,7 +83,7 @@ export class DealsController {
     const deal = await this.crm.updateDeal(orgId, id, dto);
     // EFFET DE BORD flywheel (AI-01) : la transition vers LOST enregistre un ProposalOutcome(LOST)
     // pour la proposition SENT/DRAFT du deal. GRACIEUX (pas de proposition -> no-op) + IDEMPOTENT.
-    // Orchestré APRÈS updateDeal (le deal est déjà LOST) ; @kessel/crm n'a aucune dépendance proposals.
+    // Orchestré APRÈS updateDeal (le deal est déjà LOST) ; @nolvi/crm n'a aucune dépendance proposals.
     if (dto.status === "LOST") {
       await this.outcome.recordLostForDeal(orgId, id, dto.reason);
     }

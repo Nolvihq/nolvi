@@ -1,4 +1,4 @@
-// Schéma métier multi-tenant de Kessel (FOUND-01). Prisma confiné à packages/shared/db (FOUND-05).
+// Schéma métier multi-tenant de Nolvi (FOUND-01). Prisma confiné à packages/shared/db (FOUND-05).
 //
 // SOURCE D'IDENTITÉ ORG CANONIQUE = Better Auth (Plan 04). Le plugin organization de Better Auth
 // POSSÈDE les tables organization / member / role et expose activeOrganizationId en session.
@@ -388,7 +388,7 @@ enum ProjectStatus {
 }
 
 // TimeEntryStatus (TIME-08) : workflow d'approbation DRAFT -> SUBMITTED -> APPROVED/REJECTED.
-// Ordre fixe, miroir de l'enum const-object partagé (@kessel/shared contracts/timetrack).
+// Ordre fixe, miroir de l'enum const-object partagé (@nolvi/shared contracts/timetrack).
 enum TimeEntryStatus {
   DRAFT
   SUBMITTED
@@ -396,7 +396,7 @@ enum TimeEntryStatus {
   REJECTED
 }
 
-// === Facturation légale FR (Phase 2 v1.2, INV-*) — enums miroirs des const-objects @kessel/shared ===
+// === Facturation légale FR (Phase 2 v1.2, INV-*) — enums miroirs des const-objects @nolvi/shared ===
 // InvoiceStatus : cycle de vie UNI-DIRECTIONNEL DRAFT -> ISSUED -> PAID (ISSUED immuable, INV-05).
 //   OVERDUE n'existe PAS comme statut — il est DÉRIVÉ (ISSUED + dueDate < now, INV-10).
 enum InvoiceStatus {
@@ -516,7 +516,7 @@ model TimeEntry {
 }
 
 // === Rentabilité (Phase 4 v1.2) ===
-// MemberProfile : table Kessel-owned (PAS des additionalFields Better Auth, D-11). Capacité hebdo + coût
+// MemberProfile : table Nolvi-owned (PAS des additionalFields Better Auth, D-11). Capacité hebdo + coût
 // horaire interne par membre. costRate = donnée salariale : jamais exposée aux membres, jamais exportée.
 model MemberProfile {
   id                  String       @id @default(uuid())
@@ -1119,7 +1119,7 @@ enum InvoiceTransmissionEventKind {
   PA_LIFECYCLE
   PA_REJECTED
   PA_OTHER
-  // v1.3 P7 : événements propres à Kessel de la notification d'encaissement (jamais affichés avec une ligne de détail)
+  // v1.3 P7 : événements propres à Nolvi de la notification d'encaissement (jamais affichés avec une ligne de détail)
   COLLECTION_QUEUED
   COLLECTION_SENT
   COLLECTION_RETRYING
@@ -1128,7 +1128,7 @@ enum InvoiceTransmissionEventKind {
 
 // InvoiceTransmissionEvent : historique en ajout seul d'une transmission. Porte son propre orgId
 // (SCOPED_MODELS) : le relevé (06-06) l'écrit en transaction non scopée avec orgId explicite et le web
-// le lit par forOrg. paEventId nul pour les événements propres à Kessel (plusieurs NULL admis par l'unique).
+// le lit par forOrg. paEventId nul pour les événements propres à Nolvi (plusieurs NULL admis par l'unique).
 model InvoiceTransmissionEvent {
   id             String                       @id @default(uuid())
   orgId          String

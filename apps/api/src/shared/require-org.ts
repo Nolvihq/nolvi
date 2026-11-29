@@ -1,6 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import type { UserSession } from "@thallesp/nestjs-better-auth";
-import type { auth } from "@kessel/auth";
+import type { auth } from "@nolvi/auth";
 
 // Extrait l'org active de la session (= source canonique Better Auth activeOrganizationId) ou rejette.
 //

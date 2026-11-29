@@ -183,12 +183,12 @@ describe("docker-compose.release.yml (D-17)", () => {
     expect(Object.keys(release.services).sort()).toEqual(Object.keys(source.services).sort());
   });
 
-  it("chaque service construit dans le compose source tire l'image publiée de la version KESSEL_IMAGE_TAG", () => {
+  it("chaque service construit dans le compose source tire l'image publiée de la version NOLVI_IMAGE_TAG", () => {
     const built = Object.entries(source.services).filter(([, service]) => service.build !== undefined);
 
     expect(built.length).toBeGreaterThan(0);
     for (const [name] of built) {
-      expect(release.services[name]?.image, name).toBe(`ghcr.io/assinscreedfc/kessel-${name}:\${KESSEL_IMAGE_TAG:-latest}`);
+      expect(release.services[name]?.image, name).toBe(`ghcr.io/assinscreedfc/nolvi-${name}:\${NOLVI_IMAGE_TAG:-latest}`);
     }
   });
 
@@ -213,11 +213,11 @@ describe(".github/workflows/release.yml (D-04)", () => {
   const WORKFLOW = ".github/workflows/release.yml";
   const raw = read(WORKFLOW);
   const workflow = parse(raw) as Workflow;
-  const GATE = "vars.KESSEL_RELEASE_PUBLISH == 'true'";
+  const GATE = "vars.NOLVI_RELEASE_PUBLISH == 'true'";
   const PIPELINE = ["scripts/release.mjs version", "scripts/release.mjs notes", "scripts/release-images.sh", "scripts/release-smoke.sh"];
   const runOf = (job: WorkflowJob): string[] => job.steps.map((step) => step.run ?? "");
   const indexOf = (job: WorkflowJob, needle: string): number => runOf(job).findIndex((run) => run.includes(needle));
-  const RELEASE_ENV_ASSET = "kessel.env.example";
+  const RELEASE_ENV_ASSET = "nolvi.env.example";
   const inner = (expr: string | undefined): string => (expr ?? "").replace(/^\$\{\{\s*/, "").replace(/\s*\}\}$/, "");
 
   it("se déclenche sur les tags v* et sur workflow_dispatch (tag requis, publish booléen faux par défaut)", () => {

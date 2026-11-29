@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnApplicationBootstrap } from "@nestjs/common";
-import { armInstallCode } from "@kessel/auth";
+import { armInstallCode } from "@nolvi/auth";
 import { InstanceConfigService } from "./instance-config.service";
 
 // Instance fermée sans aucun compte : tire le code d'installation et l'écrit dans les journaux du

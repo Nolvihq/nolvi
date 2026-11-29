@@ -3,7 +3,7 @@ import {
   formatResetDate as formatSharedResetDate,
   type OrgAiSettingsDto,
   type QuotaExceededBody,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n, toAppLanguage } from "@/shared/i18n";
 

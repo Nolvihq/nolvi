@@ -3,10 +3,10 @@ import { expect } from "vitest";
 import type { TestApp } from "./time-fixtures";
 
 // Helpers e2e du parcours OAuth des connecteurs d'assistants (plan 06), sans navigateur : enregistrement
-// dynamique, autorisation PKCE S256, consentement via l'API Kessel, échange du code. Postgres réel, aucun mock.
+// dynamique, autorisation PKCE S256, consentement via l'API Nolvi, échange du code. Postgres réel, aucun mock.
 
 export const OAUTH_CALLBACK = "http://127.0.0.1:33418/callback";
-export const ALL_SCOPES = "kessel:read kessel:write offline_access";
+export const ALL_SCOPES = "nolvi:read nolvi:write offline_access";
 
 export interface HttpResult<T = unknown> {
   status: number;

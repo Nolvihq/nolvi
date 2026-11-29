@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { TimerState, type TimerDto } from "@kessel/shared";
+import { TimerState, type TimerDto } from "@nolvi/shared";
 import { cn } from "@/shared/lib/utils";
 import { displayedSeconds, formatClock } from "@/entities/timer/model";
 

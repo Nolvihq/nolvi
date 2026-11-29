@@ -3,16 +3,16 @@ import { bootTestApp } from "../test-app";
 
 // SMOKE LIVE OPTIONNEL (jamais en CI/gate) : appelle VRAIMENT le fournisseur d'IA déclaré une fois.
 //
-// Gaté derrière KESSEL_AI_LIVE_TEST=1 + AI_PROVIDER + KESSEL_AI_MODEL (describe.skipIf), avec les variables
+// Gaté derrière NOLVI_AI_LIVE_TEST=1 + AI_PROVIDER + NOLVI_AI_MODEL (describe.skipIf), avec les variables
 // propres au fournisseur (clé, URL, région) lues par la fabrique de production. Aucun fournisseur ni modèle par
 // défaut : un passage réel concerne exactement ce que l'environnement déclare.
 // But : vérifier qu'une sortie structurée valide revient du vrai modèle et qu'une Proposal DRAFT est créée
 // bout-en-bout. Coûteux + non déterministe -> hors suite de gate.
 
 const LIVE =
-  process.env.KESSEL_AI_LIVE_TEST === "1" &&
+  process.env.NOLVI_AI_LIVE_TEST === "1" &&
   Boolean(process.env.AI_PROVIDER?.trim()) &&
-  Boolean(process.env.KESSEL_AI_MODEL?.trim());
+  Boolean(process.env.NOLVI_AI_MODEL?.trim());
 
 // Deux essais applicatifs (D-16) de 120 s chacun, plus les réessais du client : 600 s couvrent le pire cas.
 const LIVE_TIMEOUT_MS = 600_000;
@@ -30,7 +30,7 @@ function cookieFrom(res: Response): string {
     .join("; ");
 }
 
-describe.skipIf(!LIVE)("smoke live IA (KESSEL_AI_LIVE_TEST) — appelle vraiment le fournisseur déclaré", () => {
+describe.skipIf(!LIVE)("smoke live IA (NOLVI_AI_LIVE_TEST) — appelle vraiment le fournisseur déclaré", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let cookie: string;
   let dealId: string;
@@ -42,7 +42,7 @@ describe.skipIf(!LIVE)("smoke live IA (KESSEL_AI_LIVE_TEST) — appelle vraiment
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `live+${Date.now()}@kessel.test`,
+        email: `live+${Date.now()}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: "live",
       }),

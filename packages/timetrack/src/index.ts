@@ -1,4 +1,4 @@
-// @kessel/timetrack — SEUL point d'export public du domaine timetrack.
+// @nolvi/timetrack — SEUL point d'export public du domaine timetrack.
 // Frontière posée (FOUND-05).
 export const TIMETRACK_MODULE = { name: "timetrack" } as const;
 

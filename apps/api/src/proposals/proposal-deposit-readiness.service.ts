@@ -1,12 +1,12 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { forOrg } from "@nolvi/db";
 import {
   computeLegalChecklist,
   type BuyerLegalIdentity,
   type ProposalDepositReadinessDto,
   type SellerLegalIdentity,
   withoutStaleRoutingRule,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { isUUID } from "class-validator";
 
 interface ProposalDepositRow {

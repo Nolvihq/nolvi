@@ -43,7 +43,7 @@ export function toPaEvent(event: PaEventWire): PaEvent {
   };
 }
 
-const UNREADABLE_EVENT_CODE = "kessel:unreadable";
+const UNREADABLE_EVENT_CODE = "nolvi:unreadable";
 
 export interface TolerantPaEvents {
   events: PaEvent[];
@@ -53,7 +53,7 @@ export interface TolerantPaEvents {
 }
 
 // Un événement illisible (date, borne, forme) ne bloque pas la page : il devient un événement OTHER à identifiant
-// conservé (le curseur avance, le statut ne change pas). Sa date est vide : Kessel la remplace par sa date de réception
+// conservé (le curseur avance, le statut ne change pas). Sa date est vide : Nolvi la remplace par sa date de réception
 // pour la ligne stockée, et elle ne déplace jamais la date du dernier événement de la transmission. Sans identifiant
 // lisible il est écarté, mais compté.
 export function toTolerantPaEvents(items: unknown[]): TolerantPaEvents {

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import { defaultDueDate, type ClientOrgDto, type InvoiceDetailDto } from "@kessel/shared";
+import { defaultDueDate, type ClientOrgDto, type InvoiceDetailDto } from "@nolvi/shared";
 import { describe, expect, it } from "vitest";
 import { DraftEditor } from "./draft-editor";
 

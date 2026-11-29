@@ -1,7 +1,7 @@
 import { open, realpath } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
-import { ACCOUNT_ERROR_CODE, type LegalDocument, type LegalDocumentDto } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE, type LegalDocument, type LegalDocumentDto } from "@nolvi/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import type { ApiLocale } from "../i18n/locale";
 import { buildProcessors } from "./processors";
@@ -23,7 +23,7 @@ const TITLES: Record<ApiLocale, Record<LegalDocument, string>> = {
   en: { terms: "Terms of use", privacy: "Privacy policy" },
 };
 
-// Refus de lecture propre à Kessel : le code seul est journalisé (ENOENT/EACCES pour les erreurs système).
+// Refus de lecture propre à Nolvi : le code seul est journalisé (ENOENT/EACCES pour les erreurs système).
 class LegalFileError extends Error {
   constructor(readonly code: "PATH_TRAVERSAL" | "OUTSIDE_MOUNT" | "NOT_A_FILE" | "TOO_LARGE") {
     super(code);

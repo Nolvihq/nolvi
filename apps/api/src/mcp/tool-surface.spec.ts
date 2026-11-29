@@ -35,7 +35,7 @@ const WRITE_TOOLS = new Set<string>([
 ]);
 const READ_TOOLS = REVIEWED_TOOLS.filter((name) => !WRITE_TOOLS.has(name));
 // Mots d'action interdits dans un nom ou une description d'outil : émettre, envoyer, signer, supprimer, annuler,
-// transmettre à une plateforme agréée restent dans Kessel (D-11). Vérifiés dans les deux langues (I18N-01, D-24) :
+// transmettre à une plateforme agréée restent dans Nolvi (D-11). Vérifiés dans les deux langues (I18N-01, D-24) :
 // les mots anglais comme mots entiers avec leurs formes (issued, sending, deleted...), les verbes français en sous-chaîne.
 const FORBIDDEN_WORDS = [
   "issue",

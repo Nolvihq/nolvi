@@ -43,7 +43,7 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),
@@ -555,7 +555,7 @@ describe("e2e /api/client-orgs (CRM-05/06 : CRUD + isolation cross-tenant — re
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           acceptTerms: true,
-          email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+          email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
           password: "Sup3r-Secret-Pw!",
           name: label,
         }),

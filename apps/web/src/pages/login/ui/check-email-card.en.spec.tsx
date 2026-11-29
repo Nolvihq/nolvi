@@ -34,6 +34,6 @@ describe("CheckEmailCard en anglais", () => {
   });
 
   it("le rappel de reprise OAuth est en anglais", () => {
-    expect(render(true)).toContain("start the Kessel connection again from your assistant");
+    expect(render(true)).toContain("start the Nolvi connection again from your assistant");
   });
 });

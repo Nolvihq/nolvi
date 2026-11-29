@@ -6,7 +6,7 @@ set -euo pipefail
 #   bash scripts/release-dry-run.sh [--ref <commit>] [--tag <tag>] [--no-smoke] [service...]
 #
 # 1. worktree détaché du commit, en LF, dans un dossier temporaire HORS du dépôt (jamais le working tree) ;
-# 2. node scripts/release.mjs version <tag> --check-kessel-version ;
+# 2. node scripts/release.mjs version <tag> --check-nolvi-version ;
 # 3. bash scripts/release-images.sh <version> [service...] ;
 # 4. sauf --no-smoke, bash scripts/release-smoke.sh <version> [service...].
 # Le tag n'est qu'une chaîne : aucun tag git n'est créé ni déplacé, aucune image n'est poussée.
@@ -31,8 +31,8 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ -z "$tag" ]; then
-  kessel_version="$(node --input-type=module -e 'import { readKesselVersion } from "./scripts/release.mjs"; console.log(readKesselVersion());')"
-  tag="v${kessel_version}"
+  nolvi_version="$(node --input-type=module -e 'import { readNolviVersion } from "./scripts/release.mjs"; console.log(readNolviVersion());')"
+  tag="v${nolvi_version}"
 fi
 
 sha="$(git rev-parse --verify "${ref}^{commit}")"
@@ -52,7 +52,7 @@ log "worktree détaché de ${sha} dans ${worktree} (hors du dépôt, LF)"
 git -c core.autocrlf=false -c core.eol=lf worktree add --detach "$worktree" "$sha" >/dev/null
 
 # Sous-shell : un cwd dans le worktree bloquerait sa suppression sous Windows.
-version="$(cd "$worktree" && node scripts/release.mjs version "$tag" --check-kessel-version)"
+version="$(cd "$worktree" && node scripts/release.mjs version "$tag" --check-nolvi-version)"
 log "tag ${tag} -> version ${version}"
 
 (cd "$worktree" && bash scripts/release-images.sh "$version" ${services[@]+"${services[@]}"})
@@ -67,7 +67,7 @@ fi
 echo
 log "tag ${tag}, version ${version}, commit ${sha}"
 docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}' \
-  | grep -F "${KESSEL_IMAGE_PREFIX:-ghcr.io/assinscreedfc/kessel-}" \
+  | grep -F "${NOLVI_IMAGE_PREFIX:-ghcr.io/assinscreedfc/nolvi-}" \
   | grep -F -e ":${version} " -e ":latest " || true
 if [ -n "$smoke_line" ]; then
   echo "$smoke_line"

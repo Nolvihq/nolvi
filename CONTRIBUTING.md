@@ -1,6 +1,6 @@
-# Contributing to Kessel
+# Contributing to Nolvi
 
-Thanks for your interest in Kessel, the open-source OS for agencies and freelancers.
+Thanks for your interest in Nolvi, the open-source OS for agencies and freelancers.
 Bug reports, feature discussions, documentation, translations and pull requests are welcome.
 
 ## Ground rules
@@ -8,7 +8,7 @@ Bug reports, feature discussions, documentation, translations and pull requests 
 - Be respectful: see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 - Open an issue or a discussion **before** starting a large change, so that we agree on the approach first.
 - Security issues are reported privately, never in a public issue: see [SECURITY.md](SECURITY.md).
-- Kessel is licensed under [AGPL-3.0](LICENSE). Every contributor signs the
+- Nolvi is licensed under [AGPL-3.0](LICENSE). Every contributor signs the
   [Contributor License Agreement](.github/CLA.md) once, on their first pull request (see [CLA](#cla)).
 
 ## Development setup
@@ -24,8 +24,8 @@ Prerequisites:
 Clone the repository, then run the single setup command:
 
 ```bash
-git clone https://github.com/assinscreedFC/kessel.git
-cd kessel
+git clone https://github.com/assinscreedFC/nolvi.git
+cd nolvi
 corepack enable
 pnpm dev:setup
 ```
@@ -62,7 +62,7 @@ development (verification, magic links, password reset) lands in the Mailpit inb
 
 ## Architecture and conventions
 
-Kessel is a modular monolith in an Nx monorepo, full-stack TypeScript.
+Nolvi is a modular monolith in an Nx monorepo, full-stack TypeScript.
 
 - **Read the module contract first:** [MODULES.md](MODULES.md) describes the rules for a module, and each package has
   its own `CLAUDE.md` (role, allowed dependencies, entry points, how to test). [AGENTS.md](AGENTS.md) is the entry
@@ -70,7 +70,7 @@ Kessel is a modular monolith in an Nx monorepo, full-stack TypeScript.
   MCP tool, public API endpoint, AI provider).
 - **Module boundaries are enforced** (`@nx/enforce-module-boundaries`). A domain package (`packages/*`) never imports
   another; cross-domain orchestration lives in `apps/api`. Keep a pull request scoped to one module where possible.
-- **Multi-tenant isolation is critical.** Every tenant query goes through `forOrg(orgId)` from `@kessel/db`. A new use
+- **Multi-tenant isolation is critical.** Every tenant query goes through `forOrg(orgId)` from `@nolvi/db`. A new use
   of the raw client needs a review.
 - **DTOs are whitelisted** (class-validator). Never accept server-controlled fields (rates, snapshot prices, `orgId`,
   protected status) from a client DTO.
@@ -130,7 +130,7 @@ image.
 Fork the repository on GitHub and clone your fork. Add the main repository as `upstream` to keep `main` up to date:
 
 ```bash
-git remote add upstream https://github.com/assinscreedFC/kessel.git
+git remote add upstream https://github.com/assinscreedFC/nolvi.git
 git fetch upstream
 ```
 
@@ -162,7 +162,7 @@ On your first pull request, the CLA check asks you to sign the [Contributor Lice
 then sign by posting this exact comment on the pull request:
 
 ```text
-I have read the Kessel CLA v1 and I hereby sign it.
+I have read the Nolvi CLA v1 and I hereby sign it.
 ```
 
 The signature is recorded once and covers your later pull requests. If the check does not update, comment `recheck` to
@@ -189,5 +189,5 @@ node scripts/licenses-audit.mjs write
 
 ## Questions
 
-Ask in [GitHub Discussions](https://github.com/assinscreedFC/kessel/discussions), or open a
-[GitHub issue](https://github.com/assinscreedFC/kessel/issues) for a bug or a concrete feature request.
+Ask in [GitHub Discussions](https://github.com/assinscreedFC/nolvi/discussions), or open a
+[GitHub issue](https://github.com/assinscreedFC/nolvi/issues) for a bug or a concrete feature request.

@@ -7,7 +7,7 @@ import {
   type GenerateProposalRequest,
   type ProposalDepositReadinessDto,
   type ProposalEventDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import type { Proposal } from "./model";
 
 // Couche data de l'entité Proposal (couche `entities`). Hooks TanStack Query consommant /api/proposals

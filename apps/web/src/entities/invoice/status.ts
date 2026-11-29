@@ -1,4 +1,4 @@
-import type { LegalField, MissingLegalField } from "@kessel/shared";
+import type { LegalField, MissingLegalField } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // Métadonnées d'affichage des factures (UI-SPEC phase 6 : Color, Copywriting).

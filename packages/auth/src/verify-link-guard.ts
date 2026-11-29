@@ -31,7 +31,7 @@ export function invalidTokenRedirect(callback: string): string | null {
 }
 
 export const verifyLinkGuard = {
-  id: "kessel-verify-link-guard",
+  id: "nolvi-verify-link-guard",
   hooks: {
     before: [
       {

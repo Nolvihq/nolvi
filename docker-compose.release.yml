@@ -1,8 +1,8 @@
-# Kessel: complete self-hosted stack from the published release images (release asset).
-# Same services, volumes and environment as docker-compose.yml, but every Kessel service pulls its image
-# from ghcr.io/assinscreedfc/kessel-<service> instead of building from source. A Docker-only install needs
+# Nolvi: complete self-hosted stack from the published release images (release asset).
+# Same services, volumes and environment as docker-compose.yml, but every Nolvi service pulls its image
+# from ghcr.io/assinscreedfc/nolvi-<service> instead of building from source. A Docker-only install needs
 # this file, `.env` (written by `node scripts/init-env.mjs`, never `.env.example` as is) and `Caddyfile` in the same directory.
-# KESSEL_IMAGE_TAG pins the release version (for example 1.3.0); it defaults to `latest`.
+# NOLVI_IMAGE_TAG pins the release version (for example 1.3.0); it defaults to `latest`.
 # Usage: docker compose -f docker-compose.release.yml --env-file .env up -d
 # All sensitive values come from the environment (.env, not committed), never hardcoded.
 
@@ -41,7 +41,7 @@ services:
       - miniodata:/data
 
   api:
-    image: ghcr.io/assinscreedfc/kessel-api:${KESSEL_IMAGE_TAG:-latest}
+    image: ghcr.io/assinscreedfc/nolvi-api:${NOLVI_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL}
@@ -66,6 +66,7 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
       MINIO_BUCKET: ${MINIO_BUCKET}
+      MINIO_PORTAL_BUCKET: ${MINIO_PORTAL_BUCKET:-nolvi-portal-files}
       # PAdES signature (DELIV-03): PATH of the .p12 (not a secret) + passphrase (secret, never logged).
       SIGNING_P12_PATH: ${SIGNING_P12_PATH}
       SIGNING_P12_PASSPHRASE: ${SIGNING_P12_PASSPHRASE}
@@ -88,7 +89,7 @@ services:
       # AI (proposals): empty AI_PROVIDER = AI disabled, with no default provider or model.
       AI_PROVIDER: ${AI_PROVIDER:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      KESSEL_AI_MODEL: ${KESSEL_AI_MODEL:-}
+      NOLVI_AI_MODEL: ${NOLVI_AI_MODEL:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_AWS_REGION: ${AI_AWS_REGION:-}
@@ -126,17 +127,17 @@ services:
   # Factur-X microservice (FX-01..03): PDF/A-3b + XML EN 16931. Internal network only (no `ports:`,
   # T-3-19): only the api calls it. No depends_on on the api side: a stopped facturx never blocks boot.
   facturx:
-    image: ghcr.io/assinscreedfc/kessel-facturx:${KESSEL_IMAGE_TAG:-latest}
+    image: ghcr.io/assinscreedfc/nolvi-facturx:${NOLVI_IMAGE_TAG:-latest}
     restart: unless-stopped
 
   web:
-    image: ghcr.io/assinscreedfc/kessel-web:${KESSEL_IMAGE_TAG:-latest}
+    image: ghcr.io/assinscreedfc/nolvi-web:${NOLVI_IMAGE_TAG:-latest}
     restart: unless-stopped
 
   # Client portal (D-16): static Vite build served by nginx, behind Caddy on the portal origin (:5174 locally).
   # Internal network only (no `ports:`): Caddy sends /portal/* to the api and everything else here.
   portal:
-    image: ghcr.io/assinscreedfc/kessel-portal:${KESSEL_IMAGE_TAG:-latest}
+    image: ghcr.io/assinscreedfc/nolvi-portal:${NOLVI_IMAGE_TAG:-latest}
     restart: unless-stopped
 
   caddy:

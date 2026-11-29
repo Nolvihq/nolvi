@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, CheckCircle2, Circle } from "lucide-react";
-import { EINVOICING_DEADLINE, type EInvoicingReadinessDto } from "@kessel/shared";
+import { EINVOICING_DEADLINE, type EInvoicingReadinessDto } from "@nolvi/shared";
 import { Badge } from "@/shared/ui/badge";
 import { PageError } from "@/shared/ui/page-states";
 import { Separator } from "@/shared/ui/separator";

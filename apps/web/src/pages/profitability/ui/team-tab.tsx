@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { DateWindow, MemberOccupancyDto } from "@kessel/shared";
+import type { DateWindow, MemberOccupancyDto } from "@nolvi/shared";
 import {
   Table,
   TableBody,

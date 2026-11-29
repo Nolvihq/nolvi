@@ -1,5 +1,5 @@
 import { IsNotEmpty, IsString, MaxLength } from "class-validator";
-import type { ConnectEInvoiceInput } from "@kessel/shared";
+import type { ConnectEInvoiceInput } from "@nolvi/shared";
 
 const CLIENT_ID_MAX_LENGTH = 200;
 const CLIENT_SECRET_MAX_LENGTH = 500;

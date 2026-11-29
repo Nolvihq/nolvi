@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Garde de dérive de KESSEL_VERSION (07.1 IN-09). La constante est incrémentée à la main avec le tag de release ; ce
+// Garde de dérive de NOLVI_VERSION (07.1 IN-09). La constante est incrémentée à la main avec le tag de release ; ce
 // test échoue quand un tag `v*` existe avec une version plus haute que la constante (tag posé, constante oubliée).
 // Lecture seule de git : sans dépôt git ou sans tag (clone CI superficiel), la comparaison est ignorée.
 
@@ -24,8 +24,8 @@ function compareVersions(a: Version, b: Version): number {
 }
 
 function declaredVersion(): string {
-  const match = /export const KESSEL_VERSION = "([^"]+)"/.exec(readFileSync(VERSION_FILE, "utf8"));
-  if (!match) throw new Error("KESSEL_VERSION introuvable dans packages/shared/src/version.ts");
+  const match = /export const NOLVI_VERSION = "([^"]+)"/.exec(readFileSync(VERSION_FILE, "utf8"));
+  if (!match) throw new Error("NOLVI_VERSION introuvable dans packages/shared/src/version.ts");
   return match[1];
 }
 
@@ -52,7 +52,7 @@ describe("parseVersion et compareVersions", () => {
   });
 });
 
-describe("KESSEL_VERSION", () => {
+describe("NOLVI_VERSION", () => {
   it("est une version x.y.z", () => {
     expect(parseVersion(declaredVersion())).not.toBeNull();
   });
@@ -68,7 +68,7 @@ describe("KESSEL_VERSION", () => {
 
     expect(
       compareVersions(declared, latest.version),
-      `KESSEL_VERSION (${declaredVersion()}) est plus ancienne que le tag ${latest.tag} : incrémentez packages/shared/src/version.ts`,
+      `NOLVI_VERSION (${declaredVersion()}) est plus ancienne que le tag ${latest.tag} : incrémentez packages/shared/src/version.ts`,
     ).toBeGreaterThanOrEqual(0);
   });
 });

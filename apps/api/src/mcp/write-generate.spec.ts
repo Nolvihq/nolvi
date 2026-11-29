@@ -1,19 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Logger } from "@nestjs/common";
-import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@kessel/ai";
+import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@nolvi/ai";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { createMcpApiKey, createTestOrg, mcpCallTool } from "../test-helpers/mcp-client";
 
 // e2e de generate_proposal_draft (plan 15, D-05, D-06, D-16) : même AiGenerationService que l'interface, canal mcp.
 // Postgres réel ; seule I/O fakée : le générateur IA, dont le comportement est choisi par cas. Un seul boot.
-// Les classes d'erreur de @kessel/ai sont chargées après le boot (le module lit DATABASE_URL au chargement).
+// Les classes d'erreur de @nolvi/ai sont chargées après le boot (le module lit DATABASE_URL au chargement).
 
 const ENV_KEYS = ["QUOTA_AI_PER_MONTH", "AI_PROVIDER"] as const;
 const BRIEF = "Brief confidentiel : refonte du site de Dupont SARL.";
 const FALLBACK = "Vous pouvez enregistrer un brouillon que vous rédigez vous-même avec create_proposal_draft.";
 const MALFORMED_MESSAGE = "Le modèle n'a pas rendu une proposition exploitable. Réessayez ou rédigez à la main.";
-const UNEXPECTED_MESSAGE = "Une erreur est survenue dans Kessel. Réessayez dans un instant.";
+const UNEXPECTED_MESSAGE = "Une erreur est survenue dans Nolvi. Réessayez dans un instant.";
 
 const OUTPUT: GeneratedProposal = {
   scope: "Proposition de test",
@@ -35,7 +35,7 @@ interface Tenant {
 describe("e2e generate_proposal_draft (MCP-02, plan 15)", () => {
   const savedEnv = new Map<string, string | undefined>();
   let app: TestApp;
-  let ai: typeof import("@kessel/ai");
+  let ai: typeof import("@nolvi/ai");
   let behavior: Behavior = async (onProviderResponse) => {
     onProviderResponse?.();
     return OUTPUT;
@@ -81,9 +81,9 @@ describe("e2e generate_proposal_draft (MCP-02, plan 15)", () => {
     for (const key of ENV_KEYS) savedEnv.set(key, process.env[key]);
     app = await bootTestApp({
       proposalGenerator: generator,
-      env: { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
+      env: { AI_PROVIDER: "anthropic", NOLVI_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
     });
-    ai = await import("@kessel/ai");
+    ai = await import("@nolvi/ai");
   });
 
   afterAll(async () => {
@@ -138,7 +138,7 @@ describe("e2e generate_proposal_draft (MCP-02, plan 15)", () => {
     const result = await generate(t);
 
     expect(result.isError).toBe(true);
-    expect(result.text).toBe(`L'IA de Kessel est désactivée pour cette organisation. ${FALLBACK}`);
+    expect(result.text).toBe(`L'IA de Nolvi est désactivée pour cette organisation. ${FALLBACK}`);
     expect(generatorCalls).toBe(callsBefore);
     expect(await proposalCount(t)).toBe(0);
     expect(await unitsUsed(t)).toBe(0);

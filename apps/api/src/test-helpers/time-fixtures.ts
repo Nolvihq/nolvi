@@ -34,7 +34,7 @@ export function cookieFrom(res: Response): string {
 }
 
 export async function signup(app: TestApp, label: string): Promise<SignedUp> {
-  const email = `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`;
+  const email = `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`;
   const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -50,7 +50,7 @@ export async function signup(app: TestApp, label: string): Promise<SignedUp> {
  * reçu par le MAILER. Le lien est lu dans `fakeMailer.sent`, suivi sans redirection automatique, puis connexion.
  */
 export async function signUpVerified(app: TestApp, label: string): Promise<SignedUp> {
-  const email = `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`;
+  const email = `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`;
   const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
     method: "POST",
     headers: { "content-type": "application/json" },

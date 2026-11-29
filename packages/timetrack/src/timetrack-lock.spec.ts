@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
-import { TIME_ENTRY_ERRORS, TimeEntryStatus } from "@kessel/shared";
+import { TIME_ENTRY_ERRORS, TimeEntryStatus } from "@nolvi/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 
@@ -15,9 +15,9 @@ import { applyMigrations } from "../../../tests/setup/migrations";
 
 const ORG = "org-tt-lock";
 
-type ForOrg = typeof import("@kessel/db").forOrg;
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
+type ForOrg = typeof import("@nolvi/db").forOrg;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
 type TimetrackServiceCtor = typeof import("./timetrack.service").TimetrackService;
 
 describe("TimetrackService: verrou de facturation TIME-07 (real Postgres)", () => {
@@ -44,7 +44,7 @@ describe("TimetrackService: verrou de facturation TIME-07 (real Postgres)", () =
     applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
-    ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));
+    ({ forOrg, basePrisma, closeDb } = await import("@nolvi/db"));
     const { TimetrackService } = await import("./timetrack.service");
     service = new TimetrackService();
 

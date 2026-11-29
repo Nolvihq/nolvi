@@ -17,7 +17,7 @@ import {
 const NOT_FOUND = "Élément introuvable.";
 const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
 const MCP_DISABLED_MESSAGE =
-  "Les connexions d'assistants sont désactivées pour cette organisation. Demandez au propriétaire de les réactiver dans Kessel, page Assistants connectés.";
+  "Les connexions d'assistants sont désactivées pour cette organisation. Demandez au propriétaire de les réactiver dans Nolvi, page Assistants connectés.";
 
 interface ProjectItem {
   id: string;
@@ -78,7 +78,7 @@ describe("e2e /mcp (MCP-01, D-01)", () => {
       const init = await mcpRpc(app, keyA, "initialize", {
         protocolVersion: "2025-06-18",
         capabilities: {},
-        clientInfo: { name: "kessel-test", version: "0.0.0" },
+        clientInfo: { name: "nolvi-test", version: "0.0.0" },
       });
       expect(init.error).toBeUndefined();
 
@@ -155,7 +155,7 @@ describe("e2e /mcp (MCP-01, D-01)", () => {
         expect(res.status).toBe(403);
         const body = res.json as { error: { message: string } };
         expect(body.error.message).toBe(
-          "Assistant connections are switched off for this organisation. Ask the owner to switch them back on in Kessel, on the Connected assistants page.",
+          "Assistant connections are switched off for this organisation. Ask the owner to switch them back on in Nolvi, on the Connected assistants page.",
         );
       } finally {
         await app.basePrisma.organization.update({ where: { id: orgA }, data: { mcpEnabled: true, defaultLocale: "fr" } });

@@ -710,7 +710,7 @@ describe("SuperPdpAdapter.listEvents", () => {
     expect(result.value.unreadableEvents).toBe(2);
     expect(result.value.events.map((e) => [e.paEventId, e.kind, e.lifecycleCode, e.rawCode])).toEqual([
       ["7", "LIFECYCLE", "200", "fr:200"],
-      ["9", "OTHER", null, "kessel:unreadable"],
+      ["9", "OTHER", null, "nolvi:unreadable"],
       ["8", "LIFECYCLE", "213", "fr:213"],
     ]);
   });

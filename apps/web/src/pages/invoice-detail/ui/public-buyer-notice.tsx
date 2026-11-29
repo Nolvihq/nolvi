@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Info } from "lucide-react";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { InvoiceDetailDto } from "@nolvi/shared";
 
 // D-14 : message neutre d'un brouillon destiné à un client public. Le mode vient du serveur
 // (publicRoutingMode, 07-06) et n'est jamais déduit ici ; l'avis n'entre pas dans la checklist et ne bloque

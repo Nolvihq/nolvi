@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import { describe, expect, it } from "vitest";
-import { computeVatTotals, type InvoiceDto, type InvoiceLineDto } from "@kessel/shared";
+import { computeVatTotals, type InvoiceDto, type InvoiceLineDto } from "@nolvi/shared";
 import { allocateLineTotals, invoiceBillingRole, toFacturxPayload } from "./facturx-payload";
 
 // Mapper pur InvoiceDto -> payload du service Factur-X (FX-02 / FX-03). Aucun I/O.
@@ -46,7 +46,7 @@ function issuedDto(
     deliveryAddress: null,
     vatSnapshot: vat,
     sellerSnapshot: {
-      name: "Kessel SAS",
+      name: "Nolvi SAS",
       vatNumber: "FR12912345678",
       country: "FR",
       vatRegime: regime,
@@ -155,7 +155,7 @@ describe("toFacturxPayload", () => {
     expect(p.invoiceNumber).toBe("FA-2026-0001");
     expect(p.docType).toBe("INVOICE");
     expect(p.currency).toBe("EUR");
-    expect(p.seller).toMatchObject({ name: "Kessel SAS", siren: "912345678", legalCountry: "FR" });
+    expect(p.seller).toMatchObject({ name: "Nolvi SAS", siren: "912345678", legalCountry: "FR" });
     expect(p.buyer).toMatchObject({ name: "Client SARL", country: "FR", city: "Lyon" });
   });
 
@@ -215,7 +215,7 @@ describe("toFacturxPayload", () => {
   it("textes vides -> null et pays par défaut FR (snapshots anciens)", () => {
     const dto = issuedDto([dtoLine(0, "1", "10", "0.2000")], "NORMAL", {
       sellerSnapshot: {
-        name: "Kessel SAS",
+        name: "Nolvi SAS",
         vatNumber: "",
         country: "FR",
         vatRegime: "NORMAL",
@@ -233,7 +233,7 @@ describe("toFacturxPayload", () => {
 
   describe("langue du document (D-23)", () => {
     const sellerWith = (extra: Record<string, unknown>) => ({
-      name: "Kessel SAS",
+      name: "Nolvi SAS",
       country: "FR",
       vatRegime: "NORMAL",
       siren: "912345678",
@@ -359,7 +359,7 @@ describe("toFacturxPayload", () => {
   describe("identité de la réforme", () => {
     const lines = [dtoLine(0, "1", "100", "0.2000")];
     const newSeller = {
-      name: "Kessel SAS",
+      name: "Nolvi SAS",
       vatNumber: "FR12912345678",
       country: "FR",
       vatRegime: "NORMAL",

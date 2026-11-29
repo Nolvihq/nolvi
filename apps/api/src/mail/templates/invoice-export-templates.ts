@@ -1,16 +1,16 @@
 // Gabarits d'email de l'export mensuel des factures (plan 04-18, UI-SPEC Surface 11, D-20) : « Vos factures de
 // {mois année} », en deux variantes (archive jointe, ou lien quand elle dépasse le seuil de pièce jointe).
-// Langue : celle de l'organisation (defaultLocale, I18N-01), français par défaut. Habillage « Kessel » : l'email
+// Langue : celle de l'organisation (defaultLocale, I18N-01), français par défaut. Habillage « Nolvi » : l'email
 // s'adresse à l'owner, pas à un client de l'agence.
 // Le lien mène à la page authentifiée /settings/data, jamais à l'archive (D-19, T-04-68) : l'appelant fournit
 // cette URL, le gabarit n'en fabrique aucune. Aucun I/O, aucun log.
-// Les deux variantes rappellent que Kessel n'est pas l'archive légale de l'owner (D-16, D-20).
+// Les deux variantes rappellent que Nolvi n'est pas l'archive légale de l'owner (D-16, D-20).
 import { renderLayout, renderTextLayout, type LayoutOptions, type MailBranding } from "./layout";
 import { INTL_LOCALE, formatMailDate, type MailLocale } from "./mail-helpers";
 import { MESSAGES } from "./messages";
 import type { RenderedMail } from "./templates";
 
-const KESSEL_BRANDING: MailBranding = { orgName: "Kessel", logo: null, brandColor: null };
+const NOLVI_BRANDING: MailBranding = { orgName: "Nolvi", logo: null, brandColor: null };
 const MIDDAY_UTC_HOUR = 12;
 
 /** Libellé du mois pour la période `AAAA-MM`, dans la langue de l'email (le mois civil de Paris ; midi UTC évite tout décalage de jour). */
@@ -29,7 +29,7 @@ export function renderInvoicesMonthlyAttachmentEmail(
   const copy = messages.invoicesMonthly;
   const layout: LayoutOptions = {
     locale,
-    branding: KESSEL_BRANDING,
+    branding: NOLVI_BRANDING,
     paragraphs: [messages.greeting, copy.attachmentBody(data.periodLabel)],
     footer: copy.footer,
   };
@@ -44,7 +44,7 @@ export function renderInvoicesMonthlyLinkEmail(
   const copy = messages.invoicesMonthly;
   const layout: LayoutOptions = {
     locale,
-    branding: KESSEL_BRANDING,
+    branding: NOLVI_BRANDING,
     paragraphs: [
       messages.greeting,
       copy.linkBody(data.periodLabel, formatMailDate(data.expiresAt, locale)),

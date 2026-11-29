@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { InvoiceLineDto } from "@kessel/shared";
+import type { InvoiceLineDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import {
   DepositPendingAlert,

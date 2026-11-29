@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ACCOUNT_ERROR_CODE, type AccessStateDto, type OrgExportDto } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE, type AccessStateDto, type OrgExportDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { signIn, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 

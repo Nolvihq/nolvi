@@ -1,8 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { I18nService } from "nestjs-i18n";
-import { db } from "@kessel/db";
+import { db } from "@nolvi/db";
 import { sql } from "kysely";
-import { ORG_TIMEZONE, type DateWindow } from "@kessel/shared";
+import { ORG_TIMEZONE, type DateWindow } from "@nolvi/shared";
 import type { ApiLocale } from "../i18n/locale";
 import { formatDecimalFr, neutralizeFormula, toExcelFrCsv } from "./csv";
 

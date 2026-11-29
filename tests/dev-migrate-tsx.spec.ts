@@ -8,7 +8,7 @@ import { migrateTsxEnv } from "../scripts/dev-migrate-env.mjs";
 
 // Barrière de régression de la migration de dev (G-07-18, WR-03 ; G-07-1, RC-B). scripts/dev-migrate.mjs lance tsx
 // avec l'environnement de migrateTsxEnv ; ce test lance tsx avec exactement le même environnement sur une sonde qui
-// importe @kessel/shared, directement et via packages/auth. Aucune base, aucun réseau.
+// importe @nolvi/shared, directement et via packages/auth. Aucune base, aucun réseau.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PROBE = "tests/support/dev-migrate-probe.ts";
@@ -44,7 +44,7 @@ describe("migrateTsxEnv", () => {
   });
 
   it(
-    "laisse tsx charger la chaîne @kessel/shared de packages/auth avec l'environnement du script",
+    "laisse tsx charger la chaîne @nolvi/shared de packages/auth avec l'environnement du script",
     () => {
       // Arrange
       const tsxCli = createRequire(import.meta.url).resolve("tsx/cli");

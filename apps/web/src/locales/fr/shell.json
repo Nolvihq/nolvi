@@ -35,12 +35,12 @@
   },
   "access_gate": {
     "heading": "Conditions d'utilisation",
-    "first_acceptance_body": "Kessel a ajouté des conditions d'utilisation et une politique de confidentialité. Vous devez les accepter pour continuer.",
+    "first_acceptance_body": "Nolvi a ajouté des conditions d'utilisation et une politique de confidentialité. Vous devez les accepter pour continuer.",
     "new_version_body": "Nos textes ont changé. Relisez-les et acceptez la nouvelle version pour continuer."
   },
   "mobile_notice": {
     "title": "La version mobile arrive bientôt",
-    "body": "Kessel s'utilise pour l'instant sur un ordinateur ou une tablette. Reconnectez-vous depuis un écran plus large.",
+    "body": "Nolvi s'utilise pour l'instant sur un ordinateur ou une tablette. Reconnectez-vous depuis un écran plus large.",
     "sign_out": "Se déconnecter"
   },
   "onboarding": {
@@ -48,6 +48,6 @@
   },
   "errors": {
     "chart_context": "useChart doit être utilisé dans un <ChartContainer />",
-    "stripe_key_missing": "[Kessel] VITE_STRIPE_PUBLISHABLE_KEY manquant. Définissez-le dans apps/web/.env avant de prendre un paiement."
+    "stripe_key_missing": "[Nolvi] VITE_STRIPE_PUBLISHABLE_KEY manquant. Définissez-le dans apps/web/.env avant de prendre un paiement."
   }
 }

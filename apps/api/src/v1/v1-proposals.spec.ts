@@ -40,7 +40,7 @@ describe("e2e /api/v1/proposals (needsReview non exposé — real Postgres)", ()
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `v1prop-${label}+${unique}@kessel.test`,
+        email: `v1prop-${label}+${unique}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: `v1prop-${label}`,
       }),
@@ -220,7 +220,7 @@ describe("e2e /api/v1/proposals (needsReview non exposé — real Postgres)", ()
   });
 
   it("une langue non prise en charge laisse décider l'organisation", async () => {
-    const res = await postForeignDeal(orgEn.apiKey, { "accept-language": "de", cookie: "kessel_lang=de" });
+    const res = await postForeignDeal(orgEn.apiKey, { "accept-language": "de", cookie: "nolvi_lang=de" });
     expect((await errorOf(res)).message).toBe("dealId not found in the organisation.");
   });
 

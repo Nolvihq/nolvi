@@ -1,6 +1,6 @@
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
-import { ACCOUNT_ERROR_CODE, type OrgAiSettingsDto } from "@kessel/shared";
+import { forOrg } from "@nolvi/db";
+import { ACCOUNT_ERROR_CODE, type OrgAiSettingsDto } from "@nolvi/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { UsageService } from "../quotas/usage.service";
 

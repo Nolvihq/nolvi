@@ -5,7 +5,7 @@ import {
   resolveInstanceConfig,
   type SignupErrorCode,
   type SignupMode,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { authLocaleFromHeaders, authMessage, type AuthLocale } from "./auth-messages.i18n";
 import { releaseInstallCodeReservation, verifyAndReserveInstallCode, type InstallCodeCheck } from "./install-code";
 

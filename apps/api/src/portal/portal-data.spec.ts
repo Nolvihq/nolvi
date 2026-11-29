@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { STRIPE_CLIENT } from "@kessel/payments";
+import { STRIPE_CLIENT } from "@nolvi/payments";
 import { bootTestApp } from "../test-app";
 
 // e2e portail client — DATA (PORT-02/03/04 + isolation SC5) — RED specs.
@@ -78,7 +78,7 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),
@@ -140,8 +140,8 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
     const cookieOwnerA = await signup("portal-data-ownerA");
     orgAId = await setupOrg(cookieOwnerA, "OrgPortalDataA");
 
-    contactXId = await createContact(cookieOwnerA, "Contact X", `cx+${Date.now()}@kessel.test`);
-    contactYId = await createContact(cookieOwnerA, "Contact Y", `cy+${Date.now()}@kessel.test`);
+    contactXId = await createContact(cookieOwnerA, "Contact X", `cx+${Date.now()}@nolvi.test`);
+    contactYId = await createContact(cookieOwnerA, "Contact Y", `cy+${Date.now()}@nolvi.test`);
 
     // Deal rattaché à X
     const dealRes = await fetch(`${app.baseUrl}/api/deals`, {
@@ -264,7 +264,7 @@ describe("e2e /portal/proposals|project|payments (PORT-02/03/04 + isolation cros
     // --- Org B setup ---
     const cookieOwnerB = await signup("portal-data-ownerB");
     orgBId = await setupOrg(cookieOwnerB, "OrgPortalDataB");
-    contactZId = await createContact(cookieOwnerB, "Contact Z", `cz+${Date.now()}@kessel.test`);
+    contactZId = await createContact(cookieOwnerB, "Contact Z", `cz+${Date.now()}@nolvi.test`);
 
     // Obtenir les cookies portail de X et Y via exchange (en RED = vide, en GREEN = cookie)
     cookieX = await getPortalCookie(contactXId);

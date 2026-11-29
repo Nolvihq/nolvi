@@ -1,5 +1,5 @@
 import { IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from "class-validator";
-import type { ProposalTemplateInput } from "@kessel/shared";
+import type { ProposalTemplateInput } from "@nolvi/shared";
 
 // DTO template de proposition (PROP-02). name non vide borné ; bodyJson = objet JSON (ProseMirror).
 export class CreateTemplateDto implements ProposalTemplateInput {

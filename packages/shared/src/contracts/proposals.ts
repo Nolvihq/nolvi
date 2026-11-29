@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/proposals — CONTRAT PARTAGÉ front/back des propositions & tarifs (FOUND-05).
+// @nolvi/shared/contracts/proposals — CONTRAT PARTAGÉ front/back des propositions & tarifs (FOUND-05).
 //
 // SOURCE DE VÉRITÉ UNIQUE (anti-drift) : les shapes d'input/réponse vivent ICI, en TypeScript PUR —
 // AUCUN import de framework (pas de class-validator, pas de zod, pas de @prisma, pas de Tiptap).

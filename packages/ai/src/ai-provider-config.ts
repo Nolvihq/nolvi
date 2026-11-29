@@ -1,4 +1,4 @@
-import { AI_PROVIDER_KINDS, missingAiProviderVars, resolveAiProviderSettings } from "@kessel/shared";
+import { AI_PROVIDER_KINDS, missingAiProviderVars, resolveAiProviderSettings } from "@nolvi/shared";
 import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "./proposal-generator";
 import { AnthropicProposalGenerator } from "./providers/anthropic";
 import { BedrockProposalGenerator } from "./providers/bedrock";
@@ -8,7 +8,7 @@ import { OpenAiCompatibleProposalGenerator } from "./providers/openai-compatible
 // ai-provider-config.ts : le fournisseur d'IA déclaré par l'admin, lu une fois au démarrage (D-12, D-13).
 //
 // Aucun modèle ni fournisseur par défaut : sans AI_PROVIDER l'IA est désactivée, et une déclaration incomplète
-// est refusée. La définition de « configuré » est celle de @kessel/shared (la même que Joi et la config
+// est refusée. La définition de « configuré » est celle de @nolvi/shared (la même que Joi et la config
 // d'instance). Les secrets (ANTHROPIC_API_KEY, AI_API_KEY) ne sont lus qu'ici.
 //
 // Changer AI_PROVIDER ou le modèle exige un redémarrage de l'API : pas de bascule à chaud.

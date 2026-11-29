@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/outcomes — CONTRAT PARTAGÉ de la boucle de données flywheel (AI-01, Phase 6).
+// @nolvi/shared/contracts/outcomes — CONTRAT PARTAGÉ de la boucle de données flywheel (AI-01, Phase 6).
 //
 // SOURCE DE VÉRITÉ UNIQUE (anti-drift), framework-free : AUCUN import de framework (ni schéma de
 // validation, ni SDK IA, ni client ORM — TypeScript pur uniquement). Le serveur (apps/api) dérive ses

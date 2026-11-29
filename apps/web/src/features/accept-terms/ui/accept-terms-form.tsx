@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { LEGAL_DOCUMENT_SLUG, type LegalDocument, type PendingTerm } from "@kessel/shared";
+import { LEGAL_DOCUMENT_SLUG, type LegalDocument, type PendingTerm } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { useAcceptLegal } from "@/entities/access/api";

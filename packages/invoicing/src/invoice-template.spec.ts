@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { computeVatTotals, type InvoiceDto } from "@kessel/shared";
+import { computeVatTotals, type InvoiceDto } from "@nolvi/shared";
 import { formatLegalId, renderInvoiceHtml } from "./invoice-template";
 import { InvoicePdfService, toInvoicePdfInput } from "./invoice-pdf.service";
 
-// invoice-pdf.service importe @kessel/proposals -> @kessel/db, qui exige DATABASE_URL à l'import (aucune connexion).
+// invoice-pdf.service importe @nolvi/proposals -> @nolvi/db, qui exige DATABASE_URL à l'import (aucune connexion).
 vi.hoisted(() => {
   process.env.DATABASE_URL ??= "postgresql://test:test@localhost:5432/test";
 });
@@ -25,7 +25,7 @@ function dto(overrides: Partial<InvoiceDto> = {}): InvoiceDto {
     priorInvoiceRefs: [],
     vatSnapshot: vat,
     sellerSnapshot: {
-      name: "Kessel SAS",
+      name: "Nolvi SAS",
       vatNumber: "FR12912345678",
       country: "FR",
       vatRegime: "NORMAL",
@@ -94,7 +94,7 @@ describe("PDF facture : mentions de la réforme", () => {
     const out = html(
       dto({
         operationCategory: null,
-        sellerSnapshot: { name: "Kessel SAS", vatNumber: null, country: "FR", siren: "552100554" },
+        sellerSnapshot: { name: "Nolvi SAS", vatNumber: null, country: "FR", siren: "552100554" },
       }),
     );
     expect(out).toContain("SIREN 552 100 554");
@@ -107,7 +107,7 @@ describe("PDF facture : mentions de la réforme", () => {
     const out = html(
       dto({
         sellerSnapshot: {
-          name: "Kessel SAS",
+          name: "Nolvi SAS",
           vatNumber: "FR12912345678",
           country: "FR",
           siret: "55210055400005",
@@ -282,7 +282,7 @@ describe("PDF facture : langue figée à l'émission (I18N-01)", () => {
       operationCategory: "SERVICES",
       vatSnapshot: franchiseVat,
       sellerSnapshot: {
-        name: "Kessel Ltd",
+        name: "Nolvi Ltd",
         vatNumber: "FR12912345678",
         country: "FR",
         siret: "55210055400005",
@@ -383,7 +383,7 @@ describe("PDF facture : langue figée à l'émission (I18N-01)", () => {
   });
 
   it("facture sans langue figée : rendu français inchangé", () => {
-    const out = plain(dto({ sellerSnapshot: { name: "Kessel SAS", country: "FR" }, vatSnapshot: franchiseVat }));
+    const out = plain(dto({ sellerSnapshot: { name: "Nolvi SAS", country: "FR" }, vatSnapshot: franchiseVat }));
     expect(out).toContain('<html lang="fr">');
     expect(out).toContain("Émise le 5 juillet 2026");
     expect(out).toContain("TVA non applicable, art. 293 B du CGI");
@@ -395,7 +395,7 @@ describe("PDF facture : variantes anglaises (avoir, acompte, solde) et PDF absen
   const collectedAt = "2026-03-15T10:00:00.000Z";
   const reference = { number: "FA-2026-0001", issuedAt: "2026-03-15" };
   const normalize = (d: InvoiceDto): string => html(d).replace(/[\u00a0\u202f]/g, " ");
-  const enSeller = { name: "Kessel Ltd", vatNumber: "FR12912345678", country: "FR", siret: "55210055400005", locale: "en" };
+  const enSeller = { name: "Nolvi Ltd", vatNumber: "FR12912345678", country: "FR", siret: "55210055400005", locale: "en" };
   const en = (overrides: Partial<InvoiceDto> = {}): InvoiceDto => dto({ sellerSnapshot: enSeller, ...overrides });
 
   const deposit = (gapCents = 0, overrides: Partial<InvoiceDto> = {}): InvoiceDto =>
@@ -518,7 +518,7 @@ describe("PDF facture : mentions de paiement du Code de commerce (D-17)", () => 
     "Flat-rate indemnity for recovery costs in case of late payment: €40.",
     "No discount for early payment.",
   ];
-  const enSeller = { name: "Kessel Ltd", vatNumber: "FR12912345678", country: "FR", siret: "55210055400005", locale: "en" };
+  const enSeller = { name: "Nolvi Ltd", vatNumber: "FR12912345678", country: "FR", siret: "55210055400005", locale: "en" };
   const paidDeposit = (overrides: Partial<InvoiceDto> = {}): InvoiceDto =>
     dto({
       depositPaymentId: "pay-1",

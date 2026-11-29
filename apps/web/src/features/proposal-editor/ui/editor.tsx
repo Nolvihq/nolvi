@@ -1,5 +1,5 @@
 import { useEditor, EditorContent } from "@tiptap/react";
-import { PROPOSAL_EXTENSIONS } from "@kessel/shared";
+import { PROPOSAL_EXTENSIONS } from "@nolvi/shared";
 import { Toolbar } from "./toolbar";
 
 // Éditeur Tiptap du corps de proposition (PROP-01). Consomme PROPOSAL_EXTENSIONS — la MÊME liste que

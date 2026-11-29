@@ -4,7 +4,7 @@ import {
   normalizeInstallCode,
   SIGNUP_ERROR_CODE,
   type PublicSignupConfigDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { AuthRequestError } from "@/shared/lib/auth";
 

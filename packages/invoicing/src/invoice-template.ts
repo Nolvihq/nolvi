@@ -7,7 +7,7 @@
 // échappé via escapeHtml AVANT injection. AUCUNE ressource réseau (pas de <link>/<img src=http>/@import) :
 // le HTML est autonome, rendu par page.setContent(...{waitUntil:"load"}) — jamais de navigation URL (SSRF).
 //
-// RÉUTILISATION (Plan 02-05) : escapeHtml + renderVatBlock viennent VERBATIM de @kessel/proposals —
+// RÉUTILISATION (Plan 02-05) : escapeHtml + renderVatBlock viennent VERBATIM de @nolvi/proposals —
 // le bloc HT/TVA/TTC + mention légale est identique au PDF de proposition (source unique, zéro dérive).
 //
 // LOCALE (I18N-01, D-23) : la langue du document (`locale`) est celle FIGÉE à l'émission dans
@@ -17,7 +17,7 @@
 // montant). Number() est réservé au FORMATAGE d'affichage (Intl.NumberFormat / taux TVA en %).
 
 import Decimal from "decimal.js";
-import { escapeHtml, renderVatBlock } from "@kessel/proposals";
+import { escapeHtml, renderVatBlock } from "@nolvi/proposals";
 import {
   pdfLegalLabels,
   type DeliveryAddress,
@@ -26,7 +26,7 @@ import {
   type PdfLegalLabels,
   type PriorInvoiceRef,
   type VatTotals,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import type { DepositFacts, InvoiceBillingRole } from "./facturx-payload";
 import {
   INVOICE_PDF_LABELS,
@@ -210,7 +210,7 @@ function renderPaymentMentions(input: InvoicePdfInput, legal: PdfLegalLabels): s
 }
 
 // Construit le document HTML complet imprimé par Puppeteer (A4, printBackground). CSS 100% inline,
-// aucune ressource externe. Réutilise renderVatBlock (@kessel/proposals) pour HT/TVA/TTC + mention légale.
+// aucune ressource externe. Réutilise renderVatBlock (@nolvi/proposals) pour HT/TVA/TTC + mention légale.
 export function renderInvoiceHtml(input: InvoicePdfInput): string {
   const { invoiceNumber, issuedAt, dueDate, seller, buyer, lines, vatTotals } = input;
   const locale = input.locale ?? "fr";

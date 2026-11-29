@@ -20,7 +20,7 @@ describe("copyI18nCatalogues", () => {
   let outDir: string;
 
   beforeEach(async () => {
-    outDir = await mkdtemp(join(tmpdir(), "kessel-i18n-"));
+    outDir = await mkdtemp(join(tmpdir(), "nolvi-i18n-"));
   });
 
   afterEach(async () => {
@@ -56,7 +56,7 @@ describe("copyI18nCatalogues", () => {
 
   it("ne copie que les fichiers .json", async () => {
     const copy = await loadCopy();
-    const fakeSource = await mkdtemp(join(tmpdir(), "kessel-i18n-src-"));
+    const fakeSource = await mkdtemp(join(tmpdir(), "nolvi-i18n-src-"));
     try {
       await mkdir(join(fakeSource, "fr"));
       await writeFile(join(fakeSource, "fr", "a.json"), "{}");

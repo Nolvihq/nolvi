@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MonthlyExportSettingsDto, OrgExportDto, OrgExportListDto } from "@kessel/shared";
+import type { MonthlyExportSettingsDto, OrgExportDto, OrgExportListDto } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { isRetryable } from "@/entities/profitability/model";
 import { exportsRefetchInterval } from "./model";

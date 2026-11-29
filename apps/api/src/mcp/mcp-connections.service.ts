@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { basePrisma, forOrg } from "@kessel/db";
-import type { McpConnectionDto } from "@kessel/shared";
+import { basePrisma, forOrg } from "@nolvi/db";
+import type { McpConnectionDto } from "@nolvi/shared";
 
 // Connexions d'assistants d'une org : liste et révocation (MCP-04, D-04, U-17, U-21).
 //

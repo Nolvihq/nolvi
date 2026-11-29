@@ -1,5 +1,5 @@
 import { IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
-import { TIME_ENTRY_STATUS_VALUES, type TimeEntryStatus } from "@kessel/shared";
+import { TIME_ENTRY_STATUS_VALUES, type TimeEntryStatus } from "@nolvi/shared";
 
 const YMD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_USER_ID_LENGTH = 64;

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FirstRunChecklistDto } from "@kessel/shared";
+import type { FirstRunChecklistDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
@@ -258,9 +258,9 @@ describe("e2e GET /api/orgs/me/checklist (ONB-06 — real PG)", () => {
       });
       expect((await readChecklist(member)).instance).toBeNull();
 
-      const saved = { provider: process.env.AI_PROVIDER, model: process.env.KESSEL_AI_MODEL, key: process.env.ANTHROPIC_API_KEY };
+      const saved = { provider: process.env.AI_PROVIDER, model: process.env.NOLVI_AI_MODEL, key: process.env.ANTHROPIC_API_KEY };
       process.env.AI_PROVIDER = "anthropic";
-      process.env.KESSEL_AI_MODEL = "claude-test";
+      process.env.NOLVI_AI_MODEL = "claude-test";
       process.env.ANTHROPIC_API_KEY = "sk-ant-api03-test";
       try {
         expect((await readChecklist(owner)).instance?.ai).toEqual({
@@ -271,7 +271,7 @@ describe("e2e GET /api/orgs/me/checklist (ONB-06 — real PG)", () => {
         });
       } finally {
         restoreEnv("AI_PROVIDER", saved.provider);
-        restoreEnv("KESSEL_AI_MODEL", saved.model);
+        restoreEnv("NOLVI_AI_MODEL", saved.model);
         restoreEnv("ANTHROPIC_API_KEY", saved.key);
       }
     });

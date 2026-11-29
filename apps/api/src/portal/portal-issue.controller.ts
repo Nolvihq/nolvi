@@ -1,8 +1,8 @@
 import { Body, Controller, HttpCode, Inject, Logger, Param, Post, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { basePrisma } from "@kessel/db";
+import { auth } from "@nolvi/auth";
+import { basePrisma } from "@nolvi/db";
 import { OrgScopeGuard } from "../auth/org-scope.guard";
 import { MAILER, MailerError, type MailerPort } from "../mail/mailer.port";
 import { resolveMailLocale } from "../mail/templates/mail-helpers";

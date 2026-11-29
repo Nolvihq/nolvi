@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { McpConnectionDto, McpConsentContextDto } from "@kessel/shared";
+import type { McpConnectionDto, McpConsentContextDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { NEVER_RIGHTS, consentRights, roleLabel } from "@/entities/mcp-connection/consent";
 import { formatConnectionDate, lastUsedLabel, revokeDialogBody, rightsLabel, userCellLabel } from "@/entities/mcp-connection/model";
@@ -58,8 +58,8 @@ describe("ConsentScreen en anglais", () => {
   it("affiche la demande, les boutons Allow et Refuse et une description de portée", () => {
     const html = render("ready");
 
-    expect(html).toContain("Allow Claude to access Kessel?");
-    expect(html).toContain("Name declared by the application, not verified by Kessel.");
+    expect(html).toContain("Allow Claude to access Nolvi?");
+    expect(html).toContain("Name declared by the application, not verified by Nolvi.");
     expect(html).toContain("This assistant will be able to");
     expect(html).toContain("Prepare drafts: proposals, time entries, invoices.");
     expect(html).toContain(">Allow<");
@@ -72,7 +72,7 @@ describe("ConsentScreen en anglais", () => {
 
     expect(html).toContain("This assistant will never be able to");
     expect(html).toContain(
-      "Issue, send, sign, delete or transmit a document to an approved e-invoicing platform: these actions stay in Kessel.",
+      "Issue, send, sign, delete or transmit a document to an approved e-invoicing platform: these actions stay in Nolvi.",
     );
     expect(html).toContain("Go beyond your own rights.");
   });
@@ -88,7 +88,7 @@ describe("ConsentScreen en anglais", () => {
   it("rend le nom de l'application comme texte, sans balise", () => {
     const html = render("ready", { context: context({ clientName: "<img src=x onerror=1>" }) });
 
-    expect(html).toContain("Allow &lt;img src=x onerror=1&gt; to access Kessel?");
+    expect(html).toContain("Allow &lt;img src=x onerror=1&gt; to access Nolvi?");
     expect(html).not.toContain("<img");
   });
 

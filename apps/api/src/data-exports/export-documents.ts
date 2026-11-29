@@ -1,9 +1,9 @@
 import { Logger } from "@nestjs/common";
-import { formatLoggedError } from "@kessel/auth";
+import { formatLoggedError } from "@nolvi/auth";
 import { sql } from "kysely";
-import { db } from "@kessel/db";
-import { facturxPdfKey, type ProposalsService, type StorageService } from "@kessel/proposals";
-import type { InvoicePdfService } from "@kessel/invoicing";
+import { db } from "@nolvi/db";
+import { facturxPdfKey, type ProposalsService, type StorageService } from "@nolvi/proposals";
+import type { InvoicePdfService } from "@nolvi/invoicing";
 import type { Readable } from "node:stream";
 import type { InvoicesReadService } from "../invoices/invoices-read.service";
 import { addBinaryEntry, type ZipStream } from "./export-zip";

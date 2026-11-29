@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { formatLoggedError } from "@kessel/auth";
-import { basePrisma } from "@kessel/db";
+import { formatLoggedError } from "@nolvi/auth";
+import { basePrisma } from "@nolvi/db";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { InvoiceEmailService } from "./invoice-email.service";
 

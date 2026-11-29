@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_WEEKLY_CAPACITY_HOURS } from "@kessel/shared";
+import { MAX_WEEKLY_CAPACITY_HOURS } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { EM_DASH, formatNumber } from "@/shared/lib/format";

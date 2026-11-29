@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { McpServer } from "@modelcontextprotocol/server";
 import { I18nService } from "nestjs-i18n";
-import { KESSEL_VERSION } from "@kessel/shared";
+import { NOLVI_VERSION } from "@nolvi/shared";
 import type { McpPrincipal } from "./mcp-principal";
 import { McpToolContext, createMcpI18n } from "./mcp-tool-context";
 import { registerCatalogReadTools } from "./tools/read-catalog";
@@ -41,7 +41,7 @@ export class McpServerFactory {
     // Tout ce que l'assistant lit (instructions, descriptions, résultats, refus) est dans la langue de l'organisation.
     const i18n = createMcpI18n(this.i18n, principal.locale);
     const server = new McpServer(
-      { name: "kessel", version: KESSEL_VERSION },
+      { name: "nolvi", version: NOLVI_VERSION },
       { instructions: i18n.t("instructions") },
     );
     registerProjectReadTools(server, this.ctx, principal, i18n);

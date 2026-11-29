@@ -36,7 +36,7 @@ describe("auth e2e (FOUND-02, real Postgres)", () => {
   });
 
   it("signup -> login -> session persiste sur une requête authentifiée", async () => {
-    const email = `owner+${Date.now()}@kessel.test`;
+    const email = `owner+${Date.now()}@nolvi.test`;
     const password = "Sup3r-Secret-Pw!";
 
     // 1. Signup email/password.
@@ -68,7 +68,7 @@ describe("auth e2e (FOUND-02, real Postgres)", () => {
   });
 
   it("login avec mauvais mot de passe -> 401, pas de session", async () => {
-    const email = `baduser+${Date.now()}@kessel.test`;
+    const email = `baduser+${Date.now()}@nolvi.test`;
     const password = "Correct-Horse-Battery!";
 
     const signup = await fetch(`${app.baseUrl}${SIGNUP}`, {

@@ -24,7 +24,7 @@ function cookieFrom(res: Response): string {
     .join("; ");
 }
 
-const AI_ENV = ["AI_PROVIDER", "KESSEL_AI_MODEL", "ANTHROPIC_API_KEY", "AI_BASE_URL", "AI_API_KEY", "AI_AWS_REGION"] as const;
+const AI_ENV = ["AI_PROVIDER", "NOLVI_AI_MODEL", "ANTHROPIC_API_KEY", "AI_BASE_URL", "AI_API_KEY", "AI_AWS_REGION"] as const;
 
 describe("e2e dégradation IA sans fournisseur déclaré (T-4-degrade — real PG, fabrique réelle)", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
@@ -44,7 +44,7 @@ describe("e2e dégradation IA sans fournisseur déclaré (T-4-degrade — real P
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `degrade+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `degrade+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: "degrade",
       }),

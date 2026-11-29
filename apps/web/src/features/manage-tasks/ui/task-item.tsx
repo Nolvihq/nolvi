@@ -1,7 +1,7 @@
 import { Checkbox } from "@/shared/ui/checkbox";
 import { useUpdateTask } from "@/entities/project/api";
 import type { Task } from "@/entities/project/model";
-import type { ProjectStatus } from "@kessel/shared";
+import type { ProjectStatus } from "@nolvi/shared";
 import { cn } from "@/shared/lib/utils";
 
 // TaskItem — couche `features/manage-tasks` (FSD). Checkbox + label tâche avec optimistic update.

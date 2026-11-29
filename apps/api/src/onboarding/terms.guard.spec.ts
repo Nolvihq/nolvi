@@ -1,11 +1,11 @@
 import { ForbiddenException, SetMetadata, UnauthorizedException, type ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
 import type { AccessService } from "./access.service";
 
 // Test unitaire du guard (aucune requête en base) : le comportement de bout en bout est dans terms-guard.spec.ts.
-// @kessel/db lit DATABASE_URL à l'import (transitif via AccessService) : URL factice, jamais utilisée pour se connecter.
+// @nolvi/db lit DATABASE_URL à l'import (transitif via AccessService) : URL factice, jamais utilisée pour se connecter.
 let AllowPendingTerms: typeof import("./terms.guard").AllowPendingTerms;
 let TermsGuard: typeof import("./terms.guard").TermsGuard;
 

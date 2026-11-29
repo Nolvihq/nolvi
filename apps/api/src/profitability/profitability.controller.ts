@@ -12,13 +12,13 @@ import {
 } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { I18nContext } from "nestjs-i18n";
-import { auth } from "@kessel/auth";
+import { auth } from "@nolvi/auth";
 import type {
   MemberProfileDto,
   OccupancyDto,
   ProjectProfitabilityDto,
   RevenueDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { toApiLocale, type ApiLocale } from "../i18n/locale";
 import { requireOrg } from "../shared/require-org";
 import { ProfitabilityReadService } from "./profitability-read.service";

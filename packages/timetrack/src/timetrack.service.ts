@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { forOrg, type OrgScopedCreate, type Prisma } from "@kessel/db";
+import { forOrg, type OrgScopedCreate, type Prisma } from "@nolvi/db";
 import {
   ALLOWED_TRANSITIONS,
   TIME_ENTRY_ERROR_KEYS,
@@ -17,12 +17,12 @@ import {
   type SubmitWeekResultDto,
   type TimeEntryDto,
   type TimeEntryInput,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
-// TimetrackService — logique domaine time-tracking (@kessel/timetrack, type:domain scope:timetrack).
+// TimetrackService — logique domaine time-tracking (@nolvi/timetrack, type:domain scope:timetrack).
 //
-// FRONTIÈRES (FOUND-05) : ce service consomme @kessel/db via forOrg(orgId) UNIQUEMENT — jamais le
-// client Prisma brut non scopé (réservé à l'infra). Le contrat de DTO vient de @kessel/shared. Aucun
+// FRONTIÈRES (FOUND-05) : ce service consomme @nolvi/db via forOrg(orgId) UNIQUEMENT — jamais le
+// client Prisma brut non scopé (réservé à l'infra). Le contrat de DTO vient de @nolvi/shared. Aucun
 // import d'un autre domaine. L'orgId reçu = session.activeOrganizationId (source canonique).
 //
 // INVARIANT CENTRAL (TIME-04) : createTimeEntry FIGE le Project.hourlyRate dans TimeEntry.hourlyRate

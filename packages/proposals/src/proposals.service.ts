@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { forOrg } from "@nolvi/db";
 import { PdfService } from "./pdf.service";
 import type {
   CreateFromTemplateInput,
@@ -13,14 +13,14 @@ import type {
   QuoteLineInput,
   UpdateProposalInput,
   VatTotalsDto,
-} from "@kessel/shared";
-import { computeVatTotals, depositLabelLocale } from "@kessel/shared";
+} from "@nolvi/shared";
+import { computeVatTotals, depositLabelLocale } from "@nolvi/shared";
 import { grandTotal, lineTotal } from "./money";
 
-// ProposalsService — logique domaine propositions & tarifs (@kessel/proposals, type:domain scope:proposals).
+// ProposalsService — logique domaine propositions & tarifs (@nolvi/proposals, type:domain scope:proposals).
 //
-// FRONTIÈRES (FOUND-05) : ce service consomme @kessel/db via forOrg(orgId) UNIQUEMENT — jamais le
-// client Prisma brut non scopé. Le contrat de DTO vient de @kessel/shared. Aucun import d'un autre
+// FRONTIÈRES (FOUND-05) : ce service consomme @nolvi/db via forOrg(orgId) UNIQUEMENT — jamais le
+// client Prisma brut non scopé. Le contrat de DTO vient de @nolvi/shared. Aucun import d'un autre
 // domaine. L'orgId reçu = session.activeOrganizationId (source canonique).
 //
 // IDOR (T-3-idor) : avant de rattacher une Proposal à un deal/template, on vérifie l'appartenance org

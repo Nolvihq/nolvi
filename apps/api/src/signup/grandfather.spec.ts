@@ -8,9 +8,9 @@ import { bootTestApp } from "../test-app";
 const BOOT_TIMEOUT_MS = 180_000;
 
 type App = Awaited<ReturnType<typeof bootTestApp>>;
-type AuthModule = typeof import("@kessel/auth");
+type AuthModule = typeof import("@nolvi/auth");
 
-// @kessel/auth lit DATABASE_URL à l'import : chargé APRÈS bootTestApp (qui fixe l'URL du conteneur).
+// @nolvi/auth lit DATABASE_URL à l'import : chargé APRÈS bootTestApp (qui fixe l'URL du conteneur).
 let grandfatherExistingUsers: AuthModule["grandfatherExistingUsers"];
 let GRANDFATHER_MARKER: AuthModule["GRANDFATHER_MARKER"];
 
@@ -53,7 +53,7 @@ describe("grandfatherExistingUsers (D-06)", () => {
 
   beforeAll(async () => {
     app = await bootTestApp();
-    ({ grandfatherExistingUsers, GRANDFATHER_MARKER } = await import("@kessel/auth"));
+    ({ grandfatherExistingUsers, GRANDFATHER_MARKER } = await import("@nolvi/auth"));
   }, BOOT_TIMEOUT_MS);
 
   afterAll(async () => {

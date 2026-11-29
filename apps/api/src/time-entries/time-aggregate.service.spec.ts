@@ -11,7 +11,7 @@ import { applyMigrations } from "../../../../tests/setup/migrations";
 //   - UNE SEULE requête GROUP BY (pas de N+1) ;
 //   - ISOLATION cross-org (T-01-13) : les entrées d'une AUTRE org ne sont JAMAIS comptées (WHERE orgId).
 // Le schéma est poussé sur le Postgres réel AVANT les assertions. DATABASE_URL est fixé sur l'URI du
-// conteneur AVANT l'import dynamique du service + du client @kessel/db (Kysely `db` lit l'URL à la
+// conteneur AVANT l'import dynamique du service + du client @nolvi/db (Kysely `db` lit l'URL à la
 // construction — instanciation paresseuse via dynamic import).
 
 
@@ -19,9 +19,9 @@ const ORG_A = "org-aggregate-A";
 const ORG_B = "org-aggregate-B";
 const ORG_EMPTY = "org-aggregate-empty";
 
-type ForOrg = typeof import("@kessel/db").forOrg;
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
+type ForOrg = typeof import("@nolvi/db").forOrg;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
 type TimeAggregateServiceCtor = typeof import("./time-aggregate.service").TimeAggregateService;
 
 describe("TimeAggregateService: agrégation billable/non-billable par projet + isolation org (real Postgres)", () => {
@@ -90,9 +90,9 @@ describe("TimeAggregateService: agrégation billable/non-billable par projet + i
     // [BLOCKING] migrate deploy du schéma sur le Postgres réel (crée Project + TimeEntry + FK).
     applyMigrations(pg.uri);
 
-    // Fixer DATABASE_URL AVANT d'importer @kessel/db (Kysely db) + le service.
+    // Fixer DATABASE_URL AVANT d'importer @nolvi/db (Kysely db) + le service.
     process.env.DATABASE_URL = pg.uri;
-    ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));
+    ({ forOrg, basePrisma, closeDb } = await import("@nolvi/db"));
     const { TimeAggregateService } = await import("./time-aggregate.service");
     service = new TimeAggregateService();
 

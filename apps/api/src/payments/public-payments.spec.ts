@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
-import { STRIPE_CLIENT } from "@kessel/payments";
+import { STRIPE_CLIENT } from "@nolvi/payments";
 
 // e2e RED spec — PAY-02 / T-3-enum
 // Wave 0 : getPublicPaymentByToken est un stub "not implemented" → ces tests ÉCHOUENT.
@@ -41,7 +41,7 @@ describe("e2e GET /api/public/payments/:token (PAY-02 / T-3-enum — RED Wave 0)
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),

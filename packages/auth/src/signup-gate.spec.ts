@@ -180,10 +180,10 @@ describe("createSignupGateHook : langue du refus (I18N-01)", () => {
     expect(french).toMatchObject({ status: "BAD_REQUEST", code: "DISPOSABLE_EMAIL", message: "Les adresses email jetables ne sont pas acceptées." });
   });
 
-  it("le cookie kessel_lang l'emporte sur Accept-Language", async () => {
+  it("le cookie nolvi_lang l'emporte sur Accept-Language", async () => {
     process.env.SIGNUP_MODE = "open";
 
-    const refused = await refusal({ cookie: "kessel_lang=en", "accept-language": "fr-FR" });
+    const refused = await refusal({ cookie: "nolvi_lang=en", "accept-language": "fr-FR" });
 
     expect(refused?.message).toBe("Disposable email addresses are not accepted.");
   });

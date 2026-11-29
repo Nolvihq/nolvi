@@ -2,8 +2,8 @@ import pg from "pg";
 import Stripe from "stripe";
 import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { FakePaAdapter } from "@kessel/einvoicing";
-import type { InvoiceDto } from "@kessel/shared";
+import { FakePaAdapter } from "@nolvi/einvoicing";
+import type { InvoiceDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
@@ -13,8 +13,8 @@ import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // Identifiants dont le mapping DTO échoue (ligne illisible simulée) : vide par défaut, le vrai toInvoiceDto est délégué.
 const poisoned = vi.hoisted(() => new Set<string>());
-vi.mock("@kessel/invoicing", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@kessel/invoicing")>();
+vi.mock("@nolvi/invoicing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@nolvi/invoicing")>();
   return {
     ...actual,
     toInvoiceDto: (row: Parameters<typeof actual.toInvoiceDto>[0]) => {
@@ -24,7 +24,7 @@ vi.mock("@kessel/invoicing", async (importOriginal) => {
   };
 });
 
-const WEBHOOK_SECRET = "whsec_test_secret_kessel_outbox";
+const WEBHOOK_SECRET = "whsec_test_secret_nolvi_outbox";
 /** SIRET valide Luhn (SIREN 732829320) pour un client public. */
 const PUBLIC_SIRET = "73282932000009";
 const CREATE_ORG = "/api/auth/organization/create";
@@ -37,7 +37,7 @@ interface TestOrg {
   cookie: string;
 }
 
-// Import dynamique après le boot : ces modules tirent @kessel/auth, qui exige DATABASE_URL à l'import.
+// Import dynamique après le boot : ces modules tirent @nolvi/auth, qui exige DATABASE_URL à l'import.
 type OutboxCtor = typeof import("./transmission-outbox.service").TransmissionOutboxService;
 type ReconcileJobCtor = typeof import("./transmission-reconcile.job").TransmissionReconcileJob;
 

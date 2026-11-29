@@ -4,7 +4,7 @@ import {
 } from "class-validator";
 import { Transform } from "class-transformer";
 import { i18nValidationMessage } from "nestjs-i18n";
-import { ROUTING_ADDRESS_MAX_LENGTH, ROUTING_ADDRESS_PATTERN } from "@kessel/shared";
+import { ROUTING_ADDRESS_MAX_LENGTH, ROUTING_ADDRESS_PATTERN } from "@nolvi/shared";
 import { IsSirenSiret } from "../../shared/is-siren-siret";
 
 const ORG_NAME_MIN_LENGTH = 1;

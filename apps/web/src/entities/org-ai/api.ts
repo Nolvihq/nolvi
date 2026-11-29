@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { OrgAiSettingsDto } from "@kessel/shared";
+import type { OrgAiSettingsDto } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { isRetryable } from "@/entities/profitability/model";
 

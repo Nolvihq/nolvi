@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { parisToday, parisYear } from "@kessel/shared";
+import { parisToday, parisYear } from "@nolvi/shared";
 import { readSellerLegal } from "./legal-snapshot";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
@@ -16,9 +16,9 @@ import { applyMigrations } from "../../../tests/setup/migrations";
 //   - ISOLATION : un avoir contre la facture d'une AUTRE org -> 404.
 
 
-type ForOrg = typeof import("@kessel/db").forOrg;
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
+type ForOrg = typeof import("@nolvi/db").forOrg;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
 type InvoicingServiceCtor = typeof import("./invoicing.service").InvoicingService;
 type InvoiceIssueServiceCtor = typeof import("./invoice-issue.service").InvoiceIssueService;
 type CreditNoteServiceCtor = typeof import("./credit-note.service").CreditNoteService;
@@ -88,7 +88,7 @@ describe("CreditNoteService: avoir série AV contre facture émise (real Postgre
     applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
-    ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));
+    ({ forOrg, basePrisma, closeDb } = await import("@nolvi/db"));
     const { InvoicingService } = await import("./invoicing.service");
     const { InvoiceIssueService } = await import("./invoice-issue.service");
     const { CreditNoteService } = await import("./credit-note.service");

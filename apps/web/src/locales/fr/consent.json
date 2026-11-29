@@ -5,10 +5,10 @@
     "write": {
       "drafts": "Préparer des brouillons : propositions, saisies de temps, factures.",
       "edit": "Modifier ces brouillons tant qu'ils ne sont ni envoyés, ni signés, ni émis.",
-      "ai": "Générer une proposition avec l'IA de Kessel, si elle est activée pour l'organisation (décompté de votre quota IA)."
+      "ai": "Générer une proposition avec l'IA de Nolvi, si elle est activée pour l'organisation (décompté de votre quota IA)."
     },
     "never": {
-      "issue": "Émettre, envoyer, signer, supprimer ni transmettre un document à une plateforme agréée : ces actions restent dans Kessel.",
+      "issue": "Émettre, envoyer, signer, supprimer ni transmettre un document à une plateforme agréée : ces actions restent dans Nolvi.",
       "other_org": "Accéder à une autre organisation que celle-ci.",
       "beyond_rights": "Aller au-delà de vos propres droits."
     },
@@ -24,15 +24,15 @@
     "unknown": "Une application inconnue"
   },
   "page": {
-    "framed": "Cet écran ne peut pas s'afficher dans une page intégrée. Ouvrez Kessel dans un onglet du navigateur.",
+    "framed": "Cet écran ne peut pas s'afficher dans une page intégrée. Ouvrez Nolvi dans un onglet du navigateur.",
     "load_error_heading": "Impossible de charger la demande.",
     "unknown_error_body": "Une erreur est survenue. Réessayez.",
     "loading": "Chargement de la demande…",
     "invalid_title": "Demande d'autorisation invalide ou expirée.",
-    "invalid_body": "Retournez dans votre assistant et relancez la connexion à Kessel.",
-    "open_kessel": "Ouvrir Kessel",
+    "invalid_body": "Retournez dans votre assistant et relancez la connexion à Nolvi.",
+    "open_nolvi": "Ouvrir Nolvi",
     "no_org_title": "Aucune organisation disponible",
-    "no_org_body": "Terminez la configuration de votre compte dans Kessel, puis relancez la connexion depuis votre assistant.",
+    "no_org_body": "Terminez la configuration de votre compte dans Nolvi, puis relancez la connexion depuis votre assistant.",
     "no_org_cta": "Terminer la configuration",
     "disabled_title": "Connexions d'assistants désactivées",
     "disabled_body_member": "Le propriétaire de l'organisation a désactivé les connexions d'assistants IA. Demandez-lui de les réactiver.",
@@ -42,8 +42,8 @@
     "accepted_body": "Vous pouvez fermer cet onglet et revenir à votre assistant.",
     "refused_title": "Connexion refusée",
     "refused_body": "Vous pouvez fermer cet onglet.",
-    "title": "Autoriser {{name}} à accéder à Kessel ?",
-    "declared_name": "Nom déclaré par l'application, non vérifié par Kessel.",
+    "title": "Autoriser {{name}} à accéder à Nolvi ?",
+    "declared_name": "Nom déclaré par l'application, non vérifié par Nolvi.",
     "return_to": "Retour vers",
     "organisation": "Organisation",
     "your_role": "Votre rôle",
@@ -63,8 +63,8 @@
     "rights_read_drafts": "Lecture et brouillons",
     "never_used": "Jamais utilisée",
     "user_you": "{{label}} (vous)",
-    "revoke_body_own": "{{name}} ne pourra plus accéder à Kessel avec votre compte. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
-    "revoke_body_other": "{{name}} ne pourra plus accéder à Kessel avec le compte de {{label}}. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
+    "revoke_body_own": "{{name}} ne pourra plus accéder à Nolvi avec votre compte. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
+    "revoke_body_other": "{{name}} ne pourra plus accéder à Nolvi avec le compte de {{label}}. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
     "revoked": "Connexion révoquée.",
     "already_revoked": "Connexion déjà révoquée.",
     "settings_enabled": "Assistants connectés activés pour votre organisation.",

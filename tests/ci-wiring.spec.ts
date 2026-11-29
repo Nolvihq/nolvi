@@ -46,7 +46,7 @@ const PHASE_SPECS = [
   "tests/docs-links.spec.ts",
   "tests/i18n-docs.spec.ts",
   "tests/phase1-ops-guards.spec.ts",
-  "tests/kessel-version.spec.ts",
+  "tests/nolvi-version.spec.ts",
 ];
 
 // Gardes racine d'avant la phase qui n'étaient pas lancées par la CI (parité et clés de traduction, français en dur,
@@ -146,7 +146,7 @@ describe("ci.yml : jobs secret-scan et licenses (D-09, D-18)", () => {
     const step = facturx.steps.find((s) => (s.run ?? "").includes("check-python"));
     expect(step, "étape check-python absente de facturx-conformance").toBeDefined();
     expect(step?.if).toBe("${{ !cancelled() }}");
-    expect(step?.run).toContain("kessel-facturx:ci");
+    expect(step?.run).toContain("nolvi-facturx:ci");
     expect(step?.run).toContain("scripts/python-licenses.py");
     expect(step?.run).toContain("node scripts/licenses-audit.mjs check-python");
     expect(jobLines("facturx-conformance").join("\n")).not.toMatch(/\|\|\s*true/);

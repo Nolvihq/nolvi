@@ -8,7 +8,7 @@ import { authLocaleFromHeaders, authMessage } from "./auth-messages.i18n";
 const BLOCKED_PATHS = new Set(["/organization/invite-member", "/organization/accept-invitation"]);
 
 export const blockInvitations = {
-  id: "kessel-block-invitations",
+  id: "nolvi-block-invitations",
   hooks: {
     before: [
       {

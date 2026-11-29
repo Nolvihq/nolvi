@@ -18,7 +18,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from "class-validator";
-import { MAX_DEPOSIT_REFS, type DeliveryAddress, type InvoiceLineVatRateInput, type OperationCategory } from "@kessel/shared";
+import { MAX_DEPOSIT_REFS, type DeliveryAddress, type InvoiceLineVatRateInput, type OperationCategory } from "@nolvi/shared";
 import { DepositRefDto, InvoiceLineInputDto } from "./create-invoice.dto";
 
 // D-15 : longueur max du numéro d'engagement Chorus Pro.

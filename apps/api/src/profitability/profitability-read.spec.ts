@@ -23,10 +23,10 @@ const PERF_ENTRIES_PER_PROJECT = 200;
 const PERF_MAX_MS = 200;
 const PERF_RUNS = 3;
 
-type ForOrg = typeof import("@kessel/db").forOrg;
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
-type Db = typeof import("@kessel/db").db;
+type ForOrg = typeof import("@nolvi/db").forOrg;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
+type Db = typeof import("@nolvi/db").db;
 type ServiceCtor = typeof import("./profitability-read.service").ProfitabilityReadService;
 
 interface EntryOpts {
@@ -251,7 +251,7 @@ describe("ProfitabilityReadService: rentabilité par projet en une requête (rea
     applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
-    ({ forOrg, basePrisma, closeDb, db } = await import("@kessel/db"));
+    ({ forOrg, basePrisma, closeDb, db } = await import("@nolvi/db"));
     const { ProfitabilityReadService } = await import("./profitability-read.service");
     service = new ProfitabilityReadService();
 

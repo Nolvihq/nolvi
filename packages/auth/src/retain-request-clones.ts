@@ -9,7 +9,7 @@ import type { BetterAuthPlugin } from "better-auth";
 // `onRequest` s'exécute dans le `handler` du routeur, avant le clone de better-call, sur la même instance.
 // À retirer quand Node embarquera undici >= 7 (à revérifier avec un script de repro sous GC forcé).
 export const retainRequestClones = {
-  id: "kessel-retain-request-clones",
+  id: "nolvi-retain-request-clones",
   onRequest: async (request: Request): Promise<void> => {
     if (Object.prototype.hasOwnProperty.call(request, "clone")) return;
     const kept: Request[] = [];

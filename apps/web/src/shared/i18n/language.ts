@@ -6,7 +6,7 @@ import { i18n } from "./instance";
 
 export type AppLanguage = "fr" | "en";
 
-export const LANG_STORAGE_KEY = "kessel_lang";
+export const LANG_STORAGE_KEY = "nolvi_lang";
 
 function isAppLanguage(value: unknown): value is AppLanguage {
   return value === "fr" || value === "en";

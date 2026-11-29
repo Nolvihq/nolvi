@@ -1,7 +1,7 @@
 import { Controller, Get, Inject } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import type { EInvoicingReadinessDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import type { EInvoicingReadinessDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { EInvoicingReadinessService } from "./readiness.service";
 

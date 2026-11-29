@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import type { ClientOrgDto } from "@kessel/shared";
+import type { ClientOrgDto } from "@nolvi/shared";
 import { LegalInfoCard } from "./organisation-detail-page";
 
 // Bloc « Informations légales » rendu en HTML statique (environnement node) : le code service Chorus Pro (D-15)

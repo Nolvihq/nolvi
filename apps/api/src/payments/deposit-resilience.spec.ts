@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
-import { STRIPE_CLIENT } from "@kessel/payments";
-import { toCents } from "@kessel/shared";
+import { STRIPE_CLIENT } from "@nolvi/payments";
+import { toCents } from "@nolvi/shared";
 
 // e2e RED spec — PAY-01 / T-3-amount / T-3-resilience
 // Wave 0 : PaymentService.createDeposit est un stub "not implemented" → ces tests ÉCHOUENT.
@@ -61,7 +61,7 @@ describe("e2e deposit resilience (PAY-01 / T-3-amount / T-3-resilience — RED W
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),

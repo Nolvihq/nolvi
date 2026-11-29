@@ -8,7 +8,7 @@ import type {
   InvoiceDetailDto,
   InvoiceTransmissionDetailDto,
   InvoiceTransmissionEventDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
@@ -101,7 +101,7 @@ function FrozenLine({ hash }: { hash: string }) {
 }
 
 // Historique (S4c) : du plus récent au plus ancien (ordre du serveur), cinq événements puis dépliage. Le détail
-// n'existe que pour les événements de la PA (motif en texte brut) : le `reason` d'un événement propre à Kessel
+// n'existe que pour les événements de la PA (motif en texte brut) : le `reason` d'un événement propre à Nolvi
 // est un code interne, jamais affiché. Un événement de la PA inconnu s'affiche en libellé générique, sans code.
 function TimelineItem({ event }: { event: InvoiceTransmissionEventDto }) {
   const { t } = useTranslation();

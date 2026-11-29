@@ -2,7 +2,7 @@ import { Controller, Get, Inject, NotFoundException, Param, UseGuards } from "@n
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { I18nContext } from "nestjs-i18n";
-import { LEGAL_DOCUMENT_SLUG, type LegalDocument, type LegalDocumentDto } from "@kessel/shared";
+import { LEGAL_DOCUMENT_SLUG, type LegalDocument, type LegalDocumentDto } from "@nolvi/shared";
 import { toApiLocale } from "../i18n/locale";
 import { LegalDocumentsService } from "../legal/legal-documents.service";
 

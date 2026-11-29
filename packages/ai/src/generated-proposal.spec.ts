@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QUOTE_LINE_MAX_AMOUNT } from "@kessel/shared";
+import { QUOTE_LINE_MAX_AMOUNT } from "@nolvi/shared";
 import {
   MalformedModelOutputError,
   generatedProposalSchema,

@@ -1,8 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { db } from "@kessel/db";
+import { db } from "@nolvi/db";
 import { sql } from "kysely";
 import Decimal from "decimal.js";
-import { ORG_TIMEZONE, type DateWindow, type RevenueDto, type RevenuePointDto } from "@kessel/shared";
+import { ORG_TIMEZONE, type DateWindow, type RevenueDto, type RevenuePointDto } from "@nolvi/shared";
 import { isPartialMonth } from "./window";
 import { LegacyDepositsReadService } from "./legacy-deposits-read.service";
 

@@ -126,7 +126,7 @@ describe("service portal et ports Caddy des deux compose (D-16)", () => {
   it("docker-compose.release.yml tire l'image publiée du portail, sans port publié", () => {
     const portal = release.services.portal;
 
-    expect(portal?.image).toBe("ghcr.io/assinscreedfc/kessel-portal:${KESSEL_IMAGE_TAG:-latest}");
+    expect(portal?.image).toBe("ghcr.io/assinscreedfc/nolvi-portal:${NOLVI_IMAGE_TAG:-latest}");
     expect(portal?.build).toBeUndefined();
     expect(portal?.restart).toBe("unless-stopped");
     expect(portal?.ports).toBeUndefined();

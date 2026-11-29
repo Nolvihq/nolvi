@@ -8,7 +8,7 @@ import {
   LEGAL_DOCUMENT_SLUG,
   normalizeInstallCode,
   type PublicSignupConfigDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { useResendVerificationEmail, usePublicSignupConfig } from "@/entities/auth/api";
 import {
   authErrorField,
@@ -469,7 +469,7 @@ export function LoginPage() {
   return (
     <AuthCard size="sm">
       <div className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Kessel</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Nolvi</h1>
         <p className="mt-1 text-sm text-slate-500">
           {active === "login" ? t("auth:login.subtitle_login") : t("auth:login.subtitle_signup")}
         </p>

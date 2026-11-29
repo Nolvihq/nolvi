@@ -162,7 +162,7 @@ describe("DashboardPage", () => {
     render(<DashboardPage />, { wrapper });
 
     await waitFor(() => {
-      expect(screen.getByText("Propulsé par Kessel")).toBeInTheDocument();
+      expect(screen.getByText("Propulsé par Nolvi")).toBeInTheDocument();
     });
   });
 

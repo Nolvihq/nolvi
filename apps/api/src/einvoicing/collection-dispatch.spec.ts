@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { FAKE_LOST_RESPONSE, FakePaAdapter, fakeLifecycleEvents } from "@kessel/einvoicing";
+import { FAKE_LOST_RESPONSE, FakePaAdapter, fakeLifecycleEvents } from "@nolvi/einvoicing";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";

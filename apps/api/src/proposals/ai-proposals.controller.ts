@@ -1,7 +1,7 @@
 import { Body, Controller, Inject, Post } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import type { ProposalDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import type { ProposalDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { AiGenerationService } from "../ai/ai-generation.service";
 import { GenerateProposalDto } from "./dto/generate-proposal.dto";

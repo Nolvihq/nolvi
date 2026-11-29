@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { deletionErrorView } from "./model";

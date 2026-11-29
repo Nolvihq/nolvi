@@ -21,7 +21,7 @@ import {
 const BOOT_TIMEOUT_MS = 180_000;
 const CONTACTS = "/api/contacts";
 const WEBHOOK = "/api/webhooks/stripe";
-const WEBHOOK_SECRET = "whsec_test_secret_kessel_org_deletion";
+const WEBHOOK_SECRET = "whsec_test_secret_nolvi_org_deletion";
 const NEW_TERMS_VERSION = "2027-01-01";
 
 // Types seuls : les modules se chargent après DATABASE_URL (import dynamique, comme test-app.ts).
@@ -91,7 +91,7 @@ describe("e2e suppression d'organisation (RGPD-02 — real PG)", () => {
     savedTermsVersion = process.env.LEGAL_TERMS_VERSION;
     process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
     app = await bootTestApp({ smtp: true, disableThrottle: true });
-    const { StorageService } = await import("@kessel/proposals");
+    const { StorageService } = await import("@nolvi/proposals");
     storage = app._nestApp.get(StorageService) as StorageStubLike;
     survivor = await signUpVerified(app, "del-survivor");
     survivorOrgId = await orgIdOf(app, survivor.userId);

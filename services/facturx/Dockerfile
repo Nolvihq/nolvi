@@ -1,4 +1,4 @@
-# Kessel Factur-X microservice image.
+# Nolvi Factur-X microservice image.
 #
 # Bundles everything the PDF/A-3b conformance gate needs and that must NOT live
 # on the dev host:

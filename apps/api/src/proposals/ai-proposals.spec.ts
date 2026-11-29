@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ValidationPipe } from "@nestjs/common";
-// IMPORTANT : @kessel/ai importe transitivement @kessel/db, dont client.ts lit DATABASE_URL au
+// IMPORTANT : @nolvi/ai importe transitivement @nolvi/db, dont client.ts lit DATABASE_URL au
 // chargement du module. On n'importe donc ici que les TYPES (effacés à la compilation) ; les valeurs
 // runtime (FakeProposalGenerator, PROPOSAL_GENERATOR) sont chargées DYNAMIQUEMENT dans beforeAll,
 // APRÈS avoir fixé DATABASE_URL (même contrainte d'ordre que test-app.ts).
@@ -8,7 +8,7 @@ import type {
   GenerateProposalInput,
   GeneratedProposal,
   ProposalGenerator,
-} from "@kessel/ai";
+} from "@nolvi/ai";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../../tests/setup/migrations";
 
@@ -33,7 +33,7 @@ const SIGNUP = "/api/auth/sign-up/email";
 // sur l'instance. Valeurs factices ; sauvegardées puis restaurées autour du boot.
 const BOOT_ENV: Record<string, string> = {
   AI_PROVIDER: "anthropic",
-  KESSEL_AI_MODEL: "claude-test",
+  NOLVI_AI_MODEL: "claude-test",
   ANTHROPIC_API_KEY: "sk-ant-api03-test",
   PORTAL_JWT_SECRET: "test-portal-secret-0123456789abcdef0123456789",
   WEBHOOK_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -90,8 +90,8 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
   let baseUrl: string;
   let stop: () => Promise<void>;
   const savedEnv = new Map<string, string | undefined>();
-  let basePrisma: typeof import("@kessel/db").basePrisma;
-  // Generators initialisés dans beforeAll (après le chargement dynamique de @kessel/ai).
+  let basePrisma: typeof import("@nolvi/db").basePrisma;
+  // Generators initialisés dans beforeAll (après le chargement dynamique de @nolvi/ai).
   // - capturing : fake qui mémorise wonExamples reçu (Test 4 + 6), sortie dépendante de l'historique ;
   // - fixed : fake à sortie fixe -> grandTotal déterministe (Test 1).
   let capturing: CapturingFakeGenerator;
@@ -115,7 +115,7 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),
@@ -188,13 +188,13 @@ describe("e2e /api/proposals/generate (PROP-04/05/06, AI-02 — real PG, generat
 
     applyMigrations(pg.uri);
 
-    const { runBetterAuthMigrations, closeAuthPool } = await import("@kessel/auth");
+    const { runBetterAuthMigrations, closeAuthPool } = await import("@nolvi/auth");
     await runBetterAuthMigrations();
-    const db = await import("@kessel/db");
+    const db = await import("@nolvi/db");
     basePrisma = db.basePrisma;
 
-    // Chargement DYNAMIQUE de @kessel/ai (importe transitivement @kessel/db) APRÈS DATABASE_URL fixée.
-    const { FakeProposalGenerator, PROPOSAL_GENERATOR } = await import("@kessel/ai");
+    // Chargement DYNAMIQUE de @nolvi/ai (importe transitivement @nolvi/db) APRÈS DATABASE_URL fixée.
+    const { FakeProposalGenerator, PROPOSAL_GENERATOR } = await import("@nolvi/ai");
     capturing = new CapturingFakeGenerator(new FakeProposalGenerator());
     fixed = new FakeProposalGenerator(FIXED_OUTPUT);
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FakePaAdapter } from "@kessel/einvoicing";
+import { FakePaAdapter } from "@nolvi/einvoicing";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";

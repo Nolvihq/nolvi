@@ -65,7 +65,7 @@ let ok = false;
 for (let i = 1; i <= 8; i++) {
   console.log(`
 [dev-migrate] 2/2 migrations (passe ${i}/8)`);
-  // L'environnement de tsx (alias @kessel/*, G-07-1 RC-B) vient de dev-migrate-env.mjs, que tests/dev-migrate-tsx.spec.ts rejoue.
+  // L'environnement de tsx (alias @nolvi/*, G-07-1 RC-B) vient de dev-migrate-env.mjs, que tests/dev-migrate-tsx.spec.ts rejoue.
   const r = spawnSync(npx, ["exec", "tsx", "apps/api/src/migrate-entrypoint.ts"], {
     cwd: repoRoot,
     env: migrateTsxEnv({ repoRoot, dbDir, baseEnv: process.env }),

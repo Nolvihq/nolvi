@@ -16,18 +16,18 @@
     "baseUrl": ".",
     "strict": true,
     "paths": {
-      "@kessel/shared": ["packages/shared/src/index.ts"],
-      "@kessel/db": ["packages/shared/db/src/index.ts"],
-      "@kessel/auth": ["packages/auth/src/index.ts"],
-      "@kessel/crm": ["packages/crm/src/index.ts"],
-      "@kessel/proposals": ["packages/proposals/src/index.ts"],
-      "@kessel/projects": ["packages/projects/src/index.ts"],
-      "@kessel/timetrack": ["packages/timetrack/src/index.ts"],
-      "@kessel/invoicing": ["packages/invoicing/src/index.ts"],
-      "@kessel/portal": ["packages/portal/src/index.ts"],
-      "@kessel/ai": ["packages/ai/src/index.ts"],
-      "@kessel/einvoicing": ["packages/einvoicing/src/index.ts"],
-      "@kessel/payments": ["packages/payments/src/index.ts"]
+      "@nolvi/shared": ["packages/shared/src/index.ts"],
+      "@nolvi/db": ["packages/shared/db/src/index.ts"],
+      "@nolvi/auth": ["packages/auth/src/index.ts"],
+      "@nolvi/crm": ["packages/crm/src/index.ts"],
+      "@nolvi/proposals": ["packages/proposals/src/index.ts"],
+      "@nolvi/projects": ["packages/projects/src/index.ts"],
+      "@nolvi/timetrack": ["packages/timetrack/src/index.ts"],
+      "@nolvi/invoicing": ["packages/invoicing/src/index.ts"],
+      "@nolvi/portal": ["packages/portal/src/index.ts"],
+      "@nolvi/ai": ["packages/ai/src/index.ts"],
+      "@nolvi/einvoicing": ["packages/einvoicing/src/index.ts"],
+      "@nolvi/payments": ["packages/payments/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

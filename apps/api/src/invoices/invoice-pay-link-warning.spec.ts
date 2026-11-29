@@ -1,10 +1,10 @@
 import { Logger } from "@nestjs/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PaymentService, StripeLike } from "@kessel/payments";
+import type { PaymentService, StripeLike } from "@nolvi/payments";
 import type { CollectionNoticeService } from "../einvoicing/collection-notice.service";
 
 // PROD-02 : avertissement de repli émis une seule fois à la construction du service (un par boot).
-// Fichier séparé de invoice-pay-link.spec.ts : l'import de @kessel/db exige DATABASE_URL et le module serait
+// Fichier séparé de invoice-pay-link.spec.ts : l'import de @nolvi/db exige DATABASE_URL et le module serait
 // mis en cache avec une URL factice, ce qui casserait bootTestApp dans le même fichier.
 
 const SECRET_A = "test-payment-link-secret-min-32-chars-ok";

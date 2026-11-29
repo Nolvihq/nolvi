@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SIGNUP_ERROR_CODE, type PublicSignupConfigDto } from "@kessel/shared";
+import { SIGNUP_ERROR_CODE, type PublicSignupConfigDto } from "@nolvi/shared";
 import { AuthRequestError } from "@/shared/lib/auth";
 import {
   authErrorField,
@@ -225,20 +225,20 @@ describe("validateNewPassword", () => {
 
 describe("urlWithoutToken", () => {
   it("retire le jeton de la requête et garde le chemin", () => {
-    expect(urlWithoutToken("https://kessel.example/reset-password?token=abc123")).toBe(
-      "https://kessel.example/reset-password",
+    expect(urlWithoutToken("https://nolvi.example/reset-password?token=abc123")).toBe(
+      "https://nolvi.example/reset-password",
     );
   });
 
   it("garde les autres paramètres et le fragment", () => {
-    expect(urlWithoutToken("https://kessel.example/reset-password?lang=fr&token=abc#haut")).toBe(
-      "https://kessel.example/reset-password?lang=fr#haut",
+    expect(urlWithoutToken("https://nolvi.example/reset-password?lang=fr&token=abc#haut")).toBe(
+      "https://nolvi.example/reset-password?lang=fr#haut",
     );
   });
 
   it("laisse intacte une URL sans jeton", () => {
-    expect(urlWithoutToken("https://kessel.example/reset-password?error=INVALID_TOKEN")).toBe(
-      "https://kessel.example/reset-password?error=INVALID_TOKEN",
+    expect(urlWithoutToken("https://nolvi.example/reset-password?error=INVALID_TOKEN")).toBe(
+      "https://nolvi.example/reset-password?error=INVALID_TOKEN",
     );
   });
 });

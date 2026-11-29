@@ -1,4 +1,4 @@
-# @kessel/ai
+# @nolvi/ai
 
 ## Purpose
 
@@ -8,7 +8,7 @@ output validation, and the offline evaluation checks. Nx tags: `type:domain`, `s
 
 ## Allowed dependencies
 
-- `@kessel/shared` only (and its own name). No `@kessel/db`, no other domain package.
+- `@nolvi/shared` only (and its own name). No `@nolvi/db`, no other domain package.
 - Runtime libraries: `@anthropic-ai/sdk`, `@aws-sdk/client-bedrock-runtime`, `zod`,
   `@nestjs/common`.
 - The package never reads the database. Data it needs (grid items, won examples) is passed in.
@@ -38,13 +38,13 @@ pnpm exec vitest run --root packages/ai
 
 Specs are pure and fast: no database, no network. The provider specs use a replaced
 client or `fetch`. The live evaluation (`src/evals/live-eval.spec.ts`) is skipped unless
-`KESSEL_AI_EVAL=1` and a provider are configured, because it makes paid calls.
+`NOLVI_AI_EVAL=1` and a provider are configured, because it makes paid calls.
 
 ## Gotchas
 
 - No default provider, no default model, no model identifier in non-spec code. A spec
   scans the sources for that. A model name belongs in configuration or in `VALIDATED_MODELS`
-  (`@kessel/shared`).
+  (`@nolvi/shared`).
 - `createProposalGenerator` is an exhaustive `switch` without `default`: a new provider
   must be handled there, the compiler enforces it.
 - Provider errors become `AiProviderError` carrying a status or a code only. Never put

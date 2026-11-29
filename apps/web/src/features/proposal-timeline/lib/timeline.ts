@@ -1,4 +1,4 @@
-import type { ProposalEventType, ProposalStatus } from "@kessel/shared";
+import type { ProposalEventType, ProposalStatus } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { formatDateLong, formatDateTime } from "@/shared/lib/format";
 

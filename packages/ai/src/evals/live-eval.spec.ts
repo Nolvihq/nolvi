@@ -22,7 +22,7 @@ import {
 // par l'environnement sur les 20 cas synthétiques, aux frais du mainteneur.
 //
 // Lancement (voir packages/ai/evals/results/README.md) :
-//   KESSEL_AI_EVAL=1 AI_PROVIDER=... KESSEL_AI_MODEL=... <identifiants> \
+//   NOLVI_AI_EVAL=1 AI_PROVIDER=... NOLVI_AI_MODEL=... <identifiants> \
 //     pnpm exec vitest run --root packages/ai src/evals/live-eval.spec.ts
 //
 // Même chemin que la production : `createProposalGenerator(readAiProviderConfig(env))`, puis `generate`, qui
@@ -33,7 +33,7 @@ import {
 // d'agrégats, sans texte de brouillon ni clé, va dans `evals/results/` (seule preuve admissible, D-14).
 // `automatedGatePassed` est calculé ici ; `gatePassed` et `humanReview` restent à un humain.
 
-const LIVE = process.env.KESSEL_AI_EVAL === "1";
+const LIVE = process.env.NOLVI_AI_EVAL === "1";
 
 // Deux essais applicatifs (D-16) de 120 s, plus les réessais du client : 600 s couvrent le pire cas d'un cas.
 const CASE_TIMEOUT_MS = 600_000;
@@ -57,7 +57,7 @@ function errorCodeOf(error: unknown): string | number | null {
   return error instanceof AiProviderError ? error.code : null;
 }
 
-describe.skipIf(!LIVE)("évaluation live IA (KESSEL_AI_EVAL=1) : appelle vraiment le fournisseur déclaré", () => {
+describe.skipIf(!LIVE)("évaluation live IA (NOLVI_AI_EVAL=1) : appelle vraiment le fournisseur déclaré", () => {
   let generator: ProposalGenerator;
   let meta: RunMeta;
   let outDir: string;
@@ -68,7 +68,7 @@ describe.skipIf(!LIVE)("évaluation live IA (KESSEL_AI_EVAL=1) : appelle vraimen
     const config = readAiProviderConfig(process.env);
     if (config === null) {
       throw new Error(
-        "KESSEL_AI_EVAL=1 exige une configuration IA déclarée : AI_PROVIDER, KESSEL_AI_MODEL et les identifiants du fournisseur.",
+        "NOLVI_AI_EVAL=1 exige une configuration IA déclarée : AI_PROVIDER, NOLVI_AI_MODEL et les identifiants du fournisseur.",
       );
     }
     generator = createProposalGenerator(config);

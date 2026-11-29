@@ -16,7 +16,7 @@ import {
 // Prouve : émission automatique (D-01), refus de checklist sans exception (D-02, C-01), unicité par
 // Payment sous rejeu et concurrence (C-02), garde de bascule (C-03), date d'encaissement fiable (C-05).
 
-const WEBHOOK_SECRET = "whsec_test_secret_kessel_deposit";
+const WEBHOOK_SECRET = "whsec_test_secret_nolvi_deposit";
 process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 
 const DEPOSIT_CENTS = 12000; // TTC encaissé : HT 100.00 + TVA 20 % = 120.00
@@ -312,7 +312,7 @@ describe("e2e DEP-01 — facture d'acompte automatique sur payment_intent.succee
         lines: { create: [{ description: "Prestation", quantity: "1", unitPrice: "100.00", vatRate: "0.2", position: 0 }] },
       },
     });
-    const { InvoiceIssueService } = await import("@kessel/invoicing");
+    const { InvoiceIssueService } = await import("@nolvi/invoicing");
     const issuer = new InvoiceIssueService();
 
     const results = await Promise.allSettled([issuer.issueInvoice(fx.orgId, draft.id), issuer.issueInvoice(fx.orgId, draft.id)]);

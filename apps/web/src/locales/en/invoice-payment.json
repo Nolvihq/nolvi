@@ -99,7 +99,7 @@
   },
   "reminder": {
     "title": "Record a reminder?",
-    "description": "Kessel does not send any email. This only records the reminder date in the invoice history. Contact your client yourself.",
+    "description": "Nolvi does not send any email. This only records the reminder date in the invoice history. Contact your client yourself.",
     "cancel": "Do not record the reminder",
     "confirm": "Record the reminder",
     "confirm_pending": "Saving…",

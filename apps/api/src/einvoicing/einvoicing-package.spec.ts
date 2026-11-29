@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FakePaAdapter, applyEvents, fakeLifecycleEvents } from "@kessel/einvoicing";
+import { FakePaAdapter, applyEvents, fakeLifecycleEvents } from "@nolvi/einvoicing";
 
-// Câblage du workspace : apps/api importe @kessel/einvoicing par l'alias. Spec pure, sans conteneur ni réseau.
-describe("@kessel/einvoicing depuis apps/api", () => {
+// Câblage du workspace : apps/api importe @nolvi/einvoicing par l'alias. Spec pure, sans conteneur ni réseau.
+describe("@nolvi/einvoicing depuis apps/api", () => {
   it("un envoi scripté suivi de l'événement 200 aboutit à DEPOSITED", async () => {
     const creds = { clientId: "id", clientSecret: "secret" };
     const adapter = new FakePaAdapter({ events: fakeLifecycleEvents("fake-1", ["200"]) });

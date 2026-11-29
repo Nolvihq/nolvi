@@ -1,6 +1,6 @@
 import type { Provider, Type } from "@nestjs/common";
-import { PA_PORT, SuperPdpAdapter } from "@kessel/einvoicing";
-import { INVOICE_ISSUED_HOOK } from "@kessel/invoicing";
+import { PA_PORT, SuperPdpAdapter } from "@nolvi/einvoicing";
+import { INVOICE_ISSUED_HOOK } from "@nolvi/invoicing";
 import { CollectionDispatchJob } from "./collection-dispatch.job";
 import { CollectionDispatchService } from "./collection-dispatch.service";
 import { CollectionNoticeService } from "./collection-notice.service";

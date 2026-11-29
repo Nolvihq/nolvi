@@ -18,13 +18,13 @@ import { useClientOrgOverview } from "@/entities/client-org/api";
 import { ClientOrgEditDialog } from "@/features/client-org-edit/ui/client-org-edit-dialog";
 import { useActiveRole } from "@/shared/lib/use-is-owner";
 import { EM_DASH, formatEur } from "@/shared/lib/format";
-import { computeLegalChecklist } from "@kessel/shared";
+import { computeLegalChecklist } from "@nolvi/shared";
 import type {
   ClientOrgDto,
   OverviewDealDto,
   OverviewProposalDto,
   OverviewProjectDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // Vue 360 d'une organisation cliente (/organisations/:id). CRM-07.
 // 3 sections agrégées (Deals / Propositions / Projets) en lecture seule.

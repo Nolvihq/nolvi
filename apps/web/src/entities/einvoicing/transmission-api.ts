@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { InvoiceTransmissionBadgeDto, InvoiceTransmissionLookupDto } from "@kessel/shared";
+import type { InvoiceTransmissionBadgeDto, InvoiceTransmissionLookupDto } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { INVOICES_KEY } from "@/entities/invoice/keys";
 import { refetchIntervalMs } from "./transmission-model";

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Logger } from "@nestjs/common";
 import pg from "pg";
-import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
+import type { OrgExportDto, OrgExportListDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { ExportRunner } from "./export-runner";
 import { signUpVerified, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
@@ -98,7 +98,7 @@ describe("e2e maintenance des exports RGPD (RGPD-01 — real PG, SMTP configuré
 
   beforeAll(async () => {
     app = await bootTestApp({ smtp: true });
-    const { StorageService } = await import("@kessel/proposals");
+    const { StorageService } = await import("@nolvi/proposals");
     const { ExportMaintenanceJob } = await import("./export-maintenance.job");
     const { OrgExportService } = await import("./org-export.service");
     const { SchedulerRegistry } = await import("@nestjs/schedule");

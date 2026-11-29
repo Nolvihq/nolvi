@@ -9,9 +9,9 @@ import {
   Post,
 } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { ProposalsService } from "@kessel/proposals";
-import type { PricingItemDto as PricingItemResponse } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import { ProposalsService } from "@nolvi/proposals";
+import type { PricingItemDto as PricingItemResponse } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { PricingItemDto, UpdatePricingItemDto } from "./dto/pricing-item.dto";
 

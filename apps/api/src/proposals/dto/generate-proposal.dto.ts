@@ -1,8 +1,8 @@
 import { IsNotEmpty, IsString, IsUUID, MaxLength } from "class-validator";
-import type { GenerateProposalRequest } from "@kessel/shared";
+import type { GenerateProposalRequest } from "@nolvi/shared";
 
 // DTO boundary serveur pour la génération IA (T-4-input / T-4-dos).
-// `implements GenerateProposalRequest` aligne sur le contrat @kessel/shared (anti-drift front/back).
+// `implements GenerateProposalRequest` aligne sur le contrat @nolvi/shared (anti-drift front/back).
 //
 // - brief : texte libre collé par l'utilisateur. Borné à 20000 caractères (@MaxLength) — anti-DoS
 //   (T-4-dos), en plus de la troncature BRIEF_MAX_CHARS côté prompt (Plan 01). Donnée confidentielle :

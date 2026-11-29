@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
-import { parisToday, parisYear } from "@kessel/shared";
+import { parisToday, parisYear } from "@nolvi/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 
@@ -14,12 +14,12 @@ import { applyMigrations } from "../../../tests/setup/migrations";
 //   - CONCURRENCE (Task 3) : 10 émissions parallèles -> 10 numéros FA séquentiels distincts ;
 //   - ROLLBACK-SAFE (Task 3) : une émission qui échoue relâche le numéro -> N+1, pas N+2.
 // Le schéma est poussé sur le Postgres réel AVANT les assertions. DATABASE_URL est fixé sur l'URI du
-// conteneur AVANT l'import dynamique des services + du client @kessel/db.
+// conteneur AVANT l'import dynamique des services + du client @nolvi/db.
 
 
-type ForOrg = typeof import("@kessel/db").forOrg;
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
+type ForOrg = typeof import("@nolvi/db").forOrg;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
 type InvoicingServiceCtor = typeof import("./invoicing.service").InvoicingService;
 type InvoiceIssueServiceCtor = typeof import("./invoice-issue.service").InvoiceIssueService;
 
@@ -76,7 +76,7 @@ describe("InvoiceIssueService: émission atomique (VAT snapshot + identité + nu
     applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
-    ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));
+    ({ forOrg, basePrisma, closeDb } = await import("@nolvi/db"));
     const { InvoicingService } = await import("./invoicing.service");
     const { InvoiceIssueService } = await import("./invoice-issue.service");
     invoicing = new InvoicingService();

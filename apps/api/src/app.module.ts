@@ -3,10 +3,10 @@ import { ConfigModule } from "@nestjs/config";
 import { ThrottlerModule } from "@nestjs/throttler";
 import { EventEmitterModule } from "@nestjs/event-emitter";
 import { AuthModule } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
+import { auth } from "@nolvi/auth";
 import { envValidationSchema } from "./config/env.validation";
 import { i18nModuleConfig } from "./i18n/i18n.module";
-import { CrmService } from "@kessel/crm";
+import { CrmService } from "@nolvi/crm";
 import {
   DeliveryService,
   OutcomeService,
@@ -14,18 +14,18 @@ import {
   ProposalsService,
   SigningService,
   StorageService,
-} from "@kessel/proposals";
-import { AiProposalService, PROPOSAL_GENERATOR, createProposalGenerator, readAiProviderConfig } from "@kessel/ai";
-import { ProjectsService } from "@kessel/projects";
-import { TimerService, TimetrackService } from "@kessel/timetrack";
+} from "@nolvi/proposals";
+import { AiProposalService, PROPOSAL_GENERATOR, createProposalGenerator, readAiProviderConfig } from "@nolvi/ai";
+import { ProjectsService } from "@nolvi/projects";
+import { TimerService, TimetrackService } from "@nolvi/timetrack";
 import {
   CreditNoteService,
   FacturxClientService,
   InvoiceIssueService,
   InvoicePdfService,
   InvoicingService,
-} from "@kessel/invoicing";
-import { PaymentService, stripeProvider } from "@kessel/payments";
+} from "@nolvi/invoicing";
+import { PaymentService, stripeProvider } from "@nolvi/payments";
 import { HealthController } from "./health/health.controller";
 import { ProjectsController } from "./projects/projects.controller";
 import { TasksController } from "./projects/tasks.controller";
@@ -92,13 +92,13 @@ import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvo
 // @AllowAnonymous() ouvre explicitement une route ; @OrgRoles([...]) restreint par rôle org.
 //
 // CRM (Phase 2) : ContactsController + DealsController (api/contacts, api/deals) injectent CrmService
-// (@kessel/crm), enregistré comme provider pour que le DI NestJS le résolve.
+// (@nolvi/crm), enregistré comme provider pour que le DI NestJS le résolve.
 // ThrottlerModule.forRoot : rate-limit in-memory (mono-instance self-host v0, RESEARCH A1). Le
 // ThrottlerGuard est appliqué de façon CIBLÉE via @UseGuards sur le contrôleur public uniquement
 // (pas en APP_GUARD global) -> les routes authentifiées du dashboard ne sont pas throttlées.
 //
 // Module Project (Phase 2, Plan 03) : ProjectsController (GET list/detail/tasks, PATCH status) +
-// TasksController (PATCH done) injectent ProjectsService (@kessel/projects). Kysely reads,
+// TasksController (PATCH done) injectent ProjectsService (@nolvi/projects). Kysely reads,
 // Prisma writes — convention stack CLAUDE.md. Isolation org : Kysely WHERE orgId + forOrg writes.
 @Module({
   imports: [

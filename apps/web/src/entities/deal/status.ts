@@ -1,4 +1,4 @@
-import { type DealStatus } from "@kessel/shared";
+import { type DealStatus } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // DEAL_STATUS_META — SOURCE UNIQUE du mapping statut -> (label FR + classes badge), 02-UI-SPEC §Status badge.

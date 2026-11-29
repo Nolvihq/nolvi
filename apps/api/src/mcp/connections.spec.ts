@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { McpConnectionDto } from "@kessel/shared";
+import type { McpConnectionDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { mcpPost } from "../test-helpers/mcp-client";

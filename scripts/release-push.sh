@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pousse les images de release Kessel déjà construites et testées (D-03, D-04).
+# Pousse les images de release Nolvi déjà construites et testées (D-03, D-04).
 #
 #   bash scripts/release-push.sh <X.Y.Z> --confirm-push [--latest]
 #
 # Pousse <préfixe><service>:<version> pour facturx, portal, web et api. Avec --latest, pousse aussi
 # <préfixe><service>:latest : le workflow de release ne le demande que si la version est la plus haute des tags
 # (node scripts/release.mjs is-latest), pour qu'une relance sur un ancien tag ne ramène jamais latest en arrière.
-# Préfixe : KESSEL_IMAGE_PREFIX (défaut ghcr.io/assinscreedfc/kessel-).
+# Préfixe : NOLVI_IMAGE_PREFIX (défaut ghcr.io/assinscreedfc/nolvi-).
 # Ne se connecte jamais au registre : l'étape docker/login-action du job publish du workflow de release s'en charge.
 # Sans --confirm-push, ou avec une version mal formée, refus (sortie 2) avant tout appel à docker.
 # Le dry run local (scripts/release-dry-run.sh) n'appelle jamais ce script.
@@ -22,7 +22,7 @@ refuse() {
 }
 
 SERVICES=(facturx portal web api)
-IMAGE_PREFIX="${KESSEL_IMAGE_PREFIX:-ghcr.io/assinscreedfc/kessel-}"
+IMAGE_PREFIX="${NOLVI_IMAGE_PREFIX:-ghcr.io/assinscreedfc/nolvi-}"
 
 version="${1:-}"
 confirm="${2:-}"

@@ -46,7 +46,7 @@
     "release_time": "Les saisies de temps de cette facture redeviendront facturables.",
     "release_budget": "Le budget du projet pourra être facturé de nouveau.",
     "refund_warning": "Cette facture est déjà payée : le remboursement est à effectuer manuellement.",
-    "deposit_no_longer_deductible": "L'acompte ne sera plus déductible. Le remboursement du client reste à faire hors de Kessel.",
+    "deposit_no_longer_deductible": "L'acompte ne sera plus déductible. Le remboursement du client reste à faire hors de Nolvi.",
     "deposits_released": "Les acomptes déduits par cette facture redeviendront disponibles.",
     "draft_entry": "Brouillon",
     "invoice_entry": "Facture {{number}}",

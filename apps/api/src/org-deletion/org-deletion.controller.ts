@@ -3,7 +3,7 @@ import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { fromNodeHeaders } from "better-auth/node";
 import type { IncomingHttpHeaders } from "node:http";
-import { auth } from "@kessel/auth";
+import { auth } from "@nolvi/auth";
 import { AllowPendingTerms } from "../onboarding/terms.guard";
 import { DeleteOrgDto } from "./dto/delete-org.dto";
 import { OrgDeletionService } from "./org-deletion.service";

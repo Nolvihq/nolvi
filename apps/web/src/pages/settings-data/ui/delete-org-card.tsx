@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { OrgExportListDto } from "@kessel/shared";
+import type { OrgExportListDto } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { useAccessState } from "@/entities/access/api";
 import { DeleteOrgDialog } from "@/features/delete-org/ui/delete-org-dialog";
 
 // Carte 3 : suppression de l'organisation et du compte (RGPD-02, D-16 à D-18, 04-UI-SPEC Surface 8).
 // Aucune suppression directe depuis la carte : le bouton ouvre le dialogue à quatre prérequis.
-// Kessel n'est pas l'archive légale de l'owner : la copie le dit (D-16).
+// Nolvi n'est pas l'archive légale de l'owner : la copie le dit (D-16).
 
 export function DeleteOrgCard({ list }: { list: OrgExportListDto }) {
   const { t } = useTranslation();

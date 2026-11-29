@@ -4,7 +4,7 @@ import {
   FAKE_LOST_RESPONSE,
   FakePaAdapter,
   type PaFetchResult,
-} from "@kessel/einvoicing";
+} from "@nolvi/einvoicing";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
@@ -52,8 +52,8 @@ interface Queued {
 }
 
 type DispatchModule = typeof import("./transmission-dispatch.service");
-type StorageModule = typeof import("@kessel/proposals");
-type InvoicingModule = typeof import("@kessel/invoicing");
+type StorageModule = typeof import("@nolvi/proposals");
+type InvoicingModule = typeof import("@nolvi/invoicing");
 
 describe("fichier figé et renvoi par l'owner (real Postgres, faux adaptateur)", () => {
   let app: TestApp;
@@ -118,8 +118,8 @@ describe("fichier figé et renvoi par l'owner (real Postgres, faux adaptateur)",
   beforeAll(async () => {
     app = await bootTestApp({ env: { EINVOICE_CREDENTIALS_KEYS: KEYRING }, paPort: fake, disableThrottle: true });
     dispatchModule = await import("./transmission-dispatch.service");
-    storageModule = await import("@kessel/proposals");
-    invoicingModule = await import("@kessel/invoicing");
+    storageModule = await import("@nolvi/proposals");
+    invoicingModule = await import("@nolvi/invoicing");
     owner = await newOrg("FreezeOwner");
     await connect(owner);
   });

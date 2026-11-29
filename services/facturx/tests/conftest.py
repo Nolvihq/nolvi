@@ -41,7 +41,7 @@ _INTRACOM_MENTION = "Autoliquidation : TVA due par le preneur"
 
 def _seller(*, vat_number: str | None) -> dict[str, Any]:
     return {
-        "name": "Kessel SAS",
+        "name": "Nolvi SAS",
         "vatNumber": vat_number,
         "siren": "912345678",
         "siret": "91234567800003",

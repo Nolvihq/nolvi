@@ -1,4 +1,4 @@
-// Textes des refus produits par les middlewares Better Auth de Kessel (I18N-01, D-23). Ces middlewares
+// Textes des refus produits par les middlewares Better Auth de Nolvi (I18N-01, D-23). Ces middlewares
 // tournent hors Nest : le filtre d'exceptions de l'API ne voit jamais leurs erreurs, donc le package choisit
 // lui-même le texte d'après les en-têtes de la requête. Les codes et les statuts ne changent pas : le web
 // les rattache à ses propres textes (06-18), ces messages servent aux clients d'API et aux codes non mappés.
@@ -49,7 +49,7 @@ export const AUTH_MESSAGES: Record<AuthLocale, Record<AuthMessageCode, string>> 
   },
 };
 
-const LANGUAGE_COOKIES = ["kessel_lang", "portal_lang"] as const;
+const LANGUAGE_COOKIES = ["nolvi_lang", "portal_lang"] as const;
 const ENGLISH_TAG = /^en(-|$)/i;
 
 function cookieFromHeader(header: string, name: string): string | undefined {
@@ -63,7 +63,7 @@ function cookieFromHeader(header: string, name: string): string | undefined {
 }
 
 /**
- * Langue d'une requête : cookie `kessel_lang` (ou `portal_lang`), puis première balise de `Accept-Language`,
+ * Langue d'une requête : cookie `nolvi_lang` (ou `portal_lang`), puis première balise de `Accept-Language`,
  * puis français. Normalisée en fr ou en : l'en-tête ne sert qu'à choisir une entrée du dictionnaire (T-06-141).
  * Même règle que `localeFromRequest` de l'API, que ce package ne peut pas importer.
  */

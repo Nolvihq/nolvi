@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
-import { defaultDueDate, parisToday } from "@kessel/shared";
+import { defaultDueDate, parisToday } from "@nolvi/shared";
 import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e garde légale d'émission (D-05, D-08, D-09) + client même org (T-6-05) — Postgres RÉEL, aucun mock.

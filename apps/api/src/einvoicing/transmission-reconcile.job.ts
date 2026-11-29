@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { formatLoggedError } from "@kessel/auth";
+import { formatLoggedError } from "@nolvi/auth";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { CollectionNoticeService } from "./collection-notice.service";
 import { TransmissionOutboxService } from "./transmission-outbox.service";

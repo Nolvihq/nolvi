@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { formatDuration, parseDuration, validateMinutes, type TimeEntryViewDto } from "@kessel/shared";
+import { formatDuration, parseDuration, validateMinutes, type TimeEntryViewDto } from "@nolvi/shared";
 import {
   Dialog,
   DialogContent,
@@ -22,7 +22,7 @@ import { useUpdateTimeEntry } from "@/entities/time-entry/api";
 import { DURATION_MESSAGES } from "@/entities/time-entry/model";
 
 // Dialog « Modifier la saisie » (TIME-05, D-08, D-09, D-12). Durée saisie en texte libre (1:30, 1h30, 1,5),
-// parsée par `parseDuration` de @kessel/shared ; les bornes serveur (1..1440) restent l'autorité (T-05-42).
+// parsée par `parseDuration` de @nolvi/shared ; les bornes serveur (1..1440) restent l'autorité (T-05-42).
 // Une saisie REJECTED repasse en brouillon côté serveur à l'enregistrement.
 // Messages zod : fonctions évaluées au parse, pour suivre la langue active.
 

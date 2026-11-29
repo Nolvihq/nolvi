@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { FirstRunChecklistDto } from "@kessel/shared";
+import type { FirstRunChecklistDto } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { isRetryable } from "@/entities/profitability/model";
 

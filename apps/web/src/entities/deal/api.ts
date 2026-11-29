@@ -4,7 +4,7 @@ import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";
 import { OUTCOMES_KEY } from "@/entities/outcome/api";
 import type { Deal, DealFormValues, DealStatus } from "./model";
-import type { MoveDealInput } from "@kessel/shared";
+import type { MoveDealInput } from "@nolvi/shared";
 
 // Couche data de l'entité Deal (couche `entities`). Hooks TanStack Query consommant /api/deals via le
 // client typé (credentials:include). Le filtre statut (CRM-03) est SERVEUR : `status` entre dans la

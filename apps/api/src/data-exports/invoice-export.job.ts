@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { formatLoggedError } from "@kessel/auth";
+import { formatLoggedError } from "@nolvi/auth";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { ExportMaintenanceJob } from "./export-maintenance.job";
 import { InvoiceExportService } from "./invoice-export.service";

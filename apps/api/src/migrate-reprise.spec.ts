@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
-// Import direct : l'index de @kessel/auth charge auth.ts, qui exige DATABASE_URL dès l'import. grandfather.ts n'en lit aucune.
+// Import direct : l'index de @nolvi/auth charge auth.ts, qui exige DATABASE_URL dès l'import. grandfather.ts n'en lit aucune.
 import { GRANDFATHER_MARKER } from "../../../packages/auth/src/grandfather";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 

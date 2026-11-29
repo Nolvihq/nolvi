@@ -13,7 +13,7 @@ import type {
   InvoicePayLinkDto,
   MarkInvoicePaidInput,
   OperationCategory,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { ApiError, api } from "@/shared/api/client";
 import { isRetryable } from "@/entities/profitability/model";
 import {

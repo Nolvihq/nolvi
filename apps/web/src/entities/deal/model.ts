@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { DEAL_STATUS_VALUES, type DealDto, type DealStatus } from "@kessel/shared";
+import { DEAL_STATUS_VALUES, type DealDto, type DealStatus } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // Modèle de l'entité Deal côté web (couche `entities`).
 //
-// Le TYPE vient du contrat partagé @kessel/shared (source de vérité unique — anti-drift front/back).
+// Le TYPE vient du contrat partagé @nolvi/shared (source de vérité unique — anti-drift front/back).
 // `Deal` est un alias de `DealDto` (amount: string | null — Pitfall 2). Le SCHÉMA de validation est un
 // miroir zod de `DealInput` (le web utilise zod, jamais class-validator). Validation web = UX + défense
 // en profondeur ; la frontière d'autorité reste le DTO serveur (T-2-input).

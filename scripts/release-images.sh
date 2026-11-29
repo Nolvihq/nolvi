@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Construit les images de release Kessel, une à la fois (D-03, D-15).
+# Construit les images de release Nolvi, une à la fois (D-03, D-15).
 #
 #   bash scripts/release-images.sh <version> [service...]
 #
 # Services : facturx, portal, web, api (construits dans cet ordre). Image <préfixe><service>, tags <version> et latest.
-# Préfixe : KESSEL_IMAGE_PREFIX (défaut ghcr.io/assinscreedfc/kessel-). Aucun push : les images restent locales.
+# Préfixe : NOLVI_IMAGE_PREFIX (défaut ghcr.io/assinscreedfc/nolvi-). Aucun push : les images restent locales.
 #
 # Garde D-15 : refuse de construire depuis un checkout qui contient le moindre fichier non suivi ou ignoré (le
 # working tree principal a node_modules et des dossiers privés gitignorés qu'un contexte de build capturerait).
@@ -17,7 +17,7 @@ cd "$(dirname "$0")/.."
 log() { echo "[release-images] $*"; }
 
 ALL_SERVICES=(facturx portal web api)
-IMAGE_PREFIX="${KESSEL_IMAGE_PREFIX:-ghcr.io/assinscreedfc/kessel-}"
+IMAGE_PREFIX="${NOLVI_IMAGE_PREFIX:-ghcr.io/assinscreedfc/nolvi-}"
 
 version="${1:-}"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -79,11 +79,11 @@ for service in "${ALL_SERVICES[@]}"; do
     --file "$dockerfile" \
     --tag "${image}:${version}" \
     --tag "${image}:latest" \
-    --label "org.opencontainers.image.source=https://github.com/assinscreedFC/kessel" \
+    --label "org.opencontainers.image.source=https://github.com/assinscreedFC/nolvi" \
     --label "org.opencontainers.image.version=${version}" \
     --label "org.opencontainers.image.revision=${revision}" \
     --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
-    --label "org.opencontainers.image.title=kessel-${service}" \
+    --label "org.opencontainers.image.title=nolvi-${service}" \
     --label "org.opencontainers.image.created=${created}" \
     "$context_dir"
   log "${image}:${version} construite en $(( $(date +%s) - started )) s"

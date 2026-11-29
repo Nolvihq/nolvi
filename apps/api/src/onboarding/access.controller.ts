@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import type { AccessStateDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import type { AccessStateDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { AccessService } from "./access.service";
 import { AcceptLegalDto } from "./dto/accept-legal.dto";

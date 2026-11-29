@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { BadRequestException, ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
-import { formatLoggedError } from "@kessel/auth";
-import { basePrisma, forOrg } from "@kessel/db";
-import { InvoicePdfService } from "@kessel/invoicing";
-import { ProposalsService, StorageService } from "@kessel/proposals";
+import { formatLoggedError } from "@nolvi/auth";
+import { basePrisma, forOrg } from "@nolvi/db";
+import { InvoicePdfService } from "@nolvi/invoicing";
+import { ProposalsService, StorageService } from "@nolvi/proposals";
 import {
   ACCOUNT_ERROR_CODE,
   parisMonthRange,
   previousParisMonth,
   type MonthlyExportSettingsDto,
   type OrgExportDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
 import { MAX_ATTACHMENT_BYTES } from "../invoices/invoice-email.service";
@@ -307,7 +307,7 @@ export class InvoiceExportService {
     const mail = renderInvoicesMonthlyAttachmentEmail({ periodLabel }, locale);
     await this.mailer.send({
       ...withContent(base, mail),
-      attachments: [{ filename: `kessel-factures-${args.period}.zip`, content, contentType: ZIP_CONTENT_TYPE }],
+      attachments: [{ filename: `nolvi-factures-${args.period}.zip`, content, contentType: ZIP_CONTENT_TYPE }],
     });
   }
 }

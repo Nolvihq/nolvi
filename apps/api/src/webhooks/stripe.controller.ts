@@ -8,7 +8,7 @@ import {
 } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
-import { PaymentService, STRIPE_CLIENT, type StripeLike } from "@kessel/payments";
+import { PaymentService, STRIPE_CLIENT, type StripeLike } from "@nolvi/payments";
 import { InvoicePayService } from "../invoices/invoice-pay.service";
 import { DepositInvoiceService } from "../invoices/deposit-invoice.service";
 
@@ -79,7 +79,7 @@ export class StripeWebhookController {
 
     // Délègue le traitement idempotent à PaymentService (T-3-replay, T-3-iso).
     // WEBHOOKS (API-04, FOUND-05) : si PAID, PaymentService retourne le payload à émettre.
-    // L'émission EventEmitter2 reste dans la couche apps/api — jamais dans @kessel/payments.
+    // L'émission EventEmitter2 reste dans la couche apps/api — jamais dans @nolvi/payments.
     const result = await this.payments.handleWebhookEvent(event);
     try {
       // INV-08 (T-02-25) / CR-03 : synchronisation facture ISSUED->PAID à chaque succès, hors transaction

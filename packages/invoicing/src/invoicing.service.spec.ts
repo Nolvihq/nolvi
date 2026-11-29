@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
-import { parisToday } from "@kessel/shared";
+import { parisToday } from "@nolvi/shared";
 
 // Test d'INTÉGRATION du service de facturation (INV-01/02/03/05, TIME-07) — real Postgres via
 // Testcontainers, AUCUN mock. Prouve les invariants critiques du write-path facturation :
@@ -15,15 +15,15 @@ import { parisToday } from "@kessel/shared";
 //   - updateDraft/deleteDraft d'une facture ISSUED -> 403 (immuable, INV-05) ;
 //   - IDOR : createDraft sur un projectId d'une autre org -> 404.
 // Le schéma est poussé sur le Postgres réel AVANT les assertions. DATABASE_URL est fixé sur l'URI du
-// conteneur AVANT l'import dynamique du service + du client @kessel/db.
+// conteneur AVANT l'import dynamique du service + du client @nolvi/db.
 
 
 const ORG_A = "org-invoicing-A";
 const ORG_B = "org-invoicing-B";
 
-type ForOrg = typeof import("@kessel/db").forOrg;
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
+type ForOrg = typeof import("@nolvi/db").forOrg;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
 type InvoicingServiceCtor = typeof import("./invoicing.service").InvoicingService;
 type InvoiceIssueServiceCtor = typeof import("./invoice-issue.service").InvoiceIssueService;
 type CreditNoteServiceCtor = typeof import("./credit-note.service").CreditNoteService;
@@ -73,7 +73,7 @@ describe("InvoicingService: createDraft mixte + claim atomique POOL + immuabilit
     applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
-    ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));
+    ({ forOrg, basePrisma, closeDb } = await import("@nolvi/db"));
     const { InvoicingService } = await import("./invoicing.service");
     service = new InvoicingService();
     const { InvoiceIssueService } = await import("./invoice-issue.service");

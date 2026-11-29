@@ -6,7 +6,7 @@
 // stocké. Les textes anglais des mentions sont ceux du PDF Factur-X (services/facturx/app/render.py).
 // Les libellés sont des constantes de confiance : jamais de valeur stockée dedans.
 
-import type { PdfLegalLocale } from "@kessel/shared";
+import type { PdfLegalLocale } from "@nolvi/shared";
 
 export type PdfLocale = PdfLegalLocale;
 

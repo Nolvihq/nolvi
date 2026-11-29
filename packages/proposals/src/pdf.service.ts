@@ -1,15 +1,15 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import puppeteer, { type Browser } from "puppeteer";
 import { generateHTML } from "@tiptap/html";
-import { PROPOSAL_EXTENSIONS } from "@kessel/shared";
-import type { QuoteLineDto, VatTotalsDto } from "@kessel/shared";
+import { PROPOSAL_EXTENSIONS } from "@nolvi/shared";
+import type { QuoteLineDto, VatTotalsDto } from "@nolvi/shared";
 import { wrapTemplate, type PdfTemplateLine } from "./pdf-template";
 import { pdfFormatters, type PdfLocale } from "./pdf.i18n";
 
 // PdfService — rend une proposition en PDF FIDÈLE à l'éditeur (PROP-07).
 //
 // FIDÉLITÉ (clé) : le corps est rendu par generateHTML(bodyJson, PROPOSAL_EXTENSIONS) — la MÊME liste
-// d'extensions Tiptap que l'éditeur web (source unique @kessel/shared). Le serveur produit donc le
+// d'extensions Tiptap que l'éditeur web (source unique @nolvi/shared). Le serveur produit donc le
 // MÊME HTML que l'éditeur, zéro dérive. Le wrapper ajoute header org + tableau devis + total.
 //
 // PERF (Pitfall 3 / T-3-pdf-dos) : UNE instance Browser réutilisée (OnModuleInit/Destroy) — pas de
@@ -88,7 +88,7 @@ export class PdfService implements OnModuleInit, OnModuleDestroy {
   }
 
   // Rend un document HTML AUTONOME (inline, aucune ressource réseau) en PDF A4 via le Browser partagé.
-  // Générique (Plan 02-05) : réutilisé par @kessel/invoicing pour le PDF de facture. Le HTML DOIT être
+  // Générique (Plan 02-05) : réutilisé par @nolvi/invoicing pour le PDF de facture. Le HTML DOIT être
   // autonome (CSS inline, jamais de navigation URL externe — T-3-pdf-ssrf). Retourne un Buffer "%PDF".
   async renderHtmlPdf(html: string): Promise<Buffer> {
     if (!this.browser) {

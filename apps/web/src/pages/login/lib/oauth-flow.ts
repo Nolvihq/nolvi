@@ -2,7 +2,7 @@
 //
 // Le serveur d'autorisation (@better-auth/oauth-provider 1.6.18) redirige un utilisateur sans session vers
 // /login?<paramètres de la demande>&exp=…&ba_iat=…&ba_param=<nom>…&sig=…. `ba_param` est répété, une fois par
-// nom de paramètre signé ; `sig` signe la requête pour la page de consentement. Le web de Kessel n'utilise pas le
+// nom de paramètre signé ; `sig` signe la requête pour la page de consentement. Le web de Nolvi n'utilise pas le
 // client better-auth, donc la connexion ne rejoue pas l'autorisation d'elle-même : on rappelle l'endpoint
 // d'autorisation avec les seuls paramètres signés, puis le serveur redirige vers /consent avec une requête neuve.
 

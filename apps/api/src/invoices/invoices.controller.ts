@@ -16,14 +16,14 @@ import {
 } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { forOrg } from "@kessel/db";
+import { auth } from "@nolvi/auth";
+import { forOrg } from "@nolvi/db";
 import {
   CreditNoteService,
   InvoicePdfService,
   InvoicingService,
-} from "@kessel/invoicing";
-import { StorageService, facturxPdfKey } from "@kessel/proposals";
+} from "@nolvi/invoicing";
+import { StorageService, facturxPdfKey } from "@nolvi/proposals";
 import type {
   AvailableDepositDto,
   BillableTimeListDto,
@@ -31,7 +31,7 @@ import type {
   InvoiceDto,
   InvoiceListItemDto,
   InvoicePayLinkDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { isUUID } from "class-validator";
 import { requireOrg } from "../shared/require-org";
 import { InvoicesReadService } from "./invoices-read.service";

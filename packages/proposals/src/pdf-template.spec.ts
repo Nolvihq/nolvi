@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { computeVatTotals } from "@kessel/shared";
+import { computeVatTotals } from "@nolvi/shared";
 import { renderVatBlock, wrapTemplate, type PdfTemplateInput } from "./pdf-template";
 import { PdfService } from "./pdf.service";
 
@@ -17,7 +17,7 @@ const plain = (html: string): string => html.replace(/[\u00a0\u202f]/g, " ");
 
 function input(overrides: Partial<PdfTemplateInput> = {}): PdfTemplateInput {
   return {
-    orgName: "Kessel",
+    orgName: "Nolvi",
     date: "26 November 2026",
     title: "Website redesign",
     bodyHtml: "<p>Scope</p>",
@@ -132,7 +132,7 @@ describe("PdfService.renderProposalPdf : langue de l'organisation", () => {
       lines: [{ id: "l1", description: "Design", quantity: "2", unitPrice: "600", lineTotal: "1200", position: 0 } as never],
       grandTotal: "1440",
       vatTotals: normal,
-      org: { name: "Kessel" },
+      org: { name: "Nolvi" },
       locale,
     });
     return plain(renderHtmlPdf.mock.calls[0][0]);

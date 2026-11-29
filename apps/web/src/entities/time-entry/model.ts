@@ -6,7 +6,7 @@ import {
   validateMinutes,
   type TimeEntryViewDto,
   type WeekBounds,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { i18n, toAppLanguage } from "@/shared/i18n";
 import { ApiError } from "@/shared/api/client";
 import { intlLocale } from "@/shared/lib/format";

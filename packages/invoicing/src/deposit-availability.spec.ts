@@ -5,9 +5,9 @@ import { applyMigrations } from "../../../tests/setup/migrations";
 // Reste disponible des acomptes (D-09, D-20, D-21, D-22) sur Postgres réel, sans mock.
 // Le reste est DÉRIVÉ des lignes actives : aucune colonne à maintenir, un avoir libère par construction.
 
-type ForOrg = typeof import("@kessel/db").forOrg;
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
+type ForOrg = typeof import("@nolvi/db").forOrg;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
 type Availability = typeof import("./deposit-availability");
 
 interface RateHt {
@@ -213,7 +213,7 @@ describe("listAvailableDeposits : reste par acompte et par taux (real Postgres)"
     pg = await startPostgres();
     applyMigrations(pg.uri);
     process.env.DATABASE_URL = pg.uri;
-    ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));
+    ({ forOrg, basePrisma, closeDb } = await import("@nolvi/db"));
     availability = await import("./deposit-availability");
   });
 

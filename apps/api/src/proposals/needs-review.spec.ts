@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { GeneratedProposal } from "@kessel/ai";
+import type { GeneratedProposal } from "@nolvi/ai";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
 // e2e du marqueur « à vérifier » (D-07, S6) — Postgres réel. Seule I/O fakée : le générateur IA.
-// Le générateur est un objet inline : @kessel/ai lit DATABASE_URL au chargement, donc il ne s'importe
+// Le générateur est un objet inline : @nolvi/ai lit DATABASE_URL au chargement, donc il ne s'importe
 // pas avant bootTestApp (seuls les types le sont, effacés à la compilation).
 // Prouve : la génération marque les lignes hors grille (flagOffGridLines), le DTO interne porte
 // needsReview, le PATCH le lève, le DTO public du lien client ne le contient jamais.
@@ -57,7 +57,7 @@ describe("e2e needsReview (D-07 : génération, DTO interne, DTO public, PATCH �
     app = await bootTestApp({
       env: {
         AI_PROVIDER: "anthropic",
-        KESSEL_AI_MODEL: "claude-test",
+        NOLVI_AI_MODEL: "claude-test",
         ANTHROPIC_API_KEY: "sk-ant-api03-test",
       },
       proposalGenerator: { generate: async () => GENERATED },

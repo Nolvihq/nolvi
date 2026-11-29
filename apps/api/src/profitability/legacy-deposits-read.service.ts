@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { db } from "@kessel/db";
+import { db } from "@nolvi/db";
 import { sql } from "kysely";
 import Decimal from "decimal.js";
-import { ORG_TIMEZONE, legacyDepositHtByRate, resolveLineVatRate, type DateWindow } from "@kessel/shared";
+import { ORG_TIMEZONE, legacyDepositHtByRate, resolveLineVatRate, type DateWindow } from "@nolvi/shared";
 
 // LegacyDepositsReadService — encaissé des acomptes et soldes v1.1 sans facture (D-14, DEP-03, DEP-04).
 //

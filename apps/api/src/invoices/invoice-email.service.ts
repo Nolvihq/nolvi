@@ -8,10 +8,10 @@ import {
   Logger,
   PayloadTooLargeException,
 } from "@nestjs/common";
-import { basePrisma, forOrg, type Prisma } from "@kessel/db";
-import { InvoicePdfService } from "@kessel/invoicing";
-import { StorageService, facturxPdfKey } from "@kessel/proposals";
-import type { DepositEmailStatus, InvoiceDto, InvoicePayLinkDto } from "@kessel/shared";
+import { basePrisma, forOrg, type Prisma } from "@nolvi/db";
+import { InvoicePdfService } from "@nolvi/invoicing";
+import { StorageService, facturxPdfKey } from "@nolvi/proposals";
+import type { DepositEmailStatus, InvoiceDto, InvoicePayLinkDto } from "@nolvi/shared";
 import { MAILER, MailerError, type MailAttachment, type MailerPort } from "../mail/mailer.port";
 import type { MailBranding } from "../mail/templates/layout";
 import { resolveMailLocale } from "../mail/templates/mail-helpers";

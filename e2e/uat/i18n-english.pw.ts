@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seed, storageStatePath } from "../fixtures/harness";
 
-// Fumée anglaise (I18N-01, 06-45) : le propriétaire du seed choisit l'anglais (kessel_lang=en dans localStorage, posé
+// Fumée anglaise (I18N-01, 06-45) : le propriétaire du seed choisit l'anglais (nolvi_lang=en dans localStorage, posé
 // avant la première navigation) et parcourt les contacts, la liste des factures, une fiche facture et les réglages de
 // TVA. Sur chaque page : html lang="en", un libellé anglais du catalogue, aucune lettre accentuée dans le contenu
 // principal. Les noms de langue du sélecteur (« Français ») sont des endonymes voulus, ils sont retirés avant le test.
@@ -22,7 +22,7 @@ test.describe("interface en anglais", () => {
   test.use({ storageState: storageStatePath("owner") });
 
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem("kessel_lang", "en"));
+    await page.addInitScript(() => window.localStorage.setItem("nolvi_lang", "en"));
   });
 
   test("contacts, factures, fiche facture et réglages de TVA", async ({ page }) => {

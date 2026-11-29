@@ -1,12 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { sql } from "kysely";
-import { db, forOrg } from "@kessel/db";
+import { db, forOrg } from "@nolvi/db";
 import {
   computeLegalChecklist,
   type FirstRunChecklistDto,
   type InstanceStatusDto,
   type SellerLegalIdentity,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
 
 const CHECKLIST_TOTAL = 4;

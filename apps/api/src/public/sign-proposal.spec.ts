@@ -68,7 +68,7 @@ const DOC = {
 
 describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PAdES réelle, WON atomique, idempotence, auditTrail RGPD, signed-pdf, cert manquant, rate-limit — real PG, StorageService stubbé)", () => {
   let baseUrl: string;
-  let basePrisma: typeof import("@kessel/db").basePrisma;
+  let basePrisma: typeof import("@nolvi/db").basePrisma;
   let storage: StorageStub;
   let stop: () => Promise<void>;
   let cookieA: string;
@@ -87,7 +87,7 @@ describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PA
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),
@@ -173,12 +173,12 @@ describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PA
 
     applyMigrations(pg.uri);
 
-    const { runBetterAuthMigrations, closeAuthPool } = await import("@kessel/auth");
+    const { runBetterAuthMigrations, closeAuthPool } = await import("@nolvi/auth");
     await runBetterAuthMigrations();
-    const db = await import("@kessel/db");
+    const db = await import("@nolvi/db");
     basePrisma = db.basePrisma;
 
-    const { StorageService } = await import("@kessel/proposals");
+    const { StorageService } = await import("@nolvi/proposals");
     storage = new StorageStub();
 
     const { AppModule } = await import("../app.module");
@@ -384,7 +384,7 @@ describe("e2e POST /api/public/proposals/:token/sign (DELIV-03/04 : signature PA
       expect(res.status).toBe(503);
       const txt = await res.text();
       expect(res.status).not.toBe(500);
-      expect(txt).not.toContain(process.env.SIGNING_P12_PASSPHRASE ?? "kessel-test-p12");
+      expect(txt).not.toContain(process.env.SIGNING_P12_PASSPHRASE ?? "nolvi-test-p12");
       expect(txt).not.toMatch(/ENOENT/);
     } finally {
       if (prevPath !== undefined) process.env.SIGNING_P12_PATH = prevPath;

@@ -1,4 +1,4 @@
-# Kessel: complete self-hosted stack (FOUND-04). A single `docker compose up` starts:
+# Nolvi: complete self-hosted stack (FOUND-04). A single `docker compose up` starts:
 # postgres + redis + minio + api (NestJS) + facturx + web (static) + portal (static) + caddy (reverse proxy).
 # All sensitive values come from the environment (.env, not committed), never hardcoded (CLAUDE.md security, T-1-05).
 
@@ -64,6 +64,7 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
       MINIO_BUCKET: ${MINIO_BUCKET}
+      MINIO_PORTAL_BUCKET: ${MINIO_PORTAL_BUCKET:-nolvi-portal-files}
       # PAdES signature (DELIV-03): PATH of the .p12 (not a secret) + passphrase (secret, never logged).
       SIGNING_P12_PATH: ${SIGNING_P12_PATH}
       SIGNING_P12_PASSPHRASE: ${SIGNING_P12_PASSPHRASE}
@@ -86,7 +87,7 @@ services:
       # AI (proposals): empty AI_PROVIDER = AI disabled, with no default provider or model.
       AI_PROVIDER: ${AI_PROVIDER:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      KESSEL_AI_MODEL: ${KESSEL_AI_MODEL:-}
+      NOLVI_AI_MODEL: ${NOLVI_AI_MODEL:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_AWS_REGION: ${AI_AWS_REGION:-}

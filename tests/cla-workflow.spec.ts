@@ -110,7 +110,7 @@ describe("cla.yml : action épinglée et entrées (T-01-18, D-13)", () => {
 
   it("montre le CLA de la branche main", () => {
     expect(claStep().with?.["path-to-document"]).toBe(
-      "https://github.com/assinscreedFC/kessel/blob/main/.github/CLA.md",
+      "https://github.com/assinscreedFC/nolvi/blob/main/.github/CLA.md",
     );
   });
 

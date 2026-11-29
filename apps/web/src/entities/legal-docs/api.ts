@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { LegalDocumentDto } from "@kessel/shared";
+import type { LegalDocumentDto } from "@nolvi/shared";
 import { publicApi } from "@/shared/api/public-client";
 
 // Textes légaux publics (CGU, confidentialité) : lus sans cookie (publicApi, credentials "omit",

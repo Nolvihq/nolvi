@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
 import { i18n } from "@/shared/i18n";
-import type { ProposalDto } from "@kessel/shared";
+import type { ProposalDto } from "@nolvi/shared";
 import { EMPTY_BODY_JSON, type Template } from "./model";
 
 // Couche data de l'entité Template (couche `entities`). Hooks TanStack Query consommant /api/templates

@@ -24,7 +24,7 @@ import { toast } from "@/shared/ui/sonner";
 import { cn } from "@/shared/lib/utils";
 import { EU_COUNTRIES } from "@/shared/lib/countries";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
-import { isFrenchLegalCountry } from "@kessel/shared";
+import { isFrenchLegalCountry } from "@nolvi/shared";
 import { useUpdateClientOrg } from "@/entities/client-org/api";
 import {
   clientOrgEditSchema,

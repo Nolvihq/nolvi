@@ -12,7 +12,7 @@ import {
   validateSellerSiret,
   type SellerLegalForm,
 } from "@/entities/legal/model";
-import { OPERATION_CATEGORY_LABEL, deriveSiren, type OperationCategory } from "@kessel/shared";
+import { OPERATION_CATEGORY_LABEL, deriveSiren, type OperationCategory } from "@nolvi/shared";
 
 // Champs d'identité légale partagés entre /settings/legal et l'assistant d'onboarding (UI-SPEC U-06).
 // Composants contrôlés : valeur et erreurs viennent du parent, aucune requête ici. La validation

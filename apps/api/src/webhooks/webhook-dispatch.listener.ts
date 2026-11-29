@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { createHmac } from "node:crypto";
-import { basePrisma, db } from "@kessel/db";
+import { basePrisma, db } from "@nolvi/db";
 import { decryptWebhookSecret } from "./webhook-crypto";
 import type {
   DealCreatedEvent,
@@ -19,7 +19,7 @@ import type {
 // Sécurité (T-5-webhook-secret) : secret déchiffré AES-256-GCM UNIQUEMENT dans deliverOne,
 // immédiatement avant la signature HMAC. Jamais loggé, jamais retourné.
 //
-// Sécurité (T-5-spoof) : HMAC-SHA256 du body JSON → X-Kessel-Signature: sha256=<hmac>.
+// Sécurité (T-5-spoof) : HMAC-SHA256 du body JSON → X-Nolvi-Signature: sha256=<hmac>.
 //
 // Sécurité (T-5-dos-slow) : AbortSignal.timeout(10_000) — 10s timeout par requête.
 //
@@ -125,10 +125,10 @@ export class WebhookDispatchListener {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Kessel-Event": event,
-          "X-Kessel-Timestamp": ts,
+          "X-Nolvi-Event": event,
+          "X-Nolvi-Timestamp": ts,
           // T-5-spoof : signature Stripe-like (sha256=<hmac>)
-          "X-Kessel-Signature": `sha256=${hmac}`,
+          "X-Nolvi-Signature": `sha256=${hmac}`,
         },
         body,
         // T-5-dos-slow : 10s timeout — le listener ne bloque pas la requête source.

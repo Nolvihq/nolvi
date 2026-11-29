@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FakePaAdapter } from "@kessel/einvoicing";
+import { FakePaAdapter } from "@nolvi/einvoicing";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
@@ -78,7 +78,7 @@ describe("drapeaux de règles de transmission (real Postgres, faux adaptateur)",
 
   beforeAll(async () => {
     app = await bootTestApp({ paPort: fake, disableThrottle: true });
-    // Import différé : le service charge @kessel/db, qui exige DATABASE_URL posé par bootTestApp (conteneur).
+    // Import différé : le service charge @nolvi/db, qui exige DATABASE_URL posé par bootTestApp (conteneur).
     const { TransmissionRulesService: RulesService } = await import("./transmission-rules.service");
     rules = app._nestApp.get(RulesService);
     org = await newOrg("RulesA");

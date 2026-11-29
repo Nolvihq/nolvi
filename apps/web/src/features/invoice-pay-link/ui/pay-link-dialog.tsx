@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { AlertTriangle, Check, Copy, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { InvoiceDetailDto, InvoicePayLinkDto } from "@kessel/shared";
+import type { InvoiceDetailDto, InvoicePayLinkDto } from "@nolvi/shared";
 import {
   AlertDialog,
   AlertDialogAction,

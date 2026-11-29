@@ -74,17 +74,17 @@ describe("signup : captcha ALTCHA", () => {
   it("accepte une inscription avec une solution fraîche, puis refuse son rejeu", async () => {
     const payload = await fetchSolvedPayload();
 
-    const first = await signup("solved@kessel.example", payload);
-    const replay = await signup("replay@kessel.example", payload);
+    const first = await signup("solved@nolvi.example", payload);
+    const replay = await signup("replay@nolvi.example", payload);
 
     expect(first.status).toBe(200);
     expect(replay.status).toBe(403);
     expect(replay.code).toBe("CAPTCHA_INVALID");
-    expect(await countUsersByEmail("replay@kessel.example")).toBe(0);
+    expect(await countUsersByEmail("replay@nolvi.example")).toBe(0);
   });
 
   it("refuse l'inscription sans captchaPayload", async () => {
-    const email = "missing@kessel.example";
+    const email = "missing@nolvi.example";
 
     const reply = await signup(email);
 
@@ -94,7 +94,7 @@ describe("signup : captcha ALTCHA", () => {
   });
 
   it("refuse une solution altérée", async () => {
-    const email = "tampered@kessel.example";
+    const email = "tampered@nolvi.example";
     const decoded = JSON.parse(atob(await fetchSolvedPayload())) as { solution: Solution };
     decoded.solution.counter += 1;
 
@@ -109,7 +109,7 @@ describe("signup : captcha ALTCHA", () => {
     process.env.CAPTCHA_ENABLED = "false";
 
     const challenge = await fetch(`${app.baseUrl}${CHALLENGE}`);
-    const reply = await signup("off@kessel.example");
+    const reply = await signup("off@nolvi.example");
 
     expect(challenge.status).toBe(404);
     expect(reply.status).toBe(200);

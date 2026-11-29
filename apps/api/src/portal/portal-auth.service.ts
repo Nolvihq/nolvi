@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from "node:crypto";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { SignJWT } from "jose";
-import { basePrisma } from "@kessel/db";
+import { basePrisma } from "@nolvi/db";
 
 // PortalAuthService (PORT-01) — génération + exchange magic link portail client.
 //

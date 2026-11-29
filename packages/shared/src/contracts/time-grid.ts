@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/time-grid — Saisie de durée et semaine calendaire (Phase 5 v1.2, TIME-02/05).
+// @nolvi/shared/contracts/time-grid — Saisie de durée et semaine calendaire (Phase 5 v1.2, TIME-02/05).
 //
 // SOURCE DE VÉRITÉ UNIQUE : parse/format de durée (D-09) et bornes de semaine utilisés par l'api ET le web.
 // TypeScript PUR, AUCUN import de framework, aucune librairie de dates (arithmétique UTC sur dates calendaires).

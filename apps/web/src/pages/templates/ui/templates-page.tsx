@@ -224,7 +224,7 @@ export function TemplatesPage() {
 interface UseTemplateDialogProps {
   template: Template | null;
   onOpenChange: (open: boolean) => void;
-  onCreated: (proposal: import("@kessel/shared").ProposalDto) => void;
+  onCreated: (proposal: import("@nolvi/shared").ProposalDto) => void;
 }
 
 function UseTemplateDialog({ template, onOpenChange, onCreated }: UseTemplateDialogProps) {

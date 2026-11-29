@@ -1,6 +1,6 @@
 import { jwt } from "better-auth/plugins";
 import { oauthProvider } from "@better-auth/oauth-provider";
-import { MCP_SCOPES } from "@kessel/shared";
+import { MCP_SCOPES } from "@nolvi/shared";
 
 // Serveur d'autorisation OAuth des connecteurs d'assistants (MCP-04, D-01) : @better-auth/oauth-provider 1.6.18
 // et son enregistrement dynamique. Les URL publiées ici (émetteur, ressource) deviennent un contrat pour les
@@ -57,7 +57,7 @@ export function oauthPlugins() {
       allowDynamicClientRegistration: true,
       // Claude et ChatGPT s'enregistrent sans compte ; la borne est guardOAuthRegistration (redirections, portées).
       allowUnauthenticatedClientRegistration: true,
-      clientRegistrationDefaultScopes: ["kessel:read", "offline_access"],
+      clientRegistrationDefaultScopes: ["nolvi:read", "offline_access"],
       clientRegistrationAllowedScopes: [...MCP_SCOPES],
       postLogin: {
         page: "/consent",
@@ -68,7 +68,7 @@ export function oauthPlugins() {
       accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
       rateLimit: { token: TOKEN_RATE_LIMIT },
-      // Le .well-known du serveur d'autorisation est servi à la main par l'API Kessel (Nest, hors /api/auth).
+      // Le .well-known du serveur d'autorisation est servi à la main par l'API Nolvi (Nest, hors /api/auth).
       silenceWarnings: { oauthAuthServerConfig: true },
     }),
   ];

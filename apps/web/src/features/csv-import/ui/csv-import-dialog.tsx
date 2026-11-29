@@ -11,7 +11,7 @@ import {
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import type { CsvImportResultDto } from "@kessel/shared";
+import type { CsvImportResultDto } from "@nolvi/shared";
 
 // Dialog import CSV de contacts (feature `csv-import`). Upload FormData multipart vers
 // POST /api/contacts/import ; affiche le résumé {imported, skipped, errors} (CRM-09).

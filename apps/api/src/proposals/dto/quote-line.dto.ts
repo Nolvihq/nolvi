@@ -10,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
-import { QUOTE_LINE_MAX_AMOUNT, type QuoteLineInput } from "@kessel/shared";
+import { QUOTE_LINE_MAX_AMOUNT, type QuoteLineInput } from "@nolvi/shared";
 
 // DTO ligne de devis (snapshot, PROP-03). description non vide bornée ; quantity/unitPrice >= 0 ;
 // position entier >= 0. SNAPSHOT : ces valeurs sont copiées telles quelles dans la QuoteLine

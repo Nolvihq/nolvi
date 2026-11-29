@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TimerState, type CurrentTimerResponse, type TimerDto } from "@kessel/shared";
+import { TimerState, type CurrentTimerResponse, type TimerDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { TIMER_KEY } from "@/entities/timer/api";
 import { TimerWidget } from "./timer-widget";

@@ -87,7 +87,7 @@ async function payDeposit(app: TestApp, body: Record<string, unknown>): Promise<
     data: { orgId: project.orgId, projectId, stripePaymentIntentId, kind: "DEPOSIT", status: "PENDING", amountCents },
   });
   await app.basePrisma.payment.update({ where: { id: pending.id }, data: { status: "PAID", paidAt: new Date() } });
-  // Import dynamique : le service importe @kessel/db, qui lit DATABASE_URL à la construction (posée par bootTestApp).
+  // Import dynamique : le service importe @nolvi/db, qui lit DATABASE_URL à la construction (posée par bootTestApp).
   const { DepositInvoiceService } = await import("../apps/api/src/invoices/deposit-invoice.service");
   await app._nestApp.get(DepositInvoiceService, { strict: false }).ensureForPaymentIntent(stripePaymentIntentId);
   const invoice = await app.basePrisma.invoice.findUnique({ where: { depositPaymentId: pending.id }, select: { id: true } });
@@ -180,7 +180,7 @@ async function pushPaEvent(app: TestApp, body: Record<string, unknown>): Promise
   const paInvoiceId = typeof body.paInvoiceId === "string" ? body.paInvoiceId : null;
   const code = typeof body.code === "string" ? body.code : null;
   if (!paInvoiceId || !code) return null;
-  const { PA_PORT } = await import("@kessel/einvoicing");
+  const { PA_PORT } = await import("@nolvi/einvoicing");
   const pa = app._nestApp.get(PA_PORT);
   const paEventId = String(nextPaEventId++);
   const isLifecycle = LIFECYCLE_CODE.test(code);
@@ -213,7 +213,7 @@ async function main(): Promise<void> {
   // Fournisseur, modèle et clé IA factices : l'instance se déclare « IA configurée » (réglage IA & quotas actif) sans qu'aucun appel
   // au fournisseur ne parte dans les UAT (le parcours ne fait que couper l'IA).
   // Fausse PA au SIREN du seed : la connexion de bac à sable de l'UAT 07 passe le contrôle SIREN_MISMATCH.
-  const { FakePaAdapter } = await import("@kessel/einvoicing");
+  const { FakePaAdapter } = await import("@nolvi/einvoicing");
   const paPort = new FakePaAdapter({ connection: { ok: true, env: "sandbox", companySiren: UAT_SIREN } });
   const app = await bootTestApp({
     port: API_PORT,
@@ -223,7 +223,7 @@ async function main(): Promise<void> {
     // Trousseau jetable tiré à chaque démarrage : la connexion à la fausse PA (UAT 07) chiffre ses identifiants factices.
     env: {
       AI_PROVIDER: "anthropic",
-      KESSEL_AI_MODEL: UAT_AI_MODEL,
+      NOLVI_AI_MODEL: UAT_AI_MODEL,
       ANTHROPIC_API_KEY: UAT_AI_API_KEY,
       EINVOICE_CREDENTIALS_KEYS: `uat:${randomBytes(32).toString("hex")}`,
     },

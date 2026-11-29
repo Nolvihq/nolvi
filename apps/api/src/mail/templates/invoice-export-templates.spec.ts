@@ -6,12 +6,12 @@ import {
 } from "./invoice-export-templates";
 
 // Gabarits de l'export mensuel des factures (plan 04-18, UI-SPEC Surface 11, D-20) : copie fixée par l'UI-SPEC,
-// habillage « Kessel ». Les deux variantes rappellent que Kessel n'est pas l'archive légale de l'owner.
+// habillage « Nolvi ». Les deux variantes rappellent que Nolvi n'est pas l'archive légale de l'owner.
 
-const SETTINGS_URL = "https://kessel.example/settings/data";
+const SETTINGS_URL = "https://nolvi.example/settings/data";
 // 2026-12-05 23:30 UTC = 06/12/2026 à Paris : la date affichée suit l'heure de Paris.
 const EXPIRES_AT = new Date("2026-12-05T23:30:00.000Z");
-const LEGAL_SENTENCE = "Kessel n'est pas votre archive légale.";
+const LEGAL_SENTENCE = "Nolvi n'est pas votre archive légale.";
 const escapeApostrophe = (text: string): string => text.replace(/'/g, "&#39;");
 
 describe("formatPeriodLabel", () => {
@@ -36,9 +36,9 @@ describe("renderInvoicesMonthlyAttachmentEmail", () => {
     expect(mail.subject).not.toMatch(/[\r\n]/);
   });
 
-  it("annonce la pièce jointe et rappelle que Kessel n'est pas l'archive légale", () => {
+  it("annonce la pièce jointe et rappelle que Nolvi n'est pas l'archive légale", () => {
     const sentence =
-      "Vous trouverez en pièce jointe les factures, avoirs et factures d'acompte émis en novembre 2026 (PDF et Factur-X). Conservez cette archive : Kessel n'est pas votre archive légale.";
+      "Vous trouverez en pièce jointe les factures, avoirs et factures d'acompte émis en novembre 2026 (PDF et Factur-X). Conservez cette archive : Nolvi n'est pas votre archive légale.";
     expect(mail.text).toContain(sentence);
     expect(mail.html).toContain(escapeApostrophe(sentence));
   });
@@ -48,8 +48,8 @@ describe("renderInvoicesMonthlyAttachmentEmail", () => {
     expect(mail.text).not.toMatch(/https?:\/\//);
   });
 
-  it("habille l'email en « Kessel »", () => {
-    expect(mail.html).toContain("Kessel");
+  it("habille l'email en « Nolvi »", () => {
+    expect(mail.html).toContain("Nolvi");
   });
 });
 
@@ -77,7 +77,7 @@ describe("renderInvoicesMonthlyLinkEmail", () => {
     expect(mail.html).toContain(escapeApostrophe(sentence));
   });
 
-  it("rappelle que Kessel n'est pas l'archive légale", () => {
+  it("rappelle que Nolvi n'est pas l'archive légale", () => {
     expect(mail.text).toContain(LEGAL_SENTENCE);
     expect(mail.html).toContain(escapeApostrophe(LEGAL_SENTENCE));
   });
@@ -116,7 +116,7 @@ describe("renderInvoicesMonthlyAttachmentEmail en anglais", () => {
   it("a un objet et un corps anglais, avec le rappel d'archive légale", () => {
     expect(mail.subject).toBe("Your invoices for October 2026");
     expect(mail.text).toContain(
-      "Attached are the invoices, credit notes and deposit invoices issued in October 2026 (PDF and Factur-X). Keep this archive: Kessel is not your legal archive.",
+      "Attached are the invoices, credit notes and deposit invoices issued in October 2026 (PDF and Factur-X). Keep this archive: Nolvi is not your legal archive.",
     );
     expect(mail.html).toContain('<html lang="en">');
     expect(mail.html).not.toMatch(/<a /);
@@ -146,7 +146,7 @@ describe("renderInvoicesMonthlyLinkEmail en anglais", () => {
     expect(mail.text).toContain(
       "The archive of your invoices for October 2026 is too large to attach. Sign in to download it before 06/12/2026.",
     );
-    expect(mail.text).toContain("Keep this archive: Kessel is not your legal archive.");
+    expect(mail.text).toContain("Keep this archive: Nolvi is not your legal archive.");
     expect(mail.html).toContain("Download the archive");
     expect(mail.html.match(/<a /g)).toHaveLength(1);
   });

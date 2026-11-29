@@ -18,7 +18,7 @@ import {
   VAT_ON_DEBITS_MENTION,
   type InvoiceDto,
   type PdfLegalLocale,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { toFacturxPayload } from "./facturx-payload";
 
 // Test de contrat TS -> Python : les clés de toFacturxPayload doivent égaler celles de la fixture rejouée
@@ -57,7 +57,7 @@ const dto = {
   deliveryAddress: { street: "3 rue du Dépôt", postalCode: "13001", city: "Marseille", country: "FR" },
   vatSnapshot: vat,
   sellerSnapshot: {
-    name: "Kessel SAS",
+    name: "Nolvi SAS",
     vatNumber: "FR12912345678",
     country: "FR",
     vatRegime: "NORMAL",

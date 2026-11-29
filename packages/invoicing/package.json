@@ -1,5 +1,5 @@
 {
-  "name": "@kessel/invoicing",
+  "name": "@nolvi/invoicing",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -7,8 +7,8 @@
   "types": "src/index.ts",
   "dependencies": {
     "@nestjs/common": "11.1.26",
-    "@kessel/db": "workspace:*",
-    "@kessel/proposals": "workspace:*",
+    "@nolvi/db": "workspace:*",
+    "@nolvi/proposals": "workspace:*",
     "decimal.js": "10.6.0"
   }
 }

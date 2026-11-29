@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Circle, CheckCircle2 } from "lucide-react";
-import type { FirstRunChecklistDto, InstanceStatusDto } from "@kessel/shared";
+import type { FirstRunChecklistDto, InstanceStatusDto } from "@nolvi/shared";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Separator } from "@/shared/ui/separator";

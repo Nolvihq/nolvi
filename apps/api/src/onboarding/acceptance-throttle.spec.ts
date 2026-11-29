@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DEFAULT_LEGAL_VERSION } from "@kessel/shared";
+import { DEFAULT_LEGAL_VERSION } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { signup, type TestApp } from "../test-helpers/time-fixtures";
 

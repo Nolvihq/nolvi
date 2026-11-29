@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { InvoiceDetailDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { EM_DASH } from "@/shared/lib/format-eur";
 import { Badge } from "@/shared/ui/badge";

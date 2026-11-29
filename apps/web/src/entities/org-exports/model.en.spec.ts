@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
-import type { OrgExportDto } from "@kessel/shared";
+import type { OrgExportDto } from "@nolvi/shared";
 import {
   completionAnnouncement,
   exportStatusView,

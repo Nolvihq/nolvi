@@ -1,4 +1,4 @@
-# Releasing Kessel
+# Releasing Nolvi
 
 This document is the maintainer release process and the owner checklist that turns the prepared repository
 into a public one. Nothing has been published: the repository is private, no release image has been pushed to
@@ -11,13 +11,13 @@ run them on the owner's behalf.
 Automated, and gated:
 
 - `.github/workflows/release.yml` (workflow `Release`) runs on a pushed `v*` tag or on a manual dispatch with the
-  inputs `tag` and `publish`. Its `dry-run` job builds the four images (`kessel-api`, `kessel-web`,
-  `kessel-portal`, `kessel-facturx`), starts them cold with `docker-compose.release.yml` and runs the operator
+  inputs `tag` and `publish`. Its `dry-run` job builds the four images (`nolvi-api`, `nolvi-web`,
+  `nolvi-portal`, `nolvi-facturx`), starts them cold with `docker-compose.release.yml` and runs the operator
   drill. It never pushes anything.
-- Its `publish` job runs only when the repository variable `KESSEL_RELEASE_PUBLISH` is `true` (and, for a manual
+- Its `publish` job runs only when the repository variable `NOLVI_RELEASE_PUBLISH` is `true` (and, for a manual
   run, when the `publish` input is also true). It rebuilds and smoke-tests its own images, then creates a **draft**
   GitHub release (this verifies the tag before anything is public) with the notes of `CHANGELOG.md` and three
-  assets: `docker-compose.release.yml`, `kessel.env.example` (a copy of `.env.example`: GitHub renames an asset
+  assets: `docker-compose.release.yml`, `nolvi.env.example` (a copy of `.env.example`: GitHub renames an asset
   whose name starts with a dot) and `Caddyfile`. Only then does it push the images with
   `bash scripts/release-push.sh <version> --confirm-push`. The `latest` image tag moves (`--latest`) only when
   `node scripts/release.mjs is-latest <tag>` finds that the version is the highest `vX.Y.Z` tag, so a re-run on an
@@ -44,14 +44,14 @@ renders the notes with `node scripts/release.mjs notes`, builds the four images 
 restore and update drill of `docs/self-hosting.md`. It never pushes, never tags and never logs in to a registry.
 
 Measured on the build machine for `--tag v1.3` (mostly cached layers): 245 s in total. Image sizes:
-`kessel-api` 2.75 GB, `kessel-facturx` 1.32 GB, `kessel-web` 105 MB, `kessel-portal` 102 MB. A cold build takes
+`nolvi-api` 2.75 GB, `nolvi-facturx` 1.32 GB, `nolvi-web` 105 MB, `nolvi-portal` 102 MB. A cold build takes
 longer; free memory fell from 3.6 GB to 0.5 GB during the api build.
 
 ## Owner checklist
 
 The items are in a safe order: decisions that cannot be undone once the repository is public come first, the
 first release comes next, and the visibility switch is the very last step. Tick each item only when its check
-passes. The repository is `assinscreedFC/kessel`.
+passes. The repository is `assinscreedFC/nolvi`.
 
 ## Before going public
 
@@ -93,11 +93,11 @@ passes. The repository is `assinscreedFC/kessel`.
     back before pushing, then push each branch and each tag you keep by name:
 
     ```bash
-    git clone --bare https://github.com/assinscreedFC/kessel.git kessel-rewrite.git
-    cd kessel-rewrite.git
+    git clone --bare https://github.com/assinscreedFC/nolvi.git nolvi-rewrite.git
+    cd nolvi-rewrite.git
     git filter-repo --message-callback 'import re; return re.sub(rb"(?mi)^co-authored-by:.*claude.*\n?", b"", message)'
     git log --all --format=%B | grep -i -c '^co-authored-by:.*claude'
-    git remote add origin https://github.com/assinscreedFC/kessel.git
+    git remote add origin https://github.com/assinscreedFC/nolvi.git
     git push --force origin main
     git push --force origin v1.0 v1.1 v1.2 v1.3
     ```
@@ -131,9 +131,9 @@ passes. The repository is `assinscreedFC/kessel`.
 
   ```bash
   git push -u origin gsd/v1.4-phase-01-open-source
-  gh pr create --repo assinscreedFC/kessel --base main --head gsd/v1.4-phase-01-open-source \
+  gh pr create --repo assinscreedFC/nolvi --base main --head gsd/v1.4-phase-01-open-source \
     --title "Open-source readiness (v1.4 phase 1)" --body "Repository ready for open source. See RELEASING.md."
-  gh pr checks gsd/v1.4-phase-01-open-source --repo assinscreedFC/kessel --watch
+  gh pr checks gsd/v1.4-phase-01-open-source --repo assinscreedFC/nolvi --watch
   ```
 
   Wait for the required checks `facturx-conformance` and `api-tests`, then merge. With option B of item 2, run
@@ -145,8 +145,8 @@ passes. The repository is `assinscreedFC/kessel`.
   least once (a context that never ran blocks every pull request).
 
   ```bash
-  gh api repos/assinscreedFC/kessel/branches/main/protection/required_status_checks/contexts
-  gh api -X POST repos/assinscreedFC/kessel/branches/main/protection/required_status_checks/contexts \
+  gh api repos/assinscreedFC/nolvi/branches/main/protection/required_status_checks/contexts
+  gh api -X POST repos/assinscreedFC/nolvi/branches/main/protection/required_status_checks/contexts \
     -f 'contexts[]=secret-scan' -f 'contexts[]=licenses'
   ```
 
@@ -158,10 +158,10 @@ passes. The repository is `assinscreedFC/kessel`.
 
 - [ ] **6. Enable Discussions.**
   Why: the issue chooser, CONTRIBUTING.md and `docs/self-hosting.md` send questions to
-  `https://github.com/assinscreedFC/kessel/discussions`.
+  `https://github.com/assinscreedFC/nolvi/discussions`.
 
   ```bash
-  gh repo edit assinscreedFC/kessel --enable-discussions
+  gh repo edit assinscreedFC/nolvi --enable-discussions
   ```
 
   Then, in the web UI (Discussions > the pencil next to Categories), keep or create the categories Q&A, Ideas,
@@ -172,13 +172,13 @@ passes. The repository is `assinscreedFC/kessel`.
   labels below are optional and help triage:
 
   ```bash
-  gh label list --repo assinscreedFC/kessel
-  gh label create area:api --repo assinscreedFC/kessel --color 1D76DB --description "NestJS API (apps/api)"
-  gh label create area:web --repo assinscreedFC/kessel --color 5319E7 --description "Dashboard (apps/web)"
-  gh label create area:portal --repo assinscreedFC/kessel --color 0E8A16 --description "Client portal (apps/portal)"
-  gh label create area:facturx --repo assinscreedFC/kessel --color FBCA04 --description "Factur-X service (services/facturx)"
-  gh label create i18n --repo assinscreedFC/kessel --color C5DEF5 --description "French and English catalogues"
-  gh label create needs-triage --repo assinscreedFC/kessel --color D93F0B --description "Not reviewed by a maintainer yet"
+  gh label list --repo assinscreedFC/nolvi
+  gh label create area:api --repo assinscreedFC/nolvi --color 1D76DB --description "NestJS API (apps/api)"
+  gh label create area:web --repo assinscreedFC/nolvi --color 5319E7 --description "Dashboard (apps/web)"
+  gh label create area:portal --repo assinscreedFC/nolvi --color 0E8A16 --description "Client portal (apps/portal)"
+  gh label create area:facturx --repo assinscreedFC/nolvi --color FBCA04 --description "Factur-X service (services/facturx)"
+  gh label create i18n --repo assinscreedFC/nolvi --color C5DEF5 --description "French and English catalogues"
+  gh label create needs-triage --repo assinscreedFC/nolvi --color D93F0B --description "Not reviewed by a maintainer yet"
   ```
 
 - [ ] **8. Create the `cla-signatures` branch and prove the CLA check.**
@@ -193,17 +193,17 @@ passes. The repository is `assinscreedFC/kessel`.
 
   Do not add a protection rule to `cla-signatures`. Then, from a second GitHub account: while the repository is
   private, invite that account as a read collaborator first
-  (`gh api -X PUT repos/assinscreedFC/kessel/collaborators/<second-account> -f permission=pull`) and remove it
+  (`gh api -X PUT repos/assinscreedFC/nolvi/collaborators/<second-account> -f permission=pull`) and remove it
   after the test; if it still cannot fork, run this test right after item 17, before announcing the repository.
   Fork the repository, open a small pull request, check that the CLA comment appears, sign by commenting
-  `I have read the Kessel CLA v1 and I hereby sign it.`, and check that the check turns green and that
+  `I have read the Nolvi CLA v1 and I hereby sign it.`, and check that the check turns green and that
   `signatures/v1/cla.json` appears on `cla-signatures`. Check that a Dependabot pull request is not blocked (the
   bot is in the allowlist). If the action fails to start, apply the vendored fallback of item 1. Once the check
   has passed once, add it to the required status checks (the context is the job name `cla`, shown as
   `CLA / cla` in the checks list; confirm the exact name in the list first):
 
   ```bash
-  gh api -X POST repos/assinscreedFC/kessel/branches/main/protection/required_status_checks/contexts \
+  gh api -X POST repos/assinscreedFC/nolvi/branches/main/protection/required_status_checks/contexts \
     -f 'contexts[]=cla'
   ```
 
@@ -212,9 +212,9 @@ passes. The repository is `assinscreedFC/kessel`.
   Alerts and security updates are repository settings:
 
   ```bash
-  gh api -X PUT repos/assinscreedFC/kessel/vulnerability-alerts
-  gh api -X PUT repos/assinscreedFC/kessel/automated-security-fixes
-  gh api repos/assinscreedFC/kessel/automated-security-fixes
+  gh api -X PUT repos/assinscreedFC/nolvi/vulnerability-alerts
+  gh api -X PUT repos/assinscreedFC/nolvi/automated-security-fixes
+  gh api repos/assinscreedFC/nolvi/automated-security-fixes
   ```
 
   Review the first Dependabot pull requests: the configuration uses `versioning-strategy: increase` and
@@ -225,7 +225,7 @@ passes. The repository is `assinscreedFC/kessel`.
 
 - [ ] **10. Licence decisions on the bundled services.**
   Why: the compose files pull `redis:7`, which resolves to Redis 7.4 (RSALv2 or SSPLv1, not OSI open source).
-  Kessel does not redistribute it and the API reads no `REDIS_URL`. Pick one:
+  Nolvi does not redistribute it and the API reads no `REDIS_URL`. Pick one:
   - pin `redis:7.2` (BSD-3-Clause) in `docker-compose.yml` and `docker-compose.release.yml`;
   - switch to Valkey (BSD-3-Clause), a drop-in image;
   - drop the `redis` service, since no API source reads it.
@@ -250,16 +250,16 @@ and is never moved or deleted.
 
 - [ ] **12. Prepare the release commit.**
   Prerequisites: items 1 to 11 done, `main` up to date. On a branch from `main`:
-  1. Set `KESSEL_VERSION = "1.3.1"` in `packages/shared/src/version.ts`. `tests/kessel-version.spec.ts` fails
+  1. Set `NOLVI_VERSION = "1.3.1"` in `packages/shared/src/version.ts`. `tests/nolvi-version.spec.ts` fails
      when a tag is above it, so this change lands before the tag.
   2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [1.3.1] - <date>`, add a new empty `## [Unreleased]`
      above it, and update the links at the bottom:
-     `[Unreleased]: https://github.com/assinscreedFC/kessel/compare/v1.3.1...HEAD` and
-     `[1.3.1]: https://github.com/assinscreedFC/kessel/compare/v1.3...v1.3.1`.
+     `[Unreleased]: https://github.com/assinscreedFC/nolvi/compare/v1.3.1...HEAD` and
+     `[1.3.1]: https://github.com/assinscreedFC/nolvi/compare/v1.3...v1.3.1`.
   3. Regenerate the notices from the Factur-X image of this commit:
 
      ```bash
-     docker run --rm -i --entrypoint /app/.venv/bin/python ghcr.io/assinscreedfc/kessel-facturx:1.3.1 -I - < scripts/python-licenses.py > python-licenses.json
+     docker run --rm -i --entrypoint /app/.venv/bin/python ghcr.io/assinscreedfc/nolvi-facturx:1.3.1 -I - < scripts/python-licenses.py > python-licenses.json
      node scripts/licenses-audit.mjs write --python-json python-licenses.json
      rm python-licenses.json
      ```
@@ -279,11 +279,11 @@ and is never moved or deleted.
 - [ ] **13. Open the publication gate and push the tag.**
 
   ```bash
-  gh variable set KESSEL_RELEASE_PUBLISH --repo assinscreedFC/kessel --body true
+  gh variable set NOLVI_RELEASE_PUBLISH --repo assinscreedFC/nolvi --body true
   git fetch origin
-  git tag -a v1.3.1 origin/main -m "Kessel 1.3.1"
+  git tag -a v1.3.1 origin/main -m "Nolvi 1.3.1"
   git push origin v1.3.1
-  gh run watch --repo assinscreedFC/kessel
+  gh run watch --repo assinscreedFC/nolvi
   ```
 
   Push only this tag by name. The `publish` job builds, smoke-tests and pushes the images, then creates the draft.
@@ -292,8 +292,8 @@ and is never moved or deleted.
   Right after the run, whether it passed or not, remove the variable so the gate is closed again:
 
   ```bash
-  gh variable delete KESSEL_RELEASE_PUBLISH --repo assinscreedFC/kessel
-  gh variable list --repo assinscreedFC/kessel
+  gh variable delete NOLVI_RELEASE_PUBLISH --repo assinscreedFC/nolvi
+  gh variable list --repo assinscreedFC/nolvi
   ```
 
 - [ ] **15. Review the draft and the packages.**
@@ -301,23 +301,23 @@ and is never moved or deleted.
   `.env.example`, `Caddyfile`):
 
   ```bash
-  gh release view v1.3.1 --repo assinscreedFC/kessel
+  gh release view v1.3.1 --repo assinscreedFC/nolvi
   ```
 
-  GHCR packages are private on first push. For each of `kessel-api`, `kessel-web`, `kessel-portal` and
-  `kessel-facturx`: open the package from your GitHub profile (Packages), Package settings > Change visibility >
-  Public, and Connect repository > `assinscreedFC/kessel` (the images carry no
+  GHCR packages are private on first push. For each of `nolvi-api`, `nolvi-web`, `nolvi-portal` and
+  `nolvi-facturx`: open the package from your GitHub profile (Packages), Package settings > Change visibility >
+  Public, and Connect repository > `assinscreedFC/nolvi` (the images carry no
   `org.opencontainers.image.source` label yet, so the link is not automatic). Then check an anonymous pull works:
 
   ```bash
   docker logout ghcr.io
-  docker pull ghcr.io/assinscreedfc/kessel-api:1.3.1
+  docker pull ghcr.io/assinscreedfc/nolvi-api:1.3.1
   ```
 
 - [ ] **16. Publish the release.**
 
   ```bash
-  gh release edit v1.3.1 --repo assinscreedFC/kessel --draft=false
+  gh release edit v1.3.1 --repo assinscreedFC/nolvi --draft=false
   ```
 
   Then, in a pull request: remove the README sentence that says release images are not published yet (section
@@ -333,8 +333,8 @@ become public, including the pull request refs that a plain clone does not fetch
   Prerequisites: items 1 to 16 done, `gitleaks` 8.30 or later installed.
 
   ```bash
-  git clone https://github.com/assinscreedFC/kessel.git kessel-final-scan
-  cd kessel-final-scan
+  git clone https://github.com/assinscreedFC/nolvi.git nolvi-final-scan
+  cd nolvi-final-scan
   git fetch origin '+refs/heads/*:refs/remotes/origin/*' '+refs/pull/*:refs/remotes/pull/*' '+refs/tags/*:refs/tags/*'
   gitleaks git --log-opts="--all" --redact --no-banner --config .gitleaks.toml .
   bash scripts/check-private-history.sh
@@ -346,12 +346,12 @@ become public, including the pull request refs that a plain clone does not fetch
   the settings that exist only for public repositories:
 
   ```bash
-  gh repo edit assinscreedFC/kessel --visibility public --accept-visibility-change-consequences
-  gh api -X PUT repos/assinscreedFC/kessel/private-vulnerability-reporting
-  gh api -X PATCH repos/assinscreedFC/kessel \
+  gh repo edit assinscreedFC/nolvi --visibility public --accept-visibility-change-consequences
+  gh api -X PUT repos/assinscreedFC/nolvi/private-vulnerability-reporting
+  gh api -X PATCH repos/assinscreedFC/nolvi \
     -f 'security_and_analysis[secret_scanning][status]=enabled' \
     -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'
-  gh api repos/assinscreedFC/kessel --jq '{visibility, security_and_analysis}'
+  gh api repos/assinscreedFC/nolvi --jq '{visibility, security_and_analysis}'
   ```
 
   `SECURITY.md` asks reporters to use private vulnerability reporting, so run the second command right after

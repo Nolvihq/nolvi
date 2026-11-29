@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BellRing, CircleCheck, Download, FileMinus, Link2, Send, Trash2 } from "lucide-react";
-import type { ClientOrgDto, InvoiceDetailDto } from "@kessel/shared";
+import type { ClientOrgDto, InvoiceDetailDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";

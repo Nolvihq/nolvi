@@ -1,14 +1,14 @@
-# Self-hosting Kessel
+# Self-hosting Nolvi
 
-This guide takes you from a blank machine to a running Kessel instance, then through the whole life of the instance: domains and HTTPS, the client portal, backups, updates and removal. Every step is a command you can copy.
+This guide takes you from a blank machine to a running Nolvi instance, then through the whole life of the instance: domains and HTTPS, the client portal, backups, updates and removal. Every step is a command you can copy.
 
-Kessel runs as a Docker Compose stack: PostgreSQL, Redis, MinIO (file storage), the NestJS API, the Factur-X service, the dashboard, the client portal and Caddy as the only entry point.
+Nolvi runs as a Docker Compose stack: PostgreSQL, Redis, MinIO (file storage), the NestJS API, the Factur-X service, the dashboard, the client portal and Caddy as the only entry point.
 
 Some log lines and startup errors are still written in French. They are quoted word for word in code spans, so that you can search your logs for them.
 
 There are two ways to install:
 
-- **Release images**: you download three files and Docker pulls the prebuilt images from `ghcr.io/assinscreedfc/kessel-*`. The images are published by the maintainer starting with the first public release. Until a release lists them, use the second way.
+- **Release images**: you download three files and Docker pulls the prebuilt images from `ghcr.io/assinscreedfc/nolvi-*`. The images are published by the maintainer starting with the first public release. Until a release lists them, use the second way.
 - **From source**: you clone the repository and Docker builds the images on your machine.
 
 ## Prerequisites
@@ -21,7 +21,7 @@ docker --version
 docker compose version
 ```
 
-- Disk: the Kessel images take about 4.3 GB (API 2.75 GB, Factur-X 1.32 GB, dashboard and portal about 100 MB each), plus PostgreSQL, MinIO, Redis and Caddy. Plan at least 15 GB of free disk before your data. This is a starting point, not a measured minimum.
+- Disk: the Nolvi images take about 4.3 GB (API 2.75 GB, Factur-X 1.32 GB, dashboard and portal about 100 MB each), plus PostgreSQL, MinIO, Redis and Caddy. Plan at least 15 GB of free disk before your data. This is a starting point, not a measured minimum.
 - Memory: plan at least 4 GB of RAM for the whole stack. This figure has not been measured; confirm it on your own load. Building from source needs more while the API image builds.
 - `openssl` to generate secrets, and `git` plus Node.js 22 if you install from source or want `scripts/init-env.mjs` to generate the secrets for you.
 - Ports 80, 443 and 5174 free on the host. Caddy always publishes the three; [Troubleshooting](#troubleshooting) shows how to move them.
@@ -33,19 +33,19 @@ docker compose version
 Create an installation directory and download the three release assets of the version you want (replace `<version>` with the release tag, for example `v1.3.1`):
 
 ```bash
-mkdir -p /opt/kessel && cd /opt/kessel
-curl -fLO https://github.com/assinscreedFC/kessel/releases/download/<version>/docker-compose.release.yml
-curl -fLO https://github.com/assinscreedFC/kessel/releases/download/<version>/kessel.env.example
-curl -fLO https://github.com/assinscreedFC/kessel/releases/download/<version>/Caddyfile
+mkdir -p /opt/nolvi && cd /opt/nolvi
+curl -fLO https://github.com/assinscreedFC/nolvi/releases/download/<version>/docker-compose.release.yml
+curl -fLO https://github.com/assinscreedFC/nolvi/releases/download/<version>/nolvi.env.example
+curl -fLO https://github.com/assinscreedFC/nolvi/releases/download/<version>/Caddyfile
 ```
 
-`kessel.env.example` is the `.env.example` of the repository, published under a name without a leading dot because GitHub renames release assets that start with a dot. The commands of this guide run from this directory.
+`nolvi.env.example` is the `.env.example` of the repository, published under a name without a leading dot because GitHub renames release assets that start with a dot. The commands of this guide run from this directory.
 
 ### From source
 
 ```bash
-git clone https://github.com/assinscreedFC/kessel.git /opt/kessel
-cd /opt/kessel
+git clone https://github.com/assinscreedFC/nolvi.git /opt/nolvi
+cd /opt/nolvi
 git checkout <version>
 ```
 
@@ -53,7 +53,7 @@ git checkout <version>
 
 All settings live in `.env`, next to the compose file. Never commit it and never share it: it holds every secret of the instance.
 
-Do not start Kessel with `.env.example` copied as is. Its values are public (they are in the repository), and in production the API refuses to start while one of them is still in use (see [Troubleshooting](#troubleshooting)).
+Do not start Nolvi with `.env.example` copied as is. Its values are public (they are in the repository), and in production the API refuses to start while one of them is still in use (see [Troubleshooting](#troubleshooting)).
 
 ### With Node.js: `scripts/init-env.mjs`
 
@@ -66,10 +66,10 @@ node scripts/init-env.mjs
 The script never overwrites an existing `.env` (it exits with an error instead). It prints the names of the generated variables, never their values. `--set KEY=VALUE` sets a value at the same time, and `--out <file>` writes elsewhere, for example into the directory of a release install:
 
 ```bash
-node scripts/init-env.mjs --out /opt/kessel/.env \
-  --set KESSEL_IMAGE_TAG=1.3.1 \
-  --set BETTER_AUTH_URL=https://kessel.example.com \
-  --set APP_ORIGIN=https://kessel.example.com \
+node scripts/init-env.mjs --out /opt/nolvi/.env \
+  --set NOLVI_IMAGE_TAG=1.3.1 \
+  --set BETTER_AUTH_URL=https://nolvi.example.com \
+  --set APP_ORIGIN=https://nolvi.example.com \
   --set PORTAL_APP_URL=https://portal.example.com
 ```
 
@@ -79,10 +79,10 @@ The script generates `POSTGRES_PASSWORD` (and the matching password inside `DATA
 
 ### Without Node.js: `openssl`
 
-Copy the template (`kessel.env.example` in a release install, `.env.example` in a clone), restrict its permissions, then replace each secret with a generated value:
+Copy the template (`nolvi.env.example` in a release install, `.env.example` in a clone), restrict its permissions, then replace each secret with a generated value:
 
 ```bash
-cp kessel.env.example .env   # in a clone: cp .env.example .env
+cp nolvi.env.example .env   # in a clone: cp .env.example .env
 chmod 600 .env
 openssl rand -hex 16       # POSTGRES_PASSWORD, and the same value as the password inside DATABASE_URL
 openssl rand -hex 32       # BETTER_AUTH_SECRET
@@ -95,14 +95,14 @@ openssl rand -hex 16       # SIGNING_P12_PASSPHRASE
 
 Edit `.env` with these values, and check four points that the script would handle for you:
 
-1. `DATABASE_URL` contains the same password as `POSTGRES_PASSWORD`: `postgresql://kessel:<POSTGRES_PASSWORD>@postgres:5432/kessel?schema=public`. If the password contains characters other than letters and digits, URL-encode it in `DATABASE_URL`; hex values need no encoding.
+1. `DATABASE_URL` contains the same password as `POSTGRES_PASSWORD`: `postgresql://nolvi:<POSTGRES_PASSWORD>@postgres:5432/nolvi?schema=public`. If the password contains characters other than letters and digits, URL-encode it in `DATABASE_URL`; hex values need no encoding.
 2. `MINIO_SECRET_KEY` equals `MINIO_ROOT_PASSWORD` (the API uses the MinIO root account unless you create a dedicated access key).
 3. `STRIPE_WEBHOOK_SECRET` is empty (`STRIPE_WEBHOOK_SECRET=`) until you configure the Stripe webhook: the example value is refused.
 4. `STRIPE_SECRET_KEY` keeps its placeholder if you do not use Stripe: it is required at startup but not refused.
 
 ### Public addresses
 
-Both ways leave the public addresses on their local defaults (`http://localhost` and `http://localhost:5174`). That is enough to try Kessel on the machine itself. For a server, set them now or before you open the instance (see [Domain and HTTPS](#domain-and-https) and [Client portal](#client-portal)):
+Both ways leave the public addresses on their local defaults (`http://localhost` and `http://localhost:5174`). That is enough to try Nolvi on the machine itself. For a server, set them now or before you open the instance (see [Domain and HTTPS](#domain-and-https) and [Client portal](#client-portal)):
 
 ```bash
 grep -E '^(BETTER_AUTH_URL|APP_ORIGIN|PORTAL_APP_URL)=' .env
@@ -114,7 +114,7 @@ Always pass the compose file with `-f`. A bare compose command in a source check
 
 ### Release images
 
-To pin the version, set `KESSEL_IMAGE_TAG` in `.env` (for example `KESSEL_IMAGE_TAG=1.3.1`, without the `v`). Without it, the compose file uses `latest`.
+To pin the version, set `NOLVI_IMAGE_TAG` in `.env` (for example `NOLVI_IMAGE_TAG=1.3.1`, without the `v`). Without it, the compose file uses `latest`.
 
 ```bash
 docker compose -f docker-compose.release.yml --env-file .env up -d
@@ -153,7 +153,7 @@ docker compose -f docker-compose.release.yml --env-file .env logs api | grep "Co
 docker compose -f docker-compose.yml --env-file .env logs api | grep "Code d'installation"
 ```
 
-The line reads `Kessel : aucun compte n'existe. Code d'installation : <code>. Saisissez-le pour créer le premier compte.` (no account exists yet, enter the code to create the first account). Open the dashboard (`http://localhost`, or your domain), enter the code on the sign-in page and create your account.
+The line reads `Nolvi : aucun compte n'existe. Code d'installation : <code>. Saisissez-le pour créer le premier compte.` (no account exists yet, enter the code to create the first account). Open the dashboard (`http://localhost`, or your domain), enter the code on the sign-in page and create your account.
 
 The code changes at every API restart while no account exists and stops working once the first account is created. After 20 wrong entries, a new code is drawn: use the last `Code d'installation` line of the logs. The code stays in clear text in the logs: restrict access to them. Do not expose the instance to the Internet without access control before the first account exists. [UPGRADE.md](../UPGRADE.md) ("Signup mode") explains the `open` mode, which requires SMTP.
 
@@ -163,11 +163,11 @@ The API checks these variables at startup and stops with a message that names th
 
 | Variable | What it is | How to set it | Required |
 |----------|------------|---------------|----------|
-| `POSTGRES_USER`, `POSTGRES_DB` | Database role and name, read by PostgreSQL when its volume is created | Keep `kessel` | Yes |
+| `POSTGRES_USER`, `POSTGRES_DB` | Database role and name, read by PostgreSQL when its volume is created | Keep `nolvi` | Yes |
 | `POSTGRES_PASSWORD` | Password of the database role, read only when the volume is created | `openssl rand -hex 16` | Yes |
-| `DATABASE_URL` | Connection string of the API; its password is `POSTGRES_PASSWORD` | `postgresql://kessel:<password>@postgres:5432/kessel?schema=public` | Yes |
+| `DATABASE_URL` | Connection string of the API; its password is `POSTGRES_PASSWORD` | `postgresql://nolvi:<password>@postgres:5432/nolvi?schema=public` | Yes |
 | `BETTER_AUTH_SECRET` | Signs sessions and cookies, and encrypts the signing key of the assistant connectors | `openssl rand -hex 32` (32 characters minimum) | Yes |
-| `BETTER_AUTH_URL` | Public URL of the dashboard; email links are built from it | `https://kessel.example.com` (must not be empty in production) | Yes |
+| `BETTER_AUTH_URL` | Public URL of the dashboard; email links are built from it | `https://nolvi.example.com` (must not be empty in production) | Yes |
 | `PAYMENT_LINK_SECRET` | Signs invoice payment links | `openssl rand -base64 48` (32 characters minimum) | Yes at install time; an empty value falls back to `BETTER_AUTH_SECRET` with a warning |
 | `PORTAL_JWT_SECRET` | Signs client portal sessions | `openssl rand -base64 48` (32 characters minimum) | Yes |
 | `WEBHOOK_ENCRYPTION_KEY` | Encrypts the secrets of outgoing webhooks at rest | `openssl rand -hex 32` (exactly 64 hex characters) | Yes |
@@ -175,12 +175,12 @@ The API checks these variables at startup and stops with a message that names th
 | `STRIPE_WEBHOOK_SECRET` | Signature secret of the Stripe webhook | `stripe listen --print-secret` or the Stripe dashboard; leave empty until the webhook exists | No |
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | MinIO root account, read when MinIO starts. The API never sees the password, so its startup check cannot refuse the example value: always replace it | Keep the user, `openssl rand -hex 16` for the password | Yes |
 | `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | Credentials the API uses for MinIO | The root account (same values), or a dedicated access key | Yes |
-| `MINIO_BUCKET` | Bucket of the signed documents | Keep `kessel-signed` | Yes |
-| `SIGNING_P12_PATH` | Path, inside the API container, of the certificate that signs proposals | Keep `/run/secrets/kessel-signing.p12` (see [Known limitations](#known-limitations)) | Yes |
+| `MINIO_BUCKET` | Bucket of the signed documents | Keep `nolvi-signed` | Yes |
+| `SIGNING_P12_PATH` | Path, inside the API container, of the certificate that signs proposals | Keep `/run/secrets/nolvi-signing.p12` (see [Known limitations](#known-limitations)) | Yes |
 | `SIGNING_P12_PASSPHRASE` | Passphrase of that certificate | `openssl rand -hex 16` | Yes |
 | `APP_ORIGIN` | Public origin used in links sent to clients | Same value as `BETTER_AUTH_URL` | No (falls back to `BETTER_AUTH_URL`) |
 | `PORTAL_APP_URL` | Public URL of the client portal | `https://portal.example.com` | No (defaults to `http://localhost:5174`) |
-| `KESSEL_IMAGE_TAG` | Version of the release images | `1.3.1` | No (defaults to `latest`) |
+| `NOLVI_IMAGE_TAG` | Version of the release images | `1.3.1` | No (defaults to `latest`) |
 | `SMTP_HOST`, `MAIL_FROM` and the other `SMTP_*` | Outgoing email | Your SMTP provider | No: without them, emails are only logged |
 
 The other variables (AI provider, signup mode, quotas, legal texts, processors, e-invoicing keys) are optional and described in `.env.example` and [UPGRADE.md](../UPGRADE.md).
@@ -189,9 +189,9 @@ The other variables (AI provider, signup mode, quotas, legal texts, processors, 
 
 The bundled `Caddyfile` listens on plain HTTP (`:80`) for local use. For a server:
 
-1. Point a DNS record (A or AAAA) of your domain, for example `kessel.example.com`, at the host, and open ports 80 and 443.
+1. Point a DNS record (A or AAAA) of your domain, for example `nolvi.example.com`, at the host, and open ports 80 and 443.
 2. In `Caddyfile`, replace the first site address `:80` with the domain. Caddy then obtains a certificate and terminates TLS by itself.
-3. In `.env`, set `BETTER_AUTH_URL=https://kessel.example.com` and `APP_ORIGIN=https://kessel.example.com`.
+3. In `.env`, set `BETTER_AUTH_URL=https://nolvi.example.com` and `APP_ORIGIN=https://nolvi.example.com`.
 4. Validate the `Caddyfile`, then apply both changes:
 
 ```bash
@@ -215,17 +215,17 @@ Locally, `CADDY_PORTAL_PORT` (default `5174`) is the host port of the portal ori
 
 ## Backup and restore
 
-Kessel makes no backup by itself. Back up three things: the database, the MinIO volume (signed documents, invoices, exports, portal files) and `.env` (without it, encrypted data cannot be read and sessions cannot be verified).
+Nolvi makes no backup by itself. Back up three things: the database, the MinIO volume (signed documents, invoices, exports, portal files) and `.env` (without it, encrypted data cannot be read and sessions cannot be verified).
 
 The dump, the MinIO archive and `.env` contain personal data and every secret of the instance. Store them encrypted, off the host, and restrict who can read them.
 
-Define four variables first, in the installation directory. `MINIO_VOLUME` is `<project>_miniodata`, where the project is the name of the installation directory in lower case (`kessel` for `/opt/kessel`); the `docker volume ls` command shows it. `NEW_TAG` is used by [Update](#update).
+Define four variables first, in the installation directory. `MINIO_VOLUME` is `<project>_miniodata`, where the project is the name of the installation directory in lower case (`nolvi` for `/opt/nolvi`); the `docker volume ls` command shows it. `NEW_TAG` is used by [Update](#update).
 
 ```bash
-cd /opt/kessel
+cd /opt/nolvi
 COMPOSE="docker compose -f docker-compose.release.yml --env-file .env"
 ENV_FILE=.env
-MINIO_VOLUME=kessel_miniodata
+MINIO_VOLUME=nolvi_miniodata
 NEW_TAG=1.3.1
 docker volume ls --filter name=miniodata
 ```
@@ -239,24 +239,24 @@ COMPOSE="docker compose -f docker-compose.yml --env-file .env"
 ### Back up
 
 ```bash
-$COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > kessel-db.dump
-docker run --rm -v "$MINIO_VOLUME":/data alpine:3.24 tar czf - -C /data . > kessel-minio.tgz
-cp "$ENV_FILE" kessel-env.backup
+$COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > nolvi-db.dump
+docker run --rm -v "$MINIO_VOLUME":/data alpine:3.24 tar czf - -C /data . > nolvi-minio.tgz
+cp "$ENV_FILE" nolvi-env.backup
 ```
 
 Rename the files with the date and move them off the host after each backup.
 
 ### Restore
 
-Restoring replaces the current database and the current files. Run it from the directory that holds `kessel-db.dump` and `kessel-minio.tgz`:
+Restoring replaces the current database and the current files. Run it from the directory that holds `nolvi-db.dump` and `nolvi-minio.tgz`:
 
 ```bash
 $COMPOSE stop api
 $COMPOSE exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
-$COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < kessel-db.dump
+$COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < nolvi-db.dump
 $COMPOSE up -d api
 $COMPOSE stop minio
-docker run --rm -i -v "$MINIO_VOLUME":/data alpine:3.24 sh -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' < kessel-minio.tgz
+docker run --rm -i -v "$MINIO_VOLUME":/data alpine:3.24 sh -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' < nolvi-minio.tgz
 $COMPOSE start minio
 ```
 
@@ -274,7 +274,7 @@ Restore with the `.env` of the backup: the secrets in it must be the ones that w
 
 - the database backup with `pg_dump -Fc`, and the restore into a recreated database, with the migration count unchanged;
 - the MinIO volume backup and restore, with the bucket present afterwards;
-- the image tag update with `up -d`, with every Kessel container recreated on the new tag.
+- the image tag update with `up -d`, with every Nolvi container recreated on the new tag.
 
 It did not run, so these steps are untested:
 
@@ -289,17 +289,17 @@ Read [UPGRADE.md](../UPGRADE.md) for the version you install before you update. 
 In the shell where you defined the variables of [Backup and restore](#backup-and-restore), set `NEW_TAG` to the new version (without the `v`), then:
 
 ```bash
-$COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > kessel-db.dump
-grep -q '^KESSEL_IMAGE_TAG=' "$ENV_FILE" && sed -i "s/^KESSEL_IMAGE_TAG=.*/KESSEL_IMAGE_TAG=$NEW_TAG/" "$ENV_FILE" || echo "KESSEL_IMAGE_TAG=$NEW_TAG" >> "$ENV_FILE"
+$COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > nolvi-db.dump
+grep -q '^NOLVI_IMAGE_TAG=' "$ENV_FILE" && sed -i "s/^NOLVI_IMAGE_TAG=.*/NOLVI_IMAGE_TAG=$NEW_TAG/" "$ENV_FILE" || echo "NOLVI_IMAGE_TAG=$NEW_TAG" >> "$ENV_FILE"
 $COMPOSE pull  # untested by the release smoke
 $COMPOSE up -d
 curl -fsS http://localhost/api/health
 ```
 
-For a source install, check out the new tag and rebuild instead of changing `KESSEL_IMAGE_TAG`:
+For a source install, check out the new tag and rebuild instead of changing `NOLVI_IMAGE_TAG`:
 
 ```bash
-$COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > kessel-db.dump
+$COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > nolvi-db.dump
 git fetch --tags
 git checkout <version>
 $COMPOSE up -d --build  # untested by the release smoke
@@ -321,15 +321,15 @@ To delete everything, including the database and every stored file, add `-v`. Th
 docker compose -f docker-compose.release.yml --env-file .env down -v
 ```
 
-For a source install, use `-f docker-compose.yml` in both commands. Then remove the installation directory and, if you want, the images (`docker image ls | grep kessel`).
+For a source install, use `-f docker-compose.yml` in both commands. Then remove the installation directory and, if you want, the images (`docker image ls | grep nolvi`).
 
 ## Known limitations
 
 - **Stripe card payment in the dashboard.** The prebuilt dashboard image is built without a Stripe publishable key. To accept cards in the dashboard, install from source and build the dashboard image with your key: `docker compose -f docker-compose.yml --env-file .env build --build-arg VITE_STRIPE_PUBLISHABLE_KEY=pk_live_... web`, then start the stack without `--build`. The compose file passes no build argument to `web`, so every later `up -d --build` rebuilds the dashboard without the key: run the build command again after each one.
-- **Proposal signature certificate.** Neither compose file mounts a signing certificate at `SIGNING_P12_PATH`. Until one is mounted, signing a proposal on its public page answers 503 and the rest of the application works. Create the `.p12` with the `openssl` commands of `.env.example` (with `SIGNING_P12_PASSPHRASE` as its passphrase) and mount it read-only in the `api` service, for example with the volume line `./kessel-signing.p12:/run/secrets/kessel-signing.p12:ro`. This mount is not covered by the release smoke.
+- **Proposal signature certificate.** Neither compose file mounts a signing certificate at `SIGNING_P12_PATH`. Until one is mounted, signing a proposal on its public page answers 503 and the rest of the application works. Create the `.p12` with the `openssl` commands of `.env.example` (with `SIGNING_P12_PASSPHRASE` as its passphrase) and mount it read-only in the `api` service, for example with the volume line `./nolvi-signing.p12:/run/secrets/nolvi-signing.p12:ro`. This mount is not covered by the release smoke.
 - **Architecture.** Images exist for `linux/amd64` only.
 - **Image size.** The API image is about 2.75 GB (Chromium is included to render PDFs), the Factur-X image about 1.32 GB.
-- **Redis licence.** The compose files pull the upstream `redis:7` image (Redis 7.4), whose licence is RSALv2 or SSPLv1, not an OSI open source licence. Kessel does not redistribute it, and the API does not read Redis today.
+- **Redis licence.** The compose files pull the upstream `redis:7` image (Redis 7.4), whose licence is RSALv2 or SSPLv1, not an OSI open source licence. Nolvi does not redistribute it, and the API does not read Redis today.
 - **One API instance per customer.** Scheduled tasks and the signup rate limit assume a single API container. Do not scale the `api` service.
 - **Published images.** Images are published starting with the first public release. Before that, install from source.
 

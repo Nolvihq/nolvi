@@ -1,6 +1,6 @@
 import { IsBoolean, IsISO31661Alpha2, IsOptional, IsString, Matches, MaxLength, ValidateIf } from "class-validator";
 import { Transform } from "class-transformer";
-import { ROUTING_ADDRESS_MAX_LENGTH, ROUTING_ADDRESS_PATTERN } from "@kessel/shared";
+import { ROUTING_ADDRESS_MAX_LENGTH, ROUTING_ADDRESS_PATTERN } from "@nolvi/shared";
 import { IsSirenSiret } from "../../shared/is-siren-siret";
 
 // D-15 : longueur max du code service Chorus Pro.

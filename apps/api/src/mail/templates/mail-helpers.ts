@@ -1,5 +1,5 @@
 // Helpers purs des gabarits d'email : échappement, assainissement, locale, couleur, formats (PROD-06).
-import { isValidBrandColor, safeLogoUrl } from "@kessel/shared";
+import { isValidBrandColor, safeLogoUrl } from "@nolvi/shared";
 
 export type MailLocale = "fr" | "en";
 

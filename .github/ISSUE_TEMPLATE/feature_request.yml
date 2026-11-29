@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for the idea. Search the existing issues and discussions first.
-        For an open question or a rough idea, [GitHub Discussions](https://github.com/assinscreedFC/kessel/discussions) is a better start.
+        For an open question or a rough idea, [GitHub Discussions](https://github.com/assinscreedFC/nolvi/discussions) is a better start.
   - type: textarea
     id: problem
     attributes:
@@ -18,7 +18,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: What you would like Kessel to do. Alternatives you considered are welcome.
+      description: What you would like Nolvi to do. Alternatives you considered are welcome.
     validations:
       required: true
   - type: dropdown

@@ -7,15 +7,15 @@ import forge from "node-forge";
 // dans les specs de signature PAdES. Crypto réelle de bout en bout (jamais simulée) : la signature PDF
 // est testée pour de vrai (comme le PDF Chromium de Phase 3), car une erreur de signature produit un
 // artefact qui SEMBLE signé mais ne valide pas. La génération in-process via node-forge (clé RSA 2048 + cert X.509
-// self-signed CN=Kessel Test + export .p12) évite toute dépendance à un binaire openssl externe ->
+// self-signed CN=Nolvi Test + export .p12) évite toute dépendance à un binaire openssl externe ->
 // déterministe sur hôte/CI/conteneur (node-forge est déjà une dépendance transitive du @signpdf/signer-p12).
 //
 // PRODUCTION : le cert de prod NE vient PAS d'ici — il est fourni via SIGNING_P12_PATH / SIGNING_P12_PASSPHRASE
 // (env, jamais commité, jamais loggé). Ce helper sert exclusivement le harness de test.
 
 // Passphrase FIXE de test (pas un secret de prod — un cert self-signed de test en tmpdir).
-const TEST_P12_PASSPHRASE = "kessel-test-p12";
-const TEST_P12_FILENAME = "kessel-test-signing.p12";
+const TEST_P12_PASSPHRASE = "nolvi-test-p12";
+const TEST_P12_FILENAME = "nolvi-test-signing.p12";
 
 export interface TestP12 {
   /** Chemin absolu du .p12 généré (dans os.tmpdir()). */
@@ -40,7 +40,7 @@ export function generateTestP12(): TestP12 {
   // 1. Paire de clés RSA 2048 (real crypto node-forge).
   const keys = forge.pki.rsa.generateKeyPair(2048);
 
-  // 2. Certificat X.509 v3 self-signed (CN=Kessel Test), validité 10 ans.
+  // 2. Certificat X.509 v3 self-signed (CN=Nolvi Test), validité 10 ans.
   const cert = forge.pki.createCertificate();
   cert.publicKey = keys.publicKey;
   cert.serialNumber = "01";
@@ -48,8 +48,8 @@ export function generateTestP12(): TestP12 {
   cert.validity.notAfter = new Date();
   cert.validity.notAfter.setFullYear(cert.validity.notBefore.getFullYear() + 10);
   const attrs = [
-    { name: "commonName", value: "Kessel Test" },
-    { name: "organizationName", value: "Kessel" },
+    { name: "commonName", value: "Nolvi Test" },
+    { name: "organizationName", value: "Nolvi" },
     { name: "countryName", value: "FR" },
   ];
   cert.setSubject(attrs);

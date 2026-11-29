@@ -1,4 +1,4 @@
-import type { OutcomeKind } from "@kessel/shared";
+import type { OutcomeKind } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // OUTCOME_KIND_META — SOURCE UNIQUE du mapping issue -> (label + classes badge) de la vue dataset.

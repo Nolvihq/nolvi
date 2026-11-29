@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { Eye } from "lucide-react";
-import { parisToday, weekBounds } from "@kessel/shared";
+import { parisToday, weekBounds } from "@nolvi/shared";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { useIsOwner } from "@/shared/lib/use-is-owner";

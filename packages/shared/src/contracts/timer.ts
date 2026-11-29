@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/timer — Contrat du chrono persisté (Phase 5 v1.2, TIME-02).
+// @nolvi/shared/contracts/timer — Contrat du chrono persisté (Phase 5 v1.2, TIME-02).
 //
 // SOURCE DE VÉRITÉ UNIQUE : états, écoulé, arrondi à l'arrêt et DTOs utilisés par l'api ET le web.
 // TypeScript PUR, AUCUN import de framework. L'écoulé se calcule toujours depuis des horodatages

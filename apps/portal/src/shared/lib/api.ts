@@ -2,9 +2,9 @@
 // Toutes les requêtes utilisent credentials:"include" pour envoyer le cookie portal_session.
 // Proxy /portal → localhost:3000 configuré dans apps/portal/vite.config.ts (Plan 01).
 
-// OrgBrandingDto : source de vérité unique @kessel/shared (anti-drift front/back).
-export type { OrgBrandingDto } from "@kessel/shared";
-import type { OrgBrandingDto } from "@kessel/shared";
+// OrgBrandingDto : source de vérité unique @nolvi/shared (anti-drift front/back).
+export type { OrgBrandingDto } from "@nolvi/shared";
+import type { OrgBrandingDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // ---- DTOs (miroir des DTOs Plan 03 côté API) ----

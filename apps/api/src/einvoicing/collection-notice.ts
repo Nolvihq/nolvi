@@ -1,5 +1,5 @@
-import type { PaCollectionAmount } from "@kessel/einvoicing";
-import { isVatOnDebitsApplicable, parisToday, type InvoiceDto } from "@kessel/shared";
+import type { PaCollectionAmount } from "@nolvi/einvoicing";
+import { isVatOnDebitsApplicable, parisToday, type InvoiceDto } from "@nolvi/shared";
 import Decimal from "decimal.js";
 
 // Décision pure du statut « Encaissée » (212) d'une facture payée : la facture doit-elle être déclarée à la PA et

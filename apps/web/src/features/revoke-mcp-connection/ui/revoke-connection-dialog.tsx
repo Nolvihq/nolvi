@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { McpConnectionDto } from "@kessel/shared";
+import type { McpConnectionDto } from "@nolvi/shared";
 import {
   AlertDialog,
   AlertDialogAction,

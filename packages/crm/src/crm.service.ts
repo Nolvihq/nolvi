@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { basePrisma, forOrg, type Prisma } from "@kessel/db";
+import { basePrisma, forOrg, type Prisma } from "@nolvi/db";
 import Papa from "papaparse";
-import { isValidRoutingAddress } from "@kessel/shared";
+import { isValidRoutingAddress } from "@nolvi/shared";
 import type {
   ActivityType,
   ClientOrgDto,
@@ -15,12 +15,12 @@ import type {
   DealInput,
   DealStatus,
   MoveDealInput,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
-// CrmService — logique domaine CRM (@kessel/crm, type:domain scope:crm).
+// CrmService — logique domaine CRM (@nolvi/crm, type:domain scope:crm).
 //
-// FRONTIÈRES (FOUND-05) : ce service consomme @kessel/db via forOrg(orgId) UNIQUEMENT — jamais
-// le client Prisma brut non scopé (réservé à l'infra). Le contrat de DTO vient de @kessel/shared.
+// FRONTIÈRES (FOUND-05) : ce service consomme @nolvi/db via forOrg(orgId) UNIQUEMENT — jamais
+// le client Prisma brut non scopé (réservé à l'infra). Le contrat de DTO vient de @nolvi/shared.
 // Aucun import d'un autre domaine. L'orgId reçu = session.activeOrganizationId (source canonique).
 //
 // Les lignes Contact/Deal sont scopées par forOrg : toute lecture/écriture est bornée à l'org.

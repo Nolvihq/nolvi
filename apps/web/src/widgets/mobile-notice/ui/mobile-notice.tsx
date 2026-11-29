@@ -3,7 +3,7 @@ import { Button } from "@/shared/ui/button";
 import { useSignOut } from "@/shared/lib/use-session";
 import { AuthCard } from "@/widgets/auth-card/ui/auth-card";
 
-// Page affichée à la place de l'espace connecté sous 768 px : Kessel n'a pas encore de version mobile.
+// Page affichée à la place de l'espace connecté sous 768 px : Nolvi n'a pas encore de version mobile.
 // Les pages publiques (connexion, inscription, textes légaux, portail) ne passent pas par ici.
 export function MobileNotice() {
   const { t } = useTranslation();

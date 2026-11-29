@@ -1,11 +1,11 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { MCP_SCOPES } from "@kessel/shared";
+import { MCP_SCOPES } from "@nolvi/shared";
 import { authLocaleFromHeaders, authMessage, type AuthLocale } from "./auth-messages.i18n";
 
 // Borne l'enregistrement dynamique anonyme (MCP-04, T-05-19, Pitfall 9). Claude et ChatGPT s'enregistrent sans
 // compte : sans cette garde, n'importe qui créerait un client pointant vers une redirect_uri quelconque et
-// hameçonnerait un consentement. La liste est un choix de Kessel (better-auth ne l'exige pas).
+// hameçonnerait un consentement. La liste est un choix de Nolvi (better-auth ne l'exige pas).
 //
 // Comparaison par URL ANALYSÉE (schéma, hôte exact, port, chemin) : aucune correspondance par sous-chaîne,
 // `https://claude.ai.evil.test/...` et `http://claude.ai/...` sont refusés.
@@ -87,7 +87,7 @@ export function validateRegistrationBody(body: unknown, extra: string[], locale:
 }
 
 export const guardOAuthRegistration = {
-  id: "kessel-guard-oauth-registration",
+  id: "nolvi-guard-oauth-registration",
   hooks: {
     before: [
       {

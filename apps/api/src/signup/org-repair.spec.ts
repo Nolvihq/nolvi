@@ -21,7 +21,7 @@ function setCookieToHeader(res: Response): string {
 describe("une seule org par compte, réparation d'un compte sans org", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let pool: Pool;
-  let ensureUserOrganization: typeof import("@kessel/auth").ensureUserOrganization;
+  let ensureUserOrganization: typeof import("@nolvi/auth").ensureUserOrganization;
 
   const post = (path: string, body: Record<string, unknown>, cookie = "") =>
     fetch(`${app.baseUrl}${path}`, {
@@ -46,8 +46,8 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
 
   beforeAll(async () => {
     app = await bootTestApp({ allowOrgCreateRoute: false });
-    // Import dynamique : @kessel/auth lit DATABASE_URL à l'import, fixée par bootTestApp.
-    ({ ensureUserOrganization } = await import("@kessel/auth"));
+    // Import dynamique : @nolvi/auth lit DATABASE_URL à l'import, fixée par bootTestApp.
+    ({ ensureUserOrganization } = await import("@nolvi/auth"));
     pool = new Pool({ connectionString: process.env.DATABASE_URL });
   }, BOOT_TIMEOUT_MS);
 
@@ -57,7 +57,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
   });
 
   it("POST /api/auth/organization/create avec session répond 403 et ne crée aucune org", async () => {
-    const owner = await signup("create-route@kessel.example");
+    const owner = await signup("create-route@nolvi.example");
     const before = await countOrgs();
 
     const res = await post("/api/auth/organization/create", { name: "Seconde org", slug: "seconde-org" }, owner.cookie);
@@ -67,7 +67,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
   });
 
   it("la suppression d'org et la suppression de compte natives de Better Auth ne suppriment rien", async () => {
-    const owner = await signup("native-delete@kessel.example");
+    const owner = await signup("native-delete@nolvi.example");
 
     const orgDelete = await post("/api/auth/organization/delete", { organizationId: owner.orgId }, owner.cookie);
     const userDelete = await post("/api/auth/delete-user", { password: PASSWORD }, owner.cookie);
@@ -81,7 +81,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
   });
 
   it("un compte sans adhésion reçoit son org, son adhésion owner et son org active à la connexion", async () => {
-    const email = "repair@kessel.example";
+    const email = "repair@nolvi.example";
     const owner = await signup(email);
     await app.basePrisma.$executeRaw`DELETE FROM member WHERE "userId" = ${owner.userId}`;
     await app.basePrisma.$executeRaw`DELETE FROM organization WHERE id = ${owner.orgId}`;
@@ -100,7 +100,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
   });
 
   it("ensureUserOrganization appelé deux fois pour le même user ne crée qu'une org et qu'une adhésion", async () => {
-    const owner = await signup("twice@kessel.example");
+    const owner = await signup("twice@nolvi.example");
     await app.basePrisma.$executeRaw`DELETE FROM member WHERE "userId" = ${owner.userId}`;
     await app.basePrisma.$executeRaw`DELETE FROM organization WHERE id = ${owner.orgId}`;
     const input = { userId: owner.userId, name: "Twice" };
@@ -115,7 +115,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
   });
 
   it("un signup dont la création d'org échoue garde les 2 lignes LegalAcceptance, la réparation ne les duplique pas", async () => {
-    const email = "org-fails@kessel.example";
+    const email = "org-fails@nolvi.example";
     await app.basePrisma.$executeRawUnsafe(
       `CREATE FUNCTION fail_org_insert() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'org insert refused'; END; $$ LANGUAGE plpgsql`,
     );
@@ -143,8 +143,8 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
   });
 
   it("un signup dont l'écriture de l'acceptation échoue aboutit sans relancer l'erreur : code consommé, org créée, état d'accès en attente des conditions", async () => {
-    const email = "acceptance-fails@kessel.example";
-    const { armInstallCode, isInstallCodeArmed } = await import("@kessel/auth");
+    const email = "acceptance-fails@nolvi.example";
+    const { armInstallCode, isInstallCodeArmed } = await import("@nolvi/auth");
     armInstallCode(() => undefined);
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await app.basePrisma.$executeRawUnsafe(
@@ -161,7 +161,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
       await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION fail_acceptance_insert()`);
     }
 
-    const ours = errors.mock.calls.filter(([line]) => String(line).startsWith("Kessel"));
+    const ours = errors.mock.calls.filter(([line]) => String(line).startsWith("Nolvi"));
     errors.mockRestore();
     expect(res.status).toBe(200);
     expect(isInstallCodeArmed()).toBe(false);
@@ -182,18 +182,18 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
   });
 
   it("les invitations du plugin organization sont fermées : invite-member et accept-invitation répondent 403, aucune 2e adhésion", async () => {
-    const owner = await signup("inviter@kessel.example");
-    const guest = await signup("guest@kessel.example");
+    const owner = await signup("inviter@nolvi.example");
+    const guest = await signup("guest@nolvi.example");
 
     const invite = await post(
       "/api/auth/organization/invite-member",
-      { email: "guest@kessel.example", role: "member", organizationId: owner.orgId },
+      { email: "guest@nolvi.example", role: "member", organizationId: owner.orgId },
       owner.cookie,
     );
     // Une invitation posée en base ne doit pas pouvoir être acceptée non plus.
     const invitationId = "11111111-2222-3333-4444-555555555555";
     await app.basePrisma.$executeRaw`INSERT INTO invitation (id, "organizationId", email, role, status, "expiresAt", "inviterId")
-      VALUES (${invitationId}, ${owner.orgId}, 'guest@kessel.example', 'member', 'pending', now() + interval '1 day', ${owner.userId})`;
+      VALUES (${invitationId}, ${owner.orgId}, 'guest@nolvi.example', 'member', 'pending', now() + interval '1 day', ${owner.userId})`;
     const accept = await post("/api/auth/organization/accept-invitation", { invitationId }, guest.cookie);
 
     expect(invite.status).toBe(403);
@@ -205,7 +205,7 @@ describe("une seule org par compte, réparation d'un compte sans org", () => {
   });
 
   it("organization/update répond 403 et laisse l'org inchangée (contourne la validation du DTO de réglages)", async () => {
-    const owner = await signup("updater@kessel.example");
+    const owner = await signup("updater@nolvi.example");
     const before = await app.basePrisma.$queryRaw<{ name: string; slug: string; logo: string | null }[]>`SELECT name, slug, logo FROM organization WHERE id = ${owner.orgId}`;
 
     const res = await post(

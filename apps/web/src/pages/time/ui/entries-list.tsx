@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Clock, Lock, Pencil, Send, Trash2 } from "lucide-react";
-import { formatDuration, TimeEntryStatus, type TimeEntryViewDto } from "@kessel/shared";
+import { formatDuration, TimeEntryStatus, type TimeEntryViewDto } from "@nolvi/shared";
 import {
   Table,
   TableBody,

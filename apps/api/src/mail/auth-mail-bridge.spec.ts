@@ -1,19 +1,19 @@
 import { Logger } from "@nestjs/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AuthMailHandlers } from "@kessel/auth";
+import type { AuthMailHandlers } from "@nolvi/auth";
 import { AuthMailBridge } from "./auth-mail-bridge";
 import type { MailerPort } from "./mailer.port";
 
-const RECIPIENT = "someone@kessel.example";
+const RECIPIENT = "someone@nolvi.example";
 
-// Le pont enregistre ses handlers auprès de @kessel/auth : on les capture au lieu de passer par Better Auth.
-// @kessel/auth exige DATABASE_URL à l'import (le pool pg ne se connecte qu'à la première requête).
+// Le pont enregistre ses handlers auprès de @nolvi/auth : on les capture au lieu de passer par Better Auth.
+// @nolvi/auth exige DATABASE_URL à l'import (le pool pg ne se connecte qu'à la première requête).
 const registered = vi.hoisted(() => {
   process.env.DATABASE_URL ??= "postgresql://unused:unused@127.0.0.1:1/unused";
   return { handlers: null as AuthMailHandlers | null };
 });
-vi.mock("@kessel/auth", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@kessel/auth")>()),
+vi.mock("@nolvi/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@nolvi/auth")>()),
   setAuthMailer: (handlers: AuthMailHandlers) => {
     registered.handlers = handlers;
   },
@@ -28,7 +28,7 @@ describe("AuthMailBridge", () => {
     const mailer: MailerPort = { send: () => Promise.reject(failure) } as unknown as MailerPort;
     new AuthMailBridge(mailer).onModuleInit();
 
-    await registered.handlers?.sendVerification({ to: RECIPIENT, url: "https://kessel.example/api/auth/verify-email?token=secret" });
+    await registered.handlers?.sendVerification({ to: RECIPIENT, url: "https://nolvi.example/api/auth/verify-email?token=secret" });
 
     expect(warn).toHaveBeenCalledWith("Email non envoyé : type=verify-email erreur=Error code=EENVELOPE");
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/secret|someone/);
@@ -47,7 +47,7 @@ describe("AuthMailBridge : langue", () => {
   it("envoie la réinitialisation en anglais quand la requête était en anglais", async () => {
     const { send } = bridgeWithSender();
 
-    await registered.handlers?.sendReset({ to: RECIPIENT, url: "https://kessel.example/r", locale: "en" });
+    await registered.handlers?.sendReset({ to: RECIPIENT, url: "https://nolvi.example/r", locale: "en" });
 
     expect(send.mock.calls[0][0].subject).toBe("Reset your password");
   });
@@ -55,7 +55,7 @@ describe("AuthMailBridge : langue", () => {
   it("envoie la vérification en anglais quand la requête était en anglais", async () => {
     const { send } = bridgeWithSender();
 
-    await registered.handlers?.sendVerification({ to: RECIPIENT, url: "https://kessel.example/v", locale: "en" });
+    await registered.handlers?.sendVerification({ to: RECIPIENT, url: "https://nolvi.example/v", locale: "en" });
 
     expect(send.mock.calls[0][0].subject).toBe("Confirm your email address");
   });
@@ -63,8 +63,8 @@ describe("AuthMailBridge : langue", () => {
   it("envoie en français sans langue", async () => {
     const { send } = bridgeWithSender();
 
-    await registered.handlers?.sendVerification({ to: RECIPIENT, url: "https://kessel.example/v" });
-    await registered.handlers?.sendReset({ to: RECIPIENT, url: "https://kessel.example/r", locale: "fr" });
+    await registered.handlers?.sendVerification({ to: RECIPIENT, url: "https://nolvi.example/v" });
+    await registered.handlers?.sendReset({ to: RECIPIENT, url: "https://nolvi.example/r", locale: "fr" });
 
     expect(send.mock.calls[0][0].subject).toBe("Confirmez votre adresse email");
     expect(send.mock.calls[1][0].subject).toBe("Réinitialisez votre mot de passe");

@@ -21,7 +21,7 @@ import { shotRef } from "../fixtures/shots";
 // UAT phase 07 v1.3 (encaissement 212, pré-validation, préparation au 2027-09-01, client public Chorus Pro).
 // La PA est le FakePaAdapter du harnais : connexion de bac à sable, événements poussés par la route d'inspection,
 // crons déclenchés à la demande. Les PDF vont dans e2e/artifacts/uat/ (gitignoré) pour la relecture humaine.
-// Prérequis : le service Factur-X joignable (FACTURX_URL, ex. `docker run -p 127.0.0.1:8000:8000 kessel-facturx`) et
+// Prérequis : le service Factur-X joignable (FACTURX_URL, ex. `docker run -p 127.0.0.1:8000:8000 nolvi-facturx`) et
 // pdftotext (poppler) dans le PATH ; sans Factur-X, la transmission reste en FILE_NOT_READY et les UAT 4, 7, 8, 12 échouent.
 
 const SLOW_UI_TIMEOUT_MS = 15_000;
@@ -303,7 +303,7 @@ test.describe("phase 07 : transmission PA, encaissement, pré-validation et pré
     await expect(issueDialog.getByText(/entité publique/)).toBeVisible();
     await issueDialog.getByRole("button", { name: "Émettre la facture" }).click();
     await toast(page, /^Facture FA-\d{4}-\d{4} émise\.$/);
-    await expect(page.getByText(/Kessel ne transmet pas cette facture/).first()).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByText(/Nolvi ne transmet pas cette facture/).first()).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
     await expect(page.getByRole("link", { name: "Ouvrir Chorus Pro" })).toBeVisible();
     await expect(page.getByText(SERVICE_CODE).first()).toBeVisible();
     await expect(page.getByText(COMMITMENT).first()).toBeVisible();

@@ -8,14 +8,14 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
 import { AccessService } from "./access.service";
 
 // TermsGuard (RGPD-03, option b) : une route à session utilisateur répond 403 TERMS_PENDING tant que
 // l'utilisateur n'a pas accepté la version courante de chaque texte. Échec fermé : si l'état ne peut pas être
 // calculé, la requête échoue (500), elle n'est jamais laissée passer ; sans session sur une route non exemptée : 401.
 
-const ALLOW_PENDING_TERMS_KEY = "kessel:allow-pending-terms";
+const ALLOW_PENDING_TERMS_KEY = "nolvi:allow-pending-terms";
 // Clé posée par @AllowAnonymous() de @thallesp/nestjs-better-auth : routes publiques, portail, clés d'API.
 const PUBLIC_ROUTE_KEY = "PUBLIC";
 

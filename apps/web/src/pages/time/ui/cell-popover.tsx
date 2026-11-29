@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Lock, Plus } from "lucide-react";
-import { formatDuration, type TimeEntryViewDto } from "@kessel/shared";
+import { formatDuration, type TimeEntryViewDto } from "@nolvi/shared";
 import {
   AlertDialog,
   AlertDialogAction,

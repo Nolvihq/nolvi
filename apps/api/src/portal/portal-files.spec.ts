@@ -36,7 +36,7 @@ async function signup(baseUrl: string, label: string): Promise<string> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       acceptTerms: true,
-      email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+      email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
       password: "Sup3r-Secret-Pw!",
       name: label,
     }),
@@ -103,13 +103,13 @@ describe("e2e /api/contacts/:id/portal-files + /portal/files (PORT-05/06 + T-8-i
     // --- Org A setup ---
     ownerACookie = await signup(app.baseUrl, "portal-files-ownerA");
     orgAId = await setupOrg(app.baseUrl, ownerACookie, "OrgPortalFilesA");
-    contactXId = await createContact(app.baseUrl, ownerACookie, "Contact X", `pfx+${Date.now()}@kessel.test`);
-    contactYId = await createContact(app.baseUrl, ownerACookie, "Contact Y", `pfy+${Date.now()}@kessel.test`);
+    contactXId = await createContact(app.baseUrl, ownerACookie, "Contact X", `pfx+${Date.now()}@nolvi.test`);
+    contactYId = await createContact(app.baseUrl, ownerACookie, "Contact Y", `pfy+${Date.now()}@nolvi.test`);
 
     // --- Org B setup ---
     const ownerBCookie = await signup(app.baseUrl, "portal-files-ownerB");
     orgBId = await setupOrg(app.baseUrl, ownerBCookie, "OrgPortalFilesB");
-    contactZId = await createContact(app.baseUrl, ownerBCookie, "Contact Z", `pfz+${Date.now()}@kessel.test`);
+    contactZId = await createContact(app.baseUrl, ownerBCookie, "Contact Z", `pfz+${Date.now()}@nolvi.test`);
   });
 
   afterAll(async () => {

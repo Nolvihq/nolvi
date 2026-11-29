@@ -39,7 +39,7 @@
     "download_signed_pdf": "Download the signed PDF",
     "invalid_title": "Link unavailable",
     "invalid_body": "This link is no longer valid or has expired. Contact the person who sent it to you to get a new link.",
-    "powered_by": "Powered by Kessel",
+    "powered_by": "Powered by Nolvi",
     "footer_signature": "Simple electronic signature (eIDAS SES), time-stamped and sealed (PAdES)."
   }
 }

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import type { BudgetSnapshotLine, InvoiceListItemDto } from "@kessel/shared";
+import type { BudgetSnapshotLine, InvoiceListItemDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { formatEur } from "@/shared/lib/format";
 import { BudgetSection } from "./budget-section";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/shared/api/client";
-import type { MonthlyExportSettingsDto, OrgExportDto, OrgExportListDto } from "@kessel/shared";
+import type { MonthlyExportSettingsDto, OrgExportDto, OrgExportListDto } from "@nolvi/shared";
 import {
   completionAnnouncement,
   exportStatusView,

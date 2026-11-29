@@ -1,4 +1,4 @@
-import type { FirstRunChecklistDto, InstanceStatusDto, MissingLegalField } from "@kessel/shared";
+import type { FirstRunChecklistDto, InstanceStatusDto, MissingLegalField } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // Décision d'affichage de la carte « Premiers pas » (D-14, D-15). Pure et testée : l'état de chaque étape
@@ -23,7 +23,7 @@ export type ChecklistView =
   | { kind: "hidden-line" }
   | { kind: "card"; doneCount: number; steps: ChecklistStepView[]; instance: InstanceStatusDto | null };
 
-const HIDDEN_KEY_PREFIX = "kessel.first-run-checklist.hidden.";
+const HIDDEN_KEY_PREFIX = "nolvi.first-run-checklist.hidden.";
 
 export function checklistHiddenKey(orgId: string): string {
   return `${HIDDEN_KEY_PREFIX}${orgId}`;

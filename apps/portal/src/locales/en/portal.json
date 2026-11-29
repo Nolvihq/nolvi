@@ -28,7 +28,7 @@
     "size_kb": "{{value}} KB",
     "size_mb": "{{value}} MB"
   },
-  "footer": "Powered by Kessel",
+  "footer": "Powered by Nolvi",
   "magic_link": {
     "loading_label": "Verifying…"
   },

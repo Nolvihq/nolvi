@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authMailLocaleFromRequest, authMailer, isAuthMailerRegistered, setAuthMailer } from "./mail-bridge";
 
-const URL_WITH_TOKEN = "https://kessel.example/api/auth/verify-email?token=secret";
-const RECIPIENT = "someone@kessel.example";
+const URL_WITH_TOKEN = "https://nolvi.example/api/auth/verify-email?token=secret";
+const RECIPIENT = "someone@nolvi.example";
 
 describe("pont mailer d'authentification", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -61,15 +61,15 @@ describe("pont mailer d'authentification", () => {
 });
 
 describe("authMailLocaleFromRequest", () => {
-  const request = (headers: Record<string, string>): Request => new Request("https://kessel.example/api/auth", { headers });
+  const request = (headers: Record<string, string>): Request => new Request("https://nolvi.example/api/auth", { headers });
 
   it("renvoie fr sans requête", () => {
     expect(authMailLocaleFromRequest(undefined)).toBe("fr");
   });
 
-  it("lit le cookie kessel_lang avant Accept-Language", () => {
-    expect(authMailLocaleFromRequest(request({ cookie: "a=1; kessel_lang=en", "accept-language": "fr-FR" }))).toBe("en");
-    expect(authMailLocaleFromRequest(request({ cookie: "kessel_lang=fr", "accept-language": "en-GB" }))).toBe("fr");
+  it("lit le cookie nolvi_lang avant Accept-Language", () => {
+    expect(authMailLocaleFromRequest(request({ cookie: "a=1; nolvi_lang=en", "accept-language": "fr-FR" }))).toBe("en");
+    expect(authMailLocaleFromRequest(request({ cookie: "nolvi_lang=fr", "accept-language": "en-GB" }))).toBe("fr");
   });
 
   it("retombe sur la première balise d'Accept-Language", () => {
@@ -78,7 +78,7 @@ describe("authMailLocaleFromRequest", () => {
   });
 
   it("normalise toute valeur inconnue ou hostile en fr", () => {
-    expect(authMailLocaleFromRequest(request({ cookie: "kessel_lang=../../etc/passwd" }))).toBe("fr");
+    expect(authMailLocaleFromRequest(request({ cookie: "nolvi_lang=../../etc/passwd" }))).toBe("fr");
     expect(authMailLocaleFromRequest(request({ "accept-language": "english" }))).toBe("fr");
     expect(authMailLocaleFromRequest(request({}))).toBe("fr");
   });

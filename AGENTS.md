@@ -1,6 +1,6 @@
-# Kessel: guide for coding agents
+# Nolvi: guide for coding agents
 
-Kessel is the open-source OS for agencies and freelancers (self-hostable): CRM, proposals,
+Nolvi is the open-source OS for agencies and freelancers (self-hostable): CRM, proposals,
 projects, time tracking and invoicing. It is a modular monolith in an Nx monorepo, full-stack
 TypeScript (NestJS API in `apps/api`, React front ends in `apps/web` and `apps/portal`,
 business logic in `packages/*`).
@@ -76,7 +76,7 @@ Guards (root project, run them with `pnpm exec vitest run --project root <file>`
 
 ## Rules that are enforced
 
-- Every tenant query goes through `forOrg(orgId)` from `@kessel/db`. A new use of the raw
+- Every tenant query goes through `forOrg(orgId)` from `@nolvi/db`. A new use of the raw
   client `basePrisma` needs a review (see `MODULES.md`).
 - A package imports only what its Nx tags allow. Domain packages never import each other.
 - Schema changes are migrations applied with `prisma migrate deploy`. `prisma db push` is never used.

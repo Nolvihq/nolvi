@@ -6,7 +6,7 @@
 import { LIFECYCLE_CODES } from "./pa-port";
 import type { LifecycleCode, PaEvent } from "./pa-port";
 
-// Même union que InvoiceTransmissionStatus (@kessel/shared) : l'API les affecte l'un à l'autre.
+// Même union que InvoiceTransmissionStatus (@nolvi/shared) : l'API les affecte l'un à l'autre.
 export type TransmissionCoarseStatus =
   | "PENDING"
   | "SUBMITTING"

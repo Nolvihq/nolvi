@@ -122,31 +122,31 @@ importers:
       '@better-auth/oauth-provider':
         specifier: 1.6.18
         version: 1.6.18(@better-auth/core@1.6.18(@better-auth/utils@0.4.1)(@better-fetch/fetch@1.3.0)(better-call@1.3.6(zod@4.6.6))(jose@6.2.3)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.1)(@better-fetch/fetch@1.3.0)(better-auth@1.6.18(@prisma/client@7.8.0(prisma@7.8.0(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(magicast@0.3.5)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(typescript@5.9.3))(typescript@5.9.3))(mysql2@3.15.3)(pg@8.21.0)(prisma@7.8.0(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(magicast@0.3.5)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(typescript@5.9.3))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.6(@types/debug@4.1.13)(@types/node@22.19.21)(happy-dom@20.10.3)(jiti@2.7.0)(jsdom@29.1.1(@noble/hashes@2.2.0))(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.1)))(better-call@1.3.6(zod@4.6.6))
-      '@kessel/ai':
+      '@nolvi/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@kessel/auth':
+      '@nolvi/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@kessel/crm':
+      '@nolvi/crm':
         specifier: workspace:*
         version: link:../../packages/crm
-      '@kessel/db':
+      '@nolvi/db':
         specifier: workspace:*
         version: link:../../packages/shared/db
-      '@kessel/einvoicing':
+      '@nolvi/einvoicing':
         specifier: workspace:*
         version: link:../../packages/einvoicing
-      '@kessel/payments':
+      '@nolvi/payments':
         specifier: workspace:*
         version: link:../../packages/payments
-      '@kessel/projects':
+      '@nolvi/projects':
         specifier: workspace:*
         version: link:../../packages/projects
-      '@kessel/proposals':
+      '@nolvi/proposals':
         specifier: workspace:*
         version: link:../../packages/proposals
-      '@kessel/timetrack':
+      '@nolvi/timetrack':
         specifier: workspace:*
         version: link:../../packages/timetrack
       '@modelcontextprotocol/node':
@@ -580,10 +580,10 @@ importers:
 
   packages/invoicing:
     dependencies:
-      '@kessel/db':
+      '@nolvi/db':
         specifier: workspace:*
         version: link:../shared/db
-      '@kessel/proposals':
+      '@nolvi/proposals':
         specifier: workspace:*
         version: link:../proposals
       '@nestjs/common':
@@ -595,7 +595,7 @@ importers:
 
   packages/payments:
     dependencies:
-      '@kessel/db':
+      '@nolvi/db':
         specifier: workspace:*
         version: link:../shared/db
       '@nestjs/common':
@@ -610,7 +610,7 @@ importers:
 
   packages/projects:
     dependencies:
-      '@kessel/db':
+      '@nolvi/db':
         specifier: workspace:*
         version: link:../shared/db
       '@nestjs/common':
@@ -696,7 +696,7 @@ importers:
 
   packages/timetrack:
     dependencies:
-      '@kessel/db':
+      '@nolvi/db':
         specifier: workspace:*
         version: link:../shared/db
       '@nestjs/common':

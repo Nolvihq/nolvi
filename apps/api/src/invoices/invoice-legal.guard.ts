@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { forOrg } from "@nolvi/db";
 import {
   computeLegalChecklist,
   legalIdentityIncompleteBody,
@@ -7,7 +7,7 @@ import {
   refreshStalePrefilledDueDate,
   type BuyerLegalIdentity,
   type SellerLegalIdentity,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { TransmissionRulesService } from "../einvoicing/transmission-rules.service";
 import { isDueDateRequired } from "./draft-issuance-facts";
 

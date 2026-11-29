@@ -12,10 +12,10 @@ import {
 import type { UserSession } from "@thallesp/nestjs-better-auth";
 import { APIError } from "better-auth/api";
 import pg from "pg";
-import { armInstallCode, auth, formatLoggedError } from "@kessel/auth";
-import { basePrisma } from "@kessel/db";
-import { StorageService } from "@kessel/proposals";
-import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@kessel/shared";
+import { armInstallCode, auth, formatLoggedError } from "@nolvi/auth";
+import { basePrisma } from "@nolvi/db";
+import { StorageService } from "@nolvi/proposals";
+import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@nolvi/shared";
 import {
   deletionExportReady,
   HISTORY_LIMIT,

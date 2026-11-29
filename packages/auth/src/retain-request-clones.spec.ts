@@ -41,7 +41,7 @@ function buildAuth(plugins: BetterAuthPlugin[], sentTo: string[]) {
     emailVerification: {
       sendOnSignUp: true,
       sendVerificationEmail: async ({ user }, request) => {
-        // Même exposition que Kessel : le transport reçoit le clone de la requête d'origine.
+        // Même exposition que Nolvi : le transport reçoit le clone de la requête d'origine.
         request?.clone();
         sentTo.push(user.email);
       },

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { DEFAULT_BRAND_COLOR, isValidBrandColor } from "@kessel/shared";
+import { DEFAULT_BRAND_COLOR, isValidBrandColor } from "@nolvi/shared";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 

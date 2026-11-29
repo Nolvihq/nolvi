@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
+import type { OrgExportDto, OrgExportListDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { canConfirmDeletion, createSubmitGuard, deletionErrorView, exportPrerequisiteView } from "./model";
 

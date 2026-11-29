@@ -4,7 +4,7 @@
 
 import type { MissingLegalField } from "./legal-identity";
 
-// Fournisseur de PA géré par Kessel (miroir de l'enum Prisma EInvoiceProvider).
+// Fournisseur de PA géré par Nolvi (miroir de l'enum Prisma EInvoiceProvider).
 export const EINVOICE_PROVIDERS = ["SUPER_PDP"] as const;
 export type EInvoiceProvider = (typeof EINVOICE_PROVIDERS)[number];
 
@@ -127,7 +127,7 @@ export const TRANSMISSION_EVENT_KINDS = [
   "PA_LIFECYCLE",
   "PA_REJECTED",
   "PA_OTHER",
-  // Événements propres à Kessel de la notification d'encaissement (212), jamais affichés avec une ligne de détail.
+  // Événements propres à Nolvi de la notification d'encaissement (212), jamais affichés avec une ligne de détail.
   "COLLECTION_QUEUED",
   "COLLECTION_SENT",
   "COLLECTION_RETRYING",

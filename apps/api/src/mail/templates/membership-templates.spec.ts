@@ -18,7 +18,7 @@ describe("renderMembershipRemovedEmail", () => {
 
   it("annonce la suppression par le propriétaire et que le compte reste actif", () => {
     const sentence =
-      "L'organisation Agence Dupont a été supprimée par son propriétaire. Vous n'y avez plus accès. Votre compte Kessel reste actif.";
+      "L'organisation Agence Dupont a été supprimée par son propriétaire. Vous n'y avez plus accès. Votre compte Nolvi reste actif.";
     expect(mail.text).toContain(sentence);
     expect(mail.html).toContain(sentence.replaceAll("'", "&#39;"));
   });
@@ -49,7 +49,7 @@ describe("renderMembershipRemovedEmail en anglais", () => {
   it("a un objet et un corps anglais, sans lien", () => {
     expect(mail.subject).toBe("Your access to Dupont Agency has been removed");
     expect(mail.text).toContain(
-      "The organisation Dupont Agency has been deleted by its owner. You no longer have access to it. Your Kessel account stays active.",
+      "The organisation Dupont Agency has been deleted by its owner. You no longer have access to it. Your Nolvi account stays active.",
     );
     expect(mail.html).toContain('<html lang="en">');
     expect(mail.html).not.toContain("<a ");

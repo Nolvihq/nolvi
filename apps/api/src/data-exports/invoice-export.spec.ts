@@ -9,7 +9,7 @@ import {
   type MonthlyExportSettingsDto,
   type OrgExportDto,
   type OrgExportListDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import type { MailMessage } from "../mail/mailer.port";
 import { bootTestApp } from "../test-app";
 import type { ExportRunner } from "./export-runner";
@@ -214,7 +214,7 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
         expect(mail.subject).toBe(`Vos factures de ${frenchMonth(previousMonth)}`);
         expect(mail.attachments).toHaveLength(1);
         expect(mail.attachments?.[0]).toMatchObject({
-          filename: `kessel-factures-${previousMonth}.zip`,
+          filename: `nolvi-factures-${previousMonth}.zip`,
           contentType: "application/zip",
         });
         const files = archiveOf(mail);
@@ -542,9 +542,9 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
     let defaultMaxAttachmentBytes = 0;
 
     beforeAll(async () => {
-      // Import dynamique : @kessel/db lit DATABASE_URL à l'import, posée par bootTestApp.
+      // Import dynamique : @nolvi/db lit DATABASE_URL à l'import, posée par bootTestApp.
       defaultMaxAttachmentBytes = (await import("../invoices/invoice-email.service")).MAX_ATTACHMENT_BYTES;
-      const { StorageService } = await import("@kessel/proposals");
+      const { StorageService } = await import("@nolvi/proposals");
       const { OrgExportService } = await import("./org-export.service");
       storage = app._nestApp.get(StorageService);
       timing = (app._nestApp.get(OrgExportService) as { timing: typeof timing }).timing;
@@ -611,7 +611,7 @@ describe("e2e export mensuel des factures (RGPD-04 — real PG + Chromium, SMTP 
             year: "numeric",
           }).format(new Date(linked.expiresAt as string));
           expect(linkMail.text).toContain(expiry);
-          expect(linkMail.text).toContain("Kessel n'est pas votre archive légale.");
+          expect(linkMail.text).toContain("Nolvi n'est pas votre archive légale.");
 
           // Le lien mène à une archive téléchargeable par la route authentifiée existante.
           sizeSpy.mockRestore();

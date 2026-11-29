@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { db } from "@kessel/db";
+import { db } from "@nolvi/db";
 import { sql, type RawBuilder } from "kysely";
-import type { TeamMemberDto, TimeEntryStatus, TimeEntryViewDto } from "@kessel/shared";
+import type { TeamMemberDto, TimeEntryStatus, TimeEntryViewDto } from "@nolvi/shared";
 
 // TimeEntriesReadService — lectures enrichies de la grille / liste / file d'approbation (D-10, D-14).
 //

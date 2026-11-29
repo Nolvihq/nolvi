@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MAX_DEPOSIT_REFS } from "@kessel/shared";
+import { MAX_DEPOSIT_REFS } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, seedProject, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
@@ -7,7 +7,7 @@ import { connectMcpClient, createMcpApiKey, createTestOrg, mcpCallTool, mcpRpc }
 import { obtainToken } from "../test-helpers/oauth-flow";
 
 // e2e des outils d'écriture MCP du plan 15 (MCP-02, MCP-03) : brouillons seulement, gardes de l'UI reproduites,
-// journal McpAudit. Un seul bootTestApp pour la spec (règle du harnais), sans AI_PROVIDER : l'IA de Kessel n'est
+// journal McpAudit. Un seul bootTestApp pour la spec (règle du harnais), sans AI_PROVIDER : l'IA de Nolvi n'est
 // pas nécessaire à create_proposal_draft (D-06). Postgres réel, aucun mock.
 
 const READ_ONLY_MESSAGE =
@@ -104,7 +104,7 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
 
       expect(result.isError, result.text).toBe(false);
       expect(result.text).toContain("Brouillon créé.");
-      expect(result.text).toContain("1 ligne(s) hors de la grille tarifaire, marquée(s) « à vérifier » dans Kessel : Hébergement.");
+      expect(result.text).toContain("1 ligne(s) hors de la grille tarifaire, marquée(s) « à vérifier » dans Nolvi : Hébergement.");
 
       const proposals = await app.basePrisma.proposal.findMany({
         where: { title: "Refonte du site" },
@@ -213,7 +213,7 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
 
       expect(result.isError).toBe(true);
       expect(result.text).toBe(
-        "L'IA de Kessel n'est pas configurée sur cette instance. Vous pouvez enregistrer un brouillon que vous rédigez vous-même avec create_proposal_draft.",
+        "L'IA de Nolvi n'est pas configurée sur cette instance. Vous pouvez enregistrer un brouillon que vous rédigez vous-même avec create_proposal_draft.",
       );
       expect(await app.basePrisma.proposal.count({ where: { orgId } })).toBe(before);
       expect(await aiUnits()).toBe(unitsBefore);
@@ -222,7 +222,7 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
 
   describe("update_proposal_draft : brouillon seulement (D-10)", () => {
     const NOT_DRAFT =
-      "Ce document n'est plus un brouillon : l'assistant ne peut pas le modifier. Modifiez-le dans Kessel.";
+      "Ce document n'est plus un brouillon : l'assistant ne peut pas le modifier. Modifiez-le dans Nolvi.";
 
     async function seedDraft(title: string): Promise<string> {
       const created = await mcpCallTool(app, apiKey.key, "create_proposal_draft", {
@@ -252,7 +252,7 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
       });
 
       expect(result.isError, result.text).toBe(false);
-      expect(result.text).toContain("1 ligne(s) hors de la grille tarifaire, marquée(s) « à vérifier » dans Kessel : Support.");
+      expect(result.text).toContain("1 ligne(s) hors de la grille tarifaire, marquée(s) « à vérifier » dans Nolvi : Support.");
       const row = await readProposal(id);
       expect(row.title).toBe("Titre modifié");
       expect(row.status).toBe("DRAFT");
@@ -434,7 +434,7 @@ describe("e2e outils d'écriture MCP : brouillon de proposition (MCP-02, plan 15
 
   describe("factures : mêmes services que POST /api/invoices (D-09, D-10)", () => {
     const NOT_DRAFT =
-      "Ce document n'est plus un brouillon : l'assistant ne peut pas le modifier. Modifiez-le dans Kessel.";
+      "Ce document n'est plus un brouillon : l'assistant ne peut pas le modifier. Modifiez-le dans Nolvi.";
     const FREE_LINES = [
       { description: "Conseil", quantity: "2", unitPrice: "50", vatRate: 0.2 },
       { description: "Déplacement", quantity: "1", unitPrice: "40", vatRate: 0.1 },

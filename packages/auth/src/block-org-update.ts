@@ -9,7 +9,7 @@ import { authLocaleFromHeaders, authMessage } from "./auth-messages.i18n";
 const BLOCKED_PATHS = new Set(["/organization/update"]);
 
 export const blockOrgUpdate = {
-  id: "kessel-block-org-update",
+  id: "nolvi-block-org-update",
   hooks: {
     before: [
       {

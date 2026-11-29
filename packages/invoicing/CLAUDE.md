@@ -1,4 +1,4 @@
-# @kessel/invoicing
+# @nolvi/invoicing
 
 ## Purpose
 
@@ -8,8 +8,8 @@ Nx tags: `type:domain`, `scope:invoicing`.
 
 ## Allowed dependencies
 
-- `@kessel/shared` (contracts, VAT helpers), `@kessel/db` (`forOrg`, `basePrisma`,
-  `Prisma` types), `@kessel/proposals` (the one `type:domain-api` package: `escapeHtml`,
+- `@nolvi/shared` (contracts, VAT helpers), `@nolvi/db` (`forOrg`, `basePrisma`,
+  `Prisma` types), `@nolvi/proposals` (the one `type:domain-api` package: `escapeHtml`,
   `renderVatBlock`, `PdfService`, `StorageService`).
 - Runtime libraries: `@nestjs/common`, `decimal.js`.
 - Never another domain package.
@@ -43,7 +43,7 @@ containers afterwards (see `MODULES.md`). API-level invoice specs:
 
 - An issued invoice is immutable. The only legal correction is a credit note (series AV, its
   own counter) that points to the original.
-- Totals are computed once, in the API (this package and `@kessel/shared`); the Factur-X
+- Totals are computed once, in the API (this package and `@nolvi/shared`); the Factur-X
   service renders precomputed values and must not recompute them.
 - Money crosses boundaries as `string`; compute with `decimal.js`.
 - Factur-X is best effort: `FacturxClientService` returns null instead of throwing, so a

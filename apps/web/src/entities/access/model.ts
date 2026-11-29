@@ -1,4 +1,4 @@
-import { DEFAULT_BRAND_COLOR, isValidBrandColor, type AccessStateDto, type OperationCategory } from "@kessel/shared";
+import { DEFAULT_BRAND_COLOR, isValidBrandColor, type AccessStateDto, type OperationCategory } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { normalizeSiren, validateSellerLegalForm } from "@/entities/legal/model";
 import type { OnboardingSettingsPatch } from "./api";

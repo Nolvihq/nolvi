@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { renderOrgExportReadyEmail } from "./export-templates";
 
 // Gabarit « Votre export de données est prêt » (plan 04-16, UI-SPEC Surface 11) : copie fixée par l'UI-SPEC,
-// habillage « Kessel ». Le lien mène à la page authentifiée /settings/data : jamais d'URL de stockage ni de jeton.
+// habillage « Nolvi ». Le lien mène à la page authentifiée /settings/data : jamais d'URL de stockage ni de jeton.
 
-const SETTINGS_URL = "https://kessel.example/settings/data";
+const SETTINGS_URL = "https://nolvi.example/settings/data";
 // 2026-12-05 23:30 UTC = 06/12/2026 à Paris : la date affichée suit l'heure de Paris.
 const EXPIRES_AT = new Date("2026-12-05T23:30:00.000Z");
 
@@ -43,8 +43,8 @@ describe("renderOrgExportReadyEmail", () => {
     }
   });
 
-  it("habille l'email en « Kessel »", () => {
-    expect(mail.html).toContain("Kessel");
+  it("habille l'email en « Nolvi »", () => {
+    expect(mail.html).toContain("Nolvi");
   });
 });
 
@@ -71,7 +71,7 @@ describe("renderOrgExportReadyEmail en anglais", () => {
   });
 
   it("échappe une URL hostile dans le HTML", () => {
-    const hostile = renderOrgExportReadyEmail({ expiresAt: EXPIRES_AT, url: 'https://kessel.example/x?a=<b>"' }, "en");
+    const hostile = renderOrgExportReadyEmail({ expiresAt: EXPIRES_AT, url: 'https://nolvi.example/x?a=<b>"' }, "en");
 
     expect(hostile.html).not.toContain("<b>");
     expect(hostile.html).toContain("&lt;b&gt;");

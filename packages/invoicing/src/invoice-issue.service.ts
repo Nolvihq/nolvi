@@ -7,7 +7,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { basePrisma, type Prisma } from "@kessel/db";
+import { basePrisma, type Prisma } from "@nolvi/db";
 import {
   INVOICE_ERROR_CODE,
   InvoiceDocType,
@@ -29,7 +29,7 @@ import {
   type PdfLegalLocale,
   type PriorInvoiceRef,
   type VatTotals,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import {
   findUndeductedDeposits,
   listAvailableDeposits,
@@ -465,7 +465,7 @@ export class InvoiceIssueService {
     // 03 IN-03 : les colonnes d'acompte et d'engagement sont contrôlées par le compilateur (une clé mal écrite
     // échoue à tsc : l'objet est typé, chaque clé est affectée une à une). Le reste de l'émission
     // (buildIssuanceData) garde son typage propre ; l'ensemble est converti au seul site d'appel, car les contrats
-    // de @kessel/shared sont des interfaces sans signature d'index et ne passent pas pour du JSON Prisma.
+    // de @nolvi/shared sont des interfaces sans signature d'index et ne passent pas pour du JSON Prisma.
     const issuedColumns: Prisma.InvoiceUncheckedUpdateInput = {};
     // D-15 : un n° d'engagement saisi pour un client public puis laissé là après un changement de client
     // n'a pas de sens sur la facture d'un acheteur privé (BT-13, PDF) : il n'est pas figé.

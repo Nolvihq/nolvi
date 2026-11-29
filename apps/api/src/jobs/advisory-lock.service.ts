@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { formatLoggedError } from "@kessel/auth";
+import { formatLoggedError } from "@nolvi/auth";
 import pg from "pg";
 
 // advisory-lock.service.ts — exclusion mutuelle entre instances via un verrou advisory Postgres.

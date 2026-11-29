@@ -1,15 +1,15 @@
-# @kessel/auth
+# @nolvi/auth
 
 ## Purpose
 
-Identity for Kessel: Better Auth configuration (email and password, organizations),
+Identity for Nolvi: Better Auth configuration (email and password, organizations),
 sign-up gate (captcha, install code, mail checks), the OAuth provider used by the MCP
 assistants, and the helpers `apps/api` needs to boot it. Nx tags: `type:domain`, `scope:auth`.
 
 ## Allowed dependencies
 
-- `@kessel/shared` only (and its own name). The `scope:auth` constraint also tolerates
-  `@kessel/db`, but nothing here imports it today.
+- `@nolvi/shared` only (and its own name). The `scope:auth` constraint also tolerates
+  `@nolvi/db`, but nothing here imports it today.
 - Runtime libraries: `better-auth`, `@better-auth/oauth-provider`, `altcha-lib`,
   `mailchecker`, `pg`.
 

@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { derivePaymentToken, hashPaymentToken } from "@kessel/payments";
+import { derivePaymentToken, hashPaymentToken } from "@nolvi/payments";
 
 // Trousseau de secrets des liens de paiement (PROD-02, D-05).
 // Le trousseau ne sert qu'au RÉ-AFFICHAGE d'un lien déjà émis : la vérification publique se fait par

@@ -60,7 +60,7 @@ describe("extraRedirectUris", () => {
 });
 
 describe("validateRegistrationBody", () => {
-  const valid = { redirect_uris: ["https://claude.ai/api/mcp/auth_callback"], scope: "kessel:read offline_access" };
+  const valid = { redirect_uris: ["https://claude.ai/api/mcp/auth_callback"], scope: "nolvi:read offline_access" };
 
   it("accepte une demande d'enregistrement conforme", () => {
     expect(validateRegistrationBody(valid, [])).toBeNull();
@@ -80,8 +80,8 @@ describe("validateRegistrationBody", () => {
     expect(validateRegistrationBody({ ...valid, redirect_uris: [42] }, [])).toMatchObject({ error: "invalid_redirect_uri" });
   });
 
-  it("refuse une portée hors kessel:read, kessel:write, offline_access", () => {
-    expect(validateRegistrationBody({ ...valid, scope: "kessel:read admin" }, [])).toMatchObject({
+  it("refuse une portée hors nolvi:read, nolvi:write, offline_access", () => {
+    expect(validateRegistrationBody({ ...valid, scope: "nolvi:read admin" }, [])).toMatchObject({
       error: "invalid_client_metadata",
     });
     expect(validateRegistrationBody({ ...valid, scope: "openid" }, [])).toMatchObject({ error: "invalid_client_metadata" });
@@ -94,19 +94,19 @@ describe("validateRegistrationBody", () => {
     });
     expect(validateRegistrationBody({ ...valid, scope: "openid" }, [], "en")).toEqual({
       error: "invalid_client_metadata",
-      description: "allowed scopes: kessel:read, kessel:write, offline_access",
+      description: "allowed scopes: nolvi:read, nolvi:write, offline_access",
     });
   });
 
   it("laisse la validation de forme au plugin quand le corps n'est pas un objet ou n'a pas de redirect_uris", () => {
     expect(validateRegistrationBody(undefined, [])).toBeNull();
-    expect(validateRegistrationBody({ scope: "kessel:read" }, [])).toBeNull();
+    expect(validateRegistrationBody({ scope: "nolvi:read" }, [])).toBeNull();
   });
 });
 
 describe("guardOAuthRegistration", () => {
   it("est un plugin better-auth avec un hook before ciblant uniquement /oauth2/register", () => {
-    expect(guardOAuthRegistration.id).toBe("kessel-guard-oauth-registration");
+    expect(guardOAuthRegistration.id).toBe("nolvi-guard-oauth-registration");
     const [hook] = guardOAuthRegistration.hooks.before;
     expect(hook.matcher({ path: "/oauth2/register" } as never)).toBe(true);
     expect(hook.matcher({ path: "/oauth2/token" } as never)).toBe(false);

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { TIME_ENTRY_ERRORS, TIMER_ERRORS } from "@kessel/shared";
+import { TIME_ENTRY_ERRORS, TIMER_ERRORS } from "@nolvi/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 
@@ -10,16 +10,16 @@ import { applyMigrations } from "../../../tests/setup/migrations";
 //   - IMMUTABILITÉ (TIME-04) : modifier Project.hourlyRate APRÈS coup ne touche JAMAIS l'entrée existante ;
 //   - IDOR (T-01-05) : createTimeEntry sur un projectId d'une AUTRE org -> NotFoundException (404).
 // Le schéma est poussé sur le Postgres réel AVANT les assertions (sinon faux positif type-only).
-// DATABASE_URL est fixé sur l'URI du conteneur AVANT l'import dynamique du service + du client @kessel/db
+// DATABASE_URL est fixé sur l'URI du conteneur AVANT l'import dynamique du service + du client @nolvi/db
 // (le client Prisma lit l'URL à la construction du module — instanciation paresseuse via dynamic import).
 
 
 const ORG_A = "org-timetrack-A";
 const ORG_B = "org-timetrack-B";
 
-type ForOrg = typeof import("@kessel/db").forOrg;
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
+type ForOrg = typeof import("@nolvi/db").forOrg;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
 type TimetrackServiceCtor = typeof import("./timetrack.service").TimetrackService;
 
 describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (real Postgres)", () => {
@@ -39,9 +39,9 @@ describe("TimetrackService: snapshot atomique du taux + immutabilité + IDOR (re
     // Bin Prisma invoqué via `node <bin>` (cross-platform ; évite spawnSync npx.cmd EINVAL Windows).
     applyMigrations(pg.uri);
 
-    // Fixer DATABASE_URL AVANT d'importer le client Prisma + le service (qui importe @kessel/db).
+    // Fixer DATABASE_URL AVANT d'importer le client Prisma + le service (qui importe @nolvi/db).
     process.env.DATABASE_URL = pg.uri;
-    ({ forOrg, basePrisma, closeDb } = await import("@kessel/db"));
+    ({ forOrg, basePrisma, closeDb } = await import("@nolvi/db"));
     const { TimetrackService } = await import("./timetrack.service");
     service = new TimetrackService();
 

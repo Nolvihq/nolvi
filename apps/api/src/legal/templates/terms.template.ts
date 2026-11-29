@@ -1,6 +1,6 @@
-// Modèle de conditions d'utilisation fourni par Kessel (D-22). Texte de départ : il ne fixe aucune durée
+// Modèle de conditions d'utilisation fourni par Nolvi (D-22). Texte de départ : il ne fixe aucune durée
 // légale et ne promet aucune conformité. L'opérateur le remplace par son propre fichier (LEGAL_TERMS_FILE).
-export const TERMS_TEMPLATE = `> **Modèle fourni par Kessel. À faire relire par un juriste avant tout usage. Ce texte ne constitue pas un avis juridique.**
+export const TERMS_TEMPLATE = `> **Modèle fourni par Nolvi. À faire relire par un juriste avant tout usage. Ce texte ne constitue pas un avis juridique.**
 
 # Conditions d'utilisation
 
@@ -8,7 +8,7 @@ export const TERMS_TEMPLATE = `> **Modèle fourni par Kessel. À faire relire pa
 
 ## 1. Objet
 
-Les présentes conditions encadrent l'accès à l'instance Kessel exploitée par l'opérateur et son utilisation pour gérer une activité (clients, devis, projets, temps, factures).
+Les présentes conditions encadrent l'accès à l'instance Nolvi exploitée par l'opérateur et son utilisation pour gérer une activité (clients, devis, projets, temps, factures).
 
 ## 2. Accès au service
 
@@ -24,7 +24,7 @@ Les données saisies appartiennent à l'organisation qui les a créées. Le prop
 
 ## 5. Suppression
 
-La suppression d'un compte ou d'une organisation est immédiate et définitive : les données concernées ne peuvent pas être restaurées. Kessel n'est pas l'archive légale des factures. Il appartient à l'organisation de conserver ses factures et pièces comptables selon ses obligations, par exemple en les exportant avant la suppression. Durée de conservation éventuelle des sauvegardes : [durée à compléter par l'opérateur].
+La suppression d'un compte ou d'une organisation est immédiate et définitive : les données concernées ne peuvent pas être restaurées. Nolvi n'est pas l'archive légale des factures. Il appartient à l'organisation de conserver ses factures et pièces comptables selon ses obligations, par exemple en les exportant avant la suppression. Durée de conservation éventuelle des sauvegardes : [durée à compléter par l'opérateur].
 
 ## 6. Disponibilité
 
@@ -32,7 +32,7 @@ L'opérateur s'efforce de maintenir le service accessible, sans engagement de di
 
 ## 7. Responsabilité
 
-Le service est fourni en l'état. Les limites de responsabilité de l'opérateur : [à compléter par l'opérateur]. Les documents produits avec Kessel (devis, factures, exports) restent sous la responsabilité de l'organisation qui les émet, y compris leur exactitude et leurs mentions obligatoires.
+Le service est fourni en l'état. Les limites de responsabilité de l'opérateur : [à compléter par l'opérateur]. Les documents produits avec Nolvi (devis, factures, exports) restent sous la responsabilité de l'organisation qui les émet, y compris leur exactitude et leurs mentions obligatoires.
 
 ## 8. Modification des conditions
 

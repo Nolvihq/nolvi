@@ -5,7 +5,7 @@ import {
   type ProjectDto,
   type ProjectStatus,
   type TaskDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { toApiDecimal } from "@/entities/invoice/compose";
 import { INVOICES_KEY } from "@/entities/invoice/keys";
 import { PROFITABILITY_KEY } from "@/entities/profitability/api";
@@ -14,7 +14,7 @@ import { TIME_ENTRIES_KEY } from "@/entities/time-entry/api";
 
 // Modèle de l'entité Project côté web (couche `entities`).
 //
-// Le TYPE vient du contrat partagé @kessel/shared (source de vérité unique — anti-drift front/back).
+// Le TYPE vient du contrat partagé @nolvi/shared (source de vérité unique — anti-drift front/back).
 // `Project` est un alias de `ProjectDto`. Le SCHÉMA de validation est un miroir zod de
 // `UpdateProjectStatusInput` (le web utilise zod, jamais class-validator). Validation web = UX +
 // défense en profondeur ; la frontière d'autorité reste le DTO serveur (T-2-input).

@@ -1,6 +1,6 @@
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, Matches, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
-import type { LegalDocument } from "@kessel/shared";
+import type { LegalDocument } from "@nolvi/shared";
 
 const LEGAL_DOCUMENTS: readonly LegalDocument[] = ["terms", "privacy"];
 const MAX_DOCUMENTS = LEGAL_DOCUMENTS.length;

@@ -1,10 +1,10 @@
-# Kessel module contract
+# Nolvi module contract
 
-This document is the public contract for adding or changing a module in Kessel. It is
+This document is the public contract for adding or changing a module in Nolvi. It is
 written for human contributors and for their coding agents. Every rule below is either
 enforced by a tool (ESLint, a spec, the CI) or says explicitly that it is not.
 
-Kessel is a modular monolith in an Nx monorepo, full-stack TypeScript. Business logic
+Nolvi is a modular monolith in an Nx monorepo, full-stack TypeScript. Business logic
 lives in `packages/*`; `apps/api` wires the packages together and exposes them over HTTP.
 
 Each package also carries its own `CLAUDE.md` (purpose, allowed dependencies, entry
@@ -17,7 +17,7 @@ points, how to test). Read it before touching the package.
 | Rule | Check |
 |------|-------|
 | Every directory under `packages/` (and `packages/shared/db`) has a non-empty `CLAUDE.md` | the list is read from the file system, so a new package without one fails |
-| A package imports only the `@kessel/*` packages its Nx tags allow (see below) | non-spec sources under `src/` |
+| A package imports only the `@nolvi/*` packages its Nx tags allow (see below) | non-spec sources under `src/` |
 | `basePrisma` appears only in a reviewed list, each entry with its reason | non-spec sources under `src/` |
 
 Scope: the test covers `packages/*`. The applications under `apps/*` follow the same
@@ -33,29 +33,29 @@ pnpm exec vitest run --project root tests/module-contract.spec.ts
 
 ```text
 packages/
-  shared/        @kessel/shared   DTOs, pure helpers (framework-free)       type:shared
-  shared/db/     @kessel/db       Prisma + Kysely, forOrg, migrations        type:db
-  auth/          @kessel/auth     Better Auth, OAuth provider                type:domain  scope:auth
-  crm/           @kessel/crm                                                 type:domain
-  proposals/     @kessel/proposals                                           type:domain  type:domain-api
-  projects/      @kessel/projects                                            type:domain
-  timetrack/     @kessel/timetrack                                           type:domain
-  invoicing/     @kessel/invoicing                                           type:domain
-  payments/      @kessel/payments                                            type:domain
-  portal/        @kessel/portal   boundary marker only                       type:domain
-  ai/            @kessel/ai       proposal generation, AI providers          type:domain
-  einvoicing/    @kessel/einvoicing   PA transmission port, SUPER PDP adapter   type:domain  scope:einvoicing
+  shared/        @nolvi/shared   DTOs, pure helpers (framework-free)       type:shared
+  shared/db/     @nolvi/db       Prisma + Kysely, forOrg, migrations        type:db
+  auth/          @nolvi/auth     Better Auth, OAuth provider                type:domain  scope:auth
+  crm/           @nolvi/crm                                                 type:domain
+  proposals/     @nolvi/proposals                                           type:domain  type:domain-api
+  projects/      @nolvi/projects                                            type:domain
+  timetrack/     @nolvi/timetrack                                           type:domain
+  invoicing/     @nolvi/invoicing                                           type:domain
+  payments/      @nolvi/payments                                            type:domain
+  portal/        @nolvi/portal   boundary marker only                       type:domain
+  ai/            @nolvi/ai       proposal generation, AI providers          type:domain
+  einvoicing/    @nolvi/einvoicing   PA transmission port, SUPER PDP adapter   type:domain  scope:einvoicing
 ```
 
 Dependency rules (`eslint.config.mjs`, rule `@nx/enforce-module-boundaries`):
 
-- `type:shared` imports no other `@kessel/*` package.
-- `type:db` imports only `@kessel/shared`.
-- `type:domain` imports only `@kessel/shared`, `@kessel/db` and the single
-  `type:domain-api` package, `@kessel/proposals`.
+- `type:shared` imports no other `@nolvi/*` package.
+- `type:db` imports only `@nolvi/shared`.
+- `type:domain` imports only `@nolvi/shared`, `@nolvi/db` and the single
+  `type:domain-api` package, `@nolvi/proposals`.
 - A domain package never imports another domain package. Orchestration that needs two
   domains lives in `apps/api`.
-- Each package has one public entry point, `src/index.ts`. Import from `@kessel/<name>`,
+- Each package has one public entry point, `src/index.ts`. Import from `@nolvi/<name>`,
   never from a deep path.
 
 Path aliases live in `tsconfig.base.json`. Vitest does not read them: a package that
@@ -77,9 +77,9 @@ modules and they do not know HTTP: controllers, guards and DTO validation live i
 
 ## Org isolation (`forOrg`, `basePrisma` allowlist)
 
-Kessel is multi-tenant: one organization must never read or write another's rows.
+Nolvi is multi-tenant: one organization must never read or write another's rows.
 
-- Every query on a tenant model goes through `forOrg(orgId)` from `@kessel/db`. The
+- Every query on a tenant model goes through `forOrg(orgId)` from `@nolvi/db`. The
   `orgId` is the active organization of the caller's session (or of their API key).
 - A new model with its own `orgId` column must be added to `SCOPED_MODELS` in
   `packages/shared/db/src/tenant-client.ts`. A model without an `orgId` column (scoped
@@ -93,13 +93,13 @@ Kessel is multi-tenant: one organization must never read or write another's rows
 - Every tenant-scoped endpoint ships with a cross-org negative test (IDOR): org B asks
   for an object of org A and gets "not found", never "forbidden".
 
-## Shared DTOs (`@kessel/shared`)
+## Shared DTOs (`@nolvi/shared`)
 
 - Request and response shapes used by both the API and a front end live in
-  `@kessel/shared` (`src/contracts/*`). They are TypeScript only: no NestJS, no React, no
+  `@nolvi/shared` (`src/contracts/*`). They are TypeScript only: no NestJS, no React, no
   Prisma, no Node built-ins.
 - Money is exposed as `string`, never `number`. Compute with `decimal.js` through the
-  helpers in `@kessel/shared`.
+  helpers in `@nolvi/shared`.
 - The API validates input with class-validator DTOs whitelisted field by field. A client
   never sets a server-controlled field (`orgId`, snapshot prices, protected status).
 - Text typed by third parties (briefs, notes, client names) is data, never an instruction.
@@ -111,10 +111,10 @@ Kessel is multi-tenant: one organization must never read or write another's rows
   `packages/shared/db/prisma/migrations/`.
 - One migration per phase of work, named `<timestamp>_<version>_<topic>`. Never edit a
   migration that has shipped: add a new one.
-- Apply with `prisma migrate deploy` (`pnpm --filter @kessel/db run prisma:deploy`).
+- Apply with `prisma migrate deploy` (`pnpm --filter @nolvi/db run prisma:deploy`).
   `prisma db push` is never used, in scripts, specs or CI: `apps/api/src/no-db-push.spec.ts`
   fails on it.
-- Generate the client after a schema change: `pnpm --filter @kessel/db exec prisma generate`.
+- Generate the client after a schema change: `pnpm --filter @nolvi/db exec prisma generate`.
 
 ## Tests
 
@@ -152,16 +152,16 @@ envelope of `v1/api-response.ts`.
 - Read tools carry `READ_TOOL_ANNOTATIONS`, write tools `WRITE_TOOL_ANNOTATIONS`. A tool
   without `readOnlyHint: true` is hidden from a read-only connection.
 - Tools create and edit drafts only. Issuing, sending, signing, deleting and transmitting
-  stay in the Kessel UI. Tool names and descriptions do not use those verbs.
+  stay in the Nolvi UI. Tool names and descriptions do not use those verbs.
 - `apps/api/src/mcp/tool-surface.spec.ts` freezes the list of tools. A new tool fails it
   until a reviewer adds the tool to `REVIEWED_TOOLS`.
 
-E-invoicing (connecting a platform, sending, retrying) is a Kessel UI action only, owner-only, and is not
+E-invoicing (connecting a platform, sending, retrying) is a Nolvi UI action only, owner-only, and is not
 exposed through `/api/v1` or MCP (checked by `apps/api/src/einvoicing/agent-surface.spec.ts`).
 
 ## AI providers
 
-Proposal generation goes through the `ProposalGenerator` interface in `@kessel/ai`.
+Proposal generation goes through the `ProposalGenerator` interface in `@nolvi/ai`.
 
 - The administrator picks the provider with environment variables (`AI_PROVIDER`: Anthropic,
   AWS Bedrock, or an OpenAI-compatible endpoint). `readAiProviderConfig` reads them once at
@@ -171,8 +171,8 @@ Proposal generation goes through the `ProposalGenerator` interface in `@kessel/a
 - Adding a provider means a new member of `AiProviderConfig` and a new `switch` case in
   `createProposalGenerator`. The switch has no `default`, so the compiler stops you until
   every case is handled.
-- `VALIDATED_MODELS` (`@kessel/shared`) is the public list of provider and model pairs
+- `VALIDATED_MODELS` (`@nolvi/shared`) is the public list of provider and model pairs
   that passed the evaluation. An entry needs its evidence (the evaluation summary and a
   human review); a spec checks it. Other models work but are shown as untested.
 - Evaluations live in `packages/ai/src/evals`. The default run is offline. The paid live
-  run is opt-in (`KESSEL_AI_EVAL=1`).
+  run is opt-in (`NOLVI_AI_EVAL=1`).

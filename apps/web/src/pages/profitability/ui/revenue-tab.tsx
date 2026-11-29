@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 import { TrendingUp } from "lucide-react";
-import type { DateWindow, RevenuePointDto } from "@kessel/shared";
+import type { DateWindow, RevenuePointDto } from "@nolvi/shared";
 import {
   Table,
   TableBody,

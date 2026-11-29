@@ -4,7 +4,7 @@ import {
   INSTALL_CODE_LENGTH,
   formatInstallCode,
   normalizeInstallCode,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // Code d'installation du premier compte d'une instance fermée (D-02, T-04-17, T-04-18).
 //
@@ -55,7 +55,7 @@ export function armInstallCode(log: (line: string) => void): void {
   const code = drawCode();
   state = { hash: hashCode(code), reservedAt: null, reservedBy: null, failures: 0, log };
   log(
-    `Kessel : aucun compte n'existe. Code d'installation : ${formatInstallCode(code)}. Saisissez-le pour créer le premier compte.`,
+    `Nolvi : aucun compte n'existe. Code d'installation : ${formatInstallCode(code)}. Saisissez-le pour créer le premier compte.`,
   );
 }
 

@@ -15,7 +15,7 @@
 // LOCALE (I18N-01, D-23) : `locale` optionnel (fr par défaut) ; fr-FR ou en-GB, rendu serveur sans contexte locale
 // utilisateur. Libellés et formats dans pdf.i18n.ts.
 
-import type { VatTotalsDto } from "@kessel/shared";
+import type { VatTotalsDto } from "@nolvi/shared";
 import { PDF_LABELS, pdfFormatters, type PdfLocale } from "./pdf.i18n";
 
 function formatEur(amount: string, locale: PdfLocale): string {
@@ -59,7 +59,7 @@ export function escapeHtml(value: string): string {
 //   FRANCHISE  → "TVA non applicable, art. 293 B du CGI"
 //   INTRACOM   → "Autoliquidation : TVA due par le preneur"
 // Retourne "" si vatTotals absent (rétro-compat) ou si la section DEVIS est vide (0 lignes).
-// EXPORTÉ (Plan 02-05) : réutilisé VERBATIM par @kessel/invoicing (invoice-template) pour le bloc
+// EXPORTÉ (Plan 02-05) : réutilisé VERBATIM par @nolvi/invoicing (invoice-template) pour le bloc
 // HT/TVA/TTC + mention légale conditionnelle identique — source unique, aucune divergence de rendu.
 export function renderVatBlock(vatTotals: VatTotalsDto | undefined, locale: PdfLocale = "fr"): string {
   if (!vatTotals) return "";

@@ -1,7 +1,7 @@
 import { Controller, ForbiddenException, Get, HttpCode, Inject, Post } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import type { AccessStateDto, FirstRunChecklistDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import type { AccessStateDto, FirstRunChecklistDto } from "@nolvi/shared";
 import { getMemberRole } from "../rbac/member-role";
 import { requireOrg } from "../shared/require-org";
 import { AccessService } from "./access.service";

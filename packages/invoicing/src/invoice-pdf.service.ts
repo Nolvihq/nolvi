@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { PdfService, StorageService } from "@kessel/proposals";
-import { isVatOnDebitsApplicable, type InvoiceDto } from "@kessel/shared";
+import { PdfService, StorageService } from "@nolvi/proposals";
+import { isVatOnDebitsApplicable, type InvoiceDto } from "@nolvi/shared";
 import { renderInvoiceHtml, type InvoicePdfInput } from "./invoice-template";
 import { depositFacts, invoiceBillingRole, readDocumentLocale } from "./facturx-payload";
 import { readBuyerLegal, readSellerLegal } from "./legal-snapshot";
@@ -77,7 +77,7 @@ export function toInvoicePdfInput(invoice: InvoiceDto): InvoicePdfInput {
 // InvoicePdfService — rend le PDF d'une facture ÉMISE et le stocke sur MinIO (INV-07).
 //
 // RÉUTILISATION (Plan 02-05, FOUND-05) : injecte le PdfService (single Browser réutilisé) et le
-// StorageService (MinIO) de @kessel/proposals — aucune plomberie Puppeteer/MinIO réinventée.
+// StorageService (MinIO) de @nolvi/proposals — aucune plomberie Puppeteer/MinIO réinventée.
 //
 // CLÉ DÉTERMINISTE : invoices/{orgId}/{invoiceId}/invoice.pdf (StorageService.putInvoicePdf). La clé
 // est dérivable sans persistance -> le controller reconstitue la même clé APRÈS sa garde forOrg (IDOR,

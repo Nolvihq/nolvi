@@ -1,5 +1,5 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { EInvoicingReadinessDto } from "@kessel/shared";
+import type { EInvoicingReadinessDto } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { isRetryable } from "@/entities/profitability/model";
 

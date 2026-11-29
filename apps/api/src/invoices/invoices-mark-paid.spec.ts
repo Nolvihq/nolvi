@@ -1,7 +1,7 @@
 import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import Stripe from "stripe";
-import { parisToday } from "@kessel/shared";
+import { parisToday } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup } from "../test-helpers/time-fixtures";
@@ -12,7 +12,7 @@ import { addMember, setActive, signup } from "../test-helpers/time-fixtures";
 // sans effet, CA encaissé au mois du paidAt, pay-link ttcTotal <= 0 -> 400, read-models
 // (hasBudgetLines, paymentMethod).
 
-const WEBHOOK_SECRET = "whsec_test_secret_kessel_mark_paid";
+const WEBHOOK_SECRET = "whsec_test_secret_nolvi_mark_paid";
 process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 
 const CREATE_ORG = "/api/auth/organization/create";

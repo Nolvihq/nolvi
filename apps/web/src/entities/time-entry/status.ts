@@ -1,4 +1,4 @@
-import type { TimeEntryStatus } from "@kessel/shared";
+import type { TimeEntryStatus } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import type { LockReason } from "./model";
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { InvoiceDto } from "@kessel/shared";
+import type { InvoiceDto } from "@nolvi/shared";
 import { startPostgres } from "../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../tests/setup/migrations";
 import type { InvoiceIssuedHook } from "./invoice-issued-hook";
@@ -8,8 +8,8 @@ import type { InvoiceIssuedHook } from "./invoice-issued-hook";
 // la transaction d'émission et le DTO émis ; une erreur du crochet annule l'émission (brouillon intact, numéro
 // non consommé) ; l'avoir appelle le crochet ; sans crochet le comportement est celui d'avant.
 
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
 type InvoicingServiceCtor = typeof import("./invoicing.service").InvoicingService;
 type InvoiceIssueServiceCtor = typeof import("./invoice-issue.service").InvoiceIssueService;
 type CreditNoteServiceCtor = typeof import("./credit-note.service").CreditNoteService;
@@ -69,7 +69,7 @@ describe("INVOICE_ISSUED_HOOK : appelé dans la transaction d'émission (real Po
     pg = await startPostgres();
     applyMigrations(pg.uri);
     process.env.DATABASE_URL = pg.uri;
-    ({ basePrisma, closeDb } = await import("@kessel/db"));
+    ({ basePrisma, closeDb } = await import("@nolvi/db"));
     const { InvoicingService } = await import("./invoicing.service");
     ({ InvoiceIssueService: IssueService } = await import("./invoice-issue.service"));
     ({ CreditNoteService: CreditService } = await import("./credit-note.service"));

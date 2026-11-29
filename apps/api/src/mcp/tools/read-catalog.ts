@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { DealStatus, type DealDto } from "@kessel/shared";
+import { DealStatus, type DealDto } from "@nolvi/shared";
 import type { McpPrincipal } from "../mcp-principal";
 import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { READ_TOOL_ANNOTATIONS, runTool } from "../run-tool";

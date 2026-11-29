@@ -39,13 +39,13 @@ loadEnvFile(resolve(repoRoot, ".env"));
 const outDir = resolve(here, "dist");
 
 const alias = {
-  "@kessel/db": resolve(repoRoot, "packages/shared/db/src/index.ts"),
-  "@kessel/auth": resolve(repoRoot, "packages/auth/src/index.ts"),
-  "@kessel/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
-  "@kessel/crm": resolve(repoRoot, "packages/crm/src/index.ts"),
-  "@kessel/proposals": resolve(repoRoot, "packages/proposals/src/index.ts"),
-  "@kessel/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
-  "@kessel/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
+  "@nolvi/db": resolve(repoRoot, "packages/shared/db/src/index.ts"),
+  "@nolvi/auth": resolve(repoRoot, "packages/auth/src/index.ts"),
+  "@nolvi/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
+  "@nolvi/crm": resolve(repoRoot, "packages/crm/src/index.ts"),
+  "@nolvi/proposals": resolve(repoRoot, "packages/proposals/src/index.ts"),
+  "@nolvi/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
+  "@nolvi/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
 };
 
 const swcDecoratorMetadataPlugin = {

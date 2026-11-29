@@ -1,7 +1,7 @@
 [project]
-name = "kessel-facturx"
+name = "nolvi-facturx"
 version = "0.1.0"
-description = "Kessel Factur-X microservice — PDF/A-3b + EN16931 CII generation (FX-01)"
+description = "Nolvi Factur-X microservice — PDF/A-3b + EN16931 CII generation (FX-01)"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

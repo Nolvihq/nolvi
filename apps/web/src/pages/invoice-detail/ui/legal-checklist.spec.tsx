@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { MissingLegalField } from "@kessel/shared";
+import type { MissingLegalField } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { groupChecklist } from "@/entities/invoice/model";
 import { LegalChecklist } from "./legal-checklist";

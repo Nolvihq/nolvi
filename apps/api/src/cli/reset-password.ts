@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { Pool } from "pg";
-import type { Auth } from "@kessel/auth";
-import { INSTALL_CODE_ALPHABET, isConfiguredValue } from "@kessel/shared";
+import type { Auth } from "@nolvi/auth";
+import { INSTALL_CODE_ALPHABET, isConfiguredValue } from "@nolvi/shared";
 
 // Réinitialisation de mot de passe hors email (D-03, ONB-02) : seule voie d'une instance fermée sans SMTP.
 //

@@ -30,7 +30,7 @@ describe("MobileNotice en anglais", () => {
 
   it("explique quoi utiliser en attendant", () => {
     expect(renderNotice()).toContain(
-      "Kessel currently works on a computer or a tablet. Sign in again from a larger screen.",
+      "Nolvi currently works on a computer or a tablet. Sign in again from a larger screen.",
     );
   });
 

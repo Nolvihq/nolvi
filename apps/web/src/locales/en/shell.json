@@ -35,12 +35,12 @@
   },
   "access_gate": {
     "heading": "Terms of use",
-    "first_acceptance_body": "Kessel has added terms of use and a privacy policy. You must accept them to continue.",
+    "first_acceptance_body": "Nolvi has added terms of use and a privacy policy. You must accept them to continue.",
     "new_version_body": "Our terms have changed. Read them again and accept the new version to continue."
   },
   "mobile_notice": {
     "title": "The mobile version is coming soon",
-    "body": "Kessel currently works on a computer or a tablet. Sign in again from a larger screen.",
+    "body": "Nolvi currently works on a computer or a tablet. Sign in again from a larger screen.",
     "sign_out": "Sign out"
   },
   "onboarding": {
@@ -48,6 +48,6 @@
   },
   "errors": {
     "chart_context": "useChart must be used inside a <ChartContainer />",
-    "stripe_key_missing": "[Kessel] VITE_STRIPE_PUBLISHABLE_KEY is missing. Set it in apps/web/.env before taking a payment."
+    "stripe_key_missing": "[Nolvi] VITE_STRIPE_PUBLISHABLE_KEY is missing. Set it in apps/web/.env before taking a payment."
   }
 }

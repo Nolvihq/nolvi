@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { DateWindow } from "@kessel/shared";
+import type { DateWindow } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { formatDateFr } from "@/entities/profitability/model";
 import { useCsvDownload, type CsvKind } from "../lib/use-csv-download";

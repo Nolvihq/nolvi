@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { Prisma } from "@kessel/db";
+import type { Prisma } from "@nolvi/db";
 import {
   applyEvents,
   boundPaReason,
@@ -8,7 +8,7 @@ import {
   type PaEvent,
   type PaEventKind,
   type TransmissionCoarseStatus,
-} from "@kessel/einvoicing";
+} from "@nolvi/einvoicing";
 
 // TransmissionEventsWriter : écriture idempotente de l'historique d'une transmission et du statut qui en dérive.
 // Partagé par l'envoi (06-05, événements renvoyés à l'acceptation ou retrouvés après une réponse perdue) et par le
@@ -29,8 +29,8 @@ type InvoiceTransmissionEventKind =
   | "COLLECTION_RETRYING"
   | "COLLECTION_FAILED";
 
-// Événement propre à Kessel (paEventId nul : plusieurs NULL sont admis par l'unicité).
-export interface KesselEventInput {
+// Événement propre à Nolvi (paEventId nul : plusieurs NULL sont admis par l'unicité).
+export interface NolviEventInput {
   orgId: string;
   transmissionId: string;
   kind: Exclude<InvoiceTransmissionEventKind, "PA_LIFECYCLE" | "PA_REJECTED" | "PA_OTHER">;
@@ -75,7 +75,7 @@ function bearsReason(event: PaEvent): boolean {
 
 @Injectable()
 export class TransmissionEventsWriter {
-  async appendKesselEvent(tx: Prisma.TransactionClient, input: KesselEventInput): Promise<void> {
+  async appendNolviEvent(tx: Prisma.TransactionClient, input: NolviEventInput): Promise<void> {
     await tx.invoiceTransmissionEvent.create({
       data: {
         orgId: input.orgId,
@@ -109,7 +109,7 @@ export class TransmissionEventsWriter {
     if (fresh.length === 0) return;
 
     // Date de réception de ce passage : colonne occurredAt NOT NULL (pas de migration, D-05), donc un événement dont la
-    // date PA est illisible est daté par sa réception dans Kessel. Cette date ne nourrit jamais lastEventAt (06 POSTFIX M2).
+    // date PA est illisible est daté par sa réception dans Nolvi. Cette date ne nourrit jamais lastEventAt (06 POSTFIX M2).
     const receivedAt = new Date();
     await tx.invoiceTransmissionEvent.createMany({
       skipDuplicates: true,

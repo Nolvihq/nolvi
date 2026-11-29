@@ -1,4 +1,4 @@
-// @kessel/shared — DTO partagés, types, utils communs (frontière posée, aucune feature en Phase 1).
+// @nolvi/shared — DTO partagés, types, utils communs (frontière posée, aucune feature en Phase 1).
 export const SHARED_MODULE = { name: "shared" } as const;
 
 // Contrats CRM (Phase 2) : DealStatus + input/dto shapes, framework-free, dépendables par api et web.
@@ -28,7 +28,7 @@ export * from "./vat";
 export * from "./contracts/projects";
 
 // Helper budget figé (PROJ-02, FOUND-05) : snapshot JSONB immuable calculé à la signature.
-// Déplacé depuis @kessel/projects pour casser le cycle projects↔proposals.
+// Déplacé depuis @nolvi/projects pour casser le cycle projects↔proposals.
 export * from "./budget-snapshot";
 
 // Branding partagé (PORT-07) : OrgBrandingDto + validation couleur hex + couleur par défaut,

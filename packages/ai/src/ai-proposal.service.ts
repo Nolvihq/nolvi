@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
-import { ProposalsService } from "@kessel/proposals";
-import { sanitizeUntrustedText, type ProposalDto } from "@kessel/shared";
+import { forOrg } from "@nolvi/db";
+import { ProposalsService } from "@nolvi/proposals";
+import { sanitizeUntrustedText, type ProposalDto } from "@nolvi/shared";
 import {
   PROPOSAL_GENERATOR,
   type GenerateProposalPricingItem,
@@ -17,8 +17,8 @@ import { proseMirrorToText } from "./body-text";
 // AiProposalService — la JONCTION : le cœur pur (Plan 01) rencontre les données réelles de l'org
 // (forOrg) et la persistance éprouvée (ProposalsService, Phase 3).
 //
-// FRONTIÈRES (FOUND-05) : consomme @kessel/db via forOrg(orgId) UNIQUEMENT (jamais le client Prisma brut non scopé),
-// @kessel/proposals (ProposalsService) pour persister, @kessel/shared pour les contrats. Le seul
+// FRONTIÈRES (FOUND-05) : consomme @nolvi/db via forOrg(orgId) UNIQUEMENT (jamais le client Prisma brut non scopé),
+// @nolvi/proposals (ProposalsService) pour persister, @nolvi/shared pour les contrats. Le seul
 // accès réseau (LLM) est isolé derrière l'interface ProposalGenerator injectée (token DI Symbol).
 //
 // ISOLATION (T-4-iso) : grille de tarifs ET historique gagné lus via forOrg(orgId) -> l'historique

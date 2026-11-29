@@ -142,7 +142,7 @@ describe("bootstrapDatabase (Postgres réel)", () => {
     process.env.DATABASE_URL = uri;
     process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
     process.env.BETTER_AUTH_URL = "http://localhost";
-    const { runBetterAuthMigrations, closeAuthPool } = await import("@kessel/auth");
+    const { runBetterAuthMigrations, closeAuthPool } = await import("@nolvi/auth");
     let converged = false;
     for (let attempt = 1; attempt <= BETTER_AUTH_RETRIES && !converged; attempt++) {
       try {

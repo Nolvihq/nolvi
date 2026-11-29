@@ -1,6 +1,6 @@
 import { AlertTriangle, Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { OrgAiSettingsDto } from "@kessel/shared";
+import type { OrgAiSettingsDto } from "@nolvi/shared";
 import { toast } from "@/shared/ui/sonner";
 import { Badge } from "@/shared/ui/badge";
 import { Label } from "@/shared/ui/label";

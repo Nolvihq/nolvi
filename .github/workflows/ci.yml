@@ -1,4 +1,4 @@
-# CI Kessel -- premier workflow du depot.
+# CI Nolvi -- premier workflow du depot.
 #
 # Deux jobs bloquants (un job rouge = pipeline rouge). Pour que le merge soit REELLEMENT bloque,
 # marquer "facturx-conformance" et "api-tests" comme "Required status checks" dans la protection
@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
 
       - name: Build facturx image
-        run: docker build -t kessel-facturx:ci services/facturx
+        run: docker build -t nolvi-facturx:ci services/facturx
 
       # pytest tourne dans l'image : veraPDF -f 3b, schematron EN16931, AFRelationship, XMP,
       # reconciliation CII. Code de sortie non nul = job rouge (pas de `|| true`, pas de
@@ -65,7 +65,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/facturx-out"
           docker run --rm \
             -v "$RUNNER_TEMP/facturx-out:/app/tests/out" \
-            kessel-facturx:ci uv run pytest -x -v
+            nolvi-facturx:ci uv run pytest -x -v
 
       # Licences Python de l'image construite plus haut (D-09) : une licence incompatible avec l'AGPL-3.0
       # ou inconnue rend le job rouge ; une mention perimee de THIRD_PARTY_NOTICES n'est qu'un avertissement.
@@ -73,7 +73,7 @@ jobs:
       - name: Python licences of the facturx image (check-python)
         if: ${{ !cancelled() }}
         run: |
-          docker run --rm -i --entrypoint /app/.venv/bin/python kessel-facturx:ci -I - < scripts/python-licenses.py > "$RUNNER_TEMP/python-licenses.json"
+          docker run --rm -i --entrypoint /app/.venv/bin/python nolvi-facturx:ci -I - < scripts/python-licenses.py > "$RUNNER_TEMP/python-licenses.json"
           node scripts/licenses-audit.mjs check-python "$RUNNER_TEMP/python-licenses.json"
 
       - name: Upload sample Factur-X PDFs
@@ -120,7 +120,7 @@ jobs:
       # Client Prisma + types Kysely. generate ne se connecte pas mais exige DATABASE_URL
       # (prisma.config.ts) : URL factice, jamais utilisee pour se connecter.
       - name: Prisma generate
-        run: pnpm --filter @kessel/db exec prisma generate
+        run: pnpm --filter @nolvi/db exec prisma generate
         env:
           DATABASE_URL: postgresql://build:build@localhost:5432/build
 
@@ -143,7 +143,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run --root packages/einvoicing
 
-      # Contrat de module public (MODULES.md) : CLAUDE.md par package, imports @kessel/*, liste revue de basePrisma.
+      # Contrat de module public (MODULES.md) : CLAUDE.md par package, imports @nolvi/*, liste revue de basePrisma.
       # Puis les gardes de la phase 1 v1.4 (release, env, hygiene, licences, communaute, CLA, docs, cablage CI) et les
       # gardes racine d'avant la phase restees hors CI (traductions, tirets, correspondance des erreurs Factur-X),
       # listees par nom : la CI ne lance pas tout le projet root. tests/ci-wiring.spec.ts verifie cette liste.
@@ -156,7 +156,7 @@ jobs:
           tests/release-workflow.spec.ts tests/init-env.spec.ts tests/repo-hygiene.spec.ts tests/licenses.spec.ts
           tests/oss-community.spec.ts tests/cla-workflow.spec.ts tests/portal-image.spec.ts tests/dev-setup.spec.ts
           tests/public-docs.spec.ts tests/readme-releasing.spec.ts tests/ci-wiring.spec.ts tests/docs-links.spec.ts
-          tests/i18n-docs.spec.ts tests/phase1-ops-guards.spec.ts tests/kessel-version.spec.ts
+          tests/i18n-docs.spec.ts tests/phase1-ops-guards.spec.ts tests/nolvi-version.spec.ts
           tests/i18n-parity.spec.ts tests/i18n-keys.spec.ts tests/i18n-hardcoded-french.spec.ts
           tests/visible-text-dashes.spec.ts tests/facturx-error-map.spec.ts
 
@@ -210,7 +210,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Prisma generate
-        run: pnpm --filter @kessel/db exec prisma generate
+        run: pnpm --filter @nolvi/db exec prisma generate
         env:
           DATABASE_URL: postgresql://build:build@localhost:5432/build
 
@@ -222,10 +222,10 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends poppler-utils
-          docker build -t kessel-facturx:ci services/facturx
-          docker run -d --name kessel-facturx -p 127.0.0.1:8000:8000 kessel-facturx:ci
+          docker build -t nolvi-facturx:ci services/facturx
+          docker run -d --name nolvi-facturx -p 127.0.0.1:8000:8000 nolvi-facturx:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 2; done
-          docker logs kessel-facturx
+          docker logs nolvi-facturx
           exit 1
 
       - name: UAT Playwright (facturation)

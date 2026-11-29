@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { InvoiceDetailDto } from "@nolvi/shared";
 import { autoEmailNotice } from "@/entities/invoice/model";
 
 // D-19 : état de l'envoi automatique d'une facture d'acompte émise. Statut fixe seulement : aucun message

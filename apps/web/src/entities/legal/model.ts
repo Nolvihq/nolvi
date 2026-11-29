@@ -6,7 +6,7 @@ import {
   isValidRoutingAddress,
   isValidSirenSiret,
   type OperationCategory,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // Validation de l'identité légale côté web (UX uniquement, T-6-14) : le DTO serveur re-valide
 // (Transform de nettoyage + IsSirenSiret). Messages exacts de l'UI-SPEC phase 6.
@@ -243,7 +243,7 @@ export function toClientOrgPatch(values: ClientOrgEditValues, savedServiceCode?:
   };
 }
 
-/** Libellé d'une catégorie d'opération dans la langue active (les libellés de @kessel/shared restent en français). */
+/** Libellé d'une catégorie d'opération dans la langue active (les libellés de @nolvi/shared restent en français). */
 export function operationCategoryLabel(category: OperationCategory): string {
   if (category === "SERVICES") return i18n.t("legal:operation_category.services");
   if (category === "GOODS") return i18n.t("legal:operation_category.goods");

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { InvoiceSource } from "@kessel/shared";
+import { InvoiceSource } from "@nolvi/shared";
 import {
   buildIssuanceData,
   type ClientIdentity,
@@ -9,8 +9,8 @@ import {
 import { readBuyerLegal, readSellerLegal } from "./legal-snapshot";
 
 // Spec pure (G-07-15) : aucune base. `buildIssuanceData` n'utilise pas le client, mais le module qui l'exporte
-// importe @kessel/db, dont le chargement exige DATABASE_URL : le client est neutralisé ici.
-vi.mock("@kessel/db", () => ({}));
+// importe @nolvi/db, dont le chargement exige DATABASE_URL : le client est neutralisé ici.
+vi.mock("@nolvi/db", () => ({}));
 
 // Suite de la spec pure : Une surcharge de routage périmée n'est jamais figée à l'émission,
 // le côté lecture dérive alors le SIREN nu (D-10), source du payload Factur-X.

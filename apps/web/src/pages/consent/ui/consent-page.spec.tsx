@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { McpConsentContextDto } from "@kessel/shared";
+import type { McpConsentContextDto } from "@nolvi/shared";
 import { ConsentScreen, type ConsentScreenProps, type ConsentState } from "./consent-page";
 
 // Rendu statique (environnement node) de l'écran pur : chaque état du consentement a son texte exact (UI-SPEC S1).
@@ -38,8 +38,8 @@ describe("ConsentScreen : demande prête", () => {
   it("affiche qui demande, vers quel hôte, pour quelle organisation et quel rôle", () => {
     const html = render("ready");
 
-    expect(html).toContain("Autoriser Claude à accéder à Kessel ?");
-    expect(html).toContain("Nom déclaré par l&#x27;application, non vérifié par Kessel.");
+    expect(html).toContain("Autoriser Claude à accéder à Nolvi ?");
+    expect(html).toContain("Nom déclaré par l&#x27;application, non vérifié par Nolvi.");
     expect(html).toContain("Retour vers");
     expect(html).toContain("claude.ai");
     expect(html).toContain("Agence Dupont");
@@ -148,8 +148,8 @@ describe("ConsentScreen : chargement et refus", () => {
     const html = render("invalid", { context: null });
 
     expect(html).toContain("Demande d&#x27;autorisation invalide ou expirée.");
-    expect(html).toContain("Retournez dans votre assistant et relancez la connexion à Kessel.");
-    expect(html).toContain("Ouvrir Kessel");
+    expect(html).toContain("Retournez dans votre assistant et relancez la connexion à Nolvi.");
+    expect(html).toContain("Ouvrir Nolvi");
     expect(html).not.toContain(">Autoriser<");
   });
 
@@ -158,7 +158,7 @@ describe("ConsentScreen : chargement et refus", () => {
 
     expect(html).toContain("Aucune organisation disponible");
     expect(html).toContain(
-      "Terminez la configuration de votre compte dans Kessel, puis relancez la connexion depuis votre assistant.",
+      "Terminez la configuration de votre compte dans Nolvi, puis relancez la connexion depuis votre assistant.",
     );
     expect(html).toContain("Terminer la configuration");
     expect(html).not.toContain(">Autoriser<");
@@ -190,7 +190,7 @@ describe("ConsentScreen : chargement et refus", () => {
     const html = render("ready", { isFramed: true });
 
     expect(html).toContain(
-      "Cet écran ne peut pas s&#x27;afficher dans une page intégrée. Ouvrez Kessel dans un onglet du navigateur.",
+      "Cet écran ne peut pas s&#x27;afficher dans une page intégrée. Ouvrez Nolvi dans un onglet du navigateur.",
     );
     expect(html).not.toContain("<button");
   });

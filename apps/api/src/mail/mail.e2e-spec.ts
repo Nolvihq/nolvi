@@ -26,7 +26,7 @@ function cookieFrom(res: Response): string {
 }
 
 async function signup(label: string): Promise<{ cookie: string; userId: string; email: string }> {
-  const email = `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`;
+  const email = `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`;
   const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -115,7 +115,7 @@ describe("POST /api/settings/email/test", () => {
     const msg = app.fakeMailer.sent[0];
     expect(msg.meta.kind).toBe("test");
     expect(msg.fromName).toBe("Agence Test");
-    expect(msg.subject).toBe("Email de test Kessel");
+    expect(msg.subject).toBe("Email de test Nolvi");
     expect(msg).not.toHaveProperty("replyTo");
   });
 

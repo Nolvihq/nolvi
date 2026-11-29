@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { KESSEL_VERSION } from "@kessel/shared";
+import { NOLVI_VERSION } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { createMcpApiKey, createTestOrg, mcpRpc } from "../test-helpers/mcp-client";
@@ -28,17 +28,17 @@ describe("métadonnées du serveur MCP (07.1)", () => {
     await app?.stop();
   });
 
-  it("initialize annonce la version KESSEL_VERSION, pas un littéral périmé", async () => {
+  it("initialize annonce la version NOLVI_VERSION, pas un littéral périmé", async () => {
     const init = await mcpRpc(app, key, "initialize", {
       protocolVersion: "2025-06-18",
       capabilities: {},
-      clientInfo: { name: "kessel-test", version: "0.0.0" },
+      clientInfo: { name: "nolvi-test", version: "0.0.0" },
     });
 
     const info = (init.result as { serverInfo?: { name: string; version: string } }).serverInfo;
-    expect(info?.name).toBe("kessel");
-    expect(info?.version).toBe(KESSEL_VERSION);
-    expect(KESSEL_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(info?.name).toBe("nolvi");
+    expect(info?.version).toBe(NOLVI_VERSION);
+    expect(NOLVI_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it("generate_proposal_draft n'annonce plus templateId dans son schéma d'entrée", async () => {

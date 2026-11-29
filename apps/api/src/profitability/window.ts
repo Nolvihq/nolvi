@@ -1,4 +1,4 @@
-// Parsing de la fenêtre d'analyse (D-17) : règles partagées avec le web via @kessel/shared,
+// Parsing de la fenêtre d'analyse (D-17) : règles partagées avec le web via @nolvi/shared,
 // ici seulement le mapping vers des erreurs HTTP 400 et l'application du défaut.
 import { BadRequestException } from "@nestjs/common";
 import {
@@ -7,7 +7,7 @@ import {
   validateWindow,
   type DateWindow,
   type WindowValidation,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 const MS_PER_DAY = 86_400_000;
 const MONTH_LENGTH = 7; // "YYYY-MM"

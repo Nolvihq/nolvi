@@ -1,9 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, UseInterceptors, UploadedFile } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { CrmService } from "@kessel/crm";
-import type { ContactDto, ContactOverviewDto, CsvImportResultDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import { CrmService } from "@nolvi/crm";
+import type { ContactDto, ContactOverviewDto, CsvImportResultDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { CreateContactDto } from "./dto/create-contact.dto";
 import { UpdateContactDto } from "./dto/update-contact.dto";

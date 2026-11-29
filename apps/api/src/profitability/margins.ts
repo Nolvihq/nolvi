@@ -1,7 +1,7 @@
 // Calculs de marge et d'occupation (D-05, D-06, D-12, D-13) — decimal.js uniquement, jamais de float.
 // Number() n'est autorisé que sur des entiers de minutes.
 import Decimal from "decimal.js";
-import type { ProjectProfitabilityDto } from "@kessel/shared";
+import type { ProjectProfitabilityDto } from "@nolvi/shared";
 
 const AMOUNT_DECIMALS = 2;
 const PCT_DECIMALS = 1;

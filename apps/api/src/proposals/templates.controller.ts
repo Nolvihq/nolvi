@@ -9,9 +9,9 @@ import {
   Post,
 } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { ProposalsService } from "@kessel/proposals";
-import type { ProposalTemplateDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import { ProposalsService } from "@nolvi/proposals";
+import type { ProposalTemplateDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { CreateTemplateDto, UpdateTemplateDto } from "./dto/create-template.dto";
 

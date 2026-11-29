@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FRENCH_VAT_RATE_CHOICES, type DepositRef, type InvoiceLineDto, type InvoiceListItemDto } from "@kessel/shared";
+import { FRENCH_VAT_RATE_CHOICES, type DepositRef, type InvoiceLineDto, type InvoiceListItemDto } from "@nolvi/shared";
 import {
   alignFreeLineVatRates,
   buildCreateInvoiceInput,

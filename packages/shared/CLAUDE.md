@@ -1,4 +1,4 @@
-# @kessel/shared
+# @nolvi/shared
 
 ## Purpose
 
@@ -9,7 +9,7 @@ configuration, the MCP contract (scopes, error codes), `VALIDATED_MODELS`, and
 
 ## Allowed dependencies
 
-None. `@kessel/shared` imports no other `@kessel/*` package. It stays framework-free: no
+None. `@nolvi/shared` imports no other `@nolvi/*` package. It stays framework-free: no
 NestJS, no React, no Prisma, no Node built-ins in anything a front end imports.
 It is not a pnpm package (no `package.json`): the alias is in `tsconfig.base.json`, and
 packages that import it declare the alias in their own `vitest.config.ts`.

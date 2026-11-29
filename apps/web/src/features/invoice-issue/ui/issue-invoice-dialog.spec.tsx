@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import type { InvoiceLineDto } from "@kessel/shared";
+import type { InvoiceLineDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { ApiError } from "@/shared/api/client";
 import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";

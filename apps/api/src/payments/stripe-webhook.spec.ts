@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
-import { PaymentService, STRIPE_CLIENT } from "@kessel/payments";
+import { PaymentService, STRIPE_CLIENT } from "@nolvi/payments";
 
 // e2e RED spec — PAY-03/04/05 / T-3-sig / T-3-replay / T-3-iso
 // Wave 0 : handleWebhookEvent est un stub "not implemented" → ces tests ÉCHOUENT.
@@ -15,7 +15,7 @@ import { PaymentService, STRIPE_CLIENT } from "@kessel/payments";
 //  D-16 : payment_intent.succeeded sur DEPOSIT → aucun BALANCE créé, aucun appel Stripe ; le solde se paie par la facture de solde
 
 // Le secret webhook utilisé en test — injecté dans l'env AVANT bootTestApp.
-const WEBHOOK_SECRET = "whsec_test_secret_kessel_e2e";
+const WEBHOOK_SECRET = "whsec_test_secret_nolvi_e2e";
 process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 
 const SIGNUP = "/api/auth/sign-up/email";
@@ -81,7 +81,7 @@ describe("e2e POST /api/webhooks/stripe (PAY-03/04 / D-16 / T-3-sig / T-3-replay
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),

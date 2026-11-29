@@ -1,10 +1,10 @@
 import { z } from "zod";
-import type { ContactDto } from "@kessel/shared";
+import type { ContactDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // Modèle de l'entité Contact côté web (couche `entities`).
 //
-// Le TYPE vient du contrat partagé @kessel/shared (source de vérité unique — pas de re-déclaration,
+// Le TYPE vient du contrat partagé @nolvi/shared (source de vérité unique — pas de re-déclaration,
 // anti-drift front/back). Le SCHÉMA de validation est un miroir zod de `ContactInput` (le web utilise
 // zod, jamais class-validator qui est runtime Node). La validation web = UX + défense en profondeur ;
 // la frontière d'autorité reste le DTO serveur (T-2-input).

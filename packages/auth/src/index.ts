@@ -1,4 +1,4 @@
-// @kessel/auth — SEUL point d'export public du domaine auth (FOUND-05).
+// @nolvi/auth — SEUL point d'export public du domaine auth (FOUND-05).
 //
 // Better Auth est la SOURCE CANONIQUE de l'identité organisation (plugin organization :
 // tables organization/member/role + activeOrganizationId en session). Le model Prisma

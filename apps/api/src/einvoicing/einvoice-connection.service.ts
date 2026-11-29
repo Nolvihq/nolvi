@@ -8,9 +8,9 @@ import {
   UnprocessableEntityException,
   type HttpException,
 } from "@nestjs/common";
-import { describeError } from "@kessel/auth";
-import { basePrisma, forOrg, type Prisma } from "@kessel/db";
-import { PA_PORT, type PaConnectionTestResult, type PaCredentials, type PaPort } from "@kessel/einvoicing";
+import { describeError } from "@nolvi/auth";
+import { basePrisma, forOrg, type Prisma } from "@nolvi/db";
+import { PA_PORT, type PaConnectionTestResult, type PaCredentials, type PaPort } from "@nolvi/einvoicing";
 import {
   deriveSiren,
   type ConnectEInvoiceInput,
@@ -18,7 +18,7 @@ import {
   type EInvoiceEnvironment,
   type EInvoiceErrorBody,
   type EInvoiceErrorCode,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import {
   decryptEInvoiceCredentials,
   encryptEInvoiceCredentials,

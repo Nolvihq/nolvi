@@ -1,7 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import type { BudgetSnapshotLine, InvoiceListItemDto } from "@kessel/shared";
+import type { BudgetSnapshotLine, InvoiceListItemDto } from "@nolvi/shared";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { formatEur } from "@/shared/lib/format";
 

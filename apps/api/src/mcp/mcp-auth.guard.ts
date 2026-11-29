@@ -3,9 +3,9 @@ import type { ServerResponse } from "node:http";
 import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { I18nService } from "nestjs-i18n";
 import { verifyJwsAccessToken } from "better-auth/oauth2";
-import { auth, mcpResourceUrl, oauthIssuerUrl } from "@kessel/auth";
-import { basePrisma, forOrg } from "@kessel/db";
-import { MCP_WRITE_SCOPE } from "@kessel/shared";
+import { auth, mcpResourceUrl, oauthIssuerUrl } from "@nolvi/auth";
+import { basePrisma, forOrg } from "@nolvi/db";
+import { MCP_WRITE_SCOPE } from "@nolvi/shared";
 import { getMemberRole } from "../rbac/member-role";
 import { toApiLocale, type ApiLocale } from "../i18n/locale";
 import { toMcpRole, type McpPrincipal, type RequestWithMcp } from "./mcp-principal";
@@ -31,7 +31,7 @@ const KEY_PREFIX = "Bearer ksl_live_";
 // D-05 : message exact affiché à l'utilisateur de l'assistant quand le propriétaire a coupé le MCP. Référence française
 // (specs) : le texte envoyé vient de mcp.errors.disabled, dans la langue de l'organisation.
 export const MCP_DISABLED_MESSAGE =
-  "Les connexions d'assistants sont désactivées pour cette organisation. Demandez au propriétaire de les réactiver dans Kessel, page Assistants connectés."; // i18n-ignore: refus de transport avant tout principal, texte exact vérifié (D-05)
+  "Les connexions d'assistants sont désactivées pour cette organisation. Demandez au propriétaire de les réactiver dans Nolvi, page Assistants connectés."; // i18n-ignore: refus de transport avant tout principal, texte exact vérifié (D-05)
 const MCP_REFUSAL_JSON_RPC_CODE = -32001;
 const MCP_FORBIDDEN_MESSAGE = "Accès refusé."; // i18n-ignore: refus de transport avant tout principal
 

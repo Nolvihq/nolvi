@@ -6,14 +6,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../..");
 
 // Config vitest du package timetrack. Tests d'INTÉGRATION sur Postgres réel (Testcontainers) — pas de mock DB.
-// alias : réplique les paths @kessel/* de tsconfig.base.json (vitest ne lit pas tsconfig.base.json).
-//   TimetrackService importe @kessel/db (forOrg) et @kessel/shared (contrats timetrack).
+// alias : réplique les paths @nolvi/* de tsconfig.base.json (vitest ne lit pas tsconfig.base.json).
+//   TimetrackService importe @nolvi/db (forOrg) et @nolvi/shared (contrats timetrack).
 // hookTimeout élevé : démarrage du conteneur Postgres + prisma migrate deploy (~30-60s la première fois).
 export default defineConfig({
   resolve: {
     alias: {
-      "@kessel/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
-      "@kessel/db": resolve(repoRoot, "packages/shared/db/src/index.ts"),
+      "@nolvi/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
+      "@nolvi/db": resolve(repoRoot, "packages/shared/db/src/index.ts"),
     },
   },
   test: {

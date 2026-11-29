@@ -1,7 +1,7 @@
 import { Pause, Play, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { TimerState, formatDuration, isLongTimer, parisToday, type TimerDto } from "@kessel/shared";
+import { TimerState, formatDuration, isLongTimer, parisToday, type TimerDto } from "@nolvi/shared";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";

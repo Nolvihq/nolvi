@@ -16,7 +16,7 @@ const OTHER_READ = "Lire les propositions, projets et factures, ainsi que vos pr
 const WRITE_RIGHTS = [
   "Préparer des brouillons : propositions, saisies de temps, factures.",
   "Modifier ces brouillons tant qu'ils ne sont ni envoyés, ni signés, ni émis.",
-  "Générer une proposition avec l'IA de Kessel, si elle est activée pour l'organisation (décompté de votre quota IA).",
+  "Générer une proposition avec l'IA de Nolvi, si elle est activée pour l'organisation (décompté de votre quota IA).",
 ];
 
 describe("displayClientName", () => {
@@ -141,7 +141,7 @@ describe("consentRights", () => {
 describe("NEVER_RIGHTS", () => {
   it("liste les trois limites exactes", () => {
     expect(NEVER_RIGHTS).toEqual([
-      "Émettre, envoyer, signer, supprimer ni transmettre un document à une plateforme agréée : ces actions restent dans Kessel.",
+      "Émettre, envoyer, signer, supprimer ni transmettre un document à une plateforme agréée : ces actions restent dans Nolvi.",
       "Accéder à une autre organisation que celle-ci.",
       "Aller au-delà de vos propres droits.",
     ]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { McpConnectionDto } from "@kessel/shared";
+import type { McpConnectionDto } from "@nolvi/shared";
 import { assistantNameTitle, formatConnectionDate, lastUsedLabel, revokeDialogBody, rightsLabel, userCellLabel } from "./model";
 
 const connection = (overrides: Partial<McpConnectionDto> = {}): McpConnectionDto => ({
@@ -83,13 +83,13 @@ describe("assistantNameTitle", () => {
 describe("revokeDialogBody", () => {
   it("connexion de l'utilisateur courant : le compte est « votre compte »", () => {
     expect(revokeDialogBody(connection(), "u1")).toBe(
-      "Claude ne pourra plus accéder à Kessel avec votre compte. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
+      "Claude ne pourra plus accéder à Nolvi avec votre compte. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
     );
   });
 
   it("owner qui révoque la connexion d'un autre : le compte est celui de l'utilisateur", () => {
     expect(revokeDialogBody(connection({ userId: "u2", userLabel: "Alex Martin" }), "u1")).toBe(
-      "Claude ne pourra plus accéder à Kessel avec le compte de Alex Martin. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
+      "Claude ne pourra plus accéder à Nolvi avec le compte de Alex Martin. L'accès est coupé immédiatement. Les brouillons déjà créés sont conservés.",
     );
   });
 

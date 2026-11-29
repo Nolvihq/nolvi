@@ -1,4 +1,4 @@
-import type { InvoiceDto } from "@kessel/shared";
+import type { InvoiceDto } from "@nolvi/shared";
 import { describe, expect, it } from "vitest";
 import { buildCollectionNotice } from "./collection-notice";
 
