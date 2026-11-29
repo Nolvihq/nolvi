@@ -83,6 +83,68 @@ export function composeLinesWithoutFile(markdown: string): string[] {
     .filter((line) => line.trim() !== "docker compose version");
 }
 
+// Texte d'une section de niveau 2 (du titre au titre de niveau 2 suivant), vide si elle manque.
+export function section(markdown: string, title: string): string {
+  const lines = markdown.split("\n");
+  const start = lines.findIndex((line) => line.trim() === `## ${title}`);
+  if (start === -1) return "";
+  const end = lines.findIndex((line, index) => index > start && /^##\s/.test(line));
+  return lines.slice(start + 1, end === -1 ? undefined : end).join("\n");
+}
+
+// Lignes des blocs de code ```bash d'un texte Markdown, sans espaces de bord.
+export function bashLines(markdown: string): string[] {
+  const found: string[] = [];
+  let inBash = false;
+  for (const line of markdown.split("\n")) {
+    if (/^\s*```/.test(line)) {
+      inBash = !inBash && /^\s*```bash\s*$/.test(line);
+      continue;
+    }
+    if (inBash) found.push(line.trim());
+  }
+  return found;
+}
+
+const UNTESTED = "# untested by the release smoke";
+
+// Lignes d'exploitation soumises à la parité avec le smoke de release.
+export function isOperatorLine(line: string): boolean {
+  return (
+    line.startsWith("$COMPOSE") ||
+    line.startsWith("docker run") ||
+    line.startsWith("grep -q '^KESSEL_IMAGE_TAG='") ||
+    /pg_dump|pg_restore|dropdb/.test(line)
+  );
+}
+
+// Lignes de commande du smoke : chaque ligne, plus la commande intérieure d'une substitution `x="$(...)"` (le comptage
+// des migrations y est capturé dans une variable).
+export function smokeCommands(script: string): Set<string> {
+  const commands = new Set<string>();
+  for (const raw of script.split("\n")) {
+    const line = raw.trim();
+    commands.add(line);
+    const inner = /="\$\((.*)\)"$/.exec(line);
+    if (inner) commands.add(inner[1]);
+  }
+  return commands;
+}
+
+// Lignes d'exploitation du guide absentes du smoke, hors lignes marquées comme non testées.
+export function missingFromSmoke(guideLines: readonly string[], script: string): string[] {
+  const commands = smokeCommands(script);
+  return guideLines.filter((line) => isOperatorLine(line) && !line.includes(UNTESTED) && !commands.has(line));
+}
+
+// Secrets dont la valeur d'exemple est refusée en production, lus dans le code de la garde (D-14).
+function guardedSecrets(): string[] {
+  const source = read("apps/api/src/config/published-secrets.ts");
+  const block = /PUBLISHED_SECRET_VALUES[\s\S]*?Object\.freeze\(\{([\s\S]*?)\n\}\);/.exec(source)?.[1] ?? "";
+  const keys = [...block.matchAll(/^\s{2}([A-Z][A-Z0-9_]*):/gm)].map((match) => match[1]);
+  return source.includes("PUBLISHED_DATABASE_PASSWORDS") ? [...keys, "DATABASE_URL"] : keys;
+}
+
 describe("règles des documents publics", () => {
   it("signale un chemin privé, y compris .planning/STATE.md", () => {
     expect(findPrivateReferences("see .planning/STATE.md for details")).toHaveLength(1);
@@ -148,5 +210,135 @@ describe("guide d'auto-hébergement : du poste vierge au premier compte (OSS-04,
 
   it("n'a aucun tiret long", () => {
     expect(longDashLines(guide)).toEqual([]);
+  });
+});
+
+describe("parité des commandes d'exploitation : règles", () => {
+  it("compare les lignes exactes et la commande intérieure d'une substitution", () => {
+    const script = ['  $COMPOSE up -d api', '  n="$($COMPOSE exec -T postgres psql -c "select 1")"'].join("\n");
+    const guideLines = ["$COMPOSE up -d", "$COMPOSE up -d api", '$COMPOSE exec -T postgres psql -c "select 1"'];
+    expect(missingFromSmoke(guideLines, script)).toEqual(["$COMPOSE up -d"]);
+  });
+
+  it("laisse passer une ligne marquée comme non testée et ignore les autres commandes", () => {
+    expect(missingFromSmoke([`$COMPOSE pull  ${UNTESTED}`, "git checkout v1.3.1", "cp .env backup.env"], "")).toEqual([]);
+  });
+});
+
+describe("guide d'auto-hébergement : cycle de vie complet (OSS-04)", () => {
+  const guide = existsSync(join(ROOT, GUIDE)) ? read(GUIDE) : "";
+  const smoke = read("scripts/release-smoke.sh");
+  const operations = [...bashLines(section(guide, "Backup and restore")), ...bashLines(section(guide, "Update"))];
+
+  it("a les sections d'exploitation", () => {
+    const found = headings(guide);
+    for (const heading of [
+      "Required variables",
+      "Domain and HTTPS",
+      "Client portal",
+      "Backup and restore",
+      "Update",
+      "Uninstall",
+      "Known limitations",
+      "Troubleshooting",
+    ]) {
+      expect(found, heading).toContain(heading);
+    }
+  });
+
+  it("nomme chaque variable exigée au démarrage", () => {
+    for (const variable of [
+      "DATABASE_URL",
+      "BETTER_AUTH_SECRET",
+      "STRIPE_SECRET_KEY",
+      "PORTAL_JWT_SECRET",
+      "WEBHOOK_ENCRYPTION_KEY",
+      "POSTGRES_USER",
+      "POSTGRES_PASSWORD",
+      "POSTGRES_DB",
+      "MINIO_ROOT_USER",
+      "MINIO_ROOT_PASSWORD",
+      "MINIO_ACCESS_KEY",
+      "MINIO_SECRET_KEY",
+      "MINIO_BUCKET",
+      "SIGNING_P12_PATH",
+      "SIGNING_P12_PASSPHRASE",
+      "BETTER_AUTH_URL",
+      "PAYMENT_LINK_SECRET",
+    ]) {
+      expect(section(guide, "Required variables"), variable).toContain(`\`${variable}\``);
+    }
+  });
+
+  it("couvre sauvegarde, restauration, portail, version d'image et renvoie à UPGRADE.md", () => {
+    expect(guide).toMatch(/pg_dump .*-Fc/);
+    for (const token of ["pg_restore", "MINIO_VOLUME", "kessel-minio.tgz", "PORTAL_APP_URL", "KESSEL_IMAGE_TAG", "](../UPGRADE.md"]) {
+      expect(guide, token).toContain(token);
+    }
+  });
+
+  it("définit COMPOSE, ENV_FILE, MINIO_VOLUME et NEW_TAG comme le smoke", () => {
+    const lines = bashLines(section(guide, "Backup and restore"));
+    expect(lines).toContain('COMPOSE="docker compose -f docker-compose.release.yml --env-file .env"');
+    expect(lines).toContain("ENV_FILE=.env");
+    expect(lines.some((line) => /^MINIO_VOLUME=\S+_miniodata\b/.test(line)), "MINIO_VOLUME=<projet>_miniodata").toBe(true);
+    expect(lines.some((line) => /^NEW_TAG=\S+/.test(line)), "NEW_TAG=<version>").toBe(true);
+  });
+
+  it("ne donne que des commandes jouées par le smoke de release, hors lignes marquées non testées", () => {
+    expect(operations.filter(isOperatorLine).length).toBeGreaterThanOrEqual(10);
+    expect(missingFromSmoke(operations, smoke)).toEqual([]);
+  });
+
+  it("marque comme non testés le pull des images publiées et la mise à jour depuis les sources", () => {
+    const untested = operations.filter((line) => line.includes(UNTESTED));
+    expect(untested.some((line) => line.startsWith("$COMPOSE pull"))).toBe(true);
+    expect(untested.some((line) => line.startsWith("$COMPOSE up -d --build"))).toBe(true);
+  });
+
+  it("dit ce que le smoke a joué et prévient que les sauvegardes contiennent des données personnelles", () => {
+    expect(guide).toContain("Tested by the release smoke");
+    expect(guide).toMatch(/upgrade between two different (released )?versions/);
+    expect(guide).toContain("personal data");
+  });
+});
+
+describe("UPGRADE.md : secrets d'exemple refusés et service portail (D-14)", () => {
+  const upgrade = read("UPGRADE.md");
+  const refused = section(upgrade, "Example secrets refused in production");
+
+  it("liste chaque secret gardé avec ce que sa rotation invalide", () => {
+    const secrets = guardedSecrets();
+    expect(secrets).toHaveLength(8);
+    for (const secret of secrets) expect(refused, secret).toContain(`| \`${secret}\` |`);
+  });
+
+  it("documente le service portal et les ports Caddy", () => {
+    const portal = section(upgrade, "Portal service and Caddy ports");
+    for (const token of ["portal", "PORTAL_APP_URL", "CADDY_HTTP_PORT", "CADDY_HTTPS_PORT", "CADDY_PORTAL_PORT"]) {
+      expect(portal, token).toContain(token);
+    }
+  });
+
+  it("ne dit plus de copier .env.example tel quel et n'a aucun tiret long", () => {
+    expect(upgrade).not.toContain("cp .env.example .env`, then");
+    expect(upgrade).toContain("node scripts/init-env.mjs");
+    expect(longDashLines(upgrade)).toEqual([]);
+  });
+});
+
+describe("SECURITY.md : versions maintenues", () => {
+  const security = read("SECURITY.md");
+
+  it("nomme 1.3.x comme dernière ligne de release et ne maintient plus 1.2.x", () => {
+    expect(section(security, "Supported Versions")).toContain("`1.3.x`");
+    const supported = section(security, "Supported Versions")
+      .split("\n")
+      .filter((line) => line.includes("1.2.x") && /\|\s*Yes\s*\|/.test(line));
+    expect(supported).toEqual([]);
+  });
+
+  it("n'a aucun tiret long", () => {
+    expect(longDashLines(security)).toEqual([]);
   });
 });
