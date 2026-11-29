@@ -142,3 +142,42 @@ describe("service portal et ports Caddy des deux compose (D-16)", () => {
     expect(dependsOn(caddy)).toEqual(expect.arrayContaining(["api", "web", "portal"]));
   });
 });
+
+describe("images web et portail (D-15)", () => {
+  const instructions = (rel: string): string[] =>
+    read(rel)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+  const fromLines = (rel: string): string[] => instructions(rel).filter((line) => line.startsWith("FROM "));
+  const NGINX_PINNED = /^FROM nginx:(\d+\.\d+)-alpine AS runtime$/;
+
+  it.each(["apps/web/Dockerfile", "apps/portal/Dockerfile"])("%s construit sur node:22-alpine et tourne sur un nginx x.y-alpine épinglé", (rel) => {
+    const froms = fromLines(rel);
+
+    expect(froms).toHaveLength(2);
+    expect(froms[0]).toBe("FROM node:22-alpine AS build");
+    expect(froms[1]).toMatch(NGINX_PINNED);
+    expect(instructions(rel).filter((line) => /nginx:(alpine|latest|stable|mainline)/.test(line))).toEqual([]);
+  });
+
+  it("les deux images front tournent sur le même tag nginx", () => {
+    const tag = (rel: string): string | undefined => fromLines(rel)[1]?.match(NGINX_PINNED)?.[1];
+
+    expect(tag("apps/web/Dockerfile")).toBeDefined();
+    expect(tag("apps/web/Dockerfile")).toBe(tag("apps/portal/Dockerfile"));
+  });
+
+  it("l'image web accepte la clé publiable Stripe en argument de build, vide par défaut, avant le build Vite", () => {
+    const lines = instructions("apps/web/Dockerfile");
+    const arg = lines.indexOf("ARG VITE_STRIPE_PUBLISHABLE_KEY=");
+    const env = lines.indexOf("ENV VITE_STRIPE_PUBLISHABLE_KEY=$VITE_STRIPE_PUBLISHABLE_KEY");
+    const build = lines.findIndex((line) => line.includes("vite.js build"));
+    const runtime = lines.findIndex((line) => line.startsWith("FROM nginx:"));
+
+    expect(arg).toBeGreaterThan(-1);
+    expect(env).toBeGreaterThan(arg);
+    expect(build).toBeGreaterThan(env);
+    expect(runtime).toBeGreaterThan(build);
+  });
+});
