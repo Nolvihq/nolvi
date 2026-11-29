@@ -7,7 +7,8 @@
   "packageManager": "pnpm@10.29.3",
   "scripts": {
     "dev": "nx run-many -t dev --projects=api,web,portal --parallel=3",
-    "dev:infra": "docker compose up postgres redis minio -d",
+    "dev:setup": "node scripts/dev-setup.mjs",
+    "dev:infra": "docker compose up postgres redis minio mailpit -d",
     "dev:db": "node scripts/dev-migrate.mjs",
     "dev:api": "nx run api:dev",
     "dev:web": "nx run web:dev",
@@ -37,7 +38,8 @@
     "tsx": "^4.22.4",
     "typescript": "~5.6",
     "typescript-eslint": "^8.61.0",
-    "vitest": "^3.2.6"
+    "vitest": "^3.2.6",
+    "yaml": "2.9.1"
   },
   "dependencies": {
     "@nestjs/common": "11.1.26",

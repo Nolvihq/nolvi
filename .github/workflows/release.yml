@@ -1,0 +1,141 @@
+# Release Kessel (D-03, D-04, D-17) : construit les quatre images, les démarre à froid, puis publie seulement si
+# le propriétaire l'a explicitement autorisé.
+#
+# Garde de publication, fermée par défaut :
+#   - variable de dépôt KESSEL_RELEASE_PUBLISH absente ou différente de 'true' : seul le job dry-run tourne
+#     (contents: read), rien n'est poussé ni créé ;
+#   - le propriétaire pose KESSEL_RELEASE_PUBLISH=true uniquement pour une vraie release, puis la retire ;
+#   - même avec la variable, un lancement manuel ne publie que si l'entrée publish vaut true (faux par défaut).
+# Les deux jobs s'excluent (conditions inverses). Le job publish reconstruit et rejoue le smoke de ses propres
+# images : les images poussées sont exactement celles testées dans ce job, et le jeton d'écriture n'existe que là.
+#
+# Mêmes commandes que le dry run local (scripts/release-dry-run.sh) : scripts/release.mjs version et notes,
+# scripts/release-images.sh, scripts/release-smoke.sh. Aucune installation pnpm : la garde de checkout propre de
+# release-images.sh refuse tout fichier non suivi dans le checkout.
+#
+# Le tag et les entrées n'arrivent dans les scripts que par env: (jamais d'expression dans un run), et
+# scripts/release.mjs valide le tag (vX.Y ou vX.Y.Z) avant tout usage.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag existant à construire (par exemple v1.4.0)"
+        type: string
+        required: true
+      publish:
+        description: "Publier (n'a d'effet que si la variable KESSEL_RELEASE_PUBLISH vaut true)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    name: dry-run
+    if: ${{ !(vars.KESSEL_RELEASE_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Version depuis le tag
+        run: |
+          version="$(node scripts/release.mjs version "$RELEASE_TAG" --check-kessel-version)"
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Notes depuis CHANGELOG.md
+        run: |
+          node scripts/release.mjs notes "$RELEASE_TAG" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Construction des images
+        run: bash scripts/release-images.sh "$VERSION"
+
+      - name: Smoke à froid et exercice opérateur
+        run: bash scripts/release-smoke.sh "$VERSION"
+
+  publish:
+    name: publish
+    if: ${{ vars.KESSEL_RELEASE_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+          fetch-tags: true
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Version depuis le tag
+        run: |
+          version="$(node scripts/release.mjs version "$RELEASE_TAG" --check-kessel-version)"
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Notes depuis CHANGELOG.md
+        run: |
+          node scripts/release.mjs notes "$RELEASE_TAG" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Étiquette latest réservée à la version la plus haute
+        run: |
+          is_latest="$(node scripts/release.mjs is-latest "$RELEASE_TAG")"
+          echo "IS_LATEST=${is_latest}" >> "$GITHUB_ENV"
+
+      - name: Construction des images
+        run: bash scripts/release-images.sh "$VERSION"
+
+      - name: Smoke à froid et exercice opérateur
+        run: bash scripts/release-smoke.sh "$VERSION"
+
+      # Avant tout push : un brouillon est invisible, et la création vérifie le tag (--verify-tag). Si elle échoue
+      # (release déjà existante, tag absent), aucune image publique n'est sortie sans release. GitHub renomme un
+      # asset dont le nom commence par un point (.env.example deviendrait default.env.example) : le modèle
+      # d'environnement est publié sous le nom kessel.env.example, celui que docs/self-hosting.md télécharge.
+      - name: Release brouillon
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp .env.example "$RUNNER_TEMP/kessel.env.example"
+          gh release create "$RELEASE_TAG" --draft --verify-tag --title "Kessel $VERSION" --notes-file "$RUNNER_TEMP/notes.md" docker-compose.release.yml "$RUNNER_TEMP/kessel.env.example" Caddyfile
+
+      - name: Connexion à GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push des images testées
+        run: |
+          args=(--confirm-push)
+          if [ "$IS_LATEST" = "true" ]; then args+=(--latest); fi
+          bash scripts/release-push.sh "$VERSION" "${args[@]}"

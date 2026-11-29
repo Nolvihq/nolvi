@@ -1,0 +1,27 @@
+# Code owners. Kessel has a single maintainer today, who owns every path.
+# Add reviewers per area below as contributors join. The last matching rule wins,
+# so keep the catch-all first and the specific areas after it.
+# To make reviews mandatory, enable "Require review from Code Owners" in the
+# branch protection rule of the default branch (repository setting).
+
+* @assinscreedFC
+
+# Workflows, templates and automation: they run with repository secrets.
+/.github/ @assinscreedFC
+
+# Database migrations: applied to every instance with prisma migrate deploy.
+/packages/shared/db/prisma/migrations/ @assinscreedFC
+
+# Factur-X service (conformance, PDF/A-3 and XML generation).
+/services/facturx/ @assinscreedFC
+
+# API configuration and startup guards.
+/apps/api/src/config/ @assinscreedFC
+
+# Deployment: compose files and the reverse proxy.
+/docker-compose*.yml @assinscreedFC
+/Caddyfile @assinscreedFC
+
+# Security policy and licence.
+/SECURITY.md @assinscreedFC
+/LICENSE @assinscreedFC

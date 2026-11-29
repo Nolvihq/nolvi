@@ -17,6 +17,7 @@ same material through `.claude/skills/`.
 | How to contribute | `CONTRIBUTING.md` |
 | Upgrading an instance and environment variables | `UPGRADE.md` |
 | Security reporting | `SECURITY.md` |
+| Releasing and the maintainer checklist before going public | `RELEASING.md` |
 
 ## Skills
 
@@ -38,7 +39,8 @@ load skills.
 - Documents for agents and contributors (this file, `MODULES.md`, the `CLAUDE.md` files, the
   skills) are in **English**.
 - Operator documentation is also in **English**: `UPGRADE.md` and the comments of the configuration
-  templates (`.env.example`, `docker-compose.yml`, `docker-compose.override.yml`, `Caddyfile`). The
+  templates (`.env.example`, `docker-compose.yml`, `docker-compose.override.yml`, `docker-compose.release.yml`,
+  `Caddyfile`). The
   rule "code comments in French" does not apply to them. `tests/i18n-docs.spec.ts` fails on French prose
   in a Markdown document or in a template comment.
 

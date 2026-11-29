@@ -1,0 +1,163 @@
+# Kessel: complete self-hosted stack from the published release images (release asset).
+# Same services, volumes and environment as docker-compose.yml, but every Kessel service pulls its image
+# from ghcr.io/assinscreedfc/kessel-<service> instead of building from source. A Docker-only install needs
+# this file, `.env` (written by `node scripts/init-env.mjs`, never `.env.example` as is) and `Caddyfile` in the same directory.
+# KESSEL_IMAGE_TAG pins the release version (for example 1.3.0); it defaults to `latest`.
+# Usage: docker compose -f docker-compose.release.yml --env-file .env up -d
+# All sensitive values come from the environment (.env, not committed), never hardcoded.
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # pg_isready: the api starts only once Postgres is ready (depends_on service_healthy, T-1-10).
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+
+  minio:
+    # minio/minio is no longer published on Docker Hub: Chainguard image pinned by digest (only `latest` is free).
+    image: cgr.dev/chainguard/minio@sha256:cff197fef764642223ef9f4444c903d51aee9b544a7be8bc007fef6b7b00d136
+    # The old image ran as root: without this, an existing miniodata volume is not writable (uid 65532).
+    user: "0:0"
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - miniodata:/data
+
+  api:
+    image: ghcr.io/assinscreedfc/kessel-api:${KESSEL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      PAYMENT_LINK_SECRET: ${PAYMENT_LINK_SECRET:-}
+      PAYMENT_LINK_KID: ${PAYMENT_LINK_KID:-v1}
+      PAYMENT_LINK_SECRET_PREVIOUS: ${PAYMENT_LINK_SECRET_PREVIOUS:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL}
+      REDIS_URL: ${REDIS_URL}
+      PORT: 3000
+      # MinIO (signed PDF storage, DELIV-03): endpoint = compose service name, internal network.
+      # ACCESS/SECRET via .env (= ROOT_USER/PASSWORD or dedicated keys); never hardcoded (T-5-secret-cfg).
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      # PAdES signature (DELIV-03): PATH of the .p12 (not a secret) + passphrase (secret, never logged).
+      SIGNING_P12_PATH: ${SIGNING_P12_PATH}
+      SIGNING_P12_PASSPHRASE: ${SIGNING_P12_PASSPHRASE}
+      # Factur-X (FX-03): internal compose network. BEST-EFFORT: facturx is deliberately NOT in
+      # depends_on below; the api starts and issues invoices even if this service is absent (FAILED).
+      FACTURX_URL: http://facturx:8000
+      # Variables already required by Joi (env.validation.ts) but until now not passed to the api: without them
+      # a blank compose setup did not start the API. Secrets without a default: an omission fails with the Joi message.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      PORTAL_JWT_SECRET: ${PORTAL_JWT_SECRET}
+      WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY}
+      # Keyring for the approved platform credentials (optional, see UPGRADE.md)
+      EINVOICE_CREDENTIALS_KEYS: ${EINVOICE_CREDENTIALS_KEYS:-}
+      PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:5174}
+      API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-100}
+      APP_ORIGIN: ${APP_ORIGIN:-}
+      # Extra OAuth redirects of the MCP connectors (exact URIs separated by commas, empty by default).
+      MCP_OAUTH_REDIRECT_URIS: ${MCP_OAUTH_REDIRECT_URIS:-}
+      # AI (proposals): empty AI_PROVIDER = AI disabled, with no default provider or model.
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      KESSEL_AI_MODEL: ${KESSEL_AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_AWS_REGION: ${AI_AWS_REGION:-}
+      # Signup, onboarding and GDPR (v1.3 phase 4).
+      SIGNUP_MODE: ${SIGNUP_MODE:-closed}
+      CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-false}
+      QUOTA_AI_PER_MONTH: ${QUOTA_AI_PER_MONTH:-}
+      QUOTA_PDF_PER_MONTH: ${QUOTA_PDF_PER_MONTH:-}
+      LEGAL_TERMS_VERSION: ${LEGAL_TERMS_VERSION:-}
+      LEGAL_PRIVACY_VERSION: ${LEGAL_PRIVACY_VERSION:-}
+      LEGAL_TERMS_FILE: ${LEGAL_TERMS_FILE:-}
+      LEGAL_PRIVACY_FILE: ${LEGAL_PRIVACY_FILE:-}
+      EXPORT_TTL_DAYS: ${EXPORT_TTL_DAYS:-}
+      PROCESSOR_HOSTING_NAME: ${PROCESSOR_HOSTING_NAME:-}
+      PROCESSOR_HOSTING_COUNTRY: ${PROCESSOR_HOSTING_COUNTRY:-}
+      PROCESSOR_HOSTING_ROLE: ${PROCESSOR_HOSTING_ROLE:-}
+      PROCESSOR_SMTP_NAME: ${PROCESSOR_SMTP_NAME:-}
+      PROCESSOR_SMTP_COUNTRY: ${PROCESSOR_SMTP_COUNTRY:-}
+      PROCESSOR_SMTP_ROLE: ${PROCESSOR_SMTP_ROLE:-}
+      PROCESSOR_STRIPE_NAME: ${PROCESSOR_STRIPE_NAME:-}
+      PROCESSOR_STRIPE_COUNTRY: ${PROCESSOR_STRIPE_COUNTRY:-}
+      PROCESSOR_STRIPE_ROLE: ${PROCESSOR_STRIPE_ROLE:-}
+      PROCESSOR_AI_NAME: ${PROCESSOR_AI_NAME:-}
+      PROCESSOR_AI_COUNTRY: ${PROCESSOR_AI_COUNTRY:-}
+      PROCESSOR_AI_REGION: ${PROCESSOR_AI_REGION:-}
+      PROCESSOR_AI_ROLE: ${PROCESSOR_AI_ROLE:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+
+  # Factur-X microservice (FX-01..03): PDF/A-3b + XML EN 16931. Internal network only (no `ports:`,
+  # T-3-19): only the api calls it. No depends_on on the api side: a stopped facturx never blocks boot.
+  facturx:
+    image: ghcr.io/assinscreedfc/kessel-facturx:${KESSEL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  web:
+    image: ghcr.io/assinscreedfc/kessel-web:${KESSEL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  # Client portal (D-16): static Vite build served by nginx, behind Caddy on the portal origin (:5174 locally).
+  # Internal network only (no `ports:`): Caddy sends /portal/* to the api and everything else here.
+  portal:
+    image: ghcr.io/assinscreedfc/kessel-portal:${KESSEL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    # Host ports are configurable so a second stack (or the release smoke) can use free ones; the defaults keep 80/443/5174.
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+      - "${CADDY_PORTAL_PORT:-5174}:5174"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      - api
+      - web
+      - portal
+
+volumes:
+  pgdata:
+  miniodata:
+  caddydata:
+  caddyconfig:

@@ -6,6 +6,7 @@ import {
   assertStartupConfig,
   StartupConfigError,
 } from "./startup-guard";
+import { findPublishedSecrets } from "./published-secrets";
 
 const OPEN_WITHOUT_SMTP =
   "SIGNUP_MODE=open exige un serveur SMTP : renseignez SMTP_HOST ou passez SIGNUP_MODE=closed.";
@@ -139,5 +140,90 @@ describe("assertMigrationConfig (G-07-19)", () => {
       expect(message).not.toContain("secret-pw");
       expect(message).not.toContain("hote-interne-prive");
     }
+  });
+});
+
+describe("secrets d'exemple publiés (D-14)", () => {
+  const PRODUCTION = {
+    NODE_ENV: "production",
+    DATABASE_URL: "postgresql://u:fresh-pass@db:5432/k",
+    BETTER_AUTH_URL: "https://kessel.example.com",
+  };
+
+  it("assertMigrationConfig refuse en production la clé de webhook publiée, sans citer sa valeur", () => {
+    // Arrange
+    const env = { ...PRODUCTION, WEBHOOK_ENCRYPTION_KEY: "a".repeat(64) };
+    // Act
+    let caught: unknown;
+    try {
+      assertMigrationConfig(env);
+    } catch (err) {
+      caught = err;
+    }
+    // Assert
+    expect(caught).toBeInstanceOf(StartupConfigError);
+    expect((caught as Error).message).toContain("WEBHOOK_ENCRYPTION_KEY");
+    expect((caught as Error).message).not.toContain("aaaa");
+  });
+
+  it("assertMigrationConfig accepte les valeurs d'exemple hors production (dev, specs, CI)", () => {
+    const env = { ...PRODUCTION, WEBHOOK_ENCRYPTION_KEY: "a".repeat(64) };
+    expect(() => assertMigrationConfig({ ...env, NODE_ENV: "test" })).not.toThrow();
+    expect(() => assertMigrationConfig({ ...env, NODE_ENV: undefined })).not.toThrow();
+  });
+
+  it("assertStartupConfig refuse en production le secret JWT du portail publié et le nomme", () => {
+    const env = {
+      NODE_ENV: "production",
+      BETTER_AUTH_URL: "https://kessel.example.com",
+      PORTAL_JWT_SECRET: "change-me-portal-secret-min-32-characters-long",
+    };
+    expect(() => assertStartupConfig(env)).toThrow(StartupConfigError);
+    expect(() => assertStartupConfig(env)).toThrow("PORTAL_JWT_SECRET");
+    expect(() => assertStartupConfig({ ...env, NODE_ENV: "test" })).not.toThrow();
+  });
+
+  it("findPublishedSecrets renvoie chaque variable fautive, triée", () => {
+    const env = {
+      WEBHOOK_ENCRYPTION_KEY: "a".repeat(64),
+      BETTER_AUTH_SECRET: "test-secret-not-for-prod-min32-padding",
+      STRIPE_WEBHOOK_SECRET: " whsec_xxx ",
+      MINIO_SECRET_KEY: "changeme-minio",
+      SIGNING_P12_PASSPHRASE: "changeme-p12-passphrase",
+      PAYMENT_LINK_SECRET: "test-payment-link-secret-min-32-chars-ok",
+      PORTAL_JWT_SECRET: "test-portal-secret-32chars-minimum-ok",
+      DATABASE_URL: "postgresql://kessel:changeme-postgres@postgres:5432/kessel?schema=public",
+    };
+    expect(findPublishedSecrets(env)).toEqual([
+      "BETTER_AUTH_SECRET",
+      "DATABASE_URL",
+      "MINIO_SECRET_KEY",
+      "PAYMENT_LINK_SECRET",
+      "PORTAL_JWT_SECRET",
+      "SIGNING_P12_PASSPHRASE",
+      "STRIPE_WEBHOOK_SECRET",
+      "WEBHOOK_ENCRYPTION_KEY",
+    ]);
+  });
+
+  it("findPublishedSecrets ne signale rien pour des valeurs fraîches", () => {
+    const env = {
+      BETTER_AUTH_SECRET: "3f9c1e7a5b2d4c6e8f0a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e",
+      PORTAL_JWT_SECRET: "Zq8xWm3kP0vN7rT2yB5uH9cL4dF6gJ1sA8eQ3wR0tY7iO2pK5zX9nM4bV6cL1aS3",
+      WEBHOOK_ENCRYPTION_KEY: "0123456789abcdef".repeat(4),
+      DATABASE_URL: "postgresql://kessel:9b2e7d1c4a6f8e0b3d5c7a9e1f2b4d6c@postgres:5432/kessel",
+    };
+    expect(findPublishedSecrets(env)).toEqual([]);
+    expect(findPublishedSecrets({})).toEqual([]);
+  });
+
+  it("findPublishedSecrets signale DATABASE_URL dont le mot de passe est publié, et ignore une URL illisible", () => {
+    expect(findPublishedSecrets({ DATABASE_URL: "postgresql://kessel:kessel@postgres:5432/kessel" })).toEqual(["DATABASE_URL"]);
+    expect(findPublishedSecrets({ DATABASE_URL: "pas une url" })).toEqual([]);
+    expect(findPublishedSecrets({ DATABASE_URL: "postgresql://kessel:%E0%A4%A@db/k" })).toEqual([]);
+  });
+
+  it("findPublishedSecrets ne refuse ni la clé Stripe factice ni la clé Anthropic d'exemple", () => {
+    expect(findPublishedSecrets({ STRIPE_SECRET_KEY: "sk_test_xxx", ANTHROPIC_API_KEY: "changeme-anthropic-api-key" })).toEqual([]);
   });
 });

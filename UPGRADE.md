@@ -1,18 +1,57 @@
-# Upgrading Kessel (v1.2 to v1.3)
+# Upgrading Kessel
 
-This document describes how to upgrade an existing self-hosted instance, and how to install a new one.
+This document describes how to upgrade an existing self-hosted instance (v1.2 to v1.3, and the release after 1.3.0). The full install, backup and update procedure is in [docs/self-hosting.md](docs/self-hosting.md).
 
 Some startup errors and log lines are still written in French. They are quoted word for word in code spans, so that you can search your logs for them.
 
 ## Before any update
 
-Back up the database. Kessel does not make any backup automatically.
+Back up the database and the MinIO volume. Kessel does not make any backup automatically.
+
+The commands below use `$COMPOSE`, defined in [docs/self-hosting.md](docs/self-hosting.md#backup-and-restore) on the compose file of your install, for example `COMPOSE="docker compose -f docker-compose.release.yml --env-file .env"`. They are the commands the release smoke runs.
 
 ```bash
-docker compose exec postgres pg_dump -U <user> -d <db> -Fc > kessel-<date>.dump
+$COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > kessel-db.dump
 ```
 
-Replace `<user>` and `<db>` with `POSTGRES_USER` and `POSTGRES_DB` from your `.env`. To restore: `pg_restore -U <user> -d <db> --clean kessel-<date>.dump`.
+The dump contains personal data: store it encrypted, off the host. To restore it into a recreated database:
+
+```bash
+$COMPOSE stop api
+$COMPOSE exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+$COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < kessel-db.dump
+$COMPOSE up -d api
+```
+
+The MinIO volume backup and restore are in [docs/self-hosting.md](docs/self-hosting.md#backup-and-restore).
+
+## Example secrets refused in production
+
+Starting with the release after 1.3.0, the API refuses to start in production (the API image sets `NODE_ENV=production`) while a secret still has a value published in the repository: the example values of `.env.example` and the fixed test values. The migration step exits with code 3 and the log line starts with `Secrets d'exemple refusés en production :` (example secrets refused in production), followed by the names of the variables, never their values, and a pointer to `node scripts/init-env.mjs` and the commands of `.env.example`.
+
+A new install generates every secret with `node scripts/init-env.mjs` (see [docs/self-hosting.md](docs/self-hosting.md#configure)). An existing instance that still uses an example value must rotate it before the update. Back up first. Generate each new value with the command given in `.env.example`, change it in `.env`, then run `$COMPOSE up -d`. What each rotation invalidates:
+
+| Secret | What it protects | What the rotation invalidates, and what to do |
+|--------|------------------|-----------------------------------------------|
+| `BETTER_AUTH_SECRET` | Sessions and cookies, captcha challenges, payment links of kid `legacy`, and the stored signing key of the assistant connectors (table `jwks`) | Every user is signed out. Payment links signed with kid `legacy` (issued while `PAYMENT_LINK_SECRET` was empty) stop working: regenerate them from the invoice. The connector signing key can no longer be decrypted: delete it with `$COMPOSE exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "delete from jwks"'`, a new key is created at the next token, and each assistant connector must be connected again. This cleanup is not covered by the release smoke. |
+| `PORTAL_JWT_SECRET` | Client portal sessions (7 days) | Clients are signed out of the portal and open a new magic link. Magic links not used yet stay valid: they are stored as hashes, not signed with this secret. |
+| `WEBHOOK_ENCRYPTION_KEY` | The secrets of outgoing webhooks, encrypted at rest | Stored webhook secrets can no longer be decrypted and deliveries fail. Delete and recreate each webhook endpoint, then give the receivers their new signing secret. |
+| `PAYMENT_LINK_SECRET` | Invoice payment links | Follow [Rotating the payment link secret](#rotating-the-payment-link-secret): with the old pair in `PAYMENT_LINK_SECRET_PREVIOUS`, links already sent stay valid. The old value is public: once the unpaid links are regenerated, remove it from `PAYMENT_LINK_SECRET_PREVIOUS`. |
+| `STRIPE_WEBHOOK_SECRET` | The signature of Stripe webhooks | Nothing: the example value never matched a Stripe signature, so Stripe webhooks were already rejected. Set the real secret of your Stripe webhook, or leave the variable empty. |
+| `MINIO_SECRET_KEY` | The access of the API to MinIO | Stored files are not touched. When the API uses the MinIO root account, set the same new value in `MINIO_ROOT_PASSWORD` and `MINIO_SECRET_KEY`. Back up the MinIO volume first: a root password change on an existing volume is not covered by the release smoke. |
+| `SIGNING_P12_PASSPHRASE` | The certificate that signs proposals | Without a mounted certificate, nothing. With one, create the `.p12` again with the new passphrase (commands in `.env.example`) and mount it. Proposals already signed keep their signature. |
+| `DATABASE_URL` | The password of the database role | PostgreSQL reads `POSTGRES_PASSWORD` only when its volume is created: change the role first: open `psql` with `$COMPOSE exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`, type `\password kessel` (your `POSTGRES_USER`) and the new password twice, then `\q`, then set the same password in `POSTGRES_PASSWORD` and in `DATABASE_URL`, then run `$COMPOSE up -d`. No data is lost. This change is not covered by the release smoke. |
+
+`STRIPE_SECRET_KEY` and `ANTHROPIC_API_KEY` are not refused: an example key opens no access, and an instance without Stripe starts with the example `STRIPE_SECRET_KEY`.
+
+## Portal service and Caddy ports
+
+The client portal now has its own service and its own origin:
+
+- The compose files have a `portal` service (the portal front end served by nginx, internal network only). `caddy` depends on it. A source install builds it with `$COMPOSE up -d --build`; a release install pulls `ghcr.io/assinscreedfc/kessel-portal`.
+- The bundled `Caddyfile` has a second site, `:5174`, that serves the portal and sends only `/portal/*` to the API. If you maintain your own `Caddyfile`, add this site. In production, replace `:5174` with the portal domain and set `PORTAL_APP_URL` to it: magic links are built from `PORTAL_APP_URL` and must land on this site.
+- Caddy publishes three host ports, configurable in `.env`: `CADDY_HTTP_PORT` (default 80), `CADDY_HTTPS_PORT` (default 443) and `CADDY_PORTAL_PORT` (default 5174). Change them only if a port is taken, and update `BETTER_AUTH_URL`, `APP_ORIGIN` and `PORTAL_APP_URL` accordingly.
+- Release installs use `docker-compose.release.yml` with `KESSEL_IMAGE_TAG` (default `latest`) to choose the version: see [docs/self-hosting.md](docs/self-hosting.md#update).
 
 ## Upgrading a v1.2 instance
 
@@ -144,10 +183,10 @@ Invoice payment links that were already issued (unpaid) expire 30 days after the
 
 ## Fresh install
 
-1. `cp .env.example .env`, then fill in the secrets.
-2. **Required**: generate `PAYMENT_LINK_SECRET` with `openssl rand -base64 48` and set it in `.env` before the first start.
+1. `node scripts/init-env.mjs` writes `.env` with generated secrets, `PAYMENT_LINK_SECRET` included. Without Node.js, copy `.env.example` and generate each secret with `openssl` as described in [docs/self-hosting.md](docs/self-hosting.md#configure): an example value is refused in production.
+2. **Required**: `PAYMENT_LINK_SECRET` must be set in `.env` before the first start (`openssl rand -base64 48` when you generate it by hand).
 3. Optional: configure `SMTP_*` and `MAIL_FROM` to enable email sending.
-4. `docker compose up -d`.
+4. `docker compose -f docker-compose.release.yml --env-file .env up -d` (release images) or `docker compose -f docker-compose.yml --env-file .env up -d --build` (from source).
 5. Create the first account with the installation code (see the next section).
 
 An instance that is updated without `PAYMENT_LINK_SECRET` starts anyway, so that an existing self-hosted instance is not cut off. While the fallback to `BETTER_AUTH_SECRET` is active, the API logs an explicit warning at start: `PAYMENT_LINK_SECRET absent`. Add the variable at the next maintenance.

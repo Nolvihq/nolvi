@@ -4,6 +4,8 @@
 // (scripts/dev-migrate.mjs) avant @kessel/auth, et sous tsx @kessel/shared (sans package.json, donc CJS) ne
 // laisse pas lire ses exports nommés depuis un module ESM d'apps/api. Le bundle esbuild n'a pas ce défaut.
 
+import { assertNoPublishedSecrets } from "./published-secrets";
+
 export class StartupConfigError extends Error {
   constructor(message: string) {
     super(message);
@@ -48,5 +50,11 @@ export function assertMigrationConfig(env: Record<string, string | undefined>): 
   }
   if (!isAbsoluteHttpUrl(authUrl)) {
     throw new StartupConfigError(INVALID_AUTH_URL);
+  }
+  // D-14 : en production, un secret encore égal à une valeur publiée (.env.example, ci.yml, test-app.ts) arrête
+  // migrate.js en code 3 avant tout accès à la base, et l'entrypoint s'arrête sans relance. Production seulement :
+  // le dev local, les specs et la CI démarrent avec ces valeurs d'exemple. main.ts refait la vérification.
+  if (env.NODE_ENV === "production") {
+    assertNoPublishedSecrets(env);
   }
 }

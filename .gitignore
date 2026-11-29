@@ -17,6 +17,8 @@ coverage/
 .env
 .env.*
 !.env.example
+# Certificats de signature (PKCS#12) : jamais versionnés, à aucune profondeur
+*.p12
 
 # Editor / OS
 .DS_Store
@@ -30,6 +32,7 @@ graphify-out/
 # GSD planning artifacts (private)
 .planning/
 .gstack/
+.gsd/
 
 # Claude Code local config (private) : seul .claude/skills/ est versionné
 **/.claude/*

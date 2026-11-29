@@ -18,3 +18,17 @@ coverage
 docs
 *.pdf
 *.md
+
+# Defence in depth: release images are built from a clean git worktree (scripts/release-images.sh), but a
+# build from the working tree must not ship the private folders or local tool configuration either.
+# .github is excluded so that a workflow-only change does not invalidate the api, web and portal build cache.
+private
+_nlnet-grant
+_funding-ecosystem
+graphify-out
+.claude
+.gstack
+.gsd
+.vscode
+.github
+e2e/artifacts

@@ -8,7 +8,7 @@ data (GDPR scope). We take security reports seriously.
 **Please do not open public issues for security vulnerabilities.**
 
 Report privately through GitHub's [private vulnerability reporting](https://github.com/assinscreedFC/kessel/security/advisories/new)
-(Security tab → "Report a vulnerability"). If that is unavailable, contact the
+(Security tab, "Report a vulnerability"). If that is unavailable, contact the
 maintainer [@assinscreedFC](https://github.com/assinscreedFC).
 
 Please include:
@@ -18,24 +18,24 @@ Please include:
 - Affected version / commit and component (e.g. `apps/api`, auth, payments).
 
 We aim to acknowledge reports within 5 business days and to provide a remediation
-timeline after triage. Coordinated disclosure is appreciated — please give us a
+timeline after triage. Coordinated disclosure is appreciated: please give us a
 reasonable window to ship a fix before public disclosure.
 
 ## Supported Versions
 
-Kessel is in active development. Security fixes target the latest release (`1.2.x`)
-and `main`. Tagged releases (`v1.0`, `v1.1`, `v1.2`, …) are snapshots; fixes are not
-backported unless stated otherwise.
+Kessel is in active development. Security fixes target the latest release line (`1.3.x`)
+and `main`. Tagged releases are snapshots; fixes are not backported to older lines unless
+stated otherwise.
 
 | Version | Supported |
 |---------|-----------|
-| `main`  | ✅ |
-| `1.2.x` (latest tag) | ✅ |
-| `1.1.x`, `1.0.x` | ⚠️ not backported — upgrade to the latest tag |
+| `main` | Yes |
+| `1.3.x` (latest release line) | Yes |
+| `1.2.x`, `1.1.x`, `1.0.x` | No, upgrade to the latest release |
 
 ## Scope
 
-In scope: the Kessel core (this repository) — API, web dashboard, client portal,
+In scope: the Kessel core (this repository): API, web dashboard, client portal,
 domain packages, the Factur-X service (`services/facturx`), multi-tenant isolation,
 auth, and payment and invoicing flows.
 
@@ -44,8 +44,10 @@ configuration, and the contents of `.env` files (operator responsibility).
 
 ## Hardening Notes for Self-Hosters
 
-- Set strong, unique values for `BETTER_AUTH_SECRET` and all credentials in `.env`.
+- Generate every secret of `.env` with `node scripts/init-env.mjs` or the `openssl` commands of
+  `.env.example`. In production the API refuses to start with an example value (see
+  [docs/self-hosting.md](docs/self-hosting.md)).
 - Never commit `.env`; keep PKCS#12 signing material out of version control.
 - Terminate TLS at the reverse proxy (Caddy) and restrict database/MinIO/Redis to
   the internal Docker network.
-- Keep the deployment updated with the latest `main` security fixes.
+- Keep the deployment on the latest release of the supported line.

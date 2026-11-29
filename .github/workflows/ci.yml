@@ -17,6 +17,16 @@
 #     API reelle sur Postgres Testcontainers + web Vite + Chromium. Les captures et traces sont
 #     publiees en artefact pour le controle visuel humain.
 #
+#   secret-scan (phase 1 v1.4, D-09) : gitleaks sur tout l'historique de toutes les branches, avec
+#     .gitleaks.toml, puis la preuve qu'aucun chemin prive n'a jamais ete suivi.
+#   licenses (phase 1 v1.4, D-09) : une licence npm incompatible avec l'AGPL-3.0 bloque. Le meme
+#     controle des licences Python tourne dans facturx-conformance, sur l'image qu'il construit.
+#   Le proprietaire ajoute "secret-scan" et "licenses" aux checks requis apres leur premier passage
+#   au vert sur main (RELEASING.md).
+#
+# Toutes les actions sont epinglees par SHA (version en commentaire) : le code execute ne change pas
+# sans une modification de ce fichier.
+#
 # Aucun secret, aucun deploiement. Les valeurs de test (BETTER_AUTH_SECRET, PORTAL_JWT_SECRET,
 # WEBHOOK_ENCRYPTION_KEY...) sont des valeurs factices posees par apps/api/src/test-app.ts.
 
@@ -40,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
@@ -57,9 +67,18 @@ jobs:
             -v "$RUNNER_TEMP/facturx-out:/app/tests/out" \
             kessel-facturx:ci uv run pytest -x -v
 
+      # Licences Python de l'image construite plus haut (D-09) : une licence incompatible avec l'AGPL-3.0
+      # ou inconnue rend le job rouge ; une mention perimee de THIRD_PARTY_NOTICES n'est qu'un avertissement.
+      # Le script et l'audit n'utilisent que les modules integres de Node : le Node du runner suffit.
+      - name: Python licences of the facturx image (check-python)
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -i --entrypoint /app/.venv/bin/python kessel-facturx:ci -I - < scripts/python-licenses.py > "$RUNNER_TEMP/python-licenses.json"
+          node scripts/licenses-audit.mjs check-python "$RUNNER_TEMP/python-licenses.json"
+
       - name: Upload sample Factur-X PDFs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: facturx-sample-pdfs
           path: ${{ runner.temp }}/facturx-out/*.pdf
@@ -83,14 +102,14 @@ jobs:
       WEBHOOK_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       PAYMENT_LINK_SECRET: test-payment-link-secret-min-32-chars-ok
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         # version lue depuis "packageManager" de package.json (pnpm 10.29.3)
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -125,9 +144,21 @@ jobs:
         run: pnpm exec vitest run --root packages/einvoicing
 
       # Contrat de module public (MODULES.md) : CLAUDE.md par package, imports @kessel/*, liste revue de basePrisma.
+      # Puis les gardes de la phase 1 v1.4 (release, env, hygiene, licences, communaute, CLA, docs, cablage CI) et les
+      # gardes racine d'avant la phase restees hors CI (traductions, tirets, correspondance des erreurs Factur-X),
+      # listees par nom : la CI ne lance pas tout le projet root. tests/ci-wiring.spec.ts verifie cette liste.
       - name: Module contract
         if: ${{ !cancelled() }}
-        run: pnpm exec vitest run --project root tests/module-contract.spec.ts tests/agent-ready.spec.ts tests/api-bundle-externals.spec.ts tests/api-dependency-pins.spec.ts tests/dev-migrate-tsx.spec.ts tests/no-library-self-run.spec.ts
+        run: >-
+          pnpm exec vitest run --project root
+          tests/module-contract.spec.ts tests/agent-ready.spec.ts tests/api-bundle-externals.spec.ts
+          tests/api-dependency-pins.spec.ts tests/dev-migrate-tsx.spec.ts tests/no-library-self-run.spec.ts
+          tests/release-workflow.spec.ts tests/init-env.spec.ts tests/repo-hygiene.spec.ts tests/licenses.spec.ts
+          tests/oss-community.spec.ts tests/cla-workflow.spec.ts tests/portal-image.spec.ts tests/dev-setup.spec.ts
+          tests/public-docs.spec.ts tests/readme-releasing.spec.ts tests/ci-wiring.spec.ts tests/docs-links.spec.ts
+          tests/i18n-docs.spec.ts tests/phase1-ops-guards.spec.ts tests/kessel-version.spec.ts
+          tests/i18n-parity.spec.ts tests/i18n-keys.spec.ts tests/i18n-hardcoded-french.spec.ts
+          tests/visible-text-dashes.spec.ts tests/facturx-error-map.spec.ts
 
       # Chaine de migrations (`prisma migrate deploy`, D-11) + isolation, garde anti `db push`.
       - name: Database migrations + isolation (migrate deploy, D-11)
@@ -164,13 +195,13 @@ jobs:
       # UAT facturation électronique (einvoicing-readiness.pw.ts) : le Factur-X est produit par le service Python.
       FACTURX_URL: http://127.0.0.1:8000
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -193,7 +224,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends poppler-utils
           docker build -t kessel-facturx:ci services/facturx
           docker run -d --name kessel-facturx -p 127.0.0.1:8000:8000 kessel-facturx:ci
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 2; done
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 2; done
           docker logs kessel-facturx
           exit 1
 
@@ -202,9 +233,66 @@ jobs:
 
       - name: Upload UAT artifacts (captures, traces, rapport)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-uat-artifacts
           path: e2e/artifacts
           if-no-files-found: ignore
           retention-days: 7
+
+  # Scan de secrets (D-09, OSS-06) : bloquant. Le binaire gitleaks plutot que gitleaks-action, qui demande une
+  # cle de licence pour un depot d'organisation (D-18 : aucun secret, aucune cle). Version figee et archive
+  # verifiee par SHA-256 avant extraction. Tout l'historique de toutes les branches a chaque passage : le
+  # depot est petit (environ une seconde), et un secret pousse sur n'importe quelle branche est vu.
+  # Meme commande que la preuve locale de RELEASING.md (item 17).
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks 8.30.1 (SHA-256 verified)
+        run: |
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          cd "$RUNNER_TEMP/gitleaks"
+          curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+
+      - name: Secret scan of the full history (gitleaks, .gitleaks.toml)
+        run: gitleaks git --log-opts="--all" --redact --no-banner --config .gitleaks.toml .
+
+      # Aucun chemin prive (.planning, private, _nlnet-grant...) suivi aujourd'hui ni dans l'historique.
+      - name: No private path in the history (check-private-history.sh)
+        if: ${{ !cancelled() }}
+        run: bash scripts/check-private-history.sh
+
+  # Garde des licences npm (D-09, OSS-07) : bloquante. Une licence incompatible avec l'AGPL-3.0 ou inconnue
+  # rend le job rouge ; une mention perimee de THIRD_PARTY_NOTICES n'est qu'un avertissement (une PR Dependabot
+  # n'est pas bloquee pour cela). Installation sans scripts : l'audit ne lit que les paquets installes.
+  licenses:
+    name: licenses
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: npm licences (check-npm)
+        run: node scripts/licenses-audit.mjs check-npm

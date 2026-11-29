@@ -15,7 +15,13 @@ const MAX_FRENCH_LINES = 3;
 const MARKDOWN_FLOOR = 20;
 
 // Gabarits de configuration dont les commentaires sont de la documentation d'opérateur (A-B28).
-const CONFIG_TEMPLATES: readonly string[] = [".env.example", "docker-compose.yml", "docker-compose.override.yml", "Caddyfile"];
+const CONFIG_TEMPLATES: readonly string[] = [
+  ".env.example",
+  "docker-compose.yml",
+  "docker-compose.override.yml",
+  "docker-compose.release.yml",
+  "Caddyfile",
+];
 
 const EXCLUDED_PREFIXES: readonly string[] = [".planning/", "private/"];
 
