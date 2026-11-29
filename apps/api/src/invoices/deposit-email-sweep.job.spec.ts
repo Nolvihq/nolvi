@@ -47,6 +47,10 @@ describe("e2e balayage des e-mails d'acompte périmés (R3, real PG)", () => {
     sweepBatch = DEPOSIT_EMAIL_SWEEP_BATCH;
     email = app._nestApp.get(InvoiceEmailService);
     job = app._nestApp.get(DepositEmailSweepJob);
+    // Le cron réel (*/10) tourne dans l'app de test : à :00/:10/... il balaie les lignes de la spec avant elle
+    // (CI 2026-11-29 00:30:00, « expected 85 to be 100 »). On l'arrête, la spec appelle sweep() elle-même.
+    const { SchedulerRegistry } = await import("@nestjs/schedule");
+    (app._nestApp.get(SchedulerRegistry) as InstanceType<typeof SchedulerRegistry>).getCronJob("deposit-email-sweep").stop();
     const owner = await signup(app, "sweep-owner");
     const res = await fetch(`${app.baseUrl}${CREATE_ORG}`, {
       method: "POST",
