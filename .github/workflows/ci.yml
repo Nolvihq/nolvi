@@ -144,7 +144,8 @@ jobs:
         run: pnpm exec vitest run --root packages/einvoicing
 
       # Contrat de module public (MODULES.md) : CLAUDE.md par package, imports @kessel/*, liste revue de basePrisma.
-      # Puis les gardes de la phase 1 v1.4 (release, env, hygiene, licences, communaute, CLA, docs, cablage CI),
+      # Puis les gardes de la phase 1 v1.4 (release, env, hygiene, licences, communaute, CLA, docs, cablage CI) et les
+      # gardes racine d'avant la phase restees hors CI (traductions, tirets, correspondance des erreurs Factur-X),
       # listees par nom : la CI ne lance pas tout le projet root. tests/ci-wiring.spec.ts verifie cette liste.
       - name: Module contract
         if: ${{ !cancelled() }}
@@ -156,6 +157,8 @@ jobs:
           tests/oss-community.spec.ts tests/cla-workflow.spec.ts tests/portal-image.spec.ts tests/dev-setup.spec.ts
           tests/public-docs.spec.ts tests/readme-releasing.spec.ts tests/ci-wiring.spec.ts tests/docs-links.spec.ts
           tests/i18n-docs.spec.ts tests/phase1-ops-guards.spec.ts tests/kessel-version.spec.ts
+          tests/i18n-parity.spec.ts tests/i18n-keys.spec.ts tests/i18n-hardcoded-french.spec.ts
+          tests/visible-text-dashes.spec.ts tests/facturx-error-map.spec.ts
 
       # Chaine de migrations (`prisma migrate deploy`, D-11) + isolation, garde anti `db push`.
       - name: Database migrations + isolation (migrate deploy, D-11)

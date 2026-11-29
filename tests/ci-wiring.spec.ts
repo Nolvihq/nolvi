@@ -49,6 +49,16 @@ const PHASE_SPECS = [
   "tests/kessel-version.spec.ts",
 ];
 
+// Gardes racine d'avant la phase qui n'étaient pas lancées par la CI (parité et clés de traduction, français en dur,
+// tirets longs, correspondance des erreurs Factur-X) : elles passaient en local mais rien ne les rendait bloquantes.
+const PRE_EXISTING_ROOT_GUARDS = [
+  "tests/i18n-parity.spec.ts",
+  "tests/i18n-keys.spec.ts",
+  "tests/i18n-hardcoded-french.spec.ts",
+  "tests/visible-text-dashes.spec.ts",
+  "tests/facturx-error-map.spec.ts",
+];
+
 const GITLEAKS_VERSION = "8.30.1";
 const GITLEAKS_SHA256 = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb";
 // Même commande que la preuve locale de RELEASING.md (item 17).
@@ -149,6 +159,11 @@ describe("ci.yml : gardes de la phase listées par nom (D-18)", () => {
   });
 
   it.each(PHASE_SPECS)("%s existe et figure dans l'étape Module contract", (spec) => {
+    expect(existsSync(resolve(ROOT, spec)), `${spec} introuvable`).toBe(true);
+    expect(contractSpecs()).toContain(spec);
+  });
+
+  it.each(PRE_EXISTING_ROOT_GUARDS)("la garde racine %s existe et est lancée par la CI", (spec) => {
     expect(existsSync(resolve(ROOT, spec)), `${spec} introuvable`).toBe(true);
     expect(contractSpecs()).toContain(spec);
   });
