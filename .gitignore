@@ -30,6 +30,7 @@ graphify-out/
 # GSD planning artifacts (private)
 .planning/
 .gstack/
+.gsd/
 
 # Claude Code local config (private) : seul .claude/skills/ est versionné
 **/.claude/*

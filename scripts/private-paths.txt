@@ -1,0 +1,20 @@
+# Chemins privés : liste unique lue par tests/repo-hygiene.spec.ts, scripts/check-private-history.sh
+# et le job CI de scan des secrets. Aucun de ces chemins ne doit jamais être versionné ni apparaître
+# dans l'historique git (D-09). Un dossier se termine par /. Une ligne par chemin, # pour un commentaire.
+.planning/
+private/
+_nlnet-grant/
+_funding-ecosystem/
+tmp/
+graphify-out/
+.claude/settings.local.json
+.vscode/
+.gstack/
+.gsd/
+.env
+.env.local
+e2e/.auth/
+e2e/artifacts/
+packages/ai/evals/out/
+2026-06-24_candidature-nlnet-ngi-taler.md
+kessel-taler-genai-prompt-log.txt
