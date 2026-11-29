@@ -1,0 +1,51 @@
+# Controle du CLA sur chaque pull request (OSS-08, D-13).
+#
+# Menace : pull_request_target s'execute avec le workflow de la branche de base et un jeton en ECRITURE, meme pour
+# une pull request venue d'un fork. Ce workflow ne doit donc jamais recuperer ni executer le code de la pull request :
+# aucune etape checkout, aucune etape `run`, aucune expression sur la tete de la PR. Le seul secret est le GITHUB_TOKEN
+# automatique. Le test tests/cla-workflow.spec.ts verrouille ces points.
+#
+# Action : contributor-assistant/github-action est archivee (lecture seule depuis 2026-03-23) mais fonctionne. Son code
+# est fige, sous licence Apache-2.0, et epingle par SHA complet (v2.6.1). Si elle cesse de tourner, la copie vendorisee
+# de repli est decrite dans RELEASING.md.
+#
+# Signatures : stockees dans signatures/v1/cla.json sur la branche dediee `cla-signatures`, jamais sur main (protegee,
+# le jeton automatique n'y peut pas pousser). La branche est creee par le proprietaire (elle demande un push). Passer a
+# une v2 du CLA = nouveau dossier signatures/v2 : chaque contributeur doit alors signer de nouveau.
+#
+# Blocage reel : il demande le merge sur main, la branche `cla-signatures` et le controle `CLA / cla` marque
+# "Required status check" dans la protection de branche (reglages du depot, liste du proprietaire).
+
+name: CLA
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, closed, synchronize]
+
+permissions: {}
+
+jobs:
+  cla:
+    name: cla
+    runs-on: ubuntu-latest
+    # Le job ne tourne que sur la phrase de signature, sur `recheck` ou sur un evenement de pull request.
+    if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the Kessel CLA v1 and I hereby sign it.') || github.event_name == 'pull_request_target'
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Contrôle du CLA
+        uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          path-to-signatures: signatures/v1/cla.json
+          path-to-document: https://github.com/assinscreedFC/kessel/blob/main/.github/CLA.md
+          branch: cla-signatures
+          allowlist: assinscreedFC,dependabot[bot],renovate[bot],github-actions[bot]
+          custom-pr-sign-comment: I have read the Kessel CLA v1 and I hereby sign it.
+          lock-pullrequest-aftermerge: false
