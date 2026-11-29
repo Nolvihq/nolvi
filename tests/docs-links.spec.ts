@@ -24,7 +24,8 @@ const HTML_ATTRIBUTE = /\b(?:src|href)\s*=\s*["']([^"']+)["']/g;
 const ABSOLUTE_URL = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
 
 function repoFiles(): string[] {
-  return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
+  // Fichiers suivis seulement : un lien vers un fichier jamais ajouté passerait ici et casserait sur GitHub et en CI.
+  return execFileSync("git", ["ls-files", "--cached"], { cwd: ROOT, encoding: "utf8" })
     .split("\n")
     .map((path) => path.trim())
     .filter((path) => path !== "" && existsSync(resolve(ROOT, path)));
@@ -62,7 +63,13 @@ export function extractLinks(markdown: string): string[] {
 // Chemin du dépôt visé par un lien relatif, ou null pour une URL absolue ou une simple ancre.
 export function linkTarget(doc: string, link: string): string | null {
   if (ABSOLUTE_URL.test(link)) return null;
-  const path = decodeURIComponent(link.replace(/[#?].*$/, ""));
+  const raw = link.replace(/[#?].*$/, "");
+  let path = raw;
+  try {
+    path = decodeURIComponent(raw);
+  } catch {
+    // Pourcentage mal formé : on garde le chemin brut, le lien sera signalé cassé au lieu de faire planter le test.
+  }
   if (path === "") return null;
   const base = path.startsWith("/") ? ROOT : resolve(ROOT, dirname(doc));
   const absolute = resolve(base, path.replace(/^\/+/, ""));
@@ -89,6 +96,11 @@ describe("extractLinks et linkTarget", () => {
       "docs/a.png",
       "SECURITY.md",
     ]);
+  });
+
+  it("ne plante pas sur un pourcentage mal formé et rend le chemin brut, que la spec signalera cassé (LW-06)", () => {
+    expect(linkTarget("README.md", "docs/100%.md")).toBe("docs/100%.md");
+    expect(linkTarget("README.md", "docs/a%20b.md")).toBe("docs/a b.md");
   });
 
   it("résout par rapport au document, ignore les URL absolues et les ancres seules", () => {

@@ -42,9 +42,9 @@ function read(path: string): string {
   return readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g, "\n");
 }
 
-// Documents Markdown publics, suivis ou pas encore ajoutés, hors fichiers ignorés par git.
+// Documents Markdown publics suivis par git : un document jamais ajouté n'existe ni sur GitHub ni en CI.
 export function publicMarkdown(): string[] {
-  const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.md"], {
+  const listed = execFileSync("git", ["ls-files", "--cached", "--", "*.md"], {
     cwd: ROOT,
     encoding: "utf8",
   });
