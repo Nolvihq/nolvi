@@ -343,3 +343,27 @@ describe("publication jamais appelée par le dry run (D-04)", () => {
     },
   );
 });
+
+describe("scripts de release : listes vides et échecs visibles (LW-02)", () => {
+  const code = (rel: string): string =>
+    read(rel)
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*#/.test(line))
+      .join("\n");
+
+  it("release-smoke.sh ne lit pas la liste des services par substitution de processus, qui avale l'échec de docker", () => {
+    const smoke = code("scripts/release-smoke.sh");
+
+    expect(smoke).not.toMatch(/mapfile[^\n]*<\s*<\(/);
+    expect(smoke).toMatch(/listed="\$\(docker compose[^\n]*config --services\)" \|\|/);
+    expect(smoke).toContain('mapfile -t services <<<"$listed"');
+  });
+
+  it("release-dry-run.sh développe le tableau de services sans variable non liée quand il est vide (bash 3.2)", () => {
+    const dryRun = code("scripts/release-dry-run.sh");
+    const bareExpansions = dryRun.split(/\r?\n/).filter((line) => line.includes('"${services[@]}"') && !line.includes("services[@]+"));
+
+    expect(bareExpansions).toEqual([]);
+    expect(dryRun).toContain('${services[@]+"${services[@]}"}');
+  });
+});

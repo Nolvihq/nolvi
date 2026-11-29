@@ -54,7 +54,17 @@ compose_file="${repo_dir}/${COMPOSE_FILE_NAME}"
 
 services=("$@")
 if [ "${#services[@]}" -eq 0 ]; then
-  mapfile -t services < <(docker compose -f "$compose_file" config --services 2>/dev/null)
+  # Lecture dans une variable d'abord : l'échec d'une substitution de processus ne ferait pas échouer set -e, et un
+  # fichier compose cassé donnerait une liste vide, signalée trop tard et sans sa vraie cause.
+  listed="$(docker compose -f "$compose_file" config --services)" || {
+    echo "[release-smoke] ECHEC : docker compose config --services a échoué pour ${compose_file}" >&2
+    exit 1
+  }
+  if [ -z "$listed" ]; then
+    echo "[release-smoke] ECHEC : aucun service dans ${compose_file}" >&2
+    exit 1
+  fi
+  mapfile -t services <<<"$listed"
 fi
 
 in_list() {

@@ -55,12 +55,12 @@ git -c core.autocrlf=false -c core.eol=lf worktree add --detach "$worktree" "$sh
 version="$(cd "$worktree" && node scripts/release.mjs version "$tag" --check-kessel-version)"
 log "tag ${tag} -> version ${version}"
 
-(cd "$worktree" && bash scripts/release-images.sh "$version" "${services[@]}")
+(cd "$worktree" && bash scripts/release-images.sh "$version" ${services[@]+"${services[@]}"})
 
 smoke_line=""
 if [ "$run_smoke" = "1" ]; then
   smoke_log="${tmp}/smoke.log"
-  (cd "$worktree" && bash scripts/release-smoke.sh "$version" "${services[@]}") 2>&1 | tee "$smoke_log"
+  (cd "$worktree" && bash scripts/release-smoke.sh "$version" ${services[@]+"${services[@]}"}) 2>&1 | tee "$smoke_log"
   smoke_line="$(grep '^\[release-smoke\] SUCCESS' "$smoke_log" || true)"
 fi
 
