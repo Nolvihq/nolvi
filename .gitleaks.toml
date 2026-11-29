@@ -1,0 +1,24 @@
+# Configuration gitleaks de Kessel (D-09).
+# Règles par défaut conservées, plus une seule liste d'exceptions très étroite.
+title = "Kessel : gitleaks"
+
+[extend]
+useDefault = true
+
+# Valeurs factices des fichiers de test. Condition AND : une exception ne joue que si
+# la règle, le chemin ET la valeur correspondent. Une vraie clé dans un spec, une autre
+# règle (AWS, GitHub, ...) ou une valeur inconnue continuent donc de lever une alerte.
+[[allowlists]]
+description = "Valeurs factices des specs : jamais un secret réel, voir le tableau de triage du plan 01-03"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''\.spec\.ts$''']
+regexes = [
+  # Motif de remplissage 0123456789abcdef (migrate-reprise, ai-proposals, startup-guard)
+  '''0123456789abcdef''',
+  # Sentinelles des tests e-facturation (connect-einvoice-dto, einvoice-connection)
+  '''secret-sentinelle-[0-9a-f]{6}''',
+  # Valeurs "fraîches" de startup-guard.spec.ts : fixtures vérifiant qu'elles ne sont pas publiées
+  '''3f9c1e7a5b2d4c6e8f0a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e''',
+  '''Zq8xWm3kP0vN7rT2yB5uH9cL4dF6gJ1sA8eQ3wR0tY7iO2pK5zX9nM4bV6cL1aS3''',
+]
