@@ -94,8 +94,16 @@ esac
 # Invocation compose unique, réutilisée par pull, up, ps, exec, logs et down (un `ps` nu prendrait docker-compose.yml).
 compose=(docker compose -p kessel-smoke -f "$compose_file" --env-file "$ENV_FILE")
 
+drill_step=""
+
 cleanup() {
   local status=$?
+  # Une commande de l'exercice opérateur qui échoue (set -e) arrive ici : on nomme l'étape avant le down -v.
+  if [ "$status" -ne 0 ] && [ -n "$drill_step" ]; then
+    echo "[release-smoke] ECHEC : étape de l'exercice opérateur : ${drill_step}" >&2
+    "${compose[@]}" logs --tail=50 api >&2 || true
+  fi
+  cd /
   if [ "${KEEP_UP:-0}" != "1" ]; then
     "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
     rm -rf "$tmp"
@@ -286,6 +294,94 @@ done
 if [ "${#probed[@]}" -eq 0 ]; then
   echo "[release-smoke] ECHEC : aucun service sondé parmi : ${services[*]}" >&2
   exit 1
+fi
+
+# Exercice opérateur (OSS-04), dès que l'api est sondée : sauvegarde et restauration de la base dans une base
+# recréée, sauvegarde et restauration du volume MinIO, mise à jour du tag d'image. Les lignes de commande sont
+# celles du guide d'auto-hébergement (docs/self-hosting.md, plan 01-10, comparées par une spec de parité), une
+# commande par ligne, sur les variables COMPOSE, ENV_FILE, MINIO_VOLUME et NEW_TAG. Le guide les lance depuis le
+# dossier d'installation ; le smoke depuis son dossier mktemp, où vivent le dump et l'archive (supprimés à la sortie).
+# Pas de `pull` ici : les images sont locales.
+drill_begin() {
+  drill_step="$1"
+  drill_started="$(date +%s)"
+}
+
+drill_end() {
+  log "drill ${drill_step} OK ($(( $(date +%s) - drill_started )) s)"
+  drill_step=""
+}
+
+minio_has_bucket() {
+  docker run --rm -v "$MINIO_VOLUME":/data "$ALPINE_IMAGE" test -d /data/kessel-signed
+}
+
+if in_list api "${probed[@]}"; then
+  COMPOSE="docker compose -p kessel-smoke -f ${compose_file} --env-file ${ENV_FILE}"
+  MINIO_VOLUME="kessel-smoke_miniodata"
+  NEW_TAG="latest"
+  ALPINE_IMAGE="alpine:3.24"
+  cd "$tmp"
+
+  drill_begin "comptage des migrations"
+  migrations_before="$($COMPOSE exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select count(*) from \"_prisma_migrations\""')"
+  migrations_before="${migrations_before//[[:space:]]/}"
+  [[ "$migrations_before" =~ ^[1-9][0-9]*$ ]] || { echo "[release-smoke] ECHEC : comptage _prisma_migrations illisible ('${migrations_before}')" >&2; exit 1; }
+  log "drill _prisma_migrations : ${migrations_before} ligne(s)"
+  drill_end
+
+  drill_begin "sauvegarde de la base (pg_dump -Fc)"
+  $COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > kessel-db.dump
+  [ -s kessel-db.dump ] || { echo "[release-smoke] ECHEC : kessel-db.dump vide" >&2; exit 1; }
+  log "drill kessel-db.dump : $(wc -c < kessel-db.dump) octets"
+  drill_end
+
+  drill_begin "restauration dans une base recréée (pg_restore)"
+  converged_before="$(converged_count)"
+  $COMPOSE stop api
+  $COMPOSE exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+  $COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < kessel-db.dump
+  $COMPOSE up -d api
+  wait_converged_above "$converged_before"
+  wait_api_health
+  check_api_not_restarted
+  migrations_after="$($COMPOSE exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select count(*) from \"_prisma_migrations\""')"
+  migrations_after="${migrations_after//[[:space:]]/}"
+  if [ "$migrations_after" != "$migrations_before" ]; then
+    echo "[release-smoke] ECHEC : _prisma_migrations ${migrations_before} avant, ${migrations_after} après la restauration" >&2
+    exit 1
+  fi
+  log "drill _prisma_migrations inchangé après restauration : ${migrations_after}"
+  drill_end
+
+  drill_begin "sauvegarde et restauration du volume MinIO"
+  minio_has_bucket || { echo "[release-smoke] ECHEC : bucket kessel-signed absent du volume avant la sauvegarde" >&2; exit 1; }
+  docker run --rm -v "$MINIO_VOLUME":/data alpine:3.24 tar czf - -C /data . > kessel-minio.tgz
+  [ -s kessel-minio.tgz ] || { echo "[release-smoke] ECHEC : kessel-minio.tgz vide" >&2; exit 1; }
+  $COMPOSE stop minio
+  docker run --rm -i -v "$MINIO_VOLUME":/data alpine:3.24 sh -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' < kessel-minio.tgz
+  $COMPOSE start minio
+  minio_has_bucket || { echo "[release-smoke] ECHEC : bucket kessel-signed absent du volume après la restauration" >&2; exit 1; }
+  wait_api_health
+  log "drill kessel-minio.tgz : $(wc -c < kessel-minio.tgz) octets, bucket kessel-signed restauré"
+  drill_end
+
+  drill_begin "mise à jour du tag d'image (KESSEL_IMAGE_TAG=${NEW_TAG})"
+  api_before="$("${compose[@]}" ps -q api)"
+  grep -q '^KESSEL_IMAGE_TAG=' "$ENV_FILE" && sed -i "s/^KESSEL_IMAGE_TAG=.*/KESSEL_IMAGE_TAG=$NEW_TAG/" "$ENV_FILE" || echo "KESSEL_IMAGE_TAG=$NEW_TAG" >> "$ENV_FILE"
+  $COMPOSE up -d
+  if [ "$("${compose[@]}" ps -q api)" = "$api_before" ]; then
+    dump_and_fail api "conteneur api non recréé après le changement de KESSEL_IMAGE_TAG"
+  fi
+  for service in "${KESSEL_SERVICES[@]}"; do
+    check_running_image "$service" "$NEW_TAG"
+  done
+  wait_converged_above 0
+  wait_api_health
+  drill_end
+
+  cd /
+  log "drill OK: backup, restore, minio, update"
 fi
 
 log "SUCCESS ${probed[*]} (${version})"
