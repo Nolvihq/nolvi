@@ -113,7 +113,7 @@ docker compose -f docker-compose.yml --env-file .env up -d --build
 refuses to start while one of its example secrets is still in use (see [UPGRADE.md](UPGRADE.md)).
 
 With release images, once a release is published on GitHub: download `docker-compose.release.yml`,
-`.env.example` and `Caddyfile` from the release, write `.env`, then run:
+`kessel.env.example` and `Caddyfile` from the release, write `.env`, then run:
 
 ```bash
 docker compose -f docker-compose.release.yml --env-file .env up -d

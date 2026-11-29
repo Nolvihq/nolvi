@@ -89,6 +89,7 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
+          fetch-tags: true
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -104,11 +105,27 @@ jobs:
           node scripts/release.mjs notes "$RELEASE_TAG" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Étiquette latest réservée à la version la plus haute
+        run: |
+          is_latest="$(node scripts/release.mjs is-latest "$RELEASE_TAG")"
+          echo "IS_LATEST=${is_latest}" >> "$GITHUB_ENV"
+
       - name: Construction des images
         run: bash scripts/release-images.sh "$VERSION"
 
       - name: Smoke à froid et exercice opérateur
         run: bash scripts/release-smoke.sh "$VERSION"
+
+      # Avant tout push : un brouillon est invisible, et la création vérifie le tag (--verify-tag). Si elle échoue
+      # (release déjà existante, tag absent), aucune image publique n'est sortie sans release. GitHub renomme un
+      # asset dont le nom commence par un point (.env.example deviendrait default.env.example) : le modèle
+      # d'environnement est publié sous le nom kessel.env.example, celui que docs/self-hosting.md télécharge.
+      - name: Release brouillon
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp .env.example "$RUNNER_TEMP/kessel.env.example"
+          gh release create "$RELEASE_TAG" --draft --verify-tag --title "Kessel $VERSION" --notes-file "$RUNNER_TEMP/notes.md" docker-compose.release.yml "$RUNNER_TEMP/kessel.env.example" Caddyfile
 
       - name: Connexion à GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -118,9 +135,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push des images testées
-        run: bash scripts/release-push.sh "$VERSION" --confirm-push
-
-      - name: Release brouillon
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$RELEASE_TAG" --draft --verify-tag --title "Kessel $VERSION" --notes-file "$RUNNER_TEMP/notes.md" docker-compose.release.yml .env.example Caddyfile
+        run: |
+          args=(--confirm-push)
+          if [ "$IS_LATEST" = "true" ]; then args+=(--latest); fi
+          bash scripts/release-push.sh "$VERSION" "${args[@]}"

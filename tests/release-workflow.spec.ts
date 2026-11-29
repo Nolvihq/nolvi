@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { extractChangelogSection, normalizeTag } from "../scripts/release.mjs";
+import { extractChangelogSection, isHighestVersion, normalizeTag } from "../scripts/release.mjs";
 
 // Gardes de la release (phase 1 v1.4, OSS-03) : normalisation du tag (D-11), notes tirées de CHANGELOG.md, parité du
 // compose de release avec le compose source (D-17). Lecture de fichiers uniquement : ni Docker, ni réseau.
@@ -29,8 +29,35 @@ describe("normalizeTag (D-11)", () => {
     expect(versions).toEqual(["1.3.0", "1.3.0", "10.20.30"]);
   });
 
-  it.each(["1.3", "v1", "v1.3.0-rc1", "v1.3.0+build", "", "v1.3; rm -rf /"])("refuse le tag %j", (tag) => {
-    expect(() => normalizeTag(tag)).toThrow();
+  it.each(["1.3", "v1", "v1.3.0-rc1", "v1.3.0+build", "", "v1.3; rm -rf /", "v01.4.0", "v1.04.0", "v1.4.00", "v00.1"])(
+    "refuse le tag %j",
+    (tag) => {
+      expect(() => normalizeTag(tag)).toThrow();
+    },
+  );
+
+  it("accepte un zéro seul comme numéro (v0.9.0, v1.0, v1.4.0)", () => {
+    expect(["v0.9.0", "v1.0", "v1.4.0"].map((tag) => normalizeTag(tag))).toEqual(["0.9.0", "1.0.0", "1.4.0"]);
+  });
+});
+
+describe("isHighestVersion (MD-01, latest)", () => {
+  const tags = ["v1.3.0", "v1.4.0", "v1.10.0", "v1.4.0-rc1", "nightly"];
+
+  it("compare numériquement et ignore les tags qui ne sont pas des versions de release", () => {
+    expect(isHighestVersion("v1.10.0", tags)).toBe(true);
+    expect(isHighestVersion("v1.4.0", tags)).toBe(false);
+    expect(isHighestVersion("v1.3.0", tags)).toBe(false);
+  });
+
+  it("traite vX.Y et vX.Y.0 comme la même version et accepte un tag absent de la liste", () => {
+    expect(isHighestVersion("v1.10", ["v1.10.0"])).toBe(true);
+    expect(isHighestVersion("v2.0.0", tags)).toBe(true);
+    expect(isHighestVersion("v1.4.0", [])).toBe(true);
+  });
+
+  it("refuse un tag qui n'est pas une version de release", () => {
+    expect(() => isHighestVersion("v1.4.0-rc1", tags)).toThrow();
   });
 });
 
@@ -190,6 +217,7 @@ describe(".github/workflows/release.yml (D-04)", () => {
   const PIPELINE = ["scripts/release.mjs version", "scripts/release.mjs notes", "scripts/release-images.sh", "scripts/release-smoke.sh"];
   const runOf = (job: WorkflowJob): string[] => job.steps.map((step) => step.run ?? "");
   const indexOf = (job: WorkflowJob, needle: string): number => runOf(job).findIndex((run) => run.includes(needle));
+  const RELEASE_ENV_ASSET = "kessel.env.example";
   const inner = (expr: string | undefined): string => (expr ?? "").replace(/^\$\{\{\s*/, "").replace(/\s*\}\}$/, "");
 
   it("se déclenche sur les tags v* et sur workflow_dispatch (tag requis, publish booléen faux par défaut)", () => {
@@ -220,7 +248,7 @@ describe(".github/workflows/release.yml (D-04)", () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
 
-  it("seul publish se connecte à GHCR, pousse et crée la release brouillon, après le smoke", () => {
+  it("seul publish se connecte à GHCR, crée la release brouillon puis pousse, tout après le smoke", () => {
     const { "dry-run": dryRun, publish } = workflow.jobs;
     const smoke = indexOf(publish, "scripts/release-smoke.sh");
     const login = publish.steps.findIndex((step) => (step.uses ?? "").startsWith("docker/login-action@"));
@@ -228,17 +256,51 @@ describe(".github/workflows/release.yml (D-04)", () => {
     const draft = indexOf(publish, "gh release create");
 
     expect(JSON.stringify(dryRun)).not.toMatch(/docker\/login-action|release-push\.sh|gh release/);
-    expect(login).toBeGreaterThan(smoke);
+    expect(draft).toBeGreaterThan(smoke);
+    // MD-01 : le brouillon (qui vérifie le tag) existe avant la première image publique.
+    expect(login).toBeGreaterThan(draft);
     expect(push).toBeGreaterThan(login);
-    expect(draft).toBeGreaterThan(push);
+  });
+
+  it("ne pousse latest que si la version est la plus haute (MD-01), sous la garde de publication", () => {
+    const { publish } = workflow.jobs;
+    const latestStep = indexOf(publish, "release.mjs is-latest");
+    const pushRun = runOf(publish)[indexOf(publish, "scripts/release-push.sh")];
+
+    expect(latestStep).toBeGreaterThanOrEqual(0);
+    expect(latestStep).toBeLessThan(indexOf(publish, "scripts/release-push.sh"));
+    expect(pushRun).toContain("--confirm-push");
+    expect(pushRun).toMatch(/IS_LATEST"\s*=\s*"true"/);
+    expect(pushRun).toContain("--latest");
+    // Les tags servent à comparer : le checkout du job publish les récupère.
+    expect(publish.steps[0].with?.["fetch-tags"]).toBe(true);
+    expect(publish.if).toContain(GATE);
   });
 
   it("la release brouillon vérifie le tag, prend les notes du CHANGELOG et joint les fichiers d'installation", () => {
     const line = runOf(workflow.jobs.publish).find((run) => run.includes("gh release create")) ?? "";
 
-    for (const part of ["--draft", "--verify-tag", "--notes-file", "docker-compose.release.yml", ".env.example", "Caddyfile"]) {
+    for (const part of ["--draft", "--verify-tag", "--notes-file", "docker-compose.release.yml", RELEASE_ENV_ASSET, "Caddyfile"]) {
       expect(line, part).toContain(part);
     }
+  });
+
+  // HR-01 : GitHub renomme un asset dont le nom commence par un point (.env.example devient default.env.example),
+  // donc le curl du guide d'installation donnerait 404. Le modèle est copié sous un nom sans point.
+  it("aucun asset de la release ne commence par un point, et le guide télécharge exactement ces noms", () => {
+    const run = runOf(workflow.jobs.publish).find((text) => text.includes("gh release create")) ?? "";
+    const createLine = run.split(/\r?\n/).find((line) => line.includes("gh release create")) ?? "";
+    const assets = createLine
+      .split(/\s+/)
+      .filter((word) => /\.(yml|example)"?$/.test(word) || word.endsWith("Caddyfile") || word.endsWith('Caddyfile"'))
+      .map((word) => word.replace(/"/g, "").split("/").pop() ?? "");
+    const guide = read("docs/self-hosting.md");
+    const downloaded = [...guide.matchAll(/releases\/download\/<version>\/(\S+)/g)].map((match) => match[1]);
+
+    expect(assets.sort()).toEqual(["Caddyfile", "docker-compose.release.yml", RELEASE_ENV_ASSET].sort());
+    expect(assets.filter((name) => name.startsWith("."))).toEqual([]);
+    expect(run).toContain(`cp .env.example "$RUNNER_TEMP/${RELEASE_ENV_ASSET}"`);
+    expect(downloaded.sort()).toEqual(assets.sort());
   });
 
   it("aucune expression dans un run, actions épinglées par SHA, seul secret GITHUB_TOKEN dans publish", () => {
@@ -264,7 +326,14 @@ describe("publication jamais appelée par le dry run (D-04)", () => {
     expect(codeLines(rel).filter((line) => /release-push\.sh|docker push|docker login/.test(line))).toEqual([]);
   });
 
-  it.each([[["1.3.0"]], [["9.9.9"]], [["1.3", "--confirm-push"]], [["1.3.0; id", "--confirm-push"]]])(
+  it.each([
+    [["1.3.0"]],
+    [["9.9.9"]],
+    [["1.3", "--confirm-push"]],
+    [["1.3.0; id", "--confirm-push"]],
+    [["1.3.0", "--confirm-push", "--force"]],
+    [["1.3.0", "--confirm-push", "--latest", "extra"]],
+  ])(
     "scripts/release-push.sh refuse %j (sortie 2, aucun appel docker)",
     (args) => {
       const result = spawnSync("bash", ["scripts/release-push.sh", ...args], { cwd: ROOT, encoding: "utf8" });

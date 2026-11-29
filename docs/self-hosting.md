@@ -35,11 +35,11 @@ Create an installation directory and download the three release assets of the ve
 ```bash
 mkdir -p /opt/kessel && cd /opt/kessel
 curl -fLO https://github.com/assinscreedFC/kessel/releases/download/<version>/docker-compose.release.yml
-curl -fLO https://github.com/assinscreedFC/kessel/releases/download/<version>/.env.example
+curl -fLO https://github.com/assinscreedFC/kessel/releases/download/<version>/kessel.env.example
 curl -fLO https://github.com/assinscreedFC/kessel/releases/download/<version>/Caddyfile
 ```
 
-The commands of this guide run from this directory.
+`kessel.env.example` is the `.env.example` of the repository, published under a name without a leading dot because GitHub renames release assets that start with a dot. The commands of this guide run from this directory.
 
 ### From source
 
@@ -77,10 +77,10 @@ The script generates `POSTGRES_PASSWORD` (and the matching password inside `DATA
 
 ### Without Node.js: `openssl`
 
-Copy the template, restrict its permissions, then replace each secret with a generated value:
+Copy the template (`kessel.env.example` in a release install, `.env.example` in a clone), restrict its permissions, then replace each secret with a generated value:
 
 ```bash
-cp .env.example .env
+cp kessel.env.example .env   # in a clone: cp .env.example .env
 chmod 600 .env
 openssl rand -hex 16       # POSTGRES_PASSWORD, and the same value as the password inside DATABASE_URL
 openssl rand -hex 32       # BETTER_AUTH_SECRET

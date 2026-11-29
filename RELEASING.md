@@ -15,9 +15,14 @@ Automated, and gated:
   `kessel-portal`, `kessel-facturx`), starts them cold with `docker-compose.release.yml` and runs the operator
   drill. It never pushes anything.
 - Its `publish` job runs only when the repository variable `KESSEL_RELEASE_PUBLISH` is `true` (and, for a manual
-  run, when the `publish` input is also true). It rebuilds and smoke-tests its own images, pushes them with
-  `bash scripts/release-push.sh <version> --confirm-push`, then creates a **draft** GitHub release with the
-  notes of `CHANGELOG.md` and three assets: `docker-compose.release.yml`, `.env.example` and `Caddyfile`.
+  run, when the `publish` input is also true). It rebuilds and smoke-tests its own images, then creates a **draft**
+  GitHub release (this verifies the tag before anything is public) with the notes of `CHANGELOG.md` and three
+  assets: `docker-compose.release.yml`, `kessel.env.example` (a copy of `.env.example`: GitHub renames an asset
+  whose name starts with a dot) and `Caddyfile`. Only then does it push the images with
+  `bash scripts/release-push.sh <version> --confirm-push`. The `latest` image tag moves (`--latest`) only when
+  `node scripts/release.mjs is-latest <tag>` finds that the version is the highest `vX.Y.Z` tag, so a re-run on an
+  older tag never moves `latest` backwards. If the draft step fails (for example a release already exists for the
+  tag), nothing was pushed: delete the stale draft and run again.
 - Without the variable, the gate is closed: a tag push only runs the dry run.
 
 Only the owner does the rest: legal review, history decision, merges to `main`, repository settings, the tag,
