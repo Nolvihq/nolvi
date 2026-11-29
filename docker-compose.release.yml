@@ -133,12 +133,20 @@ services:
     image: ghcr.io/assinscreedfc/kessel-web:${KESSEL_IMAGE_TAG:-latest}
     restart: unless-stopped
 
+  # Client portal (D-16): static Vite build served by nginx, behind Caddy on the portal origin (:5174 locally).
+  # Internal network only (no `ports:`): Caddy sends /portal/* to the api and everything else here.
+  portal:
+    image: ghcr.io/assinscreedfc/kessel-portal:${KESSEL_IMAGE_TAG:-latest}
+    restart: unless-stopped
+
   caddy:
     image: caddy:2
     restart: unless-stopped
+    # Host ports are configurable so a second stack (or the release smoke) can use free ones; the defaults keep 80/443/5174.
     ports:
-      - "80:80"
-      - "443:443"
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+      - "${CADDY_PORTAL_PORT:-5174}:5174"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
@@ -146,6 +154,7 @@ services:
     depends_on:
       - api
       - web
+      - portal
 
 volumes:
   pgdata:
