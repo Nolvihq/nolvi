@@ -140,6 +140,24 @@ describe("parseSets", () => {
     expect(() => parseSets(["FOO"])).toThrow();
     expect(() => parseSets(["FOO=a\nBAR=b"])).toThrow();
   });
+
+  // LW-03 : la valeur est écrite telle quelle dans .env.
+  it.each([
+    ['guillemet double (sortie d\'une ligne DATABASE_URL="...")', 'pa"ss'],
+    ["dollar (interpolé par Docker Compose)", "pa$word"],
+    ["blanc suivi de # (commentaire dotenv)", "secret #fin"],
+    ["tabulation suivie de #", "secret\t#fin"],
+  ])("refuse une valeur avec un %s", (_label, value) => {
+    expect(() => parseSets([`PASSWORD=${value}`])).toThrow(/PASSWORD/);
+  });
+
+  it("accepte un # collé et les caractères d'URL courants", () => {
+    expect(parseSets(["A=abc#def", "B=https://x.example/p?a=1&b=2#frag", "C=a-b_c.d/e:f@g%20h"])).toEqual({
+      A: "abc#def",
+      B: "https://x.example/p?a=1&b=2#frag",
+      C: "a-b_c.d/e:f@g%20h",
+    });
+  });
 });
 
 describe("scripts/init-env.mjs", () => {

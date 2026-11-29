@@ -69,7 +69,9 @@ export function renderEnv(exampleText, values) {
 }
 
 // Paires KEY=VALUE des options --set. Le nom suit la convention des variables d'environnement ; une valeur sur
-// plusieurs lignes est refusée, elle injecterait d'autres variables dans le fichier.
+// plusieurs lignes est refusée, elle injecterait d'autres variables dans le fichier. Sont refusés aussi, car la
+// valeur est écrite telle quelle dans .env : le guillemet double (sortie d'une ligne entre guillemets), le dollar
+// (interpolé par Docker Compose à la lecture de .env) et un blanc suivi de # (début de commentaire pour dotenv).
 export function parseSets(pairs) {
   const sets = {};
   for (const pair of pairs) {
@@ -81,6 +83,9 @@ export function parseSets(pairs) {
     const value = pair.slice(separator + 1);
     if (/[\r\n]/.test(value)) {
       throw new Error(`--set ${key} : la valeur ne peut pas contenir de retour à la ligne.`);
+    }
+    if (/["$]|\s#/.test(value)) {
+      throw new Error(`--set ${key} : la valeur ne peut pas contenir de guillemet double, de $ ni de blanc suivi de #.`);
     }
     sets[key] = value;
   }

@@ -73,6 +73,8 @@ node scripts/init-env.mjs --out /opt/kessel/.env \
   --set PORTAL_APP_URL=https://portal.example.com
 ```
 
+A `--set` value is written as is: the script refuses one that contains a double quote, a `$` (Docker Compose would interpolate it) or a blank followed by `#` (read as a comment). Edit `.env` by hand for such a value.
+
 The script generates `POSTGRES_PASSWORD` (and the matching password inside `DATABASE_URL`), `BETTER_AUTH_SECRET`, `PAYMENT_LINK_SECRET`, `MINIO_ROOT_PASSWORD` and the same value for `MINIO_SECRET_KEY`, `SIGNING_P12_PASSPHRASE`, `PORTAL_JWT_SECRET`, `WEBHOOK_ENCRYPTION_KEY` and `EINVOICE_CREDENTIALS_KEYS`. It empties `STRIPE_WEBHOOK_SECRET` and `ANTHROPIC_API_KEY`, and keeps the `STRIPE_SECRET_KEY` placeholder.
 
 ### Without Node.js: `openssl`
