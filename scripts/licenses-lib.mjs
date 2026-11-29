@@ -210,7 +210,15 @@ export function validateOverrides(overrides) {
   return overrides;
 }
 
-export const OVERRIDES = validateOverrides({});
+// Clés en minuscules. saxonche : le paquet PyPI n'a aucune métadonnée de licence, Saxonica documente SaxonC-HE sous
+// MPL-2.0 (page produit relue le 2026-11-29).
+export const OVERRIDES = validateOverrides({
+  saxonche: {
+    license: "MPL-2.0",
+    reason: "PyPI metadata carries no licence field; Saxonica documents SaxonC-HE (the saxonche wheel) as MPL-2.0",
+    source: "https://www.saxonica.com/saxon-c/index.xml",
+  },
+});
 
 /**
  * Licence effective d'un paquet : la surcharge gagne sur la déclaration.
@@ -220,7 +228,46 @@ export const OVERRIDES = validateOverrides({});
  * @returns {string}
  */
 export function effectiveLicense(name, declared, overrides = OVERRIDES) {
-  return overrides[name]?.license ?? declared ?? "";
+  return (overrides[name] ?? overrides[name.toLowerCase()])?.license ?? declared ?? "";
+}
+
+// --- Python ----------------------------------------------------------------------------------------------------------
+// Classifiers PyPI vus dans l'inventaire de l'image Factur-X, plus les copyleft usuels pour qu'ils soient refusés
+// nommément. Un classifier absent de la table donne « Unknown » : refusé tant qu'une surcharge ne le couvre pas.
+const PYTHON_CLASSIFIERS = new Map([
+  ["License :: OSI Approved :: MIT License", "MIT"],
+  ["License :: OSI Approved :: BSD License", "BSD"], // 2 ou 3 clauses : les deux sont permises
+  ["License :: OSI Approved :: Apache Software License", "Apache-2.0"],
+  ["License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)", "MPL-2.0"],
+  ["License :: OSI Approved :: Mozilla Public License 1.1 (MPL 1.1)", "MPL-1.1"],
+  ["License :: OSI Approved :: ISC License (ISCL)", "ISC"],
+  ["License :: OSI Approved :: Python Software Foundation License", "PSF-2.0"],
+  ["License :: OSI Approved :: GNU Lesser General Public License v2 or later (LGPLv2+)", "LGPL-2.0-or-later"],
+  ["License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)", "LGPL-3.0-or-later"],
+  ["License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)", "GPL-2.0-or-later"],
+  ["License :: OSI Approved :: GNU General Public License v2 (GPLv2)", "GPL-2.0-only"],
+  ["License :: OSI Approved :: GNU General Public License v3 (GPLv3)", "GPL-3.0-only"],
+  ["License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)", "GPL-3.0-or-later"],
+  ["License :: OSI Approved :: GNU Affero General Public License v3", "AGPL-3.0-only"],
+  ["License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)", "AGPL-3.0-or-later"],
+]);
+
+/**
+ * Licence d'une distribution Python, en expression SPDX. Ordre : surcharge, License-Expression (PEP 639), classifiers
+ * (plusieurs classifiers se lisent comme des alternatives, donc OR), puis champ License. Le champ License passe en
+ * dernier : il contient souvent un texte de copyright. Sans aucune information : chaîne vide (donc inconnue).
+ * @param {{ name: string, license_expression?: string, license?: string, classifiers?: string[] }} dist
+ * @returns {string}
+ */
+export function classifyPython(dist) {
+  const overridden = effectiveLicense(dist.name, "");
+  if (overridden) return overridden;
+  if (dist.license_expression?.trim()) return dist.license_expression.trim();
+  const classifiers = dist.classifiers ?? [];
+  if (classifiers.length > 0) {
+    return [...new Set(classifiers.map((c) => PYTHON_CLASSIFIERS.get(c.trim()) ?? "Unknown"))].join(" OR ");
+  }
+  return dist.license?.trim() ?? "";
 }
 
 // --- Binaires de plateforme ------------------------------------------------------------------------------------------

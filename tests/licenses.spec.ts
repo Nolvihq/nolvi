@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   OVERRIDES,
+  classifyPython,
+  effectiveLicense,
   evaluateExpression,
   isPlatformBinary,
   renderNoticesSection,
@@ -228,5 +230,135 @@ describe("renderNoticesSection", () => {
 
     // Assert
     expect(lines).toEqual(["dup | MIT | https://a"]);
+  });
+});
+
+describe("classifyPython (D-09)", () => {
+  const dist = (fields: object) => ({ name: "x", license_expression: "", license: "", classifiers: [], ...fields });
+
+  it("préfère le champ License-Expression (PEP 639)", () => {
+    // Act
+    const licence = classifyPython(
+      dist({ license_expression: "MIT", classifiers: ["License :: OSI Approved :: Apache Software License"] }),
+    );
+
+    // Assert
+    expect(licence).toBe("MIT");
+  });
+
+  it.each([
+    ["License :: OSI Approved :: MIT License", "MIT"],
+    ["License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)", "MPL-2.0"],
+    ["License :: OSI Approved :: Apache Software License", "Apache-2.0"],
+  ])("traduit le classifier %s en %s", (classifier, expected) => {
+    // Act
+    const licence = classifyPython(dist({ classifiers: [classifier] }));
+
+    // Assert
+    expect(licence).toBe(expected);
+  });
+
+  it("donne un verdict autorisé pour le classifier BSD", () => {
+    // Act
+    const licence = classifyPython(dist({ classifiers: ["License :: OSI Approved :: BSD License"] }));
+
+    // Assert
+    expect(evaluateExpression(licence).allowed).toBe(true);
+  });
+
+  it("combine plusieurs classifiers avec OR (pyphen) et autorise le résultat", () => {
+    // Arrange
+    const pyphen = dist({
+      classifiers: [
+        "License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)",
+        "License :: OSI Approved :: GNU Lesser General Public License v2 or later (LGPLv2+)",
+        "License :: OSI Approved :: Mozilla Public License 1.1 (MPL 1.1)",
+      ],
+    });
+
+    // Act
+    const licence = classifyPython(pyphen);
+
+    // Assert
+    expect(licence).toContain(" OR ");
+    expect(evaluateExpression(licence).allowed).toBe(true);
+  });
+
+  it("refuse un paquet dont le seul classifier est GPL", () => {
+    // Act
+    const licence = classifyPython(
+      dist({ classifiers: ["License :: OSI Approved :: GNU General Public License v3 (GPLv3)"] }),
+    );
+
+    // Assert
+    expect(evaluateExpression(licence).allowed).toBe(false);
+  });
+
+  it("retombe sur le champ License quand il n'y a ni expression ni classifier", () => {
+    // Act
+    const licence = classifyPython(dist({ license: "BSD-3-Clause" }));
+
+    // Assert
+    expect(licence).toBe("BSD-3-Clause");
+  });
+
+  it("ignore un champ License qui est un texte de copyright quand un classifier existe", () => {
+    // Act
+    const licence = classifyPython(
+      dist({ license: "Copyright (c) 2016, Someone", classifiers: ["License :: OSI Approved :: BSD License"] }),
+    );
+
+    // Assert
+    expect(evaluateExpression(licence).allowed).toBe(true);
+  });
+
+  it("traite un classifier inconnu comme inconnu, donc refusé", () => {
+    // Act
+    const licence = classifyPython(dist({ classifiers: ["License :: Other/Proprietary License"] }));
+
+    // Assert
+    expect(evaluateExpression(licence).allowed).toBe(false);
+    expect(evaluateExpression(licence).reason).toMatch(/unknown/i);
+  });
+
+  it("refuse une distribution sans aucune information de licence", () => {
+    // Act
+    const licence = classifyPython(dist({ name: "mystere" }));
+
+    // Assert
+    expect(evaluateExpression(licence).allowed).toBe(false);
+  });
+
+  it("applique la surcharge saxonche (MPL-2.0, raison et source) avant l'évaluation", () => {
+    // Arrange
+    const entry = OVERRIDES["saxonche"];
+
+    // Act
+    const licence = classifyPython(dist({ name: "saxonche" }));
+
+    // Assert
+    expect(entry.license).toBe("MPL-2.0");
+    expect(entry.reason.length).toBeGreaterThan(10);
+    expect(entry.source).toMatch(/^https:\/\/www\.saxonica\.com\//);
+    expect(licence).toBe("MPL-2.0");
+    expect(effectiveLicense("saxonche", "")).toBe("MPL-2.0");
+  });
+});
+
+describe("renderNoticesSection pour Python", () => {
+  it("garde le format et le tri du bloc npm", () => {
+    // Act
+    const lines = renderNoticesSection([
+      { name: "weasyprint", license: "BSD", homepage: "https://doc.courtbouillon.org/weasyprint/" },
+      { name: "Jinja2", license: "BSD", homepage: "" },
+      { name: "certifi", license: "MPL-2.0", homepage: "https://github.com/certifi/python-certifi" },
+    ]).split("\n");
+
+    // Assert
+    expect(lines).toEqual([
+      "certifi | MPL-2.0 | https://github.com/certifi/python-certifi",
+      "Jinja2 | BSD | -",
+      "weasyprint | BSD | https://doc.courtbouillon.org/weasyprint/",
+    ]);
   });
 });

@@ -716,3 +716,54 @@ zeptomatch | MIT | https://github.com/fabiospampinato/zeptomatch#readme
 zod | MIT | https://zod.dev
 zwitch | MIT | https://github.com/wooorm/zwitch#readme
 === END GENERATED: npm ===
+
+=== BEGIN GENERATED: python (Factur-X service image) ===
+annotated-doc | MIT | https://github.com/fastapi/annotated-doc
+annotated-types | MIT | https://github.com/annotated-types/annotated-types
+anyio | MIT | https://github.com/agronholm/anyio
+brotli | MIT | https://github.com/google/brotli
+certifi | MPL-2.0 | https://github.com/certifi/python-certifi
+cffi | MIT | https://github.com/python-cffi/cffi
+click | BSD-3-Clause | https://github.com/pallets/click/
+cssselect2 | BSD | https://doc.courtbouillon.org/cssselect2/
+factur-x | BSD | https://github.com/akretion/factur-x
+fastapi | MIT | https://github.com/fastapi/fastapi
+fonttools | MIT | http://github.com/fonttools/fonttools
+h11 | MIT | https://github.com/python-hyper/h11
+httpcore | BSD-3-Clause | https://www.encode.io/httpcore/
+httptools | MIT | https://github.com/MagicStack/httptools
+httpx | BSD | https://github.com/encode/httpx
+idna | BSD-3-Clause | https://github.com/kjd/idna
+iniconfig | MIT | https://github.com/pytest-dev/iniconfig
+Jinja2 | BSD | https://github.com/pallets/jinja/
+lxml | BSD-3-Clause | https://lxml.de/
+MarkupSafe | BSD-3-Clause | https://github.com/pallets/markupsafe/
+packaging | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging
+pillow | MIT-CMU | https://python-pillow.github.io
+pluggy | MIT | -
+pycparser | BSD-3-Clause | https://github.com/eliben/pycparser
+pydantic | MIT | https://github.com/pydantic/pydantic
+pydantic_core | MIT | https://github.com/pydantic/pydantic
+pydyf | BSD | https://www.courtbouillon.org/pydyf
+Pygments | BSD-2-Clause | https://pygments.org
+pypdf | BSD-3-Clause | https://github.com/py-pdf/pypdf
+pyphen | GPL-2.0-or-later OR LGPL-2.0-or-later OR MPL-1.1 | https://www.courtbouillon.org/pyphen
+pytest | MIT | https://docs.pytest.org/en/latest/
+pytest-asyncio | Apache-2.0 | https://github.com/pytest-dev/pytest-asyncio
+python-dotenv | BSD-3-Clause | https://github.com/theskumar/python-dotenv
+python-stdnum | LGPL-2.0-or-later | https://arthurdejong.org/python-stdnum/
+PyYAML | MIT | https://pyyaml.org/
+saxonche | MPL-2.0 | https://www.saxonica.com/saxon-c/index.xml
+starlette | BSD-3-Clause | https://github.com/Kludex/starlette
+tinycss2 | BSD | https://www.courtbouillon.org/tinycss2
+tinyhtml5 | MIT | https://github.com/CourtBouillon/tinyhtml5
+typing-inspection | MIT | https://github.com/pydantic/typing-inspection
+typing_extensions | PSF-2.0 | https://github.com/python/typing_extensions
+uvicorn | BSD-3-Clause | https://uvicorn.dev/
+uvloop | Apache-2.0 OR MIT | https://github.com/MagicStack/uvloop
+watchfiles | MIT | https://github.com/samuelcolvin/watchfiles
+weasyprint | BSD | https://weasyprint.org/
+webencodings | BSD | https://github.com/SimonSapin/python-webencodings
+websockets | BSD-3-Clause | https://github.com/python-websockets/websockets
+zopfli | Apache-2.0 | https://github.com/fonttools/py-zopfli
+=== END GENERATED: python ===

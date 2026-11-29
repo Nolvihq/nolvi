@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   NOTICES_HEADER,
+  classifyPython,
   effectiveLicense,
   evaluateExpression,
   extractSection,
@@ -15,7 +16,12 @@ import {
 //
 //   node scripts/licenses-audit.mjs check-npm      évalue tous les paquets du workspace pnpm (prod et dev) ;
 //                                                  code 1 si une licence est incompatible ou inconnue.
-//   node scripts/licenses-audit.mjs write          régénère le bloc npm de THIRD_PARTY_NOTICES.
+//   node scripts/licenses-audit.mjs check-python <json>
+//                                                  même contrôle sur l'inventaire de scripts/python-licenses.py,
+//                                                  lu dans l'image Factur-X.
+//   node scripts/licenses-audit.mjs write [--python-json <json>]
+//                                                  régénère le bloc npm de THIRD_PARTY_NOTICES, et le bloc Python
+//                                                  si un inventaire est fourni.
 //
 // Une mention périmée n'est qu'un avertissement (annotation GitHub) : seul une licence incompatible bloque.
 
@@ -68,6 +74,19 @@ function report(label, packages) {
   return violations.length;
 }
 
+// Inventaire Python : tableau JSON écrit par scripts/python-licenses.py, ramené au même format que l'inventaire npm.
+function readPythonInventory(jsonPath) {
+  if (!jsonPath) throw new Error("chemin de l'inventaire Python manquant");
+  const dists = JSON.parse(readFileSync(resolve(jsonPath), "utf8"));
+  if (!Array.isArray(dists) || dists.length === 0) throw new Error(`inventaire Python vide ou invalide : ${jsonPath}`);
+  return dists.map((dist) => ({
+    name: dist.name,
+    versions: [dist.version],
+    license: classifyPython(dist),
+    homepage: dist.url,
+  }));
+}
+
 const withEffectiveLicense = (packages) =>
   packages.map((pkg) => ({ ...pkg, license: effectiveLicense(pkg.name, pkg.license) }));
 
@@ -87,18 +106,33 @@ function checkNpm() {
   return violations === 0 ? 0 : 1;
 }
 
-function write() {
-  const prod = renderNoticesSection(withEffectiveLicense(readNpmInventory(["--prod"])));
+function checkPython([jsonPath]) {
+  const packages = readPythonInventory(jsonPath);
+  const violations = report("python (image Factur-X)", packages);
+  warnOnDrift("python", renderNoticesSection(packages), "Python");
+  return violations === 0 ? 0 : 1;
+}
+
+function write(args) {
+  const sections = { npm: renderNoticesSection(withEffectiveLicense(readNpmInventory(["--prod"]))) };
+  const flag = args.indexOf("--python-json");
+  if (flag !== -1) sections.python = renderNoticesSection(readPythonInventory(args[flag + 1]));
   const base = existsSync(NOTICES_PATH) ? readNotices() : NOTICES_HEADER;
-  writeFileSync(NOTICES_PATH, mergeNotices(base, { npm: prod }));
-  console.log(`[licenses] THIRD_PARTY_NOTICES écrit (bloc npm : ${prod.split("\n").length} lignes)`);
+  writeFileSync(NOTICES_PATH, mergeNotices(base, sections));
+  const counts = Object.entries(sections).map(([key, body]) => `${key} : ${body.split("\n").length} lignes`);
+  console.log(`[licenses] THIRD_PARTY_NOTICES écrit (${counts.join(", ")})`);
   return 0;
 }
 
-const [command] = process.argv.slice(2);
-const commands = { "check-npm": checkNpm, write };
+const [command, ...args] = process.argv.slice(2);
+const commands = { "check-npm": checkNpm, "check-python": checkPython, write };
 if (!commands[command]) {
-  console.error("Usage : node scripts/licenses-audit.mjs <check-npm | write>");
+  console.error("Usage : node scripts/licenses-audit.mjs <check-npm | check-python <json> | write [--python-json <json>]>");
   process.exit(2);
 }
-process.exit(commands[command]());
+try {
+  process.exit(commands[command](args));
+} catch (error) {
+  console.error(`[licenses] ${error.message}`);
+  process.exit(2);
+}
