@@ -124,3 +124,12 @@ describe("docker-compose.override.yml", () => {
     }
   });
 });
+
+describe("package.json", () => {
+  const pkg = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
+
+  it("expose pnpm dev:setup et démarre Mailpit avec dev:infra", () => {
+    expect(pkg.scripts["dev:setup"]).toBe("node scripts/dev-setup.mjs");
+    expect(pkg.scripts["dev:infra"]).toBe("docker compose up postgres redis minio mailpit -d");
+  });
+});
