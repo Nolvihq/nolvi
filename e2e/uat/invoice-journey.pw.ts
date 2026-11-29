@@ -18,6 +18,32 @@ async function toastText(page: Page, pattern: RegExp): Promise<string> {
   return (await toast.textContent()) ?? "";
 }
 
+// La liste pagine par 25, la plus récente d'abord : les specs qui tournent avant (acomptes, transmission PA) créent des
+// factures dans l'org du seed et repoussent les factures du seed au-delà de la page 1. On parcourt les pages.
+async function expectListed(page: Page, number: string): Promise<void> {
+  const link = page.getByRole("link", { name: number });
+  const pagination = page.getByRole("navigation", { name: "Pagination" });
+  const next = pagination.getByRole("button", { name: "Suivant" });
+  // La pagination n'existe qu'une fois la liste chargée : attendre au moins une ligne de facture.
+  await expect(page.getByRole("link", { name: /^(FA|AV)-\d{4}-\d{4}$/ }).first()).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+  // Sans pagination, une seule page : la facture doit y être.
+  if ((await pagination.count()) === 0) {
+    await expect(link).toBeVisible();
+    return;
+  }
+  const indicator = pagination.getByText(/^Page \d+ sur \d+$/);
+  for (;;) {
+    if (await link.isVisible()) return;
+    const current = (await indicator.textContent()) ?? "";
+    const [, pageNumber, total] = /Page (\d+) sur (\d+)/.exec(current) ?? [];
+    if (!pageNumber || pageNumber === total) break;
+    await next.click();
+    // Attendre le rendu de la page suivante avant de chercher, sinon la boucle saute des pages.
+    await expect(indicator).toHaveText(`Page ${Number(pageNumber) + 1} sur ${total}`);
+  }
+  await expect(link).toBeVisible();
+}
+
 async function expectDisabledWithReason(button: Locator, reasonId: string, page: Page, reason: string): Promise<void> {
   await expect(button).toBeDisabled();
   await expect(page.locator(`#${reasonId}`)).toContainText(reason);
@@ -35,9 +61,13 @@ test.describe("owner", () => {
     // Liste : filtre par statut, tri par échéance.
     await page.goto("/invoices");
     await expect(page.getByRole("heading", { name: "Factures" })).toBeVisible();
+    await expect(page.getByRole("table")).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
     for (const invoice of Object.values(data.invoices)) {
-      await expect(page.getByRole("link", { name: invoice.number })).toBeVisible();
+      await page.goto("/invoices");
+      await expectListed(page, invoice.number);
     }
+    await page.goto("/invoices");
+    await expect(page.getByRole("heading", { name: "Factures" })).toBeVisible();
     await shot(page, 1, "liste-factures");
 
     await page.locator("#invoice-filter-status").click();
@@ -90,16 +120,22 @@ test.describe("owner", () => {
     await page.getByRole("button", { name: "Télécharger le PDF" }).click();
     expect((await download).suggestedFilename()).toMatch(/\.pdf$/i);
 
-    // 06 #4 (chemin FAILED) : service Factur-X absent -> échec visible, émission non affectée, bouton owner « Régénérer ».
     const facturx = page.locator("section").filter({ has: page.getByRole("heading", { name: "Factur-X", exact: true }) });
-    await expect(facturx.getByText("Échec")).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
-    await expect(facturx.getByText("La génération a échoué. L'émission de la facture n'est pas affectée.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Télécharger le Factur-X" })).toHaveCount(0);
-    await shot(page, 4, "facturx-echec");
-    await facturx.getByRole("button", { name: "Régénérer le Factur-X" }).click();
-    await toastText(page, /Impossible de régénérer le Factur-X\. Réessayez\.|Factur-X régénéré\./);
-    await expect(facturx.getByRole("button", { name: "Régénérer le Factur-X" })).toBeEnabled();
-    await shot(page, 4, "facturx-regeneration-sans-service");
+    if (process.env.FACTURX_URL) {
+      // Service Factur-X présent (CI depuis la phase 07) : le fichier est généré et téléchargeable.
+      await expect(page.getByRole("button", { name: "Télécharger le Factur-X" }).first()).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+      await shot(page, 4, "facturx-genere");
+    } else {
+      // 06 #4 (chemin FAILED) : service Factur-X absent -> échec visible, émission non affectée, bouton owner « Régénérer ».
+      await expect(facturx.getByText("Échec")).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+      await expect(facturx.getByText("La génération a échoué. L'émission de la facture n'est pas affectée.")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Télécharger le Factur-X" })).toHaveCount(0);
+      await shot(page, 4, "facturx-echec");
+      await facturx.getByRole("button", { name: "Régénérer le Factur-X" }).click();
+      await toastText(page, /Impossible de régénérer le Factur-X\. Réessayez\.|Factur-X régénéré\./);
+      await expect(facturx.getByRole("button", { name: "Régénérer le Factur-X" })).toBeEnabled();
+      await shot(page, 4, "facturx-regeneration-sans-service");
+    }
 
     // Lien de paiement : mention « Valable jusqu'au », fermeture sans copie.
     await page.getByRole("button", { name: "Créer le lien de paiement" }).click();
@@ -222,7 +258,8 @@ test.describe("viewer", () => {
   test("06 #1 : aucune action d'écriture pour un lecteur", async ({ page }) => {
     const { payable } = seed().invoices;
     await page.goto("/invoices");
-    await expect(page.getByRole("link", { name: payable.number })).toBeVisible();
+    await expect(page.getByRole("table")).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expectListed(page, payable.number);
     await expect(page.getByRole("button", { name: "Nouvelle facture" })).toHaveCount(0);
 
     await page.goto(`/invoices/${payable.id}`);

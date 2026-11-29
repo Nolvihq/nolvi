@@ -31,7 +31,8 @@ const SELLER_SIRET_ERROR = "Saisissez un SIRET valide de 14 chiffres.";
 const OWNER_ONLY_HELP = "Modifiable par le propriétaire de l'organisation.";
 const CLIENT_CHECK_ERROR = "Numéro invalide : le numéro de contrôle est incorrect.";
 const CLIENT_LENGTH_ERROR = "Saisissez 9 chiffres (SIREN) ou 14 chiffres (SIRET).";
-const CHECKLIST_COMPLETE = "Identité légale complète. La facture peut être émise.";
+// Texte de la checklist groupée depuis 07-16 (08f2734).
+const CHECKLIST_COMPLETE = "Informations complètes. La facture peut être émise.";
 
 async function toastText(page: Page, pattern: RegExp): Promise<string> {
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: pattern }).first();
@@ -153,7 +154,8 @@ test.describe("06 #2 : identité légale", () => {
       await page.goto(`/invoices/${draft.id}`);
       await expect(page.getByRole("button", { name: "Émettre la facture" })).toBeDisabled({ timeout: SLOW_UI_TIMEOUT_MS });
       const checklist = page.getByRole("region", { name: "Avant d'émettre" });
-      await expect(checklist.getByText(/information\(s\) à compléter/)).toBeAttached();
+      // Libellé pluralisé par i18next depuis 06-24 (« 3 informations à compléter »), plus « information(s) ».
+      await expect(checklist.getByText(/\d+ informations? à compléter/)).toBeAttached();
       await shotRef(page, "06-2", "checklist-vendeur-incomplete");
 
       const sellerLinks = checklist.getByRole("link", { name: "Compléter dans Identité légale" });
