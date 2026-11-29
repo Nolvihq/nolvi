@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { OwnerOnlyState } from "./owner-only-state";
@@ -40,6 +40,14 @@ function toSearchParams(next: PageParams): URLSearchParams {
   return params;
 }
 
+const WRITE_ID_KEY = "profitabilityWriteId";
+
+function readWriteId(state: unknown): number | null {
+  if (typeof state !== "object" || state === null) return null;
+  const value = (state as Record<string, unknown>)[WRITE_ID_KEY];
+  return typeof value === "number" ? value : null;
+}
+
 function isTabValue(value: string | null): value is TabValue {
   return value !== null && (TAB_VALUES as readonly string[]).includes(value);
 }
@@ -63,16 +71,19 @@ export function ProfitabilityPage() {
   // Dernier état écrit dans l'URL. React Router applique la navigation dans une transition : deux saisies
   // rapprochées (« Du » puis « Au », ou une date puis un onglet) liraient sinon les valeurs du rendu précédent
   // et écraseraient la première. La mise à jour fonctionnelle de setSearchParams part aussi de ce rendu.
-  // `pendingSearch` : tant que l'URL n'a pas rattrapé la dernière écriture, un rendu intermédiaire ne
-  // resynchronise pas `latest` ; une navigation externe (retour arrière) le resynchronise.
+  // Chaque écriture porte un numéro dans le state de la navigation : un rendu intermédiaire d'une écriture
+  // plus ancienne ne resynchronise pas `latest`, une navigation externe (lien, retour arrière) le resynchronise.
   const latest = useRef<PageParams>({ tab, period, from, to });
-  const pendingSearch = useRef<string | null>(null);
-  const search = searchParams.toString();
+  const lastWriteId = useRef(0);
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const locationWriteId = readWriteId(location.state);
   useEffect(() => {
-    if (pendingSearch.current !== null && pendingSearch.current !== search) return;
-    pendingSearch.current = null;
+    const isOwnStaleWrite =
+      navigationType === "REPLACE" && locationWriteId !== null && locationWriteId !== lastWriteId.current;
+    if (isOwnStaleWrite) return;
     latest.current = { tab, period, from, to };
-  }, [search, tab, period, from, to]);
+  }, [location.key, navigationType, locationWriteId, tab, period, from, to]);
 
   const writeParams = (change: Partial<PageParams>) => {
     const before = toSearchParams(latest.current).toString();
@@ -80,15 +91,15 @@ export function ProfitabilityPage() {
     const params = toSearchParams(next);
     latest.current = next;
     if (params.toString() === before) return;
-    pendingSearch.current = params.toString();
-    setSearchParams(params, { replace: true });
+    lastWriteId.current += 1;
+    setSearchParams(params, { replace: true, state: { [WRITE_ID_KEY]: lastWriteId.current } });
   };
 
   const onTabChange = (value: string) => {
     if (isTabValue(value)) writeParams({ tab: value });
   };
 
-  const onPeriodChange = (next: PeriodChange) => writeParams(next);
+  const onPeriodChange = (next: Partial<PeriodChange>) => writeParams(next);
 
   return (
     <div>
