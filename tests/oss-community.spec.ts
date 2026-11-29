@@ -1,0 +1,138 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
+import { describe, expect, it } from "vitest";
+
+// Gardes statiques des fichiers communautaires de .github (OSS-01, OSS-02) : formulaires d'issue, choix des issues,
+// modèle de pull request, CODEOWNERS et Dependabot. Lecture de fichiers et parsing YAML seulement : aucune base,
+// aucun réseau. L'effet sur GitHub (rendu des formulaires, lien Discussions, passes Dependabot) ne commence qu'après
+// la fusion sur la branche par défaut : il n'est pas prouvé ici.
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel: string): string => readFileSync(resolve(ROOT, rel), "utf8");
+
+/** Étiquettes du dépôt (les 9 par défaut de GitHub) : une étiquette absente est ignorée sans erreur par GitHub. */
+const REPO_LABELS = new Set([
+  "bug",
+  "documentation",
+  "duplicate",
+  "enhancement",
+  "good first issue",
+  "help wanted",
+  "invalid",
+  "question",
+  "wontfix",
+]);
+const BODY_TYPES = new Set(["markdown", "input", "textarea", "dropdown", "checkboxes", "upload"]);
+
+type FormElement = { type?: unknown; id?: unknown; attributes?: { label?: unknown }; validations?: unknown };
+type IssueForm = { name?: unknown; description?: unknown; labels?: unknown; body?: unknown };
+
+/** Liste les écarts d'un formulaire d'issue avec la syntaxe GitHub ; vide si le formulaire est valide. */
+function formErrors(form: IssueForm): string[] {
+  const errors: string[] = [];
+  if (typeof form.name !== "string" || form.name === "") errors.push("name absent");
+  if (typeof form.description !== "string" || form.description === "") errors.push("description absente");
+  const labels = Array.isArray(form.labels) ? (form.labels as unknown[]) : [];
+  for (const label of labels) {
+    if (typeof label !== "string" || !REPO_LABELS.has(label)) errors.push(`étiquette inconnue du dépôt : ${String(label)}`);
+  }
+  if (!Array.isArray(form.body) || form.body.length === 0) {
+    errors.push("body vide");
+    return errors;
+  }
+  const ids = new Set<string>();
+  for (const element of form.body as FormElement[]) {
+    const type = element.type;
+    if (typeof type !== "string" || !BODY_TYPES.has(type)) {
+      errors.push(`type d'élément invalide : ${String(type)}`);
+      continue;
+    }
+    if (typeof element.id === "string") {
+      if (ids.has(element.id)) errors.push(`id en double : ${element.id}`);
+      ids.add(element.id);
+    }
+    if (type !== "markdown" && typeof element.attributes?.label !== "string") errors.push(`label absent sur un élément ${type}`);
+  }
+  return errors;
+}
+
+const templateDir = resolve(ROOT, ".github/ISSUE_TEMPLATE");
+const formFiles = (): string[] =>
+  existsSync(templateDir) ? readdirSync(templateDir).filter((f) => f.endsWith(".yml") && f !== "config.yml") : [];
+const loadForm = (file: string): IssueForm => parse(read(`.github/ISSUE_TEMPLATE/${file}`)) as IssueForm;
+const elementById = (form: IssueForm, id: string): Record<string, unknown> | undefined =>
+  (form.body as Array<Record<string, unknown>>).find((e) => e.id === id);
+
+describe("formulaires d'issue (OSS-01)", () => {
+  it("le formulaire de bug existe et chaque formulaire respecte la syntaxe GitHub avec des étiquettes existantes", () => {
+    expect(formFiles()).toContain("bug_report.yml");
+    for (const file of formFiles()) {
+      expect(formErrors(loadForm(file)), file).toEqual([]);
+    }
+  });
+
+  it("la garde refuse un formulaire dont une étiquette n'existe pas dans le dépôt", () => {
+    const copy = { ...loadForm("bug_report.yml"), labels: ["bug", "etiquette-inexistante"] };
+    expect(formErrors(copy)).toEqual(["étiquette inconnue du dépôt : etiquette-inexistante"]);
+  });
+
+  it("la garde refuse un id en double et un élément sans label", () => {
+    const form: IssueForm = {
+      name: "x",
+      description: "y",
+      body: [
+        { type: "input", id: "a", attributes: { label: "A" } },
+        { type: "textarea", id: "a", attributes: {} },
+      ],
+    };
+    expect(formErrors(form)).toEqual(["id en double : a", "label absent sur un élément textarea"]);
+  });
+
+  it("le formulaire de bug exige version, déploiement, zone, étapes, comportements et la case de retrait des secrets", () => {
+    const form = loadForm("bug_report.yml");
+    expect(form.labels).toEqual(["bug"]);
+    for (const id of ["version", "deployment", "area", "steps", "expected", "actual"]) {
+      const element = elementById(form, id);
+      expect(element, `élément ${id}`).toBeDefined();
+      expect((element?.validations as { required?: boolean } | undefined)?.required, `${id} obligatoire`).toBe(true);
+    }
+    expect(elementById(form, "version")?.type).toBe("input");
+    expect(elementById(form, "deployment")?.type).toBe("dropdown");
+    expect(elementById(form, "area")?.type).toBe("dropdown");
+
+    const deployment = (elementById(form, "deployment")?.attributes as { options: string[] }).options;
+    expect(deployment).toEqual(
+      expect.arrayContaining(["Docker Compose with release images", "Docker Compose built from source", "Local development", "Other"]),
+    );
+    const area = (elementById(form, "area")?.attributes as { options: string[] }).options.join("|");
+    for (const label of ["API", "Web dashboard", "Client portal", "Factur-X service", "Self-hosting", "Documentation"]) {
+      expect(area).toContain(label);
+    }
+
+    const logs = elementById(form, "logs");
+    expect((logs?.attributes as { render?: string }).render).toBe("shell");
+    const confirm = elementById(form, "confirm");
+    expect(confirm?.type).toBe("checkboxes");
+    const options = (confirm?.attributes as { options: Array<{ label: string; required?: boolean }> }).options;
+    expect(options.some((o) => o.required === true && /secret/i.test(o.label) && /personal data/i.test(o.label))).toBe(true);
+  });
+
+  it("config.yml désactive les issues vides et route questions et failles vers Discussions et les avis de sécurité", () => {
+    const config = parse(read(".github/ISSUE_TEMPLATE/config.yml")) as {
+      blank_issues_enabled?: unknown;
+      contact_links?: Array<{ name?: unknown; url?: unknown; about?: unknown }>;
+    };
+    expect(config.blank_issues_enabled).toBe(false);
+    const links = config.contact_links ?? [];
+    for (const link of links) {
+      expect(typeof link.name).toBe("string");
+      expect(typeof link.url).toBe("string");
+      expect(typeof link.about).toBe("string");
+    }
+    const urls = links.map((l) => l.url);
+    expect(urls).toContain("https://github.com/assinscreedFC/kessel/discussions");
+    expect(urls).toContain("https://github.com/assinscreedFC/kessel/security/advisories/new");
+  });
+});
