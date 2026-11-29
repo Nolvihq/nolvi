@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/instance-config — Configuration d'instance pure (v1.3 Phase 4).
+// @nolvi/shared/contracts/instance-config — Configuration d'instance pure (v1.3 Phase 4).
 //
 // TypeScript PUR : aucun accès à `process`, aucune dépendance Node (importé aussi par le web).
 // L'environnement est passé en argument ; l'API l'a déjà validé par Joi au démarrage, donc la
@@ -200,7 +200,7 @@ export function missingAiProviderVars(env: Env): string[] {
   const kind = parseAiProviderKind(env.AI_PROVIDER);
   if (kind === null) return [];
   const missing: string[] = [];
-  if (nonBlank(env.KESSEL_AI_MODEL) === null) missing.push("KESSEL_AI_MODEL");
+  if (nonBlank(env.NOLVI_AI_MODEL) === null) missing.push("NOLVI_AI_MODEL");
   if (kind === "anthropic" && !isConfiguredValue(env.ANTHROPIC_API_KEY)) missing.push("ANTHROPIC_API_KEY");
   if (kind === "openai-compatible" && nonBlank(env.AI_BASE_URL) === null) missing.push("AI_BASE_URL");
   if (kind === "bedrock" && nonBlank(env.AI_AWS_REGION) === null) missing.push("AI_AWS_REGION");
@@ -210,7 +210,7 @@ export function missingAiProviderVars(env: Env): string[] {
 /** Réglages du fournisseur déclaré ; null si AI_PROVIDER est vide, inconnu ou incomplet. */
 export function resolveAiProviderSettings(env: Env): AiProviderSettings | null {
   const kind = parseAiProviderKind(env.AI_PROVIDER);
-  const model = nonBlank(env.KESSEL_AI_MODEL);
+  const model = nonBlank(env.NOLVI_AI_MODEL);
   if (kind === null || model === null || missingAiProviderVars(env).length > 0) return null;
   return { kind, model, baseUrl: nonBlank(env.AI_BASE_URL), awsRegion: nonBlank(env.AI_AWS_REGION) };
 }

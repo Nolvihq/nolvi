@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { InvoiceListItemDto } from "@kessel/shared";
+import type { InvoiceListItemDto } from "@nolvi/shared";
 import {
   DEFAULT_FILTERS,
   filterInvoices,

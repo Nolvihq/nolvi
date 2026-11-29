@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { OrgAiSettingsDto } from "@kessel/shared";
+import type { OrgAiSettingsDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { GenerationCard, UsageCard } from "./settings-ai-page";
 

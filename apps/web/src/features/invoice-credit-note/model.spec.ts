@@ -18,9 +18,9 @@ describe("creditNoteDepositNotices (D-20, D-21)", () => {
   const plain = { sourceType: "TIME", quantity: "2.0000" } as const;
   const deduction = { sourceType: "DEPOSIT", quantity: "-1.0000" } as const;
 
-  it("acompte -> l'acompte ne sera plus déductible, remboursement hors Kessel", () => {
+  it("acompte -> l'acompte ne sera plus déductible, remboursement hors Nolvi", () => {
     expect(creditNoteDepositNotices({ isDeposit: true, docType: "INVOICE", lines: [plain] })).toEqual([
-      "L'acompte ne sera plus déductible. Le remboursement du client reste à faire hors de Kessel.",
+      "L'acompte ne sera plus déductible. Le remboursement du client reste à faire hors de Nolvi.",
     ]);
   });
 

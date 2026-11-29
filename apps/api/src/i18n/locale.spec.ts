@@ -20,8 +20,8 @@ describe("toApiLocale", () => {
 });
 
 describe("localeFromRequest", () => {
-  it("lit le cookie kessel_lang dans le header cookie", () => {
-    expect(localeFromRequest({ headers: { cookie: "a=1; kessel_lang=en; b=2" } })).toBe("en");
+  it("lit le cookie nolvi_lang dans le header cookie", () => {
+    expect(localeFromRequest({ headers: { cookie: "a=1; nolvi_lang=en; b=2" } })).toBe("en");
   });
 
   it("lit le cookie portal_lang", () => {
@@ -29,11 +29,11 @@ describe("localeFromRequest", () => {
   });
 
   it("préfère un cookie déjà parsé", () => {
-    expect(localeFromRequest({ cookies: { kessel_lang: "en" }, headers: {} })).toBe("en");
+    expect(localeFromRequest({ cookies: { nolvi_lang: "en" }, headers: {} })).toBe("en");
   });
 
   it("le cookie l'emporte sur Accept-Language", () => {
-    expect(localeFromRequest({ headers: { cookie: "kessel_lang=fr", "accept-language": "en" } })).toBe("fr");
+    expect(localeFromRequest({ headers: { cookie: "nolvi_lang=fr", "accept-language": "en" } })).toBe("fr");
   });
 
   it("lit la première balise d'Accept-Language", () => {
@@ -44,34 +44,34 @@ describe("localeFromRequest", () => {
   it("retombe sur fr sans langue ou avec une langue non prise en charge", () => {
     expect(localeFromRequest({ headers: {} })).toBe("fr");
     expect(localeFromRequest({ headers: { "accept-language": "de" } })).toBe("fr");
-    expect(localeFromRequest({ headers: { cookie: "kessel_lang=../../etc/passwd" } })).toBe("fr");
+    expect(localeFromRequest({ headers: { cookie: "nolvi_lang=../../etc/passwd" } })).toBe("fr");
   });
 
   it("un cookie de langue non pris en charge laisse décider Accept-Language (06 IN-03)", () => {
     expect(
-      localeFromRequest({ cookies: { kessel_lang: "de" }, headers: { "accept-language": "en-GB,en;q=0.9" } }),
+      localeFromRequest({ cookies: { nolvi_lang: "de" }, headers: { "accept-language": "en-GB,en;q=0.9" } }),
     ).toBe("en");
-    expect(localeFromRequest({ cookies: { kessel_lang: "de" }, headers: {} })).toBe("fr");
+    expect(localeFromRequest({ cookies: { nolvi_lang: "de" }, headers: {} })).toBe("fr");
   });
 
   it("un cookie en ou fr pris en charge reste prioritaire sur Accept-Language", () => {
     expect(
-      localeFromRequest({ cookies: { kessel_lang: "en" }, headers: { "accept-language": "fr-FR,fr;q=0.9" } }),
+      localeFromRequest({ cookies: { nolvi_lang: "en" }, headers: { "accept-language": "fr-FR,fr;q=0.9" } }),
     ).toBe("en");
     expect(
-      localeFromRequest({ cookies: { kessel_lang: "fr" }, headers: { "accept-language": "en-GB,en;q=0.9" } }),
+      localeFromRequest({ cookies: { nolvi_lang: "fr" }, headers: { "accept-language": "en-GB,en;q=0.9" } }),
     ).toBe("fr");
   });
 
   it("un cookie non pris en charge laisse la main au cookie suivant", () => {
-    expect(localeFromRequest({ headers: { cookie: "kessel_lang=de; portal_lang=en" } })).toBe("en");
+    expect(localeFromRequest({ headers: { cookie: "nolvi_lang=de; portal_lang=en" } })).toBe("en");
   });
 });
 
 describe("requestedLocale", () => {
   it("renvoie undefined quand la requête ne demande aucune langue prise en charge", () => {
     expect(requestedLocale({ headers: {} })).toBeUndefined();
-    expect(requestedLocale({ headers: { "accept-language": "de" }, cookies: { kessel_lang: "de" } })).toBeUndefined();
+    expect(requestedLocale({ headers: { "accept-language": "de" }, cookies: { nolvi_lang: "de" } })).toBeUndefined();
   });
 
   it("renvoie la langue du cookie, puis celle d'Accept-Language", () => {
@@ -110,15 +110,15 @@ describe("SupportedCookieResolver", () => {
   const resolver = new SupportedCookieResolver();
 
   it("ignore un cookie de langue non pris en charge", () => {
-    expect(resolver.resolve(httpContext({ headers: {}, cookies: { kessel_lang: "de" } }))).toBeUndefined();
+    expect(resolver.resolve(httpContext({ headers: {}, cookies: { nolvi_lang: "de" } }))).toBeUndefined();
   });
 
   it("ignore une valeur qui ressemble à un chemin", () => {
-    expect(resolver.resolve(httpContext({ headers: { cookie: "kessel_lang=../../etc/passwd" } }))).toBeUndefined();
+    expect(resolver.resolve(httpContext({ headers: { cookie: "nolvi_lang=../../etc/passwd" } }))).toBeUndefined();
   });
 
   it("réduit une balise avec région à la langue prise en charge", () => {
-    expect(resolver.resolve(httpContext({ headers: {}, cookies: { kessel_lang: "en-US" } }))).toBe("en");
+    expect(resolver.resolve(httpContext({ headers: {}, cookies: { nolvi_lang: "en-US" } }))).toBe("en");
   });
 
   it("lit portal_lang", () => {
@@ -126,7 +126,7 @@ describe("SupportedCookieResolver", () => {
   });
 
   it("lit le cookie dans le header cookie brut", () => {
-    expect(resolver.resolve(httpContext({ headers: { cookie: "a=1; kessel_lang=en" } }))).toBe("en");
+    expect(resolver.resolve(httpContext({ headers: { cookie: "a=1; nolvi_lang=en" } }))).toBe("en");
   });
 
   it("ne résout rien hors HTTP", () => {

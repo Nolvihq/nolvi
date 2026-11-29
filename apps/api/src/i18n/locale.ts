@@ -6,7 +6,7 @@ import type { I18nResolver } from "nestjs-i18n";
 
 export type ApiLocale = "fr" | "en";
 
-const COOKIE_NAMES = ["kessel_lang", "portal_lang"] as const;
+const COOKIE_NAMES = ["nolvi_lang", "portal_lang"] as const;
 
 interface LocaleRequest {
   headers?: Record<string, string | string[] | undefined>;
@@ -45,7 +45,7 @@ function supportedLocale(input: string | undefined): ApiLocale | undefined {
   return toApiLocale(tag);
 }
 
-// Langue portée par les cookies `kessel_lang` puis `portal_lang`. Un cookie d'une langue non prise en charge est
+// Langue portée par les cookies `nolvi_lang` puis `portal_lang`. Un cookie d'une langue non prise en charge est
 // ignoré : il ne doit pas l'emporter sur Accept-Language (06 IN-03).
 function localeFromCookies(request: LocaleRequest): ApiLocale | undefined {
   for (const name of COOKIE_NAMES) {

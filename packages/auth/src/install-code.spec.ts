@@ -32,7 +32,7 @@ describe("code d'installation", () => {
     armInstallCode((l) => lines.push(l));
 
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^Kessel : aucun compte n'existe\. Code d'installation : [A-Z2-9]{4}-[A-Z2-9]{4}\./);
+    expect(lines[0]).toMatch(/^Nolvi : aucun compte n'existe\. Code d'installation : [A-Z2-9]{4}-[A-Z2-9]{4}\./);
     expect(lines[0]).not.toMatch(/Code d'installation : \S*[01OIL]/);
     expect(isInstallCodeArmed()).toBe(true);
   });

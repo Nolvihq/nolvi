@@ -372,10 +372,10 @@ export function mergeNotices(text, sections) {
   return result;
 }
 
-export const NOTICES_HEADER = `Kessel third-party notices
+export const NOTICES_HEADER = `Nolvi third-party notices
 ==========================
 
-Kessel is distributed under the GNU Affero General Public License v3.0 (see LICENSE). It builds on the open-source
+Nolvi is distributed under the GNU Affero General Public License v3.0 (see LICENSE). It builds on the open-source
 packages and system components listed below, each under its own licence. Nothing here changes those licences.
 
 The npm and Python sections are generated: run \`node scripts/licenses-audit.mjs write\` (add

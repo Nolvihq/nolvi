@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ConnectEInvoiceInput, EInvoiceConnectionDto } from "@kessel/shared";
+import type { ConnectEInvoiceInput, EInvoiceConnectionDto } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { EINVOICING_READINESS_KEY } from "./readiness-api";
 

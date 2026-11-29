@@ -10,7 +10,7 @@ import { BEDROCK_MAX_ATTEMPTS, REQUEST_TIMEOUT_MS } from "./limits";
 //
 // Sortie : JSON en texte, validé par le même parseur que les autres fournisseurs. Aucun `toolConfig` : le
 // support des outils varie selon le modèle Bedrock. Identifiants par la chaîne AWS par défaut (variables
-// d'environnement, profil, rôle) : aucun secret ne passe par Kessel. Région : AI_AWS_REGION.
+// d'environnement, profil, rôle) : aucun secret ne passe par Nolvi. Région : AI_AWS_REGION.
 //
 // Non-fuite (T-05-25) : le journal ne porte que fournisseur, modèle et stopReason ; AiProviderError ne porte
 // que le nom de l'erreur AWS (ThrottlingException...) ou un code réseau, jamais son message.

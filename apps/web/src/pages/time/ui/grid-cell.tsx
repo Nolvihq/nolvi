@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Lock } from "lucide-react";
-import { formatDuration, TimeEntryStatus, type TimeEntryViewDto } from "@kessel/shared";
+import { formatDuration, TimeEntryStatus, type TimeEntryViewDto } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { cn } from "@/shared/lib/utils";

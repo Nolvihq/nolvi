@@ -1,4 +1,4 @@
-import type { ProposalStatus } from "@kessel/shared";
+import type { ProposalStatus } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // PROPOSAL_STATUS_META — SOURCE UNIQUE du mapping statut -> (label + classes badge), 03/05-UI-SPEC

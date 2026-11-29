@@ -56,7 +56,7 @@ describe("signup : domaines jetables et captcha", () => {
 
   it("CAPTCHA_ENABLED=true sans vérification branchée refuse l'inscription en 403 CAPTCHA_INVALID", async () => {
     process.env.CAPTCHA_ENABLED = "true";
-    const email = "captcha@kessel.example";
+    const email = "captcha@nolvi.example";
 
     const reply = await signup(email);
 

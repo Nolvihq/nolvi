@@ -1,8 +1,8 @@
-import { isConfiguredValue, resolveInstanceConfig } from "@kessel/shared";
+import { isConfiguredValue, resolveInstanceConfig } from "@nolvi/shared";
 import { INVALID_AUTH_URL, isAbsoluteHttpUrl, StartupConfigError } from "./migration-config";
 import { assertNoPublishedSecrets } from "./published-secrets";
 
-// assertMigrationConfig vit dans migration-config.ts (sans import de @kessel/shared, voir son en-tête) ; il est
+// assertMigrationConfig vit dans migration-config.ts (sans import de @nolvi/shared, voir son en-tête) ; il est
 // réexporté ici pour que les gardes de configuration restent au même endroit pour leurs appelants.
 export { assertMigrationConfig, StartupConfigError } from "./migration-config";
 

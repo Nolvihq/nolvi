@@ -229,7 +229,7 @@ describe("e2e envoi facture / relance par email (real Postgres)", () => {
     it("PDF > plafond -> 413 sans message", async () => {
       const id = await issuedInvoice();
       // Imports dynamiques : ces modules lisent DATABASE_URL à l'import (fixée par bootTestApp).
-      const { InvoicePdfService } = await import("@kessel/invoicing");
+      const { InvoicePdfService } = await import("@nolvi/invoicing");
       const { MAX_ATTACHMENT_BYTES } = await import("./invoice-email.service");
       const pdf = app._nestApp.get(InvoicePdfService) as InstanceType<typeof InvoicePdfService>;
       vi.spyOn(pdf, "getOrRender").mockResolvedValue(Buffer.alloc(MAX_ATTACHMENT_BYTES + 1));

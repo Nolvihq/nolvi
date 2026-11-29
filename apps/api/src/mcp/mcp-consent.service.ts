@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger } from "@nestjs/common";
-import { auth, oauthIssuerUrl } from "@kessel/auth";
-import { basePrisma } from "@kessel/db";
+import { auth, oauthIssuerUrl } from "@nolvi/auth";
+import { basePrisma } from "@nolvi/db";
 import {
   MCP_ERROR_CODE,
   MCP_WRITE_SCOPE,
@@ -9,7 +9,7 @@ import {
   type McpConsentDecision,
   type McpConsentResult,
   type McpErrorCode,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { getMemberRole } from "../rbac/member-role";
 import { toMcpRole, type McpRole } from "./mcp-principal";
 

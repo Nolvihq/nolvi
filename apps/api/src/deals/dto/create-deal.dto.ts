@@ -8,10 +8,10 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
-import { DealStatus, type DealInput } from "@kessel/shared";
+import { DealStatus, type DealInput } from "@nolvi/shared";
 
 // DTO boundary serveur (T-2-input). status borné à l'enum partagé, contactId = UUID valide,
-// amount >= 0 (jamais négatif). `implements DealInput` aligne sur le contrat @kessel/shared.
+// amount >= 0 (jamais négatif). `implements DealInput` aligne sur le contrat @nolvi/shared.
 export class CreateDealDto implements DealInput {
   @IsString()
   @IsNotEmpty()

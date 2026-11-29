@@ -5,8 +5,8 @@ description: Use when adding an AI provider kind behind `ProposalGenerator` in `
 
 # Add an AI provider
 
-Proposal generation goes through the `ProposalGenerator` interface of `@kessel/ai`. The instance
-administrator declares the provider and the model with environment variables. Kessel has no opinion
+Proposal generation goes through the `ProposalGenerator` interface of `@nolvi/ai`. The instance
+administrator declares the provider and the model with environment variables. Nolvi has no opinion
 about providers: there is **no default provider and no default model**, and the label "Tested by the
 project" depends only on the public validated list, never on the provider's name.
 

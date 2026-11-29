@@ -1,4 +1,4 @@
-# @kessel/proposals
+# @nolvi/proposals
 
 ## Purpose
 
@@ -9,7 +9,7 @@ Nx tags: `type:domain`, `type:domain-api`, `scope:proposals`.
 
 ## Allowed dependencies
 
-- `@kessel/shared`, `@kessel/db`. Never another domain package. Other domain packages may import
+- `@nolvi/shared`, `@nolvi/db`. Never another domain package. Other domain packages may import
   this one through its public entry only (`invoicing` does, for HTML and PDF helpers).
 - Runtime libraries: `@nestjs/common`, `decimal.js`, `puppeteer`, `pdf-lib`, `@signpdf/*`,
   `node-forge`, `minio`, `@tiptap/*`.
@@ -44,4 +44,4 @@ containers afterwards).
 - `ProposalsService.updateDraftContent` writes only while the status is `DRAFT`; a sent or signed
   proposal is immutable. Keep that condition in the write itself.
 - PDF rendering needs Chrome (`PUPPETEER_EXECUTABLE_PATH` in CI).
-- `@kessel/invoicing` reuses `escapeHtml` and `renderVatBlock`: changing their output changes invoice PDFs.
+- `@nolvi/invoicing` reuses `escapeHtml` and `renderVatBlock`: changing their output changes invoice PDFs.

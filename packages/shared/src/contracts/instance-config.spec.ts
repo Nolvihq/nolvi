@@ -146,7 +146,7 @@ describe("resolveInstanceConfig", () => {
     expect(resolveInstanceConfig({ BETTER_AUTH_URL: "http://localhost" }).publicUrlIsLocal).toBe(true);
     expect(resolveInstanceConfig({ BETTER_AUTH_URL: "http://127.0.0.1:3000" }).publicUrlIsLocal).toBe(true);
     expect(resolveInstanceConfig({ BETTER_AUTH_URL: "http://[::1]:3000" }).publicUrlIsLocal).toBe(true);
-    expect(resolveInstanceConfig({ BETTER_AUTH_URL: "https://kessel.example.fr" }).publicUrlIsLocal).toBe(false);
+    expect(resolveInstanceConfig({ BETTER_AUTH_URL: "https://nolvi.example.fr" }).publicUrlIsLocal).toBe(false);
     expect(resolveInstanceConfig({ BETTER_AUTH_URL: "pas une url" }).publicUrlIsLocal).toBe(false);
   });
 
@@ -156,7 +156,7 @@ describe("resolveInstanceConfig", () => {
       STRIPE_SECRET_KEY: "sk_test_xxx",
       STRIPE_WEBHOOK_SECRET: "whsec_xxx",
       AI_PROVIDER: "anthropic",
-      KESSEL_AI_MODEL: "m-1",
+      NOLVI_AI_MODEL: "m-1",
       ANTHROPIC_API_KEY: "changeme-anthropic-api-key",
     });
     expect(placeholders.smtpConfigured).toBe(false);
@@ -170,7 +170,7 @@ describe("resolveInstanceConfig", () => {
       STRIPE_SECRET_KEY: "sk_live_51Hreal",
       STRIPE_WEBHOOK_SECRET: "whsec_real",
       AI_PROVIDER: "anthropic",
-      KESSEL_AI_MODEL: "m-1",
+      NOLVI_AI_MODEL: "m-1",
       ANTHROPIC_API_KEY: "sk-ant-real",
     });
     expect(real.smtpConfigured).toBe(true);
@@ -201,7 +201,7 @@ describe("resolveInstanceConfig", () => {
   });
 });
 
-const ANTHROPIC_ENV = { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "m-1", ANTHROPIC_API_KEY: "sk-ant-api03-test" };
+const ANTHROPIC_ENV = { AI_PROVIDER: "anthropic", NOLVI_AI_MODEL: "m-1", ANTHROPIC_API_KEY: "sk-ant-api03-test" };
 
 describe("configuration IA déclarée (D-12)", () => {
   it("configure l'IA quand le fournisseur, le modèle et la clé sont déclarés", () => {
@@ -223,12 +223,12 @@ describe("configuration IA déclarée (D-12)", () => {
   });
 
   it("ne configure pas l'IA sur la seule clé Anthropic", () => {
-    const config = resolveInstanceConfig({ ANTHROPIC_API_KEY: "sk-ant-api03-test", KESSEL_AI_MODEL: "m-1" });
+    const config = resolveInstanceConfig({ ANTHROPIC_API_KEY: "sk-ant-api03-test", NOLVI_AI_MODEL: "m-1" });
     expect(config.aiConfigured).toBe(false);
     expect(config.ai).toEqual({ kind: null, provider: null, model: null, region: null, modelStatus: null });
   });
 
-  it("ne déduit aucun modèle quand KESSEL_AI_MODEL est vide", () => {
+  it("ne déduit aucun modèle quand NOLVI_AI_MODEL est vide", () => {
     const config = resolveInstanceConfig({ AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-ant-api03-test" });
     expect(config.aiConfigured).toBe(false);
     expect(config.ai.model).toBeNull();
@@ -244,21 +244,21 @@ describe("configuration IA déclarée (D-12)", () => {
     expect(resolveInstanceConfig(env).ai.region).toBe("France, Paris");
     expect(resolveInstanceConfig({ ...ANTHROPIC_ENV, PROCESSOR_AI_COUNTRY: "France" }).ai.region).toBe("France");
     expect(resolveInstanceConfig({ ...ANTHROPIC_ENV, PROCESSOR_AI_REGION: "Paris" }).ai.region).toBe("Paris");
-    const openai = { AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m", AI_BASE_URL: "https://api.exemple.fr/v1" };
+    const openai = { AI_PROVIDER: "openai-compatible", NOLVI_AI_MODEL: "m", AI_BASE_URL: "https://api.exemple.fr/v1" };
     expect(resolveInstanceConfig(openai).ai.region).toBeNull();
   });
 
   it("résout un fournisseur openai-compatible sans clé", () => {
     const settings = resolveAiProviderSettings({
       AI_PROVIDER: "openai-compatible",
-      KESSEL_AI_MODEL: "m",
+      NOLVI_AI_MODEL: "m",
       AI_BASE_URL: "http://localhost:11434/v1",
     });
     expect(settings).toEqual({ kind: "openai-compatible", model: "m", baseUrl: "http://localhost:11434/v1", awsRegion: null });
   });
 
   it("résout un fournisseur bedrock avec sa région", () => {
-    const settings = resolveAiProviderSettings({ AI_PROVIDER: "bedrock", KESSEL_AI_MODEL: "m", AI_AWS_REGION: "eu-west-3" });
+    const settings = resolveAiProviderSettings({ AI_PROVIDER: "bedrock", NOLVI_AI_MODEL: "m", AI_AWS_REGION: "eu-west-3" });
     expect(settings).toEqual({ kind: "bedrock", model: "m", baseUrl: null, awsRegion: "eu-west-3" });
   });
 
@@ -275,18 +275,18 @@ describe("missingAiProviderVars", () => {
   });
 
   it("liste le modèle puis la clé pour anthropic", () => {
-    expect(missingAiProviderVars({ AI_PROVIDER: "anthropic" })).toEqual(["KESSEL_AI_MODEL", "ANTHROPIC_API_KEY"]);
-    expect(missingAiProviderVars({ AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "m", ANTHROPIC_API_KEY: "changeme-x" })).toEqual([
+    expect(missingAiProviderVars({ AI_PROVIDER: "anthropic" })).toEqual(["NOLVI_AI_MODEL", "ANTHROPIC_API_KEY"]);
+    expect(missingAiProviderVars({ AI_PROVIDER: "anthropic", NOLVI_AI_MODEL: "m", ANTHROPIC_API_KEY: "changeme-x" })).toEqual([
       "ANTHROPIC_API_KEY",
     ]);
   });
 
   it("liste AI_BASE_URL pour openai-compatible", () => {
-    expect(missingAiProviderVars({ AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m" })).toEqual(["AI_BASE_URL"]);
+    expect(missingAiProviderVars({ AI_PROVIDER: "openai-compatible", NOLVI_AI_MODEL: "m" })).toEqual(["AI_BASE_URL"]);
   });
 
   it("liste le modèle puis la région pour bedrock", () => {
-    expect(missingAiProviderVars({ AI_PROVIDER: "bedrock" })).toEqual(["KESSEL_AI_MODEL", "AI_AWS_REGION"]);
+    expect(missingAiProviderVars({ AI_PROVIDER: "bedrock" })).toEqual(["NOLVI_AI_MODEL", "AI_AWS_REGION"]);
   });
 
   it("ne liste rien pour un type inconnu (rejeté ailleurs)", () => {

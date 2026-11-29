@@ -30,7 +30,7 @@ function runCli(args: string[]) {
 
 const tempDirs: string[] = [];
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "kessel-init-env-"));
+  const dir = mkdtempSync(join(tmpdir(), "nolvi-init-env-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -68,10 +68,10 @@ describe("renderEnv", () => {
   const SAMPLE = [
     "# Header",
     "",
-    "POSTGRES_USER=kessel",
+    "POSTGRES_USER=nolvi",
     "POSTGRES_PASSWORD=changeme-postgres",
-    "POSTGRES_DB=kessel",
-    'DATABASE_URL="postgresql://kessel:changeme-postgres@postgres:5432/kessel?schema=public"',
+    "POSTGRES_DB=nolvi",
+    'DATABASE_URL="postgresql://nolvi:changeme-postgres@postgres:5432/nolvi?schema=public"',
     "BETTER_AUTH_SECRET=changeme",
     "# CADDY_HTTP_PORT=80",
     "STRIPE_WEBHOOK_SECRET=whsec_xxx",
@@ -89,10 +89,10 @@ describe("renderEnv", () => {
     expect(lines[1]).toBe("");
     expect(lines).toContain("BETTER_AUTH_SECRET=fresh");
     expect(lines).toContain("POSTGRES_PASSWORD=newpw");
-    expect(lines).toContain("POSTGRES_USER=kessel");
+    expect(lines).toContain("POSTGRES_USER=nolvi");
     expect(lines).toContain("# CADDY_HTTP_PORT=80");
     expect(lines).toContain("SMTP_HOST=");
-    expect(lines).toContain('DATABASE_URL="postgresql://kessel:newpw@postgres:5432/kessel?schema=public"');
+    expect(lines).toContain('DATABASE_URL="postgresql://nolvi:newpw@postgres:5432/nolvi?schema=public"');
     expect(lines).toContain("STRIPE_WEBHOOK_SECRET=");
     expect(lines).toContain("ANTHROPIC_API_KEY=");
   });
@@ -165,12 +165,12 @@ describe("scripts/init-env.mjs", () => {
     // Arrange
     const out = join(tempDir(), "generated.env");
     // Act
-    const run = runCli(["--out", out, "--set", "FOO=bar", "--set", "BETTER_AUTH_URL=https://kessel.example.com"]);
+    const run = runCli(["--out", out, "--set", "FOO=bar", "--set", "BETTER_AUTH_URL=https://nolvi.example.com"]);
     // Assert
     expect(run.status).toBe(0);
     const env = parseEnv(readFileSync(out, "utf8"));
     expect(env.FOO).toBe("bar");
-    expect(env.BETTER_AUTH_URL).toBe("https://kessel.example.com");
+    expect(env.BETTER_AUTH_URL).toBe("https://nolvi.example.com");
     expect(findPublishedSecrets(env)).toEqual([]);
     const printed = run.stdout + run.stderr;
     expect(printed).toContain(out);

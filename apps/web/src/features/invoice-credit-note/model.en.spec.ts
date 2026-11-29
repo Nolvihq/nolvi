@@ -28,9 +28,9 @@ describe("creditNoteRefundWarning en anglais", () => {
 });
 
 describe("creditNoteDepositNotices en anglais", () => {
-  it("acompte : notice de remboursement hors Kessel", () => {
+  it("acompte : notice de remboursement hors Nolvi", () => {
     expect(creditNoteDepositNotices({ isDeposit: true, docType: "INVOICE", lines: [plain] })).toEqual([
-      "The deposit will no longer be deductible. Refunding the client remains to be done outside Kessel.",
+      "The deposit will no longer be deductible. Refunding the client remains to be done outside Nolvi.",
     ]);
   });
 

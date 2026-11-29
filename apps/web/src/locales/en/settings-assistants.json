@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "Connected assistants",
-    "intro": "The AI assistants you have authorised to read your data and prepare drafts in Kessel.",
+    "intro": "The AI assistants you have authorised to read your data and prepare drafts in Nolvi.",
     "disabled_notice": "Assistant connections are disabled for this organisation. Assistants that are already connected are refused until the owner enables them again."
   },
   "connect": {
@@ -19,17 +19,17 @@
   "org": {
     "title": "Organisation connections",
     "switch_label": "Allow AI assistants to connect",
-    "help_owner": "When disabled, all connections are refused, existing ones as well as new ones. This setting is independent of AI and quotas: the assistant uses the user's AI, not Kessel's.",
+    "help_owner": "When disabled, all connections are refused, existing ones as well as new ones. This setting is independent of AI and quotas: the assistant uses the user's AI, not Nolvi's.",
     "help_member": "This setting is managed by the organisation owner."
   },
   "connections": {
     "title": "Connections",
     "subtitle_owner": "All the organisation's connections.",
     "subtitle_member": "Your connections.",
-    "legend": "Assistant names are declared by the applications themselves: Kessel does not verify them.",
+    "legend": "Assistant names are declared by the applications themselves: Nolvi does not verify them.",
     "load_error": "Unable to load the connections.",
     "empty_title": "No connected assistants",
-    "empty_body": "Add Kessel as a connector in your AI assistant with the address above: it will appear here once authorised."
+    "empty_body": "Add Nolvi as a connector in your AI assistant with the address above: it will appear here once authorised."
   },
   "table": {
     "assistant": "Assistant",

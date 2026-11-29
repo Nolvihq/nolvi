@@ -1,4 +1,4 @@
-# @kessel/timetrack
+# @nolvi/timetrack
 
 ## Purpose
 
@@ -7,7 +7,7 @@ and the read-only lock on billed entries. Nx tags: `type:domain`, `scope:timetra
 
 ## Allowed dependencies
 
-- `@kessel/shared` (timetrack, timer and time-grid contracts), `@kessel/db` (`forOrg`).
+- `@nolvi/shared` (timetrack, timer and time-grid contracts), `@nolvi/db` (`forOrg`).
 - Runtime library: `@nestjs/common`.
 - No other domain package.
 

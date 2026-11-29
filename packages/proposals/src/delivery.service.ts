@@ -1,7 +1,7 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { basePrisma, forOrg } from "@kessel/db";
-import { buildBudgetSnapshot, computeVatTotals } from "@kessel/shared";
-import type { VatTotalsDto } from "@kessel/shared";
+import { basePrisma, forOrg } from "@nolvi/db";
+import { buildBudgetSnapshot, computeVatTotals } from "@nolvi/shared";
+import type { VatTotalsDto } from "@nolvi/shared";
 import { PdfService } from "./pdf.service";
 import { SigningService } from "./signing.service";
 import { StorageService } from "./storage.service";
@@ -10,9 +10,9 @@ import { buildOutcomeContext } from "./outcome-context";
 import { generateShareToken, hashToken } from "./token";
 
 // DeliveryService — envoi (token), lecture publique par hash, PDF non signé public, tracking events
-// (@kessel/proposals, type:domain scope:proposals). DELIV-01 (lien client) + DELIV-02 (tracking).
+// (@nolvi/proposals, type:domain scope:proposals). DELIV-01 (lien client) + DELIV-02 (tracking).
 //
-// FRONTIÈRES (FOUND-05) : consomme @kessel/db. Deux chemins d'accès DISTINCTS et VOLONTAIRES :
+// FRONTIÈRES (FOUND-05) : consomme @nolvi/db. Deux chemins d'accès DISTINCTS et VOLONTAIRES :
 //   - Dashboard authentifié (sendProposal, listEvents) : forOrg(orgId) UNIQUEMENT (scoping tenant,
 //     IDOR cross-org -> 404), exactement comme ProposalsService.
 //   - Public token-gated (getByToken, renderPdfByToken) : basePrisma.proposal.findUnique({ where:
@@ -98,7 +98,7 @@ export interface SignProposalInput {
 // pas de clé MinIO ni d'orgId/dealId bruts). `alreadySigned` distingue le cas idempotent.
 // Les champs optionnels (projectId, grandTotal, ttcTotal, depositPercent, orgId) sont renseignés UNIQUEMENT
 // sur first-sign (alreadySigned === false) pour permettre à l'orchestrateur apps/api de créer
-// le PaymentIntent APRÈS la transaction — sans jamais importer @kessel/payments ici (FOUND-05).
+// le PaymentIntent APRÈS la transaction — sans jamais importer @nolvi/payments ici (FOUND-05).
 export interface SignProposalResult {
   signerName: string;
   signedAt: string;

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { InvoiceDetailDto } from "@nolvi/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { i18n } from "@/shared/i18n";
 import { FACTURX_STORED_TEXT } from "../lib/facturx-error";

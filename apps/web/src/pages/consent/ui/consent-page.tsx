@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Ban, Eye, Loader2, PenLine, type LucideIcon } from "lucide-react";
-import type { McpConsentContextDto } from "@kessel/shared";
+import type { McpConsentContextDto } from "@nolvi/shared";
 import { useConsentContext, useConsentDecision } from "@/entities/mcp-connection/api";
 import {
   consentLoadState,
@@ -272,7 +272,7 @@ function ScreenBody(props: ConsentScreenProps) {
       return (
         <MessageScreen title={t("consent:page.invalid_title")} body={t("consent:page.invalid_body")} headingRef={headingRef}>
           <Button type="button" variant="outline" className={BUTTON_CLASS} onClick={navigate(HOME_PATH)}>
-            {t("consent:page.open_kessel")}
+            {t("consent:page.open_nolvi")}
           </Button>
         </MessageScreen>
       );

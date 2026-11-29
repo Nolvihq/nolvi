@@ -1,5 +1,5 @@
 import { IsNotEmpty, IsString, IsUUID, MaxLength } from "class-validator";
-import type { CreateFromTemplateInput } from "@kessel/shared";
+import type { CreateFromTemplateInput } from "@nolvi/shared";
 
 // DTO create-from-template (PROP-02 + T-3-idor). templateId ET dealId = UUID valides (vérifiés
 // appartenir à l'org côté service). Le client n'envoie JAMAIS le bodyJson : le serveur copie celui

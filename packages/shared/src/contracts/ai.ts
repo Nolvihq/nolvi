@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/ai — CONTRAT DE GÉNÉRATION IA framework-free (FOUND-05).
+// @nolvi/shared/contracts/ai — CONTRAT DE GÉNÉRATION IA framework-free (FOUND-05).
 //
 // SOURCE DE VÉRITÉ UNIQUE (anti-drift) de la forme envoyée par le web pour déclencher une génération.
 // TypeScript PUR — AUCUN import de framework de validation, de schéma runtime, du SDK IA ni de l'ORM.

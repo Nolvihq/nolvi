@@ -1,5 +1,5 @@
 import { IsNumber, IsPositive, Max, Min, ValidateIf } from "class-validator";
-import { MAX_WEEKLY_CAPACITY_HOURS, type MemberProfileInput } from "@kessel/shared";
+import { MAX_WEEKLY_CAPACITY_HOURS, type MemberProfileInput } from "@nolvi/shared";
 
 const MAX_COST_RATE_PER_HOUR = 10000;
 const MAX_DECIMAL_PLACES = 2;

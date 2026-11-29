@@ -6,7 +6,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
-import type { PricingItemInput } from "@kessel/shared";
+import type { PricingItemInput } from "@nolvi/shared";
 
 // DTO élément de grille de tarifs (PROP-03, T-3-input). name non vide borné ; unitPrice >= 0 ;
 // unit texte libre nullable borné. `implements PricingItemInput`.

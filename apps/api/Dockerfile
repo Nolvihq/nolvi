@@ -35,7 +35,7 @@ RUN pnpm install --frozen-lockfile
 # prisma.config.ts résout env("DATABASE_URL") au CHARGEMENT — `generate` ne se connecte pas mais
 # exige que la var soit définie. URL factice (build-time uniquement, jamais utilisée pour se connecter).
 RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" \
-  pnpm --filter @kessel/db exec prisma generate \
+  pnpm --filter @nolvi/db exec prisma generate \
   && node apps/api/esbuild.mjs
 
 # ---- Stage runtime ----

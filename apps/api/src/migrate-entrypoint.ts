@@ -1,9 +1,9 @@
-// Garde de configuration : doit rester le premier import (elle sort avant que @kessel/auth ne bâtisse Better Auth).
+// Garde de configuration : doit rester le premier import (elle sort avant que @nolvi/auth ne bâtisse Better Auth).
 import "./config/migrate-config-guard";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { Client } from "pg";
-import { runBetterAuthMigrations, closeAuthPool, grandfatherExistingUsers } from "@kessel/auth";
+import { runBetterAuthMigrations, closeAuthPool, grandfatherExistingUsers } from "@nolvi/auth";
 import { MIGRATE_CONFIG_EXIT_CODE, MIGRATION_WITHOUT_DATABASE_URL, StartupConfigError } from "./config/migration-config";
 import { BaselineDivergenceError, bootstrapDatabase } from "./db-bootstrap";
 

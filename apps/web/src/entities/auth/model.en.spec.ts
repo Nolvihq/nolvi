@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SIGNUP_ERROR_CODE } from "@kessel/shared";
+import { SIGNUP_ERROR_CODE } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { AuthRequestError } from "@/shared/lib/auth";
 import { authErrorMessage, newPasswordErrorMessage, resendOutcome } from "./model";

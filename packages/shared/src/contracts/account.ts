@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/account — Contrat d'API de la phase 4 v1.3 (inscription, onboarding, RGPD).
+// @nolvi/shared/contracts/account — Contrat d'API de la phase 4 v1.3 (inscription, onboarding, RGPD).
 //
 // SOURCE DE VÉRITÉ UNIQUE front/back : codes d'erreur (const-objects, valeur = clé), DTO et inputs.
 // TypeScript PUR — aucun import de framework. Les routes sont indiquées au-dessus de chaque DTO,

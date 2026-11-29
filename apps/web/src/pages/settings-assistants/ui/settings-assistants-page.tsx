@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Bot, Check } from "lucide-react";
-import type { McpConnectionDto, McpSettingsDto } from "@kessel/shared";
+import type { McpConnectionDto, McpSettingsDto } from "@nolvi/shared";
 import { toast } from "@/shared/ui/sonner";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";

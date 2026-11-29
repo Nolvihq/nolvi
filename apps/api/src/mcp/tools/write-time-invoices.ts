@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { InvoiceSource, MAX_DEPOSIT_REFS, TIMER_ERROR_KEYS, type InvoiceDto } from "@kessel/shared";
+import { InvoiceSource, MAX_DEPOSIT_REFS, TIMER_ERROR_KEYS, type InvoiceDto } from "@nolvi/shared";
 import { CreateInvoiceDto } from "../../invoices/dto/create-invoice.dto";
 import { UpdateInvoiceDto } from "../../invoices/dto/update-invoice.dto";
 import { CreateTimeEntryDto } from "../../time-entries/dto/create-time-entry.dto";
@@ -21,7 +21,7 @@ import { DRAFT_CREATED_KEY, DRAFT_UPDATED_KEY, NOT_A_DRAFT_KEY } from "./write-p
 
 // Outils d'écriture du temps et des factures (MCP-02, D-08 à D-10) : exactement les services et les DTO de l'UI,
 // aucune règle recopiée. Une saisie reste à approuver, une facture reste un brouillon que l'utilisateur émet
-// lui-même dans Kessel. L'org et l'utilisateur viennent du principal uniquement (D-03).
+// lui-même dans Nolvi. L'org et l'utilisateur viennent du principal uniquement (D-03).
 
 // Clés du catalogue mcp.json (messages rendus dans la langue de l'organisation) et clé de domaine du refus « facture
 // émise » : les refus des services sont reconnus par leur clé i18nKey, jamais par leur texte.

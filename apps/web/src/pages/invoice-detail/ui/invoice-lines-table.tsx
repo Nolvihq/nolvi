@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { InvoiceDocType, InvoiceLineDto, InvoiceStatus } from "@kessel/shared";
+import type { InvoiceDocType, InvoiceLineDto, InvoiceStatus } from "@nolvi/shared";
 import { EM_DASH, formatEur } from "@/shared/lib/format-eur";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from "@/shared/ui/table";

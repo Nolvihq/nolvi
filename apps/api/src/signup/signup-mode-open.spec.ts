@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { DEFAULT_LEGAL_VERSION } from "@kessel/shared";
+import { DEFAULT_LEGAL_VERSION } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 
 // Porte d'inscription, mode ouvert (plan 04-06, ONB-03, RGPD-03, D-04, D-23). Postgres réel, un seul boot.
@@ -39,9 +39,9 @@ describe("signup mode ouvert : acceptation des textes", () => {
 
   it("(f) refuse un signup sans acceptTerms, avec false ou avec la chaîne \"true\" (TERMS_REQUIRED, aucun user)", async () => {
     const attempts: [string, Record<string, unknown>][] = [
-      ["f1@kessel.example", {}],
-      ["f2@kessel.example", { acceptTerms: false }],
-      ["f3@kessel.example", { acceptTerms: "true" }],
+      ["f1@nolvi.example", {}],
+      ["f2@nolvi.example", { acceptTerms: false }],
+      ["f3@nolvi.example", { acceptTerms: "true" }],
     ];
 
     for (const [email, extra] of attempts) {
@@ -53,7 +53,7 @@ describe("signup mode ouvert : acceptation des textes", () => {
   });
 
   it("(g) avec acceptTerms: true, enregistre TERMS et PRIVACY aux versions courantes avec la date", async () => {
-    const reply = await signup({ email: "g1@kessel.example", acceptTerms: true });
+    const reply = await signup({ email: "g1@nolvi.example", acceptTerms: true });
 
     expect(reply.status).toBe(200);
     const rows = await app.basePrisma.legalAcceptance.findMany({ where: { userId: reply.userId } });

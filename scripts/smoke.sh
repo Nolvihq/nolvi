@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Smoke-test de la stack Kessel (FOUND-04). Démarre le compose, attend Postgres healthy + l'api,
+# Smoke-test de la stack Nolvi (FOUND-04). Démarre le compose, attend Postgres healthy + l'api,
 # puis vérifie via Caddy : /api/health -> 200 {"status":"ok"} et / -> 200 HTML web.
 # Sort non-zéro au moindre échec (utilisable en CI / phase gate).
 
@@ -54,13 +54,13 @@ fi
 
 # 3. Le front web doit être servi par Caddy (200 + HTML).
 echo "[smoke] vérification du front web /..."
-web_code=$(curl -fsS -o /tmp/kessel-smoke-web.html -w '%{http_code}' "${BASE}/" 2>/dev/null || echo "000")
+web_code=$(curl -fsS -o /tmp/nolvi-smoke-web.html -w '%{http_code}' "${BASE}/" 2>/dev/null || echo "000")
 if [ "$web_code" != "200" ]; then
   echo "[smoke] ECHEC : / a renvoyé HTTP ${web_code} (attendu 200)" >&2
   docker compose logs --tail=30 web caddy >&2
   exit 1
 fi
-if ! grep -qi "<div id=\"root\"" /tmp/kessel-smoke-web.html; then
+if ! grep -qi "<div id=\"root\"" /tmp/nolvi-smoke-web.html; then
   echo "[smoke] ECHEC : le front ne contient pas le point de montage React (#root)" >&2
   exit 1
 fi

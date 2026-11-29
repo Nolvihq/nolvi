@@ -6,7 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common";
-import { basePrisma, forOrg } from "@kessel/db";
+import { basePrisma, forOrg } from "@nolvi/db";
 import Decimal from "decimal.js";
 import {
   parisToday,
@@ -14,13 +14,13 @@ import {
   type InvoicePayLinkDto,
   type InvoicePaymentMethod,
   type MarkInvoicePaidInput,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import {
   PaymentService,
   STRIPE_CLIENT,
   type StripeLike,
   isPayablePaymentIntent,
-} from "@kessel/payments";
+} from "@nolvi/payments";
 import { CollectionNoticeService } from "../einvoicing/collection-notice.service";
 import {
   buildKeyring,

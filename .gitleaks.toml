@@ -1,6 +1,6 @@
-# Configuration gitleaks de Kessel (D-09).
+# Configuration gitleaks de Nolvi (D-09).
 # Règles par défaut conservées, plus une seule liste d'exceptions très étroite.
-title = "Kessel : gitleaks"
+title = "Nolvi : gitleaks"
 
 [extend]
 useDefault = true

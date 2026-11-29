@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { OrgAiSettingsDto } from "@kessel/shared";
+import type { OrgAiSettingsDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import {
   aiEntryState,

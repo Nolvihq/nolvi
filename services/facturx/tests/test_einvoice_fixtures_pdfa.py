@@ -1,6 +1,6 @@
 """Phase 6 criterion 5: every document sent to the PA passes the PDF gate on the PDF itself.
 
-Each document type Kessel transmits (deposit 386, final 380, credit notes 381 and 503,
+Each document type Nolvi transmits (deposit 386, final 380, credit notes 381 and 503,
 reform invoices) is rendered through `POST /facturx/generate`, then:
   - the PDF passes the real `verapdf -f 3b` (PDF/A-3b) gate,
   - the XML re-extracted from the PDF passes the EN16931 schematron (`base`),

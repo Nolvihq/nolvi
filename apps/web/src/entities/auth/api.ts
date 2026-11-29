@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { PublicSignupConfigDto } from "@kessel/shared";
+import type { PublicSignupConfigDto } from "@nolvi/shared";
 import { publicApi } from "@/shared/api/public-client";
 import { sendVerificationEmail } from "@/shared/lib/auth";
 

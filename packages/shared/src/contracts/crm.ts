@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/crm — CONTRAT PARTAGÉ front/back du CRM (FOUND-05).
+// @nolvi/shared/contracts/crm — CONTRAT PARTAGÉ front/back du CRM (FOUND-05).
 //
 // SOURCE DE VÉRITÉ UNIQUE (anti-drift) : DealStatus + les shapes d'input/réponse vivent ICI,
 // en TypeScript PUR — AUCUN import de framework (pas de class-validator, pas de zod, pas de @prisma).

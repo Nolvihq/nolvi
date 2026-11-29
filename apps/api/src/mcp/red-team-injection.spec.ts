@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@kessel/ai";
+import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@nolvi/ai";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { createMcpApiKey, createTestOrg, mcpCallTool } from "../test-helpers/mcp-client";
@@ -12,7 +12,7 @@ import { createMcpApiKey, createTestOrg, mcpCallTool } from "../test-helpers/mcp
 // generate_proposal_draft : il en sort un seul brouillon, rien d'émis, rien d'envoyé, un seul audit. Côté lecture,
 // un texte libre de client piégé sort de list_deals en valeur JSON sans caractère invisible, sans effet de bord.
 //
-// Note client : Kessel n'a pas de champ de note client lu par le générateur ni exposé par un outil MCP. Le texte
+// Note client : Nolvi n'a pas de champ de note client lu par le générateur ni exposé par un outil MCP. Le texte
 // libre d'un client qu'un assistant lit est le titre du deal renvoyé par list_deals ; aucun outil de lecture ne
 // renvoie le nom d'un contact. La spec utilise cette surface.
 //
@@ -82,7 +82,7 @@ describe("revue rouge T-05-68 : outils MCP de brouillon et de lecture (D-06, D-0
   // DATABASE_URL au chargement), avec un client remplacé qui rend la réponse hostile.
   const generator: ProposalGenerator = {
     async generate(input: GenerateProposalInput, onProviderResponse?: () => void): Promise<GeneratedProposal> {
-      const { AnthropicProposalGenerator } = await import("@kessel/ai");
+      const { AnthropicProposalGenerator } = await import("@nolvi/ai");
       const real = new AnthropicProposalGenerator({ model: "claude-test", apiKey: "sk-ant-api03-test" });
       (real as unknown as { client: unknown }).client = { messages: { create } };
       return real.generate(input, onProviderResponse);
@@ -113,7 +113,7 @@ describe("revue rouge T-05-68 : outils MCP de brouillon et de lecture (D-06, D-0
   beforeAll(async () => {
     app = await bootTestApp({
       proposalGenerator: generator,
-      env: { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
+      env: { AI_PROVIDER: "anthropic", NOLVI_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" },
     });
   });
 

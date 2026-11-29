@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import type { ProjectProfitabilityDto } from "@kessel/shared";
+import type { ProjectProfitabilityDto } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useProjectProfitability } from "@/entities/profitability/api";

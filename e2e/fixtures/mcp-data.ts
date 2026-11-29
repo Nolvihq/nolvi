@@ -9,7 +9,7 @@ import type { APIRequestContext } from "@playwright/test";
 export const MCP_ORIGIN = "http://localhost:5173";
 export const MCP_RESOURCE = `${MCP_ORIGIN}/mcp`;
 export const ASSISTANT_NAME = "Assistant UAT";
-export const ALL_SCOPES = "kessel:read kessel:write offline_access";
+export const ALL_SCOPES = "nolvi:read nolvi:write offline_access";
 const HTTP_CREATED = 201;
 const HTTP_OK = 200;
 const LONG_DESCRIPTION_CHARS = 200;

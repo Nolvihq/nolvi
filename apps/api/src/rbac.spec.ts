@@ -4,7 +4,7 @@ import { bootTestApp } from "./test-app";
 // Test RBAC (FOUND-03 / T-1-02) + viewer role (API-06) — Postgres RÉEL, AUCUN mock.
 //
 // ARCHITECTURE NOTE (plan 05-05) : une seule instance d'app partagée par les deux suites.
-// Deux appels bootTestApp() dans le même fichier sont impossibles : @kessel/db et @kessel/auth
+// Deux appels bootTestApp() dans le même fichier sont impossibles : @nolvi/db et @nolvi/auth
 // sont des singletons initialisés à l'import (DATABASE_URL lu à la construction). Le premier
 // afterAll/closeDb() détruit le pool ; le deuxième bootTestApp() tente de le réutiliser → erreur.
 // Solution : bootTestApp() au niveau fichier, afterAll() au niveau fichier, tous les describe
@@ -40,7 +40,7 @@ async function signup(label: string): Promise<{ cookie: string; userId: string }
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       acceptTerms: true,
-      email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+      email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
       password: "Sup3r-Secret-Pw!",
       name: label,
     }),
@@ -250,7 +250,7 @@ describe("RBAC viewer (API-06 : lecture seule via RolesGuard)", () => {
     const contactRes = await fetch(`${app.baseUrl}/api/contacts`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie: ownerCookie },
-      body: JSON.stringify({ name: "Viewer Test Contact", email: "viewer@test.kessel" }),
+      body: JSON.stringify({ name: "Viewer Test Contact", email: "viewer@test.nolvi" }),
     });
     const contact = (await contactRes.json()) as { id: string };
     contactId = contact.id;

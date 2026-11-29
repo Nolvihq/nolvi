@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TimeEntryStatus, type TimeEntryViewDto } from "@kessel/shared";
+import { TimeEntryStatus, type TimeEntryViewDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { TIME_ENTRIES_KEY } from "@/entities/time-entry/api";
 import { ApprovalsTab } from "./approvals-tab";

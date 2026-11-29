@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { INVOICE_ERROR_CODE, type DepositRef } from "@kessel/shared";
+import { INVOICE_ERROR_CODE, type DepositRef } from "@nolvi/shared";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/shared/ui/button";

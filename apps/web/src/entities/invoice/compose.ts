@@ -8,7 +8,7 @@ import {
   InvoiceLineVatRateInput,
   InvoiceListItemDto,
   InvoiceStatus,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { formatVatRate, isDepositDeductionLine } from "./model";
 

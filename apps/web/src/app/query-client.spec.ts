@@ -1,6 +1,6 @@
 import { QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { ACCESS_STATE_KEY } from "@/entities/access/api";
 import { createQueryClient } from "./query-client";

@@ -14,8 +14,8 @@ import {
   Query,
 } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { TimetrackService } from "@kessel/timetrack";
+import { auth } from "@nolvi/auth";
+import { TimetrackService } from "@nolvi/timetrack";
 import {
   TIME_ENTRY_ERRORS,
   TimeEntryStatus,
@@ -25,7 +25,7 @@ import {
   type TeamMemberDto,
   type TimeEntryDto,
   type TimeEntryViewDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { getMemberRole } from "../rbac/member-role";
 import { TimeAggregateService } from "./time-aggregate.service";
@@ -52,7 +52,7 @@ const INVALID_WINDOW_MESSAGE = "Période invalide.";
 // La légalité de la transition (ALLOWED_TRANSITIONS) est, elle, garantie dans le service domaine.
 //
 // FRONTIÈRE (FOUND-05) : getMemberRole vit dans apps/api (table `member` Better Auth) — le check rôle
-// ne peut donc PAS vivre dans @kessel/timetrack (domain->apps interdit). Il reste ICI.
+// ne peut donc PAS vivre dans @nolvi/timetrack (domain->apps interdit). Il reste ICI.
 @Controller("api/time-entries")
 export class TimeEntriesController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.

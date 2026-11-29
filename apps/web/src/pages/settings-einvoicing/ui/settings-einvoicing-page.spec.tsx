@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { EInvoiceConnectionDto, EInvoicingReadinessDto } from "@kessel/shared";
+import type { EInvoiceConnectionDto, EInvoicingReadinessDto } from "@nolvi/shared";
 import { ConnectionCard, SettingsEinvoicingPage, type ConnectionCardProps } from "./settings-einvoicing-page";
 import { ReadinessCard } from "./readiness-section";
 

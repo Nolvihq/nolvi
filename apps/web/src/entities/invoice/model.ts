@@ -14,15 +14,15 @@ import type {
   LegalScope,
   MissingLegalField,
   OperationCategory,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { roleFlags } from "@/shared/lib/use-is-owner";
 import { formatDate, formatEur, formatNumber, MINUS_SIGN } from "@/shared/lib/format";
 import { LINE_SOURCE_LABEL, type InvoiceDisplayStatus } from "./status";
 
-export { computeLegalChecklist, OPERATION_CATEGORY_LABEL } from "@kessel/shared";
-export type { MissingLegalField } from "@kessel/shared";
+export { computeLegalChecklist, OPERATION_CATEGORY_LABEL } from "@nolvi/shared";
+export type { MissingLegalField } from "@nolvi/shared";
 
 // Règles d'affichage des factures (pures, testées). Le serveur reste l'autorité (403/400) ;
 // ici on ne fait que de l'aide UX (T-6-11 : fail-closed sur le rôle).

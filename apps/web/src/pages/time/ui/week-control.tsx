@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { isoWeekNumber, shiftWeek, weekBounds } from "@kessel/shared";
+import { isoWeekNumber, shiftWeek, weekBounds } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { weekLabel } from "@/entities/time-entry/model";
 

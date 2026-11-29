@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { forOrg, type OrgScopedCreate, type Prisma } from "@kessel/db";
+import { forOrg, type OrgScopedCreate, type Prisma } from "@nolvi/db";
 import {
   TIME_ENTRY_ERROR_KEYS,
   TIME_ENTRY_ERRORS,
@@ -19,10 +19,10 @@ import {
   type StartTimerResultDto,
   type StopTimerResultDto,
   type TimerDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { TimetrackService, type Tx } from "./timetrack.service";
 
-// TimerService — chrono persisté (TIME-02, @kessel/timetrack).
+// TimerService — chrono persisté (TIME-02, @nolvi/timetrack).
 //
 // FRONTIÈRES (FOUND-05) : forOrg(orgId) UNIQUEMENT (jamais le client Prisma brut). orgId/userId viennent
 // de la session. L'état vit EXCLUSIVEMENT dans TimerSession : l'écoulé est recalculé à chaque lecture

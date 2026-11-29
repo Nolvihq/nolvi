@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { db } from "@kessel/db";
+import { db } from "@nolvi/db";
 import type {
   ClientOrgDto,
   ClientOrgOverviewDto,
@@ -8,13 +8,13 @@ import type {
   OverviewDealDto,
   OverviewProjectDto,
   OverviewProposalDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // CrmOverviewService — agrégation cross-domaine pour la vue 360 CRM (FOUND-05, CRM-07).
 //
 // FRONTIÈRES (FOUND-05) : ce service vit dans apps/api (couche orchestration), PAS dans packages/crm
 // (domaine). Il utilise Kysely (db) pour les lectures cross-domaine sans créer de dépendance
-// domaine→domaine. Aucun import de @kessel/crm ici.
+// domaine→domaine. Aucun import de @nolvi/crm ici.
 //
 // ISOLATION (T-6-11) : double WHERE id+orgId sur chaque requête → null → 404 (pattern PortalDataService).
 // Proposals/Projects : innerJoin Deal OBLIGATOIRE (jamais Proposal.contactId ni Project.contactId — Pitfall 4).

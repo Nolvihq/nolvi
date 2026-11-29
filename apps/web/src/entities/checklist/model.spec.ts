@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FirstRunChecklistDto, InstanceStatusDto } from "@kessel/shared";
+import type { FirstRunChecklistDto, InstanceStatusDto } from "@nolvi/shared";
 import { checklistHiddenKey, checklistView, instanceAiLine, instanceLines } from "./model";
 
 const INSTANCE: InstanceStatusDto = {
@@ -70,7 +70,7 @@ describe("checklistView", () => {
 describe("checklistHiddenKey", () => {
   it("contient l'identifiant de l'org", () => {
     expect(checklistHiddenKey("org-1")).toContain("org-1");
-    expect(checklistHiddenKey("org-1")).toBe("kessel.first-run-checklist.hidden.org-1");
+    expect(checklistHiddenKey("org-1")).toBe("nolvi.first-run-checklist.hidden.org-1");
   });
 
   it("distingue deux orgs", () => {

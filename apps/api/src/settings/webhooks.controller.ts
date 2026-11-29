@@ -10,7 +10,7 @@ import {
   Post,
 } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
+import { auth } from "@nolvi/auth";
 import { WebhookService } from "../webhooks/webhook.service";
 import { CreateWebhookEndpointDto } from "../webhooks/dto/create-webhook-endpoint.dto";
 import { requireOrg } from "../shared/require-org";

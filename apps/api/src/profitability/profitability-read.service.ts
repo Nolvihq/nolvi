@@ -1,13 +1,13 @@
 import { Injectable } from "@nestjs/common";
-import { db } from "@kessel/db";
+import { db } from "@nolvi/db";
 import { sql } from "kysely";
-import type { ProjectProfitabilityDto } from "@kessel/shared";
+import type { ProjectProfitabilityDto } from "@nolvi/shared";
 import { computeMargins } from "./margins";
 
 // ProfitabilityReadService — read-model de rentabilité par projet (PROFIT-01, D-03..D-06).
 //
 // FRONTIÈRE (FOUND-05) : vit dans apps/api (orchestration), lecture cross-domaine via Kysely `db` —
-// AUCUN import de @kessel/timetrack / @kessel/invoicing. Indépendant de TimeAggregateService (autre
+// AUCUN import de @nolvi/timetrack / @nolvi/invoicing. Indépendant de TimeAggregateService (autre
 // filtre de statut, autre base de coût, consommateurs Phase 1/2 à ne pas casser).
 //
 // UNE SEULE requête (T-04-13) : temps (CTE t) et factures (CTE i) sont pré-agrégés par projectId puis

@@ -1,4 +1,4 @@
-# @kessel/portal
+# @nolvi/portal
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Nx project name: `portal-domain` (tags `type:domain`, `scope:portal`).
 
 ## Allowed dependencies
 
-`@kessel/shared`, `@kessel/db` and `@kessel/proposals` would be allowed, but the package
+`@nolvi/shared`, `@nolvi/db` and `@nolvi/proposals` would be allowed, but the package
 imports nothing today. It has no `package.json`; its path alias is in `tsconfig.base.json`.
 
 ## Entry points

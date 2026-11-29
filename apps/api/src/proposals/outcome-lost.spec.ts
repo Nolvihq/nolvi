@@ -30,7 +30,7 @@ function cookieFrom(res: Response): string {
 
 describe("e2e LOST (AI-01) — ProposalOutcome(LOST) en effet de bord de deal->LOST, gracieux/idempotent, jamais SIGNED (real PG)", () => {
   let baseUrl: string;
-  let basePrisma: typeof import("@kessel/db").basePrisma;
+  let basePrisma: typeof import("@nolvi/db").basePrisma;
   let stop: () => Promise<void>;
   let cookieA: string;
 
@@ -40,7 +40,7 @@ describe("e2e LOST (AI-01) — ProposalOutcome(LOST) en effet de bord de deal->L
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),

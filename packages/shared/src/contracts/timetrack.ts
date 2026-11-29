@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/timetrack — Contrats partagés du module time-tracking (FX-04).
+// @nolvi/shared/contracts/timetrack — Contrats partagés du module time-tracking (FX-04).
 //
 // SOURCE DE VÉRITÉ UNIQUE : validation SIREN/SIRET côté serveur ET web, TypeScript PUR,
 // AUCUN import de framework. Implémente l'algorithme de Luhn (INSEE standard) + l'exception

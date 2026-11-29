@@ -38,7 +38,7 @@ describe("suppression du dernier compte d'une instance fermée : réarmement du 
   it("le premier compte supprimé, une nouvelle ligne « Code d'installation » est journalisée et le premier compte est de nouveau possible", async () => {
     expect(installCodeLines()).toHaveLength(1);
     const firstCode = CODE_LOG.exec(installCodeLines()[0])![1];
-    const created = await signupWithCode("premier@kessel.example", firstCode);
+    const created = await signupWithCode("premier@nolvi.example", firstCode);
     expect(created.status).toBe(200);
     const cookie = cookieFrom(created);
     const userId = ((await created.json()) as { user: { id: string } }).user.id;
@@ -55,11 +55,11 @@ describe("suppression du dernier compte d'une instance fermée : réarmement du 
     expect(res.status).toBe(204);
     const lines = installCodeLines();
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toContain("Kessel : aucun compte n'existe.");
+    expect(lines[1]).toContain("Nolvi : aucun compte n'existe.");
     const newCode = CODE_LOG.exec(lines[1])![1];
     expect(newCode).not.toBe(firstCode);
     expect((await signupConfig()).firstAccount).toBe(true);
-    const again = await signupWithCode("second@kessel.example", newCode);
+    const again = await signupWithCode("second@nolvi.example", newCode);
     expect(again.status).toBe(200);
   });
 });

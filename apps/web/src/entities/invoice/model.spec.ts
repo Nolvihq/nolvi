@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/shared/api/client";
-import type { InvoiceDetailDto, InvoiceListItemDto } from "@kessel/shared";
+import type { InvoiceDetailDto, InvoiceListItemDto } from "@nolvi/shared";
 import {
   apiErrorCode,
   autoEmailNotice,

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
-import type { ProposalDepositReadinessDto, ProposalStatus } from "@kessel/shared";
+import type { ProposalDepositReadinessDto, ProposalStatus } from "@nolvi/shared";
 import { useActiveRole } from "@/shared/lib/use-is-owner";
 import { useClientOrgs } from "@/entities/client-org/api";
 import { useDepositReadiness } from "@/entities/proposal/api";

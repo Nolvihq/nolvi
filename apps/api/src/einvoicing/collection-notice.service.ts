@@ -1,8 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { formatLoggedError } from "@kessel/auth";
-import { basePrisma, type Prisma } from "@kessel/db";
-import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
-import { parisToday } from "@kessel/shared";
+import { formatLoggedError } from "@nolvi/auth";
+import { basePrisma, type Prisma } from "@nolvi/db";
+import { toInvoiceDto, type IssueInvoiceRow } from "@nolvi/invoicing";
+import { parisToday } from "@nolvi/shared";
 import { NON_RESENDABLE_NOTICE_CODES, UNREADABLE_INVOICE_CODE, buildCollectionNotice } from "./collection-notice";
 
 // CollectionNoticeService : création de la ligne d'outbox du statut « Encaissée » (212) au moment où une facture

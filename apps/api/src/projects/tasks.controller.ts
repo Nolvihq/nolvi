@@ -1,8 +1,8 @@
 import { Body, Controller, Inject, Param, Patch } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { ProjectsService } from "@kessel/projects";
-import type { TaskDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import { ProjectsService } from "@nolvi/projects";
+import type { TaskDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { UpdateTaskDto } from "./dto/update-task.dto";
 

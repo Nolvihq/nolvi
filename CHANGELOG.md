@@ -11,8 +11,8 @@ Open-source readiness: the repository can be installed, contributed to and relea
 it. The product features are those of 1.3.0.
 
 ### Added
-- A release workflow on `v*` tags that builds four release images (`kessel-api`, `kessel-web`, `kessel-portal`,
-  `kessel-facturx`), starts them cold and runs the operator drill. Publishing to GitHub Container Registry and the
+- A release workflow on `v*` tags that builds four release images (`nolvi-api`, `nolvi-web`, `nolvi-portal`,
+  `nolvi-facturx`), starts them cold and runs the operator drill. Publishing to GitHub Container Registry and the
   draft GitHub release are closed by default and need the maintainer's explicit approval. The same checks run
   locally with `bash scripts/release-dry-run.sh`.
 - A client portal image, served by Caddy on its own origin, and `docker-compose.release.yml` to run the whole
@@ -30,6 +30,10 @@ it. The product features are those of 1.3.0.
 - `RELEASING.md`, the release process and the maintainer checklist.
 
 ### Changed
+- The project is renamed from Kessel to Nolvi: repository `assinscreedFC/nolvi`, workspace packages `@nolvi/*`,
+  release images `ghcr.io/assinscreedfc/nolvi-*`, variables `NOLVI_*`, webhook headers `X-Nolvi-*` and MCP
+  scopes `nolvi:read` and `nolvi:write`. The old names are not accepted any more: see `UPGRADE.md`, section
+  "Renamed from Kessel to Nolvi".
 - The dashboard image builds on Node 22 with a pinned nginx, and accepts the Stripe publishable key as a build
   argument (`VITE_STRIPE_PUBLISHABLE_KEY`).
 - The compose files have a `portal` service and configurable Caddy ports.
@@ -42,7 +46,7 @@ it. The product features are those of 1.3.0.
 
 ## [1.3.0] - 2026-11-29
 
-Compliance & distribution: Kessel runs in production for people who did not build it, follows the French
+Compliance & distribution: Nolvi runs in production for people who did not build it, follows the French
 e-invoicing reform, and can be driven by an AI assistant. Real transmission through the approved platform and
 the MCP connectors with hosted assistants are proven by tests, not yet by an end-to-end run with live accounts.
 
@@ -174,8 +178,8 @@ and tested.
 - Multi-tenant foundation (Better Auth organizations, row-level `orgId` scoping at
   the ORM, RBAC, cross-org negative tests).
 
-[Unreleased]: https://github.com/assinscreedFC/kessel/compare/v1.3...HEAD
-[1.3.0]: https://github.com/assinscreedFC/kessel/compare/v1.2...v1.3
-[1.2.0]: https://github.com/assinscreedFC/kessel/compare/v1.1...v1.2
-[1.1.0]: https://github.com/assinscreedFC/kessel/compare/v1.0...v1.1
-[1.0.0]: https://github.com/assinscreedFC/kessel/releases/tag/v1.0
+[Unreleased]: https://github.com/assinscreedFC/nolvi/compare/v1.3...HEAD
+[1.3.0]: https://github.com/assinscreedFC/nolvi/compare/v1.2...v1.3
+[1.2.0]: https://github.com/assinscreedFC/nolvi/compare/v1.1...v1.2
+[1.1.0]: https://github.com/assinscreedFC/nolvi/compare/v1.0...v1.1
+[1.0.0]: https://github.com/assinscreedFC/nolvi/releases/tag/v1.0

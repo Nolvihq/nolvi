@@ -1,8 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { db, forOrg } from "@kessel/db";
+import { db, forOrg } from "@nolvi/db";
 import Decimal from "decimal.js";
 import { sql } from "kysely";
-import { toInvoiceDto, type IssueInvoiceRow } from "@kessel/invoicing";
+import { toInvoiceDto, type IssueInvoiceRow } from "@nolvi/invoicing";
 import { TransmissionReadService } from "../einvoicing/transmission-read.service";
 import { TransmissionRulesService } from "../einvoicing/transmission-rules.service";
 import { isDueDateRequired } from "./draft-issuance-facts";
@@ -16,7 +16,7 @@ import {
   type InvoiceDto,
   type InvoiceListItemDto,
   type InvoicePaymentMethod,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // InvoicesReadService — read-model de facturation (INV-07/10, INVUI-01/03).
 //

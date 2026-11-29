@@ -1,4 +1,4 @@
-import type { InvoicePaymentMethod, MarkInvoicePaidInput } from "@kessel/shared";
+import type { InvoicePaymentMethod, MarkInvoicePaidInput } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { formatDate } from "@/shared/lib/format";
 import { mutationErrorMessage, parisDate } from "@/entities/invoice/model";

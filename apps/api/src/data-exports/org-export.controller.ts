@@ -1,7 +1,7 @@
 import { Controller, Get, Header, HttpCode, Inject, Param, Post, Res, StreamableFile } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import type { OrgExportDto, OrgExportListDto } from "@nolvi/shared";
 import { AllowPendingTerms } from "../onboarding/terms.guard";
 import { requireOrg } from "../shared/require-org";
 import { OrgExportService } from "./org-export.service";

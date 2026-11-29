@@ -11,14 +11,14 @@ import {
   StreamableFile,
 } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
+import { auth } from "@nolvi/auth";
 import {
   DeliveryService,
   ProposalsService,
   type ProposalEventDto,
   type SendProposalResult,
-} from "@kessel/proposals";
-import type { ProposalDepositReadinessDto, ProposalDto } from "@kessel/shared";
+} from "@nolvi/proposals";
+import type { ProposalDepositReadinessDto, ProposalDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { UsageService } from "../quotas/usage.service";
 import { ProposalDepositReadinessService } from "./proposal-deposit-readiness.service";

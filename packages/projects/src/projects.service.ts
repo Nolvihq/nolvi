@@ -1,14 +1,14 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { db, forOrg, basePrisma } from "@kessel/db";
-import type { ProjectDto, PaymentDto, TaskDto, ProjectStatus, BudgetSnapshot } from "@kessel/shared";
+import { db, forOrg, basePrisma } from "@nolvi/db";
+import type { ProjectDto, PaymentDto, TaskDto, ProjectStatus, BudgetSnapshot } from "@nolvi/shared";
 
-// ProjectsService — domaine Project (@kessel/projects, type:domain scope:projects).
+// ProjectsService — domaine Project (@nolvi/projects, type:domain scope:projects).
 //
 // CONVENTION DE STACK (CLAUDE.md + RESEARCH.md, NON NÉGOCIABLE) :
-//  - Kysely (`db` de "@kessel/db") = requêtes typées / LECTURES.
+//  - Kysely (`db` de "@nolvi/db") = requêtes typées / LECTURES.
 //    `db.selectFrom("Project")…` — tables en PascalCase (casing prisma-kysely).
-//  - Prisma (`forOrg` / `basePrisma` de "@kessel/db") = migrations + ÉCRITURES + $transaction
+//  - Prisma (`forOrg` / `basePrisma` de "@nolvi/db") = migrations + ÉCRITURES + $transaction
 //    + gardes nécessitant le scope auto org (forOrg).
 //
 // SCOPING :

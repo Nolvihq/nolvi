@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { QUOTE_LINE_MAX_AMOUNT } from "@kessel/shared";
+import { QUOTE_LINE_MAX_AMOUNT } from "@nolvi/shared";
 import type { GeneratedProposal } from "./proposal-generator";
 
 // generated-proposal.ts : l'UNIQUE validateur de sortie de modèle, indépendant du fournisseur (D-16).
 //
 // Toute sortie (objet d'un bloc tool_use, JSON texte avec ou sans clôture markdown) passe par
-// `parseGeneratedProposal` avant de sortir de @kessel/ai. Les clés inconnues (status, orgId...) sont
+// `parseGeneratedProposal` avant de sortir de @nolvi/ai. Les clés inconnues (status, orgId...) sont
 // retirées par zod : seul `GeneratedProposal` franchit la frontière (T-05-07).
 //
 // Confidentialité (T-05-09) : l'erreur ne porte que des chemins et des codes zod, jamais une valeur

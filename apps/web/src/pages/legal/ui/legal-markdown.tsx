@@ -6,7 +6,7 @@ import { cn } from "@/shared/lib/utils";
 // Rendu du Markdown des textes légaux (04-UI-SPEC, Typography : rendu Markdown).
 //
 // Le contenu vient d'un fichier de l'opérateur : il est servi sur une page publique et n'est pas
-// maîtrisé par Kessel (T-04-64). Garde-fous, tous vérifiés par legal-markdown.spec.tsx :
+// maîtrisé par Nolvi (T-04-64). Garde-fous, tous vérifiés par legal-markdown.spec.tsx :
 // - aucun `rehype-raw` : le HTML brut du fichier est rendu comme du texte, jamais interprété ;
 // - `disallowedElements` exclut `img` (aucune image, donc aucun pixel de suivi) ;
 // - `urlTransform={defaultUrlTransform}` posé explicitement (le garde-fou ne tient pas à un défaut implicite) :

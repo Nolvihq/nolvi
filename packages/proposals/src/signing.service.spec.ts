@@ -9,7 +9,7 @@ import { SigningService, SigningCertNotConfiguredError } from "./signing.service
 // pas, donc on asserte la présence RÉELLE du champ signature (ByteRange + SubFilter) dans le buffer
 // de sortie — pas un flag booléen. La passphrase fausse doit lever une erreur typée (pas un crash).
 
-const TEST_PASSPHRASE = "kessel-unit-p12";
+const TEST_PASSPHRASE = "nolvi-unit-p12";
 
 // Génère un cert PKCS#12 self-signed RÉEL en mémoire (clé RSA 2048 + X.509 + export .p12). Crypto
 // réelle de bout en bout (jamais simulée) — exactement ce que parse P12Signer en prod. Renvoie le
@@ -23,8 +23,8 @@ function generateTestP12(passphrase: string): Buffer {
   cert.validity.notAfter = new Date();
   cert.validity.notAfter.setFullYear(cert.validity.notBefore.getFullYear() + 10);
   const attrs = [
-    { name: "commonName", value: "Kessel Unit Test" },
-    { name: "organizationName", value: "Kessel" },
+    { name: "commonName", value: "Nolvi Unit Test" },
+    { name: "organizationName", value: "Nolvi" },
     { name: "countryName", value: "FR" },
   ];
   cert.setSubject(attrs);
@@ -39,7 +39,7 @@ function generateTestP12(passphrase: string): Buffer {
 async function minimalPdf(): Promise<Buffer> {
   const doc = await PDFDocument.create();
   const page = doc.addPage([595, 842]);
-  page.drawText("Kessel proposition signable", { x: 50, y: 800, size: 12 });
+  page.drawText("Nolvi proposition signable", { x: 50, y: 800, size: 12 });
   return Buffer.from(await doc.save());
 }
 
@@ -90,7 +90,7 @@ describe("SigningService.signPdf (PAdES, cert réel — DELIV-03)", () => {
   it("loadCert avec un chemin illisible -> SigningCertNotConfiguredError (pas de stack ENOENT exposée)", () => {
     const service = new SigningService();
     const prev = process.env.SIGNING_P12_PATH;
-    process.env.SIGNING_P12_PATH = "/chemin/inexistant/kessel-absent.p12";
+    process.env.SIGNING_P12_PATH = "/chemin/inexistant/nolvi-absent.p12";
     try {
       expect(() => service.loadCert()).toThrow(SigningCertNotConfiguredError);
     } finally {

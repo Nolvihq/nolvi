@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ClientOrgDto } from "@kessel/shared";
+import type { ClientOrgDto } from "@nolvi/shared";
 import { cn } from "@/shared/lib/utils";
 import { ClientOrgEditDialog } from "@/features/client-org-edit/ui/client-org-edit-dialog";
 import { focusTargetFor, type FocusTarget, type MissingLegalField } from "@/entities/invoice/model";

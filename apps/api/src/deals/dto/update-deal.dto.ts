@@ -8,7 +8,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
-import { DealStatus } from "@kessel/shared";
+import { DealStatus } from "@nolvi/shared";
 
 // PATCH partiel : tous les champs optionnels. Validés (enum/UUID/min) quand présents.
 export class UpdateDealDto {

@@ -75,9 +75,9 @@ nothing: each one is a real screen of a running instance.
 ### MCP connector in an assistant
 
 - Id: `capture-06-mcp-assistant`
-- Screen: an AI assistant connected to the Kessel MCP server, answering a question about the pipeline and
+- Screen: an AI assistant connected to the Nolvi MCP server, answering a question about the pipeline and
   preparing a draft.
-- Shows: the assistant's answer built from Kessel data, and the draft it prepared (never an issued document).
+- Shows: the assistant's answer built from Nolvi data, and the draft it prepared (never an issued document).
 - Demo data: the organisation of capture 01, a connector authorised through the OAuth consent screen.
 - Size: 1440 x 900 PNG.
 - Target: `docs/assets/capture-06-mcp-assistant.png`

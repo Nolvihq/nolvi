@@ -39,7 +39,7 @@
     "download_signed_pdf": "Télécharger le PDF signé",
     "invalid_title": "Lien indisponible",
     "invalid_body": "Ce lien n'est plus valide ou a expiré. Contactez la personne qui vous l'a envoyé pour obtenir un nouveau lien.",
-    "powered_by": "Propulsé par Kessel",
+    "powered_by": "Propulsé par Nolvi",
     "footer_signature": "Signature électronique simple (eIDAS SES), horodatée et scellée (PAdES)."
   }
 }

@@ -75,13 +75,13 @@ describe("réinitialisation du mot de passe", () => {
 
   it("répond pareil pour un compte existant et pour une adresse inconnue, seul le compte existant reçoit un email", async () => {
     const known = await requestReset(user.email);
-    const unknown = await requestReset("inconnu@kessel.test");
+    const unknown = await requestReset("inconnu@nolvi.test");
 
     expect(known.status).toBe(200);
     expect(unknown.status).toBe(known.status);
     expect(await unknown.json()).toEqual(await known.json());
     await vi.waitFor(() => expect(resetMails(user.email)).toHaveLength(1));
-    expect(resetMails("inconnu@kessel.test")).toHaveLength(0);
+    expect(resetMails("inconnu@nolvi.test")).toHaveLength(0);
     expect(resetMails(user.email)[0].subject).toBe("Réinitialisez votre mot de passe");
   });
 
@@ -123,7 +123,7 @@ describe("réinitialisation du mot de passe", () => {
 
     for (const line of logged) {
       expect(line).not.toMatch(/token=|reset-password\//);
-      expect(line).not.toMatch(/@kessel\.test/i);
+      expect(line).not.toMatch(/@nolvi\.test/i);
     }
   });
 });

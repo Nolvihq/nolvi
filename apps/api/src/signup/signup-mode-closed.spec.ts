@@ -57,7 +57,7 @@ describe("signup mode fermé : code d'installation du premier compte", () => {
     const lines = logSpy.mock.calls.map((args) => String(args[0])).filter((l) => l.includes("Code d'installation :"));
 
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("Kessel : aucun compte n'existe.");
+    expect(lines[0]).toContain("Nolvi : aucun compte n'existe.");
     const match = CODE_LOG.exec(lines[0]);
     expect(match).not.toBeNull();
     installCode = match![1];
@@ -65,9 +65,9 @@ describe("signup mode fermé : code d'installation du premier compte", () => {
 
   it("(b) refuse un signup sans code, avec un code blanc ou avec un faux code", async () => {
     const attempts: Record<string, unknown>[] = [
-      { email: "b1@kessel.example", acceptTerms: true },
-      { email: "b2@kessel.example", acceptTerms: true, installCode: "   " },
-      { email: "b3@kessel.example", acceptTerms: true, installCode: "ZZZZ-ZZZZ" },
+      { email: "b1@nolvi.example", acceptTerms: true },
+      { email: "b2@nolvi.example", acceptTerms: true, installCode: "   " },
+      { email: "b3@nolvi.example", acceptTerms: true, installCode: "ZZZZ-ZZZZ" },
     ];
 
     for (const attempt of attempts) {
@@ -80,7 +80,7 @@ describe("signup mode fermé : code d'installation du premier compte", () => {
 
   it("(b) un mot de passe de 7 caractères avec le bon code répond 400 et ne consomme pas le code", async () => {
     const reply = await signup({
-      email: "short@kessel.example",
+      email: "short@nolvi.example",
       acceptTerms: true,
       installCode,
       password: "Abc1234",
@@ -93,8 +93,8 @@ describe("signup mode fermé : code d'installation du premier compte", () => {
 
   it("(c)(h) deux signups simultanés avec le bon code, l'un en minuscules sans tiret : un seul réussit et devient owner", async () => {
     const [first, second] = await Promise.all([
-      signup({ email: "h1@kessel.example", acceptTerms: true, installCode }),
-      signup({ email: "h2@kessel.example", acceptTerms: true, installCode: installCode.replace("-", "").toLowerCase() }),
+      signup({ email: "h1@nolvi.example", acceptTerms: true, installCode }),
+      signup({ email: "h2@nolvi.example", acceptTerms: true, installCode: installCode.replace("-", "").toLowerCase() }),
     ]);
 
     const statuses = [first.status, second.status].sort();
@@ -106,8 +106,8 @@ describe("signup mode fermé : code d'installation du premier compte", () => {
   });
 
   it("(d) tout signup suivant, avec ou sans code, répond 403 SIGNUP_CLOSED", async () => {
-    const withCode = await signup({ email: "d1@kessel.example", acceptTerms: true, installCode });
-    const withoutCode = await signup({ email: "d2@kessel.example", acceptTerms: true });
+    const withCode = await signup({ email: "d1@nolvi.example", acceptTerms: true, installCode });
+    const withoutCode = await signup({ email: "d2@nolvi.example", acceptTerms: true });
 
     expect(withCode.status).toBe(403);
     expect(withCode.code).toBe("SIGNUP_CLOSED");

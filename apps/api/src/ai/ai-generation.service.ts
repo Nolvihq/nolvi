@@ -6,9 +6,9 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
-import { AiProposalService, AiProviderError, AiUnavailableError, MalformedModelOutputError } from "@kessel/ai";
-import { ACCOUNT_ERROR_CODE, type ProposalDto } from "@kessel/shared";
+import { forOrg } from "@nolvi/db";
+import { AiProposalService, AiProviderError, AiUnavailableError, MalformedModelOutputError } from "@nolvi/ai";
+import { ACCOUNT_ERROR_CODE, type ProposalDto } from "@nolvi/shared";
 import { toApiLocale } from "../i18n/locale";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { OrgAiService } from "../org-ai/org-ai.service";
@@ -57,7 +57,7 @@ const NO_FIGURES: GenerationFigures = { providerResponses: 0, unitConsumed: fals
 
 // Séquence de génération partagée par le contrôleur web et l'outil MCP (D-06) : instance configurée,
 // réglage IA de l'org, quota réservé avant l'appel, génération, unité rendue si la génération n'a rien
-// produit d'exploitable. Chaque refus tombe avant que le brief ne sorte de Kessel (D-05, T-05-36).
+// produit d'exploitable. Chaque refus tombe avant que le brief ne sorte de Nolvi (D-05, T-05-36).
 @Injectable()
 export class AiGenerationService {
   private readonly logger = new Logger(AiGenerationService.name);

@@ -10,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
-import type { TimeEntryInput } from "@kessel/shared";
+import type { TimeEntryInput } from "@nolvi/shared";
 
 // Borne haute de durationMinutes = 1 journée (24h). Empêche un input non borné (T-01-10, tampering).
 // WR-09 : date calendaire stricte. Une ISO avec heure/fuseau serait tronquée en UTC par la colonne
@@ -19,7 +19,7 @@ const YMD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const MAX_MINUTES_PER_DAY = 1440;
 
-// DTO boundary serveur (T-01-10) — dérive du contrat @kessel/shared TimeEntryInput.
+// DTO boundary serveur (T-01-10) — dérive du contrat @nolvi/shared TimeEntryInput.
 // Validé par le ValidationPipe global (whitelist+transform) : tout champ hors DTO est STRIPPÉ.
 // hourlyRate est VOLONTAIREMENT absent (T-01-11) : le taux est un snapshot serveur figé à la création
 // (Project.hourlyRate), le client ne peut jamais le fournir. `implements TimeEntryInput` aligne le

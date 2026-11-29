@@ -8,7 +8,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { basePrisma, type Prisma } from "@kessel/db";
+import { basePrisma, type Prisma } from "@nolvi/db";
 import {
   INVOICE_ERROR_CODE,
   LEGAL_IDENTITY_INCOMPLETE_KEY,
@@ -24,7 +24,7 @@ import {
   type InvoiceDto,
   type SellerLegalIdentity,
   type VatTotals,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { INVOICE_ISSUED_HOOK, type InvoiceIssuedHook } from "./invoice-issued-hook";
 import { allocateNextNumber } from "./invoice-numbering";
 import {

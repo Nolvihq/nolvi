@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { FakePaAdapter } from "@kessel/einvoicing";
-import { parisToday } from "@kessel/shared";
+import { FakePaAdapter } from "@nolvi/einvoicing";
+import { parisToday } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
@@ -10,7 +10,7 @@ import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
 // aucun appel réseau. Prouve que la notice naît dans la même transaction que le passage PAYÉ, une seule fois, et
 // que le rattrapage crée celle qu'un crochet aurait manquée.
 
-const WEBHOOK_SECRET = "whsec_test_secret_kessel_collection_notice";
+const WEBHOOK_SECRET = "whsec_test_secret_nolvi_collection_notice";
 process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 
 const CREATE_ORG = "/api/auth/organization/create";
@@ -24,7 +24,7 @@ interface TestOrg {
   cookie: string;
 }
 
-// Import dynamique après le boot : ces modules tirent @kessel/auth, qui exige DATABASE_URL à l'import.
+// Import dynamique après le boot : ces modules tirent @nolvi/auth, qui exige DATABASE_URL à l'import.
 type NoticeCtor = typeof import("./collection-notice.service").CollectionNoticeService;
 type ReconcileJobCtor = typeof import("./transmission-reconcile.job").TransmissionReconcileJob;
 type PayServiceCtor = typeof import("../invoices/invoice-pay.service").InvoicePayService;

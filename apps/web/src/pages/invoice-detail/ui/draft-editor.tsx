@@ -6,7 +6,7 @@ import {
   type ClientOrgDto,
   type InvoiceDetailDto,
   type OperationCategory,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";

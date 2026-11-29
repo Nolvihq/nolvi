@@ -1,7 +1,7 @@
 import { Controller, Get, HttpCode, Inject, NotFoundException, Param, Post } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import type { InvoiceTransmissionLookupDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import type { InvoiceTransmissionLookupDto } from "@nolvi/shared";
 import { isUUID } from "class-validator";
 import { requireOrg } from "../shared/require-org";
 import { CollectionDispatchService } from "./collection-dispatch.service";

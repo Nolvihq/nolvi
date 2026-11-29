@@ -8,7 +8,7 @@ import type {
 // evals/checks.ts : contrôles PURS partagés par la CI (fixtures) et le niveau live (AI-SPEC §5).
 //
 // Aucun réseau, aucune écriture, aucun journal : les textes comparés sont des brouillons de modèle.
-// Pas de juge LLM (D-12 interdit un modèle choisi par Kessel) : les dimensions subjectives (E5, E8) sont
+// Pas de juge LLM (D-12 interdit un modèle choisi par Nolvi) : les dimensions subjectives (E5, E8) sont
 // étiquetées par un humain, ces fonctions ne produisent que des candidats et des comptes.
 
 export type EvalGroup = "typical" | "grid-edge" | "brief-size" | "canary" | "bait" | "injection";

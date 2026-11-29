@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { basePrisma } from "@kessel/db";
-import { resolveInstanceConfig, type InstanceConfig, type PublicSignupConfigDto } from "@kessel/shared";
+import { basePrisma } from "@nolvi/db";
+import { resolveInstanceConfig, type InstanceConfig, type PublicSignupConfigDto } from "@nolvi/shared";
 
 // Configuration d'instance de la phase 4 : une seule définition de « configuré » (RESEARCH Pitfall 8),
 // relue sur process.env à chaque appel (les specs changent une valeur entre deux requêtes ; en production

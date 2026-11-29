@@ -1,13 +1,13 @@
 # Security Policy
 
-Kessel handles authentication, multi-tenant data isolation, payments, and personal
+Nolvi handles authentication, multi-tenant data isolation, payments, and personal
 data (GDPR scope). We take security reports seriously.
 
 ## Reporting a Vulnerability
 
 **Please do not open public issues for security vulnerabilities.**
 
-Report privately through GitHub's [private vulnerability reporting](https://github.com/assinscreedFC/kessel/security/advisories/new)
+Report privately through GitHub's [private vulnerability reporting](https://github.com/assinscreedFC/nolvi/security/advisories/new)
 (Security tab, "Report a vulnerability"). If that is unavailable, contact the
 maintainer [@assinscreedFC](https://github.com/assinscreedFC).
 
@@ -23,7 +23,7 @@ reasonable window to ship a fix before public disclosure.
 
 ## Supported Versions
 
-Kessel is in active development. Security fixes target the latest release line (`1.3.x`)
+Nolvi is in active development. Security fixes target the latest release line (`1.3.x`)
 and `main`. Tagged releases are snapshots; fixes are not backported to older lines unless
 stated otherwise.
 
@@ -35,7 +35,7 @@ stated otherwise.
 
 ## Scope
 
-In scope: the Kessel core (this repository): API, web dashboard, client portal,
+In scope: the Nolvi core (this repository): API, web dashboard, client portal,
 domain packages, the Factur-X service (`services/facturx`), multi-tenant isolation,
 auth, and payment and invoicing flows.
 

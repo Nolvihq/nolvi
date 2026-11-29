@@ -1,14 +1,14 @@
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { formatLoggedError } from "@kessel/auth";
-import { basePrisma, forOrg, type Prisma } from "@kessel/db";
+import { formatLoggedError } from "@nolvi/auth";
+import { basePrisma, forOrg, type Prisma } from "@nolvi/db";
 import {
   PA_PORT,
   type PaCollectionAmount,
   type PaCollectionResult,
   type PaCredentials,
   type PaPort,
-} from "@kessel/einvoicing";
-import { EINVOICE_ERROR_CODE } from "@kessel/shared";
+} from "@nolvi/einvoicing";
+import { EINVOICE_ERROR_CODE } from "@nolvi/shared";
 import { NON_RESENDABLE_NOTICE_CODES } from "./collection-notice";
 import { CLAIM_BATCH, CLAIM_LEASE_MS, FILE_RECHECK_MS, MAX_SUBMIT_ATTEMPTS, nextAttemptDelayMs } from "./transmission-backoff";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
@@ -27,7 +27,7 @@ import { TransmissionEventsWriter } from "./transmission-events.writer";
 // Sûreté de l'envoi : SENDING et l'heure de début sont écrits AVANT l'appel à la PA (qui n'offre aucune clé
 // d'idempotence). Avant tout nouvel envoi dont un essai a pu aboutir, on adopte le 212 déjà présent chez la PA.
 
-// Marge avant sendStartedAt pour reconnaître un 212 enregistré par un essai ambigu (écart d'horloge PA / Kessel).
+// Marge avant sendStartedAt pour reconnaître un 212 enregistré par un essai ambigu (écart d'horloge PA / Nolvi).
 export const COLLECTION_ADOPT_MARGIN_MS = 300_000;
 
 // Code de cycle de vie neutre de « Encaissée ».
@@ -106,7 +106,7 @@ export class CollectionDispatchService {
           i18nKey: "api.einvoicing.collection_resend_not_allowed",
         });
       }
-      await this.events.appendKesselEvent(tx, { orgId, transmissionId, kind: "COLLECTION_QUEUED", at: now });
+      await this.events.appendNolviEvent(tx, { orgId, transmissionId, kind: "COLLECTION_QUEUED", at: now });
     });
   }
 
@@ -330,7 +330,7 @@ export class CollectionDispatchService {
       select: { transmissionId: true },
     });
     if (!notice) return;
-    await this.events.appendKesselEvent(tx, {
+    await this.events.appendNolviEvent(tx, {
       orgId: row.orgId,
       transmissionId: notice.transmissionId,
       kind,

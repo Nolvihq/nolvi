@@ -1,4 +1,4 @@
-import type { ProposalOutcomeContext } from "@kessel/shared";
+import type { ProposalOutcomeContext } from "@nolvi/shared";
 import { grandTotal } from "./money";
 
 // buildOutcomeContext — helper PUR de la boucle de données flywheel (Phase 6, AI-01).
@@ -20,7 +20,7 @@ interface MaybeNode {
   content?: unknown[];
 }
 
-// Extraction texte récursive tolérante (toute entrée non-doc -> chaîne vide). Locale à @kessel/proposals.
+// Extraction texte récursive tolérante (toute entrée non-doc -> chaîne vide). Locale à @nolvi/proposals.
 function extractText(node: unknown, out: string[]): void {
   if (!node || typeof node !== "object") return;
   const n = node as MaybeNode;

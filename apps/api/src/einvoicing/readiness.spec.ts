@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FakePaAdapter } from "@kessel/einvoicing";
-import type { EInvoicingReadinessDto } from "@kessel/shared";
+import { FakePaAdapter } from "@nolvi/einvoicing";
+import type { EInvoicingReadinessDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import {
   ISSUABLE_SIREN,

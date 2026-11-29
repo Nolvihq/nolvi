@@ -21,7 +21,7 @@ const NUMBER_PAD_WIDTH = 4;
 export type InvoiceSeriesCode = "FA" | "AV";
 
 // Sous-ensemble structurel du TransactionClient Prisma : les deux méthodes raw suffisent à l'allocateur.
-// Typé ainsi pour découpler @kessel/invoicing du type généré Prisma tout en gardant la sécurité des
+// Typé ainsi pour découpler @nolvi/invoicing du type généré Prisma tout en gardant la sécurité des
 // tagged-templates (jamais `Function` nu).
 export interface RawTransaction {
   $executeRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<number>;

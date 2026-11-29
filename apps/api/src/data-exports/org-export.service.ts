@@ -2,10 +2,10 @@ import { ConflictException, GoneException, Inject, Injectable, Logger, NotFoundE
 import type { Readable } from "node:stream";
 import { sql, type RawBuilder, type Transaction } from "kysely";
 import { I18nService } from "nestjs-i18n";
-import { basePrisma, db, forOrg, type DB, type Prisma } from "@kessel/db";
-import { formatLoggedError } from "@kessel/auth";
-import { InvoicePdfService } from "@kessel/invoicing";
-import { ProposalsService, StorageService } from "@kessel/proposals";
+import { basePrisma, db, forOrg, type DB, type Prisma } from "@nolvi/db";
+import { formatLoggedError } from "@nolvi/auth";
+import { InvoicePdfService } from "@nolvi/invoicing";
+import { ProposalsService, StorageService } from "@nolvi/proposals";
 import {
   ACCOUNT_ERROR_CODE,
   DELETION_EXPORT_MAX_AGE_HOURS,
@@ -13,7 +13,7 @@ import {
   type MonthlyExportSettingsDto,
   type OrgExportDto,
   type OrgExportListDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { InstanceConfigService } from "../instance/instance-config.service";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
 import { MAILER, type MailerPort } from "../mail/mailer.port";
@@ -270,7 +270,7 @@ export class OrgExportService {
     } catch {
       throw notFound();
     }
-    return { stream, filename: `kessel-export-${row.createdAt.toISOString().slice(0, 10)}.zip` };
+    return { stream, filename: `nolvi-export-${row.createdAt.toISOString().slice(0, 10)}.zip` };
   }
 
   // D-16 : « export téléchargé » = transfert terminé. Appelé par le contrôleur à l'événement `finish` de la

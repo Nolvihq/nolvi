@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@kessel/ai";
+import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@nolvi/ai";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
@@ -85,7 +85,7 @@ describe("e2e /api/orgs/me/ai (ONB-07 : désactivation, lecture membres, isolati
       proposalGenerator: spy,
       env: {
         AI_PROVIDER: "anthropic",
-        KESSEL_AI_MODEL: "claude-test",
+        NOLVI_AI_MODEL: "claude-test",
         ANTHROPIC_API_KEY: "sk-ant-api03-test",
         PROCESSOR_AI_COUNTRY: "États-Unis",
       },

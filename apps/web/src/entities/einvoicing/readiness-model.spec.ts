@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EInvoicingReadinessDto } from "@kessel/shared";
+import type { EInvoicingReadinessDto } from "@nolvi/shared";
 import {
   clientsBlockState,
   compactTodoItems,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { InvoiceListItemDto } from "@kessel/shared";
+import type { InvoiceListItemDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import {
   autoEmailNotice,

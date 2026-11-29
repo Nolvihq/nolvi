@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Mail } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { InvoiceDetailDto } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import type { InvoiceActionFlags } from "@/entities/invoice/model";

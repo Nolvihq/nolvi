@@ -23,11 +23,11 @@ function signedSearch(overrides: Record<string, string | null> = {}): string {
     response_type: "code",
     client_id: "client-123",
     redirect_uri: "https://claude.ai/api/mcp/auth_callback",
-    scope: "kessel:read kessel:write offline_access",
+    scope: "nolvi:read nolvi:write offline_access",
     state: "etat opaque",
     code_challenge: "challenge",
     code_challenge_method: "S256",
-    resource: "https://kessel.example/mcp",
+    resource: "https://nolvi.example/mcp",
     prompt: null,
     exp: "1790000000",
     ba_iat: "1789999400000",
@@ -44,7 +44,7 @@ function signedSearch(overrides: Record<string, string | null> = {}): string {
 function resumedParams(search: string): URLSearchParams {
   const url = resumeOAuthUrl(search);
   expect(url).not.toBeNull();
-  return new URL(url ?? "", "https://kessel.example").searchParams;
+  return new URL(url ?? "", "https://nolvi.example").searchParams;
 }
 
 describe("hasOAuthQuery", () => {
@@ -82,11 +82,11 @@ describe("resumeOAuthUrl", () => {
 
     expect(params.get("client_id")).toBe("client-123");
     expect(params.get("redirect_uri")).toBe("https://claude.ai/api/mcp/auth_callback");
-    expect(params.get("scope")).toBe("kessel:read kessel:write offline_access");
+    expect(params.get("scope")).toBe("nolvi:read nolvi:write offline_access");
     expect(params.get("state")).toBe("etat opaque");
     expect(params.get("code_challenge")).toBe("challenge");
     expect(params.get("code_challenge_method")).toBe("S256");
-    expect(params.get("resource")).toBe("https://kessel.example/mcp");
+    expect(params.get("resource")).toBe("https://nolvi.example/mcp");
     expect(params.get("response_type")).toBe("code");
   });
 

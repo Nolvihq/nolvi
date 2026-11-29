@@ -78,19 +78,19 @@ describe("signup avec SMTP : vérification de l'email", () => {
   });
 
   it("(a)-(d) signup sans session, connexion refusée, email reçu, lien suivi puis connexion acceptée", async () => {
-    const first = await signup({ email: "Mixed@Kessel.test" });
+    const first = await signup({ email: "Mixed@Nolvi.test" });
     const firstBody = (await first.json()) as { token: string | null; user: { email: string } };
 
     expect(first.status).toBe(200);
     expect(firstBody.token).toBeNull();
     expect(first.headers.get("set-cookie")).toBeNull();
 
-    const refused = await signin("mixed@kessel.test");
+    const refused = await signin("mixed@nolvi.test");
     expect(refused.status).toBe(403);
     expect(((await refused.json()) as { code: string }).code).toBe("EMAIL_NOT_VERIFIED");
 
-    await vi.waitFor(() => expect(mailsTo("mixed@kessel.test")).toHaveLength(1));
-    const [mail] = mailsTo("mixed@kessel.test");
+    await vi.waitFor(() => expect(mailsTo("mixed@nolvi.test")).toHaveLength(1));
+    const [mail] = mailsTo("mixed@nolvi.test");
     expect(mail.subject).toBe("Confirmez votre adresse email");
 
     const verified = await follow(linkOf(mail));
@@ -99,15 +99,15 @@ describe("signup avec SMTP : vérification de l'email", () => {
     expect(location).toContain(VERIFY_PATH);
     expect(location).not.toContain("error");
 
-    const accepted = await signin("mixed@kessel.test");
+    const accepted = await signin("mixed@nolvi.test");
     expect(accepted.status).toBe(200);
-    expect(await emailVerified("mixed@kessel.test")).toBe(true);
+    expect(await emailVerified("mixed@nolvi.test")).toBe(true);
   });
 
   it("(e) un lien au jeton altéré, vide ou absent redirige avec error et le compte reste non vérifié", async () => {
-    await signup({ email: "tampered@kessel.test" });
-    await vi.waitFor(() => expect(mailsTo("tampered@kessel.test")).toHaveLength(1));
-    const link = linkOf(mailsTo("tampered@kessel.test")[0]);
+    await signup({ email: "tampered@nolvi.test" });
+    await vi.waitFor(() => expect(mailsTo("tampered@nolvi.test")).toHaveLength(1));
+    const link = linkOf(mailsTo("tampered@nolvi.test")[0]);
     const token = new URL(link).searchParams.get("token") as string;
     const base = `${app.baseUrl}/api/auth${VERIFY_PATH}`;
     const callback = `callbackURL=${encodeURIComponent(VERIFY_PATH)}`;
@@ -122,8 +122,8 @@ describe("signup avec SMTP : vérification de l'email", () => {
       expect(res.status).toBe(302);
       expect(res.headers.get("location") ?? "").toMatch(/^\/verify-email\?error=/);
     }
-    expect(await emailVerified("tampered@kessel.test")).toBe(false);
-    expect((await signin("tampered@kessel.test")).status).toBe(403);
+    expect(await emailVerified("tampered@nolvi.test")).toBe(false);
+    expect((await signin("tampered@nolvi.test")).status).toBe(403);
   });
 
   it("(e) un lien sans jeton ne redirige jamais hors du site", async () => {
@@ -136,25 +136,25 @@ describe("signup avec SMTP : vérification de l'email", () => {
   });
 
   it("(f) un second signup avec la même adresse répond comme le premier, sans second compte ni email", async () => {
-    const first = await signup({ email: "twice@kessel.test" });
+    const first = await signup({ email: "twice@nolvi.test" });
     const firstBody = (await first.json()) as Record<string, unknown>;
-    await vi.waitFor(() => expect(mailsTo("twice@kessel.test")).toHaveLength(1));
+    await vi.waitFor(() => expect(mailsTo("twice@nolvi.test")).toHaveLength(1));
 
-    const second = await signup({ email: "twice@kessel.test" });
+    const second = await signup({ email: "twice@nolvi.test" });
     const secondBody = (await second.json()) as Record<string, unknown>;
 
     expect(second.status).toBe(first.status);
     expect(secondBody.token).toBeNull();
     expect(Object.keys(secondBody).sort()).toEqual(Object.keys(firstBody).sort());
     expect(Object.keys(secondBody.user as object).sort()).toEqual(Object.keys(firstBody.user as object).sort());
-    expect(await countUsers("twice@kessel.test")).toBe(1);
-    expect(mailsTo("twice@kessel.test")).toHaveLength(1);
+    expect(await countUsers("twice@nolvi.test")).toBe(1);
+    expect(mailsTo("twice@nolvi.test")).toHaveLength(1);
   });
 
   it("(h) après signup, emailVerified est faux en base", async () => {
-    await signup({ email: "pending@kessel.test" });
+    await signup({ email: "pending@nolvi.test" });
 
-    expect(await emailVerified("pending@kessel.test")).toBe(false);
+    expect(await emailVerified("pending@nolvi.test")).toBe(false);
   });
 
   it("(g) aucun journal ne contient un jeton ni une adresse", () => {
@@ -162,7 +162,7 @@ describe("signup avec SMTP : vérification de l'email", () => {
 
     for (const line of logged) {
       expect(line).not.toMatch(/token=/);
-      expect(line).not.toMatch(/@kessel\.test/i);
+      expect(line).not.toMatch(/@nolvi\.test/i);
     }
   });
 });

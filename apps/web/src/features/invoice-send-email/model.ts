@@ -1,4 +1,4 @@
-import type { ContactDto } from "@kessel/shared";
+import type { ContactDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { isValidEmail, type MailLocale } from "@/entities/mail/model";

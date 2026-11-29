@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import type { OrgExportDto } from "@kessel/shared";
+import type { OrgExportDto } from "@nolvi/shared";
 import type { TestApp } from "../test-helpers/time-fixtures";
 
 // Aides des specs de suppression d'organisation (plan 04-19) : Postgres réel, stockage objet en mémoire.

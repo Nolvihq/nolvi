@@ -46,7 +46,7 @@
     "release_time": "The time entries on this invoice will become billable again.",
     "release_budget": "The project budget can be invoiced again.",
     "refund_warning": "This invoice has already been paid: the refund must be made manually.",
-    "deposit_no_longer_deductible": "The deposit will no longer be deductible. Refunding the client remains to be done outside Kessel.",
+    "deposit_no_longer_deductible": "The deposit will no longer be deductible. Refunding the client remains to be done outside Nolvi.",
     "deposits_released": "The deposits deducted by this invoice will become available again.",
     "draft_entry": "Draft",
     "invoice_entry": "Invoice {{number}}",

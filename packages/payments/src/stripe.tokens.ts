@@ -1,7 +1,7 @@
 // Stripe DI token + interface + payment token helpers (PAY-02, Phase 3).
 //
-// FOUND-05 compliant: ce fichier est une copie locale du pattern token.ts de @kessel/proposals.
-// @kessel/payments N'IMPORTE PAS @kessel/proposals — l'orchestration cross-domaine est réservée à
+// FOUND-05 compliant: ce fichier est une copie locale du pattern token.ts de @nolvi/proposals.
+// @nolvi/payments N'IMPORTE PAS @nolvi/proposals — l'orchestration cross-domaine est réservée à
 // apps/api. Les helpers generatePaymentToken/hashPaymentToken sont identiques à generateShareToken/
 // hashToken (même crypto stdlib, même sécurité T-3-enum) mais nommés séparément pour éviter
 // toute dépendance inter-domaine.

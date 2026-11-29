@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { forOrg } from "@nolvi/db";
 
 // ApiKeyService (API-01) — génération + révocation + liste de clés API.
 //

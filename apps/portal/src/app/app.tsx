@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { isValidBrandColor, safeLogoUrl, DEFAULT_BRAND_COLOR } from "@kessel/shared";
+import { isValidBrandColor, safeLogoUrl, DEFAULT_BRAND_COLOR } from "@nolvi/shared";
 import { MagicLinkPage } from "@/pages/magic-link/ui/magic-link-page";
 import { DashboardPage } from "@/pages/dashboard/ui/dashboard-page";
 import { Error401Page } from "@/pages/error-401/ui/error-401-page";

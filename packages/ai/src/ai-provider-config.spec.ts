@@ -18,11 +18,11 @@ describe("readAiProviderConfig", () => {
   });
 
   it("ne configure pas l'IA sur la seule clé Anthropic", () => {
-    expect(readAiProviderConfig({ ANTHROPIC_API_KEY: KEY, KESSEL_AI_MODEL: "m-1" })).toBeNull();
+    expect(readAiProviderConfig({ ANTHROPIC_API_KEY: KEY, NOLVI_AI_MODEL: "m-1" })).toBeNull();
   });
 
   it("lit le fournisseur anthropic avec son modèle et sa clé", () => {
-    const env = { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "m-1", ANTHROPIC_API_KEY: KEY };
+    const env = { AI_PROVIDER: "anthropic", NOLVI_AI_MODEL: "m-1", ANTHROPIC_API_KEY: KEY };
 
     expect(readAiProviderConfig(env)).toEqual({ kind: "anthropic", model: "m-1", apiKey: KEY });
   });
@@ -31,19 +31,19 @@ describe("readAiProviderConfig", () => {
     const env = { AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: KEY };
 
     expect(() => readAiProviderConfig(env)).toThrow(
-      "Configuration IA incomplète : AI_PROVIDER=anthropic exige KESSEL_AI_MODEL. Renseignez-les, ou videz AI_PROVIDER pour désactiver l'IA.",
+      "Configuration IA incomplète : AI_PROVIDER=anthropic exige NOLVI_AI_MODEL. Renseignez-les, ou videz AI_PROVIDER pour désactiver l'IA.",
     );
     expect(() => readAiProviderConfig(env)).not.toThrow(KEY);
   });
 
   it("lève le message D-12 quand la clé est le placeholder de .env.example", () => {
-    const env = { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "m-1", ANTHROPIC_API_KEY: "changeme-anthropic-api-key" };
+    const env = { AI_PROVIDER: "anthropic", NOLVI_AI_MODEL: "m-1", ANTHROPIC_API_KEY: "changeme-anthropic-api-key" };
 
     expect(() => readAiProviderConfig(env)).toThrow("exige ANTHROPIC_API_KEY");
   });
 
   it("lit openai-compatible : sans AI_API_KEY la clé est nulle (Ollama local)", () => {
-    const env = { AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m-2", AI_BASE_URL: "http://localhost:11434/v1" };
+    const env = { AI_PROVIDER: "openai-compatible", NOLVI_AI_MODEL: "m-2", AI_BASE_URL: "http://localhost:11434/v1" };
 
     expect(readAiProviderConfig(env)).toEqual({
       kind: "openai-compatible",
@@ -56,7 +56,7 @@ describe("readAiProviderConfig", () => {
   it("lit openai-compatible : clé déclarée conservée, barres obliques finales retirées de l'URL", () => {
     const env = {
       AI_PROVIDER: "openai-compatible",
-      KESSEL_AI_MODEL: "m-2",
+      NOLVI_AI_MODEL: "m-2",
       AI_BASE_URL: "https://api.example.test/v1//",
       AI_API_KEY: "k-openai",
     };
@@ -65,25 +65,25 @@ describe("readAiProviderConfig", () => {
   });
 
   it("lit bedrock avec son modèle et sa région, sans secret (chaîne d'identifiants AWS)", () => {
-    const env = { AI_PROVIDER: "bedrock", KESSEL_AI_MODEL: "m-3", AI_AWS_REGION: "eu-west-3" };
+    const env = { AI_PROVIDER: "bedrock", NOLVI_AI_MODEL: "m-3", AI_AWS_REGION: "eu-west-3" };
 
     expect(readAiProviderConfig(env)).toEqual({ kind: "bedrock", model: "m-3", region: "eu-west-3" });
   });
 
   it("refuse bedrock sans AI_AWS_REGION", () => {
-    const env = { AI_PROVIDER: "bedrock", KESSEL_AI_MODEL: "m-3" };
+    const env = { AI_PROVIDER: "bedrock", NOLVI_AI_MODEL: "m-3" };
 
     expect(() => readAiProviderConfig(env)).toThrow("exige AI_AWS_REGION");
   });
 
   it("refuse openai-compatible sans AI_BASE_URL", () => {
-    const env = { AI_PROVIDER: "openai-compatible", KESSEL_AI_MODEL: "m-2" };
+    const env = { AI_PROVIDER: "openai-compatible", NOLVI_AI_MODEL: "m-2" };
 
     expect(() => readAiProviderConfig(env)).toThrow("exige AI_BASE_URL");
   });
 
   it("refuse un fournisseur inconnu au lieu de retomber sur un autre", () => {
-    expect(() => readAiProviderConfig({ AI_PROVIDER: "gemini", KESSEL_AI_MODEL: "m-1" })).toThrow(
+    expect(() => readAiProviderConfig({ AI_PROVIDER: "gemini", NOLVI_AI_MODEL: "m-1" })).toThrow(
       /AI_PROVIDER=gemini/,
     );
   });

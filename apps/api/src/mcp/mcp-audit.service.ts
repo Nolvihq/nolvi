@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { forOrg } from "@nolvi/db";
 import type { McpOutcome } from "./run-tool";
 
 export interface McpAuditEntry {

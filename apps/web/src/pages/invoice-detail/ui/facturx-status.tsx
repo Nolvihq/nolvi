@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, RefreshCw } from "lucide-react";
-import type { InvoiceDetailDto } from "@kessel/shared";
+import type { InvoiceDetailDto } from "@nolvi/shared";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";

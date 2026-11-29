@@ -1,6 +1,6 @@
 import { Logger } from "@nestjs/common";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakePaAdapter, fakeLifecycleEvents, type PaEvent } from "@kessel/einvoicing";
+import { FakePaAdapter, fakeLifecycleEvents, type PaEvent } from "@nolvi/einvoicing";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
@@ -292,7 +292,7 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
         ...lifecycle(sub.paInvoiceId, ["200"])[0],
         kind: "OTHER",
         lifecycleCode: null,
-        rawCode: "kessel:unreadable",
+        rawCode: "nolvi:unreadable",
       };
       const page = { events: [ok, unreadable], lastCursor: unreadable.paEventId, hasMore: false, unreadableEvents: 1 };
       vi.spyOn(fake, "listEvents").mockResolvedValueOnce({ kind: "OK", value: page });
@@ -316,7 +316,7 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
       expect(warn).toHaveBeenCalledWith("Relevé PA incomplet (MALFORMED)");
     });
 
-    it("facture inconnue de Kessel : rien de créé, curseur avancé", async () => {
+    it("facture inconnue de Nolvi : rien de créé, curseur avancé", async () => {
       const sub = await submitted();
       const events = lifecycle("pa-inconnue-autre-outil", ["200", "205"]);
       fake.push(...events);
@@ -563,7 +563,7 @@ describe("relevé des événements de la plateforme agréée (real Postgres, fau
         const previous = hoursAgo(5);
         await app.basePrisma.invoiceTransmission.update({ where: { id: sub.transmissionId }, data: { lastEventAt: previous } });
         const [base] = lifecycle(sub.paInvoiceId, ["200"]);
-        const unreadable: PaEvent = { ...base, kind: "OTHER", lifecycleCode: null, rawCode: "kessel:unreadable", occurredAt: "" };
+        const unreadable: PaEvent = { ...base, kind: "OTHER", lifecycleCode: null, rawCode: "nolvi:unreadable", occurredAt: "" };
         const before = Date.now();
 
         await apply(sub, [unreadable]);

@@ -1,4 +1,4 @@
-import { sanitizeUntrustedText, type McpConnectionDto } from "@kessel/shared";
+import { sanitizeUntrustedText, type McpConnectionDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { intlLocale } from "@/shared/lib/format";
 import { toAppLanguage } from "@/shared/i18n/language";

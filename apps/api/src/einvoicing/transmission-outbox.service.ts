@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { formatLoggedError } from "@kessel/auth";
-import { basePrisma, type Prisma } from "@kessel/db";
-import { PA_PORT, type PaPort } from "@kessel/einvoicing";
-import { toInvoiceDto, type InvoiceIssuedHook, type IssueInvoiceRow } from "@kessel/invoicing";
-import { InvoiceDocType, InvoiceStatus, type InvoiceDto } from "@kessel/shared";
+import { formatLoggedError } from "@nolvi/auth";
+import { basePrisma, type Prisma } from "@nolvi/db";
+import { PA_PORT, type PaPort } from "@nolvi/einvoicing";
+import { toInvoiceDto, type InvoiceIssuedHook, type IssueInvoiceRow } from "@nolvi/invoicing";
+import { InvoiceDocType, InvoiceStatus, type InvoiceDto } from "@nolvi/shared";
 import { CollectionNoticeService } from "./collection-notice.service";
 import { CONNECTION_REPLACED_EVENT_REASON } from "./einvoice-connection.service";
 import { classifyTransmissionScope, type TransmissionScopeBuyer } from "./transmission-scope";
@@ -49,7 +49,7 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 // FAILED que la PA n'a jamais acceptée. CONNECTION_REPLACED est exclu : l'envoi a pu aboutir sur l'ancien compte
-// (identifiant PA inconnu de Kessel), l'avoir reste alors transmis.
+// (identifiant PA inconnu de Nolvi), l'avoir reste alors transmis.
 function isNeverAccepted(original: { status: string; paInvoiceId: string | null; reasonCode: string | null } | null): boolean {
   return (
     original !== null &&

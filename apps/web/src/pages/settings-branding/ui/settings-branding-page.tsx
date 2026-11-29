@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { isValidBrandColor, DEFAULT_BRAND_COLOR } from "@kessel/shared";
+import { isValidBrandColor, DEFAULT_BRAND_COLOR } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
@@ -13,7 +13,7 @@ import { useOrgSettings, useUpdateBranding } from "../api";
 // Formulaire branding de l'org : logo (URL) + couleur primaire (hex).
 // Patterns miroir settings-vat-page : SkeletonForm + ErrorState + viewer gating + toast Sonner.
 // Validation brandColor : client-side inline UX + serveur fait autorité (BadRequestException 400).
-// Anti CSS injection : isValidBrandColor (@kessel/shared) validé serveur avant persistence (T-8-css).
+// Anti CSS injection : isValidBrandColor (@nolvi/shared) validé serveur avant persistence (T-8-css).
 
 function SkeletonForm() {
   return (

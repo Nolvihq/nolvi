@@ -20,7 +20,7 @@ import { useActiveRole } from "@/shared/lib/use-is-owner";
 import { PortalAccessSection } from "@/features/portal-access/ui/portal-access-section";
 import { useContactOverview } from "@/entities/client-org/api";
 import { ActivityTimeline } from "@/features/deal-activity/ui/activity-timeline";
-import type { OverviewDealDto, OverviewProposalDto, OverviewProjectDto } from "@kessel/shared";
+import type { OverviewDealDto, OverviewProposalDto, OverviewProjectDto } from "@nolvi/shared";
 
 // Vue 360 d'un contact (/contacts/:id). CRM-07.
 // Header nom + email + badge ClientOrg violet (si rattaché).

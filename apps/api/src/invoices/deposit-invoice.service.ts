@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { basePrisma } from "@kessel/db";
-import { InvoiceIssueService } from "@kessel/invoicing";
+import { basePrisma } from "@nolvi/db";
+import { InvoiceIssueService } from "@nolvi/invoicing";
 import {
   InvoiceSource,
   InvoiceStatus,
@@ -17,7 +17,7 @@ import {
   type InvoiceDto,
   type MissingLegalField,
   type SellerLegalIdentity,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { DepositDraftAlertService } from "./deposit-draft-alert.service";
 import { InvoiceEmailService } from "./invoice-email.service";
 import { InvoiceFinalizationService } from "./invoice-finalization.service";

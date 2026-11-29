@@ -4,7 +4,7 @@ import { Logger } from "@nestjs/common";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
-import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
+import type { OrgExportDto, OrgExportListDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { EXPORT_MANIFEST } from "./export-manifest";
 import { ExportRunner } from "./export-runner";
@@ -218,7 +218,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("application/zip");
-    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="kessel-export-\d{4}-\d{2}-\d{2}\.zip"$/);
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="nolvi-export-\d{4}-\d{2}-\d{2}\.zip"$/);
     const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
     expect(Object.keys(files)).toEqual(expect.arrayContaining(["manifest.json", "members.json", "contacts.json"]));
     const manifest = JSON.parse(strFromU8(files["manifest.json"])) as { excludedModels: { model: string; reason: string }[] };
@@ -443,9 +443,9 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       store: Map<string, Buffer>;
       putExportObject: (key: string, stream: Readable) => Promise<void>;
     };
-    // Import dynamique : @kessel/proposals et le service lisent DATABASE_URL à l'import, fixée par bootTestApp.
+    // Import dynamique : @nolvi/proposals et le service lisent DATABASE_URL à l'import, fixée par bootTestApp.
     const storageDouble = async (): Promise<StorageDouble> => {
-      const { StorageService } = await import("@kessel/proposals");
+      const { StorageService } = await import("@nolvi/proposals");
       return app._nestApp.get(StorageService) as StorageDouble;
     };
 
@@ -531,7 +531,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
     };
     type Timing = { generationTimeoutMs: number; uploadSettleGraceMs: number };
     const getDouble = async (): Promise<Double> => {
-      const { StorageService } = await import("@kessel/proposals");
+      const { StorageService } = await import("@nolvi/proposals");
       return app._nestApp.get(StorageService) as Double;
     };
     const getService = async () => {
@@ -560,7 +560,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
         throw new Error("génération interrompue");
       });
       await app.basePrisma.$executeRawUnsafe(`
-        CREATE FUNCTION kessel_test_block_failed() RETURNS trigger AS $$
+        CREATE FUNCTION nolvi_test_block_failed() RETURNS trigger AS $$
         BEGIN
           IF NEW."status" = 'FAILED' AND NEW."orgId" = '${failingOrgId}' THEN
             RAISE EXCEPTION 'SECRET-TRIGGER-MESSAGE exports/${failingOrgId}';
@@ -568,7 +568,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
           RETURN NEW;
         END $$ LANGUAGE plpgsql`);
       await app.basePrisma.$executeRawUnsafe(
-        `CREATE TRIGGER kessel_test_block_failed BEFORE UPDATE ON "OrgExport" FOR EACH ROW EXECUTE FUNCTION kessel_test_block_failed()`,
+        `CREATE TRIGGER nolvi_test_block_failed BEFORE UPDATE ON "OrgExport" FOR EACH ROW EXECUTE FUNCTION nolvi_test_block_failed()`,
       );
       try {
         const failedId = ((await (await post(failing.cookie)).json()) as OrgExportDto).id;
@@ -583,8 +583,8 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
       } finally {
         errors.mockRestore();
         build.mockRestore();
-        await app.basePrisma.$executeRawUnsafe(`DROP TRIGGER kessel_test_block_failed ON "OrgExport"`);
-        await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION kessel_test_block_failed()`);
+        await app.basePrisma.$executeRawUnsafe(`DROP TRIGGER nolvi_test_block_failed ON "OrgExport"`);
+        await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION nolvi_test_block_failed()`);
         await app.basePrisma.orgExport.updateMany({
           where: { orgId: failingOrgId, status: "RUNNING" },
           data: { status: "FAILED", errorCode: "GENERATION_FAILED" },
@@ -950,7 +950,7 @@ describe("e2e export RGPD (RGPD-01 — real PG)", () => {
     });
 
     it("A5 : la transaction d'export borne statement_timeout et idle_in_transaction_session_timeout", async () => {
-      const { db } = await import("@kessel/db");
+      const { db } = await import("@nolvi/db");
       const {
         limitExportTransaction,
         EXPORT_STATEMENT_TIMEOUT_MS,

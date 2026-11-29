@@ -126,7 +126,7 @@ describe("contrat client MCP (MCP-01, MCP-03)", () => {
 
     for (const tool of tools) {
       // Les outils d'écriture (plan 15) ont leur propre instantané dans tool-surface.spec.ts : ici, aucune lecture
-      // ne perd son readOnlyHint et aucun outil ne sort du monde fermé de Kessel.
+      // ne perd son readOnlyHint et aucun outil ne sort du monde fermé de Nolvi.
       if (WRITE_TOOL_NAMES.has(tool.name)) {
         expect(tool.annotations?.readOnlyHint, `${tool.name} readOnlyHint`).toBe(false);
       } else {

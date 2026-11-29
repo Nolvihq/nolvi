@@ -7,7 +7,7 @@ import {
   type StopTimerResultDto,
   type TimeEntryViewDto,
   type TimerDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import {
   addMember,

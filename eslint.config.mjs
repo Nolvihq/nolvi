@@ -66,10 +66,10 @@ export default [
     },
   },
   {
-    // App api = RACINE DE COMPOSITION (app shell). Elle câble légitimement @kessel/auth + @kessel/db
-    // + @kessel/shared (autorisé par le depConstraint type:app). Le helper de test test-app.ts importe
+    // App api = RACINE DE COMPOSITION (app shell). Elle câble légitimement @nolvi/auth + @nolvi/db
+    // + @nolvi/shared (autorisé par le depConstraint type:app). Le helper de test test-app.ts importe
     // DYNAMIQUEMENT ces libs (l'ordre DATABASE_URL impose l'import après avoir fixé l'env), ce qui fait
-    // que @nx/enforce-module-boundaries classe à tort @kessel/auth/@kessel/db comme "lazy-loaded" et
+    // que @nx/enforce-module-boundaries classe à tort @nolvi/auth/@nolvi/db comme "lazy-loaded" et
     // bloque leur import statique côté contrôleurs. Le garde-fou anti-sprawl FOUND-05 qui compte est
     // l'interdiction d'accès CROISÉ entre modules de DOMAINE (testée sur les packages domaine, pas sur
     // l'app shell) ; on désactive donc la règle pour l'app api uniquement. Les non-null assertions des

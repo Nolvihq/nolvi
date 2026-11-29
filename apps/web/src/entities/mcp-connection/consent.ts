@@ -1,4 +1,4 @@
-import { MCP_ERROR_CODE, sanitizeUntrustedText } from "@kessel/shared";
+import { MCP_ERROR_CODE, sanitizeUntrustedText } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 

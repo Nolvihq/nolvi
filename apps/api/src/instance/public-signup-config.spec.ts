@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
-import { DEFAULT_LEGAL_VERSION, type PublicSignupConfigDto } from "@kessel/shared";
+import { DEFAULT_LEGAL_VERSION, type PublicSignupConfigDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 
 // GET /api/public/signup-config (plan 04-03) : config publique lue par requête (env + comptage réel
@@ -21,7 +21,7 @@ const DTO_KEYS = [
 const TOUCHED_ENV = [
   "SIGNUP_MODE",
   "AI_PROVIDER",
-  "KESSEL_AI_MODEL",
+  "NOLVI_AI_MODEL",
   "ANTHROPIC_API_KEY",
   "PROCESSOR_AI_NAME",
   "PROCESSOR_AI_COUNTRY",
@@ -107,7 +107,7 @@ describe("GET /api/public/signup-config", () => {
 
   it("expose le fournisseur et la région IA déclarés quand l'IA est configurée", async () => {
     process.env.AI_PROVIDER = "anthropic";
-    process.env.KESSEL_AI_MODEL = "claude-test";
+    process.env.NOLVI_AI_MODEL = "claude-test";
     process.env.ANTHROPIC_API_KEY = "sk-ant-api03-test";
     process.env.PROCESSOR_AI_NAME = "Fournisseur X";
     process.env.PROCESSOR_AI_COUNTRY = "États-Unis";
@@ -121,7 +121,7 @@ describe("GET /api/public/signup-config", () => {
   it("n'expose aucun fournisseur IA avec la seule clé Anthropic, sans AI_PROVIDER", async () => {
     delete process.env.AI_PROVIDER;
     process.env.ANTHROPIC_API_KEY = "sk-ant-api03-test";
-    process.env.KESSEL_AI_MODEL = "claude-test";
+    process.env.NOLVI_AI_MODEL = "claude-test";
 
     const { body } = await readConfig();
 

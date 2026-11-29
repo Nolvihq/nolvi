@@ -6,7 +6,7 @@ import {
   parseDuration,
   validateMinutes,
   type TimeEntryViewDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";

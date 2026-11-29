@@ -43,6 +43,6 @@ describe("instance partagée du portail", () => {
     expect(i18n.t("portal:dashboard.title")).toBe("Votre espace client");
     await i18n.changeLanguage("en");
     expect(i18n.t("portal:dashboard.title")).toBe("Your client portal");
-    expect(i18n.t("common:app.title")).toBe("Your client space · Kessel");
+    expect(i18n.t("common:app.title")).toBe("Your client space · Nolvi");
   });
 });

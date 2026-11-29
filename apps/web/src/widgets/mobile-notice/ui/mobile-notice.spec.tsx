@@ -23,7 +23,7 @@ describe("MobileNotice", () => {
 
   it("explique quoi utiliser en attendant", () => {
     expect(renderNotice()).toContain(
-      "Kessel s&#x27;utilise pour l&#x27;instant sur un ordinateur ou une tablette. Reconnectez-vous depuis un écran plus large.",
+      "Nolvi s&#x27;utilise pour l&#x27;instant sur un ordinateur ou une tablette. Reconnectez-vous depuis un écran plus large.",
     );
   });
 

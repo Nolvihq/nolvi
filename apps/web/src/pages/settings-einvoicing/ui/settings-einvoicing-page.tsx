@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { AlertCircle, AlertTriangle, ExternalLink, FileCheck2 } from "lucide-react";
-import type { EInvoiceConnectionDto } from "@kessel/shared";
+import type { EInvoiceConnectionDto } from "@nolvi/shared";
 import { toast } from "@/shared/ui/sonner";
 import {
   AlertDialog,

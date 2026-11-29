@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
-import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
+import type { OrgExportDto, OrgExportListDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
@@ -119,8 +119,8 @@ describe("e2e documents de l'export RGPD (RGPD-01 — real PG + Chromium)", () =
 
   beforeAll(async () => {
     app = await bootTestApp();
-    // Import dynamique : @kessel/db lit DATABASE_URL à l'import, posée par bootTestApp.
-    const { StorageService } = await import("@kessel/proposals");
+    // Import dynamique : @nolvi/db lit DATABASE_URL à l'import, posée par bootTestApp.
+    const { StorageService } = await import("@nolvi/proposals");
     storage = app._nestApp.get(StorageService);
     owner = await signup(app, "doc-owner");
     otherOwner = await signup(app, "doc-other");

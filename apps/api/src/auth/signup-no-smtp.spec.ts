@@ -20,7 +20,7 @@ describe("signup sans SMTP : compte actif d'office", () => {
   });
 
   it("renvoie un jeton et un cookie de session, marque l'email vérifié et n'envoie aucun email de vérification", async () => {
-    const email = "nosmtp@kessel.test";
+    const email = "nosmtp@nolvi.test";
 
     const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
       method: "POST",

@@ -1,14 +1,14 @@
 import { Injectable } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
-import type { ProposalOutcomeContext, ProposalOutcomeDto } from "@kessel/shared";
+import { forOrg } from "@nolvi/db";
+import type { ProposalOutcomeContext, ProposalOutcomeDto } from "@nolvi/shared";
 import { buildOutcomeContext } from "./outcome-context";
 
 // OutcomeService — boucle de données flywheel (AI-01, Phase 6). Enregistre l'issue LOST en EFFET DE
-// BORD de la transition deal -> LOST (orchestré depuis apps/api, FOUND-05 : @kessel/crm ne peut PAS
-// importer @kessel/proposals — l'orchestration vit dans la couche app qui injecte les deux services),
+// BORD de la transition deal -> LOST (orchestré depuis apps/api, FOUND-05 : @nolvi/crm ne peut PAS
+// importer @nolvi/proposals — l'orchestration vit dans la couche app qui injecte les deux services),
 // et expose le dataset forOrg en lecture seule.
 //
-// FRONTIÈRES (FOUND-05) : consomme @kessel/db via forOrg(orgId) UNIQUEMENT. ProposalOutcome est HORS
+// FRONTIÈRES (FOUND-05) : consomme @nolvi/db via forOrg(orgId) UNIQUEMENT. ProposalOutcome est HORS
 // de SCOPED_MODELS (scopé-via-parent, pas de colonne orgId) -> tout accès est MÉDIÉ par la Proposal
 // forOrg-scopée (nested write `proposal.update({ data: { outcome: { create } } })` + include), JAMAIS
 // un accès direct au modèle outcome (non scopé -> fuite cross-tenant). C'est le pattern

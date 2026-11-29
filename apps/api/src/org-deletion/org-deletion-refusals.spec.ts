@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signup, TEST_PASSWORD, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { codeOf, downloadFreshExport, orgIdOf, postDeletion, rowCounts, type DeletionBody } from "./deletion-fixtures";

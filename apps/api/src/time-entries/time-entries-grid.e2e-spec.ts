@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { TIME_ENTRY_ERRORS, type TimeEntryViewDto } from "@kessel/shared";
+import { TIME_ENTRY_ERRORS, type TimeEntryViewDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import {
   addMember,

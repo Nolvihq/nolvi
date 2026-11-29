@@ -1,7 +1,7 @@
-// Modèle de politique de confidentialité fourni par Kessel (D-22). Texte de départ : aucune durée chiffrée,
+// Modèle de politique de confidentialité fourni par Nolvi (D-22). Texte de départ : aucune durée chiffrée,
 // aucune promesse de conformité. La liste des sous-traitants n'est PAS dans ce texte : l'instance la génère
 // depuis sa configuration réelle (D-24). L'opérateur remplace ce modèle par son fichier (LEGAL_PRIVACY_FILE).
-export const PRIVACY_TEMPLATE = `> **Modèle fourni par Kessel. À faire relire par un juriste avant tout usage. Ce texte ne constitue pas un avis juridique.**
+export const PRIVACY_TEMPLATE = `> **Modèle fourni par Nolvi. À faire relire par un juriste avant tout usage. Ce texte ne constitue pas un avis juridique.**
 
 # Politique de confidentialité
 

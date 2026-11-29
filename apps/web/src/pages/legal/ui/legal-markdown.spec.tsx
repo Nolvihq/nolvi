@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LegalMarkdown } from "./legal-markdown";
 
 // Rendu statique (environnement node) : prouve que le Markdown de l'opérateur, contenu non maîtrisé
-// par Kessel et servi sur une page publique, ne produit aucun HTML actif (T-04-64) et respecte le
+// par Nolvi et servi sur une page publique, ne produit aucun HTML actif (T-04-64) et respecte le
 // mapping Typography de l'UI-SPEC.
 const render = (markdown: string) => renderToStaticMarkup(<LegalMarkdown markdown={markdown} />);
 

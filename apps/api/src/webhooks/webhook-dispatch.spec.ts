@@ -7,7 +7,7 @@ import { bootTestApp } from "../test-app";
 //
 // Prouve :
 //  - deal.created event pour org-A -> WebhookDelivery row PENDING->DELIVERED ; requête capturée
-//    contient X-Kessel-Event, X-Kessel-Signature (sha256=<hmac>), X-Kessel-Timestamp.
+//    contient X-Nolvi-Event, X-Nolvi-Signature (sha256=<hmac>), X-Nolvi-Timestamp.
 //  - HMAC vérifié : sha256(body, signing-secret) === signature header.
 //  - Payload contient UNIQUEMENT les champs autorisés (dealId, orgId, title, status, createdAt),
 //    AUCUNE donnée cross-tenant.
@@ -91,7 +91,7 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),
@@ -143,7 +143,7 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
     await app?.stop();
   });
 
-  it("deal.created for org-A -> WebhookDelivery PENDING->DELIVERED; captured request has X-Kessel-* headers + valid HMAC", async () => {
+  it("deal.created for org-A -> WebhookDelivery PENDING->DELIVERED; captured request has X-Nolvi-* headers + valid HMAC", async () => {
     // Register a webhook endpoint for org-A pointing to a local capture server
     const capture = await startCaptureServer();
     try {
@@ -159,7 +159,7 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       const contactRes = await fetch(`${app.baseUrl}/api/contacts`, {
         method: "POST",
         headers: { "content-type": "application/json", cookie: cookieA },
-        body: JSON.stringify({ name: "Dispatch Contact", email: "dispatch@kessel.test" }),
+        body: JSON.stringify({ name: "Dispatch Contact", email: "dispatch@nolvi.test" }),
       });
       const contact = (await contactRes.json()) as { id: string };
       const dealRes = await fetch(`${app.baseUrl}/api/deals`, {
@@ -179,9 +179,9 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       ]);
 
       // Verify headers
-      expect(captured.headers["x-kessel-event"]).toBe("deal.created");
-      expect(captured.headers["x-kessel-timestamp"]).toBeTruthy();
-      const sigHeader = captured.headers["x-kessel-signature"];
+      expect(captured.headers["x-nolvi-event"]).toBe("deal.created");
+      expect(captured.headers["x-nolvi-timestamp"]).toBeTruthy();
+      const sigHeader = captured.headers["x-nolvi-signature"];
       expect(sigHeader).toMatch(/^sha256=[0-9a-f]{64}$/);
 
       // Verify HMAC: sha256(body, signing-secret) === sigHeader value
@@ -232,7 +232,7 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
     const contactRes = await fetch(`${app.baseUrl}/api/contacts`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie: cookieA },
-      body: JSON.stringify({ name: "Isolation Contact", email: "isolation@kessel.test" }),
+      body: JSON.stringify({ name: "Isolation Contact", email: "isolation@nolvi.test" }),
     });
     const contact = (await contactRes.json()) as { id: string };
     await fetch(`${app.baseUrl}/api/deals`, {
@@ -277,7 +277,7 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       const contactRes = await fetch(`${app.baseUrl}/api/contacts`, {
         method: "POST",
         headers: { "content-type": "application/json", cookie: cookieA },
-        body: JSON.stringify({ name: "Fail Contact", email: "fail@kessel.test" }),
+        body: JSON.stringify({ name: "Fail Contact", email: "fail@nolvi.test" }),
       });
       const contact = (await contactRes.json()) as { id: string };
       await fetch(`${app.baseUrl}/api/deals`, {

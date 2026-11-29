@@ -9,7 +9,7 @@ import { assertExternalsResolvable } from "../apps/api/check-bundle-externals.mj
 // Bundle du harness UAT (e2e/serve-test-app.ts) en un module ESM exécutable par `node`.
 //
 // Pourquoi pas `tsx` : esbuild n'émet pas `design:paramtypes` (emitDecoratorMetadata), or le DI NestJS et le
-// ValidationPipe en dépendent. On reprend donc le pipeline SWC de apps/api/esbuild.dev.mjs (même alias @kessel/*).
+// ValidationPipe en dépendent. On reprend donc le pipeline SWC de apps/api/esbuild.dev.mjs (même alias @nolvi/*).
 //
 // Particularités :
 //  - sortie dans apps/api/dist/e2e/ : les paquets (externes) se résolvent via apps/api/node_modules, puis la racine ;
@@ -26,18 +26,18 @@ const requireFromApi = createRequire(resolve(apiDir, "package.json"));
 const { transform: swcTransform } = requireFromApi("@swc/core");
 
 const PACKAGE_ENTRIES = {
-  "@kessel/shared": "packages/shared/src/index.ts",
-  "@kessel/db": "packages/shared/db/src/index.ts",
-  "@kessel/auth": "packages/auth/src/index.ts",
-  "@kessel/crm": "packages/crm/src/index.ts",
-  "@kessel/proposals": "packages/proposals/src/index.ts",
-  "@kessel/projects": "packages/projects/src/index.ts",
-  "@kessel/timetrack": "packages/timetrack/src/index.ts",
-  "@kessel/invoicing": "packages/invoicing/src/index.ts",
-  "@kessel/portal": "packages/portal/src/index.ts",
-  "@kessel/ai": "packages/ai/src/index.ts",
-  "@kessel/einvoicing": "packages/einvoicing/src/index.ts",
-  "@kessel/payments": "packages/payments/src/index.ts",
+  "@nolvi/shared": "packages/shared/src/index.ts",
+  "@nolvi/db": "packages/shared/db/src/index.ts",
+  "@nolvi/auth": "packages/auth/src/index.ts",
+  "@nolvi/crm": "packages/crm/src/index.ts",
+  "@nolvi/proposals": "packages/proposals/src/index.ts",
+  "@nolvi/projects": "packages/projects/src/index.ts",
+  "@nolvi/timetrack": "packages/timetrack/src/index.ts",
+  "@nolvi/invoicing": "packages/invoicing/src/index.ts",
+  "@nolvi/portal": "packages/portal/src/index.ts",
+  "@nolvi/ai": "packages/ai/src/index.ts",
+  "@nolvi/einvoicing": "packages/einvoicing/src/index.ts",
+  "@nolvi/payments": "packages/payments/src/index.ts",
 };
 
 const alias = Object.fromEntries(Object.entries(PACKAGE_ENTRIES).map(([name, rel]) => [name, resolve(repoRoot, rel)]));

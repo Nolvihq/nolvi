@@ -3,7 +3,7 @@
 // base connu. Les valeurs listées ici sont publiques de toute façon : elles figurent dans le dépôt.
 //
 // Comme migration-config.ts, ce module n'importe aucun paquet partagé (voir l'en-tête de migration-config.ts) :
-// migrate-config-guard.ts l'exécute sous tsx avant @kessel/auth. L'import de StartupConfigError forme un cycle
+// migrate-config-guard.ts l'exécute sous tsx avant @nolvi/auth. L'import de StartupConfigError forme un cycle
 // avec migration-config.ts, sans risque : aucun des deux modules n'utilise l'autre au chargement.
 import { StartupConfigError } from "./migration-config";
 

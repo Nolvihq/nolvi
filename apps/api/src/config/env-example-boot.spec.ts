@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Logger } from "@nestjs/common";
-import { resolveInstanceConfig } from "@kessel/shared";
+import { resolveInstanceConfig } from "@nolvi/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
 import { envValidationSchema } from "./env.validation";
@@ -55,7 +55,7 @@ const PHASE_4_KEYS = [
   ),
   "AI_PROVIDER",
   "ANTHROPIC_API_KEY",
-  "KESSEL_AI_MODEL",
+  "NOLVI_AI_MODEL",
   "AI_BASE_URL",
   "AI_API_KEY",
   "AI_AWS_REGION",
@@ -81,7 +81,7 @@ describe(".env.example, variables de la phase 4", () => {
     expect(fromExample.PROCESSOR_AI_COUNTRY).toBe("");
     // D-12 : aucun fournisseur ni modèle d'IA par défaut dans l'exemple.
     expect(fromExample.AI_PROVIDER).toBe("");
-    expect(fromExample.KESSEL_AI_MODEL).toBe("");
+    expect(fromExample.NOLVI_AI_MODEL).toBe("");
     expect(fromExample.QUOTA_AI_PER_MONTH).toBe("");
     const result = envValidationSchema.validate({ ...fromExample, ...REQUIRED_SECRETS });
     expect(result.error).toBeUndefined();

@@ -2,8 +2,8 @@ import { Body, Controller, Get, Inject, Post, Req } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { fromNodeHeaders } from "better-auth/node";
 import type { IncomingMessage } from "node:http";
-import type { auth } from "@kessel/auth";
-import type { McpConsentContextDto, McpConsentResult } from "@kessel/shared";
+import type { auth } from "@nolvi/auth";
+import type { McpConsentContextDto, McpConsentResult } from "@nolvi/shared";
 import { ExemptFromRolesGuard } from "../rbac/roles.guard";
 import { McpConsentDecisionDto } from "./dto/mcp-consent-decision.dto";
 import { McpConsentService } from "./mcp-consent.service";
@@ -21,7 +21,7 @@ export class McpConsentController {
   // La requête transmise est celle reçue par /consent, telle quelle (signée par le plugin) : on relit la chaîne brute.
   @Get("consent-context")
   context(@Session() session: UserSession<typeof auth>, @Req() req: IncomingMessage): Promise<McpConsentContextDto> {
-    const rawQuery = new URL(req.url ?? "", "http://kessel.local").search.slice(1);
+    const rawQuery = new URL(req.url ?? "", "http://nolvi.local").search.slice(1);
     return this.consent.context(session, rawQuery);
   }
 

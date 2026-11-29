@@ -1,5 +1,5 @@
 import { IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from "class-validator";
-import type { UpdateProposalInput } from "@kessel/shared";
+import type { UpdateProposalInput } from "@nolvi/shared";
 
 // PATCH partiel (autosave). Tous les champs optionnels, validés quand présents. bodyJson = objet JSON.
 export class UpdateProposalDto implements UpdateProposalInput {

@@ -1,4 +1,4 @@
-# @kessel/crm
+# @nolvi/crm
 
 ## Purpose
 
@@ -7,7 +7,7 @@ contacts. Nx tags: `type:domain`, `scope:crm`.
 
 ## Allowed dependencies
 
-- `@kessel/shared` (contracts such as `DealStatus`), `@kessel/db` (`forOrg`).
+- `@nolvi/shared` (contracts such as `DealStatus`), `@nolvi/db` (`forOrg`).
 - Runtime libraries: `@nestjs/common`, `papaparse`.
 - No other domain package.
 

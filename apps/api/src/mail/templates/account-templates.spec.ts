@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { renderResetPasswordEmail, renderVerifyEmail } from "./account-templates";
 
-// Gabarits de compte (plan 04-10, UI-SPEC Surface 11) : copie fixée par l'UI-SPEC, habillage « Kessel ».
+// Gabarits de compte (plan 04-10, UI-SPEC Surface 11) : copie fixée par l'UI-SPEC, habillage « Nolvi ».
 
-const VERIFY_URL = "https://kessel.example/api/auth/verify-email?token=tok&callbackURL=%2Fverify-email";
-const RESET_URL = "https://kessel.example/api/auth/reset-password/tok?callbackURL=%2Freset-password";
+const VERIFY_URL = "https://nolvi.example/api/auth/verify-email?token=tok&callbackURL=%2Fverify-email";
+const RESET_URL = "https://nolvi.example/api/auth/reset-password/tok?callbackURL=%2Freset-password";
 
 // Une durée écrite dans le gabarit divergerait des constantes de 04-01 : aucune n'est citée.
 const DURATION = /\b\d+\s*(h|heures?|minutes?|min|jours?|j)\b|24 ?h|1 ?h/i;
@@ -31,8 +31,8 @@ describe("renderVerifyEmail", () => {
     expect(mail.text).toContain("Si vous n'êtes pas à l'origine de cette inscription, ignorez cet email.");
   });
 
-  it("habille l'email en « Kessel » et ne cite aucune durée", () => {
-    expect(mail.html).toContain("Kessel");
+  it("habille l'email en « Nolvi » et ne cite aucune durée", () => {
+    expect(mail.html).toContain("Nolvi");
     expect(mail.text).not.toMatch(DURATION);
   });
 });
@@ -93,7 +93,7 @@ describe("renderVerifyEmail en anglais", () => {
   });
 
   it("échappe une URL hostile dans le HTML", () => {
-    const hostile = renderVerifyEmail({ url: 'https://kessel.example/x?a=<b>"' }, "en");
+    const hostile = renderVerifyEmail({ url: 'https://nolvi.example/x?a=<b>"' }, "en");
 
     expect(hostile.html).not.toContain("<b>");
     expect(hostile.html).toContain("&lt;b&gt;");

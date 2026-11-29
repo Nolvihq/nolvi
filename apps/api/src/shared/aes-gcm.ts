@@ -5,7 +5,7 @@ import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 //  - IV de 12 octets (96 bits) aléatoires par chiffrement, jamais fixe.
 //  - Format stocké "iv:authTag:ciphertext" (tout en hex), identique à l'existant webhook.
 //  - authTag GCM (16 octets) vérifié à chaque déchiffrement : intégrité garantie.
-//  - Reste dans apps/api : ne PAS déplacer dans @kessel/shared (importé par le navigateur via Vite).
+//  - Reste dans apps/api : ne PAS déplacer dans @nolvi/shared (importé par le navigateur via Vite).
 
 const ALGO = "aes-256-gcm" as const;
 const IV_BYTES = 12;

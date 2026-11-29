@@ -5,8 +5,8 @@ set -euo pipefail
 #
 #   bash scripts/release-smoke.sh <version> [service...]
 #
-# Projet compose kessel-smoke, images ghcr.io/assinscreedfc/kessel-<service>:<version> déjà présentes en local :
-# les images Kessel ne sont jamais tirées ni construites (--no-build --pull never) ; seules les images amont
+# Projet compose nolvi-smoke, images ghcr.io/assinscreedfc/nolvi-<service>:<version> déjà présentes en local :
+# les images Nolvi ne sont jamais tirées ni construites (--no-build --pull never) ; seules les images amont
 # (postgres, redis, minio, caddy) sont tirées. Sans service : toute la pile. Tout est supprimé à la sortie
 # (down -v et dossier temporaire), sauf KEEP_UP=1.
 #
@@ -17,7 +17,7 @@ set -euo pipefail
 #
 # Sondes : api (migrations convergées, /api/health via Caddy, code d'installation, aucun redémarrage), web (/ via
 # Caddy), portal (origine du portail, /portal/me répondu par l'api), facturx (/health dans le conteneur). Chaque
-# conteneur Kessel sondé doit tourner sur l'image exacte de la version.
+# conteneur Nolvi sondé doit tourner sur l'image exacte de la version.
 
 cd "$(dirname "$0")/.."
 
@@ -32,8 +32,8 @@ host_path() {
 }
 
 COMPOSE_FILE_NAME="docker-compose.release.yml"
-IMAGE_PREFIX="ghcr.io/assinscreedfc/kessel-"
-KESSEL_SERVICES=(facturx portal web api)
+IMAGE_PREFIX="ghcr.io/assinscreedfc/nolvi-"
+NOLVI_SERVICES=(facturx portal web api)
 UPSTREAM_SERVICES=(postgres redis minio caddy)
 PROBE_TRIES=60
 PROBE_DELAY_S=2
@@ -102,7 +102,7 @@ case "${compose_file}${ENV_FILE}" in
 esac
 
 # Invocation compose unique, réutilisée par pull, up, ps, exec, logs et down (un `ps` nu prendrait docker-compose.yml).
-compose=(docker compose -p kessel-smoke -f "$compose_file" --env-file "$ENV_FILE")
+compose=(docker compose -p nolvi-smoke -f "$compose_file" --env-file "$ENV_FILE")
 
 drill_step=""
 
@@ -123,7 +123,7 @@ cleanup() {
 trap cleanup EXIT
 
 node scripts/init-env.mjs --out "$ENV_FILE" \
-  --set "KESSEL_IMAGE_TAG=${version}" \
+  --set "NOLVI_IMAGE_TAG=${version}" \
   --set "CADDY_HTTP_PORT=${HTTP_PORT}" \
   --set "CADDY_HTTPS_PORT=${HTTPS_PORT}" \
   --set "CADDY_PORTAL_PORT=${PORTAL_PORT}" \
@@ -135,7 +135,7 @@ node scripts/init-env.mjs --out "$ENV_FILE" \
 
 # Image locale manquante = échec immédiat, avant tout démarrage.
 for service in "${started[@]}"; do
-  in_list "$service" "${KESSEL_SERVICES[@]}" || continue
+  in_list "$service" "${NOLVI_SERVICES[@]}" || continue
   image="${IMAGE_PREFIX}${service}:${version}"
   if ! docker image inspect "$image" >/dev/null 2>&1; then
     echo "[release-smoke] ECHEC : image absente en local : ${image}" >&2
@@ -143,7 +143,7 @@ for service in "${started[@]}"; do
   fi
 done
 
-# Seules les images amont sont tirées ; une liste vide tirerait aussi les images Kessel, d'où la garde.
+# Seules les images amont sont tirées ; une liste vide tirerait aussi les images Nolvi, d'où la garde.
 to_pull=()
 for service in "${started[@]}"; do
   in_list "$service" "${UPSTREAM_SERVICES[@]}" && to_pull+=("$service")
@@ -323,12 +323,12 @@ drill_end() {
 }
 
 minio_has_bucket() {
-  docker run --rm -v "$MINIO_VOLUME":/data "$ALPINE_IMAGE" test -d /data/kessel-signed
+  docker run --rm -v "$MINIO_VOLUME":/data "$ALPINE_IMAGE" test -d /data/nolvi-signed
 }
 
 if in_list api "${probed[@]}"; then
-  COMPOSE="docker compose -p kessel-smoke -f ${compose_file} --env-file ${ENV_FILE}"
-  MINIO_VOLUME="kessel-smoke_miniodata"
+  COMPOSE="docker compose -p nolvi-smoke -f ${compose_file} --env-file ${ENV_FILE}"
+  MINIO_VOLUME="nolvi-smoke_miniodata"
   NEW_TAG="latest"
   ALPINE_IMAGE="alpine:3.24"
   cd "$tmp"
@@ -341,16 +341,16 @@ if in_list api "${probed[@]}"; then
   drill_end
 
   drill_begin "sauvegarde de la base (pg_dump -Fc)"
-  $COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > kessel-db.dump
-  [ -s kessel-db.dump ] || { echo "[release-smoke] ECHEC : kessel-db.dump vide" >&2; exit 1; }
-  log "drill kessel-db.dump : $(wc -c < kessel-db.dump) octets"
+  $COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > nolvi-db.dump
+  [ -s nolvi-db.dump ] || { echo "[release-smoke] ECHEC : nolvi-db.dump vide" >&2; exit 1; }
+  log "drill nolvi-db.dump : $(wc -c < nolvi-db.dump) octets"
   drill_end
 
   drill_begin "restauration dans une base recréée (pg_restore)"
   converged_before="$(converged_count)"
   $COMPOSE stop api
   $COMPOSE exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
-  $COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < kessel-db.dump
+  $COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < nolvi-db.dump
   $COMPOSE up -d api
   wait_converged_above "$converged_before"
   wait_api_health
@@ -365,25 +365,25 @@ if in_list api "${probed[@]}"; then
   drill_end
 
   drill_begin "sauvegarde et restauration du volume MinIO"
-  minio_has_bucket || { echo "[release-smoke] ECHEC : bucket kessel-signed absent du volume avant la sauvegarde" >&2; exit 1; }
-  docker run --rm -v "$MINIO_VOLUME":/data alpine:3.24 tar czf - -C /data . > kessel-minio.tgz
-  [ -s kessel-minio.tgz ] || { echo "[release-smoke] ECHEC : kessel-minio.tgz vide" >&2; exit 1; }
+  minio_has_bucket || { echo "[release-smoke] ECHEC : bucket nolvi-signed absent du volume avant la sauvegarde" >&2; exit 1; }
+  docker run --rm -v "$MINIO_VOLUME":/data alpine:3.24 tar czf - -C /data . > nolvi-minio.tgz
+  [ -s nolvi-minio.tgz ] || { echo "[release-smoke] ECHEC : nolvi-minio.tgz vide" >&2; exit 1; }
   $COMPOSE stop minio
-  docker run --rm -i -v "$MINIO_VOLUME":/data alpine:3.24 sh -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' < kessel-minio.tgz
+  docker run --rm -i -v "$MINIO_VOLUME":/data alpine:3.24 sh -c 'find /data -mindepth 1 -delete && tar xzf - -C /data' < nolvi-minio.tgz
   $COMPOSE start minio
-  minio_has_bucket || { echo "[release-smoke] ECHEC : bucket kessel-signed absent du volume après la restauration" >&2; exit 1; }
+  minio_has_bucket || { echo "[release-smoke] ECHEC : bucket nolvi-signed absent du volume après la restauration" >&2; exit 1; }
   wait_api_health
-  log "drill kessel-minio.tgz : $(wc -c < kessel-minio.tgz) octets, bucket kessel-signed restauré"
+  log "drill nolvi-minio.tgz : $(wc -c < nolvi-minio.tgz) octets, bucket nolvi-signed restauré"
   drill_end
 
-  drill_begin "mise à jour du tag d'image (KESSEL_IMAGE_TAG=${NEW_TAG})"
+  drill_begin "mise à jour du tag d'image (NOLVI_IMAGE_TAG=${NEW_TAG})"
   api_before="$("${compose[@]}" ps -q api)"
-  grep -q '^KESSEL_IMAGE_TAG=' "$ENV_FILE" && sed -i "s/^KESSEL_IMAGE_TAG=.*/KESSEL_IMAGE_TAG=$NEW_TAG/" "$ENV_FILE" || echo "KESSEL_IMAGE_TAG=$NEW_TAG" >> "$ENV_FILE"
+  grep -q '^NOLVI_IMAGE_TAG=' "$ENV_FILE" && sed -i "s/^NOLVI_IMAGE_TAG=.*/NOLVI_IMAGE_TAG=$NEW_TAG/" "$ENV_FILE" || echo "NOLVI_IMAGE_TAG=$NEW_TAG" >> "$ENV_FILE"
   $COMPOSE up -d
   if [ "$("${compose[@]}" ps -q api)" = "$api_before" ]; then
-    dump_and_fail api "conteneur api non recréé après le changement de KESSEL_IMAGE_TAG"
+    dump_and_fail api "conteneur api non recréé après le changement de NOLVI_IMAGE_TAG"
   fi
-  for service in "${KESSEL_SERVICES[@]}"; do
+  for service in "${NOLVI_SERVICES[@]}"; do
     check_running_image "$service" "$NEW_TAG"
   done
   wait_converged_above 0

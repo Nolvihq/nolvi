@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { AccessStateDto } from "@kessel/shared";
+import type { AccessStateDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 

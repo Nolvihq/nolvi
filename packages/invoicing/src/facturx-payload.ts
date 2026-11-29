@@ -7,7 +7,7 @@ import {
   type OperationCategory,
   type PriorInvoiceRef,
   type VatTotals,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import type { ClientIdentity, OrgIdentity } from "./invoice-issue.service";
 import { readBuyerLegal, readSellerLegal } from "./legal-snapshot";
 

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EInvoicingReadinessDto } from "@kessel/shared";
+import type { EInvoicingReadinessDto } from "@nolvi/shared";
 import { EInvoicingReadinessCard, EInvoicingReadinessCardView } from "./einvoicing-readiness-card";
 
 // Carte compacte de la page d'accueil (07-UI-SPEC S3). La requête et le rôle sont simulés : on vérifie ce que le

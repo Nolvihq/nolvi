@@ -25,9 +25,9 @@ import { FakeMailer } from "./test-helpers/fake-mailer";
 type BootedApp = {
   baseUrl: string;
   // Modules importés dynamiquement (après DATABASE_URL fixée) — réutilisés par les specs.
-  forOrg: typeof import("@kessel/db").forOrg;
-  basePrisma: typeof import("@kessel/db").basePrisma;
-  auth: typeof import("@kessel/auth").auth;
+  forOrg: typeof import("@nolvi/db").forOrg;
+  basePrisma: typeof import("@nolvi/db").basePrisma;
+  auth: typeof import("@nolvi/auth").auth;
   // Faux mailer injecté à la place du MAILER SMTP/console : inspecter `sent`, forcer `failNext`/`configured`.
   fakeMailer: FakeMailer;
   // Exposé pour les specs qui accèdent au DI NestJS (ex: reset throttler via getStorageToken).
@@ -36,8 +36,8 @@ type BootedApp = {
   stop: () => Promise<void>;
 };
 
-// RÈGLE : un seul bootTestApp par fichier de spec. @kessel/auth et @kessel/db sont mis en cache par
-// fichier et stop() ferme leurs pools. Les options figées à l'import de @kessel/auth
+// RÈGLE : un seul bootTestApp par fichier de spec. @nolvi/auth et @nolvi/db sont mis en cache par
+// fichier et stop() ferme leurs pools. Les options figées à l'import de @nolvi/auth
 // (requireEmailVerification, limite de débit Better Auth, options du plugin organization) le sont au
 // premier import du fichier : `smtp`, `productionAuth` et `allowOrgCreateRoute` imposent donc leur
 // propre fichier. Le reste (mode, quotas, captcha, versions) varie par process.env entre deux requêtes
@@ -47,7 +47,7 @@ export interface BootTestAppOptions {
   signupMode?: "open" | "closed";
   // Vrai : SMTP_HOST et MAIL_FROM posés (le MAILER reste le FakeMailer). Faux : les deux supprimés.
   smtp?: boolean;
-  // Vrai : NODE_ENV = "production" avant l'import de @kessel/auth (limite de débit Better Auth active).
+  // Vrai : NODE_ENV = "production" avant l'import de @nolvi/auth (limite de débit Better Auth active).
   productionAuth?: boolean;
   // Clés posées avant les imports dynamiques ; `undefined` supprime la clé. Restaurées par stop().
   env?: Record<string, string | undefined>;
@@ -69,9 +69,9 @@ export interface BootTestAppOptions {
 // rendraient les specs non déterministes. Les specs de job appellent run() directement (précédent invoice-export.spec.ts).
 const EINVOICE_CRON_NAMES = ["einvoice-dispatch", "einvoice-poll", "einvoice-reconcile", "einvoice-collection"];
 
-const TEST_SMTP_HOST = "smtp.kessel.test";
+const TEST_SMTP_HOST = "smtp.nolvi.test";
 // Joi .email() refuse le TLD .test (liste IANA) : example.com est accepté.
-const TEST_MAIL_FROM = "kessel@example.com";
+const TEST_MAIL_FROM = "nolvi@example.com";
 
 // Écrit chaque clé (affectation, ou suppression si la valeur est undefined) et renvoie la fonction qui
 // restaure les valeurs d'avant. Écriture inconditionnelle : singleFork fait tourner toutes les specs dans
@@ -138,12 +138,12 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   // 2. PUIS Better Auth migrate (ADDITIF) : crée user/session/account/member/invitation/verification
   //    ; voit `organization` déjà complète et ne la touche pas (toBeCreated/toBeAdded uniquement).
   //    Import dynamique : ces modules lisent DATABASE_URL à la construction — chargés APRÈS l'env.
-  const { auth, runBetterAuthMigrations, closeAuthPool } = await import("@kessel/auth");
+  const { auth, runBetterAuthMigrations, closeAuthPool } = await import("@nolvi/auth");
   await runBetterAuthMigrations();
 
   // 2bis. Reprise D-06, dans l'ordre de migrate-entrypoint.ts (Better Auth puis reprise).
   const { Client } = await import("pg");
-  const { grandfatherExistingUsers } = await import("@kessel/auth");
+  const { grandfatherExistingUsers } = await import("@nolvi/auth");
   const grandfatherClient = new Client({ connectionString: pg.uri });
   await grandfatherClient.connect();
   try {
@@ -152,16 +152,16 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     await grandfatherClient.end();
   }
 
-  const { forOrg, basePrisma, closeDb } = await import("@kessel/db");
+  const { forOrg, basePrisma, closeDb } = await import("@nolvi/db");
 
   // 3. Boot NestJS via Test.createTestingModule (comme sign-proposal.spec.ts) pour pouvoir
   //    stubbé StorageService (MinIO indisponible en e2e léger). La signature PAdES reste RÉELLE ;
   //    seul le stockage objet est intercepté en mémoire.
   const { ValidationPipe } = await import("@nestjs/common");
   const { AppModule } = await import("./app.module");
-  const { StorageService } = await import("@kessel/proposals");
-  const { STRIPE_CLIENT } = await import("@kessel/payments");
-  const { PA_PORT, FakePaAdapter } = await import("@kessel/einvoicing");
+  const { StorageService } = await import("@nolvi/proposals");
+  const { STRIPE_CLIENT } = await import("@nolvi/payments");
+  const { PA_PORT, FakePaAdapter } = await import("@nolvi/einvoicing");
   const { SchedulerRegistry } = await import("@nestjs/schedule");
   const { MAILER } = await import("./mail/mailer.port");
   const { Test } = await import("@nestjs/testing");
@@ -259,7 +259,7 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     }
     async presignedGetObject(objectKey: string, _ttlSeconds = 300): Promise<string> {
       // Retourne une URL factice déterministe (MinIO indisponible en test). Non loggée.
-      return `http://minio.test/kessel-portal-files/${objectKey}?X-Amz-Expires=300`;
+      return `http://minio.test/nolvi-portal-files/${objectKey}?X-Amz-Expires=300`;
     }
     // Export RGPD (phase 4, plan 16) : lecture d'un fichier du portail par sa clé.
     async getPortalFileStream(objectKey: string): Promise<Readable> {
@@ -318,7 +318,7 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     .useValue(opts.paPort ?? new FakePaAdapter());
 
   if (opts.proposalGenerator) {
-    const { PROPOSAL_GENERATOR } = await import("@kessel/ai");
+    const { PROPOSAL_GENERATOR } = await import("@nolvi/ai");
     builder.overrideProvider(PROPOSAL_GENERATOR).useValue(opts.proposalGenerator);
   }
 

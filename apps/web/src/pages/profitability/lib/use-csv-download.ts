@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { DateWindow } from "@kessel/shared";
+import type { DateWindow } from "@nolvi/shared";
 import { ApiError, api } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";

@@ -2,8 +2,8 @@
 
 ## Purpose
 
-This is the gate before Kessel sends a first real invoice to an approved platform (PA). It backs
-success criterion 5 of phase 6 (decision D-14): the deposit, final and credit documents Kessel
+This is the gate before Nolvi sends a first real invoice to an approved platform (PA). It backs
+success criterion 5 of phase 6 (decision D-14): the deposit, final and credit documents Nolvi
 transmits must pass a PDF/A-3b validator and the EN 16931 schematron, and the rules behind them must
 be traceable to a source.
 
@@ -37,8 +37,8 @@ host). The CI job `facturx-conformance` builds the image and runs the whole `tes
 module is re-run on every push without a workflow change. Local run:
 
 ```bash
-docker build -t kessel-facturx:ci services/facturx
-docker run --rm kessel-facturx:ci uv run pytest -v tests/test_einvoice_fixtures_pdfa.py
+docker build -t nolvi-facturx:ci services/facturx
+docker run --rm nolvi-facturx:ci uv run pytest -v tests/test_einvoice_fixtures_pdfa.py
 ```
 
 ## Sourced rules
@@ -74,7 +74,7 @@ docker run --rm kessel-facturx:ci uv run pytest -v tests/test_einvoice_fixtures_
 
 1. **Credit note cancelling a rejected or refused invoice (A-22).** An accountant confirms that such a
    credit note stays internal and is not sent to the PA (DGFiP section 3.6.4, pages 58 to 60). Until
-   then Kessel marks it `NOT_APPLICABLE` and shows it in the interface.
+   then Nolvi marks it `NOT_APPLICABLE` and shows it in the interface.
 2. **SUPER PDP pricing tier.** The tariff page (`https://www.superpdp.tech/tarifs`, 2026-11-25) lists a
    free "Compte" tier and an "API" tier at 0.01 EUR excluding VAT per invoice. It does not say which one
    applies to client-credentials API use by a single company. Ask SUPER PDP.

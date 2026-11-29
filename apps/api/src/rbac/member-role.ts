@@ -1,4 +1,4 @@
-import { basePrisma } from "@kessel/db";
+import { basePrisma } from "@nolvi/db";
 
 // getMemberRole — résout le rôle d'un membre dans une org depuis la table Better Auth `member`.
 //

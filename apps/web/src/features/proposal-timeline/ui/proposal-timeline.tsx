@@ -4,7 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { cn } from "@/shared/lib/utils";
-import type { ProposalStatus } from "@kessel/shared";
+import type { ProposalStatus } from "@nolvi/shared";
 import { useProposalEvents } from "@/entities/proposal/api";
 import {
   buildRows,

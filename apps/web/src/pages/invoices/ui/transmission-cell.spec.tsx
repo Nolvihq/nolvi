@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import type { InvoiceTransmissionBadgeDto } from "@kessel/shared";
+import type { InvoiceTransmissionBadgeDto } from "@nolvi/shared";
 import { TransmissionCell, TransmissionHead } from "./transmission-cell";
 
 // Colonne « Transmission » de la liste des factures (06-UI-SPEC S3, EINV-03) : rendu statique (environnement node),

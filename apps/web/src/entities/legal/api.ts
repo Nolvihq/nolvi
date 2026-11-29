@@ -3,7 +3,7 @@ import { api } from "@/shared/api/client";
 import { invalidateEInvoicingReadiness } from "@/entities/einvoicing/readiness-api";
 import { INVOICES_KEY } from "@/entities/invoice/api";
 import { isRetryable } from "@/entities/profitability/model";
-import type { OperationCategory } from "@kessel/shared";
+import type { OperationCategory } from "@nolvi/shared";
 import type { SellerLegalForm } from "./model";
 
 // Identité légale vendeur (SIRET + adresse + réforme). Même clé que settings-vat pour partager le cache.

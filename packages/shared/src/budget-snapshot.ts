@@ -2,8 +2,8 @@ import Decimal from "decimal.js";
 import type { BudgetSnapshot } from "./contracts/projects";
 
 // buildBudgetSnapshot (PROJ-02) — snapshot JSONB immuable calculé à la signature.
-// Déplacé dans @kessel/shared (FOUND-05) : casse le cycle projects↔proposals en rendant
-// la fonction auto-suffisante (decimal.js inline, aucun import de @kessel/proposals).
+// Déplacé dans @nolvi/shared (FOUND-05) : casse le cycle projects↔proposals en rendant
+// la fonction auto-suffisante (decimal.js inline, aucun import de @nolvi/proposals).
 //
 // RÈGLES D'IMMUABILITÉ :
 //  - [...lines] copie le tableau (sort() ne mute pas l'original)

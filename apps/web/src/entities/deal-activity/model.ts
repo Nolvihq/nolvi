@@ -3,11 +3,11 @@ import {
   ACTIVITY_TYPE_VALUES,
   type ActivityType,
   type DealActivityDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // Modèle de l'entité DealActivity côté web (couche `entities`).
-// Re-exporte les types partagés @kessel/shared + expose le schéma zod de validation
+// Re-exporte les types partagés @nolvi/shared + expose le schéma zod de validation
 // du formulaire d'ajout d'activité (miroir des contraintes du DTO serveur Plan 03).
 
 export type { DealActivityDto, ActivityType };

@@ -8,7 +8,7 @@ import {
   type Project,
   type Task,
 } from "./model";
-import type { ProjectStatus, ProjectTimeAggregateDto } from "@kessel/shared";
+import type { ProjectStatus, ProjectTimeAggregateDto } from "@nolvi/shared";
 
 // Couche data de l'entité Project (couche `entities`). Hooks TanStack Query consommant /api/projects
 // et /api/tasks via le client typé (credentials:include).

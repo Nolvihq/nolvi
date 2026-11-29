@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AcceptLegalInput, AccessStateDto, PendingTerm } from "@kessel/shared";
+import type { AcceptLegalInput, AccessStateDto, PendingTerm } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { FIRST_RUN_CHECKLIST_KEY } from "@/entities/checklist/api";
 import { invalidateEInvoicingReadiness } from "@/entities/einvoicing/readiness-api";

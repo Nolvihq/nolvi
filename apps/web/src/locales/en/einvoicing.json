@@ -4,7 +4,7 @@
   },
   "page": {
     "title": "E-invoicing",
-    "intro": "Connect your approved e-invoicing platform (PA) so that Kessel sends your invoices, credit notes and deposit invoices for you."
+    "intro": "Connect your approved e-invoicing platform (PA) so that Nolvi sends your invoices, credit notes and deposit invoices for you."
   },
   "connection": {
     "title": "Connection to your platform",
@@ -34,7 +34,7 @@
   },
   "empty": {
     "heading": "No platform connected",
-    "body": "Connect SUPER PDP to send your invoices without leaving Kessel."
+    "body": "Connect SUPER PDP to send your invoices without leaving Nolvi."
   },
   "load_error": {
     "heading": "Could not load the connection."
@@ -75,7 +75,7 @@
   "error": {
     "invalid_credentials": "The platform did not accept this client ID or secret. Check them and try again.",
     "siren_mismatch": "This application belongs to another company (SIREN {{paSiren}}). Your organisation has SIREN {{orgSiren}}. Create the application in your own company's account.",
-    "unsupported_company": "The company of this application is not identified by a SIREN. Kessel cannot connect it.",
+    "unsupported_company": "The company of this application is not identified by a SIREN. Nolvi cannot connect it.",
     "unavailable": "The platform is not responding. Try again in a few minutes.",
     "not_configured": "E-invoicing is not configured on this instance yet. Contact its administrator.",
     "unknown": "The connection failed. Try again. If the problem continues, contact your platform.",
@@ -130,7 +130,7 @@
     "collected": "Payment received",
     "rejected": "Rejected",
     "unknown": "Other platform event",
-    "collected_note": "Payment notified to the platform. This status is separate from the Paid status in Kessel."
+    "collected_note": "Payment notified to the platform. This status is separate from the Paid status in Nolvi."
   },
   "rejected": {
     "title": "Rejected by the platform",
@@ -149,7 +149,7 @@
     "body": "The client cannot be reached on the platform network yet. This invoice was not rejected. Check the client's SIREN or e-invoicing address, then send the same file again."
   },
   "failed_exhausted": {
-    "body": "Kessel could not send this invoice after several attempts. The file has not changed. Send it again later."
+    "body": "Nolvi could not send this invoice after several attempts. The file has not changed. Send it again later."
   },
   "failed_file": {
     "body": "The Factur-X file for this invoice is not ready, so it was not sent. Regenerate it in the Factur-X card, then send again."
@@ -158,7 +158,7 @@
     "body": "The frozen file of this invoice no longer matches its fingerprint, so it was not sent. It cannot be resent: correct it with a credit note, then issue a new invoice."
   },
   "failed_replaced": {
-    "body": "This document was sent with the previous platform connection. Kessel stopped tracking its status when the connection changed."
+    "body": "This document was sent with the previous platform connection. Nolvi stopped tracking its status when the connection changed."
   },
   "blocked": {
     "body_owner": "The connection to your platform needs to be restored.",
@@ -172,8 +172,8 @@
     "waiting_deposit": "The payment notice will be sent as soon as the platform has taken the invoice.",
     "queued": "Payment notice waiting to be sent to the platform.",
     "sent": "Notice sent. The Payment received status will appear once the platform confirms it.",
-    "retrying": "Kessel could not tell the platform about the payment. Automatic retry scheduled for {{date}}.",
-    "failed": "Kessel could not tell the platform about the payment after several attempts. The invoice stays paid in Kessel.",
+    "retrying": "Nolvi could not tell the platform about the payment. Automatic retry scheduled for {{date}}.",
+    "failed": "Nolvi could not tell the platform about the payment after several attempts. The invoice stays paid in Nolvi.",
     "action": {
       "retry": "Resend the notice"
     },
@@ -185,8 +185,8 @@
   "public": {
     "notice": {
       "title": "Public body client: to be filed on Chorus Pro",
-      "body_manual": "Kessel does not send this invoice to your client. Issue it, download the Factur-X file, then file it yourself on Chorus Pro. The service code and the commitment number are included in the file.",
-      "body_via_pa": "Kessel sends this invoice to Chorus Pro through your platform."
+      "body_manual": "Nolvi does not send this invoice to your client. Issue it, download the Factur-X file, then file it yourself on Chorus Pro. The service code and the commitment number are included in the file.",
+      "body_via_pa": "Nolvi sends this invoice to Chorus Pro through your platform."
     },
     "service_code": "Service code",
     "commitment": "Commitment number",
@@ -194,9 +194,9 @@
     "link": "Open Chorus Pro"
   },
   "not_applicable": {
-    "private_buyer": "The client is a private individual: this invoice is not sent by Kessel.",
-    "foreign_buyer": "The client is based outside France: this invoice is not sent by Kessel.",
-    "public_entity": "The client is a public body: Kessel does not send this invoice. File it yourself on Chorus Pro.",
+    "private_buyer": "The client is a private individual: this invoice is not sent by Nolvi.",
+    "foreign_buyer": "The client is based outside France: this invoice is not sent by Nolvi.",
+    "public_entity": "The client is a public body: Nolvi does not send this invoice. File it yourself on Chorus Pro.",
     "corrects_rejected": "This credit note cancels a rejected or refused invoice: it stays internal and is not sent.",
     "corrects_unaccepted": "This credit note cancels an invoice that the platform never accepted: it stays internal and is not sent."
   },
@@ -218,7 +218,7 @@
   },
   "readiness": {
     "title": "Ready for {{date}}",
-    "intro": "What Kessel has checked so that you can issue and send e-invoices by that date.",
+    "intro": "What Nolvi has checked so that you can issue and send e-invoices by that date.",
     "overall": {
       "ready": "Ready",
       "todo": "To do"

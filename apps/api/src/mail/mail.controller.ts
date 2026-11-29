@@ -11,8 +11,8 @@ import {
 } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { basePrisma } from "@kessel/db";
+import { auth } from "@nolvi/auth";
+import { basePrisma } from "@nolvi/db";
 import { requireOrg } from "../shared/require-org";
 import { SendTestEmailDto } from "./dto/send-test-email.dto";
 import { MAILER, MailerError, type MailerPort } from "./mailer.port";

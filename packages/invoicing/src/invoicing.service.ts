@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import Decimal from "decimal.js";
-import { DbNull, forOrg, type Prisma } from "@kessel/db";
+import { DbNull, forOrg, type Prisma } from "@nolvi/db";
 import {
   FRENCH_VAT_RATE_CHOICES,
   INVOICE_ERROR_CODE,
@@ -33,7 +33,7 @@ import {
   depositRateGroups,
   resolveLineVatRate,
   timeEntryInvoiceLabel,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import {
   listAvailableDeposits as listProjectDeposits,
   lockDeposits,
@@ -69,10 +69,10 @@ export type UpdateInvoicePatch = {
   depositRefs?: DepositRef[];
 };
 
-// InvoicingService — write-path du moteur de facturation (@kessel/invoicing, type:domain scope:invoicing).
+// InvoicingService — write-path du moteur de facturation (@nolvi/invoicing, type:domain scope:invoicing).
 //
-// FRONTIÈRES (FOUND-05) : ce service consomme @kessel/db via forOrg(orgId) UNIQUEMENT — jamais le
-// client Prisma brut non scopé. Le contrat de DTO vient de @kessel/shared. L'orgId reçu =
+// FRONTIÈRES (FOUND-05) : ce service consomme @nolvi/db via forOrg(orgId) UNIQUEMENT — jamais le
+// client Prisma brut non scopé. Le contrat de DTO vient de @nolvi/shared. L'orgId reçu =
 // session.activeOrganizationId (source canonique de l'identité org).
 //
 // INVARIANT CENTRAL (TIME-07, anti double-billing) : createDraft réclame les entrées de temps dans la

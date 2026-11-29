@@ -5,8 +5,8 @@ import { I18nContext, I18nService } from "nestjs-i18n";
 import jsvatNext from "jsvat-next";
 const { checkVAT, countries } = jsvatNext;
 import Decimal from "decimal.js";
-import { basePrisma, forOrg, type Prisma } from "@kessel/db";
-import { deriveSiren, EINVOICE_ERROR_CODE, isValidBrandColor, isValidRoutingAddress } from "@kessel/shared";
+import { basePrisma, forOrg, type Prisma } from "@nolvi/db";
+import { deriveSiren, EINVOICE_ERROR_CODE, isValidBrandColor, isValidRoutingAddress } from "@nolvi/shared";
 import type { UpdateOrgSettingsDto } from "./dto/update-org-settings.dto";
 
 // Repli si l'org est introuvable (le défaut base est 0.2000).

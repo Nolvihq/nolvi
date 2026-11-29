@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import type { forOrg, Prisma } from "@kessel/db";
+import type { forOrg, Prisma } from "@nolvi/db";
 import {
   InvoiceDocType,
   InvoiceSource,
@@ -18,7 +18,7 @@ import {
   type DepositRef,
   type DepositSnapshot,
   type RateAmount,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // Reste disponible des acomptes d'un projet (D-09, D-20, D-21, D-22).
 //

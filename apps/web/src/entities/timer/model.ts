@@ -1,4 +1,4 @@
-import { formatDuration, TimerState, type TimerDto } from "@kessel/shared";
+import { formatDuration, TimerState, type TimerDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // Modèle d'affichage du chrono (couche `entities`). Le serveur reste la source de vérité : on ne fait que

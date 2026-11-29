@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveInstanceConfig } from "@kessel/shared";
+import { resolveInstanceConfig } from "@nolvi/shared";
 import { buildProcessors } from "./processors";
 import { PRIVACY_EN_TEMPLATE } from "./templates/privacy.en.template";
 import { PRIVACY_TEMPLATE } from "./templates/privacy.template";
@@ -9,7 +9,7 @@ import { TERMS_TEMPLATE } from "./templates/terms.template";
 // Liste publique des sous-traitants (plan 04-12, D-24) : dérivée de la config réelle, jamais déclarée à la main.
 
 // Identifiants factices : un modèle réel n'a rien à faire dans une spec.
-const AI_ENV = { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-real" };
+const AI_ENV = { AI_PROVIDER: "anthropic", NOLVI_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-real" };
 
 const keysFor = (env: Record<string, string | undefined>): string[] =>
   buildProcessors(resolveInstanceConfig(env)).map((processor) => processor.key);
@@ -77,7 +77,7 @@ describe("buildProcessors", () => {
   });
 
   it("n'ajoute aucun sous-traitant IA avec la seule clé Anthropic, sans AI_PROVIDER", () => {
-    expect(keysFor({ ANTHROPIC_API_KEY: "sk-ant-api03-real", KESSEL_AI_MODEL: "claude-test" })).toEqual(["hosting"]);
+    expect(keysFor({ ANTHROPIC_API_KEY: "sk-ant-api03-real", NOLVI_AI_MODEL: "claude-test" })).toEqual(["hosting"]);
   });
 
   it("garde l'ordre hébergeur, email, paiement, IA et recopie les valeurs PROCESSOR_*", () => {
@@ -103,7 +103,7 @@ describe("buildProcessors", () => {
 describe("buildProcessors en anglais", () => {
   const ALL_ENV = {
     AI_PROVIDER: "anthropic",
-    KESSEL_AI_MODEL: "claude-test",
+    NOLVI_AI_MODEL: "claude-test",
     ANTHROPIC_API_KEY: "sk-ant-api03-real",
     STRIPE_SECRET_KEY: "sk_live_realvalue",
     STRIPE_WEBHOOK_SECRET: "whsec_realvalue",

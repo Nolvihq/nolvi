@@ -113,7 +113,7 @@ export function isOperatorLine(line: string): boolean {
   return (
     line.startsWith("$COMPOSE") ||
     line.startsWith("docker run") ||
-    line.startsWith("grep -q '^KESSEL_IMAGE_TAG='") ||
+    line.startsWith("grep -q '^NOLVI_IMAGE_TAG='") ||
     /pg_dump|pg_restore|dropdb/.test(line)
   );
 }
@@ -291,7 +291,7 @@ describe("guide d'auto-hébergement : cycle de vie complet (OSS-04)", () => {
 
   it("couvre sauvegarde, restauration, portail, version d'image et renvoie à UPGRADE.md", () => {
     expect(guide).toMatch(/pg_dump .*-Fc/);
-    for (const token of ["pg_restore", "MINIO_VOLUME", "kessel-minio.tgz", "PORTAL_APP_URL", "KESSEL_IMAGE_TAG", "](../UPGRADE.md"]) {
+    for (const token of ["pg_restore", "MINIO_VOLUME", "nolvi-minio.tgz", "PORTAL_APP_URL", "NOLVI_IMAGE_TAG", "](../UPGRADE.md"]) {
       expect(guide, token).toContain(token);
     }
   });

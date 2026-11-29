@@ -77,7 +77,7 @@ export class SigningService {
       reason: `Signé par ${signer.name} (${signer.email})`,
       contactInfo: signer.email,
       name: signer.name,
-      location: "Kessel e-sign",
+      location: "Nolvi e-sign",
       subFilter: SUBFILTER_ETSI_CADES_DETACHED,
     });
     const withPlaceholder = Buffer.from(await pdfDoc.save());

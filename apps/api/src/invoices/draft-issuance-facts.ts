@@ -1,5 +1,5 @@
-import { isFullyCoveredByDeductions } from "@kessel/invoicing";
-import { computeVatTotals } from "@kessel/shared";
+import { isFullyCoveredByDeductions } from "@nolvi/invoicing";
+import { computeVatTotals } from "@nolvi/shared";
 
 type Decimalish = string | number | { toString(): string };
 

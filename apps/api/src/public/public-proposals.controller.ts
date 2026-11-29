@@ -19,8 +19,8 @@ import {
   DeliveryService,
   SigningCertNotConfiguredError,
   type PublicProposalDto,
-} from "@kessel/proposals";
-import { PaymentService } from "@kessel/payments";
+} from "@nolvi/proposals";
+import { PaymentService } from "@nolvi/payments";
 import { SignProposalDto } from "./dto/sign-proposal.dto";
 import type { ProposalSignedEvent, ProjectCreatedEvent } from "../webhooks/webhook-events";
 
@@ -51,7 +51,7 @@ function clientIp(req: RequestWithIp): string | undefined {
 }
 
 // Résultat de l'endpoint sign enrichi du statut acompte (PAY-01 orchestration layer).
-// FOUND-05 : la logique deposit vit ici (apps/api), jamais dans @kessel/proposals.
+// FOUND-05 : la logique deposit vit ici (apps/api), jamais dans @nolvi/proposals.
 export interface SignResponseDto {
   signerName: string;
   signedAt: string;
@@ -136,7 +136,7 @@ export class PublicProposalsController {
     }
 
     // PAY-01 orchestration (FOUND-05) : deposit créé ICI dans la couche apps/api, JAMAIS dans
-    // @kessel/proposals. Appelé APRÈS que signProposal retourne (le $transaction a committé).
+    // @nolvi/proposals. Appelé APRÈS que signProposal retourne (le $transaction a committé).
     // Stripe hors $transaction — une erreur Stripe NE rollback PAS la signature (T-3-resilience).
     // On crée l'acompte uniquement sur first-sign avec données de dépôt disponibles.
     const response: SignResponseDto = {
@@ -169,7 +169,7 @@ export class PublicProposalsController {
     }
 
     // WEBHOOKS (API-04, FOUND-05) : émission depuis la couche orchestration apps/api.
-    // @kessel/proposals ne connaît pas EventEmitter2 (domain->infrastructure interdit).
+    // @nolvi/proposals ne connaît pas EventEmitter2 (domain->infrastructure interdit).
     // On émet uniquement sur first-sign (alreadySigned = false).
     if (!result.alreadySigned && result.orgId) {
       // proposalId : result expose proposalId via la shape SignProposalResult (DELIV-03).

@@ -66,7 +66,7 @@ describe("README.md : structure, statut honnête et liens (OSS-05, D-08)", () =>
 
   it("a les sections de référence et une sous-section par module", () => {
     for (const title of [
-      "Why Kessel",
+      "Why Nolvi",
       "Features",
       "Screenshots",
       "Quick start",
@@ -111,7 +111,7 @@ describe("README.md : structure, statut honnête et liens (OSS-05, D-08)", () =>
       "SECURITY.md",
       "THIRD_PARTY_NOTICES",
       "LICENSE",
-      "https://github.com/assinscreedFC/kessel/discussions",
+      "https://github.com/assinscreedFC/nolvi/discussions",
     ]) {
       expect(readme, link).toContain(link);
     }
@@ -246,7 +246,7 @@ describe("RELEASING.md : liste du propriétaire (D-02, D-12)", () => {
   it("contient les commandes et les noms du pipeline", () => {
     for (const needle of [
       "bash scripts/release-dry-run.sh",
-      "KESSEL_RELEASE_PUBLISH",
+      "NOLVI_RELEASE_PUBLISH",
       "gh variable set",
       "gh variable delete",
       "v1.3.1",

@@ -1,4 +1,4 @@
-// @kessel/invoicing — SEUL point d'export public du domaine invoicing.
+// @nolvi/invoicing — SEUL point d'export public du domaine invoicing.
 // Frontière posée (FOUND-05) — aucune feature en Phase 1.
 export const INVOICING_MODULE = { name: "invoicing" } as const;
 
@@ -36,7 +36,7 @@ export { INVOICE_ISSUED_HOOK, type InvoiceIssuedHook } from "./invoice-issued-ho
 export { CreditNoteService } from "./credit-note.service";
 
 // PDF de facture (INV-07) — template HTML autonome (escapeHtml + renderVatBlock réutilisés de
-// @kessel/proposals) + service de rendu/stockage MinIO (clé invoices/{orgId}/{invoiceId}/invoice.pdf).
+// @nolvi/proposals) + service de rendu/stockage MinIO (clé invoices/{orgId}/{invoiceId}/invoice.pdf).
 export { renderInvoiceHtml, type InvoicePdfInput } from "./invoice-template";
 export { InvoicePdfService } from "./invoice-pdf.service";
 

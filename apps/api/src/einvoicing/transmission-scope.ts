@@ -1,4 +1,4 @@
-import type { TransmissionNotApplicableReason } from "@kessel/shared";
+import type { TransmissionNotApplicableReason } from "@nolvi/shared";
 
 // Périmètre de la transmission automatique à la PA (D-08) : le B2B domestique, c'est-à-dire un acheteur
 // français identifié par un SIREN (9 chiffres) ou un SIRET (14), qui n'est pas une entité publique. Tout le reste

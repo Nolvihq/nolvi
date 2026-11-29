@@ -1,10 +1,10 @@
-# Release Kessel (D-03, D-04, D-17) : construit les quatre images, les démarre à froid, puis publie seulement si
+# Release Nolvi (D-03, D-04, D-17) : construit les quatre images, les démarre à froid, puis publie seulement si
 # le propriétaire l'a explicitement autorisé.
 #
 # Garde de publication, fermée par défaut :
-#   - variable de dépôt KESSEL_RELEASE_PUBLISH absente ou différente de 'true' : seul le job dry-run tourne
+#   - variable de dépôt NOLVI_RELEASE_PUBLISH absente ou différente de 'true' : seul le job dry-run tourne
 #     (contents: read), rien n'est poussé ni créé ;
-#   - le propriétaire pose KESSEL_RELEASE_PUBLISH=true uniquement pour une vraie release, puis la retire ;
+#   - le propriétaire pose NOLVI_RELEASE_PUBLISH=true uniquement pour une vraie release, puis la retire ;
 #   - même avec la variable, un lancement manuel ne publie que si l'entrée publish vaut true (faux par défaut).
 # Les deux jobs s'excluent (conditions inverses). Le job publish reconstruit et rejoue le smoke de ses propres
 # images : les images poussées sont exactement celles testées dans ce job, et le jeton d'écriture n'existe que là.
@@ -28,7 +28,7 @@ on:
         type: string
         required: true
       publish:
-        description: "Publier (n'a d'effet que si la variable KESSEL_RELEASE_PUBLISH vaut true)"
+        description: "Publier (n'a d'effet que si la variable NOLVI_RELEASE_PUBLISH vaut true)"
         type: boolean
         default: false
 
@@ -45,7 +45,7 @@ concurrency:
 jobs:
   dry-run:
     name: dry-run
-    if: ${{ !(vars.KESSEL_RELEASE_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish)) }}
+    if: ${{ !(vars.NOLVI_RELEASE_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -62,7 +62,7 @@ jobs:
 
       - name: Version depuis le tag
         run: |
-          version="$(node scripts/release.mjs version "$RELEASE_TAG" --check-kessel-version)"
+          version="$(node scripts/release.mjs version "$RELEASE_TAG" --check-nolvi-version)"
           echo "VERSION=${version}" >> "$GITHUB_ENV"
 
       - name: Notes depuis CHANGELOG.md
@@ -78,7 +78,7 @@ jobs:
 
   publish:
     name: publish
-    if: ${{ vars.KESSEL_RELEASE_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish) }}
+    if: ${{ vars.NOLVI_RELEASE_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -97,7 +97,7 @@ jobs:
 
       - name: Version depuis le tag
         run: |
-          version="$(node scripts/release.mjs version "$RELEASE_TAG" --check-kessel-version)"
+          version="$(node scripts/release.mjs version "$RELEASE_TAG" --check-nolvi-version)"
           echo "VERSION=${version}" >> "$GITHUB_ENV"
 
       - name: Notes depuis CHANGELOG.md
@@ -119,13 +119,13 @@ jobs:
       # Avant tout push : un brouillon est invisible, et la création vérifie le tag (--verify-tag). Si elle échoue
       # (release déjà existante, tag absent), aucune image publique n'est sortie sans release. GitHub renomme un
       # asset dont le nom commence par un point (.env.example deviendrait default.env.example) : le modèle
-      # d'environnement est publié sous le nom kessel.env.example, celui que docs/self-hosting.md télécharge.
+      # d'environnement est publié sous le nom nolvi.env.example, celui que docs/self-hosting.md télécharge.
       - name: Release brouillon
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp .env.example "$RUNNER_TEMP/kessel.env.example"
-          gh release create "$RELEASE_TAG" --draft --verify-tag --title "Kessel $VERSION" --notes-file "$RUNNER_TEMP/notes.md" docker-compose.release.yml "$RUNNER_TEMP/kessel.env.example" Caddyfile
+          cp .env.example "$RUNNER_TEMP/nolvi.env.example"
+          gh release create "$RELEASE_TAG" --draft --verify-tag --title "Nolvi $VERSION" --notes-file "$RUNNER_TEMP/notes.md" docker-compose.release.yml "$RUNNER_TEMP/nolvi.env.example" Caddyfile
 
       - name: Connexion à GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

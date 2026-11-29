@@ -12,11 +12,11 @@ import * as Minio from "minio";
 // clé (pas d'objet orphelin par signature). Le bucket n'est PAS public (re-download médié par un
 // endpoint authentifié forOrg OU public par hash + garde status SIGNED, T-5-storage).
 //
-// PORTAIL (PORT-05/06, Phase 8) : bucket dédié `kessel-portal-files` (non public). Méthodes
+// PORTAIL (PORT-05/06, Phase 8) : bucket dédié `nolvi-portal-files` (non public). Méthodes
 // putPortalFile + presignedGetObject. URL présignée JAMAIS loggée (T-8-presign).
 
-const BUCKET = process.env.MINIO_BUCKET ?? "kessel-signed";
-const PORTAL_BUCKET = process.env.MINIO_PORTAL_BUCKET ?? "kessel-portal-files";
+const BUCKET = process.env.MINIO_BUCKET ?? "nolvi-signed";
+const PORTAL_BUCKET = process.env.MINIO_PORTAL_BUCKET ?? "nolvi-portal-files";
 
 // Export RGPD (phase 4 plan 13) : le ZIP est envoyé en flux de taille inconnue. Sans taille, minio dimensionne
 // les parties pour l'objet maximal (plusieurs centaines de Mo en mémoire) : un client dédié impose des parties
@@ -72,7 +72,7 @@ export class StorageService implements OnModuleInit {
     this.exportClient = new Minio.Client({ ...connection, partSize: EXPORT_PART_SIZE_BYTES });
   }
 
-  // makeBucket idempotent au boot pour kessel-signed ET kessel-portal-files.
+  // makeBucket idempotent au boot pour nolvi-signed ET nolvi-portal-files.
   // BucketAlreadyOwnedByYou / BucketAlreadyExists -> no-op.
   //
   // TOLÉRANT AU BOOT : si MinIO est injoignable au démarrage (ECONNREFUSED en test/CI/avant que le
@@ -183,7 +183,7 @@ export class StorageService implements OnModuleInit {
     return Buffer.concat(chunks);
   }
 
-  // PORT-06 : upload d'un fichier portail vers le bucket kessel-portal-files (non public).
+  // PORT-06 : upload d'un fichier portail vers le bucket nolvi-portal-files (non public).
   // Clé déterministe : portal/{orgId}/{contactId}/{fileId}-{filename}.
   // Retourne la clé MinIO (stockée dans PortalFile.objectKey).
   async putPortalFile(

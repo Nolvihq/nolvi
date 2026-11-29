@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import Stripe from "stripe";
-import { MAX_DEPOSIT_REFS } from "@kessel/shared";
+import { MAX_DEPOSIT_REFS } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { formatMailMoney } from "../mail/templates/mail-helpers";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
@@ -10,7 +10,7 @@ import { addMember, setActive, signup, type TestApp } from "../test-helpers/time
 // solde : acompte encaissé par webhook, acomptes proposés, solde créé avec reprise, émission, lien de paiement et
 // relance sur le net à payer, avoir puis nouvelle facture. Postgres RÉEL, webhook signé HMAC local, FakeMailer.
 
-const WEBHOOK_SECRET = "whsec_test_secret_kessel_balance_flow";
+const WEBHOOK_SECRET = "whsec_test_secret_nolvi_balance_flow";
 process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 
 const CREATE_ORG = "/api/auth/organization/create";

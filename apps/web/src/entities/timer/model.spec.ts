@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, TimerState } from "@kessel/shared";
+import { formatDuration, TimerState } from "@nolvi/shared";
 import { autoStopMessage, displayedSeconds, formatClock } from "./model";
 
 const T0 = 1_760_000_000_000;

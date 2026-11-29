@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Clock, Plus, X } from "lucide-react";
-import { formatDuration, type WeekBounds } from "@kessel/shared";
+import { formatDuration, type WeekBounds } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { PageError } from "@/shared/ui/page-states";
 import { Skeleton } from "@/shared/ui/skeleton";

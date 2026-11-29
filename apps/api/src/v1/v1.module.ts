@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ThrottlerModule } from "@nestjs/throttler";
-import { CrmService } from "@kessel/crm";
+import { CrmService } from "@nolvi/crm";
 import {
   DeliveryService,
   OutcomeService,
@@ -8,8 +8,8 @@ import {
   ProposalsService,
   SigningService,
   StorageService,
-} from "@kessel/proposals";
-import { ProjectsService } from "@kessel/projects";
+} from "@nolvi/proposals";
+import { ProjectsService } from "@nolvi/projects";
 import { ApiKeyService } from "./api-key.service";
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";

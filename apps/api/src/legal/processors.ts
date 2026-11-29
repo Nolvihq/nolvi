@@ -1,4 +1,4 @@
-import type { InstanceConfig, ProcessorDto, ProcessorKey } from "@kessel/shared";
+import type { InstanceConfig, ProcessorDto, ProcessorKey } from "@nolvi/shared";
 import type { ApiLocale } from "../i18n/locale";
 
 interface ProcessorDefaults {

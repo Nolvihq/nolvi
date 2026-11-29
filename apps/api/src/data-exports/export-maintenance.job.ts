@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { formatLoggedError } from "@kessel/auth";
-import { basePrisma } from "@kessel/db";
-import { StorageService } from "@kessel/proposals";
+import { formatLoggedError } from "@nolvi/auth";
+import { basePrisma } from "@nolvi/db";
+import { StorageService } from "@nolvi/proposals";
 import { AdvisoryLockService } from "../jobs/advisory-lock.service";
 import { ExportRunner } from "./export-runner";
 import { EXPORT_STALE_AFTER_MS, STALE_EXPORT_ERROR_CODE, staleExportWhere } from "./org-export.service";

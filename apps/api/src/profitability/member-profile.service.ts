@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
-import type { MemberProfileDto, MemberProfileInput } from "@kessel/shared";
+import { forOrg } from "@nolvi/db";
+import type { MemberProfileDto, MemberProfileInput } from "@nolvi/shared";
 import { getMemberRole } from "../rbac/member-role";
 
 type MemberProfileRow = {

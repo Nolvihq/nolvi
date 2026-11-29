@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/projects — CONTRAT PARTAGÉ front/back du module Project (FOUND-05).
+// @nolvi/shared/contracts/projects — CONTRAT PARTAGÉ front/back du module Project (FOUND-05).
 //
 // SOURCE DE VÉRITÉ UNIQUE (anti-drift) : ProjectStatus + shapes d'input/réponse vivent ICI,
 // en TypeScript PUR — AUCUN import de framework (pas de class-validator, pas de zod, pas de @prisma).

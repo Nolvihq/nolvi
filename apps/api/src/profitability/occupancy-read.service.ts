@@ -1,12 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import { db } from "@kessel/db";
+import { db } from "@nolvi/db";
 import { sql } from "kysely";
 import {
   DEFAULT_WEEKLY_CAPACITY_HOURS,
   type DateWindow,
   type MemberOccupancyDto,
   type OccupancyDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { occupancyRates } from "./margins";
 import { windowDays } from "./window";
 

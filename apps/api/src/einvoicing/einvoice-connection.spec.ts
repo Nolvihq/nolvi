@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FakePaAdapter, type PaConnectionTestResult } from "@kessel/einvoicing";
+import { FakePaAdapter, type PaConnectionTestResult } from "@nolvi/einvoicing";
 import { bootTestApp } from "../test-app";
 import { ISSUABLE_SIREN, ISSUABLE_SIRET, createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup, type TestApp } from "../test-helpers/time-fixtures";
@@ -105,7 +105,7 @@ describe("connexion à la plateforme agréée (real Postgres, faux adaptateur)",
 
   beforeAll(async () => {
     app = await bootTestApp({ env: { EINVOICE_CREDENTIALS_KEYS: KEYRING }, paPort: pa });
-    // Import dynamique après le boot : ces modules tirent @kessel/auth, qui exige DATABASE_URL à l'import.
+    // Import dynamique après le boot : ces modules tirent @nolvi/auth, qui exige DATABASE_URL à l'import.
     serviceModule = await import("./einvoice-connection.service");
   });
 

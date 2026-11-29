@@ -56,7 +56,7 @@ const DOC = {
 
 describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction signature, snapshot immuable, idempotence, no-PII (real PG, StorageService stubbé)", () => {
   let baseUrl: string;
-  let basePrisma: typeof import("@kessel/db").basePrisma;
+  let basePrisma: typeof import("@nolvi/db").basePrisma;
   let storage: StorageStub;
   let stop: () => Promise<void>;
   let cookieA: string;
@@ -69,7 +69,7 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),
@@ -162,12 +162,12 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
 
     applyMigrations(pg.uri);
 
-    const { runBetterAuthMigrations, closeAuthPool } = await import("@kessel/auth");
+    const { runBetterAuthMigrations, closeAuthPool } = await import("@nolvi/auth");
     await runBetterAuthMigrations();
-    const db = await import("@kessel/db");
+    const db = await import("@nolvi/db");
     basePrisma = db.basePrisma;
 
-    const { StorageService } = await import("@kessel/proposals");
+    const { StorageService } = await import("@nolvi/proposals");
     storage = new StorageStub();
 
     const { AppModule } = await import("../app.module");

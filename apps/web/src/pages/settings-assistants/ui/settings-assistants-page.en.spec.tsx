@@ -2,14 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { McpConnectionDto, McpSettingsDto } from "@kessel/shared";
+import type { McpConnectionDto, McpSettingsDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { ConnectCard, ConnectionsSection, McpDisabledNotice, OrgSwitchCard } from "./settings-assistants-page";
 
 // Rendu statique en anglais : la langue active à l'appel fait foi.
 
 const noop = () => undefined;
-const settings: McpSettingsDto = { enabled: true, url: "https://kessel.example.com/mcp", publicUrlIsLocal: true };
+const settings: McpSettingsDto = { enabled: true, url: "https://nolvi.example.com/mcp", publicUrlIsLocal: true };
 const connection = (overrides: Partial<McpConnectionDto> = {}): McpConnectionDto => ({
   id: "c1",
   clientName: "Claude",

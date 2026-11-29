@@ -6,7 +6,7 @@
 // `credentials: "include"` envoie le cookie de session Better Auth (autorisation prouvée serveur).
 // Le web ne stocke AUCUN token (cookie httpOnly) — défense XSS par défaut.
 
-import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
 import { languageHeaders } from "@/shared/i18n";
 
 type QueryParams = Record<string, string>;

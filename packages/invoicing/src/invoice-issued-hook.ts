@@ -1,5 +1,5 @@
-import type { Prisma } from "@kessel/db";
-import type { InvoiceDto } from "@kessel/shared";
+import type { Prisma } from "@nolvi/db";
+import type { InvoiceDto } from "@nolvi/shared";
 
 // Couture d'émission : appelée DANS la transaction qui émet une facture, un avoir ou une facture d'acompte,
 // juste après l'écriture du document émis et avant le COMMIT. Le domaine invoicing n'importe pas l'e-invoicing

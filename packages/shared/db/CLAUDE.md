@@ -1,4 +1,4 @@
-# @kessel/db
+# @nolvi/db
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Nx tags: `type:db`, `scope:db`. Lives at `packages/shared/db`.
 
 ## Allowed dependencies
 
-- `@kessel/shared` only.
+- `@nolvi/shared` only.
 - Runtime libraries: `@prisma/client`, `@prisma/adapter-pg`, `kysely`, `pg`, `decimal.js`.
 
 ## Entry points
@@ -39,6 +39,6 @@ seconds). Purge the containers afterwards (see `MODULES.md`).
 
 - Migrations live in `prisma/migrations/` and are applied with `prisma migrate deploy` only.
   `prisma db push` is forbidden (`apps/api/src/no-db-push.spec.ts`). Never edit a migration that has shipped.
-- After a schema change run `pnpm --filter @kessel/db exec prisma generate`; it needs a `DATABASE_URL`
+- After a schema change run `pnpm --filter @nolvi/db exec prisma generate`; it needs a `DATABASE_URL`
   but does not connect.
 - The Prisma client is confined here: other packages use `forOrg`, `db` and the exported types, never `@prisma/client` directly.

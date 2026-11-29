@@ -1,4 +1,4 @@
-// @kessel/shared/contracts/profitability — Contrats partagés rentabilité, occupation et exports (Phase 4 v1.2).
+// @nolvi/shared/contracts/profitability — Contrats partagés rentabilité, occupation et exports (Phase 4 v1.2).
 //
 // SOURCE DE VÉRITÉ UNIQUE : DTOs, constantes nommées et règles de période/fenêtre utilisés par l'api ET le web.
 // TypeScript PUR, AUCUN import de framework.

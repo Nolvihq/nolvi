@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { derivePaymentToken, hashPaymentToken } from "@kessel/payments";
+import { derivePaymentToken, hashPaymentToken } from "@nolvi/payments";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup } from "../test-helpers/time-fixtures";
@@ -255,8 +255,8 @@ describe("e2e liens de paiement — expiration, régénération, rotation (real 
       });
     });
 
-    it("avoir : cookie kessel_lang=en donne aussi l'anglais", async () => {
-      const res = await payLinkWith(await creditNoteId(), { cookie: `${ownerCookie}; kessel_lang=en` });
+    it("avoir : cookie nolvi_lang=en donne aussi l'anglais", async () => {
+      const res = await payLinkWith(await creditNoteId(), { cookie: `${ownerCookie}; nolvi_lang=en` });
       expect(res.status).toBe(400);
       expect(((await res.json()) as { message: string }).message).toBe("A payment link is not available for a credit note.");
     });

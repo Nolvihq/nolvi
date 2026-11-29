@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { CollectionNoticeState, InvoiceTransmissionBadgeDto } from "@kessel/shared";
+import type { CollectionNoticeState, InvoiceTransmissionBadgeDto } from "@nolvi/shared";
 import {
   collectionPanel,
-  KESSEL_EVENT_MARKER_CLASS,
+  NOLVI_EVENT_MARKER_CLASS,
   eventLabelKey,
   eventMarkerClass,
   isPaEvent,
@@ -185,9 +185,9 @@ describe("eventLabelKey", () => {
 
 describe("eventMarkerClass : événements d'encaissement", () => {
   it.each(["COLLECTION_QUEUED", "COLLECTION_SENT", "COLLECTION_RETRYING", "COLLECTION_FAILED"] as const)(
-    "%s garde le marqueur gris des événements Kessel",
+    "%s garde le marqueur gris des événements Nolvi",
     (kind) => {
-      expect(eventMarkerClass({ kind, lifecycleCode: null })).toBe(KESSEL_EVENT_MARKER_CLASS);
+      expect(eventMarkerClass({ kind, lifecycleCode: null })).toBe(NOLVI_EVENT_MARKER_CLASS);
     },
   );
 });

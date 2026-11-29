@@ -16,7 +16,7 @@ import { addMember, setActive, signup as signupUser } from "../test-helpers/time
 //  - Régression v1.1 (T-02-25) : un payment_intent.succeeded sur un Payment SANS invoiceId (acompte
 //    projet) ne touche AUCUNE facture.
 
-const WEBHOOK_SECRET = "whsec_test_secret_kessel_e2e";
+const WEBHOOK_SECRET = "whsec_test_secret_nolvi_e2e";
 process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 
 const SIGNUP = "/api/auth/sign-up/email";
@@ -92,7 +92,7 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test`,
+        email: `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),
@@ -504,7 +504,7 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
       const eventId = `evt_inv_retry_${Date.now()}`;
       const first = buildSignedWebhookRequest(stripeInstance, payment.stripePaymentIntentId, orgId, eventId);
 
-      // Import dynamique : invoice-pay.service charge @kessel/db (DATABASE_URL fixé par bootTestApp).
+      // Import dynamique : invoice-pay.service charge @nolvi/db (DATABASE_URL fixé par bootTestApp).
       const { InvoicePayService } = await import("./invoice-pay.service");
       vi.spyOn(InvoicePayService.prototype, "markInvoicePaid").mockRejectedValueOnce(new Error("db blip"));
       expect((await postWebhook(first.payload, first.header)).status).toBe(500);

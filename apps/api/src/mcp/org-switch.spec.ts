@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { McpSettingsDto } from "@kessel/shared";
+import type { McpSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { createMcpApiKey, mcpCallTool, mcpPost } from "../test-helpers/mcp-client";
@@ -92,7 +92,7 @@ describe("e2e interrupteur MCP de l'org (D-05)", () => {
       expect(patched.status).toBe(200);
       expect(((await patched.json()) as McpSettingsDto).enabled).toBe(false);
       try {
-        // Import dynamique : @kessel/auth lit DATABASE_URL à l'import, posée par bootTestApp.
+        // Import dynamique : @nolvi/auth lit DATABASE_URL à l'import, posée par bootTestApp.
         const { MCP_DISABLED_MESSAGE } = await import("./mcp-auth.guard");
         for (const token of [oauthToken, apiKey]) {
           const res = await mcpPost(app, token, TOOLS_LIST);

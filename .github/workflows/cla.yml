@@ -31,7 +31,7 @@ jobs:
     name: cla
     runs-on: ubuntu-latest
     # Le job ne tourne que sur la phrase de signature, sur `recheck` ou sur un evenement de pull request.
-    if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the Kessel CLA v1 and I hereby sign it.') || github.event_name == 'pull_request_target'
+    if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the Nolvi CLA v1 and I hereby sign it.') || github.event_name == 'pull_request_target'
     permissions:
       actions: write
       contents: write
@@ -44,8 +44,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-signatures: signatures/v1/cla.json
-          path-to-document: https://github.com/assinscreedFC/kessel/blob/main/.github/CLA.md
+          path-to-document: https://github.com/assinscreedFC/nolvi/blob/main/.github/CLA.md
           branch: cla-signatures
           allowlist: assinscreedFC,dependabot[bot],renovate[bot],github-actions[bot]
-          custom-pr-sign-comment: I have read the Kessel CLA v1 and I hereby sign it.
+          custom-pr-sign-comment: I have read the Nolvi CLA v1 and I hereby sign it.
           lock-pullrequest-aftermerge: false

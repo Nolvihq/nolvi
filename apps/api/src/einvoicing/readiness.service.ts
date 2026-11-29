@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { forOrg } from "@kessel/db";
+import { forOrg } from "@nolvi/db";
 import {
   computeLegalChecklist,
   isFrenchLegalCountry,
@@ -7,7 +7,7 @@ import {
   type EInvoiceEnvironment,
   type EInvoicingReadinessDto,
   type MissingLegalField,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { TransmissionReadService } from "./transmission-read.service";
 
 // EInvoicingReadinessService : modèle de lecture « prêt pour le 1er septembre 2027 » (EINV-07, D-11, D-12, D-13).
@@ -28,7 +28,7 @@ const ERROR_STATUSES = ["REJECTED", "REFUSED", "FAILED"] as const;
 // et l'avoir est la correction documentée (hasIssuedCreditNote, transmission-failure.ts). Elle reste dans le total.
 const ISSUED_CREDIT_NOTE_WHERE = { docType: "CREDIT_NOTE", status: { not: "DRAFT" } } as const;
 
-// Statuts qui peuvent porter un événement 212 « encaissée » : transmise à la PA, pas encore terminale côté Kessel.
+// Statuts qui peuvent porter un événement 212 « encaissée » : transmise à la PA, pas encore terminale côté Nolvi.
 const COLLECTABLE_STATUSES = ["SUBMITTED", "DEPOSITED"] as const;
 
 // Code de cycle de vie « encaissée » de la réforme.

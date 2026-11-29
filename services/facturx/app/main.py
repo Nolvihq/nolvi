@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for the Kessel Factur-X microservice.
+"""FastAPI entrypoint for the Nolvi Factur-X microservice.
 
 `POST /facturx/generate` takes the precomputed `InvoicePayload` (JSON) and
 returns the Factur-X PDF/A-3b bytes. `GET /health` is the liveness probe.
@@ -26,7 +26,7 @@ logger = logging.getLogger("facturx")
 # DoS guard (T-3-13): an invoice payload is a few KB; 1 MiB is already generous.
 MAX_BODY_BYTES = int(os.getenv("FACTURX_MAX_BODY_BYTES", str(1024 * 1024)))
 
-app = FastAPI(title="Kessel Factur-X", version="0.1.0")
+app = FastAPI(title="Nolvi Factur-X", version="0.1.0")
 
 
 class HealthResponse(BaseModel):

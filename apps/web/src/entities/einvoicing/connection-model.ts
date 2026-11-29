@@ -1,4 +1,4 @@
-import type { EInvoiceConnectionDto } from "@kessel/shared";
+import type { EInvoiceConnectionDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 
 // Fonctions pures de la carte de connexion à la plateforme agréée (06-UI-SPEC S1a, D-12).

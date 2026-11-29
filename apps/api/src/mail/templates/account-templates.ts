@@ -8,8 +8,8 @@ import type { MailLocale } from "./mail-helpers";
 import { MESSAGES, type AccountLinkMessages } from "./messages";
 import type { RenderedMail } from "./templates";
 
-// Avant l'inscription il n'existe pas d'organisation : l'habillage est celui de Kessel.
-const KESSEL_BRANDING: MailBranding = { orgName: "Kessel", logo: null, brandColor: null };
+// Avant l'inscription il n'existe pas d'organisation : l'habillage est celui de Nolvi.
+const NOLVI_BRANDING: MailBranding = { orgName: "Nolvi", logo: null, brandColor: null };
 
 /** Objet : une seule ligne (défense en profondeur contre l'injection d'en-tête). */
 function singleLine(subject: string): string {
@@ -20,7 +20,7 @@ function render(copy: AccountLinkMessages, url: string, locale: MailLocale): Ren
   const messages = MESSAGES[locale];
   const layout: LayoutOptions = {
     locale,
-    branding: KESSEL_BRANDING,
+    branding: NOLVI_BRANDING,
     paragraphs: [messages.greeting, copy.body],
     cta: { label: copy.cta, url },
     linkFallback: messages.linkFallback(url),

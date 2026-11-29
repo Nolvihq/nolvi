@@ -1,4 +1,4 @@
-import { basePrisma } from "@kessel/db";
+import { basePrisma } from "@nolvi/db";
 
 // Email de contact public d'une agence (D-03, D-08).
 // Source unique : Organization.contactEmail, saisi volontairement par l'owner. AUCUN repli sur l'email

@@ -37,7 +37,7 @@ export function toAuthInfo(principal: McpPrincipal): AuthInfo {
   return {
     token: "",
     clientId: principal.clientId ?? principal.apiKeyId ?? "api-key",
-    scopes: principal.readOnly ? ["kessel:read"] : ["kessel:read", "kessel:write"],
+    scopes: principal.readOnly ? ["nolvi:read"] : ["nolvi:read", "nolvi:write"],
     extra: { principal },
   };
 }

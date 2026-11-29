@@ -54,10 +54,10 @@ describe("checkPrerequisites", () => {
 });
 
 describe("buildEnvLocal", () => {
-  const local = parseEnv(buildEnvLocal({ POSTGRES_USER: "kessel", POSTGRES_PASSWORD: "abc123", POSTGRES_DB: "kessel" }));
+  const local = parseEnv(buildEnvLocal({ POSTGRES_USER: "nolvi", POSTGRES_PASSWORD: "abc123", POSTGRES_DB: "nolvi" }));
 
   it("pointe la base sur le Postgres publié en boucle locale", () => {
-    expect(local.DATABASE_URL).toBe("postgresql://kessel:abc123@localhost:5433/kessel?schema=public");
+    expect(local.DATABASE_URL).toBe("postgresql://nolvi:abc123@localhost:5433/nolvi?schema=public");
   });
 
   it("pointe MinIO, Factur-X et le SMTP sur les services du poste", () => {
@@ -79,8 +79,8 @@ describe("buildEnvLocal", () => {
   });
 
   it("encode un mot de passe non hexadécimal dans l'URL de la base", () => {
-    const encoded = parseEnv(buildEnvLocal({ POSTGRES_USER: "kessel", POSTGRES_PASSWORD: "a@b:c", POSTGRES_DB: "kessel" }));
-    expect(encoded.DATABASE_URL).toBe("postgresql://kessel:a%40b%3Ac@localhost:5433/kessel?schema=public");
+    const encoded = parseEnv(buildEnvLocal({ POSTGRES_USER: "nolvi", POSTGRES_PASSWORD: "a@b:c", POSTGRES_DB: "nolvi" }));
+    expect(encoded.DATABASE_URL).toBe("postgresql://nolvi:a%40b%3Ac@localhost:5433/nolvi?schema=public");
   });
 });
 
@@ -95,7 +95,7 @@ describe("setupSteps", () => {
     expect(byId.install).toBe("pnpm install --frozen-lockfile");
     expect(byId.infra).toBe("docker compose up -d postgres redis minio mailpit");
     expect(byId.migrate).toBe("node scripts/dev-migrate.mjs");
-    expect(byId.seed).toBe("pnpm --filter @kessel/db prisma:seed");
+    expect(byId.seed).toBe("pnpm --filter @nolvi/db prisma:seed");
   });
 
   it("ajoute facturx à l'infra avec --with-facturx", () => {

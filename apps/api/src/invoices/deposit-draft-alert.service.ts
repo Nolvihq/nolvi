@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { basePrisma } from "@kessel/db";
-import type { MissingLegalField } from "@kessel/shared";
+import { basePrisma } from "@nolvi/db";
+import type { MissingLegalField } from "@nolvi/shared";
 import { MAILER, type MailerPort } from "../mail/mailer.port";
 import { resolveMailLocale } from "../mail/templates/mail-helpers";
 import { renderDepositDraftAlertEmail } from "../mail/templates/templates";

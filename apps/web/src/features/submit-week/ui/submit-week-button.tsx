@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatDuration } from "@kessel/shared";
+import { formatDuration } from "@nolvi/shared";
 import {
   AlertDialog,
   AlertDialogAction,

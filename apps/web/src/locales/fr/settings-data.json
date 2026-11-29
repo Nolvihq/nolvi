@@ -61,7 +61,7 @@
     "title": "Export mensuel des factures",
     "body": "Le 1er du mois, vous recevez par email une archive ZIP des factures, avoirs et factures d'acompte émis le mois précédent (PDF et Factur-X). Si l'archive est trop volumineuse, l'email contient un lien de téléchargement à la place de la pièce jointe.",
     "switch_label": "Recevoir l'export chaque mois",
-    "archive_notice": "Conservez ces archives chez vous : Kessel n'est pas votre archive légale.",
+    "archive_notice": "Conservez ces archives chez vous : Nolvi n'est pas votre archive légale.",
     "switch_help_recipient": "Envoyé à {{recipient}}. {{notice}}",
     "rerun_label": "Relancer un mois passé",
     "rerun_button": "Relancer l'export",
@@ -82,7 +82,7 @@
   },
   "delete": {
     "title": "Supprimer l'organisation",
-    "body": "Votre compte, votre organisation, toutes vos données et tous vos fichiers sont supprimés immédiatement. Les autres membres perdent l'accès. Kessel n'est pas votre archive légale : conservez vos factures vous-même.",
+    "body": "Votre compte, votre organisation, toutes vos données et tous vos fichiers sont supprimés immédiatement. Les autres membres perdent l'accès. Nolvi n'est pas votre archive légale : conservez vos factures vous-même.",
     "open": "Supprimer l'organisation…",
     "dialog": {
       "title": "Supprimer {{name}} ?",

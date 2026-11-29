@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { VALIDATED_MODELS, type ValidatedModel } from "@kessel/shared";
+import { VALIDATED_MODELS, type ValidatedModel } from "@nolvi/shared";
 import { summarizeRun, type CaseRun, type EvalCase, type RunSummary } from "./checks";
 
 // Contrôle CI des preuves de la liste « Testé par le projet » (D-14, AI-SPEC E10).

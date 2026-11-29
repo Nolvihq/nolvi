@@ -1,10 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { I18nService } from "nestjs-i18n";
-import { CrmService } from "@kessel/crm";
-import { InvoicingService } from "@kessel/invoicing";
-import { ProjectsService } from "@kessel/projects";
-import { ProposalsService } from "@kessel/proposals";
-import { TimetrackService } from "@kessel/timetrack";
+import { CrmService } from "@nolvi/crm";
+import { InvoicingService } from "@nolvi/invoicing";
+import { ProjectsService } from "@nolvi/projects";
+import { ProposalsService } from "@nolvi/proposals";
+import { TimetrackService } from "@nolvi/timetrack";
 import { AiGenerationService } from "../ai/ai-generation.service";
 import { InvoiceLegalGuard } from "../invoices/invoice-legal.guard";
 import { InvoicesReadService } from "../invoices/invoices-read.service";

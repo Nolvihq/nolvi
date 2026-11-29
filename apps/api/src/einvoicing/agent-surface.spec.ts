@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // Garde de surface des agents (EINV-02, D-13, AGENTS.md) : la transmission à la plateforme agréée reste une action de
-// l'interface Kessel, réservée à l'owner. Aucune route /api/v1 (clé API) ni outil MCP (assistant IA) ne la déclenche,
+// l'interface Nolvi, réservée à l'owner. Aucune route /api/v1 (clé API) ni outil MCP (assistant IA) ne la déclenche,
 // ne la renvoie, ne la teste ni ne déconnecte la plateforme. Ajouter un jour une telle surface fait échouer cette spec.
 
 const API_SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -48,7 +48,7 @@ export function moduleSpecifiers(source: string): string[] {
   return [...found];
 }
 
-const FORBIDDEN_SPECIFIER = /^@kessel\/einvoicing(\/|$)|\/einvoicing(\/|$)/;
+const FORBIDDEN_SPECIFIER = /^@nolvi\/einvoicing(\/|$)|\/einvoicing(\/|$)/;
 // \b : « timeInvoice » ou « invoices » ne déclenchent pas la garde, seuls einvoice(s) et einvoicing comme mots entiers.
 const FORBIDDEN_ROUTE_TEXT = /\beinvoic|\btransmissions\//i;
 
@@ -103,8 +103,8 @@ describe("surface des agents : l'e-invoicing n'y entre pas (D-13)", () => {
   });
 
   describe("détecteur (testé sur des sources factices)", () => {
-    it("repère un import de @kessel/einvoicing", () => {
-      expect(einvoicingLeaks(`import { PaPort } from "@kessel/einvoicing";`)).toContain("import @kessel/einvoicing");
+    it("repère un import de @nolvi/einvoicing", () => {
+      expect(einvoicingLeaks(`import { PaPort } from "@nolvi/einvoicing";`)).toContain("import @nolvi/einvoicing");
     });
 
     it("repère un import par chemin relatif contenant /einvoicing/", () => {
@@ -114,7 +114,7 @@ describe("surface des agents : l'e-invoicing n'y entre pas (D-13)", () => {
     });
 
     it("repère un import dynamique et un require", () => {
-      expect(einvoicingLeaks(`const m = await import("@kessel/einvoicing");`)).toHaveLength(2);
+      expect(einvoicingLeaks(`const m = await import("@nolvi/einvoicing");`)).toHaveLength(2);
       expect(einvoicingLeaks(`const m = require("../einvoicing/x");`).length).toBeGreaterThan(0);
     });
 

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { PROPOSAL_EXTENSIONS } from "@kessel/shared";
+import { PROPOSAL_EXTENSIONS } from "@nolvi/shared";
 import { Download } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { formatEur } from "@/shared/lib/format";
@@ -10,7 +10,7 @@ import { toAppLanguage } from "@/shared/i18n";
 import { downloadUnsignedPdf, type PublicProposal, type VatTotalsDto } from "../api";
 
 // Rendu LECTURE SEULE de la proposition côté client public (DELIV-01). FIDÉLITÉ : on rend le bodyJson
-// avec la MÊME liste PROPOSAL_EXTENSIONS (@kessel/shared) que l'éditeur opérateur (Phase 3) et que le
+// avec la MÊME liste PROPOSAL_EXTENSIONS (@nolvi/shared) que l'éditeur opérateur (Phase 3) et que le
 // generateHTML serveur du PDF -> le client voit EXACTEMENT ce que l'opérateur a écrit. On réutilise
 // @tiptap/react en mode `editable: false` (déjà dep web) : aucune toolbar, aucun autosave, aucune
 // affordance d'édition — c'est un document rendu, pas l'éditeur.

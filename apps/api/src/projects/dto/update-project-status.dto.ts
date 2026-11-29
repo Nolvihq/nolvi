@@ -1,5 +1,5 @@
 import { IsEnum } from "class-validator";
-import { ProjectStatus, type UpdateProjectStatusInput } from "@kessel/shared";
+import { ProjectStatus, type UpdateProjectStatusInput } from "@nolvi/shared";
 
 // DTO PATCH /api/projects/:id — transition de statut (PROJ-05, T-2-transition, T-2-input).
 // @IsEnum(ProjectStatus) : ValidationPipe global rejette toute valeur hors {ACTIVE,COMPLETED,CANCELLED}

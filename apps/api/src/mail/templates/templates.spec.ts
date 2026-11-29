@@ -138,14 +138,14 @@ describe("autres gabarits", () => {
     expect(m.html).toContain("Accéder au portail");
   });
 
-  it("test FR : objet, seul gabarit citant Kessel", () => {
-    expect(renderTestEmail({ branding }, "fr").subject).toBe("Email de test Kessel");
+  it("test FR : objet, seul gabarit citant Nolvi", () => {
+    expect(renderTestEmail({ branding }, "fr").subject).toBe("Email de test Nolvi");
     for (const m of [
       renderInvoiceEmail(invoiceData, "fr"),
       renderReminderEmail(invoiceData, "en"),
       renderPortalEmail(portalData, "fr"),
     ]) {
-      expect(m.subject + m.html + m.text).not.toContain("Kessel");
+      expect(m.subject + m.html + m.text).not.toContain("Nolvi");
     }
   });
 });

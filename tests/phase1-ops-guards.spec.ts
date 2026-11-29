@@ -33,8 +33,8 @@ describe("CI Factur-X (PROD-04)", () => {
       .split(/\r?\n/)
       .filter((line) => !line.trim().startsWith("#"))
       .join("\n");
-    expect(job).toContain("docker build -t kessel-facturx:ci services/facturx");
-    expect(job).toMatch(/kessel-facturx:ci uv run pytest/);
+    expect(job).toContain("docker build -t nolvi-facturx:ci services/facturx");
+    expect(job).toMatch(/nolvi-facturx:ci uv run pytest/);
     expect(job).not.toMatch(/continue-on-error:\s*true/);
     expect(job).not.toMatch(/\|\|\s*true/);
   });

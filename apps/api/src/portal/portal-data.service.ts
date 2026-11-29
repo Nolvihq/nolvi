@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { db } from "@kessel/db";
-import { StorageService } from "@kessel/proposals";
-import { safeLogoUrl } from "@kessel/shared";
+import { db } from "@nolvi/db";
+import { StorageService } from "@nolvi/proposals";
+import { safeLogoUrl } from "@nolvi/shared";
 import type { PortalProposalDto } from "./dto/portal-proposals.dto";
 import type { PortalProjectDto, PortalTaskDto } from "./dto/portal-project.dto";
 import type { PortalPaymentDto } from "./dto/portal-payments.dto";

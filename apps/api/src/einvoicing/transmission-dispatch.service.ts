@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { formatLoggedError } from "@kessel/auth";
-import { basePrisma, forOrg, type Prisma } from "@kessel/db";
+import { formatLoggedError } from "@nolvi/auth";
+import { basePrisma, forOrg, type Prisma } from "@nolvi/db";
 import {
   PA_PORT,
   type PaCredentials,
@@ -9,9 +9,9 @@ import {
   type PaPort,
   type PaProcessingRule,
   type PaSubmitResult,
-} from "@kessel/einvoicing";
-import { StorageService, facturxPdfKey } from "@kessel/proposals";
-import { EINVOICE_ERROR_CODE, RETRY_NOT_ALLOWED_REASON, type EInvoiceErrorBody, type InvoiceDto } from "@kessel/shared";
+} from "@nolvi/einvoicing";
+import { StorageService, facturxPdfKey } from "@nolvi/proposals";
+import { EINVOICE_ERROR_CODE, RETRY_NOT_ALLOWED_REASON, type EInvoiceErrorBody, type InvoiceDto } from "@nolvi/shared";
 import { InvoiceFinalizationService } from "../invoices/invoice-finalization.service";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
 import {
@@ -148,7 +148,7 @@ export class TransmissionDispatchService {
           "api.einvoicing.retry_not_allowed",
         );
       }
-      await this.events.appendKesselEvent(tx, { orgId, transmissionId, kind: "RETRIED", at: now });
+      await this.events.appendNolviEvent(tx, { orgId, transmissionId, kind: "RETRIED", at: now });
     });
   }
 
@@ -267,7 +267,7 @@ export class TransmissionDispatchService {
         lastEventAt: now,
       },
       async (tx) => {
-        await this.events.appendKesselEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "SENT", at: now });
+        await this.events.appendNolviEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "SENT", at: now });
         await this.events.applyPaEvents(tx, { orgId: row.orgId, transmissionId: row.id }, events);
       },
     );
@@ -382,7 +382,7 @@ export class TransmissionDispatchService {
           where: { id: row.id, orgId: row.orgId },
           data: { frozenKey: key, frozenSha256: sha256 },
         });
-        await this.events.appendKesselEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "FILE_FROZEN", at: now });
+        await this.events.appendNolviEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "FILE_FROZEN", at: now });
         return { key, sha256 };
       },
       { timeout: 30_000, maxWait: 5_000 },
@@ -465,7 +465,7 @@ export class TransmissionDispatchService {
       row,
       { ...extra, status: "FAILED", reasonCode: reason, lockedUntil: null, nextAttemptAt: null, lastEventAt: now },
       async (tx) => {
-        await this.events.appendKesselEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "FAILED", reason, at: now });
+        await this.events.appendNolviEvent(tx, { orgId: row.orgId, transmissionId: row.id, kind: "FAILED", reason, at: now });
       },
     );
   }

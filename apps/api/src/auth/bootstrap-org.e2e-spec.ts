@@ -42,7 +42,7 @@ describe("bootstrap-org e2e — signup seul → forOrg 200 (real Postgres)", () 
     // 1. Signup email/password — même chemin que login-page (apps/web).
     //    Le hook user.create.after crée org + membership owner de façon atomique.
     //    Le hook session.create.before injecte activeOrganizationId dans la session.
-    const email = `bootstrap+${Date.now()}@kessel.test`;
+    const email = `bootstrap+${Date.now()}@nolvi.test`;
     const signup = await fetch(`${app.baseUrl}${SIGNUP}`, {
       method: "POST",
       headers: { "content-type": "application/json" },

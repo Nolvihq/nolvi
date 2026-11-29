@@ -1,5 +1,5 @@
-import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
-import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import type { OrgExportDto, OrgExportListDto } from "@nolvi/shared";
+import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { formatDateParis } from "@/entities/invoice/model";

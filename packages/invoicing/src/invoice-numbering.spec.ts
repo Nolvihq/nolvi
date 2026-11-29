@@ -32,14 +32,14 @@ describe("formatInvoiceNumber (pure)", () => {
 //   - ISOLATION CROSS-ORG (T-02-07) : le compteur d'org B est indépendant de celui d'org A (orgId explicite
 //     dans le WHERE raw — forOrg NE scope pas $queryRaw/$executeRaw, Pitfall 2).
 // Le schéma est poussé sur le Postgres réel AVANT les assertions. DATABASE_URL est fixé sur l'URI du
-// conteneur AVANT l'import dynamique de @kessel/db (le client Prisma lit l'URL à la construction du module).
+// conteneur AVANT l'import dynamique de @nolvi/db (le client Prisma lit l'URL à la construction du module).
 // ============================================================================
 
 
 const YEAR = 2026;
 
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
 
 describe("allocateNextNumber: gapless sous concurrence + rollback-safe + isolation (real Postgres)", () => {
   let pg: { uri: string; stop: () => Promise<void> };
@@ -65,7 +65,7 @@ describe("allocateNextNumber: gapless sous concurrence + rollback-safe + isolati
 
     // Fixer DATABASE_URL AVANT d'importer le client Prisma (instanciation paresseuse via dynamic import).
     process.env.DATABASE_URL = pg.uri;
-    ({ basePrisma, closeDb } = await import("@kessel/db"));
+    ({ basePrisma, closeDb } = await import("@nolvi/db"));
   });
 
   afterAll(async () => {

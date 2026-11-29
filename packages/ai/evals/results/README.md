@@ -15,12 +15,12 @@ A summary holds aggregates and per-case pass/fail only: no draft text, no brief,
 The live tier is opt-in and never runs in CI. It makes real, paid calls to the provider you declare: at most 40 billed responses (20 cases, one D-16 retry each). It stops before exceeding that budget.
 
 ```bash
-KESSEL_AI_EVAL=1 AI_PROVIDER=<anthropic|bedrock|openai-compatible> KESSEL_AI_MODEL=<model id> \
+NOLVI_AI_EVAL=1 AI_PROVIDER=<anthropic|bedrock|openai-compatible> NOLVI_AI_MODEL=<model id> \
   <credentials: ANTHROPIC_API_KEY | AI_AWS_REGION + AWS credential chain | AI_BASE_URL [+ AI_API_KEY]> \
   pnpm exec vitest run --root packages/ai src/evals/live-eval.spec.ts
 ```
 
-Without `KESSEL_AI_EVAL=1` the spec is skipped. With it set but no declared AI configuration, the run is refused.
+Without `NOLVI_AI_EVAL=1` the spec is skipped. With it set but no declared AI configuration, the run is refused.
 
 The run goes through the production path: `createProposalGenerator(readAiProviderConfig(process.env))`, then `generate`, which sanitises and bounds the brief with `buildPrompt`.
 

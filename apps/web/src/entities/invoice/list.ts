@@ -1,4 +1,4 @@
-import type { InvoiceListItemDto } from "@kessel/shared";
+import type { InvoiceListItemDto } from "@nolvi/shared";
 import { deriveInvoiceDisplayStatus } from "./model";
 import type { InvoiceDisplayStatus } from "./status";
 

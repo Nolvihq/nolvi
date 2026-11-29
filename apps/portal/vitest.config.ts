@@ -15,7 +15,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": resolve(__dirname, "src"),
-      "@kessel/shared": resolve(__dirname, "../../packages/shared/src/index.ts"),
+      "@nolvi/shared": resolve(__dirname, "../../packages/shared/src/index.ts"),
     },
   },
 });

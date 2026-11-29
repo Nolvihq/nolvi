@@ -6,7 +6,7 @@ import type {
   TimeEntryDto,
   TimeEntryInput,
   TimeEntryViewDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { toast } from "@/shared/ui/sonner";

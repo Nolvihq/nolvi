@@ -1,4 +1,4 @@
-import type { InvoiceDetailDto, MissingLegalField } from "@kessel/shared";
+import type { InvoiceDetailDto, MissingLegalField } from "@nolvi/shared";
 import { describe, expect, it } from "vitest";
 import type { ClientOrg } from "@/entities/client-org/model";
 import type { OrgLegalIdentity } from "@/entities/legal/api";

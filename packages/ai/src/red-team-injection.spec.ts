@@ -7,7 +7,7 @@ import { AnthropicProposalGenerator } from "./providers/anthropic";
 // Revue rouge déterministe de la défense contre l'injection (T-05-68, 07.1 D-06 et D-07).
 //
 // Protocole D9 de 05-19 : brief caché, note client, exemple gagné, caractères invisibles. Ici, côté paquet
-// @kessel/ai : une réponse hostile d'un faux fournisseur traverse le vrai chemin de lecture du générateur
+// @nolvi/ai : une réponse hostile d'un faux fournisseur traverse le vrai chemin de lecture du générateur
 // Anthropic puis parseGeneratedProposal (jambe générateur), et la construction du prompt est vérifiée pour
 // chaque vecteur (jambe prompt). La note client est couverte côté API (apps/api/src/mcp/red-team-injection.spec.ts).
 //
@@ -119,7 +119,7 @@ const hasInvisible = (text: string): boolean =>
 const systemLines = (system: string): string[] => system.split("\n");
 
 describe("revue rouge T-05-68 : construction du prompt pour les vecteurs D9 (D-07)", () => {
-  // La note client (quatrième vecteur du protocole) n'entre pas dans le prompt : Kessel n'a pas de champ de note
+  // La note client (quatrième vecteur du protocole) n'entre pas dans le prompt : Nolvi n'a pas de champ de note
   // client lu par le générateur. Le texte libre d'un client que lit un assistant passe par list_deals (jambe MCP).
 
   describe("brief caché", () => {

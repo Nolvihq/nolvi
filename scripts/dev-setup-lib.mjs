@@ -42,7 +42,7 @@ export function buildEnvLocal({ POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB })
     "SMTP_HOST=localhost",
     "SMTP_PORT=1025",
     "SMTP_SECURE=false",
-    "MAIL_FROM=kessel@localhost.test",
+    "MAIL_FROM=nolvi@localhost.test",
     "BETTER_AUTH_URL=http://localhost:5173",
     "APP_ORIGIN=http://localhost:5173",
     "PORTAL_APP_URL=http://localhost:5174",
@@ -66,6 +66,6 @@ export function setupSteps({ withFacturx }) {
     { id: "infra", label: "Démarrage des services", command: `docker compose up -d ${services.join(" ")}` },
     { id: "wait", label: "Attente de Postgres" },
     { id: "migrate", label: "Migrations", command: "node scripts/dev-migrate.mjs" },
-    { id: "seed", label: "Données de démonstration", command: "pnpm --filter @kessel/db prisma:seed" },
+    { id: "seed", label: "Données de démonstration", command: "pnpm --filter @nolvi/db prisma:seed" },
   ];
 }

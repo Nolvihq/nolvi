@@ -3,7 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { InvoiceSource, type InvoiceDetailDto } from "@kessel/shared";
+import { InvoiceSource, type InvoiceDetailDto } from "@nolvi/shared";
 import {
   AlertDialog,
   AlertDialogAction,

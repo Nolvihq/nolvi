@@ -112,7 +112,7 @@ describe("findFrenchProse", () => {
 
 describe("findFrenchComments", () => {
   it("signale un commentaire français, de ligne ou de fin de ligne, et laisse les valeurs", () => {
-    const template = ["# Mot de passe de la base", "POSTGRES_DB=kessel", "port: 80 # écoute HTTP", "# Database password"].join("\n");
+    const template = ["# Mot de passe de la base", "POSTGRES_DB=nolvi", "port: 80 # écoute HTTP", "# Database password"].join("\n");
     expect(findFrenchComments(template).map(({ line }) => line)).toEqual([1, 3]);
   });
 

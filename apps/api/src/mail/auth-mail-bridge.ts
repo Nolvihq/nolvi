@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
-import { describeError, setAuthMailer } from "@kessel/auth";
+import { describeError, setAuthMailer } from "@nolvi/auth";
 import { MAILER, type MailerPort, type MailKind } from "./mailer.port";
 import { renderResetPasswordEmail, renderVerifyEmail } from "./templates/account-templates";
 import type { RenderedMail } from "./templates/templates";

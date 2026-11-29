@@ -14,8 +14,8 @@ async function run(args: string[]): Promise<number> {
     process.stderr.write("DATABASE_URL est absente : impossible de joindre la base.\n");
     return EXIT_ERROR;
   }
-  // Import tardif : @kessel/auth lit DATABASE_URL à la construction du module.
-  const { auth, closeAuthPool } = await import("@kessel/auth");
+  // Import tardif : @nolvi/auth lit DATABASE_URL à la construction du module.
+  const { auth, closeAuthPool } = await import("@nolvi/auth");
   const db = new Pool({ connectionString: databaseUrl });
   try {
     return await resetPasswordCommand(args, {

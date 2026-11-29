@@ -11,7 +11,7 @@ import {
 import { Throttle } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { UseFilters, UseGuards } from "@nestjs/common";
-import { ProposalsService } from "@kessel/proposals";
+import { ProposalsService } from "@nolvi/proposals";
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";

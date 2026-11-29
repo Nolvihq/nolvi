@@ -1,4 +1,4 @@
-# @kessel/payments
+# @nolvi/payments
 
 ## Purpose
 
@@ -9,7 +9,7 @@ rule to it.
 
 ## Allowed dependencies
 
-- `@kessel/db` and `@kessel/shared` only. `@kessel/proposals` never imports this package.
+- `@nolvi/db` and `@nolvi/shared` only. `@nolvi/proposals` never imports this package.
 - Runtime libraries: `@nestjs/common`, `decimal.js`, `stripe`.
 
 ## Entry points
@@ -23,7 +23,7 @@ rule to it.
 The public payment link is resolved by the hash of its token, before any org is known, and
 the Stripe webhook deduplicates events in a table without an org. These paths use
 `basePrisma` (reviewed in `tests/module-contract.spec.ts`), with an explicit `orgId` on every
-write. `@kessel/db` is loaded lazily with `import()` because it reads `DATABASE_URL` when it
+write. `@nolvi/db` is loaded lazily with `import()` because it reads `DATABASE_URL` when it
 loads. Only the hash of a payment token is stored.
 
 ## How to test
@@ -40,4 +40,4 @@ config: no database, no network. API-level payment specs:
 
 - Keep the idempotence check on the Stripe event id: never process the same event twice.
 - Secrets (`STRIPE_SECRET_KEY`, the payment link secret) come from the environment and are never logged.
-- Keep `@kessel/db` behind the lazy `import()`; a static import breaks specs that do not set `DATABASE_URL`.
+- Keep `@nolvi/db` behind the lazy `import()`; a static import breaks specs that do not set `DATABASE_URL`.

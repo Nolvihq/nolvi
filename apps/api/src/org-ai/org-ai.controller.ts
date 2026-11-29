@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Inject, Patch } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import type { OrgAiSettingsDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import type { OrgAiSettingsDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { OrgAiService } from "./org-ai.service";
 import { UpdateOrgAiDto } from "./dto/update-org-ai.dto";

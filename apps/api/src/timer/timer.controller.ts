@@ -1,13 +1,13 @@
 import { Body, Controller, Get, HttpCode, Inject, Post } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { TimerService } from "@kessel/timetrack";
+import { auth } from "@nolvi/auth";
+import { TimerService } from "@nolvi/timetrack";
 import type {
   CurrentTimerResponse,
   StartTimerResultDto,
   StopTimerResultDto,
   TimerDto,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { StartTimerDto } from "./dto/start-timer.dto";
 

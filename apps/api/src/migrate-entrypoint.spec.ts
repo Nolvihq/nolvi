@@ -10,7 +10,7 @@ import { MIGRATE_CONFIG_EXIT_CODE } from "./config/migration-config";
 
 const repoRoot = resolve(__dirname, "../../..");
 const tsxCli = createRequire(import.meta.url).resolve("tsx/cli");
-const UNREACHABLE_DB = "postgresql://kessel:kessel@127.0.0.1:1/none";
+const UNREACHABLE_DB = "postgresql://nolvi:nolvi@127.0.0.1:1/none";
 // Secret factice : la configuration valide ne dépend pas du secret éventuellement présent dans l'environnement de la machine.
 const DUMMY_AUTH_SECRET = "migrate-entrypoint-spec-secret-0123456789";
 
@@ -44,7 +44,7 @@ describe("migrate-entrypoint : garde de configuration (G-07-19)", () => {
 
   it("sort en 3 en nommant BETTER_AUTH_URL quand elle n'est pas une URL absolue", () => {
     expectCleanRefusal(
-      runMigrate({ DATABASE_URL: UNREACHABLE_DB, BETTER_AUTH_URL: "kessel.example.fr" }),
+      runMigrate({ DATABASE_URL: UNREACHABLE_DB, BETTER_AUTH_URL: "nolvi.example.fr" }),
       "BETTER_AUTH_URL",
     );
   }, 90_000);

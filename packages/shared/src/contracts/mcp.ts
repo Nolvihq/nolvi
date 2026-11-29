@@ -2,9 +2,9 @@
 // TypeScript pur, sans dépendance Node.
 
 // Scopes OAuth du serveur MCP. L'écriture est un scope à part (D-01) ; offline_access donne le jeton de rafraîchissement.
-export const MCP_SCOPES = ["kessel:read", "kessel:write", "offline_access"] as const;
+export const MCP_SCOPES = ["nolvi:read", "nolvi:write", "offline_access"] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
-export const MCP_WRITE_SCOPE = "kessel:write";
+export const MCP_WRITE_SCOPE = "nolvi:write";
 
 // Connexion d'assistant (D-03) : un utilisateur, une application, une seule organisation.
 export interface McpConnectionDto {

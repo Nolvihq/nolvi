@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TimeEntryStatus, weekBounds, type TimeEntryViewDto } from "@kessel/shared";
+import { TimeEntryStatus, weekBounds, type TimeEntryViewDto } from "@nolvi/shared";
 import {
   billingBadge,
   buildGrid,

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { OrgAiSettingsDto } from "@kessel/shared";
+import type { OrgAiSettingsDto } from "@nolvi/shared";
 import { GenerationCard, UsageCard } from "./settings-ai-page";
 
 // IA non configurée sur l'instance : la génération est de toute façon indisponible, la carte ne

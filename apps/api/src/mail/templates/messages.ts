@@ -1,5 +1,5 @@
 // Dictionnaire FR/EN des emails transactionnels (UI-SPEC « Emails transactionnels »).
-import type { LegalField, MissingLegalField } from "@kessel/shared";
+import type { LegalField, MissingLegalField } from "@nolvi/shared";
 import type { MailLocale } from "./mail-helpers";
 
 export interface InvoiceBodyArgs {
@@ -123,7 +123,7 @@ const EN_FIELDS: FieldLabels = {
 
 const FR: MailMessages = {
   greeting: "Bonjour,",
-  testSubject: "Email de test Kessel",
+  testSubject: "Email de test Nolvi",
   invoiceSubject: (number, agency) => `Facture ${number} de ${agency}`,
   depositInvoiceSubject: (number, agency) => `Facture d'acompte ${number} de ${agency}`,
   reminderSubject: (number) => `Rappel : facture ${number} en attente de paiement`,
@@ -160,7 +160,7 @@ const FR: MailMessages = {
   legalFieldLabel: (item) => labelOf(FR_FIELDS, item),
   verify: {
     subject: "Confirmez votre adresse email",
-    body: "Bienvenue sur Kessel. Confirmez votre adresse pour activer votre compte.",
+    body: "Bienvenue sur Nolvi. Confirmez votre adresse pour activer votre compte.",
     cta: "Confirmer mon adresse",
     ignore: "Si vous n'êtes pas à l'origine de cette inscription, ignorez cet email.",
   },
@@ -180,24 +180,24 @@ const FR: MailMessages = {
   invoicesMonthly: {
     subject: (periodLabel) => `Vos factures de ${periodLabel}`,
     attachmentBody: (periodLabel) =>
-      `Vous trouverez en pièce jointe les factures, avoirs et factures d'acompte émis en ${periodLabel} (PDF et Factur-X). Conservez cette archive : Kessel n'est pas votre archive légale.`,
+      `Vous trouverez en pièce jointe les factures, avoirs et factures d'acompte émis en ${periodLabel} (PDF et Factur-X). Conservez cette archive : Nolvi n'est pas votre archive légale.`,
     linkBody: (periodLabel, expiresOn) =>
       `L'archive de vos factures de ${periodLabel} est trop volumineuse pour être jointe. Connectez-vous pour la télécharger avant le ${expiresOn}.`,
-    legalReminder: "Conservez cette archive : Kessel n'est pas votre archive légale.",
+    legalReminder: "Conservez cette archive : Nolvi n'est pas votre archive légale.",
     cta: "Télécharger l'archive",
     footer: "Vous recevez cet email car l'export mensuel des factures est activé pour votre organisation.",
   },
   membershipRemoved: {
     subject: (orgName) => `Votre accès à ${orgName} a été supprimé`,
     body: (orgName) =>
-      `L'organisation ${orgName} a été supprimée par son propriétaire. Vous n'y avez plus accès. Votre compte Kessel reste actif.`,
+      `L'organisation ${orgName} a été supprimée par son propriétaire. Vous n'y avez plus accès. Votre compte Nolvi reste actif.`,
     footer: "Vous recevez cet email car vous étiez membre de cette organisation.",
   },
 };
 
 const EN: MailMessages = {
   greeting: "Hello,",
-  testSubject: "Kessel test email",
+  testSubject: "Nolvi test email",
   invoiceSubject: (number, agency) => `Invoice ${number} from ${agency}`,
   depositInvoiceSubject: (number, agency) => `Deposit invoice ${number} from ${agency}`,
   reminderSubject: (number) => `Reminder: invoice ${number} awaiting payment`,
@@ -233,7 +233,7 @@ const EN: MailMessages = {
   legalFieldLabel: (item) => labelOf(EN_FIELDS, item),
   verify: {
     subject: "Confirm your email address",
-    body: "Welcome to Kessel. Confirm your address to activate your account.",
+    body: "Welcome to Nolvi. Confirm your address to activate your account.",
     cta: "Confirm my address",
     ignore: "If you did not create this account, ignore this email.",
   },
@@ -253,17 +253,17 @@ const EN: MailMessages = {
   invoicesMonthly: {
     subject: (periodLabel) => `Your invoices for ${periodLabel}`,
     attachmentBody: (periodLabel) =>
-      `Attached are the invoices, credit notes and deposit invoices issued in ${periodLabel} (PDF and Factur-X). Keep this archive: Kessel is not your legal archive.`,
+      `Attached are the invoices, credit notes and deposit invoices issued in ${periodLabel} (PDF and Factur-X). Keep this archive: Nolvi is not your legal archive.`,
     linkBody: (periodLabel, expiresOn) =>
       `The archive of your invoices for ${periodLabel} is too large to attach. Sign in to download it before ${expiresOn}.`,
-    legalReminder: "Keep this archive: Kessel is not your legal archive.",
+    legalReminder: "Keep this archive: Nolvi is not your legal archive.",
     cta: "Download the archive",
     footer: "You are receiving this email because the monthly invoice export is enabled for your organisation.",
   },
   membershipRemoved: {
     subject: (orgName) => `Your access to ${orgName} has been removed`,
     body: (orgName) =>
-      `The organisation ${orgName} has been deleted by its owner. You no longer have access to it. Your Kessel account stays active.`,
+      `The organisation ${orgName} has been deleted by its owner. You no longer have access to it. Your Nolvi account stays active.`,
     footer: "You are receiving this email because you were a member of this organisation.",
   },
 };

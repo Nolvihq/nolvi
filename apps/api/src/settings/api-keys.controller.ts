@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
+import { auth } from "@nolvi/auth";
 import { ApiKeyService } from "../v1/api-key.service";
 import { CreateApiKeyDto } from "../v1/dto/create-api-key.dto";
 import { requireOrg } from "../shared/require-org";

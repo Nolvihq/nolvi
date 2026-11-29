@@ -1,5 +1,5 @@
 import { IsBoolean } from "class-validator";
-import type { UpdateTaskInput } from "@kessel/shared";
+import type { UpdateTaskInput } from "@nolvi/shared";
 
 // DTO PATCH /api/tasks/:id — cocher/décocher une tâche (PROJ-05, T-2-input).
 // @IsBoolean() : ValidationPipe global rejette toute valeur non-booléenne avec un 400 (T-2-input).

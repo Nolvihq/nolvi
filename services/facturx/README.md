@@ -1,4 +1,4 @@
-# Kessel Factur-X microservice
+# Nolvi Factur-X microservice
 
 Python 3.12 / FastAPI microservice that turns **precomputed** invoice data
 (from the NestJS side — totals already rounded, never recomputed here) into a
@@ -38,8 +38,8 @@ from `PATH`, so host runs stay green.
 The real PDF/A-3b proof runs inside the image (inherently > 30 s — expected):
 
 ```bash
-docker build -t kessel-facturx:spike services/facturx
-docker run --rm kessel-facturx:spike uv run pytest tests/test_pdfa_conformance.py -x
+docker build -t nolvi-facturx:spike services/facturx
+docker run --rm nolvi-facturx:spike uv run pytest tests/test_pdfa_conformance.py -x
 ```
 
 ## Service

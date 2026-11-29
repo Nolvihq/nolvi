@@ -1,10 +1,10 @@
 import { z } from "zod";
-import type { PricingItemDto } from "@kessel/shared";
+import type { PricingItemDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // Modèle de l'entité PricingItem côté web (couche `entities`).
 //
-// Le TYPE vient du contrat partagé @kessel/shared (source de vérité unique — anti-drift front/back).
+// Le TYPE vient du contrat partagé @nolvi/shared (source de vérité unique — anti-drift front/back).
 // `PricingItem` est un alias de `PricingItemDto` (unitPrice: string — Decimal au boundary, Pitfall 2).
 // Le SCHÉMA de validation est un miroir zod de `PricingItemInput` (le web utilise zod, jamais
 // class-validator). Validation web = UX + défense en profondeur ; la frontière d'autorité reste le

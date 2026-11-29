@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sanitizeUntrustedText } from "@kessel/shared";
+import { sanitizeUntrustedText } from "@nolvi/shared";
 import { generatedProposalSchema } from "./generated-proposal";
 import type { GenerateProposalInput } from "./proposal-generator";
 

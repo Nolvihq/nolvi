@@ -1,13 +1,13 @@
 import { ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
-import { basePrisma, forOrg } from "@kessel/db";
+import { basePrisma, forOrg } from "@nolvi/db";
 import {
   FacturxClientService,
   InvoiceIssueService,
   InvoicePdfService,
   toFacturxPayload,
-} from "@kessel/invoicing";
-import { StorageService } from "@kessel/proposals";
-import { EINVOICE_ERROR_CODE, type InvoiceDto } from "@kessel/shared";
+} from "@nolvi/invoicing";
+import { StorageService } from "@nolvi/proposals";
+import { EINVOICE_ERROR_CODE, type InvoiceDto } from "@nolvi/shared";
 import { InvoiceLegalGuard } from "./invoice-legal.guard";
 import { InvoicesReadService } from "./invoices-read.service";
 

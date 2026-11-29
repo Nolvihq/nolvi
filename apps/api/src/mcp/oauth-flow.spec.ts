@@ -48,7 +48,7 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
 
   // Le guard est appelé directement pour lire le principal qu'il pose (readOnly, rôle, connexion).
   async function principalOf(token: string): Promise<McpPrincipal> {
-    // Import dynamique : @kessel/auth lit DATABASE_URL à l'import, posée par bootTestApp.
+    // Import dynamique : @nolvi/auth lit DATABASE_URL à l'import, posée par bootTestApp.
     const { McpAuthGuard } = await import("./mcp-auth.guard");
     const guard = app._nestApp.get(McpAuthGuard, { strict: false }) as McpAuthGuardType;
     const req = { headers: { authorization: `Bearer ${token}` } } as RequestWithMcp;
@@ -110,7 +110,7 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
 
       const connection = await app.basePrisma.mcpConnection.findFirstOrThrow({ where: { orgId, clientId: client.client_id } });
       expect(connection.readOnly).toBe(true);
-      expect(token.scope).not.toContain("kessel:write");
+      expect(token.scope).not.toContain("nolvi:write");
 
       const principal = await principalOf(token.access_token);
       expect(principal).toMatchObject({ kind: "oauth", orgId, userId: owner.userId, readOnly: true, connectionId: connection.id });
@@ -118,10 +118,10 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       expect(read.isError).toBe(false);
     });
 
-    it("application qui ne demande que kessel:read : requestedWrite faux, readOnly vrai quoi qu'envoie le web", async () => {
-      const client = await registerClient(app, { scope: "kessel:read offline_access" });
+    it("application qui ne demande que nolvi:read : requestedWrite faux, readOnly vrai quoi qu'envoie le web", async () => {
+      const client = await registerClient(app, { scope: "nolvi:read offline_access" });
       const { challenge } = pkcePair();
-      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge, scope: "kessel:read offline_access" }));
+      const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge, scope: "nolvi:read offline_access" }));
       const context = await consentContext(app, owner.cookie, query);
       expect(context.json.requestedWrite).toBe(false);
 
@@ -212,7 +212,7 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       expect(await app.basePrisma.mcpConnection.count({ where: { orgId, clientId: client.client_id } })).toBe(0);
     });
 
-    it("la route native /api/auth/oauth2/consent est fermée : le consentement ne passe que par l'API Kessel", async () => {
+    it("la route native /api/auth/oauth2/consent est fermée : le consentement ne passe que par l'API Nolvi", async () => {
       const client = await registerClient(app);
       const { challenge } = pkcePair();
       const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge }));
@@ -276,7 +276,7 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       const query = consentQuery(await authorize(app, owner.cookie, { clientId: client.client_id, challenge }));
 
       // Échec après l'enregistrement du consentement par le plugin, au moment de créer la connexion. Import dynamique :
-      // @kessel/auth lit DATABASE_URL à l'import.
+      // @nolvi/auth lit DATABASE_URL à l'import.
       const { McpConsentService } = await import("./mcp-consent.service");
       const failure = vi
         .spyOn(McpConsentService.prototype as unknown as { grantedScopes: () => Promise<string[]> }, "grantedScopes")
@@ -337,7 +337,7 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
 
     it("JWT d'une autre audience, d'un autre émetteur ou expiré : 401 ; le même jeton à la bonne audience passe", async () => {
       const { client } = await obtainToken(app, owner.cookie);
-      const claims = { sub: owner.userId, azp: client.client_id, org_id: orgId, scope: "kessel:read kessel:write" };
+      const claims = { sub: owner.userId, azp: client.client_id, org_id: orgId, scope: "nolvi:read nolvi:write" };
 
       const good = await mcpPost(app, await forgeToken(claims), TOOLS_LIST);
       expect(good.status).toBe(200);
@@ -405,11 +405,11 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       expect(await countClients(name)).toBe(0);
     });
 
-    it("portée hors kessel:read, kessel:write, offline_access : refus, aucun client créé", async () => {
+    it("portée hors nolvi:read, nolvi:write, offline_access : refus, aucun client créé", async () => {
       const name = `Portee-${Date.now()}`;
       const res = await registerClientRaw(app, {
         redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
-        scope: "kessel:read admin",
+        scope: "nolvi:read admin",
         client_name: name,
         token_endpoint_auth_method: "none",
       });
@@ -450,7 +450,7 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
         expect(await res.json()).toMatchObject({
           resource: `${process.env.BETTER_AUTH_URL}/mcp`,
           authorization_servers: [`${process.env.BETTER_AUTH_URL}/api/auth`],
-          scopes_supported: ["kessel:read", "kessel:write", "offline_access"],
+          scopes_supported: ["nolvi:read", "nolvi:write", "offline_access"],
           bearer_methods_supported: ["header"],
         });
       }

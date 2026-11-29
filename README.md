@@ -1,6 +1,6 @@
 <div align="center">
 
-# Kessel
+# Nolvi
 
 **The open-source OS for agencies and freelancers.** CRM, proposals, projects, time tracking and invoicing in one
 self-hostable application, built for French and EU compliance.
@@ -12,24 +12,24 @@ self-hostable application, built for French and EU compliance.
 ![Database: Postgres](https://img.shields.io/badge/database-Postgres-336791)
 ![Status: v1.3 shipped](https://img.shields.io/badge/status-v1.3_shipped-success)
 
-[Self-hosting](docs/self-hosting.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/assinscreedFC/kessel/discussions) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Self-hosting](docs/self-hosting.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/assinscreedFC/nolvi/discussions) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 </div>
 
-## Why Kessel
+## Why Nolvi
 
 An agency or a freelancer runs the same loop for every client: prospect, brief, proposal, signature, project,
 time, invoice, payment. Most teams stitch it together from a CRM, a proposal tool, a project tracker, a timesheet
 and an invoicing tool, each with its own copy of the client.
 
-- **One loop, one database.** Kessel covers the loop from the first contact to the paid invoice, and the client
+- **One loop, one database.** Nolvi covers the loop from the first contact to the paid invoice, and the client
   follows their proposals, payments and project in a portal.
 - **Proposals from a brief.** The AI proposal engine turns a raw client brief into a proposal with a priced
   quote, calibrated on your past won and lost proposals. You choose the AI provider and the model; there is no
-  default, and Kessel runs without AI.
+  default, and Nolvi runs without AI.
 - **French e-invoicing compliance.** Invoices carry Factur-X (PDF/A-3b with EN 16931 XML), follow the legal
   numbering rules, and can be transmitted through an approved e-invoicing platform ahead of the French reform.
-- **Your data on your infrastructure.** Kessel is AGPL-3.0 and runs with Docker Compose on your own server.
+- **Your data on your infrastructure.** Nolvi is AGPL-3.0 and runs with Docker Compose on your own server.
 
 ## Features
 
@@ -82,7 +82,7 @@ HMAC-SHA256.
 
 ### MCP server for AI assistants
 
-An MCP server at `/mcp` lets an AI assistant read Kessel data and prepare drafts, with OAuth for connectors.
+An MCP server at `/mcp` lets an AI assistant read Nolvi data and prepare drafts, with OAuth for connectors.
 It never issues, sends, signs, deletes or transmits anything. The connection with hosted assistants is proven
 by tests, not yet by an end-to-end run with a live assistant account.
 
@@ -97,14 +97,14 @@ Screenshots are not published yet. The captures to produce are listed in
 
 ## Quick start
 
-Kessel needs a machine with Docker and Docker Compose v2. The full path, from a blank
+Nolvi needs a machine with Docker and Docker Compose v2. The full path, from a blank
 machine to the first account, is in [docs/self-hosting.md](docs/self-hosting.md).
 
 From source, with Node.js 22 to generate the secrets:
 
 ```bash
-git clone https://github.com/assinscreedFC/kessel.git
-cd kessel
+git clone https://github.com/assinscreedFC/nolvi.git
+cd nolvi
 node scripts/init-env.mjs
 docker compose -f docker-compose.yml --env-file .env up -d --build
 ```
@@ -113,7 +113,7 @@ docker compose -f docker-compose.yml --env-file .env up -d --build
 refuses to start while one of its example secrets is still in use (see [UPGRADE.md](UPGRADE.md)).
 
 With release images, once a release is published on GitHub: download `docker-compose.release.yml`,
-`kessel.env.example` and `Caddyfile` from the release, write `.env`, then run:
+`nolvi.env.example` and `Caddyfile` from the release, write `.env`, then run:
 
 ```bash
 docker compose -f docker-compose.release.yml --env-file .env up -d
@@ -132,8 +132,8 @@ client portal origin, backup and restore, updates, uninstalling and the known li
 Prerequisites: Node 22 or later, pnpm 10 through Corepack, Docker with Compose v2 and Git.
 
 ```bash
-git clone https://github.com/assinscreedFC/kessel.git
-cd kessel
+git clone https://github.com/assinscreedFC/nolvi.git
+cd nolvi
 corepack enable
 pnpm dev:setup
 pnpm dev
@@ -163,7 +163,7 @@ Release images on GitHub Container Registry are not published yet; until then, i
 
 ## Community
 
-- Questions and ideas: [GitHub Discussions](https://github.com/assinscreedFC/kessel/discussions).
+- Questions and ideas: [GitHub Discussions](https://github.com/assinscreedFC/nolvi/discussions).
 - Bugs and feature requests: open an issue with one of the issue forms.
 - Security issues: do not open a public issue, follow [SECURITY.md](SECURITY.md).
 - Contributions: read [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests need a signature of the
@@ -172,7 +172,7 @@ Release images on GitHub Container Registry are not published yet; until then, i
 
 ## License
 
-Kessel is licensed under [AGPL-3.0](LICENSE). A proprietary `/ee` directory is planned for enterprise features;
+Nolvi is licensed under [AGPL-3.0](LICENSE). A proprietary `/ee` directory is planned for enterprise features;
 it does not exist yet. Third-party components and their licences are listed in
 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 

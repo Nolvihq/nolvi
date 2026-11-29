@@ -7,7 +7,7 @@
 // Les libellés de cette table sont des constantes de confiance : jamais de valeur stockée dedans.
 
 import Decimal from "decimal.js";
-import type { PdfLegalLocale } from "@kessel/shared";
+import type { PdfLegalLocale } from "@nolvi/shared";
 
 export type InvoicePdfLocale = PdfLegalLocale;
 

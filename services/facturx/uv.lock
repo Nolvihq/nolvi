@@ -270,7 +270,7 @@ wheels = [
 ]
 
 [[package]]
-name = "kessel-facturx"
+name = "nolvi-facturx"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

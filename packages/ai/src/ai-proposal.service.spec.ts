@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GeneratedProposal, ProposalGenerator } from "./proposal-generator";
 
-// @kessel/db et @kessel/proposals ne sont pas résolus par la config vitest du package (aucune base ici) :
+// @nolvi/db et @nolvi/proposals ne sont pas résolus par la config vitest du package (aucune base ici) :
 // la lecture de la grille et du récit gagné et la persistance sont remplacées par des doubles, seule la
 // frontière que cette spec éprouve (ce que le service écrit) reste réelle.
 const createProposal = vi.fn();
 
-vi.mock("@kessel/db", () => ({
+vi.mock("@nolvi/db", () => ({
   forOrg: () => ({
     pricingItem: { findMany: async () => [] },
     proposal: { findMany: async () => [] },
   }),
 }));
-vi.mock("@kessel/proposals", () => ({
+vi.mock("@nolvi/proposals", () => ({
   ProposalsService: class ProposalsService {},
 }));
 

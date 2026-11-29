@@ -4,11 +4,11 @@ import {
   deriveRoutingAddress,
   deriveSiren,
   effectiveRoutingOverride,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // Lecture tolérante des snapshots figés (vendeur/acheteur) partagée par le payload Factur-X et le PDF.
 // Snapshots v1.2 : clé `siren` à 9 ou 14 chiffres (un SIRET y était parfois stocké) ; snapshots récents :
-// `siret` côté vendeur. Une seule dérivation (deriveSiren / deriveRoutingAddress de @kessel/shared).
+// `siret` côté vendeur. Une seule dérivation (deriveSiren / deriveRoutingAddress de @nolvi/shared).
 // Côté lecture, la surcharge de routage figée passe le même filtre qu'à l'émission (effectiveRoutingOverride) :
 // pour les snapshots figés avant G-07-15, une surcharge périmée retombe sur le SIREN nu au lieu d'être envoyée
 // au service Factur-X, qui répondrait 422 (02 WR-03). Aucun refus : seule l'adresse lue change.

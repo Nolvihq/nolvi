@@ -1,4 +1,4 @@
-# @kessel/projects
+# @nolvi/projects
 
 ## Purpose
 
@@ -7,9 +7,9 @@ shown with a project. Nx tags: `type:domain`, `scope:projects`.
 
 ## Allowed dependencies
 
-- `@kessel/shared` (project contracts, `buildBudgetSnapshot`), `@kessel/db` (`forOrg`, `db`, `basePrisma`).
+- `@nolvi/shared` (project contracts, `buildBudgetSnapshot`), `@nolvi/db` (`forOrg`, `db`, `basePrisma`).
 - Runtime libraries: `@nestjs/common`, `decimal.js`.
-- No other domain package. The budget snapshot helper lives in `@kessel/shared` to break the
+- No other domain package. The budget snapshot helper lives in `@nolvi/shared` to break the
   former cycle between projects and proposals.
 
 ## Entry points

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { FirstRunChecklistDto, InstanceStatusDto } from "@kessel/shared";
+import type { FirstRunChecklistDto, InstanceStatusDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { checklistView, instanceAiLine, instanceLines } from "./model";
 

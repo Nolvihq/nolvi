@@ -5,7 +5,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { I18nValidationPipe, I18nValidationExceptionFilter } from "nestjs-i18n";
 import bodyParser from "body-parser";
 import { AppModule } from "./app.module";
-import { isAuthMailerRegistered } from "@kessel/auth";
+import { isAuthMailerRegistered } from "@nolvi/auth";
 import { aiStartupWarnings, assertAuthMailerRegistered, assertStartupConfig, StartupConfigError } from "./config/startup-guard";
 
 // rawBodyBuffer — capture le raw Buffer UNIQUEMENT sur les requêtes Stripe (stripe-signature header).
@@ -69,7 +69,7 @@ if (process.argv[1] && process.argv[1].includes("main")) {
   bootstrap()
     .then((app) => {
       const url = app.getHttpServer().address();
-      console.log(`Kessel API listening on`, url);
+      console.log(`Nolvi API listening on`, url);
     })
     .catch((err: unknown) => {
       // Refus de configuration : message seul, sans trace. Autre erreur : trace complète. Code non nul dans les deux cas.

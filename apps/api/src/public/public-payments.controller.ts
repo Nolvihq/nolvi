@@ -9,7 +9,7 @@ import {
 } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
-import { PaymentService } from "@kessel/payments";
+import { PaymentService } from "@nolvi/payments";
 import { resolveOrgContactEmail } from "../shared/org-contact";
 import { PaymentTokenResponseDto } from "./dto/payment-token-response.dto";
 

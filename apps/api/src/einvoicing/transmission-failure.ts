@@ -1,5 +1,5 @@
-import { forOrg } from "@kessel/db";
-import { InvoiceDocType, InvoiceStatus } from "@kessel/shared";
+import { forOrg } from "@nolvi/db";
+import { InvoiceDocType, InvoiceStatus } from "@nolvi/shared";
 import { CONNECTION_REPLACED_EVENT_REASON } from "./einvoice-connection.service";
 
 // Échecs jamais renvoyables : CONNECTION_REPLACED (l'envoi a pu aboutir sur l'ancien compte, doublon possible) et

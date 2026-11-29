@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import type { McpConnectionDto, McpSettingsDto } from "@kessel/shared";
+import type { McpConnectionDto, McpSettingsDto } from "@nolvi/shared";
 import {
   ConnectCard,
   ConnectionsSection,
@@ -20,7 +20,7 @@ const noop = () => undefined;
 
 const settings = (overrides: Partial<McpSettingsDto> = {}): McpSettingsDto => ({
   enabled: true,
-  url: "https://kessel.example.com/mcp",
+  url: "https://nolvi.example.com/mcp",
   publicUrlIsLocal: false,
   ...overrides,
 });
@@ -179,7 +179,7 @@ describe("ConnectionsSection : tableau", () => {
 
   it("légende sur les noms déclarés non vérifiés sous le tableau", () => {
     expect(renderSection()).toContain(
-      esc("Les noms d'assistants sont déclarés par les applications elles-mêmes : Kessel ne les vérifie pas."),
+      esc("Les noms d'assistants sont déclarés par les applications elles-mêmes : Nolvi ne les vérifie pas."),
     );
   });
 
@@ -233,7 +233,7 @@ describe("ConnectionsSection : états", () => {
 
     expect(html).toContain("Aucun assistant connecté");
     expect(html).toContain(
-      esc("Ajoutez Kessel comme connecteur dans votre assistant IA avec l'adresse ci-dessus : il apparaîtra ici une fois autorisé."),
+      esc("Ajoutez Nolvi comme connecteur dans votre assistant IA avec l'adresse ci-dessus : il apparaîtra ici une fois autorisé."),
     );
     expect(html).toContain("lucide-bot");
     expect(html).not.toContain("<table");

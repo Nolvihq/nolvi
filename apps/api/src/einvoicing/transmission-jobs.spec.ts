@@ -1,7 +1,7 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { FakePaAdapter } from "@kessel/einvoicing";
-import type { InvoiceDto } from "@kessel/shared";
+import { FakePaAdapter } from "@nolvi/einvoicing";
+import type { InvoiceDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type TestApp } from "../test-helpers/time-fixtures";

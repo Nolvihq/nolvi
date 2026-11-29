@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { formatDuration } from "@kessel/shared";
+import { formatDuration } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { InvoiceTransmissionBadgeDto } from "@kessel/shared";
+import type { InvoiceTransmissionBadgeDto } from "@nolvi/shared";
 import { Badge } from "@/shared/ui/badge";
 import { TableCell, TableHead } from "@/shared/ui/table";
 import { EM_DASH } from "@/shared/lib/format-eur";

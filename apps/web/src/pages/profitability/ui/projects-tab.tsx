@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { FolderOpen } from "lucide-react";
-import type { ProjectProfitabilityDto, ProjectStatus } from "@kessel/shared";
+import type { ProjectProfitabilityDto, ProjectStatus } from "@nolvi/shared";
 import {
   Table,
   TableBody,

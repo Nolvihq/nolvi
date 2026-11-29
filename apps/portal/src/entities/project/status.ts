@@ -1,4 +1,4 @@
-import { type ProjectStatus } from "@kessel/shared";
+import { type ProjectStatus } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // PROJECT_STATUS_META — SOURCE UNIQUE du mapping statut -> (label traduit + classes badge), 04-UI-SPEC

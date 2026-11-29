@@ -1,6 +1,6 @@
 // Garde de compilation (WR-07) : ce fichier échoue à tsc si les payloads d'écriture Prisma cessent
 // d'être contrôlés (régression : retour de `as never`). Aucun runtime ; non exécuté par vitest.
-import type { OrgScopedCreate, Prisma } from "@kessel/db";
+import type { OrgScopedCreate, Prisma } from "@nolvi/db";
 
 // Champ mal orthographié sur un create.
 const badCreate: OrgScopedCreate<Prisma.TimeEntryUncheckedCreateInput> = {

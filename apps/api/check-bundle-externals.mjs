@@ -15,7 +15,7 @@ const MISSING_CODE = "MODULE_NOT_FOUND";
 // default), ou le sous-chemin n'est pas exporté. Seule la carte `exports` du paquet tranche (cf. isExportedForImport).
 // Dans l'autre sens, `require.resolve` qui réussit ne suffit pas non plus : la carte est relue avec les conditions d'import.
 const NOT_EXPORTED_CODE = "ERR_PACKAGE_PATH_NOT_EXPORTED";
-const WORKSPACE_SCOPE = "@kessel/";
+const WORKSPACE_SCOPE = "@nolvi/";
 // Conditions actives pour le chargeur ESM d'un bundle (import depuis Node) ; les autres (dev-source, types, require...)
 // sont ignorées. Node essaie les clés dans l'ordre de l'objet.
 const ACTIVE_CONDITIONS = new Set(["node", "import", "default"]);

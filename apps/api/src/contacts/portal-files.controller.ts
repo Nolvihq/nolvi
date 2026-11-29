@@ -1,9 +1,9 @@
 import { BadRequestException, Controller, HttpCode, Inject, NotFoundException, Param, Post, Req, UseInterceptors, UploadedFile } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { forOrg } from "@kessel/db";
-import { StorageService } from "@kessel/proposals";
+import { auth } from "@nolvi/auth";
+import { forOrg } from "@nolvi/db";
+import { StorageService } from "@nolvi/proposals";
 import { requireOrg } from "../shared/require-org";
 
 // POST /api/contacts/:id/portal-files — upload agence vers le portail client (PORT-06).
@@ -94,7 +94,7 @@ export class PortalFilesController {
 
     const fileId = crypto.randomUUID();
 
-    // Upload vers MinIO bucket kessel-portal-files (non public).
+    // Upload vers MinIO bucket nolvi-portal-files (non public).
     const objectKey = await this.storage.putPortalFile(
       orgId,
       contactId,

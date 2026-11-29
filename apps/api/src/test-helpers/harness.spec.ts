@@ -44,7 +44,7 @@ describe("harnais de test : modes, route de création d'org, restauration d'env"
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `harness+${Date.now()}@kessel.test`,
+        email: `harness+${Date.now()}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: "harness",
       }),

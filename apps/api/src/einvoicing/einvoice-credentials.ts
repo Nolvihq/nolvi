@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common";
-import type { PaCredentials } from "@kessel/einvoicing";
+import type { PaCredentials } from "@nolvi/einvoicing";
 import { decryptAesGcm, encryptAesGcm } from "../shared/aes-gcm";
 
 // einvoice-credentials.ts : chiffrement des identifiants de plateforme agréée par un trousseau à identifiant de clé.

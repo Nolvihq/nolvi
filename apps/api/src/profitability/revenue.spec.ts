@@ -21,9 +21,9 @@ const ORG_LEG_B = "org-revenue-legb";
 const ORG_DRAFT = "org-revenue-draft";
 const ORG_ADD = "org-revenue-add";
 
-type BasePrisma = typeof import("@kessel/db").basePrisma;
-type CloseDb = typeof import("@kessel/db").closeDb;
-type ForOrg = typeof import("@kessel/db").forOrg;
+type BasePrisma = typeof import("@nolvi/db").basePrisma;
+type CloseDb = typeof import("@nolvi/db").closeDb;
+type ForOrg = typeof import("@nolvi/db").forOrg;
 type ServiceCtor = typeof import("./revenue-read.service").RevenueReadService;
 
 interface InvoiceOpts {
@@ -206,7 +206,7 @@ describe("RevenueReadService: CA mensuel HT en Europe/Paris (real Postgres)", ()
     applyMigrations(pg.uri);
 
     process.env.DATABASE_URL = pg.uri;
-    ({ basePrisma, forOrg, closeDb } = await import("@kessel/db"));
+    ({ basePrisma, forOrg, closeDb } = await import("@nolvi/db"));
     const { RevenueReadService } = await import("./revenue-read.service");
     const { LegacyDepositsReadService } = await import("./legacy-deposits-read.service");
     service = new RevenueReadService(new LegacyDepositsReadService());

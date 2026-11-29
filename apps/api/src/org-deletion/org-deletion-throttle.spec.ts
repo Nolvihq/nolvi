@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ACCOUNT_ERROR_CODE } from "@kessel/shared";
+import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { signup, TEST_PASSWORD, type TestApp } from "../test-helpers/time-fixtures";
 import { codeOf, orgIdOf, postDeletion } from "./deletion-fixtures";

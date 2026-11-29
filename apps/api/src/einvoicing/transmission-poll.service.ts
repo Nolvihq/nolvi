@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { formatLoggedError } from "@kessel/auth";
-import { basePrisma, forOrg } from "@kessel/db";
-import { PA_PORT, type PaCredentials, type PaEvent, type PaEventPage, type PaFetchResult, type PaPort } from "@kessel/einvoicing";
+import { formatLoggedError } from "@nolvi/auth";
+import { basePrisma, forOrg } from "@nolvi/db";
+import { PA_PORT, type PaCredentials, type PaEvent, type PaEventPage, type PaFetchResult, type PaPort } from "@nolvi/einvoicing";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
 import { TransmissionEventsWriter } from "./transmission-events.writer";
 

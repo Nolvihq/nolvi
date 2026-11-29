@@ -1,7 +1,7 @@
 // English courtesy translation of the privacy policy template (06-43, I18N-01). Same structure and placeholders as
 // privacy.template.ts. NOT legally reviewed: a legal review is required before an English-speaking client relies on it.
 // The list of processors is not in this text: the instance generates it from its real configuration (D-24).
-export const PRIVACY_EN_TEMPLATE = `> **Template provided by Kessel. Have a lawyer review it before any use. This text is not legal advice. This English text is a translation and has not been legally reviewed.**
+export const PRIVACY_EN_TEMPLATE = `> **Template provided by Nolvi. Have a lawyer review it before any use. This text is not legal advice. This English text is a translation and has not been legally reviewed.**
 
 # Privacy policy
 

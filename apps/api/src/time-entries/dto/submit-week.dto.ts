@@ -1,5 +1,5 @@
 import { Matches } from "class-validator";
-import type { SubmitWeekInput } from "@kessel/shared";
+import type { SubmitWeekInput } from "@nolvi/shared";
 
 const YMD_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 

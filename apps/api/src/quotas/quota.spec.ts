@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@kessel/ai";
-import { formatResetDate, quotaPeriod, quotaResetAt, type OrgAiSettingsDto, type QuotaExceededBody } from "@kessel/shared";
+import type { GenerateProposalInput, GeneratedProposal, ProposalGenerator } from "@nolvi/ai";
+import { formatResetDate, quotaPeriod, quotaResetAt, type OrgAiSettingsDto, type QuotaExceededBody } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 
@@ -101,7 +101,7 @@ describe("e2e quotas IA et PDF (ONB-03 : bornes, atomicité, release, isolation 
 
   beforeAll(async () => {
     for (const key of QUOTA_KEYS) savedEnv.set(key, process.env[key]);
-    app = await bootTestApp({ proposalGenerator: generator, env: { AI_PROVIDER: "anthropic", KESSEL_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" } });
+    app = await bootTestApp({ proposalGenerator: generator, env: { AI_PROVIDER: "anthropic", NOLVI_AI_MODEL: "claude-test", ANTHROPIC_API_KEY: "sk-ant-api03-test" } });
   });
 
   afterAll(async () => {

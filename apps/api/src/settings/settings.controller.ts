@@ -1,7 +1,7 @@
 import { Body, Controller, Post } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { forOrg } from "@kessel/db";
+import { auth } from "@nolvi/auth";
+import { forOrg } from "@nolvi/db";
 import { requireOrg } from "../shared/require-org";
 
 // POST /settings — action OWNER-ONLY (FOUND-03 / T-1-02 : escalade de privilège bloquée).

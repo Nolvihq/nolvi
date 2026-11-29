@@ -100,7 +100,7 @@ test.describe("UAT statut du modèle et lignes à vérifier", () => {
 
   test("le lien public de la proposition ne montre aucune pastille ni notice de vérification", async ({ browser }) => {
     const token = await sendProposal(owner, proposal.id);
-    // Contexte vierge : le client qui ouvre le lien n'a pas de session Kessel.
+    // Contexte vierge : le client qui ouvre le lien n'a pas de session Nolvi.
     const clientContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const clientPage = await clientContext.newPage();
     try {

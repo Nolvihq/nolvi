@@ -1,6 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ProjectTimeAggregateDto } from "@kessel/shared";
+import type { ProjectTimeAggregateDto } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { formatEur } from "@/shared/lib/format-eur";

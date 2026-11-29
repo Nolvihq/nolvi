@@ -1,5 +1,5 @@
 import { useMutation, type QueryClient } from "@tanstack/react-query";
-import type { DeleteOrgInput } from "@kessel/shared";
+import type { DeleteOrgInput } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { ORG_EXPORTS_KEY } from "@/entities/org-exports/api";
 

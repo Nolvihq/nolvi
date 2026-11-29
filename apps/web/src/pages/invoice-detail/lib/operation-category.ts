@@ -1,7 +1,7 @@
-import type { OperationCategory } from "@kessel/shared";
+import type { OperationCategory } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
-// Libellé de la catégorie d'opération dans la langue active. Le libellé exporté par @kessel/shared reste
+// Libellé de la catégorie d'opération dans la langue active. Le libellé exporté par @nolvi/shared reste
 // français (il sert aussi au PDF) : l'interface passe donc par le catalogue.
 export const OPERATION_CATEGORIES: readonly OperationCategory[] = ["SERVICES", "GOODS", "MIXED"];
 

@@ -14,7 +14,7 @@ import { assertExternalsResolvable } from "../apps/api/check-bundle-externals.mj
 
 type MetafileImport = { path: string; kind: string; external?: boolean };
 
-const FIXTURES_DIR_NAME = "kessel-guard-fixtures";
+const FIXTURES_DIR_NAME = "nolvi-guard-fixtures";
 
 let fixturesDir: string;
 let root: string;
@@ -60,11 +60,11 @@ function ancestorsOf(dir: string): string[] {
   return out;
 }
 
-const FIXTURE_NAMES = ["cjs", "esm", "noroot", "customcond", "requireonly", "dual", "missing"].map((suffix) => `kessel-fixture-${suffix}`);
+const FIXTURE_NAMES = ["cjs", "esm", "noroot", "customcond", "requireonly", "dual", "missing"].map((suffix) => `nolvi-fixture-${suffix}`);
 
 /** Vrai si le dossier de recherche de paquets `dir` porte l'un des paquets de la fixture. */
 function hasFixturePackage(dir: string): boolean {
-  return existsSync(join(dir, "@kessel-fixture")) || FIXTURE_NAMES.some((name) => existsSync(join(dir, name)));
+  return existsSync(join(dir, "@nolvi-fixture")) || FIXTURE_NAMES.some((name) => existsSync(join(dir, name)));
 }
 
 beforeAll(() => {
@@ -87,10 +87,10 @@ beforeAll(() => {
     ).toBe(false);
   }
 
-  writePackage("kessel-fixture-cjs", { main: "index.js" }, { "index.js": "module.exports = {};" });
+  writePackage("nolvi-fixture-cjs", { main: "index.js" }, { "index.js": "module.exports = {};" });
   // Paquet ESM seul : ses exports n'ont aucune condition require ni default (ERR_PACKAGE_PATH_NOT_EXPORTED côté require).
   writePackage(
-    "kessel-fixture-esm",
+    "nolvi-fixture-esm",
     {
       type: "module",
       exports: {
@@ -103,13 +103,13 @@ beforeAll(() => {
   );
   // Paquet dont la cible d'import de la racine est absente du disque.
   writePackage(
-    "kessel-fixture-noroot",
+    "nolvi-fixture-noroot",
     { type: "module", exports: { ".": { import: "./gone.js" } } },
     { "other.js": "export default {};" },
   );
   // Conditions personnalisées avant import : seules node, import et default sont actives pour le chargeur ESM d'un bundle.
   writePackage(
-    "kessel-fixture-customcond",
+    "nolvi-fixture-customcond",
     {
       type: "module",
       exports: { ".": { "dev-source": "./src/absent.ts", types: "./index.d.ts", import: "./index.js" } },
@@ -118,13 +118,13 @@ beforeAll(() => {
   );
   // WR-02 : carte exports qui ne porte que require (et types) : require.resolve l'accepte, le chargeur ESM du bundle non.
   writePackage(
-    "kessel-fixture-requireonly",
+    "nolvi-fixture-requireonly",
     { exports: { ".": { require: "./index.cjs", types: "./index.d.ts" } } },
     { "index.cjs": "module.exports = {};", "index.d.ts": "export {};" },
   );
   // Paquet double (import et require) : doit passer, la décision par les conditions d'import ne crée pas de faux positif.
   writePackage(
-    "kessel-fixture-dual",
+    "nolvi-fixture-dual",
     { exports: { ".": { import: "./index.mjs", require: "./index.cjs" } } },
     { "index.mjs": "export default {};", "index.cjs": "module.exports = {};" },
   );
@@ -148,9 +148,9 @@ describe("assertExternalsResolvable", () => {
   it("liste chaque paquet introuvable, dédupliqué et trié, avec le bundle concerné", () => {
     // Arrange
     const metafile = metafileOf([
-      external("kessel-fixture-missing", "require-call"),
-      external("@kessel-fixture/missing/sub", "dynamic-import"),
-      external("kessel-fixture-missing", "import-statement"),
+      external("nolvi-fixture-missing", "require-call"),
+      external("@nolvi-fixture/missing/sub", "dynamic-import"),
+      external("nolvi-fixture-missing", "import-statement"),
     ]);
 
     // Act
@@ -158,51 +158,51 @@ describe("assertExternalsResolvable", () => {
 
     // Assert
     expect(message).toContain(outfile);
-    expect(message).toContain("@kessel-fixture/missing/sub");
-    expect(message).toContain("kessel-fixture-missing");
-    expect(message.indexOf("@kessel-fixture/missing/sub")).toBeLessThan(message.indexOf("kessel-fixture-missing"));
-    expect(message.split("kessel-fixture-missing").length - 1).toBe(1);
+    expect(message).toContain("@nolvi-fixture/missing/sub");
+    expect(message).toContain("nolvi-fixture-missing");
+    expect(message.indexOf("@nolvi-fixture/missing/sub")).toBeLessThan(message.indexOf("nolvi-fixture-missing"));
+    expect(message.split("nolvi-fixture-missing").length - 1).toBe(1);
   });
 
   it("ne liste ni le paquet CJS présent, ni le paquet ESM seul, ni les modules Node, ni un import relatif", () => {
     // Arrange
     const metafile = metafileOf([
-      external("kessel-fixture-cjs"),
-      external("kessel-fixture-esm"),
+      external("nolvi-fixture-cjs"),
+      external("nolvi-fixture-esm"),
       external("node:fs"),
       external("fs"),
       { path: "src/local.ts", kind: "import-statement", external: false },
-      external("kessel-fixture-missing"),
+      external("nolvi-fixture-missing"),
     ]);
 
     // Act
     const message = failureMessage(() => assertExternalsResolvable(metafile, outfile));
 
     // Assert
-    expect(message).toContain("kessel-fixture-missing");
-    expect(message).not.toContain("kessel-fixture-cjs");
-    expect(message).not.toContain("kessel-fixture-esm");
+    expect(message).toContain("nolvi-fixture-missing");
+    expect(message).not.toContain("nolvi-fixture-cjs");
+    expect(message).not.toContain("nolvi-fixture-esm");
     expect(message).not.toContain("node:fs");
     expect(message).not.toContain("src/local.ts");
   });
 
-  it("échoue sur un import @kessel/* resté externe, même résoluble", () => {
+  it("échoue sur un import @nolvi/* resté externe, même résoluble", () => {
     // Arrange
-    writePackage("@kessel/crm", { main: "index.js" }, { "index.js": "module.exports = {};" });
-    const metafile = metafileOf([external("@kessel/crm")]);
+    writePackage("@nolvi/crm", { main: "index.js" }, { "index.js": "module.exports = {};" });
+    const metafile = metafileOf([external("@nolvi/crm")]);
 
     // Act
     const message = failureMessage(() => assertExternalsResolvable(metafile, outfile));
 
     // Assert
-    expect(message).toContain("@kessel/crm");
+    expect(message).toContain("@nolvi/crm");
   });
 
   it("ne lève rien quand tous les imports externes se résolvent", () => {
     // Arrange
     const metafile = metafileOf([
-      external("kessel-fixture-cjs", "require-call"),
-      external("kessel-fixture-esm", "dynamic-import"),
+      external("nolvi-fixture-cjs", "require-call"),
+      external("nolvi-fixture-esm", "dynamic-import"),
       external("node:path"),
       external("fs"),
     ]);
@@ -214,7 +214,7 @@ describe("assertExternalsResolvable", () => {
   describe("sous-chemins et cartes exports (WR-01)", () => {
     it("ne liste pas un sous-chemin ESM seul exporté dont le fichier est présent", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-esm/sub")]);
+      const metafile = metafileOf([external("nolvi-fixture-esm/sub")]);
 
       // Act + Assert
       expect(() => assertExternalsResolvable(metafile, outfile)).not.toThrow();
@@ -222,7 +222,7 @@ describe("assertExternalsResolvable", () => {
 
     it("ne liste pas un sous-chemin couvert par un motif * dont le fichier est présent", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-esm/features/a")]);
+      const metafile = metafileOf([external("nolvi-fixture-esm/features/a")]);
 
       // Act + Assert
       expect(() => assertExternalsResolvable(metafile, outfile)).not.toThrow();
@@ -230,40 +230,40 @@ describe("assertExternalsResolvable", () => {
 
     it("liste un sous-chemin couvert par un motif * dont le fichier manque", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-esm/features/zzz")]);
+      const metafile = metafileOf([external("nolvi-fixture-esm/features/zzz")]);
 
       // Act
       const message = failureMessage(() => assertExternalsResolvable(metafile, outfile));
 
       // Assert
-      expect(message).toContain("kessel-fixture-esm/features/zzz");
+      expect(message).toContain("nolvi-fixture-esm/features/zzz");
     });
 
     it("liste un sous-chemin que la carte exports ne définit pas", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-esm/missing")]);
+      const metafile = metafileOf([external("nolvi-fixture-esm/missing")]);
 
       // Act
       const message = failureMessage(() => assertExternalsResolvable(metafile, outfile));
 
       // Assert
-      expect(message).toContain("kessel-fixture-esm/missing");
+      expect(message).toContain("nolvi-fixture-esm/missing");
     });
 
     it("liste une racine exportée dont le fichier cible d'import manque", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-noroot")]);
+      const metafile = metafileOf([external("nolvi-fixture-noroot")]);
 
       // Act
       const message = failureMessage(() => assertExternalsResolvable(metafile, outfile));
 
       // Assert
-      expect(message).toContain("kessel-fixture-noroot");
+      expect(message).toContain("nolvi-fixture-noroot");
     });
 
     it("saute les conditions personnalisées placées avant import : la première condition active gagne", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-customcond")]);
+      const metafile = metafileOf([external("nolvi-fixture-customcond")]);
 
       // Act + Assert
       expect(() => assertExternalsResolvable(metafile, outfile)).not.toThrow();
@@ -273,19 +273,19 @@ describe("assertExternalsResolvable", () => {
   describe("carte exports décidée par les conditions d'import (WR-02)", () => {
     it("liste un paquet dont la carte exports n'a que require, bien que require.resolve le trouve", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-requireonly")]);
+      const metafile = metafileOf([external("nolvi-fixture-requireonly")]);
 
       // Act
       const message = failureMessage(() => assertExternalsResolvable(metafile, outfile));
 
       // Assert
-      expect(message).toContain("kessel-fixture-requireonly");
+      expect(message).toContain("nolvi-fixture-requireonly");
       expect(message).toContain("sous-chemin");
     });
 
     it("ne liste pas un paquet qui exporte à la fois import et require", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-dual")]);
+      const metafile = metafileOf([external("nolvi-fixture-dual")]);
 
       // Act + Assert
       expect(() => assertExternalsResolvable(metafile, outfile)).not.toThrow();
@@ -295,20 +295,20 @@ describe("assertExternalsResolvable", () => {
   describe("message de remédiation (IN-01)", () => {
     it("sépare les sous-chemins non exportés des paquets manquants", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-esm/missing"), external("kessel-fixture-missing")]);
+      const metafile = metafileOf([external("nolvi-fixture-esm/missing"), external("nolvi-fixture-missing")]);
 
       // Act
       const message = failureMessage(() => assertExternalsResolvable(metafile, outfile));
 
       // Assert
       expect(message).toContain("sous-chemin");
-      expect(message).toContain("kessel-fixture-esm/missing");
-      expect(message).toContain("kessel-fixture-missing");
+      expect(message).toContain("nolvi-fixture-esm/missing");
+      expect(message).toContain("nolvi-fixture-missing");
     });
 
     it("cite .npmrc pour la règle de déclaration et le test de dérive pour la règle de version", () => {
       // Arrange
-      const metafile = metafileOf([external("kessel-fixture-missing")]);
+      const metafile = metafileOf([external("nolvi-fixture-missing")]);
 
       // Act
       const message = failureMessage(() => assertExternalsResolvable(metafile, outfile));

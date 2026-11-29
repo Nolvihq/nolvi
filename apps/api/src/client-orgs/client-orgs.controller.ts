@@ -1,8 +1,8 @@
 import { Body, Controller, ForbiddenException, Get, Inject, NotFoundException, Param, Patch, Post } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { CrmService } from "@kessel/crm";
-import type { ClientOrgDto, ClientOrgOverviewDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import { CrmService } from "@nolvi/crm";
+import type { ClientOrgDto, ClientOrgOverviewDto } from "@nolvi/shared";
 import { getMemberRole } from "../rbac/member-role";
 import { requireOrg } from "../shared/require-org";
 import { CreateClientOrgDto } from "./dto/create-client-org.dto";

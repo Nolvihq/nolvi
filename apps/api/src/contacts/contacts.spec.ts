@@ -31,7 +31,7 @@ describe("e2e /api/contacts (CRM-01, real Postgres)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `${label}+${Date.now()}@kessel.test`,
+        email: `${label}+${Date.now()}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: label,
       }),
@@ -83,7 +83,7 @@ describe("e2e /api/contacts (CRM-01, real Postgres)", () => {
     const res = await fetch(`${app.baseUrl}/api/contacts`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ name: "", email: "ok@kessel.test" }),
+      body: JSON.stringify({ name: "", email: "ok@nolvi.test" }),
     });
     expect(res.status).toBe(400);
   });
@@ -156,7 +156,7 @@ describe("e2e /api/contacts (CRM-01, real Postgres)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         acceptTerms: true,
-        email: `crm07-idor-${Date.now()}@kessel.test`,
+        email: `crm07-idor-${Date.now()}@nolvi.test`,
         password: "Sup3r-Secret-Pw!",
         name: "OrgB-CRM07",
       }),

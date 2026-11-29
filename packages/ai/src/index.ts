@@ -1,4 +1,4 @@
-// @kessel/ai — point d'export public du domaine ai (moteur de propositions IA, Phase 4).
+// @nolvi/ai — point d'export public du domaine ai (moteur de propositions IA, Phase 4).
 //
 // Cœur PUR et testable : l'interface ProposalGenerator (frontière à faker) + son token DI, le fake
 // déterministe, l'assemblage de prompt (buildPrompt), l'assemblage ProseMirror (sectionsToProseMirror),

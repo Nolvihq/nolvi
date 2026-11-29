@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Inject, NotFoundException, Param, Patch } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import { ProjectsService } from "@kessel/projects";
-import type { ProjectDto, TaskDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import { ProjectsService } from "@nolvi/projects";
+import type { ProjectDto, TaskDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { UpdateProjectStatusDto } from "./dto/update-project-status.dto";
 import { UpdateProjectHourlyRateDto } from "./dto/update-project-hourly-rate.dto";

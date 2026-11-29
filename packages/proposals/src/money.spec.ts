@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeVatTotals } from "@kessel/shared";
+import { computeVatTotals } from "@nolvi/shared";
 import { grandTotal, lineTotal } from "./money";
 
 // Money math PUR (decimal.js) — PROP-03. Entrées/sorties en string (Decimal->string au boundary).

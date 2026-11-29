@@ -6,7 +6,7 @@ import type { ClientOrg, ClientOrgFormValues } from "./model";
 import { invalidateEInvoicingReadiness } from "@/entities/einvoicing/readiness-api";
 import { INVOICES_KEY } from "@/entities/invoice/api";
 import type { ClientOrgPatch } from "@/entities/legal/model";
-import type { ClientOrgOverviewDto, ContactOverviewDto } from "@kessel/shared";
+import type { ClientOrgOverviewDto, ContactOverviewDto } from "@nolvi/shared";
 
 // Couche data de l'entité ClientOrg (couche `entities`). Hooks TanStack Query consommant
 // /api/client-orgs et les endpoints overview via le client typé (credentials:include).

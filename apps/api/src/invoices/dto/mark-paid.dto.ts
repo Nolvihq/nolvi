@@ -1,5 +1,5 @@
 import { IsEnum, IsISO8601, IsOptional } from "class-validator";
-import { InvoicePaymentMethod, type MarkInvoicePaidInput } from "@kessel/shared";
+import { InvoicePaymentMethod, type MarkInvoicePaidInput } from "@nolvi/shared";
 
 // DTO boundary D-13 : marquer une facture ISSUED payée hors Stripe. Dérive du contrat MarkInvoicePaidInput.
 // Le ValidationPipe global (whitelist) strippe tout autre champ : statut et montants ne viennent jamais du client.

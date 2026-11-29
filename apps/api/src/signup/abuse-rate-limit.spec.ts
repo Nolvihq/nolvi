@@ -3,7 +3,7 @@ import { bootTestApp } from "../test-app";
 
 // Limite de débit des inscriptions en production (plan 04-06, T-04-19, Pitfall 6) : 5 par heure et par IP,
 // l'IP venant de X-Forwarded-For (Caddy). `productionAuth` fige NODE_ENV=production avant l'import de
-// @kessel/auth : ce fichier a donc son propre boot.
+// @nolvi/auth : ce fichier a donc son propre boot.
 
 const BOOT_TIMEOUT_MS = 180_000;
 const SIGNUP = "/api/auth/sign-up/email";
@@ -17,7 +17,7 @@ describe("signup : limite de débit par IP en production", () => {
     const res = await fetch(`${app.baseUrl}${SIGNUP}`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-forwarded-for": ip },
-      body: JSON.stringify({ name: "Débit", email: `${label}@kessel.example`, password: PASSWORD, acceptTerms: true }),
+      body: JSON.stringify({ name: "Débit", email: `${label}@nolvi.example`, password: PASSWORD, acceptTerms: true }),
     });
     return res.status;
   };

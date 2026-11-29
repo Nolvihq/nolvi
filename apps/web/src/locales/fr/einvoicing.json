@@ -4,7 +4,7 @@
   },
   "page": {
     "title": "Facturation électronique",
-    "intro": "Connectez votre plateforme agréée (PA) pour que Kessel transmette automatiquement vos factures, avoirs et factures d'acompte."
+    "intro": "Connectez votre plateforme agréée (PA) pour que Nolvi transmette automatiquement vos factures, avoirs et factures d'acompte."
   },
   "connection": {
     "title": "Connexion à votre plateforme",
@@ -34,7 +34,7 @@
   },
   "empty": {
     "heading": "Aucune plateforme connectée",
-    "body": "Connectez SUPER PDP pour transmettre vos factures sans quitter Kessel."
+    "body": "Connectez SUPER PDP pour transmettre vos factures sans quitter Nolvi."
   },
   "load_error": {
     "heading": "Impossible de charger la connexion."
@@ -75,7 +75,7 @@
   "error": {
     "invalid_credentials": "La plateforme n'a pas accepté cet identifiant ou ce secret. Vérifiez-les et réessayez.",
     "siren_mismatch": "Cette application appartient à une autre société (SIREN {{paSiren}}). Votre organisation a le SIREN {{orgSiren}}. Créez l'application dans le compte de votre société.",
-    "unsupported_company": "La société de cette application n'est pas identifiée par un SIREN. Kessel ne peut pas la connecter.",
+    "unsupported_company": "La société de cette application n'est pas identifiée par un SIREN. Nolvi ne peut pas la connecter.",
     "unavailable": "La plateforme ne répond pas. Réessayez dans quelques minutes.",
     "not_configured": "La facturation électronique n'est pas encore configurée sur cette instance. Contactez son administrateur.",
     "unknown": "La connexion a échoué. Réessayez. Si le problème continue, contactez votre plateforme.",
@@ -130,7 +130,7 @@
     "collected": "Encaissée",
     "rejected": "Rejetée",
     "unknown": "Autre événement de la plateforme",
-    "collected_note": "Encaissement notifié à la plateforme. Ce statut est distinct du statut Payée de Kessel."
+    "collected_note": "Encaissement notifié à la plateforme. Ce statut est distinct du statut Payée de Nolvi."
   },
   "rejected": {
     "title": "Rejetée par la plateforme",
@@ -149,7 +149,7 @@
     "body": "Le client n'est pas encore joignable sur le réseau des plateformes. Cette facture n'a pas été rejetée. Vérifiez le SIREN ou l'adresse de facturation électronique du client, puis renvoyez le même fichier."
   },
   "failed_exhausted": {
-    "body": "Kessel n'a pas réussi à envoyer cette facture après plusieurs essais. Le fichier n'a pas changé. Renvoyez-la plus tard."
+    "body": "Nolvi n'a pas réussi à envoyer cette facture après plusieurs essais. Le fichier n'a pas changé. Renvoyez-la plus tard."
   },
   "failed_file": {
     "body": "Le Factur-X de cette facture n'est pas prêt, donc elle n'a pas été envoyée. Régénérez-le dans la carte Factur-X, puis renvoyez."
@@ -158,7 +158,7 @@
     "body": "Le fichier figé de cette facture ne correspond plus à son empreinte, donc elle n'a pas été envoyée. Elle ne peut pas être renvoyée : corrigez-la avec un avoir, puis émettez une nouvelle facture."
   },
   "failed_replaced": {
-    "body": "Ce document a été envoyé avec la connexion précédente à la plateforme. Kessel ne suit plus son statut depuis le changement de connexion."
+    "body": "Ce document a été envoyé avec la connexion précédente à la plateforme. Nolvi ne suit plus son statut depuis le changement de connexion."
   },
   "blocked": {
     "body_owner": "La connexion à votre plateforme doit être rétablie.",
@@ -172,8 +172,8 @@
     "waiting_deposit": "La notification d'encaissement sera envoyée dès que la plateforme aura pris en charge la facture.",
     "queued": "Notification d'encaissement en attente d'envoi à la plateforme.",
     "sent": "Notification envoyée. Le statut Encaissée apparaîtra quand la plateforme l'aura confirmé.",
-    "retrying": "Kessel n'a pas pu prévenir la plateforme du paiement. Nouvel essai automatique prévu le {{date}}.",
-    "failed": "Kessel n'a pas réussi à prévenir la plateforme du paiement après plusieurs essais. La facture reste payée dans Kessel.",
+    "retrying": "Nolvi n'a pas pu prévenir la plateforme du paiement. Nouvel essai automatique prévu le {{date}}.",
+    "failed": "Nolvi n'a pas réussi à prévenir la plateforme du paiement après plusieurs essais. La facture reste payée dans Nolvi.",
     "action": {
       "retry": "Renvoyer la notification"
     },
@@ -185,8 +185,8 @@
   "public": {
     "notice": {
       "title": "Client public : à déposer sur Chorus Pro",
-      "body_manual": "Kessel n'envoie pas cette facture à votre client. Émettez-la, téléchargez le Factur-X, puis déposez-la vous-même sur Chorus Pro. Le code service et le numéro d'engagement sont repris dans le fichier.",
-      "body_via_pa": "Kessel transmet cette facture à Chorus Pro par l'intermédiaire de votre plateforme."
+      "body_manual": "Nolvi n'envoie pas cette facture à votre client. Émettez-la, téléchargez le Factur-X, puis déposez-la vous-même sur Chorus Pro. Le code service et le numéro d'engagement sont repris dans le fichier.",
+      "body_via_pa": "Nolvi transmet cette facture à Chorus Pro par l'intermédiaire de votre plateforme."
     },
     "service_code": "Code service",
     "commitment": "Numéro d'engagement",
@@ -194,9 +194,9 @@
     "link": "Ouvrir Chorus Pro"
   },
   "not_applicable": {
-    "private_buyer": "Le client est un particulier : cette facture n'est pas transmise par Kessel.",
-    "foreign_buyer": "Le client est établi hors de France : cette facture n'est pas transmise par Kessel.",
-    "public_entity": "Le client est une entité publique : Kessel ne transmet pas cette facture. Déposez-la vous-même sur Chorus Pro.",
+    "private_buyer": "Le client est un particulier : cette facture n'est pas transmise par Nolvi.",
+    "foreign_buyer": "Le client est établi hors de France : cette facture n'est pas transmise par Nolvi.",
+    "public_entity": "Le client est une entité publique : Nolvi ne transmet pas cette facture. Déposez-la vous-même sur Chorus Pro.",
     "corrects_rejected": "Cet avoir annule une facture rejetée ou refusée : il reste interne et n'est pas transmis.",
     "corrects_unaccepted": "Cet avoir annule une facture que la plateforme n'a jamais acceptée : il reste interne et n'est pas transmis."
   },
@@ -218,7 +218,7 @@
   },
   "readiness": {
     "title": "Prêt pour le {{date}}",
-    "intro": "Ce que Kessel a vérifié pour que vous puissiez émettre et transmettre vos factures électroniques à cette date.",
+    "intro": "Ce que Nolvi a vérifié pour que vous puissiez émettre et transmettre vos factures électroniques à cette date.",
     "overall": {
       "ready": "Prêt",
       "todo": "À compléter"

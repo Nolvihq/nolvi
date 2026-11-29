@@ -74,15 +74,15 @@ describe("I18nHttpExceptionFilter", () => {
     });
   });
 
-  it("répond en anglais avec le cookie kessel_lang=en et avec portal_lang=en", async () => {
-    for (const cookie of ["kessel_lang=en", "portal_lang=en"]) {
+  it("répond en anglais avec le cookie nolvi_lang=en et avec portal_lang=en", async () => {
+    for (const cookie of ["nolvi_lang=en", "portal_lang=en"]) {
       const body = (await (await call("keyed", { cookie })).json()) as { message: string };
       expect(body.message).toBe("Accept the current version of the terms of use to continue.");
     }
   });
 
   it("répond en français avec une langue non prise en charge ou sans langue", async () => {
-    const unsupported: Record<string, string>[] = [{ "accept-language": "de" }, {}, { "accept-language": "fr" }, { cookie: "kessel_lang=de" }];
+    const unsupported: Record<string, string>[] = [{ "accept-language": "de" }, {}, { "accept-language": "fr" }, { cookie: "nolvi_lang=de" }];
     for (const headers of unsupported) {
       const body = (await (await call("keyed", headers)).json()) as Record<string, unknown>;
       expect(body.message).toBe("Acceptez la version en vigueur des conditions d'utilisation pour continuer.");

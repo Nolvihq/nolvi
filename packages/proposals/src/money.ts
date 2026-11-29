@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { computeVatTotals } from "@kessel/shared";
+import { computeVatTotals } from "@nolvi/shared";
 
 // Money math (PROP-03). TOUT calcul monétaire passe par decimal.js — JAMAIS par l'arithmétique
 // float JS (0.1 + 0.2 !== 0.3 en IEEE-754). Le calcul fait AUTORITÉ côté serveur (totaux non stockés,

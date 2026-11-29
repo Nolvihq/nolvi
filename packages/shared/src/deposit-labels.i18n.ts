@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 
-// Libellés de lignes que Kessel GÉNÈRE puis stocke sur une facture (acompte et reprise d'acompte, I18N-01, D-23).
+// Libellés de lignes que Nolvi GÉNÈRE puis stocke sur une facture (acompte et reprise d'acompte, I18N-01, D-23).
 // La langue est celle de l'organisation AU MOMENT DE LA CRÉATION : les lignes déjà stockées restent en français
 // (documents émis immuables), aucun code ne les réécrit. Convention 06-15 A-B11 : table `Record<"fr" | "en", ...>`,
 // TypeScript impose la parité. Les formats n'utilisent pas Intl, pour que le libellé reste identique dans les deux

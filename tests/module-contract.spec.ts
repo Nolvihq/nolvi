@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 //
 // Trois règles, toutes tirées de l'existant :
 //  1. chaque package porte un CLAUDE.md non vide (la liste vient du disque : un nouveau dossier sans CLAUDE.md échoue) ;
-//  2. un package n'importe que les @kessel/* que ses depConstraints d'eslint.config.mjs autorisent ;
+//  2. un package n'importe que les @nolvi/* que ses depConstraints d'eslint.config.mjs autorisent ;
 //  3. basePrisma (client non scopé) n'apparaît que dans une liste revue, chaque entrée avec sa raison.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -44,27 +44,27 @@ export function listPackages(packagesDir: string = PACKAGES_DIR): string[] {
   return found.sort();
 }
 
-// Nom d'import @kessel/* d'un package : le "name" de son package.json, sinon @kessel/<dossier> (portal et shared
+// Nom d'import @nolvi/* d'un package : le "name" de son package.json, sinon @nolvi/<dossier> (portal et shared
 // n'ont pas de package.json, leur chemin vient de tsconfig.base.json).
 export function packageImportName(pkg: string, packagesDir: string = PACKAGES_DIR): string {
   const manifest = join(packagesDir, pkg, "package.json");
   if (existsSync(manifest)) {
     const name = (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name;
-    if (typeof name === "string" && name.startsWith("@kessel/")) return name;
+    if (typeof name === "string" && name.startsWith("@nolvi/")) return name;
   }
-  return `@kessel/${pkg.split("/").pop()}`;
+  return `@nolvi/${pkg.split("/").pop()}`;
 }
 
 // --- Règle d'import -----------------------------------------------------------------------------------------
 
-const SHARED = "@kessel/shared";
-const DB = "@kessel/db";
-const PROPOSALS = "@kessel/proposals";
+const SHARED = "@nolvi/shared";
+const DB = "@nolvi/db";
+const PROPOSALS = "@nolvi/proposals";
 
 // depConstraints d'eslint.config.mjs : type:shared n'importe rien ; type:db seulement shared ; type:domain
 // shared, db et le seul type:domain-api (proposals).
 export function isAllowedImport(fromPkg: string, specifier: string, packagesDir: string = PACKAGES_DIR): boolean {
-  if (!specifier.startsWith("@kessel/")) return true;
+  if (!specifier.startsWith("@nolvi/")) return true;
   const target = specifier.split("/").slice(0, 2).join("/");
   if (target === packageImportName(fromPkg, packagesDir)) return true;
   if (fromPkg === "shared") return false;
@@ -117,7 +117,7 @@ export const BASE_PRISMA_ALLOWLIST: { path: string; reason: string }[] = [
   },
   {
     path: "packages/payments/src/payment.service.ts",
-    reason: "écritures de paiement et idempotence des évènements Stripe (table sans org) ; chargement paresseux de @kessel/db",
+    reason: "écritures de paiement et idempotence des évènements Stripe (table sans org) ; chargement paresseux de @nolvi/db",
   },
   {
     path: "packages/payments/src/stripe.tokens.ts",
@@ -186,7 +186,7 @@ describe("module contract: packages/*", () => {
     expect(readFileSync(file, "utf8").trim().length, `packages/${pkg}/CLAUDE.md is empty`).toBeGreaterThan(0);
   });
 
-  it.each(packages)("%s imports only the @kessel/* packages its dependency constraints allow", (pkg) => {
+  it.each(packages)("%s imports only the @nolvi/* packages its dependency constraints allow", (pkg) => {
     const violations: string[] = [];
     for (const file of nonSpecSources(pkg)) {
       for (const specifier of importsOf(file)) {
@@ -217,57 +217,57 @@ describe("module contract: packages/*", () => {
 
 describe("module contract: the rules themselves", () => {
   it("refuses a domain package importing another domain package", () => {
-    expect(isAllowedImport("invoicing", "@kessel/auth")).toBe(false);
-    expect(isAllowedImport("projects", "@kessel/crm")).toBe(false);
+    expect(isAllowedImport("invoicing", "@nolvi/auth")).toBe(false);
+    expect(isAllowedImport("projects", "@nolvi/crm")).toBe(false);
   });
 
   it("allows shared, db and proposals from a domain package, and its own name", () => {
-    expect(isAllowedImport("invoicing", "@kessel/shared")).toBe(true);
-    expect(isAllowedImport("invoicing", "@kessel/db")).toBe(true);
-    expect(isAllowedImport("invoicing", "@kessel/proposals")).toBe(true);
-    expect(isAllowedImport("proposals", "@kessel/proposals")).toBe(true);
+    expect(isAllowedImport("invoicing", "@nolvi/shared")).toBe(true);
+    expect(isAllowedImport("invoicing", "@nolvi/db")).toBe(true);
+    expect(isAllowedImport("invoicing", "@nolvi/proposals")).toBe(true);
+    expect(isAllowedImport("proposals", "@nolvi/proposals")).toBe(true);
   });
 
-  it("lets shared import no @kessel/* and db only shared", () => {
-    expect(isAllowedImport("shared", "@kessel/db")).toBe(false);
-    expect(isAllowedImport("shared/db", "@kessel/shared")).toBe(true);
-    expect(isAllowedImport("shared/db", "@kessel/proposals")).toBe(false);
+  it("lets shared import no @nolvi/* and db only shared", () => {
+    expect(isAllowedImport("shared", "@nolvi/db")).toBe(false);
+    expect(isAllowedImport("shared/db", "@nolvi/shared")).toBe(true);
+    expect(isAllowedImport("shared/db", "@nolvi/proposals")).toBe(false);
   });
 
-  it("ignores specifiers that are not @kessel/*, and judges deep imports by their package", () => {
+  it("ignores specifiers that are not @nolvi/*, and judges deep imports by their package", () => {
     expect(isAllowedImport("shared", "zod")).toBe(true);
     expect(isAllowedImport("ai", "./providers/anthropic")).toBe(true);
-    expect(isAllowedImport("ai", "@kessel/auth/src/index")).toBe(false);
+    expect(isAllowedImport("ai", "@nolvi/auth/src/index")).toBe(false);
   });
 
   it("reads static, type-only, re-export, dynamic and require specifiers", () => {
     const source = [
-      'import { a } from "@kessel/db";',
-      'import type { B } from "@kessel/shared";',
-      'export * from "@kessel/proposals";',
-      'const mod = await import("@kessel/auth");',
-      'const x = require("@kessel/crm");',
-      'import "@kessel/payments";',
+      'import { a } from "@nolvi/db";',
+      'import type { B } from "@nolvi/shared";',
+      'export * from "@nolvi/proposals";',
+      'const mod = await import("@nolvi/auth");',
+      'const x = require("@nolvi/crm");',
+      'import "@nolvi/payments";',
       "import {",
       "  c,",
-      '} from "@kessel/invoicing";',
+      '} from "@nolvi/invoicing";',
     ].join("\n");
     expect(moduleSpecifiers(source).sort()).toEqual(
       [
-        "@kessel/auth",
-        "@kessel/crm",
-        "@kessel/db",
-        "@kessel/invoicing",
-        "@kessel/payments",
-        "@kessel/proposals",
-        "@kessel/shared",
+        "@nolvi/auth",
+        "@nolvi/crm",
+        "@nolvi/db",
+        "@nolvi/invoicing",
+        "@nolvi/payments",
+        "@nolvi/proposals",
+        "@nolvi/shared",
       ].sort(),
     );
   });
 
   it("does not count a specifier that only appears in a comment", () => {
-    const source = ['// import x from "@kessel/auth"', '/* from "@kessel/crm" */', 'import y from "@kessel/db"; // note'].join("\n");
-    expect(moduleSpecifiers(source)).toEqual(["@kessel/db"]);
+    const source = ['// import x from "@nolvi/auth"', '/* from "@nolvi/crm" */', 'import y from "@nolvi/db"; // note'].join("\n");
+    expect(moduleSpecifiers(source)).toEqual(["@nolvi/db"]);
   });
 
   it("matches allowlist entries by exact path or by directory prefix", () => {

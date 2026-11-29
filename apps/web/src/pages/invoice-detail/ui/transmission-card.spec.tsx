@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import type { InvoiceTransmissionDetailDto, InvoiceTransmissionEventDto } from "@kessel/shared";
+import type { InvoiceTransmissionDetailDto, InvoiceTransmissionEventDto } from "@nolvi/shared";
 import type { InvoiceActionFlags } from "@/entities/invoice/model";
 import { TransmissionCardView, type TransmissionCardViewProps } from "./transmission-card";
 
@@ -267,7 +267,7 @@ describe("TransmissionCardView : envoi bloqué, hors périmètre, cycle de vie",
 
     expect(html).toContain("À déposer sur Chorus Pro");
     expect(html).toContain("bg-amber-100");
-    expect(html).toContain("Kessel ne transmet pas cette facture. Déposez-la vous-même sur Chorus Pro.");
+    expect(html).toContain("Nolvi ne transmet pas cette facture. Déposez-la vous-même sur Chorus Pro.");
     expect(html).toContain('href="https://portail.chorus-pro.gouv.fr"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
@@ -325,7 +325,7 @@ describe("TransmissionCardView : envoi bloqué, hors périmètre, cycle de vie",
 
     expect(html).toContain("Encaissée");
     expect(html).toContain("Encaissement notifié à la plateforme.");
-    expect(html).toContain("distinct du statut Payée de Kessel");
+    expect(html).toContain("distinct du statut Payée de Nolvi");
     expect(html).toContain("Dernier événement le 26/11/2026");
   });
 
@@ -410,7 +410,7 @@ describe("TransmissionCardView : notification d'encaissement (S4, D-05)", () => 
     const html = render(deposited({ state: "FAILED", nextAttemptAt: null, canResend: false }));
 
     expect(html).toContain('role="alert"');
-    expect(html).toContain("La facture reste payée dans Kessel.");
+    expect(html).toContain("La facture reste payée dans Nolvi.");
   });
 
   describe("renvoi de la notification (A-10)", () => {
@@ -508,7 +508,7 @@ describe("TransmissionCardView : historique (S4c)", () => {
     expect(html.match(/<time dateTime="2026-11-2\dT09:30:00.000Z"/g)).toHaveLength(3);
   });
 
-  it("événement propre à Kessel : libellé seul, le champ reason n'est jamais affiché", () => {
+  it("événement propre à Nolvi : libellé seul, le champ reason n'est jamais affiché", () => {
     const html = render(
       transmission({
         status: "FAILED",

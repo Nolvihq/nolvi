@@ -5,10 +5,10 @@
     "write": {
       "drafts": "Prepare drafts: proposals, time entries, invoices.",
       "edit": "Edit these drafts as long as they are not sent, signed or issued.",
-      "ai": "Generate a proposal with Kessel's AI, if it is enabled for the organisation (counted against your AI quota)."
+      "ai": "Generate a proposal with Nolvi's AI, if it is enabled for the organisation (counted against your AI quota)."
     },
     "never": {
-      "issue": "Issue, send, sign, delete or transmit a document to an approved e-invoicing platform: these actions stay in Kessel.",
+      "issue": "Issue, send, sign, delete or transmit a document to an approved e-invoicing platform: these actions stay in Nolvi.",
       "other_org": "Access any organisation other than this one.",
       "beyond_rights": "Go beyond your own rights."
     },
@@ -24,15 +24,15 @@
     "unknown": "An unknown application"
   },
   "page": {
-    "framed": "This screen cannot be displayed in an embedded page. Open Kessel in a browser tab.",
+    "framed": "This screen cannot be displayed in an embedded page. Open Nolvi in a browser tab.",
     "load_error_heading": "Could not load the request.",
     "unknown_error_body": "Something went wrong. Try again.",
     "loading": "Loading the request…",
     "invalid_title": "Authorisation request invalid or expired.",
-    "invalid_body": "Go back to your assistant and start the Kessel connection again.",
-    "open_kessel": "Open Kessel",
+    "invalid_body": "Go back to your assistant and start the Nolvi connection again.",
+    "open_nolvi": "Open Nolvi",
     "no_org_title": "No organisation available",
-    "no_org_body": "Finish setting up your account in Kessel, then start the connection again from your assistant.",
+    "no_org_body": "Finish setting up your account in Nolvi, then start the connection again from your assistant.",
     "no_org_cta": "Finish setup",
     "disabled_title": "Assistant connections turned off",
     "disabled_body_member": "The organisation owner has turned off AI assistant connections. Ask them to turn them back on.",
@@ -42,8 +42,8 @@
     "accepted_body": "You can close this tab and go back to your assistant.",
     "refused_title": "Connection refused",
     "refused_body": "You can close this tab.",
-    "title": "Allow {{name}} to access Kessel?",
-    "declared_name": "Name declared by the application, not verified by Kessel.",
+    "title": "Allow {{name}} to access Nolvi?",
+    "declared_name": "Name declared by the application, not verified by Nolvi.",
     "return_to": "Return to",
     "organisation": "Organisation",
     "your_role": "Your role",
@@ -63,8 +63,8 @@
     "rights_read_drafts": "Read and drafts",
     "never_used": "Never used",
     "user_you": "{{label}} (you)",
-    "revoke_body_own": "{{name}} will no longer be able to access Kessel with your account. Access is cut immediately. Drafts already created are kept.",
-    "revoke_body_other": "{{name}} will no longer be able to access Kessel with the account of {{label}}. Access is cut immediately. Drafts already created are kept.",
+    "revoke_body_own": "{{name}} will no longer be able to access Nolvi with your account. Access is cut immediately. Drafts already created are kept.",
+    "revoke_body_other": "{{name}} will no longer be able to access Nolvi with the account of {{label}}. Access is cut immediately. Drafts already created are kept.",
     "revoked": "Connection revoked.",
     "already_revoked": "Connection already revoked.",
     "settings_enabled": "Connected assistants turned on for your organisation.",

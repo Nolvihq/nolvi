@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { auth } from "@kessel/auth";
-import type { EInvoiceConnectionDto } from "@kessel/shared";
+import { auth } from "@nolvi/auth";
+import type { EInvoiceConnectionDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { EInvoiceConnectionService } from "./einvoice-connection.service";
 import { ConnectEInvoiceDto } from "./dto/connect-einvoice.dto";

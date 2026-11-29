@@ -9,7 +9,7 @@ import {
   TIME_ENTRY_ERRORS,
   TIMER_ERROR_KEYS,
   TIMER_ERRORS,
-} from "@kessel/shared";
+} from "@nolvi/shared";
 
 // Les clés `domain.*` des constantes partagées ne sont pas des littéraux `i18nKey:` : la garde de racine ne les voit
 // pas. Cette spec prouve que chacune existe en fr et en en, et que le français du catalogue est octet pour octet

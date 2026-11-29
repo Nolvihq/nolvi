@@ -115,7 +115,7 @@ describe("CLI reset-password (sans SMTP)", () => {
     const account = await signup(app, "reset-known");
     const before = await pool.query(`SELECT password FROM account WHERE "userId" = $1`, [account.userId]);
 
-    const call = run(["reset-password", "inconnu@kessel.test"]);
+    const call = run(["reset-password", "inconnu@nolvi.test"]);
     const code = await call;
 
     expect(code).toBe(1);
@@ -130,7 +130,7 @@ describe("CLI reset-password (sans SMTP)", () => {
   it("refuse quand le SMTP est configuré, compte intact", async () => {
     const account = await signup(app, "reset-smtp");
 
-    const call = run(["reset-password", account.email], { SMTP_HOST: "smtp.kessel.test" });
+    const call = run(["reset-password", account.email], { SMTP_HOST: "smtp.nolvi.test" });
     const code = await call;
 
     expect(code).toBe(1);

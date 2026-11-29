@@ -41,7 +41,7 @@ describe("e2e portal/issue sendEmail (real Postgres)", () => {
     const res = await fetch(`${app.baseUrl}/api/contacts`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ name, email: `contact+${Date.now()}-${Math.random().toString(36).slice(2)}@kessel.test` }),
+      body: JSON.stringify({ name, email: `contact+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test` }),
     });
     expect(res.status).toBe(201);
     return ((await res.json()) as { id: string }).id;

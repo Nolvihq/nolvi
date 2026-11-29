@@ -10,7 +10,7 @@ import {
   PopoverTrigger,
 } from "@/shared/ui/popover";
 import { toast } from "@/shared/ui/sonner";
-import type { ProposalStatus } from "@kessel/shared";
+import type { ProposalStatus } from "@nolvi/shared";
 import { useSendProposal, downloadSignedPdf } from "@/entities/proposal/api";
 
 // Feature send-proposal (DELIV-01/03) — actions du header éditeur, à GAUCHE de "Exporter PDF".

@@ -1,7 +1,7 @@
 import { Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Param } from "@nestjs/common";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import type { auth } from "@kessel/auth";
-import type { McpConnectionDto } from "@kessel/shared";
+import type { auth } from "@nolvi/auth";
+import type { McpConnectionDto } from "@nolvi/shared";
 import { getMemberRole } from "../rbac/member-role";
 import { ExemptFromRolesGuard } from "../rbac/roles.guard";
 import { requireOrg } from "../shared/require-org";

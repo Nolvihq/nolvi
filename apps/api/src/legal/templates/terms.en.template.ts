@@ -1,7 +1,7 @@
 // English courtesy translation of the terms of use template (06-43, I18N-01). Same structure and placeholders as
 // terms.template.ts. NOT legally reviewed: a legal review is required before an English-speaking client relies on it.
 // It carries the same document version as the French text (the version identifies the text set, not a language).
-export const TERMS_EN_TEMPLATE = `> **Template provided by Kessel. Have a lawyer review it before any use. This text is not legal advice. This English text is a translation and has not been legally reviewed.**
+export const TERMS_EN_TEMPLATE = `> **Template provided by Nolvi. Have a lawyer review it before any use. This text is not legal advice. This English text is a translation and has not been legally reviewed.**
 
 # Terms of use
 
@@ -9,7 +9,7 @@ Instance publisher: [operator name]. Contact: [contact address].
 
 ## 1. Purpose
 
-These terms govern access to the Kessel instance run by the operator and its use to manage a business (clients, proposals, projects, time, invoices).
+These terms govern access to the Nolvi instance run by the operator and its use to manage a business (clients, proposals, projects, time, invoices).
 
 ## 2. Access to the service
 
@@ -25,7 +25,7 @@ The data entered belongs to the organisation that created it. The owner of the o
 
 ## 5. Deletion
 
-Deleting an account or an organisation is immediate and final: the data concerned cannot be restored. Kessel is not the legal archive of invoices. It is up to the organisation to keep its invoices and accounting records in line with its obligations, for example by exporting them before deletion. Retention period of backups, if any: [duration to be completed by the operator].
+Deleting an account or an organisation is immediate and final: the data concerned cannot be restored. Nolvi is not the legal archive of invoices. It is up to the organisation to keep its invoices and accounting records in line with its obligations, for example by exporting them before deletion. Retention period of backups, if any: [duration to be completed by the operator].
 
 ## 6. Availability
 
@@ -33,7 +33,7 @@ The operator makes reasonable efforts to keep the service available, with no com
 
 ## 7. Liability
 
-The service is provided as is. The operator's limits of liability: [to be completed by the operator]. Documents produced with Kessel (proposals, invoices, exports) remain the responsibility of the organisation that issues them, including their accuracy and their mandatory mentions.
+The service is provided as is. The operator's limits of liability: [to be completed by the operator]. Documents produced with Nolvi (proposals, invoices, exports) remain the responsibility of the organisation that issues them, including their accuracy and their mandatory mentions.
 
 ## 8. Changes to the terms
 

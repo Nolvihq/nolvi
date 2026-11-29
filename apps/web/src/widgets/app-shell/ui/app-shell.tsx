@@ -57,7 +57,7 @@ function Sidebar() {
 
   return (
     <aside className="flex w-60 flex-col border-r border-slate-200 bg-white">
-      <div className="px-4 py-5 text-base font-semibold tracking-tight">Kessel</div>
+      <div className="px-4 py-5 text-base font-semibold tracking-tight">Nolvi</div>
       <nav className="flex flex-col gap-1 px-2">
         <NavItem to="/" icon={Users} label={t("shell:nav.contacts")} />
         <NavItem to="/deals" icon={Briefcase} label={t("shell:nav.deals")} />

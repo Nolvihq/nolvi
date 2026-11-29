@@ -1,4 +1,4 @@
-# @kessel/einvoicing
+# @nolvi/einvoicing
 
 ## Purpose
 
@@ -9,7 +9,7 @@ The real SUPER PDP adapter lives in `src/superpdp/` (see the SUPER PDP section b
 
 ## Allowed dependencies
 
-- `@kessel/shared` only (and its own name). No `@kessel/db`, no other domain package.
+- `@nolvi/shared` only (and its own name). No `@nolvi/db`, no other domain package.
 - Runtime library: `zod`.
 - The package never reads the database. Persistence (outbox, SQL claim, events) lives in
   `apps/api/src/einvoicing`; data the package needs is passed in.
@@ -47,7 +47,7 @@ Specs are pure and fast: no database, no network. No live call to a PA in automa
 - `applyEvent` is monotone and never throws: a terminal status (`REJECTED`, `REFUSED`, `FAILED`, `NOT_APPLICABLE`)
   never changes, `DEPOSITED` never goes back to `SUBMITTED`, an unknown code changes nothing.
 - A PA reason text is third-party data: bound it with `boundPaReason` before it is stored or shown.
-- `TransmissionCoarseStatus` mirrors `InvoiceTransmissionStatus` in `@kessel/shared`: keep both unions identical.
+- `TransmissionCoarseStatus` mirrors `InvoiceTransmissionStatus` in `@nolvi/shared`: keep both unions identical.
 - The fake adapter is the only place that builds `fr:` or `api:` raw codes (`fakeLifecycleEvents`), because it
   imitates an adapter. Production adapters never export them.
 - Fake adapter scripts: `submitResults` are consumed in order, then `ACCEPTED`; `FAKE_LOST_RESPONSE` makes `submit`

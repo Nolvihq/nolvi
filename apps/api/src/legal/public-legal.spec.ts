@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { DEFAULT_LEGAL_VERSION, type LegalDocumentDto, type ProcessorDto } from "@kessel/shared";
+import { DEFAULT_LEGAL_VERSION, type LegalDocumentDto, type ProcessorDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 
 // GET /api/public/legal/:slug (plan 04-12) : textes légaux publics, sans session. Postgres réel.
@@ -15,7 +15,7 @@ const TOUCHED_ENV = [
   "LEGAL_PRIVACY_VERSION",
   "SMTP_HOST",
   "AI_PROVIDER",
-  "KESSEL_AI_MODEL",
+  "NOLVI_AI_MODEL",
   "ANTHROPIC_API_KEY",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
@@ -40,7 +40,7 @@ describe("GET /api/public/legal/:slug", () => {
 
   beforeAll(async () => {
     for (const key of TOUCHED_ENV) saved.set(key, process.env[key]);
-    legalDir = await mkdtemp(join(tmpdir(), "kessel-legal-"));
+    legalDir = await mkdtemp(join(tmpdir(), "nolvi-legal-"));
     app = await bootTestApp({
       env: { SMTP_HOST: undefined, AI_PROVIDER: undefined, ANTHROPIC_API_KEY: undefined, STRIPE_SECRET_KEY: undefined, STRIPE_WEBHOOK_SECRET: undefined },
     });
@@ -124,7 +124,7 @@ describe("GET /api/public/legal/:slug", () => {
 
   it("la confidentialité liste les sous-traitants selon la config réelle, dans l'ordre fixe", async () => {
     process.env.AI_PROVIDER = "anthropic";
-    process.env.KESSEL_AI_MODEL = "claude-test";
+    process.env.NOLVI_AI_MODEL = "claude-test";
     process.env.ANTHROPIC_API_KEY = "sk-ant-api03-real";
     process.env.SMTP_HOST = "smtp.example.com";
     process.env.PROCESSOR_SMTP_NAME = "Brevo";
@@ -241,7 +241,7 @@ describe("GET /api/public/legal/:slug", () => {
     });
 
     it("lien symbolique qui sort du répertoire monté : 503", async (ctx) => {
-      const outside = join(legalDir, "..", `kessel-outside-${Date.now()}.md`);
+      const outside = join(legalDir, "..", `nolvi-outside-${Date.now()}.md`);
       const mounted = join(legalDir, "mounted");
       await writeFile(outside, "# secret", "utf8");
       const link = join(legalDir, "escape.md");

@@ -1,9 +1,9 @@
-import type { ProposalStatus } from "@kessel/shared";
+import type { ProposalStatus } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 
 // PROPOSAL_STATUS_META — SOURCE UNIQUE du mapping statut -> (label traduit + classes badge), 04-UI-SPEC
 // §Color. Copié verbatim depuis apps/web/src/entities/proposal/status.ts.
-// L'alias @kessel/shared est résolu dans apps/portal/vite.config.ts (Plan 01).
+// L'alias @nolvi/shared est résolu dans apps/portal/vite.config.ts (Plan 01).
 // Le label est un getter : il se résout à la lecture dans la langue active, jamais à l'import.
 export const PROPOSAL_STATUS_META: Record<ProposalStatus, { readonly label: string; badge: string }> = {
   DRAFT: {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TIME_ENTRY_ERRORS, TIMER_ERRORS, TimeEntryStatus, weekBounds, type TimeEntryViewDto } from "@kessel/shared";
+import { TIME_ENTRY_ERRORS, TIMER_ERRORS, TimeEntryStatus, weekBounds, type TimeEntryViewDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { commitCell, dayHeader, DURATION_MESSAGES, refusalMessage, weekLabel } from "./model";

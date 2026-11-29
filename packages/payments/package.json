@@ -1,5 +1,5 @@
 {
-  "name": "@kessel/payments",
+  "name": "@nolvi/payments",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
   "types": "src/index.ts",
   "dependencies": {
     "@nestjs/common": "11.1.26",
-    "@kessel/db": "workspace:*",
+    "@nolvi/db": "workspace:*",
     "decimal.js": "10.6.0",
     "stripe": "22.2.1"
   }

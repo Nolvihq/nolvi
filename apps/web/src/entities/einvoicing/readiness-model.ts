@@ -1,4 +1,4 @@
-import { EINVOICING_DEADLINE, type EInvoiceProvider, type EInvoicingReadinessDto } from "@kessel/shared";
+import { EINVOICING_DEADLINE, type EInvoiceProvider, type EInvoicingReadinessDto } from "@nolvi/shared";
 import { parisDate } from "@/entities/invoice/model";
 import type { Hue } from "./transmission-model";
 

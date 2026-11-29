@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
-import { formatDuration } from "@kessel/shared";
+import { formatDuration } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import type { WeekSummary } from "@/entities/time-entry/model";
 

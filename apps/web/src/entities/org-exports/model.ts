@@ -1,4 +1,4 @@
-import type { OrgExportDto, OrgExportListDto } from "@kessel/shared";
+import type { OrgExportDto, OrgExportListDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n, toAppLanguage } from "@/shared/i18n";
 import { formatNumber, intlLocale } from "@/shared/lib/format";

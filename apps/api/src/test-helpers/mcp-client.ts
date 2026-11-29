@@ -130,7 +130,7 @@ export async function mcpRpcRaw(
   }
   const meta = {
     [PROTOCOL_VERSION_META_KEY]: MODERN_PROTOCOL_VERSION,
-    [CLIENT_INFO_META_KEY]: { name: "kessel-test", version: "0.0.0" },
+    [CLIENT_INFO_META_KEY]: { name: "nolvi-test", version: "0.0.0" },
     [CLIENT_CAPABILITIES_META_KEY]: {},
   };
   const headers: Record<string, string> = {
@@ -208,7 +208,7 @@ export async function connectMcpClient(
     requestInit: { headers: { Authorization: `Bearer ${key}` } },
     fetch: recordingFetch,
   });
-  const client = new Client({ name: "kessel-contract-test", version: "0.0.0" }, { versionNegotiation: negotiation });
+  const client = new Client({ name: "nolvi-contract-test", version: "0.0.0" }, { versionNegotiation: negotiation });
   await client.connect(transport);
   return { client, sent };
 }

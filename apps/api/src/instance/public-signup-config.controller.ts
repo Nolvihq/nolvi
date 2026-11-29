@@ -1,7 +1,7 @@
 import { Controller, Get, Inject, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
-import type { PublicSignupConfigDto } from "@kessel/shared";
+import type { PublicSignupConfigDto } from "@nolvi/shared";
 import { InstanceConfigService } from "./instance-config.service";
 
 // GET /api/public/signup-config : permet au formulaire d'inscription de s'adapter (mode, premier compte,

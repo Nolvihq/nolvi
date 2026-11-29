@@ -81,10 +81,10 @@ test.describe("UAT connecteur d'assistant : consentement, connexions, révocatio
     await page.goto(authorizeUrl(client, pkce));
 
     await expect(page).toHaveURL(/\/consent\?/, { timeout: SLOW_UI_TIMEOUT_MS });
-    await expect(page.getByRole("heading", { level: 1, name: `Autoriser ${ASSISTANT_NAME} à accéder à Kessel ?` })).toBeVisible({
+    await expect(page.getByRole("heading", { level: 1, name: `Autoriser ${ASSISTANT_NAME} à accéder à Nolvi ?` })).toBeVisible({
       timeout: SLOW_UI_TIMEOUT_MS,
     });
-    await expect(page.getByText("Nom déclaré par l'application, non vérifié par Kessel.")).toBeVisible();
+    await expect(page.getByText("Nom déclaré par l'application, non vérifié par Nolvi.")).toBeVisible();
 
     const { host } = new URL(client.redirectUri);
     await expect(page.getByText(host, { exact: true })).toBeVisible();

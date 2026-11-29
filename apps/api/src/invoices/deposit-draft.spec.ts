@@ -9,7 +9,7 @@ import { addMember, setActive, signup, type TestApp } from "../test-helpers/time
 // d'acompte reste un brouillon sans numéro, l'owner est prévenu une seule fois, puis l'émet par un clic.
 // Postgres RÉEL, webhook signé HMAC local, FakeMailer (aucun SMTP, aucun réseau).
 
-const WEBHOOK_SECRET = "whsec_test_secret_kessel_deposit";
+const WEBHOOK_SECRET = "whsec_test_secret_nolvi_deposit";
 process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 
 const CREATE_ORG = "/api/auth/organization/create";

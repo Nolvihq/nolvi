@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "Assistants connectés",
-    "intro": "Les assistants IA que vous avez autorisés à lire vos données et à préparer des brouillons dans Kessel.",
+    "intro": "Les assistants IA que vous avez autorisés à lire vos données et à préparer des brouillons dans Nolvi.",
     "disabled_notice": "Les connexions d'assistants sont désactivées pour cette organisation. Les assistants déjà connectés sont refusés tant que le propriétaire ne les réactive pas."
   },
   "connect": {
@@ -19,17 +19,17 @@
   "org": {
     "title": "Connexions de l'organisation",
     "switch_label": "Autoriser les assistants IA à se connecter",
-    "help_owner": "Désactivé, toutes les connexions sont refusées, celles qui existent comme les nouvelles. Ce réglage est indépendant de IA & quotas : l'assistant utilise l'IA de l'utilisateur, pas celle de Kessel.",
+    "help_owner": "Désactivé, toutes les connexions sont refusées, celles qui existent comme les nouvelles. Ce réglage est indépendant de IA & quotas : l'assistant utilise l'IA de l'utilisateur, pas celle de Nolvi.",
     "help_member": "Ce réglage est géré par le propriétaire de l'organisation."
   },
   "connections": {
     "title": "Connexions",
     "subtitle_owner": "Toutes les connexions de l'organisation.",
     "subtitle_member": "Vos connexions.",
-    "legend": "Les noms d'assistants sont déclarés par les applications elles-mêmes : Kessel ne les vérifie pas.",
+    "legend": "Les noms d'assistants sont déclarés par les applications elles-mêmes : Nolvi ne les vérifie pas.",
     "load_error": "Impossible de charger les connexions.",
     "empty_title": "Aucun assistant connecté",
-    "empty_body": "Ajoutez Kessel comme connecteur dans votre assistant IA avec l'adresse ci-dessus : il apparaîtra ici une fois autorisé."
+    "empty_body": "Ajoutez Nolvi comme connecteur dans votre assistant IA avec l'adresse ci-dessus : il apparaîtra ici une fois autorisé."
   },
   "table": {
     "assistant": "Assistant",

@@ -1,6 +1,6 @@
-# Caddy: the single reverse proxy of the Kessel stack (FOUND-04).
+# Caddy: the single reverse proxy of the Nolvi stack (FOUND-04).
 # Locally: listens on :80 (no automatic TLS, reachable through http://localhost).
-# In production: replace `:80` with the domain (e.g. kessel.example.com) -> Caddy handles TLS automatically.
+# In production: replace `:80` with the domain (e.g. nolvi.example.com) -> Caddy handles TLS automatically.
 
 :80 {
 	# Security headers set on every response (web, API, Caddy errors), replacing those of the upstream.
@@ -8,7 +8,7 @@
 	#   query and the web page loads resources; without this header the full URL could be sent to a third party.
 	# - X-Content-Type-Options: the browser does not interpret an export or a portal file other than
 	#   by its Content-Type.
-	# - X-Frame-Options: no Kessel page is designed to be embedded in the iframe of another site
+	# - X-Frame-Options: no Nolvi page is designed to be embedded in the iframe of another site
 	#   (Stripe payment is a Stripe iframe inside our pages, the reverse does not exist).
 	# Strict-Transport-Security is deliberately absent: this site listens on HTTP (:80), without TLS; enabling it
 	# is done when switching to the domain (see UPGRADE.md, "Security headers").

@@ -1,12 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import { db } from "@kessel/db";
+import { db } from "@nolvi/db";
 import { sql } from "kysely";
-import type { ProjectTimeAggregateDto } from "@kessel/shared";
+import type { ProjectTimeAggregateDto } from "@nolvi/shared";
 
 // TimeAggregateService — read-model d'agrégation du temps par projet (TIME-06, TIME-03).
 //
 // FRONTIÈRE (FOUND-05) : ce service vit dans apps/api (couche orchestration), lecture cross-domaine via
-// Kysely `db` — PAS dans un package domaine, AUCUN import de @kessel/timetrack / @kessel/crm (pattern
+// Kysely `db` — PAS dans un package domaine, AUCUN import de @nolvi/timetrack / @nolvi/crm (pattern
 // CrmOverviewService). Exclut les saisies REJECTED (D-18, aligné sur la rentabilité).
 //
 // SPLIT billable/non-billable (TIME-03) : une SEULE requête GROUP BY projectId avec des agrégats
