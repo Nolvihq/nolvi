@@ -6,7 +6,7 @@
   "main": "src/index.ts",
   "types": "src/index.ts",
   "dependencies": {
-    "@nestjs/common": "11.1.26",
+    "@nestjs/common": "12.6.0",
     "@signpdf/placeholder-pdf-lib": "3.3.0",
     "@signpdf/signer-p12": "3.3.0",
     "@signpdf/signpdf": "3.3.0",
