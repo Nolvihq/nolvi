@@ -45,7 +45,7 @@
     "@nestjs/common": "11.1.26",
     "@nestjs/core": "11.1.26",
     "@nestjs/platform-express": "11.1.26",
-    "@thallesp/nestjs-better-auth": "2.6.1",
+    "@thallesp/nestjs-better-auth": "2.8.0",
     "@tiptap/core": "3.35.0",
     "@tiptap/starter-kit": "3.26.1",
     "decimal.js": "10.6.0",
