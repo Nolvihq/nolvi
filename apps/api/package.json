@@ -76,7 +76,7 @@
     "@types/nodemailer": "8.0.2",
     "@types/papaparse": "^5.5.2",
     "@types/pg": "8.20.0",
-    "node-forge": "1.4.3",
+    "node-forge": "1.4.4",
     "unplugin-swc": "1.5.7"
   }
 }
