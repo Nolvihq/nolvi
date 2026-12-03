@@ -17,7 +17,7 @@ RUN node node_modules/vite/bin/vite.js build --config apps/portal/vite.config.ts
 
 # ---- Stage runtime ----
 # Tag nginx épinglé sur la branche stable (même tag que l'image web, D-15).
-FROM nginx:1.30-alpine AS runtime
+FROM nginx:1.31-alpine AS runtime
 # Config nginx avec repli SPA (try_files -> /index.html).
 COPY apps/portal/nginx.conf /etc/nginx/conf.d/default.conf
 # Artefacts statiques Vite.
