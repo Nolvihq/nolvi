@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, UseGuards } from "@nestjs/common";
+import { Controller, Get, Header, Inject, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import type { PublicSignupConfigDto } from "@nolvi/shared";
@@ -15,6 +15,7 @@ export class PublicSignupConfigController {
 
   @AllowAnonymous()
   @Get()
+  @Header("Cache-Control", "no-store")
   getSignupConfig(): Promise<PublicSignupConfigDto> {
     return this.instance.publicSignupConfig();
   }

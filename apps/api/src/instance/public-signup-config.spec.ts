@@ -38,9 +38,17 @@ describe("GET /api/public/signup-config", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   const saved = new Map<string, string | undefined>();
 
-  const readConfig = async (): Promise<{ status: number; body: PublicSignupConfigDto }> => {
+  const readConfig = async (): Promise<{
+    status: number;
+    cacheControl: string | null;
+    body: PublicSignupConfigDto;
+  }> => {
     const res = await fetch(`${app.baseUrl}${URL_PATH}`);
-    return { status: res.status, body: (await res.json()) as PublicSignupConfigDto };
+    return {
+      status: res.status,
+      cacheControl: res.headers.get("cache-control"),
+      body: (await res.json()) as PublicSignupConfigDto,
+    };
   };
 
   beforeAll(async () => {
@@ -58,9 +66,10 @@ describe("GET /api/public/signup-config", () => {
   });
 
   it("répond sans session avec la config par défaut du harnais et exactement les clés du DTO", async () => {
-    const { status, body } = await readConfig();
+    const { status, cacheControl, body } = await readConfig();
 
     expect(status).toBe(200);
+    expect(cacheControl).toBe("no-store");
     expect(body).toMatchObject({
       mode: "open",
       signupOpen: true,
