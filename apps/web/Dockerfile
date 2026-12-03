@@ -4,7 +4,7 @@
 
 # ---- Stage build ----
 # Node 24 (LTS) : Node 20 n'est plus maintenu depuis le 2026-04-30 (D-15).
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 RUN corepack enable
 
