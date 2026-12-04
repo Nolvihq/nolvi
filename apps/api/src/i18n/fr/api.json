@@ -31,6 +31,7 @@
     "client_not_found": "ClientOrg introuvable.",
     "portal_file_missing": "Aucun fichier reçu ou type MIME non supporté.",
     "portal_file_too_large": "Fichier trop volumineux (max 25 Mo).",
+    "storage_insufficient": "Espace de stockage insuffisant, réessayez plus tard.",
     "contact_not_found_in_this_org": "Contact introuvable dans cette organisation.",
     "contact_not_found": "Contact introuvable dans l'organisation.",
     "client_not_found_in_org": "ClientOrg introuvable dans l'organisation."

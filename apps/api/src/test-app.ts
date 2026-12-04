@@ -112,6 +112,10 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   // STRIPE_SECRET_KEY requis au boot par ConfigModule (env.validation, SC4). Clé factice de test
   // (jamais un vrai secret) pour que l'AppModule s'instancie en e2e — la prod l'exige toujours.
   process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
+  // MINIO_ACCESS_KEY et MINIO_SECRET_KEY requis au boot en mode s3 (env.validation). Valeurs factices de test :
+  // StorageService est remplacé par un stub, aucune connexion MinIO n'a lieu.
+  process.env.MINIO_ACCESS_KEY = process.env.MINIO_ACCESS_KEY ?? "test-minio-access";
+  process.env.MINIO_SECRET_KEY = process.env.MINIO_SECRET_KEY ?? "test-minio-secret-not-for-prod";
   // PORTAL_JWT_SECRET requis au boot par env.validation (Joi min 32 required). Secret de test
   // déterministe (jamais un vrai secret ; CLAUDE.md security) — distinct de BETTER_AUTH_SECRET.
   process.env.PORTAL_JWT_SECRET = process.env.PORTAL_JWT_SECRET ?? "test-portal-secret-32chars-minimum-ok";

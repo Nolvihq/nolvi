@@ -46,6 +46,7 @@ export type PortalFileDto = {
   contentType: string;
   sizeBytes: number;
   uploadedAt: string;
+  // URL présignée MinIO en mode s3, ou chemin same-origin /portal/files/:id/download en mode local.
   presignedUrl: string;
 };
 

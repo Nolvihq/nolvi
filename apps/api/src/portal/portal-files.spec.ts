@@ -1,5 +1,6 @@
 import { SignJWT } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { StorageService as StorageServiceType } from "@nolvi/proposals";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
 
 // RED specs — portal files (PORT-05/06 + T-8-idor isolation cross-contact + cross-org).
@@ -96,9 +97,16 @@ describe("e2e /api/contacts/:id/portal-files + /portal/files (PORT-05/06 + T-8-i
   let contactZId: string;
 
   let ownerACookie: string;
+  // Fichier téléversé par l'agence pour le contact X (test 1), cible des tests de téléchargement.
+  let fileXId: string;
+  const FILE_X_CONTENT = Buffer.from("hello portal file");
+
+  // Import dynamique : @nolvi/proposals charge @nolvi/db, qui exige DATABASE_URL, posé par bootTestApp.
+  let StorageService: typeof StorageServiceType;
 
   beforeAll(async () => {
     app = await bootTestApp();
+    ({ StorageService } = await import("@nolvi/proposals"));
 
     // --- Org A setup ---
     ownerACookie = await signup(app.baseUrl, "portal-files-ownerA");
@@ -119,7 +127,7 @@ describe("e2e /api/contacts/:id/portal-files + /portal/files (PORT-05/06 + T-8-i
   // Test 1 — upload fichier valide (< 25 Mo) → 201 + persiste PortalFile
   it("POST /api/contacts/:id/portal-files (fichier < 25 Mo, multipart) → 201 + PortalFile persisté", async () => {
     // RED : endpoint inexistant → 404 attendu. GREEN : 201.
-    const content = Buffer.from("hello portal file");
+    const content = FILE_X_CONTENT;
     const form = new FormData();
     form.append("file", new Blob([content], { type: "text/plain" }), "hello.txt");
 
@@ -133,6 +141,7 @@ describe("e2e /api/contacts/:id/portal-files + /portal/files (PORT-05/06 + T-8-i
     const body = (await res.json()) as { id: string; filename: string };
     expect(body.id).toBeDefined();
     expect(body.filename).toBe("hello.txt");
+    fileXId = body.id;
   });
 
   // Test 2 — upload fichier > 25 Mo → 400
@@ -194,6 +203,107 @@ describe("e2e /api/contacts/:id/portal-files + /portal/files (PORT-05/06 + T-8-i
       expect(body.every((f) => f.orgId !== orgAId)).toBe(true);
     } else {
       expect([404]).toContain(res.status);
+    }
+  });
+
+  // --- Téléchargement servi par l'API (pilote de stockage local, T-qgh-02/03/04) ---
+
+  // Test 6 — le contact propriétaire télécharge les octets avec les en-têtes de sécurité
+  it("GET /portal/files/:id/download (JWT de X) → 200, octets du fichier, attachment, nosniff, no-store", async () => {
+    const jwtX = await forgeJwt(contactXId, orgAId);
+    const res = await fetch(`${app.baseUrl}/portal/files/${fileXId}/download`, {
+      headers: { Authorization: `Bearer ${jwtX}` },
+    });
+    expect(res.status).toBe(200);
+    expect(Buffer.from(await res.arrayBuffer()).equals(FILE_X_CONTENT)).toBe(true);
+    expect(res.headers.get("content-type")).toMatch(/^text\/plain/);
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment;/);
+    expect(res.headers.get("content-disposition")).toContain('filename="hello.txt"');
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
+    expect(res.headers.get("content-length")).toBe(String(FILE_X_CONTENT.length));
+  });
+
+  // Test 7 — T-8-idor cross-contact : Y, même org, ne peut pas télécharger le fichier de X
+  it("cross-contact (T-qgh-02): JWT de Y (même org A) → 404 sur le fichier de X", async () => {
+    const jwtY = await forgeJwt(contactYId, orgAId);
+    const res = await fetch(`${app.baseUrl}/portal/files/${fileXId}/download`, {
+      headers: { Authorization: `Bearer ${jwtY}` },
+    });
+    expect(res.status).toBe(404);
+  });
+
+  // Test 8 — cross-org : Z (org B) ne peut pas télécharger le fichier d'org A
+  it("cross-org (T-qgh-02): JWT de Z (org B) → 404 sur le fichier d'org A", async () => {
+    const jwtZ = await forgeJwt(contactZId, orgBId);
+    const res = await fetch(`${app.baseUrl}/portal/files/${fileXId}/download`, {
+      headers: { Authorization: `Bearer ${jwtZ}` },
+    });
+    expect(res.status).toBe(404);
+  });
+
+  // Test 9 — JWT valide pour le bon contact mais l'org d'un autre : la ligne n'est trouvée qu'avec les trois critères
+  it("JWT de X avec l'org B forgée → 404 (le triple WHERE exige l'org du fichier)", async () => {
+    const jwtForged = await forgeJwt(contactXId, orgBId);
+    const res = await fetch(`${app.baseUrl}/portal/files/${fileXId}/download`, {
+      headers: { Authorization: `Bearer ${jwtForged}` },
+    });
+    expect(res.status).toBe(404);
+  });
+
+  // Test 10 — sans JWT : 401 uniforme, aucune fuite sur l'existence du fichier
+  it("sans JWT → 401", async () => {
+    const res = await fetch(`${app.baseUrl}/portal/files/${fileXId}/download`);
+    expect(res.status).toBe(401);
+  });
+
+  // Test 11 — identifiant inconnu ou qui ressemble à un chemin : 404, jamais une lecture hors base
+  it("identifiant inconnu ou piégé → 404", async () => {
+    const jwtX = await forgeJwt(contactXId, orgAId);
+    for (const id of ["00000000-0000-0000-0000-000000000000", "..%2F..%2Fetc%2Fpasswd", "x"]) {
+      const res = await fetch(`${app.baseUrl}/portal/files/${id}/download`, {
+        headers: { Authorization: `Bearer ${jwtX}` },
+      });
+      expect(res.status, id).toBe(404);
+    }
+  });
+
+  // Test 12 — stockage défaillant : 404 et pas d'erreur 500 qui révélerait la clé
+  it("objet absent du stockage → 404 sans détail", async () => {
+    const storage = app._nestApp.get(StorageService);
+    const spy = vi.spyOn(storage, "getPortalFileStream").mockRejectedValueOnce(Object.assign(new Error("secret/object/key"), { code: "NoSuchKey" }));
+    try {
+      const jwtX = await forgeJwt(contactXId, orgAId);
+      const res = await fetch(`${app.baseUrl}/portal/files/${fileXId}/download`, {
+        headers: { Authorization: `Bearer ${jwtX}` },
+      });
+      expect(res.status).toBe(404);
+      expect(await res.text()).not.toContain("secret/object/key");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  // Test 13 — liste : mode s3 inchangé (URL présignée), mode local (presignedGetObject null) = chemin de téléchargement
+  it("GET /portal/files garde l'URL présignée en mode s3 et pointe vers la route de téléchargement en mode local", async () => {
+    const jwtX = await forgeJwt(contactXId, orgAId);
+    const list = async () => {
+      const res = await fetch(`${app.baseUrl}/portal/files`, { headers: { Authorization: `Bearer ${jwtX}` } });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { id: string; presignedUrl: string }[];
+    };
+
+    const s3Mode = (await list()).find((f) => f.id === fileXId);
+    expect(s3Mode?.presignedUrl).toMatch(/^http:\/\/minio\.test\//);
+
+    const storage = app._nestApp.get(StorageService);
+    const spy = vi.spyOn(storage, "presignedGetObject").mockResolvedValueOnce(null);
+    try {
+      const localMode = (await list()).find((f) => f.id === fileXId);
+      expect(localMode?.presignedUrl).toBe(`/portal/files/${fileXId}/download`);
+    } finally {
+      spy.mockRestore();
     }
   });
 });

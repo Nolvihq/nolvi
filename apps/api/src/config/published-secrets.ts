@@ -49,7 +49,10 @@ function databasePassword(url: string): string | undefined {
 
 // Noms des variables dont la valeur est publiée, triés. Ne renvoie jamais de valeur.
 export function findPublishedSecrets(env: Record<string, string | undefined>): string[] {
+  // En mode local le pilote disque n'utilise pas MINIO_SECRET_KEY : sa valeur d'exemple ne protège rien, on ne la refuse pas.
+  const isLocalStorage = (env.STORAGE_DRIVER ?? "").trim() === "local";
   const found = Object.entries(PUBLISHED_SECRET_VALUES)
+    .filter(([key]) => !(isLocalStorage && key === "MINIO_SECRET_KEY"))
     .filter(([key, refused]) => refused.includes((env[key] ?? "").trim()))
     .map(([key]) => key);
   const url = (env.DATABASE_URL ?? "").trim();

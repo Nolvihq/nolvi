@@ -176,6 +176,9 @@ The API checks these variables at startup and stops with a message that names th
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | MinIO root account, read when MinIO starts. The API never sees the password, so its startup check cannot refuse the example value: always replace it | Keep the user, `openssl rand -hex 16` for the password | Yes |
 | `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | Credentials the API uses for MinIO | The root account (same values), or a dedicated access key | Yes |
 | `MINIO_BUCKET` | Bucket of the signed documents | Keep `nolvi-signed` | Yes |
+| `STORAGE_DRIVER` | Where files are stored: `s3` (MinIO or any S3-compatible service) or `local` (disk of the API host). See [File storage](#file-storage) | Leave empty (means `s3`); the compose stack always uses MinIO | No (defaults to `s3`) |
+| `STORAGE_LOCAL_DIR` | Root directory of the `local` driver | Absolute path, for example `/var/lib/nolvi/storage` | Only when `STORAGE_DRIVER=local` |
+| `STORAGE_LOCAL_MIN_FREE_BYTES` | Free space, in bytes, the `local` driver keeps on the partition of `STORAGE_LOCAL_DIR`. Below it, uploads are refused (HTTP 507) | Leave empty for 1 GiB (`1073741824`); `0` turns the check off | No (defaults to 1 GiB) |
 | `SIGNING_P12_PATH` | Path, inside the API container, of the certificate that signs proposals | Keep `/run/secrets/nolvi-signing.p12` (see [Known limitations](#known-limitations)) | Yes |
 | `SIGNING_P12_PASSPHRASE` | Passphrase of that certificate | `openssl rand -hex 16` | Yes |
 | `APP_ORIGIN` | Public origin used in links sent to clients | Same value as `BETTER_AUTH_URL` | No (falls back to `BETTER_AUTH_URL`) |
@@ -183,7 +186,25 @@ The API checks these variables at startup and stops with a message that names th
 | `NOLVI_IMAGE_TAG` | Version of the release images | `1.3.4` | No (defaults to `latest`) |
 | `SMTP_HOST`, `MAIL_FROM` and the other `SMTP_*` | Outgoing email | Your SMTP provider | No: without them, emails are only logged |
 
+`MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` are required in `s3` mode only: with `STORAGE_DRIVER=local` the API starts without them.
+
 The other variables (AI provider, signup mode, quotas, legal texts, processors, e-invoicing keys) are optional and described in `.env.example` and [UPGRADE.md](../UPGRADE.md).
+
+## File storage
+
+Signed proposals, invoices, e-invoicing copies, data exports and the files shared with clients on the portal go through one storage layer with two drivers, chosen by `STORAGE_DRIVER`:
+
+- `s3` (the default, also when the variable is empty): MinIO or any S3-compatible service. The Docker Compose stack runs MinIO, passes the `MINIO_*` variables to the API and does not pass `STORAGE_DRIVER`, so a compose instance keeps this driver and needs no change. The API refuses to start in this mode without `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`.
+- `local`: files are kept on the disk of the host that runs the API, under `STORAGE_LOCAL_DIR`. It is meant for installs without MinIO, such as a native package. The variable must be an absolute path, and the API refuses to start without it.
+
+With the `local` driver:
+
+- The directory must be owned by the user that runs the API. The API creates `signed`, `portal` and `.tmp` inside it with mode `0700`, and writes every file with mode `0600`. It never touches the mode of `STORAGE_LOCAL_DIR` itself.
+- Writes are atomic: a file is written in `.tmp`, then renamed, so a crash leaves no half-written document. Leftovers older than one hour in `.tmp` are deleted at startup.
+- Run one API process per directory. The driver does not lock files between processes.
+- Put `STORAGE_LOCAL_DIR` on a dedicated partition or volume. The API only limits each portal file to 25 MB and has no per-organization quota, so anyone allowed to upload could otherwise fill the disk shared with the database and the system.
+- Free-space guard: before each write the API checks the free space of the partition and refuses the upload with HTTP 507 when less than `STORAGE_LOCAL_MIN_FREE_BYTES` (1 GiB by default, `0` disables the check) would remain. Streamed writes of unknown size, such as data exports, are checked before they start and again every 8 MiB, and are aborted and cleaned up when the threshold is crossed. Simultaneous uploads can pass the check together, so keep the threshold well above the size of a few files. Monitor the volume as well: this guard limits the damage, it does not replace an alert.
+- Portal clients download their files through the API, at `/portal/files/<id>/download`, with the portal session cookie. The reverse proxy of the portal origin must therefore route `/portal/*` to the API, as the bundled `Caddyfile` does. In `s3` mode the portal links to short-lived MinIO addresses instead.
 
 ## Domain and HTTPS
 
@@ -245,6 +266,18 @@ cp "$ENV_FILE" nolvi-env.backup
 ```
 
 Rename the files with the date and move them off the host after each backup.
+
+Without MinIO (`STORAGE_DRIVER=local`), back up the directory `STORAGE_LOCAL_DIR` instead of the MinIO volume. Stop the API first, or accept that a file written during the copy may be missing from it.
+
+```bash
+tar czf nolvi-storage.tgz -C /var/lib/nolvi/storage .
+```
+
+To restore it, extract the archive into the empty directory as the user that runs the API. Keep the modes (`0700` for directories, `0600` for files): the API repairs only the three top-level subdirectories at startup, not what is inside them.
+
+```bash
+tar xzf nolvi-storage.tgz -C /var/lib/nolvi/storage
+```
 
 ### Restore
 

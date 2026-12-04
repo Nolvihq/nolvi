@@ -153,6 +153,8 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
     process.env.DATABASE_URL = pg.uri;
     process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
     process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
+    process.env.MINIO_ACCESS_KEY = process.env.MINIO_ACCESS_KEY ?? "test-minio-access";
+    process.env.MINIO_SECRET_KEY = process.env.MINIO_SECRET_KEY ?? "test-minio-secret-not-for-prod";
     process.env.BETTER_AUTH_URL = "http://localhost";
     // Boot inline sans bootTestApp : le mode d'inscription par défaut est fermé, ces specs inscrivent des comptes.
     process.env.SIGNUP_MODE = "open";

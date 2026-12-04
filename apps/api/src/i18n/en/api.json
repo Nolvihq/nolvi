@@ -31,6 +31,7 @@
     "client_not_found": "Client not found.",
     "portal_file_missing": "No file received, or the file type is not supported.",
     "portal_file_too_large": "File too large (maximum 25 MB).",
+    "storage_insufficient": "Not enough storage space, please try again later.",
     "contact_not_found_in_this_org": "Contact not found in this organisation.",
     "contact_not_found": "Contact not found in the organisation.",
     "client_not_found_in_org": "Client not found in the organisation."

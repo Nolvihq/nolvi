@@ -143,6 +143,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run --root packages/einvoicing
 
+      # Pilotes de stockage (confinement des cles du pilote disque, facade S3) : specs pures node:fs, sans base ni Chrome.
+      # Les cas de droits 0600/0700 sont ignores sous Windows : ils tournent ici, sous Linux.
+      - name: Proposals storage drivers (disk confinement, S3 facade)
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --root packages/proposals src/local-disk-storage.backend.spec.ts src/storage.service.spec.ts
+
       # Contrat de module public (MODULES.md) : CLAUDE.md par package, imports @nolvi/*, liste revue de basePrisma.
       # Puis les gardes de la phase 1 v1.4 (release, env, hygiene, licences, communaute, CLA, docs, cablage CI) et les
       # gardes racine d'avant la phase restees hors CI (traductions, tirets, correspondance des erreurs Factur-X),

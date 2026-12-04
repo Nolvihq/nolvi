@@ -15,6 +15,9 @@ describe("envValidationSchema — validation des secrets au boot", () => {
     STRIPE_SECRET_KEY: "sk_test_valid_key",
     PORTAL_JWT_SECRET: "a".repeat(32),
     WEBHOOK_ENCRYPTION_KEY: "a".repeat(64),
+    // Mode s3 par défaut : les deux identifiants MinIO sont requis.
+    MINIO_ACCESS_KEY: "test-access",
+    MINIO_SECRET_KEY: "test-secret-not-for-prod",
   };
 
   it("retourne une erreur si STRIPE_SECRET_KEY est absent", () => {
@@ -215,6 +218,8 @@ describe("envValidationSchema — validation des secrets au boot", () => {
       STRIPE_SECRET_KEY: "sk_test_valid_key",
       PORTAL_JWT_SECRET: "a".repeat(32),
       WEBHOOK_ENCRYPTION_KEY: "a".repeat(64),
+      MINIO_ACCESS_KEY: "test-access",
+      MINIO_SECRET_KEY: "test-secret-not-for-prod",
     };
 
     it("accepte une valeur vide ou absente (instance mise à jour sans la clé)", () => {
@@ -234,6 +239,99 @@ describe("envValidationSchema — validation des secrets au boot", () => {
       const result = envValidationSchema.validate({ ...base, EINVOICE_CREDENTIALS_KEYS: "k1:zz" });
       expect(result.error?.message).toMatch(/EINVOICE_CREDENTIALS_KEYS/);
       expect(result.error?.message).not.toContain("k1:zz");
+    });
+  });
+
+  describe("STORAGE_DRIVER et STORAGE_LOCAL_DIR", () => {
+    const withoutMinio = (() => {
+      const { MINIO_ACCESS_KEY: _a, MINIO_SECRET_KEY: _s, ...rest } = validInput;
+      return rest;
+    })();
+    const LOCAL_DIR = "/var/lib/nolvi/storage";
+
+    it("vaut s3 quand STORAGE_DRIVER est absent, vide ou en espaces", () => {
+      expect(envValidationSchema.validate(validInput).value.STORAGE_DRIVER).toBe("s3");
+      expect(envValidationSchema.validate({ ...validInput, STORAGE_DRIVER: "" }).value.STORAGE_DRIVER).toBe("s3");
+      expect(envValidationSchema.validate({ ...validInput, STORAGE_DRIVER: "  " }).value.STORAGE_DRIVER).toBe("s3");
+    });
+
+    it("refuse un pilote inconnu avec un message qui cite STORAGE_DRIVER", () => {
+      const result = envValidationSchema.validate({ ...validInput, STORAGE_DRIVER: "disk" });
+      expect(result.error?.message).toMatch(/STORAGE_DRIVER/);
+    });
+
+    it("refuse le mode s3 sans MINIO_ACCESS_KEY, en citant la variable et STORAGE_DRIVER=local", () => {
+      const { MINIO_ACCESS_KEY: _omit, ...input } = validInput;
+      for (const driver of [undefined, "", "s3"]) {
+        const result = envValidationSchema.validate({ ...input, ...(driver === undefined ? {} : { STORAGE_DRIVER: driver }) });
+        expect(result.error?.message).toMatch(/MINIO_ACCESS_KEY/);
+        expect(result.error?.message).toMatch(/STORAGE_DRIVER=local/);
+      }
+    });
+
+    it("refuse le mode s3 avec MINIO_SECRET_KEY vide sans jamais citer une valeur", () => {
+      const result = envValidationSchema.validate({ ...validInput, MINIO_SECRET_KEY: "" });
+      expect(result.error?.message).toMatch(/MINIO_SECRET_KEY/);
+      expect(result.error?.message).toMatch(/STORAGE_DRIVER=local/);
+      expect(result.error?.message).not.toContain("test-access");
+    });
+
+    it("accepte le mode local avec un dossier absolu et aucune variable MINIO", () => {
+      const result = envValidationSchema.validate({ ...withoutMinio, STORAGE_DRIVER: "local", STORAGE_LOCAL_DIR: LOCAL_DIR });
+      expect(result.error).toBeUndefined();
+      expect(result.value.STORAGE_DRIVER).toBe("local");
+    });
+
+    it("accepte le mode local avec des variables MINIO vides et un pilote entouré d'espaces", () => {
+      const result = envValidationSchema.validate({
+        ...withoutMinio,
+        MINIO_ACCESS_KEY: "",
+        MINIO_SECRET_KEY: "",
+        STORAGE_DRIVER: " local ",
+        STORAGE_LOCAL_DIR: ` ${LOCAL_DIR} `,
+      });
+      expect(result.error).toBeUndefined();
+    });
+
+    it("refuse le mode local sans STORAGE_LOCAL_DIR ou avec un chemin relatif", () => {
+      for (const dir of [undefined, "", "data/storage", "./storage"]) {
+        const result = envValidationSchema.validate({
+          ...withoutMinio,
+          STORAGE_DRIVER: "local",
+          ...(dir === undefined ? {} : { STORAGE_LOCAL_DIR: dir }),
+        });
+        expect(result.error?.message, String(dir)).toMatch(/STORAGE_LOCAL_DIR/);
+      }
+    });
+
+    it("STORAGE_LOCAL_MIN_FREE_BYTES vaut 1 GiB quand il est absent, vide ou en espaces", () => {
+      for (const raw of [undefined, "", "  "]) {
+        const result = envValidationSchema.validate({
+          ...validInput,
+          ...(raw === undefined ? {} : { STORAGE_LOCAL_MIN_FREE_BYTES: raw }),
+        });
+        expect(result.error).toBeUndefined();
+        expect(String(result.value.STORAGE_LOCAL_MIN_FREE_BYTES), String(raw)).toBe("1073741824");
+      }
+    });
+
+    it("accepte un entier décimal (0 désactive la garde) et le rogne", () => {
+      for (const raw of ["0", " 5368709120 ", "1"]) {
+        const result = envValidationSchema.validate({ ...validInput, STORAGE_LOCAL_MIN_FREE_BYTES: raw });
+        expect(result.error, raw).toBeUndefined();
+        expect(String(result.value.STORAGE_LOCAL_MIN_FREE_BYTES)).toBe(raw.trim());
+      }
+    });
+
+    it("refuse un seuil négatif, décimal, en notation scientifique ou avec une unité, en citant la variable", () => {
+      for (const raw of ["-1", "1.5", "1e9", "10GB", "abc", "9".repeat(20)]) {
+        const result = envValidationSchema.validate({ ...validInput, STORAGE_LOCAL_MIN_FREE_BYTES: raw });
+        expect(result.error?.message, raw).toMatch(/STORAGE_LOCAL_MIN_FREE_BYTES/);
+      }
+    });
+
+    it("accepte un STORAGE_LOCAL_DIR vide en mode s3 (variable inutilisée)", () => {
+      expect(envValidationSchema.validate({ ...validInput, STORAGE_LOCAL_DIR: "" }).error).toBeUndefined();
     });
   });
 });

@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import Joi from "joi";
 import { AI_PROVIDER_KINDS, missingAiProviderVars } from "@nolvi/shared";
 
@@ -73,6 +74,47 @@ export const envValidationSchema = Joi.object({
     .messages({
       "string.pattern.base":
         "EINVOICE_CREDENTIALS_KEYS doit suivre le format kid:<64 caractères hexadécimaux>,kid:<64 caractères hexadécimaux>",
+    }),
+  // Pilote de stockage : s3 (MinIO ou tout service compatible S3, par défaut) ou local (disque de l'hôte de l'API,
+  // pour une installation sans MinIO). Même normalisation que createStorageBackend (@nolvi/proposals) : espaces
+  // retirés, vide = s3. Un nom inconnu est refusé au boot plutôt qu'à la première écriture.
+  STORAGE_DRIVER: Joi.string().trim().empty("").valid("s3", "local").default("s3").messages({
+    "any.only": "STORAGE_DRIVER doit valoir s3 ou local",
+  }),
+  // Racine du pilote disque : requise en mode local, et toujours un chemin absolu (un chemin relatif dépendrait du
+  // dossier de lancement du processus, et la garde de confinement du pilote en a besoin).
+  STORAGE_LOCAL_DIR: Joi.string()
+    .trim()
+    .empty("")
+    .custom((value: string, helpers) => (isAbsolute(value) ? value : helpers.error("storage.relative")))
+    .when("STORAGE_DRIVER", { is: "local", then: Joi.required(), otherwise: Joi.optional() })
+    .messages({
+      "any.required": "STORAGE_LOCAL_DIR est requis quand STORAGE_DRIVER=local (chemin absolu du dossier de stockage)",
+      "storage.relative": "STORAGE_LOCAL_DIR doit être un chemin absolu",
+    }),
+  // Espace libre minimal à garder sur la partition du pilote disque, en octets : sous ce seuil les envois sont refusés
+  // (507). Entier décimal, 0 = pas de garde ; vide ou absent = 1 GiB. Lu aussi par createStorageBackend (@nolvi/proposals).
+  STORAGE_LOCAL_MIN_FREE_BYTES: Joi.string()
+    .trim()
+    .empty("")
+    .pattern(/^\d{1,15}$/)
+    .default("1073741824")
+    .messages({
+      "string.pattern.base": "STORAGE_LOCAL_MIN_FREE_BYTES doit être un nombre entier d'octets positif ou nul (par exemple 1073741824)",
+    }),
+  // Identifiants MinIO : sans valeur par défaut utilisable, donc requis en mode s3 seulement (absent compris, sans
+  // dépendre de l'ordre d'application du défaut de STORAGE_DRIVER). Jamais la valeur dans le message.
+  MINIO_ACCESS_KEY: Joi.string()
+    .empty("")
+    .when("STORAGE_DRIVER", { is: "local", then: Joi.optional(), otherwise: Joi.required() })
+    .messages({
+      "any.required": "MINIO_ACCESS_KEY est requis en mode s3 (ou définissez STORAGE_DRIVER=local pour stocker sur disque)",
+    }),
+  MINIO_SECRET_KEY: Joi.string()
+    .empty("")
+    .when("STORAGE_DRIVER", { is: "local", then: Joi.optional(), otherwise: Joi.required() })
+    .messages({
+      "any.required": "MINIO_SECRET_KEY est requis en mode s3 (ou définissez STORAGE_DRIVER=local pour stocker sur disque)",
     }),
   API_RATE_LIMIT_PER_MIN: Joi.number().integer().min(1).default(100),
   // v1.3 phase 4 : mode d'inscription (D-01) et versions des textes légaux. Vide = valeur par défaut.

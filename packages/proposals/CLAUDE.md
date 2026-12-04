@@ -3,7 +3,8 @@
 ## Purpose
 
 Proposals and pricing: proposal and quote-line rules, VAT totals, PDF generation, electronic
-signature, public delivery by token, outcome recording, object storage. It is the one domain
+signature, public delivery by token, outcome recording, object storage (two drivers: S3/MinIO and local
+disk). It is the one domain
 package that other domain packages may import (tag `type:domain-api`).
 Nx tags: `type:domain`, `type:domain-api`, `scope:proposals`.
 
@@ -47,3 +48,7 @@ containers afterwards).
 - `signProposal` reads the content once and refuses a `contentHash` that differs from the displayed one.
 - PDF rendering needs Chrome (`PUPPETEER_EXECUTABLE_PATH` in CI).
 - `@nolvi/invoicing` reuses `escapeHtml` and `renderVatBlock`: changing their output changes invoice PDFs.
+- `StorageService` stays the DI token. `STORAGE_DRIVER` (`s3` default, or `local`) picks the driver; the disk driver
+  confines every key under `STORAGE_LOCAL_DIR` and `presignedGetObject` returns `null` in local mode.
+  The disk driver refuses writes (`InsufficientStorageError`, HTTP 507 in the API) when free space would fall under
+  `STORAGE_LOCAL_MIN_FREE_BYTES` (1 GiB default), reads with `O_NOFOLLOW`, and portal file names are sanitized in the key.

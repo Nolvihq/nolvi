@@ -1,9 +1,23 @@
-import { BadRequestException, Controller, HttpCode, Inject, NotFoundException, Param, Post, Req, UseInterceptors, UploadedFile } from "@nestjs/common";
+import {
+  BadRequestException,
+  Controller,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Inject,
+  NotFoundException,
+  Param,
+  Post,
+  Req,
+  UseInterceptors,
+  UploadedFile,
+} from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@nolvi/auth";
 import { forOrg } from "@nolvi/db";
-import { StorageService } from "@nolvi/proposals";
+import { InsufficientStorageError, StorageService } from "@nolvi/proposals";
+import { PORTAL_ACCEPTED_MIME } from "../portal/portal-file-download";
 import { requireOrg } from "../shared/require-org";
 
 // POST /api/contacts/:id/portal-files — upload agence vers le portail client (PORT-06).
@@ -15,32 +29,13 @@ import { requireOrg } from "../shared/require-org";
 
 const MAX_SIZE_BYTES = 25 * 1024 * 1024; // 25 Mo
 
-const ACCEPTED_MIME = new Set([
-  "application/pdf",
-  "application/zip",
-  "application/x-zip-compressed",
-  "application/octet-stream",
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "text/plain",
-  "text/csv",
-]);
-
 @Controller("api/contacts")
 export class PortalFilesController {
   constructor(@Inject(StorageService) private readonly storage: StorageService) {}
 
   // PORT-06 : upload d'un fichier depuis le dashboard agence vers le portail du contact.
   // Validations au boundary (T-8-upload) :
-  //  1. MIME via fileFilter (multer) — rejeté si non dans ACCEPTED_MIME
+  //  1. MIME via fileFilter (multer) — rejeté si non dans PORTAL_ACCEPTED_MIME (liste partagée avec le téléchargement)
   //  2. Taille 25 Mo via limits.fileSize (multer) + check file.size post-parse
   // Écriture : forOrg(orgId).portalFile.create (isolation cross-tenant T-8-crosstenant).
   @Post(":id/portal-files")
@@ -49,7 +44,7 @@ export class PortalFilesController {
     FileInterceptor("file", {
       limits: { fileSize: MAX_SIZE_BYTES },
       fileFilter: (_req, file, cb) => {
-        cb(null, ACCEPTED_MIME.has(file.mimetype));
+        cb(null, PORTAL_ACCEPTED_MIME.has(file.mimetype));
       },
     }),
   )
@@ -95,14 +90,19 @@ export class PortalFilesController {
     const fileId = crypto.randomUUID();
 
     // Upload vers MinIO bucket nolvi-portal-files (non public).
-    const objectKey = await this.storage.putPortalFile(
-      orgId,
-      contactId,
-      fileId,
-      file.originalname,
-      file.buffer,
-      file.mimetype,
-    );
+    // Disque presque plein (pilote local) : 507 avec clé i18n, aucune ligne PortalFile n'est créée.
+    let objectKey: string;
+    try {
+      objectKey = await this.storage.putPortalFile(orgId, contactId, fileId, file.originalname, file.buffer, file.mimetype);
+    } catch (error) {
+      if (error instanceof InsufficientStorageError) {
+        throw new HttpException(
+          { message: "Espace de stockage insuffisant, réessayez plus tard.", i18nKey: "api.crm.storage_insufficient" },
+          HttpStatus.INSUFFICIENT_STORAGE,
+        );
+      }
+      throw error;
+    }
 
     // Persiste la ligne PortalFile (forOrg injecte orgId — isolation cross-tenant T-8-crosstenant).
     const record = await forOrg(orgId).portalFile.create({
