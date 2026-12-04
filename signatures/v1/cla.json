@@ -1,3 +1,12 @@
 {
-   "signedContributors": []
+  "signedContributors": [
+    {
+      "name": "kr-subh",
+      "id": 230871912,
+      "comment_id": 7421953680,
+      "created_at": "2026-12-04T19:29:27Z",
+      "repoId": 1280129609,
+      "pullRequestNo": 109
+    }
+  ]
 }
