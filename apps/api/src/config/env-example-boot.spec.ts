@@ -25,7 +25,7 @@ describe(".env.example", () => {
   it("passe envValidationSchema avec ses valeurs vides conservées vides", () => {
     const fromExample = parseEnvExample();
     // Secrets requis factices : .env.example porte des placeholders trop courts ou volontairement non valides.
-    const input = {
+    const input: Record<string, string> = {
       ...fromExample,
       BETTER_AUTH_SECRET: "a".repeat(32),
       PORTAL_JWT_SECRET: "a".repeat(32),
