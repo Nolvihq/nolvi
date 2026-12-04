@@ -29,6 +29,7 @@
     "size_mb": "{{value}} Mo"
   },
   "footer": "Propulsé par Nolvi",
+  "loading_label": "Chargement…",
   "magic_link": {
     "loading_label": "Vérification en cours…"
   },

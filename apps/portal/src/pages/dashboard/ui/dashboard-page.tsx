@@ -80,7 +80,11 @@ export function DashboardPage() {
           </h2>
 
           {proposalsQuery.isLoading ? (
-            <div className="mt-2 space-y-2">
+            <div
+              className="mt-2 space-y-2"
+              role="status"
+              aria-label={t("portal:loading_label")}
+            >
               <Skeleton className="h-10 w-full" aria-hidden="true" />
               <Skeleton className="h-10 w-full" aria-hidden="true" />
               <Skeleton className="h-10 w-full" aria-hidden="true" />
@@ -124,7 +128,11 @@ export function DashboardPage() {
           </h2>
 
           {projectQuery.isLoading ? (
-            <div className="mt-2">
+            <div
+              className="mt-2"
+              role="status"
+              aria-label={t("portal:loading_label")}
+            >
               <Skeleton className="h-32 w-full" aria-hidden="true" />
             </div>
           ) : !projectQuery.data ? (
@@ -196,7 +204,11 @@ export function DashboardPage() {
           </h2>
 
           {paymentsQuery.isLoading ? (
-            <div className="mt-2 space-y-2">
+            <div
+              className="mt-2 space-y-2"
+              role="status"
+              aria-label={t("portal:loading_label")}
+            >
               <Skeleton className="h-10 w-full" aria-hidden="true" />
               <Skeleton className="h-10 w-full" aria-hidden="true" />
             </div>
@@ -245,7 +257,11 @@ export function DashboardPage() {
           </h2>
 
           {filesQuery.isLoading ? (
-            <div className="mt-2 space-y-2">
+            <div
+              className="mt-2 space-y-2"
+              role="status"
+              aria-label={t("portal:loading_label")}
+            >
               <Skeleton className="h-10 w-full" aria-hidden="true" />
               <Skeleton className="h-10 w-full" aria-hidden="true" />
             </div>

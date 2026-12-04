@@ -14,6 +14,7 @@ vi.mock("@/shared/lib/api", () => ({
     proposals: vi.fn(),
     project: vi.fn(),
     payments: vi.fn(),
+    files: vi.fn(),
   },
   PortalUnauthorizedError: class PortalUnauthorizedError extends Error {
     constructor() {
@@ -46,6 +47,24 @@ describe("DashboardPage", () => {
     vi.mocked(api.portalApi.proposals).mockResolvedValue([]);
     vi.mocked(api.portalApi.project).mockResolvedValue(null);
     vi.mocked(api.portalApi.payments).mockResolvedValue([]);
+    vi.mocked(api.portalApi.files).mockResolvedValue([]);
+  });
+
+  it("announces the four loading sections in French and English", async () => {
+    vi.mocked(api.portalApi.proposals).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(api.portalApi.project).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(api.portalApi.payments).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(api.portalApi.files).mockImplementation(() => new Promise(() => {}));
+
+    render(<DashboardPage />, { wrapper });
+
+    expect(screen.getAllByRole("status", { name: "Chargement…" })).toHaveLength(4);
+
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+
+    expect(screen.getAllByRole("status", { name: "Loading…" })).toHaveLength(4);
   });
 
   it("renders the 3 section headings in French by default", async () => {
