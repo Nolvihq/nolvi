@@ -49,6 +49,14 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Base images move on purpose, not through a bot. node: a new major is a runtime change (and odd
+    # majors are not LTS). nginx: the Dockerfiles stay on the stable branch (even minor, such as
+    # 1.30); an odd minor is the mainline branch.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "nginx"
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: docker-compose
     directory: "/"
