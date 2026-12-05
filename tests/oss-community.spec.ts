@@ -256,6 +256,7 @@ type DependabotUpdate = {
   cooldown?: { "default-days"?: number };
   groups?: Record<string, { "group-by"?: string }>;
   "target-branch"?: string;
+  ignore?: { "dependency-name"?: string; "update-types"?: string[] }[];
 };
 
 describe("Dependabot (OSS-02)", () => {
@@ -286,6 +287,14 @@ describe("Dependabot (OSS-02)", () => {
     );
     expect(byEcosystem("docker-compose").flatMap(dirsOf)).toContain("/");
     expect(byEcosystem("github-actions").flatMap(dirsOf)).toContain("/");
+  });
+
+  it("les images de base ne changent pas de branche par Dependabot : pas de majeure node, pas de mineure nginx (mainline)", () => {
+    const [docker] = byEcosystem("docker");
+    const ignored = (name: string): string[] =>
+      (docker?.ignore ?? []).filter((i) => i["dependency-name"] === name).flatMap((i) => i["update-types"] ?? []);
+    expect(ignored("node")).toEqual(["version-update:semver-major"]);
+    expect(ignored("nginx")).toEqual(["version-update:semver-minor"]);
   });
 
   it("aucune entrée ne vise une autre branche que la branche par défaut", () => {
