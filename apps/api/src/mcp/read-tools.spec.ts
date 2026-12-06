@@ -215,6 +215,12 @@ describe("e2e outils de lecture MCP (MCP-01, plan 08)", () => {
       expect(result.data).not.toHaveProperty("transmissionRulesApply");
     });
 
+    it("get_invoice n'expose ni plan ni statut de remboursement (D-21)", async () => {
+      const result = await mcpCallTool(app, keyA, "get_invoice", { invoiceId: invoiceA });
+      expect(result.data).not.toHaveProperty("refundPlan");
+      expect(result.data).not.toHaveProperty("creditNoteRefund");
+    });
+
     it("get_invoice sur la facture d'une autre org : message d'introuvable", async () => {
       const result = await mcpCallTool(app, keyA, "get_invoice", { invoiceId: invoiceB });
       expect(result.isError).toBe(true);

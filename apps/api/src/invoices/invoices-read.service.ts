@@ -5,6 +5,7 @@ import { sql } from "kysely";
 import { toInvoiceDto, type IssueInvoiceRow } from "@nolvi/invoicing";
 import { TransmissionReadService } from "../einvoicing/transmission-read.service";
 import { TransmissionRulesService } from "../einvoicing/transmission-rules.service";
+import { chooseRefundSource, type RefundSource } from "../refunds/refund-source";
 import { isDueDateRequired } from "./draft-issuance-facts";
 import {
   InvoiceDocType,
@@ -16,6 +17,9 @@ import {
   type InvoiceDto,
   type InvoiceListItemDto,
   type InvoicePaymentMethod,
+  type RefundPlanDto,
+  type RefundStatus,
+  toCents,
 } from "@nolvi/shared";
 
 // InvoicesReadService — read-model de facturation (INV-07/10, INVUI-01/03).
@@ -195,7 +199,7 @@ export class InvoicesReadService {
     const base = await this.getForOrg(orgId, id);
     if (!base) return null;
 
-    const [client, project, original, creditNote, paid, citedBy] = await Promise.all([
+    const [client, project, original, creditNote, paid, citedBy, paidPayments, depositPayment, refund] = await Promise.all([
       base.clientOrgId
         ? db
             .selectFrom("ClientOrg")
@@ -236,6 +240,30 @@ export class InvoicesReadService {
         .where("orgId", "=", orgId)
         .executeTakeFirst(),
       this.listCitedBy(orgId, id),
+      // v1.4 P2 : règlements PAID de la facture, source du plan de remboursement (lecture seule, aucun appel Stripe).
+      db
+        .selectFrom("Payment")
+        .select(["id", "amountCents", "paidAt", "status"])
+        .where("invoiceId", "=", id)
+        .where("orgId", "=", orgId)
+        .where("status", "=", "PAID")
+        .execute(),
+      base.depositPaymentId
+        ? db
+            .selectFrom("Payment")
+            .select(["id", "amountCents", "paidAt", "status"])
+            .where("id", "=", base.depositPaymentId)
+            .where("orgId", "=", orgId)
+            .executeTakeFirst()
+        : undefined,
+      db
+        .selectFrom("Refund")
+        .select("status")
+        .where("invoiceId", "=", id)
+        .where("orgId", "=", orgId)
+        .orderBy("createdAt", "desc")
+        .limit(1)
+        .executeTakeFirst(),
     ]);
 
     const flags = await this.transmissionRules.flagsFor(
@@ -269,7 +297,31 @@ export class InvoicesReadService {
         base.depositEmailStatus == null
           ? null
           : { status: base.depositEmailStatus as DepositEmailStatus, at: base.depositEmailAt },
+      refundPlan: creditNote == null ? this.refundPlanFor(base, paidPayments, depositPayment ?? null) : null,
+      creditNoteRefund: refund ? { status: refund.status as RefundStatus } : null,
     };
+  }
+
+  // D-01, C6 : ce que l'avoir fera de l'argent, déduit de la base seule (même règle que le crochet d'avoir, 02-03).
+  // Un avoir complet reprend le TTC de l'original en négatif (lignes miroir négatées) : sa valeur absolue est le TTC de
+  // l'original. Null hors facture émise ou payée, et pour un avoir.
+  private refundPlanFor(
+    base: InvoiceDto,
+    paidPayments: readonly { id: string; amountCents: number; paidAt: Date | null; status: string }[],
+    depositPayment: { id: string; amountCents: number; paidAt: Date | null; status: string } | null,
+  ): RefundPlanDto | null {
+    if (base.docType === InvoiceDocType.CREDIT_NOTE) return null;
+    if (base.status !== InvoiceStatus.ISSUED && base.status !== InvoiceStatus.PAID) return null;
+    const creditNoteTtcCents = toCents(new Decimal(base.ttcTotal ?? "0").abs());
+    const source: RefundSource = chooseRefundSource({
+      originalStatus: base.status,
+      depositPayment,
+      paidPayments,
+      creditNoteTtcCents,
+      now: new Date(),
+    });
+    if (source.kind === "NONE") return { kind: "NONE", amountCents: null, amountDiffers: false };
+    return { kind: source.kind, amountCents: source.amountCents, amountDiffers: source.amountCents !== creditNoteTtcCents };
   }
 
   // D-16 : échéance exigée seulement sur un brouillon de facture ; un avoir ou un document émis n'a plus à la saisir.
