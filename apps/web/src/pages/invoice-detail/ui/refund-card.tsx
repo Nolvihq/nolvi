@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, AlertTriangle, Info, Loader2, RotateCw } from "lucide-react";
-import type { RefundDto } from "@nolvi/shared";
+import { AlertCircle, AlertTriangle, ChevronDown, Info, Loader2, RotateCw } from "lucide-react";
+import type { RefundDto, RefundEventDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -10,17 +10,21 @@ import { toast } from "@/shared/ui/sonner";
 import { formatDate, formatDateTime } from "@/shared/lib/format";
 import { formatEur } from "@/shared/lib/format-eur";
 import { useStatusAnnouncement } from "@/shared/lib/use-status-announcement";
-import { TRANSMISSION_HUE_CLASS } from "@/entities/einvoicing/transmission-model";
+import { TRANSMISSION_HUE_CLASS, TRANSMISSION_MARKER_CLASS } from "@/entities/einvoicing/transmission-model";
 import { useCreditNoteRefund, useRetryRefund } from "@/entities/refund/api";
 import {
   isPolling,
   refundActionState,
   refundBadge,
+  hasRefundHistory,
   refundBodyKey,
+  refundEventKey,
+  refundEventTone,
   refundFactsKey,
   refundMethodKey,
   refundPanelTone,
   refundSepaNoticeKey,
+  splitTimeline,
   type RefundPanelTone,
 } from "@/entities/refund/model";
 
@@ -30,6 +34,7 @@ import {
 // reste émis et valide : le badge de l'avoir n'est jamais touché ici.
 
 const CENTS_PER_EUR = 100;
+const HISTORY_CAP = 5;
 const HTTP_CONFLICT = 409;
 const PANEL_BASE = "mt-3 rounded-md border p-3 text-sm";
 const PANEL_CLASS: Record<RefundPanelTone, string> = {
@@ -86,6 +91,56 @@ function RefundPanel({ refund }: { refund: RefundDto }) {
         <p className="mt-1 break-words">{t("refund:card.manual_note", { note })}</p>
       )}
     </Panel>
+  );
+}
+
+// Historique (S2, D-12) : du plus récent au plus ancien (ordre du serveur), cinq événements puis dépliage. Libellé
+// fixe par nature d'événement, aucun détail : ni code, ni message Stripe, ni nom d'utilisateur.
+function HistoryItem({ event }: { event: RefundEventDto }) {
+  const { t } = useTranslation();
+  return (
+    <li className="relative">
+      <span
+        aria-hidden="true"
+        className={`absolute -left-[21px] top-1.5 h-2 w-2 rounded-full ${TRANSMISSION_MARKER_CLASS[refundEventTone(event.kind)]}`}
+      />
+      <p className="break-words text-sm font-semibold text-slate-900">{t(refundEventKey(event.kind))}</p>
+      <time dateTime={event.occurredAt} className="block text-xs font-normal tabular-nums text-slate-500">
+        {formatDateTime(event.occurredAt)}
+      </time>
+    </li>
+  );
+}
+
+function History({ events }: { events: readonly RefundEventDto[] }) {
+  const { t } = useTranslation();
+  const listId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const { visible, hidden } = splitTimeline(events, HISTORY_CAP);
+  const shown = expanded ? events : visible;
+
+  return (
+    <section className="mt-4">
+      <h3 className="text-base font-semibold text-slate-900">{t("refund:history.title")}</h3>
+      <ol id={listId} className="mt-3 flex flex-col gap-4 border-l border-slate-200 pl-4">
+        {shown.map((event, index) => (
+          <HistoryItem key={`${event.occurredAt}-${event.kind}-${index}`} event={event} />
+        ))}
+      </ol>
+      {hidden.length > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-2"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <ChevronDown className={`h-4 w-4 ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+          {expanded ? t("refund:history.hide") : t("refund:history.show_more", { count: hidden.length })}
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -152,6 +207,8 @@ export function RefundCardView({ refund, creditNoteNumber, isOwner, onRetry, ret
 
       {actions.showOwnerOnly && <p className="mt-3 text-xs text-slate-500">{t("refund:card.owner_only")}</p>}
       {actions.showWait && <p className="mt-3 text-xs text-slate-500">{t("refund:card.wait")}</p>}
+
+      {hasRefundHistory(refund.events) && <History events={refund.events} />}
     </section>
   );
 }

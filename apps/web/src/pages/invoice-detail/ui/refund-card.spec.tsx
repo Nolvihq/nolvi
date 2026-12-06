@@ -186,3 +186,51 @@ describe("RefundCardView : panneaux et actions (S2)", () => {
     }
   });
 });
+
+const event = (kind: RefundDto["events"][number]["kind"], day: number): RefundDto["events"][number] => ({
+  kind,
+  code: null,
+  occurredAt: `2026-12-${String(day).padStart(2, "0")}T10:00:00.000Z`,
+});
+
+describe("RefundCardView : historique (S2, D-12)", () => {
+  it("7 événements : 5 éléments, le bouton d'extension fermé avec le bon nombre et son aria-controls", () => {
+    const events = [
+      event("SUCCEEDED", 7),
+      event("FAILED", 6),
+      event("RETRIED", 5),
+      event("FAILED", 4),
+      event("SUBMITTED", 3),
+      event("RESUMED", 2),
+      event("CREATED", 1),
+    ];
+    const html = render(refund({ events }));
+    const list = html.match(/<ol id="([^"]+)"[^>]*>(.*?)<\/ol>/);
+    expect(list).not.toBeNull();
+    expect((list?.[2].match(/<li/g) ?? []).length).toBe(5);
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain(`aria-controls="${list?.[1]}"`);
+    expect(html).toContain("Afficher les 2 événements précédents");
+  });
+
+  it("5 événements : pas de bouton d'extension", () => {
+    const events = [event("FAILED", 5), event("RETRIED", 4), event("FAILED", 3), event("SUBMITTED", 2), event("CREATED", 1)];
+    expect(render(refund({ events }))).not.toContain("aria-expanded");
+  });
+
+  it("une seule entrée CREATED : aucun historique", () => {
+    const html = render(refund({ events: [event("CREATED", 1)] }));
+    expect(html).not.toContain("Historique");
+    expect(html).not.toContain("<ol");
+  });
+
+  it("libellé fixe et date, jamais un code ni un message", () => {
+    const html = render(
+      refund({ events: [{ kind: "FAILED", code: "card_declined: message Stripe", occurredAt: "2026-12-05T09:00:00.000Z" }, event("CREATED", 1)] }),
+    );
+    expect(html).toContain("Historique");
+    expect(html).toContain("Remboursement en échec");
+    expect(html).toContain('dateTime="2026-12-05T09:00:00.000Z"');
+    expect(html).not.toContain("card_declined");
+  });
+});
