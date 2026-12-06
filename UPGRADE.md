@@ -2,6 +2,8 @@
 
 This document describes how to upgrade an existing self-hosted instance (v1.2 to v1.3, and the release after 1.3.0). The full install, backup and update procedure is in [docs/self-hosting.md](docs/self-hosting.md).
 
+The commands below use `$COMPOSE`: set it first, as shown in [Before any update](#before-any-update), even if you jump straight to a section.
+
 Some startup errors and log lines are still written in French. They are quoted word for word in code spans, so that you can search your logs for them.
 
 ## Before any update
@@ -164,7 +166,7 @@ The columns concerned in the `Payment` table are `legacyUninvoiced` (historical 
 
 ## Node 22 image
 
-The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you install from source, rebuild the image: `$COMPOSE build api`. For local development, use Node 22.
+The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you install from source, rebuild the image: `$COMPOSE build api`. With the release images, pull it: `$COMPOSE pull api`. For local development, use Node 22.
 
 ## New environment variables
 
