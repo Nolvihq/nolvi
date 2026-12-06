@@ -17,6 +17,7 @@ import {
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
+import { formatEur } from "@/shared/lib/format-eur";
 import { useCreateCreditNote } from "@/entities/invoice/api";
 import {
   apiErrorCode,
@@ -25,21 +26,27 @@ import {
   mutationErrorMessage,
 } from "@/entities/invoice/model";
 import { ORG_SETTINGS_KEY } from "@/entities/legal/api";
-import { citedRefusalEntries, creditNoteDepositNotices, creditNoteRefundWarning } from "../model";
+import { refundPlanNotice } from "@/entities/refund/model";
+import { citedRefusalEntries, creditNoteDepositNotices } from "../model";
 
 // Confirmation destructive avant création d'un avoir total (D-05, B-06). Le serveur reste l'autorité
 // (owner-only 403, un seul avoir par facture 409 CREDIT_NOTE_EXISTS, acompte cité 409 DEPOSIT_CITED D-20,
 // identité légale incomplète 400). Le 409 est aiguillé sur le code du corps, jamais sur le statut seul. Le dialog
 // reste ouvert pendant l'envoi et après un refus légal ou d'acompte cité : il liste les manques ou les
-// factures à avoirer d'abord, un nouvel essai se fait en un clic.
+// factures à avoirer d'abord, un nouvel essai se fait en un clic. Le clic est le consentement au remboursement (D-01) :
+// l'avis et le libellé du bouton viennent du plan serveur seul (`refundPlan`), jamais d'un moyen de paiement (C6).
 
 const HTTP_FORBIDDEN = 403;
 const CREDIT_NOTE_EXISTS_CODE = "CREDIT_NOTE_EXISTS";
 const DEPOSIT_CITED_CODE = "DEPOSIT_CITED";
+const CENTS_PER_EUR = 100;
 const LINK_CLASS = "text-slate-900 underline underline-offset-2";
 
 interface CreditNoteDialogProps {
-  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "lines" | "isDeposit" | "docType">;
+  invoice: Pick<
+    InvoiceDetailDto,
+    "id" | "invoiceNumber" | "lines" | "isDeposit" | "docType" | "refundPlan" | "ttcTotal"
+  >;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Slot fourni par la page : mêmes libellés et actions que la checklist d'émission (la feature n'importe pas la page). */
@@ -54,10 +61,20 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
   const [citedBy, setCitedBy] = useState<{ id: string; label: string }[] | null>(null);
   const { mutate, isPending } = useCreateCreditNote();
   const label = invoice.invoiceNumber ?? t("invoice-issue:credit_note.this_invoice");
-  const refundWarning = creditNoteRefundWarning(invoice.status);
+  const refundNotice = refundPlanNotice(invoice.refundPlan);
+  const planKind = invoice.refundPlan?.kind ?? "NONE";
+  const planAmount = formatEur((invoice.refundPlan?.amountCents ?? 0) / CENTS_PER_EUR);
   const hasTimeLines = invoice.lines.some((line) => line.sourceType === "TIME");
   const hasBudgetLines = invoice.lines.some((line) => line.sourceType === "BUDGET");
   const depositNotices = creditNoteDepositNotices(invoice);
+
+  // Le toast cite l'avoir d'abord, puis le remboursement selon le plan ; il n'affirme jamais qu'il a abouti.
+  const createdToastMessage = (number: string | null): string => {
+    if (number === null) return t("invoice-issue:credit_note.toast.created");
+    if (planKind === "STRIPE") return t("refund:toast.created_stripe", { number });
+    if (planKind === "MANUAL") return t("refund:toast.created_manual", { number });
+    return t("invoice-issue:credit_note.toast.created_numbered", { number });
+  };
 
   const handleOpenChange = (next: boolean) => {
     if (isPending) return;
@@ -76,17 +93,12 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
     setCitedBy(null);
     mutate(invoice.id, {
       onSuccess: (creditNote) => {
-        toast.success(
-          creditNote.invoiceNumber
-            ? t("invoice-issue:credit_note.toast.created_numbered", { number: creditNote.invoiceNumber })
-            : t("invoice-issue:credit_note.toast.created"),
-          {
-            action: {
-              label: t("invoice-issue:credit_note.toast.view"),
-              onClick: () => navigate(`/invoices/${creditNote.id}`),
-            },
+        toast.success(createdToastMessage(creditNote.invoiceNumber), {
+          action: {
+            label: t("invoice-issue:credit_note.toast.view"),
+            onClick: () => navigate(`/invoices/${creditNote.id}`),
           },
-        );
+        });
         onOpenChange(false);
       },
       onError: (error) => {
@@ -133,13 +145,24 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
             </p>
           ))}
         </AlertDialogHeader>
-        {refundWarning && (
+        {refundNotice && (
           <div
             role="status"
             className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700"
           >
             <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p className="flex-1">{refundWarning}</p>
+            <div className="flex-1">
+              <p>
+                {refundNotice.key === "refund:plan.stripe"
+                  ? t("refund:plan.stripe", { amount: planAmount })
+                  : t("refund:plan.manual")}
+              </p>
+              {refundNotice.showGap && (
+                <p className="mt-1 text-xs text-slate-500">
+                  {t("refund:plan.amount_gap", { paid: planAmount, total: formatEur(invoice.ttcTotal) })}
+                </p>
+              )}
+            </div>
           </div>
         )}
         {legalMissing && (
@@ -189,7 +212,11 @@ export function CreditNoteDialog({ invoice, open, onOpenChange, renderLegalMissi
               disabled={isPending}
               aria-busy={isPending}
             >
-              {isPending ? t("invoice-issue:credit_note.confirm_pending") : t("invoice-issue:credit_note.confirm")}
+              {isPending
+                ? t("invoice-issue:credit_note.confirm_pending")
+                : planKind === "STRIPE"
+                  ? t("refund:plan.confirm_refund")
+                  : t("invoice-issue:credit_note.confirm")}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>
