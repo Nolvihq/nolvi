@@ -1,34 +1,119 @@
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { AlertCircle, AlertTriangle, Info, Loader2, RotateCw } from "lucide-react";
 import type { RefundDto } from "@nolvi/shared";
+import { ApiError } from "@/shared/api/client";
 import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { formatDateTime } from "@/shared/lib/format";
+import { toast } from "@/shared/ui/sonner";
+import { formatDate, formatDateTime } from "@/shared/lib/format";
 import { formatEur } from "@/shared/lib/format-eur";
+import { useStatusAnnouncement } from "@/shared/lib/use-status-announcement";
 import { TRANSMISSION_HUE_CLASS } from "@/entities/einvoicing/transmission-model";
-import { useCreditNoteRefund } from "@/entities/refund/api";
-import { isPolling, refundBadge, refundFactsKey } from "@/entities/refund/model";
+import { useCreditNoteRefund, useRetryRefund } from "@/entities/refund/api";
+import {
+  isPolling,
+  refundActionState,
+  refundBadge,
+  refundBodyKey,
+  refundFactsKey,
+  refundMethodKey,
+  refundPanelTone,
+  refundSepaNoticeKey,
+  type RefundPanelTone,
+} from "@/entities/refund/model";
 
 // Carte « Remboursement » de la fiche d'un avoir (02-UI-SPEC S2, RFD-02, RFD-05, D-20). Le web met en forme ce que
-// l'API renvoie : il ne calcule ni statut, ni motif de blocage, ni montant. Aucun identifiant ni message Stripe
-// n'est jamais affiché (D-12). L'avoir reste émis et valide : le badge de l'avoir n'est jamais touché ici.
+// l'API renvoie : il ne calcule ni statut, ni motif de blocage, ni montant, ni droit d'agir (`canRetry` et
+// `canMarkManual` viennent du serveur). Aucun identifiant ni message Stripe n'est jamais affiché (D-12). L'avoir
+// reste émis et valide : le badge de l'avoir n'est jamais touché ici.
 
 const CENTS_PER_EUR = 100;
+const HTTP_CONFLICT = 409;
+const PANEL_BASE = "mt-3 rounded-md border p-3 text-sm";
+const PANEL_CLASS: Record<RefundPanelTone, string> = {
+  red: `${PANEL_BASE} border-red-200 bg-red-50 text-red-700`,
+  amber: `${PANEL_BASE} border-amber-300 bg-amber-50 text-amber-700`,
+  slate: `${PANEL_BASE} border-slate-200 bg-slate-50 text-slate-600`,
+};
+const PANEL_ICON: Record<RefundPanelTone, typeof Info> = { red: AlertCircle, amber: AlertTriangle, slate: Info };
+
+// Date citée dans le texte du panneau : réussite, échec tardif ou jour saisi par l'owner (AAAA-MM-JJ à minuit UTC).
+function panelDate(refund: RefundDto): string {
+  if (refund.status === "SUCCEEDED") return formatDate(refund.succeededAt);
+  if (refund.status === "MANUAL_DONE") return formatDate(refund.manual?.date ?? null);
+  return formatDate(refund.failedAt);
+}
+
+interface PanelProps {
+  tone: RefundPanelTone;
+  children: ReactNode;
+}
+
+// Le panneau rouge n'a role=alert qu'au premier rendu, donc à son apparition, jamais à un rafraîchissement de 30 s.
+function Panel({ tone, children }: PanelProps) {
+  const [firstRender, setFirstRender] = useState(true);
+  useEffect(() => setFirstRender(false), []);
+  const Icon = PANEL_ICON[tone];
+  const role = tone === "red" ? (firstRender ? "alert" : undefined) : "status";
+  return (
+    <div role={role} className={PANEL_CLASS[tone]}>
+      <div className="flex items-start gap-2">
+        <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className="min-w-0 break-words">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function RefundPanel({ refund }: { refund: RefundDto }) {
+  const { t } = useTranslation();
+  const sepaNoticeKey = refundSepaNoticeKey(refund);
+  const method = refund.manual !== null ? t(refundMethodKey(refund.manual.method)) : "";
+  const note = refund.manual?.note ?? null;
+  return (
+    <Panel tone={refundPanelTone(refund.status)}>
+      <p>
+        {t(refundBodyKey(refund), {
+          amount: formatEur(refund.amountCents / CENTS_PER_EUR),
+          date: panelDate(refund),
+          method,
+        })}
+      </p>
+      {sepaNoticeKey !== null && <p className="mt-1">{t(sepaNoticeKey)}</p>}
+      {refund.status === "MANUAL_DONE" && note !== null && note !== "" && (
+        <p className="mt-1 break-words">{t("refund:card.manual_note", { note })}</p>
+      )}
+    </Panel>
+  );
+}
 
 export interface RefundCardViewProps {
   refund: RefundDto;
   creditNoteNumber: string;
+  isOwner: boolean;
+  onRetry: () => void;
+  retryPending: boolean;
+  // Absent tant que la fenêtre de marquage manuel n'est pas branchée : le bouton n'est alors pas rendu.
+  onMarkManual?: () => void;
 }
 
-export function RefundCardView({ refund, creditNoteNumber }: RefundCardViewProps) {
+export function RefundCardView({ refund, creditNoteNumber, isOwner, onRetry, retryPending, onMarkManual }: RefundCardViewProps) {
   const { t } = useTranslation();
   const badge = refundBadge(refund);
+  const badgeLabel = t(badge.labelKey);
+  const announcement = useStatusAnnouncement(badgeLabel, (label) => t("refund:sr.status_changed", { label }));
+  const actions = refundActionState(refund, isOwner);
+  const showMarkManual = actions.showMarkManual && onMarkManual !== undefined;
 
   return (
     <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold text-slate-900">{t("refund:card.title")}</h2>
         <div aria-live="polite" aria-atomic="true">
-          <Badge className={`${TRANSMISSION_HUE_CLASS[badge.tone]} whitespace-nowrap`}>{t(badge.labelKey)}</Badge>
+          <Badge className={`${TRANSMISSION_HUE_CLASS[badge.tone]} whitespace-nowrap`}>{badgeLabel}</Badge>
+          {announcement !== "" && <span className="sr-only">{announcement}</span>}
         </div>
       </div>
 
@@ -42,6 +127,31 @@ export function RefundCardView({ refund, creditNoteNumber }: RefundCardViewProps
       </p>
 
       {isPolling(refund.status) && <p className="mt-3 text-xs text-slate-500">{t("refund:card.polling")}</p>}
+
+      <RefundPanel refund={refund} />
+
+      {(actions.showRetry || showMarkManual) && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {actions.showRetry && (
+            <Button variant="outline" disabled={retryPending} aria-busy={retryPending} onClick={onRetry}>
+              {retryPending ? (
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              ) : (
+                <RotateCw className="h-4 w-4" aria-hidden="true" />
+              )}
+              {t("refund:action.retry")}
+            </Button>
+          )}
+          {showMarkManual && (
+            <Button variant="outline" onClick={onMarkManual}>
+              {t("refund:action.mark_manual")}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {actions.showOwnerOnly && <p className="mt-3 text-xs text-slate-500">{t("refund:card.owner_only")}</p>}
+      {actions.showWait && <p className="mt-3 text-xs text-slate-500">{t("refund:card.wait")}</p>}
     </section>
   );
 }
@@ -50,17 +160,40 @@ export interface RefundCardProps {
   creditNoteId: string;
   creditNoteNumber: string;
   enabled: boolean;
+  isOwner: boolean;
+  onMarkManual?: () => void;
 }
 
 // Conteneur : squelette au premier chargement, rien en cas d'erreur (la fiche de l'avoir reste utilisable) et rien
 // sans remboursement (avoir antérieur à la phase ou sans net à rembourser, D-04).
-export function RefundCard({ creditNoteId, creditNoteNumber, enabled }: RefundCardProps) {
+export function RefundCard({ creditNoteId, creditNoteNumber, enabled, isOwner, onMarkManual }: RefundCardProps) {
+  const { t } = useTranslation();
   const { data, isLoading, isError } = useCreditNoteRefund(creditNoteId, enabled);
+  const retry = useRetryRefund(creditNoteId);
 
   if (!enabled || isError) return null;
   if (isLoading) return <Skeleton className="mb-6 h-24 w-full" />;
   const refund = data?.refund ?? null;
   if (refund === null) return null;
 
-  return <RefundCardView refund={refund} creditNoteNumber={creditNoteNumber} />;
+  // 409 : le remboursement a bougé entre-temps (la carte est relue par le hook). Texte fixe, jamais celui de l'API.
+  const onRetry = () =>
+    retry.mutate(undefined, {
+      onSuccess: () => toast.success(t("refund:toast.retry_ok")),
+      onError: (error) =>
+        toast.error(
+          error instanceof ApiError && error.status === HTTP_CONFLICT ? t("refund:toast.conflict") : t("refund:toast.retry_error"),
+        ),
+    });
+
+  return (
+    <RefundCardView
+      refund={refund}
+      creditNoteNumber={creditNoteNumber}
+      isOwner={isOwner}
+      onRetry={onRetry}
+      retryPending={retry.isPending}
+      onMarkManual={onMarkManual}
+    />
+  );
 }

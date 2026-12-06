@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { AlertCircle, AlertTriangle, ChevronDown, ExternalLink, FileMinus, Loader2, RotateCw } from "lucide-react";
@@ -14,6 +14,7 @@ import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { formatDateTime } from "@/shared/lib/format";
+import { useStatusAnnouncement } from "@/shared/lib/use-status-announcement";
 import { useInvoiceTransmission, useResendCollection, useRetryTransmission } from "@/entities/einvoicing/transmission-api";
 import {
   TRANSMISSION_HUE_CLASS,
@@ -153,23 +154,6 @@ function Timeline({ events }: { events: readonly InvoiceTransmissionEventDto[] }
       )}
     </section>
   );
-}
-
-// Annonce lecteur d'écran (S6) : un texte sr-only par changement réel de libellé, jamais au premier rendu ni à un
-// rafraîchissement sans changement. La référence locale garde le libellé du rendu précédent (aucun toast).
-function useStatusAnnouncement(labelKey: string): string {
-  const { t } = useTranslation();
-  const previousKey = useRef<string | null>(null);
-  const [announcement, setAnnouncement] = useState("");
-
-  useEffect(() => {
-    if (previousKey.current !== null && previousKey.current !== labelKey) {
-      setAnnouncement(t("einvoicing:sr.status_changed", { label: t(labelKey) }));
-    }
-    previousKey.current = labelKey;
-  }, [labelKey, t]);
-
-  return announcement;
 }
 
 type CardFlags = Pick<InvoiceActionFlags, "showCreditNote" | "creditNoteEnabled" | "creditNoteDisabledReason">;
@@ -429,7 +413,8 @@ export function TransmissionCardView({
   const { t } = useTranslation();
   const badge = transmissionBadge(transmission);
   const { status } = transmission;
-  const announcement = useStatusAnnouncement(badge.labelKey);
+  const badgeLabel = t(badge.labelKey);
+  const announcement = useStatusAnnouncement(badgeLabel, (label) => t("einvoicing:sr.status_changed", { label }));
   // PENDING sain, SUBMITTING et SUBMITTED : le statut va encore changer tout seul (S4a).
   const updating =
     (status === "PENDING" && !transmission.connectionBlocked) || status === "SUBMITTING" || status === "SUBMITTED";

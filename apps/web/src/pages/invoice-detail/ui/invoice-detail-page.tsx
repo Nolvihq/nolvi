@@ -233,6 +233,7 @@ export function InvoiceDetailPage() {
           creditNoteId={invoice.id}
           creditNoteNumber={invoice.invoiceNumber ?? ""}
           enabled={invoice.status !== "DRAFT"}
+          isOwner={isOwner}
         />
       )}
 
