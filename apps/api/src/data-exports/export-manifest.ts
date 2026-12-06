@@ -85,6 +85,9 @@ export const EXPORT_MANIFEST: Record<string, ExportManifestEntry> = {
   InvoiceTransmissionEvent: ofOrg("invoice-transmission-events"),
   // v1.3 phase 7 : outbox de la notification d'encaissement (212), aucune colonne secrète.
   InvoiceCollectionNotice: ofOrg("invoice-collection-notices"),
+  // v1.4 phase 2 : outbox du remboursement sur avoir et son journal. Le code d'échec est borné, aucun secret.
+  Refund: ofOrg("refunds"),
+  RefundEvent: ofOrg("refund-events"),
   InstanceState: excluded("InstanceState"),
   LegalAcceptance: excluded("LegalAcceptance"),
   OrgExport: excluded("OrgExport"),

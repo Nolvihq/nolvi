@@ -1,0 +1,15 @@
+import type { Provider, Type } from "@nestjs/common";
+import { CREDIT_NOTE_ISSUED_HOOK } from "@nolvi/invoicing";
+import { RefundIntentHook } from "./refund-intent.hook";
+import { RefundRowsWriter } from "./refund-rows.writer";
+
+// Tableaux DI du remboursement sur avoir (v1.4 phase 2). Pas de module Nest dédié : comme EINVOICING_*, les services sont
+// des providers plats d'AppModule, qui étale ces deux tableaux. Les plans suivants les remplissent sans retoucher
+// app.module.ts (envoi Stripe, relevé, webhook, lectures pour le web).
+export const REFUND_PROVIDERS: Provider[] = [
+  RefundRowsWriter,
+  RefundIntentHook,
+  // Le domaine invoicing appelle ce jeton dans sa transaction d'avoir (@Optional : nul sans cette liaison).
+  { provide: CREDIT_NOTE_ISSUED_HOOK, useExisting: RefundIntentHook },
+];
+export const REFUND_CONTROLLERS: Type<unknown>[] = [];

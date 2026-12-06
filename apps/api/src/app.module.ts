@@ -86,6 +86,7 @@ import { OrgDeletionService } from "./org-deletion/org-deletion.service";
 import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports/data-exports.providers";
 import { MCP_CONTROLLERS, MCP_PROVIDERS } from "./mcp/mcp.providers";
 import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvoicing.providers";
+import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers";
 
 // App shell NestJS (FOUND-02/03). AuthModule.forRoot monte l'instance Better Auth (source
 // canonique org) + installe un AuthGuard GLOBAL : toutes les routes sont protégées par défaut.
@@ -149,6 +150,7 @@ import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvo
     ...DATA_EXPORTS_CONTROLLERS,
     ...MCP_CONTROLLERS,
     ...EINVOICING_CONTROLLERS,
+    ...REFUND_CONTROLLERS,
     OrgDeletionController,
   ],
   // PROPOSAL_GENERATOR (token DI Symbol) : fournisseur déclaré par AI_PROVIDER, lu au démarrage (D-12, D-13) ;
@@ -200,6 +202,7 @@ import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvo
     ...DATA_EXPORTS_PROVIDERS,
     ...MCP_PROVIDERS,
     ...EINVOICING_PROVIDERS,
+    ...REFUND_PROVIDERS,
     OrgDeletionService,
   ],
 })
