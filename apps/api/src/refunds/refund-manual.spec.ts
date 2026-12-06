@@ -202,6 +202,33 @@ describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real 
       expect((await reload(refundId)).status).toBe("MANUAL_REQUIRED");
     });
 
+    // WR-01 : IsISO8601 strict accepte aussi les formes ordinale, semaine et basique, qui ne sont pas un jour AAAA-MM-JJ.
+    // L'avoir est daté du 1er janvier de l'an dernier : sans cela, ces chaînes sortent déjà des bornes et le défaut ne se voit pas.
+    const parisYear = () => Number(parisToday(new Date()).slice(0, 4));
+    const NON_CALENDAR_FORMS: [string, (year: number) => string][] = [
+      ["ordinale", (year) => `${year}-050`],
+      ["semaine", (year) => `${year}-W10-3`],
+      ["basique", (year) => `${year}0315`],
+    ];
+    it.each(NON_CALENDAR_FORMS)(
+      "WR-01 : date %s : 400 date_out_of_range avant tout appel Stripe, la ligne ne change pas",
+      async (_label, build) => {
+        const year = parisYear() - 1;
+        const stripeId = `re_wr01_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: stripeId }, { failureCode: "REQUIRES_ACTION" });
+        await app.basePrisma.$executeRaw`UPDATE "Invoice" SET "issuedAt" = ${`${year}-01-01T12:00:00`}::timestamp WHERE "id" = ${creditNoteId}`;
+        stripe.willReturn({ id: stripeId, status: "requires_action" });
+
+        const res = await markManual(owner.cookie, creditNoteId, { date: build(year), method: "TRANSFER" });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({ message: frApi.refunds.date_out_of_range });
+        expect(stripe.retrieveCalls).toHaveLength(0);
+        expect(stripe.refundCancelCalls).toHaveLength(0);
+        expect(await reload(refundId)).toMatchObject({ status: "FAILED", failureCode: "REQUIRES_ACTION", manualDate: null });
+      },
+    );
+
     it.each<[string, unknown]>([
       ["note de 501 caractères", { date: parisToday(new Date()), method: "TRANSFER", note: "x".repeat(501) }],
       ["moyen CASH inconnu", { date: parisToday(new Date()), method: "CASH" }],
