@@ -3,7 +3,8 @@ import type { Prisma } from "@nolvi/db";
 import type { CreditNoteIssuedHook } from "@nolvi/invoicing";
 import { toCents, type InvoiceDto } from "@nolvi/shared";
 import Decimal from "decimal.js";
-import { RefundRowsWriter } from "./refund-rows.writer";
+import { chooseRefundSource, type RefundSource } from "./refund-source";
+import { RefundRowsWriter, type RefundIntent } from "./refund-rows.writer";
 
 // RefundIntentHook : corps du crochet d'avoir (CREDIT_NOTE_ISSUED_HOOK, v1.4 phase 2, RFD-01, D-02).
 //
@@ -40,25 +41,49 @@ export class RefundIntentHook implements CreditNoteIssuedHook {
     if (cn.correctedInvoiceId == null) return;
     const original = await tx.invoice.findFirst({
       where: { id: cn.correctedInvoiceId, orgId: cn.orgId },
-      select: { id: true, status: true, depositPaymentId: true, paymentMethod: true },
+      select: { id: true, status: true, depositPaymentId: true },
     });
     if (original == null) return;
-    const paid = await tx.payment.findMany({
+    // L'avoir ne porte jamais depositPaymentId (C7c) : le Payment d'un acompte se retrouve par l'original.
+    const depositPayment =
+      original.depositPaymentId == null
+        ? null
+        : await tx.payment.findFirst({
+            where: { id: original.depositPaymentId, orgId: cn.orgId },
+            select: { id: true, status: true, amountCents: true, paidAt: true },
+          });
+    const paidPayments = await tx.payment.findMany({
       where: { orgId: cn.orgId, invoiceId: original.id, status: "PAID" },
+      select: { id: true, amountCents: true, paidAt: true },
     });
-    // Un avoir porte un total négatif (lignes miroir négatées) : le montant remboursable est sa valeur absolue.
-    const creditNoteCents = toCents(new Decimal(cn.ttcTotal ?? "0").abs());
-    if (paid.length !== 1 || creditNoteCents <= 0) return;
-    await this.writer.insertIfAbsent(tx, {
-      orgId: cn.orgId,
-      creditNoteId: cn.id,
-      invoiceId: original.id,
-      paymentId: paid[0].id,
-      status: "QUEUED",
-      blockReason: null,
-      // D-08 : le remboursement est le montant encaissé en entier, lu sur le paiement.
-      amountCents: paid[0].amountCents,
-      failureCode: null,
+    const source = chooseRefundSource({
+      originalStatus: original.status,
+      depositPayment,
+      paidPayments,
+      // Un avoir porte un total négatif (lignes miroir négatées) : le montant de référence est sa valeur absolue.
+      creditNoteTtcCents: toCents(new Decimal(cn.ttcTotal ?? "0").abs()),
+      now: new Date(),
     });
+    const intent = this.toIntent(cn, original.id, source);
+    if (intent == null) return;
+    if (source.kind === "MANUAL" && source.code === "MULTIPLE_PAYMENTS") {
+      // D-12 : l'identifiant de la facture seulement, jamais un montant ni un identifiant Stripe.
+      this.logger.warn(`Plusieurs paiements encaissés sur la facture ${original.id} : remboursement à faire à la main.`);
+    }
+    await this.writer.insertIfAbsent(tx, intent);
+  }
+
+  // STRIPE devient QUEUED, MANUAL devient MANUAL_REQUIRED (paiement nul, code d'échec borné), NONE n'écrit rien.
+  // Jamais de ligne BLOCKED ici (C2).
+  private toIntent(cn: InvoiceDto, originalId: string, source: RefundSource): RefundIntent | null {
+    const common = { orgId: cn.orgId, creditNoteId: cn.id, invoiceId: originalId, blockReason: null } as const;
+    switch (source.kind) {
+      case "STRIPE":
+        return { ...common, paymentId: source.paymentId, status: "QUEUED", amountCents: source.amountCents, failureCode: null };
+      case "MANUAL":
+        return { ...common, paymentId: null, status: "MANUAL_REQUIRED", amountCents: source.amountCents, failureCode: source.code };
+      case "NONE":
+        return null;
+    }
   }
 }
