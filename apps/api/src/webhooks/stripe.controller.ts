@@ -11,6 +11,7 @@ import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { PaymentService, STRIPE_CLIENT, type StripeLike } from "@nolvi/payments";
 import { InvoicePayService } from "../invoices/invoice-pay.service";
 import { DepositInvoiceService } from "../invoices/deposit-invoice.service";
+import { RefundWebhookService } from "../refunds/refund-webhook.service";
 
 // StripeWebhookController — POST /api/webhooks/stripe
 //
@@ -41,6 +42,7 @@ export class StripeWebhookController {
     @Inject(PaymentService) private readonly payments: PaymentService,
     @Inject(InvoicePayService) private readonly invoicePay: InvoicePayService,
     @Inject(DepositInvoiceService) private readonly depositInvoices: DepositInvoiceService,
+    @Inject(RefundWebhookService) private readonly refunds: RefundWebhookService,
     @Inject(EventEmitter2) private readonly events: EventEmitter2,
   ) {}
 
@@ -90,6 +92,12 @@ export class StripeWebhookController {
         await this.invoicePay.markInvoicePaidForPaymentIntent(paymentIntent.id);
         // DEP-01 (D-01) : facture d'acompte FA payée, rejouable à chaque livraison ; un refus de checklist ne lève pas.
         await this.depositInvoices.ensureForPaymentIntent(paymentIntent.id);
+      }
+      // RFD-02 : les événements de remboursement sont des déclencheurs, l'état vient de refunds.retrieve ; l'organisation
+      // vient de la ligne en base, jamais des métadonnées. Seuls refund.updated et refund.failed sont écoutés : l'ancien
+      // événement déprécié charge.refund.updated ne l'est pas (C5). Une erreur remonte (500) pour que Stripe relivre.
+      if (event.type === "refund.updated" || event.type === "refund.failed") {
+        await this.refunds.onRefundEvent(event);
       }
     } finally {
       // Le Payment est PAID une fois handleWebhookEvent commité : payment.received reste émis même si la

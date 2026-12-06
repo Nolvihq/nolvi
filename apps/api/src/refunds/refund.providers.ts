@@ -5,6 +5,7 @@ import { RefundDispatchService } from "./refund-dispatch.service";
 import { RefundIntentHook } from "./refund-intent.hook";
 import { RefundRowsWriter } from "./refund-rows.writer";
 import { RefundSyncService } from "./refund-sync.service";
+import { RefundWebhookService } from "./refund-webhook.service";
 
 // Tableaux DI du remboursement sur avoir (v1.4 phase 2). Pas de module Nest dédié : comme EINVOICING_*, les services sont
 // des providers plats d'AppModule, qui étale ces deux tableaux. Les plans suivants les remplissent sans retoucher
@@ -15,6 +16,7 @@ export const REFUND_PROVIDERS: Provider[] = [
   RefundSyncService,
   RefundDispatchService,
   RefundDispatchJob,
+  RefundWebhookService,
   // Le domaine invoicing appelle ce jeton dans sa transaction d'avoir (@Optional : nul sans cette liaison).
   { provide: CREDIT_NOTE_ISSUED_HOOK, useExisting: RefundIntentHook },
 ];
