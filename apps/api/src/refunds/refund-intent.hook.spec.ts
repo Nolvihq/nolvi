@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { Logger } from "@nestjs/common";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { signup } from "../test-helpers/time-fixtures";
@@ -61,14 +62,14 @@ describe("e2e RFD-01 : un avoir sur facture payée Stripe écrit une ligne Refun
   }
 
   // Paiement Stripe PAID rattaché à la facture, puis facture PAID (amorçage direct : le chemin webhook est prouvé ailleurs).
-  async function seedPaidPayment(invoiceId: string, paidAt: Date = new Date()) {
+  async function seedPaidPayment(invoiceId: string, paidAt: Date = new Date(), amountCents: number = TTC_CENTS) {
     const payment = await app.basePrisma.payment.create({
       data: {
         orgId,
         invoiceId,
         kind: "INVOICE",
         status: "PAID",
-        amountCents: TTC_CENTS,
+        amountCents,
         paidAt,
         stripePaymentIntentId: `pi_refund_hook_${Date.now()}_${++piSeq}`,
       },
@@ -130,6 +131,140 @@ describe("e2e RFD-01 : un avoir sur facture payée Stripe écrit une ligne Refun
 
     expect(second.status).toBe(409);
     expect(await refundsOf(creditNote.id)).toHaveLength(1);
+  });
+
+  // Acompte : le Payment de l'acompte n'a pas d'invoiceId, la facture d'acompte le référence par depositPaymentId (jamais
+  // copié sur l'avoir, C7c). Amorçage direct : un document par paiement (index unique), PAID comme après émission.
+  async function seedDepositPayment(invoiceId: string, amountCents: number = TTC_CENTS) {
+    const payment = await app.basePrisma.payment.create({
+      data: {
+        orgId,
+        kind: "DEPOSIT",
+        status: "PAID",
+        amountCents,
+        paidAt: new Date(),
+        stripePaymentIntentId: `pi_refund_hook_dep_${Date.now()}_${++piSeq}`,
+      },
+    });
+    await app.basePrisma.invoice.update({
+      where: { id: invoiceId },
+      data: { depositPaymentId: payment.id, status: "PAID", paidAt: new Date() },
+    });
+    return payment;
+  }
+
+  it("D-07 : avoir sur une facture d'acompte, la ligne vise le Payment de l'acompte retrouvé par depositPaymentId", async () => {
+    const invoiceId = await issueInvoice();
+    const deposit = await seedDepositPayment(invoiceId, 9000);
+
+    const res = await postCreditNote(invoiceId);
+
+    expect(res.status).toBe(201);
+    const creditNote = (await res.json()) as { id: string };
+    const rows = await refundsOf(creditNote.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ invoiceId, paymentId: deposit.id, amountCents: 9000 });
+    const events = await app.basePrisma.refundEvent.findMany({ where: { orgId, refundId: rows[0].id } });
+    expect(events.map((e) => [e.kind, e.code])).toEqual([["CREATED", "QUEUED"]]);
+  });
+
+  it("D-06 : avoir sur une facture finale, seul son Payment net est remboursé, l'acompte déjà reçu n'a aucune ligne", async () => {
+    const depositInvoiceId = await issueInvoice();
+    const deposit = await seedDepositPayment(depositInvoiceId);
+    const finalId = await issueInvoice();
+    const net = await seedPaidPayment(finalId, new Date(), 7000);
+
+    const res = await postCreditNote(finalId);
+
+    expect(res.status).toBe(201);
+    const creditNote = (await res.json()) as { id: string };
+    const rows = await refundsOf(creditNote.id);
+    expect(rows).toHaveLength(1);
+    // D-08 : le montant est celui du Payment, pas celui de l'avoir (12000).
+    expect(rows[0]).toMatchObject({ invoiceId: finalId, paymentId: net.id, amountCents: 7000 });
+    expect(await app.basePrisma.refund.count({ where: { orgId, paymentId: deposit.id } })).toBe(0);
+  });
+
+  it("D-09 : facture marquée payée hors Stripe, une ligne MANUAL_REQUIRED sans paiement au montant de l'avoir", async () => {
+    const invoiceId = await issueInvoice();
+    const paid = await fetch(`${app.baseUrl}/api/invoices/${invoiceId}/mark-paid`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ method: "TRANSFER" }),
+    });
+    expect(paid.status).toBe(200);
+
+    const res = await postCreditNote(invoiceId);
+
+    expect(res.status).toBe(201);
+    const creditNote = (await res.json()) as { id: string };
+    const rows = await refundsOf(creditNote.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ invoiceId, paymentId: null, amountCents: TTC_CENTS, failureCode: null });
+    const events = await app.basePrisma.refundEvent.findMany({ where: { orgId, refundId: rows[0].id } });
+    expect(events.map((e) => [e.kind, e.code])).toEqual([["CREATED", "MANUAL_REQUIRED"]]);
+  });
+
+  it("D-06 / A5 : deux paiements PAID donnent MANUAL_REQUIRED MULTIPLE_PAYMENTS et un avertissement sans montant", async () => {
+    const invoiceId = await issueInvoice();
+    await seedPaidPayment(invoiceId, new Date(), 5000);
+    await seedPaidPayment(invoiceId, new Date(), 7000);
+    const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+
+    const res = await postCreditNote(invoiceId);
+
+    expect(res.status).toBe(201);
+    const creditNote = (await res.json()) as { id: string };
+    const rows = await refundsOf(creditNote.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ paymentId: null, amountCents: TTC_CENTS, failureCode: "MULTIPLE_PAYMENTS" });
+    const events = await app.basePrisma.refundEvent.findMany({ where: { orgId, refundId: rows[0].id } });
+    expect(events.map((e) => e.code)).toEqual(["MANUAL_REQUIRED"]);
+    const logged = warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes(invoiceId));
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).not.toMatch(/\d{4,}/);
+  });
+
+  it("A5 : un paiement encaissé il y a plus de 170 jours donne MANUAL_REQUIRED REFUND_WINDOW au montant du paiement", async () => {
+    const invoiceId = await issueInvoice();
+    await seedPaidPayment(invoiceId, new Date(Date.now() - 171 * 86_400_000), 12000);
+
+    const res = await postCreditNote(invoiceId);
+
+    expect(res.status).toBe(201);
+    const creditNote = (await res.json()) as { id: string };
+    const rows = await refundsOf(creditNote.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ paymentId: null, amountCents: 12000, failureCode: "REFUND_WINDOW" });
+  });
+
+  it("avoir net nul : aucune ligne Refund même avec un paiement PAID", async () => {
+    const invoiceId = await issueInvoice();
+    await seedPaidPayment(invoiceId);
+    // Totaux figés à zéro (facture finale entièrement couverte par ses acomptes) : l'avoir nie ce snapshot.
+    await app.basePrisma.invoice.update({
+      where: { id: invoiceId },
+      data: {
+        vatSnapshot: { ht: "0.00", tva: [{ rate: 20, amount: "0.00", base: "0.00" }], ttc: "0.00", regime: "NORMAL", legalMention: null },
+      },
+    });
+
+    const res = await postCreditNote(invoiceId);
+
+    expect(res.status).toBe(201);
+    const creditNote = (await res.json()) as { id: string };
+    expect(await refundsOf(creditNote.id)).toHaveLength(0);
+  });
+
+  it("facture ISSUED sans paiement PAID : aucune ligne Refund et aucun refus à l'émission de l'avoir (C2)", async () => {
+    const invoiceId = await issueInvoice();
+
+    const res = await postCreditNote(invoiceId);
+
+    expect(res.status).toBe(201);
+    const creditNote = (await res.json()) as { id: string };
+    expect(await refundsOf(creditNote.id)).toHaveLength(0);
+    expect(await app.basePrisma.refund.count({ where: { orgId, invoiceId } })).toBe(0);
   });
 
   // Dernier cas du fichier : le spy remplace insertIfAbsent par un échec SQL sur CHAQUE appel (jamais mockImplementationOnce),
