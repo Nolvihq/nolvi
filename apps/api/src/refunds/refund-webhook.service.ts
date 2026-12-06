@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { basePrisma } from "@nolvi/db";
 import { STRIPE_CLIENT, type StripeLike, type StripeRefundLike } from "@nolvi/payments";
+import { RefundBlockReason, RefundStatus } from "@nolvi/shared";
 import { isLiveStripeRefund } from "./refund-state";
 import { RefundSyncService } from "./refund-sync.service";
 
-// RefundWebhookService : réaction aux événements Stripe `refund.updated` et `refund.failed` (RFD-02, D-14, C5).
+// RefundWebhookService : réaction aux événements Stripe `refund.updated` et `refund.failed` (RFD-02, D-14, C5) et
+// `charge.dispute.created` / `charge.dispute.closed` (RFD-03, D-16, D-17).
 //
 // basePrisma revu ici (AGENTS.md : « un nouvel usage du client brut demande une revue »), même règle que
 // InvoicePayService.markInvoicePaidForPaymentIntent : l'organisation n'est pas connue avant la résolution, elle vient donc
@@ -16,8 +18,13 @@ import { RefundSyncService } from "./refund-sync.service";
 // appliqué est celui de `refunds.retrieve`, jamais le type ni la charge utile de l'événement. Une erreur de lecture Stripe
 // remonte : le contrôleur répond 500 et Stripe relivre l'événement (traitement idempotent, rien n'est écrit avant).
 // Journal : l'identifiant de l'avoir seulement, jamais un identifiant ni un message Stripe (D-12).
+//
+// Litiges (02-07) : l'organisation vient de Payment.stripePaymentIntentId (clé unique), jamais des métadonnées. L'événement
+// ne décide de rien : il rend une ligne en attente échue (le prochain pré-vol relit les litiges chez Stripe) ou, sur un
+// remboursement déjà parti, ajoute une note DISPUTE_NOTED pour que le propriétaire voie un possible double crédit.
 
 const HANDLED_EVENT_TYPES: ReadonlySet<string> = new Set(["refund.updated", "refund.failed"]);
+const DISPUTE_EVENT_TYPES: ReadonlySet<string> = new Set(["charge.dispute.created", "charge.dispute.closed"]);
 const STRIPE_REFUND_ID_PREFIX = "re_";
 // Un paiement porte au plus quelques avoirs : la borne protège seulement contre une donnée anormale.
 const CANDIDATE_LIMIT = 20;
@@ -60,6 +67,67 @@ export class RefundWebhookService {
     }
     if (paymentIntentId == null) return;
     await this.adoptByPaymentIntent(refundId, paymentIntentId, event.id);
+  }
+
+  // Un litige s'ouvre ou se ferme : la ligne en attente est rendue échue, une ligne déjà envoyée reçoit une note.
+  // Les erreurs remontent (500) : Stripe relivre l'événement, les deux écritures sont idempotentes.
+  async onDisputeEvent(event: StripeWebhookEvent): Promise<void> {
+    if (!DISPUTE_EVENT_TYPES.has(event.type)) return;
+    const paymentIntentId = this.readDisputeIntent(event.data.object);
+    if (paymentIntentId == null) return;
+    const payment = await basePrisma.payment.findUnique({
+      where: { stripePaymentIntentId: paymentIntentId },
+      select: { id: true, orgId: true },
+    });
+    if (payment == null) return;
+    const rows = await basePrisma.refund.findMany({
+      where: { orgId: payment.orgId, paymentId: payment.id },
+      select: { id: true, status: true, stripeRefundId: true },
+      orderBy: { createdAt: "asc" },
+      take: CANDIDATE_LIMIT,
+    });
+    for (const row of rows) {
+      if (row.status === RefundStatus.SUCCEEDED || row.status === RefundStatus.PENDING) {
+        // Remboursement déjà parti : seule une ouverture de litige est notée (une clôture ne change rien à l'argent versé).
+        if (event.type === "charge.dispute.created") await this.noteDispute(payment.orgId, row.id, event.id);
+        continue;
+      }
+      await this.wakeRow(payment.orgId, row.id);
+    }
+  }
+
+  // Rend échue une ligne qui attend un envoi : en file, bloquée (sauf DISPUTE_LOST, que rien ne rouvre seul) ou en cours
+  // d'envoi sans remboursement Stripe connu. Gardé par l'organisation et les statuts lus ; une ligne partie entre-temps
+  // n'est pas touchée. Le cron d'envoi la reprend dans la minute et refait le pré-vol.
+  private async wakeRow(orgId: string, refundId: string): Promise<void> {
+    await basePrisma.refund.updateMany({
+      where: {
+        id: refundId,
+        orgId,
+        OR: [
+          { status: RefundStatus.QUEUED },
+          { status: RefundStatus.BLOCKED, OR: [{ blockReason: null }, { blockReason: { not: RefundBlockReason.DISPUTE_LOST } }] },
+          { status: RefundStatus.SUBMITTING, stripeRefundId: null },
+        ],
+      },
+      data: { nextAttemptAt: new Date() },
+    });
+  }
+
+  // Note de litige sur un remboursement déjà parti ; un événement rejoué n'ajoute rien (unique refundId + stripeEventId).
+  private async noteDispute(orgId: string, refundId: string, stripeEventId: string): Promise<void> {
+    await basePrisma.refundEvent.createMany({
+      data: [{ orgId, refundId, kind: "DISPUTE_NOTED", stripeEventId }],
+      skipDuplicates: true,
+    });
+  }
+
+  // Lecture défensive de la charge utile d'un litige : le seul champ lu est le PaymentIntent (chaîne ou objet).
+  private readDisputeIntent(object: unknown): string | null {
+    if (object == null || typeof object !== "object") return null;
+    const pi = (object as { payment_intent?: unknown }).payment_intent;
+    const intent = typeof pi === "string" ? pi : pi != null && typeof pi === "object" ? (pi as { id?: unknown }).id : null;
+    return typeof intent === "string" && intent.length > 0 ? intent : null;
   }
 
   // Lecture défensive de la charge utile : seuls l'identifiant du remboursement et celui du PaymentIntent servent à

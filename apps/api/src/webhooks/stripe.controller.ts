@@ -99,6 +99,11 @@ export class StripeWebhookController {
       if (event.type === "refund.updated" || event.type === "refund.failed") {
         await this.refunds.onRefundEvent(event);
       }
+      // RFD-03 : un litige ouvert ou clos rend la ligne en attente échue (le pré-vol relit les litiges chez Stripe) ou
+      // annote un remboursement déjà parti. L'événement ne décide de rien ; l'organisation vient du Payment.
+      if (event.type === "charge.dispute.created" || event.type === "charge.dispute.closed") {
+        await this.refunds.onDisputeEvent(event);
+      }
     } finally {
       // Le Payment est PAID une fois handleWebhookEvent commité : payment.received reste émis même si la
       // synchronisation facture échoue (le rejeu ne ré-émet pas, handleWebhookEvent est alors no-op).
