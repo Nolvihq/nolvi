@@ -34,11 +34,14 @@ export interface StubRefund {
 //   - disputes.list : litiges `disputes` ({ id, status }), appels notés dans `disputeListCalls` ;
 //   - refunds.create : refuse par défaut (le webhook ne doit jamais créer) ; `createEnabled = true` crée un remboursement
 //     `succeeded` et note l'appel dans `createCalls`.
+//   - refunds.list (02-08) : remboursements `listed` du PaymentIntent (absent : liste vide), erreur `listError` ;
+//   - refunds.cancel (02-08) : appels notés dans `refundCancelCalls`, erreur `refundCancelError`.
 // refunds.retrieve rejoue le script `willReturn` / `willThrow` et compte les appels.
 export class StripeStub {
   readonly retrieveCalls: string[] = [];
   readonly cancelCalls: string[] = [];
   readonly disputeListCalls: string[] = [];
+  readonly refundCancelCalls: string[] = [];
   readonly createCalls: { payment_intent: string; amount: number; metadata?: Record<string, string> }[] = [];
   createEnabled = false;
   private readonly script = new Map<string, StubRefund | Error>();
@@ -48,6 +51,9 @@ export class StripeStub {
   readonly intentError = new Map<string, Error>();
   readonly cancelAnswer = new Map<string, string>();
   readonly disputes = new Map<string, { id: string; status: string }[]>();
+  readonly listed = new Map<string, StubRefund[]>();
+  readonly listError = new Map<string, Error>();
+  refundCancelError: Error | null = null;
   private readonly webhooks = new Stripe("sk_test_not_for_prod").webhooks;
   private createSeq = 0;
 
@@ -75,7 +81,11 @@ export class StripeStub {
         this.createCalls.push(params);
         return { id: `re_stub_${Date.now()}_${++this.createSeq}`, status: "succeeded", amount: params.amount, payment_intent: params.payment_intent, metadata: params.metadata ?? {} };
       },
-      list: async () => ({ data: [] }),
+      list: async (params: { payment_intent: string }) => {
+        const failure = this.listError.get(params.payment_intent);
+        if (failure != null) throw failure;
+        return { data: this.listed.get(params.payment_intent) ?? [] };
+      },
       retrieve: async (id: string) => {
         this.retrieveCalls.push(id);
         const answer = this.script.get(id);
@@ -83,7 +93,11 @@ export class StripeStub {
         if (answer === undefined) throw new Error(`retrieve non programmé pour ${id}`);
         return answer;
       },
-      cancel: async (id: string) => ({ id, status: "canceled", amount: 0, payment_intent: null }),
+      cancel: async (id: string) => {
+        this.refundCancelCalls.push(id);
+        if (this.refundCancelError != null) throw this.refundCancelError;
+        return { id, status: "canceled", amount: 0, payment_intent: null };
+      },
     },
     disputes: {
       list: async (params: { payment_intent: string }) => {
@@ -107,6 +121,7 @@ export class StripeStub {
     this.retrieveCalls.length = 0;
     this.cancelCalls.length = 0;
     this.disputeListCalls.length = 0;
+    this.refundCancelCalls.length = 0;
     this.createCalls.length = 0;
     this.createEnabled = false;
     this.script.clear();
@@ -115,6 +130,9 @@ export class StripeStub {
     this.intentError.clear();
     this.cancelAnswer.clear();
     this.disputes.clear();
+    this.listed.clear();
+    this.listError.clear();
+    this.refundCancelError = null;
   }
 }
 
@@ -175,11 +193,8 @@ export interface RowPatch {
   nextAttemptAt?: Date;
 }
 
-// Facture payée Stripe + avoir émis SANS envoi en ligne (dispatchOne neutralisé le temps du POST) : ligne QUEUED, que
-// `patch` place ensuite dans l'état voulu (PENDING, SUBMITTING, SUCCEEDED...), comme le ferait l'historique réel.
-export async function seedRefundRow(app: TestApp, ctx: OrgCtx, patch: RowPatch): Promise<Seeded> {
-  // Import différé : le service charge @nolvi/db, qui exige DATABASE_URL (posé par bootTestApp).
-  const { RefundDispatchService } = await import("../refunds/refund-dispatch.service");
+// Facture émise puis payée par Stripe (Payment PAID rattaché, facture PAID), prête pour un avoir.
+export async function issuePaidInvoice(app: TestApp, ctx: OrgCtx): Promise<{ invoiceId: string; paymentId: string; paymentIntentId: string }> {
   const draft = await fetch(`${app.baseUrl}/api/invoices`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie: ctx.cookie },
@@ -202,6 +217,15 @@ export async function seedRefundRow(app: TestApp, ctx: OrgCtx, patch: RowPatch):
     },
   });
   await app.basePrisma.invoice.update({ where: { id: invoiceId }, data: { status: "PAID", paidAt: new Date() } });
+  return { invoiceId, paymentId: payment.id, paymentIntentId };
+}
+
+// Facture payée Stripe + avoir émis SANS envoi en ligne (dispatchOne neutralisé le temps du POST) : ligne QUEUED, que
+// `patch` place ensuite dans l'état voulu (PENDING, SUBMITTING, SUCCEEDED...), comme le ferait l'historique réel.
+export async function seedRefundRow(app: TestApp, ctx: OrgCtx, patch: RowPatch): Promise<Seeded> {
+  // Import différé : le service charge @nolvi/db, qui exige DATABASE_URL (posé par bootTestApp).
+  const { RefundDispatchService } = await import("../refunds/refund-dispatch.service");
+  const { invoiceId, paymentId, paymentIntentId } = await issuePaidInvoice(app, ctx);
 
   const dispatch = app._nestApp.get(RefundDispatchService);
   const original = dispatch.dispatchOne.bind(dispatch);
@@ -224,7 +248,7 @@ export async function seedRefundRow(app: TestApp, ctx: OrgCtx, patch: RowPatch):
         succeededAt: patch.succeededAt !== undefined ? patch.succeededAt : patch.status === "SUCCEEDED" ? new Date() : null,
       },
     });
-    return { creditNoteId: creditNote.id, refundId: row.id, paymentId: payment.id, paymentIntentId };
+    return { creditNoteId: creditNote.id, refundId: row.id, paymentId, paymentIntentId };
   } finally {
     dispatch.dispatchOne = original;
   }

@@ -1,5 +1,6 @@
 // v1.4 Phase 2 : contrat du remboursement sur avoir. Vocabulaire figé par la décision du propriétaire
 // (02-01, checkpoint 3 : D-11, A-05, C1). TypeScript pur, sans dépendance Nest, Prisma ni Node.
+import type { InvoicePaymentMethod } from "./invoicing";
 
 // Statut d'une ligne Refund. SUCCEEDED -> FAILED reste possible (retour bancaire tardif, C1) ;
 // MANUAL_DONE est terminal.
@@ -75,3 +76,45 @@ export const REFUND_NON_TERMINAL_STATUSES: readonly RefundStatus[] = [
   RefundStatus.PENDING,
   RefundStatus.BLOCKED,
 ];
+
+// Entrée de l'historique d'un remboursement (D-11). Le code est borné (statut, raison de blocage ou code d'échec) :
+// jamais un message ni un identifiant Stripe (D-12).
+export interface RefundEventDto {
+  kind: RefundEventKind;
+  code: string | null;
+  occurredAt: string;
+}
+
+// Remboursement d'un avoir tel que la carte le lit (D-11, D-12). Aucun identifiant Stripe (remboursement, PaymentIntent)
+// n'y figure. canRetry et canMarkManual sont calculés côté API : le web n'en refait pas la règle.
+export interface RefundDto {
+  id: string;
+  creditNoteId: string;
+  invoiceId: string;
+  status: RefundStatus;
+  blockReason: RefundBlockReason | null;
+  channel: RefundChannel | null;
+  failureCode: RefundFailureCode | null;
+  amountCents: number;
+  currency: string;
+  createdAt: string;
+  succeededAt: string | null;
+  failedAt: string | null;
+  // date : le jour calendaire AAAA-MM-JJ saisi par l'owner (stocké à minuit UTC, comme la date d'un paiement manuel).
+  manual: { date: string; method: InvoicePaymentMethod; note: string | null } | null;
+  canRetry: boolean;
+  canMarkManual: boolean;
+  events: RefundEventDto[];
+}
+
+// Réponse de GET /api/invoices/:creditNoteId/refund : null pour un avoir sans remboursement (avoir antérieur, D-04).
+export interface RefundLookupDto {
+  refund: RefundDto | null;
+}
+
+// Corps de POST /api/invoices/:creditNoteId/refund/mark-manual (D-19) : le jour (ISO 8601), le moyen et une note libre.
+export interface MarkRefundManualInput {
+  date: string;
+  method: InvoicePaymentMethod;
+  note?: string;
+}
