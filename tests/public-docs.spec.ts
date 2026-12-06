@@ -332,6 +332,13 @@ describe("UPGRADE.md : secrets d'exemple refusés et service portail (D-14)", ()
     for (const secret of secrets) expect(refused, secret).toContain(`| \`${secret}\` |`);
   });
 
+  it("passe toujours un fichier compose ($COMPOSE ou -f) : une installation de release n'a pas de docker-compose.yml (WR-02)", () => {
+    expect(composeLinesWithoutFile(upgrade)).toEqual([]);
+    expect(bashLines(upgrade).some((line) => line.startsWith("$COMPOSE exec api node apps/api/dist/cli.js reset-password "))).toBe(
+      true,
+    );
+  });
+
   it("documente le service portal et les ports Caddy", () => {
     const portal = section(upgrade, "Portal service and Caddy ports");
     for (const token of ["portal", "PORTAL_APP_URL", "CADDY_HTTP_PORT", "CADDY_HTTPS_PORT", "CADDY_PORTAL_PORT"]) {
