@@ -314,10 +314,7 @@ describe("e2e RFD-01 : un clic sur l'avoir envoie un seul remboursement Stripe, 
     await makeDue(refundId);
 
     await dispatchDue();
-    await makeDue(refundId);
-    await dispatchDue();
 
-    expect(stripe.createCalls).toHaveLength(1);
     expect(await reload(refundId)).toMatchObject({
       status: "FAILED",
       failureCode: "ALREADY_REFUNDED",
@@ -325,6 +322,11 @@ describe("e2e RFD-01 : un clic sur l'avoir envoie un seul remboursement Stripe, 
       lockedUntil: null,
       nextAttemptAt: null,
     });
+    // Même rendue échue, une ligne FAILED n'est plus jamais réclamée : aucun second envoi.
+    await makeDue(refundId);
+    await dispatchDue();
+    expect(stripe.createCalls).toHaveLength(1);
+    expect((await reload(refundId)).status).toBe("FAILED");
     expect(await eventsOf(refundId)).toEqual(["CREATED", "SUBMITTED", "FAILED"]);
   });
 

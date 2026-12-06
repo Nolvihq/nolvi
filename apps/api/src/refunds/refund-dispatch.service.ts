@@ -2,8 +2,9 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { formatLoggedError } from "@nolvi/auth";
 import { basePrisma, forOrg } from "@nolvi/db";
 import { STRIPE_CLIENT, type StripeLike, type StripeRefundLike } from "@nolvi/payments";
-import { RefundStatus, type InvoiceDto } from "@nolvi/shared";
-import { CLAIM_BATCH, CLAIM_LEASE_MS, nextAttemptDelayMs } from "./refund-backoff";
+import { RefundFailureCode, RefundStatus, type InvoiceDto } from "@nolvi/shared";
+import { BLOCKED_RECHECK_MS, CLAIM_BATCH, CLAIM_LEASE_MS, MAX_DISPATCH_ATTEMPTS, nextAttemptDelayMs } from "./refund-backoff";
+import { boundedStripeCode, classifyStripeError } from "./refund-errors";
 import { isLiveStripeRefund } from "./refund-state";
 import { RefundIntentHook } from "./refund-intent.hook";
 import { RefundRowsWriter, type RefundTransition } from "./refund-rows.writer";
@@ -27,6 +28,14 @@ interface ClaimedRow {
   id: string;
   orgId: string;
   lockedUntil: Date;
+}
+
+// Ce que le traitement d'erreur lit de la ligne : de quoi journaliser, compter et retrouver le remboursement.
+interface RowContext {
+  creditNoteId: string;
+  paymentIntentId: string;
+  attemptsBefore: number;
+  attempts: number;
 }
 
 const DISPATCHABLE_STATUSES: readonly RefundStatus[] = [RefundStatus.QUEUED, RefundStatus.BLOCKED, RefundStatus.SUBMITTING];
@@ -187,22 +196,94 @@ export class RefundDispatchService {
         },
         { idempotencyKey: `refund:${row.id}:${row.keyAttempt}` },
       );
-    } catch {
-      await this.scheduleRetry(claimed, attempts, now);
+    } catch (error: unknown) {
+      await this.handleCreateError(claimed, { creditNoteId: row.creditNoteId, paymentIntentId, attemptsBefore: row.attempts, attempts }, error, now);
       return;
     }
     await this.sync.applyStripeRefund(ref, refund, { paymentIntentId });
   }
 
-  // Nouvel essai silencieux : SUBMITTING redevient QUEUED, seuls les compteurs et l'échéance changent.
-  private async scheduleRetry(claimed: ClaimedRow, attempts: number, now: Date): Promise<void> {
+  // Toute erreur de refunds.create passe par classifyStripeError (A4, C4). Journal : avoir + code borné seulement (D-12).
+  private async handleCreateError(claimed: ClaimedRow, ctx: RowContext, error: unknown, now: Date): Promise<void> {
+    const outcome = classifyStripeError(error);
+    this.logger.warn(`Envoi du remboursement de l'avoir ${ctx.creditNoteId} refusé ou sans réponse (${boundedStripeCode(error)}).`);
+    switch (outcome.kind) {
+      case "retry-same-key":
+        await this.scheduleRetry(claimed, ctx, now, false);
+        return;
+      case "retry-new-key": {
+        // Issue ambiguë : Stripe a pu créer le remboursement. On le cherche AVANT de changer de clé ; si la recherche
+        // elle-même échoue, on garde la clé (jamais de clé neuve à l'aveugle) et le prochain passage cherche à nouveau.
+        let match: StripeRefundLike | null;
+        try {
+          match = await this.findStripeMatch(ctx.paymentIntentId, claimed.id);
+        } catch {
+          await this.scheduleRetry(claimed, ctx, now, false);
+          return;
+        }
+        if (match != null) {
+          await this.sync.applyStripeRefund({ ...claimed }, match, { paymentIntentId: ctx.paymentIntentId });
+          return;
+        }
+        await this.scheduleRetry(claimed, ctx, now, true);
+        return;
+      }
+      case "blocked":
+        // Litige ouvert : la ligne attend (jamais FAILED, C3). L'essai ne compte pas, la clé change (l'ancienne rejouerait le refus).
+        await this.transition({
+          id: claimed.id,
+          orgId: claimed.orgId,
+          from: [RefundStatus.SUBMITTING],
+          to: RefundStatus.BLOCKED,
+          lockedUntil: claimed.lockedUntil,
+          data: {
+            blockReason: outcome.reason,
+            attempts: ctx.attemptsBefore,
+            keyAttempt: { increment: 1 },
+            nextAttemptAt: new Date(now.getTime() + BLOCKED_RECHECK_MS),
+            lockedUntil: null,
+          },
+          event: { kind: "BLOCKED", code: outcome.reason },
+        });
+        return;
+      case "failed":
+        await this.fail(claimed, outcome.code, true);
+        return;
+    }
+  }
+
+  // Nouvel essai silencieux : SUBMITTING redevient QUEUED, seuls les compteurs et l'échéance changent. Au dernier essai
+  // autorisé la ligne passe FAILED RETRIES_EXHAUSTED. bumpKey : l'essai suivant utilise une clé neuve (C4).
+  private async scheduleRetry(claimed: ClaimedRow, ctx: RowContext, now: Date, bumpKey: boolean): Promise<void> {
+    if (ctx.attempts >= MAX_DISPATCH_ATTEMPTS) {
+      await this.fail(claimed, RefundFailureCode.RETRIES_EXHAUSTED, bumpKey);
+      return;
+    }
     await this.transition({
       id: claimed.id,
       orgId: claimed.orgId,
       from: [RefundStatus.SUBMITTING],
       to: RefundStatus.QUEUED,
       lockedUntil: claimed.lockedUntil,
-      data: { lockedUntil: null, nextAttemptAt: new Date(now.getTime() + nextAttemptDelayMs(attempts)) },
+      data: {
+        lockedUntil: null,
+        nextAttemptAt: new Date(now.getTime() + nextAttemptDelayMs(ctx.attempts)),
+        ...(bumpKey ? { keyAttempt: { increment: 1 } } : {}),
+      },
+    });
+  }
+
+  // État d'échec visible : code borné en base et dans l'événement FAILED (le web le traduit). La clé change : l'ancienne
+  // rejouerait le même refus (C4).
+  private async fail(claimed: ClaimedRow, code: RefundFailureCode, bumpKey: boolean): Promise<void> {
+    await this.transition({
+      id: claimed.id,
+      orgId: claimed.orgId,
+      from: [RefundStatus.SUBMITTING],
+      to: RefundStatus.FAILED,
+      lockedUntil: claimed.lockedUntil,
+      data: { failureCode: code, lockedUntil: null, nextAttemptAt: null, ...(bumpKey ? { keyAttempt: { increment: 1 } } : {}) },
+      event: { kind: "FAILED", code },
     });
   }
 
