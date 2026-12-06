@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { basePrisma, forOrg } from "@nolvi/db";
 import { STRIPE_CLIENT, type StripeLike } from "@nolvi/payments";
-import { RefundStatus } from "@nolvi/shared";
+import { RefundFailureCode, RefundStatus } from "@nolvi/shared";
 import { LATE_FAILURE_WINDOW_MS, PENDING_RECHECK_MS, SUCCEEDED_RECHECK_MS } from "./refund-backoff";
 import { boundedStripeCode } from "./refund-errors";
 import { RefundSyncService } from "./refund-sync.service";
@@ -15,7 +15,8 @@ import { RefundSyncService } from "./refund-sync.service";
 // ligne (D-04), donc un avoir antérieur à la phase n'est jamais remboursé par ce chemin.
 //
 // Sans STRIPE_WEBHOOK_SECRET c'est le seul signal d'état ; avec lui, il rattrape un événement perdu et le retour bancaire
-// tardif d'un débit SEPA (C1). Journal : l'identifiant de l'avoir et un code borné seulement (D-12).
+// tardif d'un débit SEPA (C1). Il relit aussi les lignes FAILED REQUIRES_ACTION (IN-04) : la ligne quitte la sélection dès que
+// RefundSyncService a rafraîchi son code ou qu'elle change de statut. Journal : l'identifiant de l'avoir et un code borné seulement (D-12).
 
 // Lignes relues par passage : les plus anciennement vérifiées d'abord, les jamais vérifiées en tête.
 const RECONCILE_BATCH = 50;
@@ -40,6 +41,13 @@ export class RefundReconcileService {
         stripeRefundId: { not: null },
         OR: [
           { status: RefundStatus.PENDING, OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: pendingBefore } }] },
+          // IN-04 : un remboursement parqué en requires_action que le client termine ou que Stripe abandonne reste détecté,
+          // à la cadence de PENDING (D-15). Aucune autre ligne FAILED n'est relue.
+          {
+            status: RefundStatus.FAILED,
+            failureCode: RefundFailureCode.REQUIRES_ACTION,
+            OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: pendingBefore } }],
+          },
           {
             status: RefundStatus.SUCCEEDED,
             succeededAt: { gt: lateFailureSince },
