@@ -21,7 +21,7 @@ services:
 
   minio:
     # minio/minio is no longer published on Docker Hub: Chainguard image pinned by digest (only `latest` is free).
-    image: cgr.dev/chainguard/minio@sha256:482c1279e6609a7e874c2e95f9de0968b33573c26cd12cf966fd343be0b83589
+    image: cgr.dev/chainguard/minio@sha256:7cba7a29c46ea160cf4680fec4071732fb46837c2ef403bd322cd8ed8a7c2589
     # The old image ran as root: without this, an existing miniodata volume is not writable (uid 65532).
     user: "0:0"
     restart: unless-stopped
