@@ -93,6 +93,10 @@ An MCP server at `/mcp` lets an AI assistant read Nolvi data and prepare drafts,
 It never issues, sends, signs, deletes or transmits anything. The connection with hosted assistants is proven
 by tests, not yet by an end-to-end run with a live assistant account.
 
+The server is listed on Glama, where you can browse its tools:
+
+[![Nolvi MCP server](https://glama.ai/mcp/servers/Nolvihq/nolvi/badges/card.svg)](https://glama.ai/mcp/servers/Nolvihq/nolvi)
+
 The dashboard and the portal are available in French and English. Organisations get a GDPR export, organisation
 deletion and the list of subprocessors.
 
