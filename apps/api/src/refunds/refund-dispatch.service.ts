@@ -83,9 +83,21 @@ export class RefundDispatchService {
       }
       if (row?.status === RefundStatus.QUEUED) await this.dispatchOne(orgId, row.id);
       // Dernier recours (RFD-04, RFD-05, C7) : toujours la dernière étape de la méthode.
-      if (row == null) await this.recordLastResort(orgId, creditNote);
+      if (row == null) await this.recordLastResortOrLog(orgId, creditNote);
     } catch (error: unknown) {
       this.logger.warn(`Remboursement de l'avoir ${creditNote.id} non lancé (${formatLoggedError(error)}), le cron reprendra.`);
+    }
+  }
+
+  // Ni ligne ni tâche : plus rien ne reprendra ce remboursement (D-04, aucun cron ne balaie les avoirs). L'échec est donc
+  // une erreur nommant l'avoir, pas l'avertissement « le cron reprendra » du filet général (risque accepté T-02-40).
+  private async recordLastResortOrLog(orgId: string, creditNote: InvoiceDto): Promise<void> {
+    try {
+      await this.recordLastResort(orgId, creditNote);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Tâche de remboursement manuel impossible à écrire pour l'avoir ${creditNote.id} (${formatLoggedError(error)}) : aucune reprise automatique.`,
+      );
     }
   }
 

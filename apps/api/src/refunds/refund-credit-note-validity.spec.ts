@@ -1,9 +1,11 @@
+import { Logger } from "@nestjs/common";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { signup } from "../test-helpers/time-fixtures";
 import { RefundIntentHook } from "./refund-intent.hook";
+import { RefundRowsWriter } from "./refund-rows.writer";
 import type { RefundDispatchJob as RefundDispatchJobType } from "./refund-dispatch.job";
 import type { RefundDispatchService as RefundDispatchServiceType } from "./refund-dispatch.service";
 
@@ -202,6 +204,24 @@ describe("e2e RFD-05 : l'avoir reste valide quand Stripe est en panne, et une in
     expect(events.map((e) => [e.kind, e.code])).toEqual([["CREATED", "MANUAL_REQUIRED"]]);
     await job().run();
     expect(createCalls).toBe(0);
+  });
+
+  it("T-02-40 : si la tâche de dernier recours ne peut pas être écrite, l'avoir reste émis et une erreur nomme l'avoir", async () => {
+    const invoiceId = await issueInvoice();
+    await seedPaidPayment(invoiceId);
+    vi.spyOn(RefundIntentHook.prototype, "onIssued").mockResolvedValue(undefined);
+    vi.spyOn(RefundRowsWriter.prototype, "insertIfAbsent").mockRejectedValue(new Error("table inaccessible"));
+    const error = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+
+    const res = await postCreditNote(invoiceId);
+
+    expect(res.status).toBe(201);
+    const creditNote = (await res.json()) as { id: string };
+    expect((await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: creditNote.id } })).status).toBe("ISSUED");
+    expect(await refundsOf(creditNote.id)).toHaveLength(0);
+    const logged = error.mock.calls.map((call) => String(call[0])).filter((line) => line.includes(creditNote.id));
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).not.toContain("table inaccessible");
   });
 
   it("D-06 : même crochet défaillant, une facture ISSUED non payée n'obtient aucune tâche de remboursement", async () => {

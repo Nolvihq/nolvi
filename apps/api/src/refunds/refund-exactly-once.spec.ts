@@ -48,6 +48,8 @@ class StripeStub {
   readonly listCalls: string[] = [];
   readonly created: StubRefund[] = [];
   readonly errorQueue: unknown[] = [];
+  // Latence simulée de refunds.create : garde un envoi « en vol » pendant qu'un second passage démarre.
+  createDelayMs = 0;
   // Remboursements déjà présents côté Stripe (cas d'un plantage après l'appel) : renvoyés par list.
   readonly preexisting: StubRefund[] = [];
   private seq = 0;
@@ -68,6 +70,7 @@ class StripeStub {
       create: async (params: CreateCall["params"], options?: { idempotencyKey?: string }) => {
         this.createCalls.push({ params, idempotencyKey: options?.idempotencyKey });
         this.calls.push(`create:${options?.idempotencyKey}`);
+        if (this.createDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.createDelayMs));
         const failure = this.errorQueue.shift();
         if (failure !== undefined) throw failure;
         const refund: StubRefund = {
@@ -98,6 +101,7 @@ class StripeStub {
     this.calls.length = 0;
     this.created.length = 0;
     this.errorQueue.length = 0;
+    this.createDelayMs = 0;
     this.preexisting.length = 0;
   }
 }
@@ -235,6 +239,21 @@ describe("e2e RFD-01 : un clic sur l'avoir envoie un seul remboursement Stripe, 
     await makeDue(refundId);
 
     await Promise.all([dispatchDue(), dispatchDue()]);
+
+    expect(stripe.createCalls).toHaveLength(1);
+    expect(await reload(refundId)).toMatchObject({ status: "SUCCEEDED", attempts: 1 });
+  });
+
+  it("D-03 : un envoi encore en vol n'est pas repris par un second passage qui démarre pendant l'appel Stripe", async () => {
+    const { refundId } = await seedQueuedRefund();
+    await makeDue(refundId);
+    stripe.createDelayMs = 600;
+
+    const first = dispatchDue();
+    // Le premier passage a réclamé la ligne et attend Stripe : le second ne doit ni la réclamer ni l'envoyer.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(await dispatchDue()).toBe(0);
+    await first;
 
     expect(stripe.createCalls).toHaveLength(1);
     expect(await reload(refundId)).toMatchObject({ status: "SUCCEEDED", attempts: 1 });
