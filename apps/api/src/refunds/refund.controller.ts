@@ -46,4 +46,12 @@ export class RefundController {
   ): Promise<void> {
     await this.actions.markManual(requireOrg(session), creditNoteId, session.user.id, dto);
   }
+
+  // Relance un remboursement en échec (D-18) : nouvelle clé d'idempotence, envoi immédiat. Owner seul.
+  @OrgRoles(["owner"])
+  @Post("invoices/:creditNoteId/refund/retry")
+  @HttpCode(204)
+  async retry(@Session() session: UserSession<typeof auth>, @Param("creditNoteId") creditNoteId: string): Promise<void> {
+    await this.actions.retry(requireOrg(session), creditNoteId, session.user.id);
+  }
 }

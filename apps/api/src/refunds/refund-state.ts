@@ -98,6 +98,6 @@ export function isLiveStripeRefund(refund: Pick<StripeRefundLike, "status">): bo
 // Relance par l'owner (D-18) : une ligne FAILED, sauf si Stripe a répondu que le paiement est déjà remboursé
 // (ALREADY_REFUNDED : un nouvel envoi ne peut que refuser, et masquerait l'argent déjà rendu). Partagée par la lecture
 // (canRetry) et par l'action, pour que le bouton et la route disent la même chose.
-export function isRetryableFailure(status: RefundStatus, failureCode: RefundFailureCode | null): boolean {
+export function isRetryableFailure(status: RefundStatus, failureCode: string | null): boolean {
   return status === RefundStatus.FAILED && failureCode !== RefundFailureCode.ALREADY_REFUNDED;
 }

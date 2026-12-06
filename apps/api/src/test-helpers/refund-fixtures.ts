@@ -33,7 +33,7 @@ export interface StubRefund {
 //   - paymentIntents.cancel : statut répondu `cancelAnswer` (absent : canceled), appels notés dans `cancelCalls` ;
 //   - disputes.list : litiges `disputes` ({ id, status }), appels notés dans `disputeListCalls` ;
 //   - refunds.create : refuse par défaut (le webhook ne doit jamais créer) ; `createEnabled = true` crée un remboursement
-//     `succeeded` et note l'appel dans `createCalls`.
+//     `succeeded` et note l'appel (clé d'idempotence comprise) dans `createCalls`.
 //   - refunds.list (02-08) : remboursements `listed` du PaymentIntent (absent : liste vide), erreur `listError` ;
 //   - refunds.cancel (02-08) : appels notés dans `refundCancelCalls`, erreur `refundCancelError`.
 // refunds.retrieve rejoue le script `willReturn` / `willThrow` et compte les appels.
@@ -42,7 +42,7 @@ export class StripeStub {
   readonly cancelCalls: string[] = [];
   readonly disputeListCalls: string[] = [];
   readonly refundCancelCalls: string[] = [];
-  readonly createCalls: { payment_intent: string; amount: number; metadata?: Record<string, string> }[] = [];
+  readonly createCalls: { payment_intent: string; amount: number; metadata?: Record<string, string>; idempotencyKey?: string }[] = [];
   createEnabled = false;
   private readonly script = new Map<string, StubRefund | Error>();
   // Statut du PaymentIntent relu (absent : succeeded).
@@ -76,9 +76,9 @@ export class StripeStub {
       },
     },
     refunds: {
-      create: async (params: { payment_intent: string; amount: number; metadata?: Record<string, string> }) => {
+      create: async (params: { payment_intent: string; amount: number; metadata?: Record<string, string> }, options?: { idempotencyKey?: string }) => {
         if (!this.createEnabled) throw new Error("refunds.create ne doit pas être appelé par le webhook");
-        this.createCalls.push(params);
+        this.createCalls.push({ ...params, idempotencyKey: options?.idempotencyKey });
         return { id: `re_stub_${Date.now()}_${++this.createSeq}`, status: "succeeded", amount: params.amount, payment_intent: params.payment_intent, metadata: params.metadata ?? {} };
       },
       list: async (params: { payment_intent: string }) => {

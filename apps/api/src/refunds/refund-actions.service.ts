@@ -4,7 +4,8 @@ import { STRIPE_CLIENT, type StripeLike } from "@nolvi/payments";
 import { parisToday, RefundFailureCode, RefundStatus, type MarkRefundManualInput } from "@nolvi/shared";
 import { isUUID } from "class-validator";
 import { RefundDispatchService } from "./refund-dispatch.service";
-import { RefundRowsWriter } from "./refund-rows.writer";
+import { RefundRowsWriter, type RefundTransition } from "./refund-rows.writer";
+import { isRetryableFailure } from "./refund-state";
 import { RefundSyncService } from "./refund-sync.service";
 
 // RefundActionsService : les deux actions de l'owner sur le remboursement d'un avoir (RFD-04, D-18, D-19).
@@ -29,6 +30,12 @@ function markNotAllowed(): ConflictException {
   return new ConflictException({
     message: "Ce remboursement ne peut plus être marqué comme fait à la main.",
     i18nKey: "api.refunds.mark_not_allowed",
+  });
+}
+function retryNotAllowed(): ConflictException {
+  return new ConflictException({
+    message: "Ce remboursement ne peut pas être relancé.",
+    i18nKey: "api.refunds.retry_not_allowed",
   });
 }
 function stateChanged(): ConflictException {
@@ -79,30 +86,50 @@ export class RefundActionsService {
     const day = this.checkDay(input.date, row.creditNoteIssuedAt);
     await this.settleStripe(orgId, row);
 
-    const done = await basePrisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Refund"
-        WHERE "id" = ${row.id} AND "orgId" = ${orgId}
-        FOR UPDATE`;
-      if (locked.length === 0) throw notFound();
-      return this.writer.transition(tx, {
-        id: row.id,
-        orgId,
-        from: MARKABLE_STATUSES,
-        to: RefundStatus.MANUAL_DONE,
-        data: {
-          // Jour calendaire stocké à minuit UTC, comme la date d'un paiement manuel.
-          manualDate: new Date(`${day}T00:00:00.000Z`),
-          manualMethod: input.method,
-          manualNote: input.note ?? null,
-          manualByUserId: userId,
-          nextAttemptAt: null,
-          lockedUntil: null,
-        },
-        event: { kind: "MANUAL_MARKED", actorUserId: userId },
-      });
+    const done = await this.lockAndTransition(orgId, row.id, {
+      from: MARKABLE_STATUSES,
+      to: RefundStatus.MANUAL_DONE,
+      data: {
+        // Jour calendaire stocké à minuit UTC, comme la date d'un paiement manuel.
+        manualDate: new Date(`${day}T00:00:00.000Z`),
+        manualMethod: input.method,
+        manualNote: input.note ?? null,
+        manualByUserId: userId,
+        nextAttemptAt: null,
+        lockedUntil: null,
+      },
+      event: { kind: "MANUAL_MARKED", actorUserId: userId },
     });
     // La ligne a bougé entre la lecture et le verrou (envoi du dispatch, relance, webhook) : rien n'a été écrasé.
     if (!done) throw stateChanged();
+  }
+
+  // D-18 : l'owner relance un remboursement FAILED (hors ALREADY_REFUNDED). La ligne repart en file avec une clé d'idempotence
+  // neuve, des essais remis à zéro et sans l'ancien id Stripe (C1) : un remboursement échoué ou annulé de Stripe n'est
+  // jamais ré-adopté, la recherche de l'envoi suivant ne retient que les remboursements vivants. submitStartedAt est
+  // conservé : le prochain envoi liste d'abord chez Stripe, c'est sans danger. Le remboursement part tout de suite.
+  async retry(orgId: string, creditNoteId: string, userId: string): Promise<void> {
+    const row = await this.resolve(orgId, creditNoteId);
+    if (!isRetryableFailure(row.status, row.failureCode)) throw retryNotAllowed();
+    // Un remboursement qui attend encore une action reste vivant chez Stripe : on l'annule avant d'en envoyer un autre.
+    await this.cancelRequiresAction(row);
+
+    const done = await this.lockAndTransition(orgId, row.id, {
+      from: [RefundStatus.FAILED],
+      to: RefundStatus.QUEUED,
+      data: {
+        keyAttempt: { increment: 1 },
+        attempts: 0,
+        failureCode: null,
+        stripeRefundId: null,
+        nextAttemptAt: new Date(),
+        lockedUntil: null,
+      },
+      event: { kind: "RETRIED", actorUserId: userId },
+    });
+    if (!done) throw stateChanged();
+    // Après le commit, sans lever : ce qui ne part pas ici est repris par le cron d'envoi.
+    await this.dispatch.dispatchOne(orgId, row.id);
   }
 
   // Ligne du remboursement de l'avoir, ou 404 : identifiant invalide, avoir d'une autre org, id qui n'est pas celui d'un
@@ -160,13 +187,28 @@ export class RefundActionsService {
       }
       return;
     }
-    if (row.failureCode === RefundFailureCode.REQUIRES_ACTION) {
-      try {
-        await this.stripe.refunds.cancel(row.stripeRefundId);
-      } catch {
-        throw stripeUnverifiable();
-      }
+    await this.cancelRequiresAction(row);
+  }
+
+  // Annule le remboursement Stripe d'une ligne FAILED REQUIRES_ACTION (il attend une action du client et reste vivant).
+  private async cancelRequiresAction(row: ResolvedRefund): Promise<void> {
+    if (row.status !== RefundStatus.FAILED || row.failureCode !== RefundFailureCode.REQUIRES_ACTION || row.stripeRefundId == null) return;
+    try {
+      await this.stripe.refunds.cancel(row.stripeRefundId);
+    } catch {
+      throw stripeUnverifiable();
     }
+  }
+
+  // Verrou de la ligne puis changement d'état gardé, dans une même transaction (T-02-29, T-02-31). false : la ligne a bougé.
+  private lockAndTransition(orgId: string, rowId: string, change: Omit<RefundTransition, "id" | "orgId">): Promise<boolean> {
+    return basePrisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Refund"
+        WHERE "id" = ${rowId} AND "orgId" = ${orgId}
+        FOR UPDATE`;
+      if (locked.length === 0) throw notFound();
+      return this.writer.transition(tx, { ...change, id: rowId, orgId });
+    });
   }
 
   private async findLiveRefund(paymentIntentId: string, refundId: string) {

@@ -7,7 +7,8 @@ import { addMember, setActive, signup } from "../test-helpers/time-fixtures";
 import type { RefundActionsService as RefundActionsServiceType } from "./refund-actions.service";
 import type { RefundDispatchService as RefundDispatchServiceType } from "./refund-dispatch.service";
 
-// e2e RFD-04 (v1.4 phase 2, 02-08) : l'owner marque un remboursement comme fait à la main (D-19), sur Postgres RÉEL.
+// e2e RFD-04 (v1.4 phase 2, 02-08) : l'owner marque un remboursement comme fait à la main (D-19) ou relance un échec (D-18),
+// sur Postgres RÉEL.
 // Les routes sont adressées par l'identifiant de l'avoir. La doublure Stripe est programmable (list, cancel, create) :
 // chaque cas vérifie en base ET sur les appels Stripe qu'aucun argent ne part et qu'aucun remboursement vivant n'est oublié.
 
@@ -20,7 +21,7 @@ const DRAFT_BODY = {
 const UNKNOWN_UUID = "00000000-0000-4000-8000-000000000000";
 const DAY_MS = 86_400_000;
 
-describe("e2e RFD-04 : marquer un remboursement comme fait à la main (real Postgres)", () => {
+describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real Postgres)", () => {
   const stripe = new StripeStub();
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let owner: OrgCtx;
@@ -40,6 +41,7 @@ describe("e2e RFD-04 : marquer un remboursement comme fait à la main (real Post
     });
   const markManual = (cookie: string, creditNoteId: string, body: unknown = validBody()) =>
     post(cookie, `/api/invoices/${creditNoteId}/refund/mark-manual`, body);
+  const retry = (cookie: string, creditNoteId: string) => post(cookie, `/api/invoices/${creditNoteId}/refund/retry`);
   const reload = (refundId: string) => app.basePrisma.refund.findUniqueOrThrow({ where: { id: refundId } });
   const eventKinds = async (refundId: string) =>
     (await app.basePrisma.refundEvent.findMany({ where: { refundId }, orderBy: [{ occurredAt: "asc" }, { createdAt: "asc" }] })).map((e) => e.kind);
@@ -322,6 +324,121 @@ describe("e2e RFD-04 : marquer un remboursement comme fait à la main (real Post
       expect(stripe.createCalls).toHaveLength(0);
       expect(await reload(refundId)).toMatchObject({ status: "MANUAL_DONE", stripeRefundId: null });
       expect(await eventKinds(refundId)).not.toContain("SUBMITTED");
+    });
+  });
+
+  describe("relance d'un échec (D-18, C1)", () => {
+    it("FAILED BANK_DECLINED : 204, QUEUED puis SUCCEEDED, clé d'idempotence incrémentée, essais remis à zéro", async () => {
+      stripe.createEnabled = true;
+      const { creditNoteId, refundId, paymentIntentId } = await seed({ status: "FAILED", stripeRefundId: null }, { failureCode: "BANK_DECLINED", attempts: 3 });
+
+      const res = await retry(owner.cookie, creditNoteId);
+
+      expect(res.status).toBe(204);
+      expect(stripe.createCalls).toHaveLength(1);
+      expect(stripe.createCalls[0]).toMatchObject({ payment_intent: paymentIntentId, idempotencyKey: `refund:${refundId}:1` });
+      expect(await reload(refundId)).toMatchObject({ status: "SUCCEEDED", keyAttempt: 1, attempts: 1, failureCode: null, lockedUntil: null });
+      const events = await app.basePrisma.refundEvent.findMany({ where: { refundId }, orderBy: [{ occurredAt: "asc" }, { createdAt: "asc" }] });
+      expect(events.map((e) => e.kind)).toEqual(expect.arrayContaining(["RETRIED", "SUBMITTED", "SUCCEEDED"]));
+      expect(events.find((e) => e.kind === "RETRIED")?.actorUserId).toBe(ownerUserId);
+    });
+
+    it("C1 : FAILED LATE_FAILURE avec id Stripe : nouveau remboursement sous une nouvelle clé, l'ancien échoué n'est jamais adopté", async () => {
+      stripe.createEnabled = true;
+      const { creditNoteId, refundId, paymentIntentId } = await seed(
+        { status: "FAILED", stripeRefundId: "re_old_failed_late" },
+        { failureCode: "LATE_FAILURE", keyAttempt: 1, attempts: 1 },
+      );
+      stripe.listed.set(paymentIntentId, [{ id: "re_old_failed_late", status: "failed", amount: 12000, payment_intent: paymentIntentId, metadata: { refundId } }]);
+
+      const res = await retry(owner.cookie, creditNoteId);
+
+      expect(res.status).toBe(204);
+      expect(stripe.createCalls).toHaveLength(1);
+      expect(stripe.createCalls[0].idempotencyKey).toBe(`refund:${refundId}:2`);
+      const row = await reload(refundId);
+      expect(row.status).toBe("SUCCEEDED");
+      expect(row.stripeRefundId).not.toBe("re_old_failed_late");
+      expect(row.stripeRefundId).not.toBeNull();
+    });
+
+    it("FAILED REQUIRES_ACTION : le remboursement en attente est annulé, puis un nouvel envoi part", async () => {
+      stripe.createEnabled = true;
+      const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_ra_retry" }, { failureCode: "REQUIRES_ACTION" });
+
+      const res = await retry(owner.cookie, creditNoteId);
+
+      expect(res.status).toBe(204);
+      expect(stripe.refundCancelCalls).toEqual(["re_ra_retry"]);
+      expect(stripe.createCalls).toHaveLength(1);
+      expect(await reload(refundId)).toMatchObject({ status: "SUCCEEDED", keyAttempt: 1 });
+    });
+
+    it("FAILED REQUIRES_ACTION, annulation impossible : 409 stripe_unverifiable, la ligne ne change pas", async () => {
+      stripe.createEnabled = true;
+      const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_ra_retry_err" }, { failureCode: "REQUIRES_ACTION" });
+      stripe.refundCancelError = new Error("stripe injoignable");
+
+      const res = await retry(owner.cookie, creditNoteId);
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ message: frApi.refunds.stripe_unverifiable });
+      expect(stripe.createCalls).toHaveLength(0);
+      expect(await reload(refundId)).toMatchObject({ status: "FAILED", keyAttempt: 0 });
+    });
+
+    it("la ligne a bougé pendant l'annulation : 409 state_changed, rien n'est écrasé ni envoyé", async () => {
+      stripe.createEnabled = true;
+      const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_ra_retry_race" }, { failureCode: "REQUIRES_ACTION" });
+      vi.spyOn(stripe.client.refunds, "cancel").mockImplementation(async (id: string) => {
+        await app.basePrisma.refund.update({ where: { id: refundId }, data: { status: "MANUAL_DONE" } });
+        return { id, status: "canceled", amount: 0, payment_intent: null };
+      });
+
+      const res = await retry(owner.cookie, creditNoteId);
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ message: frApi.refunds.state_changed });
+      expect(stripe.createCalls).toHaveLength(0);
+      expect((await reload(refundId)).status).toBe("MANUAL_DONE");
+    });
+
+    it("FAILED ALREADY_REFUNDED : 409 retry_not_allowed, la ligne ne change pas", async () => {
+      const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: null }, { failureCode: "ALREADY_REFUNDED" });
+
+      const res = await retry(owner.cookie, creditNoteId);
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ message: frApi.refunds.retry_not_allowed });
+      expect(await reload(refundId)).toMatchObject({ status: "FAILED", keyAttempt: 0 });
+    });
+
+    it.each(["SUCCEEDED", "QUEUED", "PENDING", "BLOCKED", "MANUAL_REQUIRED", "MANUAL_DONE", "NOT_REQUIRED"])(
+      "%s : 409 retry_not_allowed, aucun envoi",
+      async (status) => {
+        stripe.createEnabled = true;
+        const { creditNoteId, refundId } = await seed({ status, stripeRefundId: null, submitStartedAt: null });
+
+        const res = await retry(owner.cookie, creditNoteId);
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ message: frApi.refunds.retry_not_allowed });
+        expect(stripe.createCalls).toHaveLength(0);
+        expect((await reload(refundId)).status).toBe(status);
+      },
+    );
+
+    it("un membre reçoit 403, une autre organisation et un id invalide reçoivent 404, la ligne ne change pas", async () => {
+      const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: null }, { failureCode: "BANK_DECLINED" });
+
+      expect((await retry(memberCookie, creditNoteId)).status).toBe(403);
+      const cross = await retry(other.cookie, creditNoteId);
+      expect(cross.status).toBe(404);
+      expect(await cross.json()).toMatchObject({ message: frApi.refunds.not_found });
+      expect((await retry(owner.cookie, "pas-un-uuid")).status).toBe(404);
+      expect((await retry(owner.cookie, UNKNOWN_UUID)).status).toBe(404);
+
+      expect(await reload(refundId)).toMatchObject({ status: "FAILED", keyAttempt: 0 });
     });
   });
 });
