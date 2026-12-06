@@ -8,7 +8,7 @@
 #   - veraPDF CLI             the real `verapdf -f 3b` gate (FX-01)
 #
 # CMD runs uvicorn; the CI/test entrypoint is `uv run pytest`.
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
