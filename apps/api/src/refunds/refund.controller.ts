@@ -1,9 +1,11 @@
-import { Controller, Get, Inject, NotFoundException, Param } from "@nestjs/common";
-import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
+import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, Post } from "@nestjs/common";
+import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@nolvi/auth";
 import type { RefundLookupDto } from "@nolvi/shared";
 import { isUUID } from "class-validator";
 import { requireOrg } from "../shared/require-org";
+import { MarkManualRefundDto } from "./dto/mark-manual-refund.dto";
+import { RefundActionsService } from "./refund-actions.service";
 import { RefundReadService } from "./refund-read.service";
 
 // api/invoices/:creditNoteId/refund : lecture et actions de l'owner sur le remboursement d'un avoir (RFD-02, RFD-04, D-19).
@@ -14,7 +16,10 @@ import { RefundReadService } from "./refund-read.service";
 @Controller("api")
 export class RefundController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
-  constructor(@Inject(RefundReadService) private readonly read: RefundReadService) {}
+  constructor(
+    @Inject(RefundReadService) private readonly read: RefundReadService,
+    @Inject(RefundActionsService) private readonly actions: RefundActionsService,
+  ) {}
 
   // Remboursement d'un avoir : statut, historique, droits d'action. { refund: null } pour un avoir sans remboursement.
   @Get("invoices/:creditNoteId/refund")
@@ -28,5 +33,17 @@ export class RefundController {
       i18nKey: "api.refunds.not_found",
     });
     return lookup;
+  }
+
+  // Marque le remboursement comme fait hors Stripe (D-19). Owner seul (un membre reçoit 403). Nolvi ne déplace aucun argent.
+  @OrgRoles(["owner"])
+  @Post("invoices/:creditNoteId/refund/mark-manual")
+  @HttpCode(204)
+  async markManual(
+    @Session() session: UserSession<typeof auth>,
+    @Param("creditNoteId") creditNoteId: string,
+    @Body() dto: MarkManualRefundDto,
+  ): Promise<void> {
+    await this.actions.markManual(requireOrg(session), creditNoteId, session.user.id, dto);
   }
 }

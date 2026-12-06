@@ -30,7 +30,8 @@ describe("e2e RFD-04 : marquer un remboursement comme fait à la main (real Post
   let RefundActionsService: new (...args: never[]) => RefundActionsServiceType;
   let RefundDispatchService: new (...args: never[]) => RefundDispatchServiceType;
 
-  const validBody = () => ({ date: parisToday(new Date()), method: "TRANSFER", note: "Virement du 3 décembre" });
+  const today = () => parisToday(new Date());
+  const validBody = () => ({ date: today(), method: "TRANSFER", note: "Virement du 3 décembre" });
   const post = (cookie: string, path: string, body?: unknown) =>
     fetch(`${app.baseUrl}${path}`, {
       method: "POST",
@@ -77,7 +78,7 @@ describe("e2e RFD-04 : marquer un remboursement comme fait à la main (real Post
     it("MANUAL_REQUIRED : 204, MANUAL_DONE avec date, moyen, note et auteur, événement MANUAL_MARKED, aucun appel Stripe", async () => {
       const { creditNoteId, refundId } = await seed({ status: "MANUAL_REQUIRED", stripeRefundId: null, submitStartedAt: null });
 
-      const res = await markManual(owner.cookie, creditNoteId, { date: "2030-01-01", method: "TRANSFER", note: "Virement reçu" });
+      const res = await markManual(owner.cookie, creditNoteId, { date: today(), method: "TRANSFER", note: "Virement reçu" });
 
       expect(res.status).toBe(204);
       const row = await reload(refundId);
@@ -89,7 +90,7 @@ describe("e2e RFD-04 : marquer un remboursement comme fait à la main (real Post
         nextAttemptAt: null,
         lockedUntil: null,
       });
-      expect(row.manualDate?.toISOString()).toBe("2030-01-01T00:00:00.000Z");
+      expect(row.manualDate?.toISOString()).toBe(`${today()}T00:00:00.000Z`);
       const event = await app.basePrisma.refundEvent.findFirstOrThrow({ where: { refundId, kind: "MANUAL_MARKED" } });
       expect(event.actorUserId).toBe(ownerUserId);
       expect(stripe.createCalls).toHaveLength(0);
@@ -273,7 +274,7 @@ describe("e2e RFD-04 : marquer un remboursement comme fait à la main (real Post
     });
 
     it("l'annulation du remboursement en erreur : 409 stripe_unverifiable, la ligne ne change pas", async () => {
-      const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_requires_action" }, { failureCode: "REQUIRES_ACTION" });
+      const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_requires_action_err" }, { failureCode: "REQUIRES_ACTION" });
       stripe.refundCancelError = new Error("stripe injoignable");
 
       const res = await markManual(owner.cookie, creditNoteId);
@@ -309,13 +310,15 @@ describe("e2e RFD-04 : marquer un remboursement comme fait à la main (real Post
       const actions = app._nestApp.get(RefundActionsService);
       const original = dispatch.preflight.bind(dispatch);
       // Le dispatch a réclamé et relu la ligne BLOCKED ; le pré-vol (« encaissé, aucun litige ») laisse partir l'envoi.
-      vi.spyOn(dispatch, "preflight").mockImplementation(async (...args: unknown[]) => {
+      const preflight = vi.spyOn(dispatch, "preflight").mockImplementation(async (...args: unknown[]) => {
         await actions.markManual(owner.orgId, creditNoteId, ownerUserId, validBody() as never);
         return original(...args);
       });
 
       await app._nestApp.get(RefundDispatchService).dispatchDue(new Date());
 
+      // Le dispatch a bien réclamé la ligne : sans cela le test ne prouverait rien.
+      expect(preflight).toHaveBeenCalledTimes(1);
       expect(stripe.createCalls).toHaveLength(0);
       expect(await reload(refundId)).toMatchObject({ status: "MANUAL_DONE", stripeRefundId: null });
       expect(await eventKinds(refundId)).not.toContain("SUBMITTED");
