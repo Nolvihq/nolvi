@@ -5,7 +5,7 @@ import { parisToday, RefundFailureCode, RefundStatus, type MarkRefundManualInput
 import { isUUID } from "class-validator";
 import { RefundDispatchService } from "./refund-dispatch.service";
 import { RefundRowsWriter, type RefundTransition } from "./refund-rows.writer";
-import { isRetryableFailure } from "./refund-state";
+import { isLiveStripeRefund, isRetryableFailure } from "./refund-state";
 import { RefundSyncService } from "./refund-sync.service";
 
 // RefundActionsService : les deux actions de l'owner sur le remboursement d'un avoir (RFD-04, D-18, D-19).
@@ -111,8 +111,9 @@ export class RefundActionsService {
   async retry(orgId: string, creditNoteId: string, userId: string): Promise<void> {
     const row = await this.resolve(orgId, creditNoteId);
     if (!isRetryableFailure(row.status, row.failureCode)) throw retryNotAllowed();
-    // Un remboursement qui attend encore une action reste vivant chez Stripe : on l'annule avant d'en envoyer un autre.
-    await this.cancelRequiresAction(row);
+    // Un remboursement REQUIRES_ACTION est relu chez Stripe avant tout : annulé s'il attend encore le client, ignoré
+    // s'il est déjà terminal, adopté (409) si le client a agi. Jamais de second remboursement tant que le premier peut payer.
+    await this.cancelRequiresAction(orgId, row);
 
     const done = await this.lockAndTransition(orgId, row.id, {
       from: [RefundStatus.FAILED],
@@ -174,7 +175,7 @@ export class RefundActionsService {
   // annulations AVANT le verrou (jamais de réseau sous FOR UPDATE).
   //  - FAILED, envoi commencé, aucun id Stripe : l'issue de l'envoi est inconnue. On cherche ; un remboursement vivant est
   //    adopté (la ligne reflète Stripe) et l'owner est prévenu que son statut a changé ;
-  //  - FAILED REQUIRES_ACTION avec un id Stripe : le remboursement attend encore une action, on l'annule d'abord.
+  //  - FAILED REQUIRES_ACTION avec un id Stripe : voir cancelRequiresAction (lecture Stripe d'abord, quatre issues).
   // Stripe en erreur : on ne devine pas, l'owner réessaie plus tard (stripe_unverifiable).
   private async settleStripe(orgId: string, row: ResolvedRefund): Promise<void> {
     if (row.status !== RefundStatus.FAILED) return;
@@ -187,17 +188,39 @@ export class RefundActionsService {
       }
       return;
     }
-    await this.cancelRequiresAction(row);
+    await this.cancelRequiresAction(orgId, row);
   }
 
-  // Annule le remboursement Stripe d'une ligne FAILED REQUIRES_ACTION (il attend une action du client et reste vivant).
-  private async cancelRequiresAction(row: ResolvedRefund): Promise<void> {
+  // Une ligne FAILED REQUIRES_ACTION garde un code qui peut dater : depuis, le remboursement Stripe a pu être terminé par
+  // le client, abandonné par Stripe ou rester en attente. Stripe ne sait annuler qu'un remboursement `requires_action`,
+  // alors on le relit AVANT d'agir (jamais sous le verrou), avec quatre issues :
+  //  - lecture impossible : stripe_unverifiable, la ligne ne change pas ;
+  //  - `failed` ou `canceled` : rien à annuler, l'appelant clôt ou relance la ligne ;
+  //  - `requires_action` : on l'annule, puis l'appelant continue (un second appel, après un verrou refusé, retombe sur
+  //    `canceled` et n'annule donc pas deux fois) ;
+  //  - `pending`, `succeeded` ou inconnu : le client a agi et le remboursement est vivant. La ligne adopte l'état Stripe et
+  //    l'owner est prévenu (state_changed) : ni annulation, ni nouvel envoi, ni clôture à la main, sinon le client serait
+  //    remboursé deux fois (D-18, D-19, T-02-41).
+  private async cancelRequiresAction(orgId: string, row: ResolvedRefund): Promise<void> {
     if (row.status !== RefundStatus.FAILED || row.failureCode !== RefundFailureCode.REQUIRES_ACTION || row.stripeRefundId == null) return;
+    let current;
     try {
-      await this.stripe.refunds.cancel(row.stripeRefundId);
+      current = await this.stripe.refunds.retrieve(row.stripeRefundId);
     } catch {
       throw stripeUnverifiable();
     }
+    if (!isLiveStripeRefund(current)) return;
+    if (current.status === "requires_action") {
+      try {
+        await this.stripe.refunds.cancel(row.stripeRefundId);
+      } catch {
+        throw stripeUnverifiable();
+      }
+      return;
+    }
+    if (row.paymentIntentId == null) throw stripeUnverifiable();
+    await this.sync.applyStripeRefund({ id: row.id, orgId }, current, { paymentIntentId: row.paymentIntentId });
+    throw stateChanged();
   }
 
   // Verrou de la ligne puis changement d'état gardé, dans une même transaction (T-02-29, T-02-31). false : la ligne a bougé.
