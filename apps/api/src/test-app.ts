@@ -70,7 +70,14 @@ export interface BootTestAppOptions {
 
 // Crons de la facturation électronique, arrêtés dans toute app de test : ils tournent chaque minute et
 // rendraient les specs non déterministes. Les specs de job appellent run() directement (précédent invoice-export.spec.ts).
-const EINVOICE_CRON_NAMES = ["einvoice-dispatch", "einvoice-poll", "einvoice-reconcile", "einvoice-collection"];
+const EINVOICE_CRON_NAMES = [
+  "einvoice-dispatch",
+  "einvoice-poll",
+  "einvoice-reconcile",
+  "einvoice-collection",
+  "refund-dispatch",
+  "refund-reconcile",
+];
 
 const TEST_SMTP_HOST = "smtp.nolvi.test";
 // Joi .email() refuse le TLD .test (liste IANA) : example.com est accepté.
@@ -187,6 +194,7 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   //   HMAC-SHA256 sur le payload + tolérance timestamp 5 min). Cela permet aux specs webhook d'utiliser
   //   generateTestHeaderString + constructEvent avec le même secret de test (WEBHOOK_SECRET).
   const stripeForWebhooks = new Stripe(process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod");
+  let stubRefundSeq = 0;
   const defaultStripeStub = opts.stripeClient ?? {
     paymentIntents: {
       create: async (_params: unknown) => ({
@@ -200,6 +208,21 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
       // D-17 : annulation des PaymentIntents en attente à la création d'un avoir.
       cancel: async (id: string) => ({ id, status: "canceled" }),
     },
+    // Phase 2 remboursement : doublure déterministe, sans réseau (aucun `status` sur paymentIntents.retrieve ci-dessus :
+    // les specs de lien de paiement comptent sur isPayablePaymentIntent pour un statut absent).
+    refunds: {
+      create: async (params: { amount: number; payment_intent: string; metadata?: Record<string, string> }) => ({
+        id: `re_test_stub_${++stubRefundSeq}`,
+        status: "succeeded",
+        amount: params.amount,
+        payment_intent: params.payment_intent,
+        metadata: params.metadata ?? {},
+      }),
+      list: async (_params: unknown) => ({ data: [] }),
+      retrieve: async (id: string) => ({ id, status: "succeeded", amount: 0, payment_intent: null, metadata: {} }),
+      cancel: async (id: string) => ({ id, status: "canceled", amount: 0, payment_intent: null }),
+    },
+    disputes: { list: async (_params: unknown) => ({ data: [] }) },
     webhooks: stripeForWebhooks.webhooks,
   };
 
