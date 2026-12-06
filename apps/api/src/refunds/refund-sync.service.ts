@@ -68,6 +68,8 @@ export class RefundSyncService {
 
       if (!canTransition(previous, mapped.status)) {
         this.logger.warn(`Transition refusée pour l'avoir ${row.creditNoteId} (${previous} vers ${mapped.status}), ligne conservée.`);
+        // Vérifiée malgré le refus : sans cela le relevé la reprendrait à chaque passage.
+        await tx.refund.updateMany({ where: { id: ref.id, orgId: ref.orgId, status: previous }, data: { lastCheckedAt: now } });
         return previous;
       }
 

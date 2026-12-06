@@ -3,6 +3,8 @@ import { CREDIT_NOTE_ISSUED_HOOK } from "@nolvi/invoicing";
 import { RefundDispatchJob } from "./refund-dispatch.job";
 import { RefundDispatchService } from "./refund-dispatch.service";
 import { RefundIntentHook } from "./refund-intent.hook";
+import { RefundReconcileJob } from "./refund-reconcile.job";
+import { RefundReconcileService } from "./refund-reconcile.service";
 import { RefundRowsWriter } from "./refund-rows.writer";
 import { RefundSyncService } from "./refund-sync.service";
 import { RefundWebhookService } from "./refund-webhook.service";
@@ -17,6 +19,8 @@ export const REFUND_PROVIDERS: Provider[] = [
   RefundDispatchService,
   RefundDispatchJob,
   RefundWebhookService,
+  RefundReconcileService,
+  RefundReconcileJob,
   // Le domaine invoicing appelle ce jeton dans sa transaction d'avoir (@Optional : nul sans cette liaison).
   { provide: CREDIT_NOTE_ISSUED_HOOK, useExisting: RefundIntentHook },
 ];
