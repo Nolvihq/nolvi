@@ -89,20 +89,42 @@ export class RefundDispatchService {
 
   // D-02 / C7 : appelé après le commit de l'avoir, ne lève jamais (l'avoir est déjà commité).
   //  1. seconde chance : le crochet a pu être défait par son SAVEPOINT, on le rejoue dans une transaction neuve ;
-  //  2. une ligne QUEUED part tout de suite.
-  async ensureAndDispatch(orgId: string, creditNote: InvoiceDto): Promise<void> {
+  //  2. entrée B (02-07, C2) : un paiement encore PENDING qui n'a pas pu être annulé (`unsettledPaymentIds`) est un argent
+  //     peut-être encaissé : une ligne BLOCKED (ou MANUAL_REQUIRED s'ils sont plusieurs) est écrite ICI, après le commit ;
+  //  3. une ligne QUEUED ou BLOCKED part tout de suite (le pré-vol décide) ;
+  //  4. dernier recours, toujours la dernière étape de la méthode.
+  async ensureAndDispatch(orgId: string, creditNote: InvoiceDto, opts?: { unsettledPaymentIds?: string[] }): Promise<void> {
     try {
       let row = await this.findRow(orgId, creditNote.id);
       if (row == null) {
         await basePrisma.$transaction((tx) => this.hook.onIssued(tx, creditNote));
         row = await this.findRow(orgId, creditNote.id);
       }
-      if (row?.status === RefundStatus.QUEUED) await this.dispatchOne(orgId, row.id);
+      const unsettled = opts?.unsettledPaymentIds ?? [];
+      if (row == null && unsettled.length > 0) {
+        await this.recordUnsettled(orgId, creditNote, unsettled);
+        row = await this.findRow(orgId, creditNote.id);
+      }
+      if (row?.status === RefundStatus.QUEUED || row?.status === RefundStatus.BLOCKED) await this.dispatchOne(orgId, row.id);
       // Dernier recours (RFD-04, RFD-05, C7) : toujours la dernière étape de la méthode.
       if (row == null) await this.recordLastResortOrLog(orgId, creditNote);
     } catch (error: unknown) {
       this.logger.warn(`Remboursement de l'avoir ${creditNote.id} non lancé (${formatLoggedError(error)}), le cron reprendra.`);
     }
+  }
+
+  // Entrée B : un seul paiement non réglé donne une ligne BLOCKED PAYMENT_UNSETTLED (re-contrôlée toutes les heures par le
+  // pré-vol), plusieurs donnent une tâche manuelle MULTIPLE_PAYMENTS (on ne devine pas lequel rembourser). Transaction
+  // neuve, après le commit de l'avoir ; skipDuplicates garde une seule ligne par avoir.
+  private async recordUnsettled(orgId: string, creditNote: InvoiceDto, paymentIds: string[]): Promise<void> {
+    const originalId = creditNote.correctedInvoiceId;
+    if (originalId == null) return;
+    const single = paymentIds.length === 1 ? await forOrg(orgId).payment.findFirst({ where: { id: paymentIds[0] }, select: { amountCents: true } }) : null;
+    const intent =
+      single != null
+        ? { paymentId: paymentIds[0], status: "BLOCKED" as const, blockReason: RefundBlockReason.PAYMENT_UNSETTLED, amountCents: single.amountCents, failureCode: null }
+        : { paymentId: null, status: "MANUAL_REQUIRED" as const, blockReason: null, amountCents: this.creditNoteCents(creditNote), failureCode: RefundFailureCode.MULTIPLE_PAYMENTS };
+    await basePrisma.$transaction((tx) => this.writer.insertIfAbsent(tx, { orgId, creditNoteId: creditNote.id, invoiceId: originalId, ...intent }));
   }
 
   // Ni ligne ni tâche : plus rien ne reprendra ce remboursement (D-04, aucun cron ne balaie les avoirs). L'échec est donc

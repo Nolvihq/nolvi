@@ -190,11 +190,11 @@ export class InvoicesController {
     // Les 409 (double avoir, avoir d'avoir) sont portés par le domaine, sous verrou de ligne (D-17).
     const dto = await this.creditNote.createCreditNote(orgId, id);
     // D-17 : les PaymentIntents en attente de la facture avoirée ne doivent plus être payables.
-    // Best-effort : ne lève jamais, l'avoir est déjà commité.
-    await this.invoicePay.cancelPendingPayments(orgId, id);
+    // Best-effort : ne lève jamais, l'avoir est déjà commité. Retourne les paiements encore PENDING (entrée B).
+    const unsettledPaymentIds = await this.invoicePay.cancelPendingPayments(orgId, id);
     // D-02 : le remboursement Stripe part seulement après le commit de l'avoir. Best-effort : ne lève jamais (l'avoir est
     // déjà commité, un échec ne touche que la ligne Refund) ; le cron refund-dispatch reprend ce qui reste.
-    await this.refundDispatch.ensureAndDispatch(orgId, dto);
+    await this.refundDispatch.ensureAndDispatch(orgId, dto, { unsettledPaymentIds });
     // FX-03 : Factur-X de l'avoir best-effort, ne lève jamais.
     return this.finalization.regenerateFacturx(orgId, dto);
   }

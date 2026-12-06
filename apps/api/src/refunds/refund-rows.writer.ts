@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@nolvi/db";
-import type { RefundBlockReason, RefundEventKind, RefundFailureCode, RefundStatus } from "@nolvi/shared";
+import { RefundBlockReason, RefundStatus, type RefundEventKind, type RefundFailureCode } from "@nolvi/shared";
 import { randomUUID } from "node:crypto";
 import { canTransition } from "./refund-state";
 
@@ -34,9 +34,19 @@ export interface RefundTransition {
   orgId: string;
   from: readonly RefundStatus[];
   to: RefundStatus;
-  data: Prisma.RefundUpdateManyMutationInput;
+  // Unchecked : un changement d'état peut rattacher la ligne à un paiement (paymentId).
+  data: Prisma.RefundUpdateManyMutationInput | Prisma.RefundUncheckedUpdateManyInput;
   event?: RefundTransitionEvent | readonly RefundTransitionEvent[];
   lockedUntil?: Date | null;
+}
+
+// Paiement encaissé après l'avoir (entrée C).
+export interface LatePaymentArgs {
+  orgId: string;
+  creditNoteId: string;
+  invoiceId: string;
+  paymentId: string;
+  amountCents: number;
 }
 
 // RefundRowsWriter : écrit la ligne Refund, son événement CREATED et ses changements d'état.
@@ -73,6 +83,39 @@ export class RefundRowsWriter {
       data: { orgId: intent.orgId, refundId: id, kind: "CREATED", code: intent.status },
     });
     return true;
+  }
+
+  // Entrées C (02-07) : un paiement capturé après l'avoir. Appelé dans la transaction de markInvoicePaid, sous le verrou de
+  // la facture. Sans ligne : QUEUED. Ligne NOT_REQUIRED sans remboursement Stripe : elle repart en QUEUED avec ce paiement.
+  // Ligne BLOCKED PAYMENT_UNSETTLED de ce même paiement : elle devient échue. Toute autre ligne est laissée telle quelle.
+  // Retourne true quand un remboursement est maintenant dû.
+  async ensureForLatePayment(tx: Prisma.TransactionClient, args: LatePaymentArgs): Promise<boolean> {
+    const { orgId, creditNoteId, invoiceId, paymentId, amountCents } = args;
+    const row = await tx.refund.findFirst({
+      where: { creditNoteId, orgId },
+      select: { id: true, status: true, stripeRefundId: true, paymentId: true, blockReason: true },
+    });
+    if (row == null) {
+      return this.insertIfAbsent(tx, { orgId, creditNoteId, invoiceId, paymentId, status: "QUEUED", blockReason: null, amountCents, failureCode: null });
+    }
+    if (row.status === RefundStatus.NOT_REQUIRED && row.stripeRefundId == null) {
+      return this.transition(tx, {
+        id: row.id,
+        orgId,
+        from: [RefundStatus.NOT_REQUIRED],
+        to: RefundStatus.QUEUED,
+        data: { paymentId, amountCents, blockReason: null, failureCode: null, lockedUntil: null, nextAttemptAt: new Date() },
+        event: { kind: "RESUMED" },
+      });
+    }
+    if (row.status === RefundStatus.BLOCKED && row.blockReason === RefundBlockReason.PAYMENT_UNSETTLED && row.paymentId === paymentId) {
+      const { count } = await tx.refund.updateMany({
+        where: { id: row.id, orgId, status: RefundStatus.BLOCKED, blockReason: RefundBlockReason.PAYMENT_UNSETTLED },
+        data: { nextAttemptAt: new Date() },
+      });
+      return count === 1;
+    }
+    return false;
   }
 
   // Changement d'état gardé : updateMany conditionné par l'identifiant, l'organisation, le statut de départ et, quand il
