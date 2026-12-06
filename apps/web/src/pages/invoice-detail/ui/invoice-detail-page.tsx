@@ -37,6 +37,7 @@ import { InvoiceMeta } from "./invoice-header";
 import { InvoiceLinesTable } from "./invoice-lines-table";
 import { LegalChecklist } from "./legal-checklist";
 import { PublicBuyerNotice } from "./public-buyer-notice";
+import { RefundCard } from "./refund-card";
 import { TransmissionCard } from "./transmission-card";
 
 // Page /invoices/:id (D-04) : tout le cycle de vie se pilote ici. Émission / suppression : checklist légale
@@ -226,6 +227,14 @@ export function InvoiceDetailPage() {
       <InvoiceMeta invoice={invoice} onAttachClient={flags.canAttachClient ? () => setAttachOpen(true) : undefined} />
 
       <TransmissionCard invoice={invoice} flags={flags} isOwner={isOwner} client={client} />
+
+      {invoice.docType === "CREDIT_NOTE" && (
+        <RefundCard
+          creditNoteId={invoice.id}
+          creditNoteNumber={invoice.invoiceNumber ?? ""}
+          enabled={invoice.status !== "DRAFT"}
+        />
+      )}
 
       {isDraft && isDeposit && <DepositLockNotice collectedAt={invoice.collectedAt} rateEditable={rateEditable} />}
       {rateEditable && <DepositRateEditor invoiceId={invoice.id} lines={invoice.lines} />}

@@ -1,0 +1,109 @@
+{
+  "card": {
+    "title": "Remboursement",
+    "reassurance": "L'avoir {{number}} reste émis et valide, quel que soit l'état du remboursement.",
+    "facts_card": "{{amount}} remboursés par carte, demandé le {{date}}",
+    "facts_sepa": "{{amount}} remboursés par prélèvement SEPA, demandé le {{date}}",
+    "facts_generic": "{{amount}} à rembourser, demandé le {{date}}",
+    "badge": {
+      "in_progress": "En cours",
+      "succeeded": "Remboursé",
+      "failed": "Échec",
+      "blocked": "Bloqué",
+      "manual_required": "À rembourser hors Stripe",
+      "manual_done": "Remboursé hors Stripe",
+      "not_required": "Aucun remboursement"
+    },
+    "polling": "Mise à jour automatique.",
+    "in_progress": "Le remboursement est en cours. Il apparaîtra sur le moyen de paiement du client dans les jours qui viennent.",
+    "in_progress_sepa": "Un remboursement SEPA peut prendre plusieurs jours et peut encore échouer après avoir été accepté.",
+    "succeeded": "{{amount}} remboursés au client le {{date}}.",
+    "blocked_dispute_open": "Le client a ouvert un litige sur ce paiement : le remboursement est en attente. Nolvi le reprendra automatiquement si le litige est gagné.",
+    "blocked_dispute_lost": "Le litige est perdu : Stripe a déjà repris les fonds, il n'y a plus rien à rembourser par Stripe. Si vous avez réglé le client autrement, marquez le remboursement comme fait.",
+    "blocked_unsettled": "Le prélèvement SEPA du client n'est pas encore réglé : le remboursement est en attente. Nolvi le lancera dès que le paiement sera réglé.",
+    "manual_required": "Cette facture a été réglée hors Stripe : Nolvi ne peut pas rembourser le client. Remboursez-le vous-même, puis marquez-le ici.",
+    "manual_window": "Le paiement est trop ancien pour être remboursé par Stripe : Nolvi ne peut pas rembourser le client. Remboursez-le vous-même, puis marquez-le ici.",
+    "manual_multiple": "Cette facture a été réglée par plusieurs paiements : Nolvi ne peut pas rembourser le client automatiquement. Remboursez-le vous-même, puis marquez-le ici.",
+    "manual_fallback": "Nolvi n'a pas pu préparer le remboursement automatique de cet avoir. Le client n'a pas été remboursé. Remboursez-le vous-même, par exemple depuis votre tableau de bord Stripe, puis marquez-le ici.",
+    "manual_done": "Remboursé hors Stripe le {{date}} ({{method}}).",
+    "manual_note": "Note : {{note}}",
+    "not_required": "Le paiement n'a jamais été encaissé : aucun remboursement n'est à faire.",
+    "owner_only": "Seul le propriétaire peut agir sur ce remboursement.",
+    "wait": "Une action sera possible si le remboursement échoue.",
+    "failed_generic": "Le remboursement a échoué. Le client n'a pas été remboursé. Réessayez, ou marquez-le comme remboursé hors Stripe si vous réglez le client autrement.",
+    "failed_late_sepa": "Le remboursement SEPA avait été accepté, puis la banque l'a rejeté le {{date}}. Le client n'a pas reçu l'argent. Réessayez, ou marquez-le comme remboursé hors Stripe.",
+    "failed_late_generic": "Le remboursement avait été accepté, puis il a échoué le {{date}}. Le client n'a pas reçu l'argent. Réessayez, ou marquez-le comme remboursé hors Stripe.",
+    "failed_bank_declined": "Le remboursement a été refusé par la banque du client. Réessayez, ou marquez-le comme remboursé hors Stripe.",
+    "failed_insufficient_balance": "Le solde de votre compte Stripe est insuffisant pour ce remboursement. Alimentez-le puis réessayez.",
+    "failed_already_refunded": "Stripe indique que ce paiement est déjà remboursé. Vérifiez dans Stripe, puis marquez le remboursement comme fait."
+  },
+  "history": {
+    "title": "Historique",
+    "show_more": "Afficher les {{count}} événements précédents",
+    "hide": "Masquer les événements précédents"
+  },
+  "event": {
+    "CREATED": "Remboursement créé",
+    "SUBMITTED": "Demande transmise à Stripe",
+    "PENDING": "Remboursement en cours de traitement",
+    "SUCCEEDED": "Remboursement confirmé par Stripe",
+    "FAILED": "Remboursement en échec",
+    "BLOCKED": "Remboursement mis en attente",
+    "RESUMED": "Remboursement repris",
+    "NOT_REQUIRED": "Aucun remboursement à faire",
+    "RETRIED": "Nouvelle tentative lancée",
+    "MANUAL_MARKED": "Marqué comme remboursé hors Stripe",
+    "DISPUTE_NOTED": "Litige signalé",
+    "STRIPE_CANCELED": "Remboursement interrompu côté Stripe"
+  },
+  "action": {
+    "retry": "Réessayer le remboursement",
+    "mark_manual": "Marquer comme remboursé hors Stripe"
+  },
+  "toast": {
+    "retry_ok": "Remboursement relancé.",
+    "retry_error": "Impossible de relancer le remboursement. Réessayez.",
+    "conflict": "Le statut du remboursement a changé. Vérifiez-le avant de recommencer.",
+    "mark_ok": "Remboursement marqué comme fait hors Stripe.",
+    "mark_owner_only": "Seul le propriétaire peut marquer un remboursement.",
+    "mark_error": "Impossible d'enregistrer le remboursement. Réessayez.",
+    "created_stripe": "Avoir {{number}} créé. Remboursement en cours.",
+    "created_manual": "Avoir {{number}} créé. Remboursement à faire hors Stripe."
+  },
+  "plan": {
+    "stripe": "{{amount}} seront remboursés au client sur son moyen de paiement d'origine, automatiquement, dès la création de l'avoir. Un remboursement ne peut pas être rappelé.",
+    "manual": "Cette facture a été réglée hors Stripe : Nolvi ne rembourse pas le client. Une tâche « À rembourser hors Stripe » sera ajoutée à l'avoir.",
+    "amount_gap": "Le montant remboursé est celui réellement encaissé ({{paid}}), pas le total de l'avoir ({{total}}).",
+    "confirm_refund": "Créer l'avoir et rembourser"
+  },
+  "mark": {
+    "title_numbered": "Marquer le remboursement de {{number}} comme fait hors Stripe ?",
+    "title": "Marquer ce remboursement comme fait hors Stripe ?",
+    "description": "Enregistrez un remboursement fait en dehors de Stripe, par exemple par virement ou chèque.",
+    "date_label": "Date du remboursement",
+    "method_label": "Moyen de remboursement",
+    "method_placeholder": "Choisir un moyen",
+    "method": {
+      "transfer": "Virement",
+      "check": "Chèque",
+      "other": "Autre"
+    },
+    "note_label": "Note (facultatif)",
+    "note_help": "Visible par les membres de l'organisation. 500 caractères au plus.",
+    "irreversible": "Cette action est irréversible. Nolvi n'envoie aucun argent : elle enregistre un remboursement déjà fait.",
+    "stripe_stop": "Nolvi n'enverra plus de remboursement Stripe pour cet avoir.",
+    "confirm": "Marquer comme remboursé",
+    "confirm_pending": "Enregistrement…",
+    "cancel": "Ne pas marquer comme remboursé",
+    "date_error": "La date doit être comprise entre l'émission de l'avoir et aujourd'hui.",
+    "date_required": "Date de remboursement requise.",
+    "method_required": "Moyen de remboursement requis."
+  },
+  "pointer": {
+    "label": "Remboursement du client :",
+    "link": "Voir l'avoir {{number}}"
+  },
+  "sr": {
+    "status_changed": "Statut du remboursement : {{label}}"
+  }
+}
