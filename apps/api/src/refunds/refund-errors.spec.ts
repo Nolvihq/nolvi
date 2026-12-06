@@ -12,7 +12,7 @@ const HOUR_MS = 3_600_000;
 
 describe("classifyStripeError sur les classes d'erreur réelles du SDK Stripe", () => {
   it("une StripeConnectionError (aucune réponse) se rejoue avec la même clé", () => {
-    const err = new errors.StripeConnectionError({ message: "socket hang up", type: "api_connection_error" });
+    const err = new errors.StripeConnectionError({ message: "socket hang up", type: "api_error" });
 
     expect(classifyStripeError(err)).toEqual({ kind: "retry-same-key" });
   });
