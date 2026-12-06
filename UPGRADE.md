@@ -162,6 +162,30 @@ Such a deposit must be deducted from the balance of the project. Issuing a balan
 
 The columns concerned in the `Payment` table are `legacyUninvoiced` (historical deposit without an invoice) and `legacySweptAt` (date of the attachment at start, empty for a deposit marked by the migration).
 
+## Refunds on credit notes
+
+Issuing a credit note on an invoice paid through Stripe now refunds the collected amount to the original payment method, once. The credit note button is the owner's consent, and the dialog says what will happen before the click. The refund is always for the full collected amount: partial refunds do not exist. An invoice paid outside Stripe (transfer, cheque, cash) gets a "refund to do" entry on the credit note instead, which the owner marks as done once the money has been returned.
+
+### Stripe dashboard
+
+Add these four events to the existing webhook endpoint: `refund.updated`, `refund.failed`, `charge.dispute.created` and `charge.dispute.closed`. The events `payment_intent.succeeded` and `payment_intent.payment_failed` are already there. If you use a restricted API key, grant it Refunds (write) and Disputes (read).
+
+Without `STRIPE_WEBHOOK_SECRET`, or without these events, refunds still work: a reconcile job runs every ten minutes and updates the status of each pending refund from Stripe. Webhooks only make the status change faster.
+
+### Upgrade behaviour
+
+Credit notes issued before this version are never refunded by Nolvi, whether or not the invoice was paid through Stripe. Refund those by hand if needed.
+
+### Money facts to know
+
+- Stripe does not return its processing fees when a payment is refunded. The customer gets the full amount back, the fees stay with Stripe.
+- A SEPA Direct Debit refund can fail weeks after it was accepted, and the customer can also dispute the debit with their bank. Check Stripe before you refund the same customer by hand, or you may credit them twice.
+- Stripe refuses refunds on payments older than about six months. Nolvi then creates a "refund to do" entry instead.
+
+### Assistants and API keys
+
+Assistants connected through MCP and clients using an API key cannot trigger, read or be notified about refunds. Refunds stay an owner action in the Nolvi interface, and no outbound webhook event is sent for them.
+
 ## Node 22 image
 
 The API image is now based on `node:22-slim` (instead of `node:20-slim`). Rebuild the image: `docker compose build api`. For local development, use Node 22.
