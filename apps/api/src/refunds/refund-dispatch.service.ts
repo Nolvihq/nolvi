@@ -2,7 +2,8 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { formatLoggedError } from "@nolvi/auth";
 import { basePrisma, forOrg } from "@nolvi/db";
 import { STRIPE_CLIENT, type StripeLike, type StripeRefundLike } from "@nolvi/payments";
-import { RefundFailureCode, RefundStatus, type InvoiceDto } from "@nolvi/shared";
+import { RefundFailureCode, RefundStatus, toCents, type InvoiceDto } from "@nolvi/shared";
+import Decimal from "decimal.js";
 import { BLOCKED_RECHECK_MS, CLAIM_BATCH, CLAIM_LEASE_MS, MAX_DISPATCH_ATTEMPTS, nextAttemptDelayMs } from "./refund-backoff";
 import { boundedStripeCode, classifyStripeError } from "./refund-errors";
 import { isLiveStripeRefund } from "./refund-state";
@@ -81,9 +82,64 @@ export class RefundDispatchService {
         row = await this.findRow(orgId, creditNote.id);
       }
       if (row?.status === RefundStatus.QUEUED) await this.dispatchOne(orgId, row.id);
+      // Dernier recours (RFD-04, RFD-05, C7) : toujours la dernière étape de la méthode.
+      if (row == null) await this.recordLastResort(orgId, creditNote);
     } catch (error: unknown) {
       this.logger.warn(`Remboursement de l'avoir ${creditNote.id} non lancé (${formatLoggedError(error)}), le cron reprendra.`);
     }
+  }
+
+  // Dernier recours quand ni le crochet ni sa seconde chance n'ont laissé de ligne : si l'argent de l'original a été
+  // encaissé, une tâche MANUAL_REQUIRED (code UNKNOWN) évite une carte vide sur un avoir émis. Elle ne tourne que sur la
+  // requête d'avoir, pour l'avoir qui vient d'être émis, jamais depuis un cron qui balaierait les avoirs (D-04).
+  // Écrite dans une transaction à part ; un échec ici tombe dans le try/catch de ensureAndDispatch (risque accepté T-02-40).
+  private async recordLastResort(orgId: string, creditNote: InvoiceDto): Promise<void> {
+    const originalId = creditNote.correctedInvoiceId;
+    if (originalId == null || !(await this.refundOwed(orgId, creditNote))) return;
+    await basePrisma.$transaction((tx) =>
+      this.writer.insertIfAbsent(tx, {
+        orgId,
+        creditNoteId: creditNote.id,
+        invoiceId: originalId,
+        paymentId: null,
+        status: RefundStatus.MANUAL_REQUIRED,
+        blockReason: null,
+        amountCents: this.creditNoteCents(creditNote),
+        failureCode: RefundFailureCode.UNKNOWN,
+      }),
+    );
+    // D-12 : l'identifiant de l'avoir seulement.
+    this.logger.error(`Intention de remboursement non écrite pour l'avoir ${creditNote.id} : tâche de remboursement manuel créée.`);
+  }
+
+  // Un avoir porte un total négatif : le montant de référence est sa valeur absolue, en centimes (même règle que le crochet).
+  private creditNoteCents(creditNote: InvoiceDto): number {
+    return toCents(new Decimal(creditNote.ttcTotal ?? "0").abs());
+  }
+
+  // « Un remboursement est dû » : volontairement indépendant du crochet et de chooseRefundSource (un défaut de l'un ne doit
+  // pas masquer son propre échec). C'est la condition non-NONE de chooseRefundSource sans montants ni fenêtre : TTC de
+  // l'avoir au-dessus de 0 et original encaissé (PAID, ou un Payment PAID rattaché, acompte compris). Une facture ISSUED
+  // non payée, un avoir net nul ou un paiement en attente annulé n'ont donc jamais de ligne (02-03, 02-07).
+  private async refundOwed(orgId: string, creditNote: InvoiceDto): Promise<boolean> {
+    if (creditNote.correctedInvoiceId == null || this.creditNoteCents(creditNote) <= 0) return false;
+    const scoped = forOrg(orgId);
+    const original = await scoped.invoice.findFirst({
+      where: { id: creditNote.correctedInvoiceId },
+      select: { status: true, depositPaymentId: true },
+    });
+    if (original == null) return false;
+    if (original.status === "PAID") return true;
+    const paid = await scoped.payment.count({
+      where: {
+        status: "PAID",
+        OR: [
+          { invoiceId: creditNote.correctedInvoiceId },
+          ...(original.depositPaymentId != null ? [{ id: original.depositPaymentId }] : []),
+        ],
+      },
+    });
+    return paid > 0;
   }
 
   // list-and-match : le remboursement vivant de ce PaymentIntent dont metadata.refundId est la ligne. La métadonnée ne sert

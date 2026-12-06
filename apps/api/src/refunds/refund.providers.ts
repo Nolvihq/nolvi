@@ -1,5 +1,6 @@
 import type { Provider, Type } from "@nestjs/common";
 import { CREDIT_NOTE_ISSUED_HOOK } from "@nolvi/invoicing";
+import { RefundDispatchJob } from "./refund-dispatch.job";
 import { RefundDispatchService } from "./refund-dispatch.service";
 import { RefundIntentHook } from "./refund-intent.hook";
 import { RefundRowsWriter } from "./refund-rows.writer";
@@ -13,6 +14,7 @@ export const REFUND_PROVIDERS: Provider[] = [
   RefundIntentHook,
   RefundSyncService,
   RefundDispatchService,
+  RefundDispatchJob,
   // Le domaine invoicing appelle ce jeton dans sa transaction d'avoir (@Optional : nul sans cette liaison).
   { provide: CREDIT_NOTE_ISSUED_HOOK, useExisting: RefundIntentHook },
 ];
