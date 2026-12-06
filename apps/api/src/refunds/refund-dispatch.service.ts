@@ -2,10 +2,11 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { formatLoggedError } from "@nolvi/auth";
 import { basePrisma, forOrg } from "@nolvi/db";
 import { STRIPE_CLIENT, type StripeLike, type StripeRefundLike } from "@nolvi/payments";
-import { RefundFailureCode, RefundStatus, toCents, type InvoiceDto } from "@nolvi/shared";
+import { RefundBlockReason, RefundFailureCode, RefundStatus, toCents, type InvoiceDto, type RefundChannel } from "@nolvi/shared";
 import Decimal from "decimal.js";
 import { BLOCKED_RECHECK_MS, CLAIM_BATCH, CLAIM_LEASE_MS, MAX_DISPATCH_ATTEMPTS, nextAttemptDelayMs } from "./refund-backoff";
 import { boundedStripeCode, classifyStripeError } from "./refund-errors";
+import { decidePreflight, type PreflightDecision } from "./refund-preflight";
 import { isLiveStripeRefund } from "./refund-state";
 import { RefundIntentHook } from "./refund-intent.hook";
 import { RefundRowsWriter, type RefundTransition } from "./refund-rows.writer";
@@ -22,6 +23,10 @@ import { RefundSyncService } from "./refund-sync.service";
 // Sûreté de l'envoi : l'état SUBMITTING et l'heure de début sont écrits AVANT l'appel Stripe. Un envoi dont le résultat est
 // inconnu (plantage, réponse perdue) se retrouve par list-and-match sur metadata.refundId avant tout nouvel envoi, et la
 // clé d'idempotence refund:<id>:<keyAttempt> ne change qu'après cette recherche (C4).
+// Pré-vol (RFD-03, D-16, D-17, A-05) : avant tout refunds.create, le PaymentIntent et ses litiges sont relus chez Stripe
+// (lecture seule). Un litige ouvert ou perdu, ou un débit non réglé, met la ligne BLOCKED au lieu d'envoyer ; la reprise
+// vient du cron (BLOCKED_RECHECK_MS) ou d'un webhook de litige, jamais d'une décision locale. Aucun accès brut de plus :
+// les lectures du pré-vol sont des appels Stripe, les écritures passent par transition (gardée par statut et bail).
 // Journal : l'identifiant de l'avoir et un code borné seulement, jamais un identifiant ni un message Stripe (D-12).
 
 // Ligne réclamée : lockedUntil est le jeton de bail, relu de la base (jamais recalculé côté JS).
@@ -36,6 +41,17 @@ interface RowContext {
   creditNoteId: string;
   paymentIntentId: string;
   attemptsBefore: number;
+  attempts: number;
+}
+
+// Ce que le pré-vol lit de la ligne réclamée.
+interface PreflightRow {
+  id: string;
+  orgId: string;
+  creditNoteId: string;
+  paymentId: string | null;
+  status: RefundStatus;
+  blockReason: RefundBlockReason | null;
   attempts: number;
 }
 
@@ -230,8 +246,15 @@ export class RefundDispatchService {
       }
     }
 
+    // Pré-vol : seulement avant un NOUVEL envoi. Un remboursement déjà retrouvé chez Stripe est adopté tel quel.
+    let channel: RefundChannel | null = null;
+    if (match == null) {
+      channel = await this.preflight(claimed, row, paymentIntentId, now);
+      if (channel == null) return;
+    }
+
     // SUBMITTING et heure de début AVANT l'appel Stripe ; false : la ligne a changé (marquée à la main, bail perdu),
-    // aucun appel. Une adoption ne compte pas comme un essai d'envoi.
+    // aucun appel. Une adoption ne compte pas comme un essai d'envoi. Une ligne qui sortait d'un blocage journalise RESUMED.
     const attempts = match == null ? row.attempts + 1 : row.attempts;
     const started = await this.transition({
       id: row.id,
@@ -243,8 +266,10 @@ export class RefundDispatchService {
         attempts,
         submitStartedAt: row.submitStartedAt ?? now,
         nextAttemptAt: new Date(now.getTime() + CLAIM_LEASE_MS),
+        blockReason: null,
+        ...(channel != null ? { channel } : {}),
       },
-      event: { kind: "SUBMITTED" },
+      event: row.status === RefundStatus.BLOCKED ? [{ kind: "RESUMED" }, { kind: "SUBMITTED" }] : { kind: "SUBMITTED" },
     });
     if (!started) return;
 
@@ -269,6 +294,102 @@ export class RefundDispatchService {
       return;
     }
     await this.sync.applyStripeRefund(ref, refund, { paymentIntentId });
+  }
+
+  // Pré-vol d'un nouvel envoi. Retourne le canal du paiement quand le remboursement peut partir ; null quand la ligne a été
+  // traitée ici (bloquée, close, ou reprise plus tard faute de réponse de Stripe). Aucun appel refunds.create n'a lieu
+  // sans un `proceed` rendu par decidePreflight.
+  private async preflight(claimed: ClaimedRow, row: PreflightRow, paymentIntentId: string, now: Date): Promise<RefundChannel | null> {
+    let decision: PreflightDecision;
+    try {
+      decision = await this.readPreflight(paymentIntentId);
+    } catch (error: unknown) {
+      await this.deferPreflight(claimed, row, error, now);
+      return null;
+    }
+    switch (decision.kind) {
+      case "proceed":
+        return decision.channel;
+      case "block":
+        await this.applyBlock(claimed, row, decision.reason, now);
+        return null;
+      case "not-required":
+        await this.closeNotRequired(claimed, row, "NOT_REQUIRED", now);
+        return null;
+      case "cancel-and-close":
+        await this.cancelAndClose(claimed, row, paymentIntentId, now);
+        return null;
+    }
+  }
+
+  // Stripe injoignable ou en erreur : rien n'est envoyé, la ligne repasse avec le même palier que la recherche d'un envoi
+  // ambigu. Une erreur que Stripe ne rejouera pas (requête invalide) est journalisée en erreur, pas en avertissement.
+  private async deferPreflight(claimed: ClaimedRow, row: PreflightRow, error: unknown, now: Date): Promise<void> {
+    const message = `Pré-vol du remboursement de l'avoir ${row.creditNoteId} impossible (${boundedStripeCode(error)}), nouvel essai plus tard.`;
+    if (classifyStripeError(error).kind === "failed") this.logger.error(message);
+    else this.logger.warn(message);
+    await this.release(claimed, new Date(now.getTime() + nextAttemptDelayMs(row.attempts + 1)));
+  }
+
+  // Lecture seule chez Stripe : le PaymentIntent (charge développée pour le canal) puis, s'il est encaissé, ses litiges.
+  private async readPreflight(paymentIntentId: string): Promise<PreflightDecision> {
+    const intent = await this.stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] });
+    const disputes = intent.status === "succeeded" ? (await this.stripe.disputes.list({ payment_intent: paymentIntentId, limit: 100 })).data : [];
+    return decidePreflight(intent, disputes);
+  }
+
+  // Blocage visible. L'événement BLOCKED n'est écrit que si le statut ou la raison change : un nouveau contrôle qui trouve
+  // le même blocage ne met à jour que l'échéance et la date de contrôle. DISPUTE_LOST n'a pas d'échéance : seule la
+  // saisie manuelle (plan 02-08) ferme la ligne.
+  private async applyBlock(claimed: ClaimedRow, row: PreflightRow, reason: RefundBlockReason, now: Date): Promise<void> {
+    const changed = row.status !== RefundStatus.BLOCKED || row.blockReason !== reason;
+    await this.transition({
+      id: row.id,
+      orgId: row.orgId,
+      from: [row.status],
+      to: RefundStatus.BLOCKED,
+      lockedUntil: claimed.lockedUntil,
+      data: {
+        blockReason: reason,
+        nextAttemptAt: reason === RefundBlockReason.DISPUTE_LOST ? null : new Date(now.getTime() + BLOCKED_RECHECK_MS),
+        lockedUntil: null,
+        lastCheckedAt: now,
+      },
+      ...(changed ? { event: { kind: "BLOCKED" as const, code: reason } } : {}),
+    });
+  }
+
+  // Le PaymentIntent est redevenu payable (le débit a échoué) : pas d'argent encaissé, donc rien à rembourser. La ligne ne
+  // se clôt que si Stripe répond `canceled` (CR-02) ; toute autre réponse, ou une erreur, la laisse BLOCKED au prochain contrôle.
+  private async cancelAndClose(claimed: ClaimedRow, row: PreflightRow, paymentIntentId: string, now: Date): Promise<void> {
+    let canceled = false;
+    try {
+      canceled = (await this.stripe.paymentIntents.cancel(paymentIntentId)).status === "canceled";
+    } catch (error: unknown) {
+      this.logger.warn(`Annulation du PaymentIntent de l'avoir ${row.creditNoteId} impossible (${boundedStripeCode(error)}).`);
+    }
+    if (!canceled) {
+      await this.applyBlock(claimed, row, RefundBlockReason.PAYMENT_UNSETTLED, now);
+      return;
+    }
+    await this.closeNotRequired(claimed, row, "STRIPE_CANCELED", now);
+  }
+
+  // Aucun remboursement à faire : le paiement en attente passe FAILED (écrit avant la ligne : si la ligne échoue, le
+  // contrôle suivant retrouve un PaymentIntent annulé et finit le travail), puis la ligne passe NOT_REQUIRED.
+  private async closeNotRequired(claimed: ClaimedRow, row: PreflightRow, kind: "NOT_REQUIRED" | "STRIPE_CANCELED", now: Date): Promise<void> {
+    if (row.paymentId != null) {
+      await forOrg(row.orgId).payment.updateMany({ where: { id: row.paymentId, status: "PENDING" }, data: { status: "FAILED" } });
+    }
+    await this.transition({
+      id: row.id,
+      orgId: row.orgId,
+      from: [row.status],
+      to: RefundStatus.NOT_REQUIRED,
+      lockedUntil: claimed.lockedUntil,
+      data: { blockReason: null, nextAttemptAt: null, lockedUntil: null, lastCheckedAt: now },
+      event: { kind },
+    });
   }
 
   // Toute erreur de refunds.create passe par classifyStripeError (A4, C4). Journal : avoir + code borné seulement (D-12).

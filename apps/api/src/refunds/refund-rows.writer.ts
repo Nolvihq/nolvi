@@ -17,16 +17,25 @@ export interface RefundIntent {
   failureCode: RefundFailureCode | null;
 }
 
+// Événement à journaliser avec un changement d'état.
+export interface RefundTransitionEvent {
+  kind: RefundEventKind;
+  code?: string | null;
+  stripeEventId?: string | null;
+  actorUserId?: string | null;
+}
+
 // Écriture d'un changement d'état : la clé de la ligne, les statuts de départ admis, le statut cible et l'événement à
-// journaliser (absent pour un nouvel essai silencieux, seuls les compteurs changent). lockedUntil, quand il est fourni,
-// est le jeton de bail réclamé : l'écriture n'a lieu que si la ligne le porte encore.
+// journaliser (absent pour un nouvel essai silencieux, seuls les compteurs changent ; une liste s'écrit dans l'ordre, ce
+// qui sert à RESUMED puis SUBMITTING). lockedUntil, quand il est fourni, est le jeton de bail réclamé : l'écriture n'a
+// lieu que si la ligne le porte encore.
 export interface RefundTransition {
   id: string;
   orgId: string;
   from: readonly RefundStatus[];
   to: RefundStatus;
   data: Prisma.RefundUpdateManyMutationInput;
-  event?: { kind: RefundEventKind; code?: string | null; stripeEventId?: string | null; actorUserId?: string | null };
+  event?: RefundTransitionEvent | readonly RefundTransitionEvent[];
   lockedUntil?: Date | null;
 }
 
@@ -83,12 +92,18 @@ export class RefundRowsWriter {
     });
     if (count !== 1) return false;
     if (event == null) return true;
-    const row = { orgId, refundId: id, kind: event.kind, code: event.code ?? null, actorUserId: event.actorUserId ?? null };
-    if (event.stripeEventId != null) {
-      // Un événement Stripe rejoué ne fait jamais échouer l'écriture (unique refundId + stripeEventId).
-      await tx.refundEvent.createMany({ data: [{ ...row, stripeEventId: event.stripeEventId }], skipDuplicates: true });
-    } else {
-      await tx.refundEvent.create({ data: row });
+    const events = "kind" in event ? [event] : event;
+    const base = Date.now();
+    for (const [index, entry] of events.entries()) {
+      // Horodatage croissant d'une liste : l'ordre du journal ne dépend pas de la milliseconde d'écriture.
+      const occurredAt = events.length > 1 ? new Date(base + index) : undefined;
+      const row = { orgId, refundId: id, kind: entry.kind, code: entry.code ?? null, actorUserId: entry.actorUserId ?? null, occurredAt };
+      if (entry.stripeEventId != null) {
+        // Un événement Stripe rejoué ne fait jamais échouer l'écriture (unique refundId + stripeEventId).
+        await tx.refundEvent.createMany({ data: [{ ...row, stripeEventId: entry.stripeEventId }], skipDuplicates: true });
+      } else {
+        await tx.refundEvent.create({ data: row });
+      }
     }
     return true;
   }

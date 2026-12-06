@@ -27,28 +27,53 @@ export interface StubRefund {
   metadata: Record<string, string>;
 }
 
-// Doublure Stripe : retrieve rejoue le script du test (un objet ou une erreur par identifiant) et compte les appels.
+// Doublure Stripe programmable. Forme lue par le pré-vol (plans 02-07 et 02-08), par PaymentIntent :
+//   - paymentIntents.retrieve : statut `intentStatus` (absent : succeeded), type de la dernière charge `chargeType`
+//     (absent : card), erreur `intentError` (levée à la place de la réponse) ;
+//   - paymentIntents.cancel : statut répondu `cancelAnswer` (absent : canceled), appels notés dans `cancelCalls` ;
+//   - disputes.list : litiges `disputes` ({ id, status }), appels notés dans `disputeListCalls` ;
+//   - refunds.create : refuse par défaut (le webhook ne doit jamais créer) ; `createEnabled = true` crée un remboursement
+//     `succeeded` et note l'appel dans `createCalls`.
+// refunds.retrieve rejoue le script `willReturn` / `willThrow` et compte les appels.
 export class StripeStub {
   readonly retrieveCalls: string[] = [];
+  readonly cancelCalls: string[] = [];
+  readonly disputeListCalls: string[] = [];
+  readonly createCalls: { payment_intent: string; amount: number; metadata?: Record<string, string> }[] = [];
+  createEnabled = false;
   private readonly script = new Map<string, StubRefund | Error>();
-  // Statut du PaymentIntent relu pour départager `canceled` (absent : succeeded).
+  // Statut du PaymentIntent relu (absent : succeeded).
   readonly intentStatus = new Map<string, string>();
+  readonly chargeType = new Map<string, string>();
+  readonly intentError = new Map<string, Error>();
+  readonly cancelAnswer = new Map<string, string>();
+  readonly disputes = new Map<string, { id: string; status: string }[]>();
   private readonly webhooks = new Stripe("sk_test_not_for_prod").webhooks;
+  private createSeq = 0;
 
   readonly client = {
     paymentIntents: {
       create: async () => ({ id: "pi_unused", client_secret: "unused" }),
-      retrieve: async (id: string) => ({
-        id,
-        client_secret: "unused",
-        status: this.intentStatus.get(id) ?? "succeeded",
-        latest_charge: { payment_method_details: { type: "card" } },
-      }),
-      cancel: async (id: string) => ({ id, status: "canceled" }),
+      retrieve: async (id: string) => {
+        const failure = this.intentError.get(id);
+        if (failure != null) throw failure;
+        return {
+          id,
+          client_secret: "unused",
+          status: this.intentStatus.get(id) ?? "succeeded",
+          latest_charge: { payment_method_details: { type: this.chargeType.get(id) ?? "card" } },
+        };
+      },
+      cancel: async (id: string) => {
+        this.cancelCalls.push(id);
+        return { id, status: this.cancelAnswer.get(id) ?? "canceled" };
+      },
     },
     refunds: {
-      create: async () => {
-        throw new Error("refunds.create ne doit pas être appelé par le webhook");
+      create: async (params: { payment_intent: string; amount: number; metadata?: Record<string, string> }) => {
+        if (!this.createEnabled) throw new Error("refunds.create ne doit pas être appelé par le webhook");
+        this.createCalls.push(params);
+        return { id: `re_stub_${Date.now()}_${++this.createSeq}`, status: "succeeded", amount: params.amount, payment_intent: params.payment_intent, metadata: params.metadata ?? {} };
       },
       list: async () => ({ data: [] }),
       retrieve: async (id: string) => {
@@ -60,7 +85,12 @@ export class StripeStub {
       },
       cancel: async (id: string) => ({ id, status: "canceled", amount: 0, payment_intent: null }),
     },
-    disputes: { list: async () => ({ data: [] }) },
+    disputes: {
+      list: async (params: { payment_intent: string }) => {
+        this.disputeListCalls.push(params.payment_intent);
+        return { data: this.disputes.get(params.payment_intent) ?? [] };
+      },
+    },
     webhooks: this.webhooks,
   };
 
@@ -75,8 +105,16 @@ export class StripeStub {
 
   reset(): void {
     this.retrieveCalls.length = 0;
+    this.cancelCalls.length = 0;
+    this.disputeListCalls.length = 0;
+    this.createCalls.length = 0;
+    this.createEnabled = false;
     this.script.clear();
     this.intentStatus.clear();
+    this.chargeType.clear();
+    this.intentError.clear();
+    this.cancelAnswer.clear();
+    this.disputes.clear();
   }
 }
 
@@ -131,6 +169,10 @@ export interface RowPatch {
   stripeRefundId: string | null;
   lastCheckedAt?: Date | null;
   succeededAt?: Date | null;
+  // Absent : l'envoi est marqué commencé maintenant. null : ligne jamais tentée (QUEUED neuve).
+  submitStartedAt?: Date | null;
+  // Absent : jamais réclamée pendant le test (échéance lointaine). Une date : ligne due à cet instant.
+  nextAttemptAt?: Date;
 }
 
 // Facture payée Stripe + avoir émis SANS envoi en ligne (dispatchOne neutralisé le temps du POST) : ligne QUEUED, que
@@ -174,9 +216,9 @@ export async function seedRefundRow(app: TestApp, ctx: OrgCtx, patch: RowPatch):
       data: {
         status: patch.status as never,
         stripeRefundId: patch.stripeRefundId,
-        submitStartedAt: new Date(),
-        // Jamais réclamée par le cron d'envoi pendant le test.
-        nextAttemptAt: new Date(Date.now() + FAR_FUTURE_MS),
+        submitStartedAt: patch.submitStartedAt !== undefined ? patch.submitStartedAt : new Date(),
+        // Jamais réclamée par le cron d'envoi pendant le test, sauf si le test fixe une échéance.
+        nextAttemptAt: patch.nextAttemptAt ?? new Date(Date.now() + FAR_FUTURE_MS),
         lockedUntil: null,
         lastCheckedAt: patch.lastCheckedAt ?? null,
         succeededAt: patch.succeededAt !== undefined ? patch.succeededAt : patch.status === "SUCCEEDED" ? new Date() : null,
