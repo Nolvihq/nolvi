@@ -1,0 +1,220 @@
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import { formatLoggedError } from "@nolvi/auth";
+import { basePrisma, forOrg } from "@nolvi/db";
+import { STRIPE_CLIENT, type StripeLike, type StripeRefundLike } from "@nolvi/payments";
+import { RefundStatus, type InvoiceDto } from "@nolvi/shared";
+import { CLAIM_BATCH, CLAIM_LEASE_MS, nextAttemptDelayMs } from "./refund-backoff";
+import { isLiveStripeRefund } from "./refund-state";
+import { RefundIntentHook } from "./refund-intent.hook";
+import { RefundRowsWriter, type RefundTransition } from "./refund-rows.writer";
+import { RefundSyncService } from "./refund-sync.service";
+
+// RefundDispatchService : envoi du remboursement Stripe d'une ligne en file, une seule fois (RFD-01, RFD-05, D-02, D-03).
+//
+// basePrisma revu ici (AGENTS.md : « un nouvel usage du client brut demande une revue »), même gabarit que
+// transmission-dispatch.service.ts : la réclamation est une requête inter-org BORNÉE (lot de CLAIM_BATCH lignes, gabarit
+// $queryRaw paramétré, aucune concaténation, FOR UPDATE SKIP LOCKED). Ensuite chaque ligne est traitée avec son orgId
+// explicite, et toute écriture d'état est conditionnée au statut attendu ET au bail réclamé (RefundRowsWriter.transition).
+// Les lectures passent par forOrg.
+//
+// Sûreté de l'envoi : l'état SUBMITTING et l'heure de début sont écrits AVANT l'appel Stripe. Un envoi dont le résultat est
+// inconnu (plantage, réponse perdue) se retrouve par list-and-match sur metadata.refundId avant tout nouvel envoi, et la
+// clé d'idempotence refund:<id>:<keyAttempt> ne change qu'après cette recherche (C4).
+// Journal : l'identifiant de l'avoir et un code borné seulement, jamais un identifiant ni un message Stripe (D-12).
+
+// Ligne réclamée : lockedUntil est le jeton de bail, relu de la base (jamais recalculé côté JS).
+interface ClaimedRow {
+  id: string;
+  orgId: string;
+  lockedUntil: Date;
+}
+
+const DISPATCHABLE_STATUSES: readonly RefundStatus[] = [RefundStatus.QUEUED, RefundStatus.BLOCKED, RefundStatus.SUBMITTING];
+
+@Injectable()
+export class RefundDispatchService {
+  private readonly logger = new Logger(RefundDispatchService.name);
+
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(
+    @Inject(STRIPE_CLIENT) private readonly stripe: StripeLike,
+    @Inject(RefundRowsWriter) private readonly writer: RefundRowsWriter,
+    @Inject(RefundSyncService) private readonly sync: RefundSyncService,
+    @Inject(RefundIntentHook) private readonly hook: RefundIntentHook,
+  ) {}
+
+  // Réclame les lignes dues et traite chacune. Une erreur inattendue sur une ligne est journalisée (nom et code
+  // seulement) : son bail expire et la ligne suivante est traitée. Retourne le nombre de lignes réclamées.
+  async dispatchDue(now: Date): Promise<number> {
+    const claimed = await this.claim(now, null);
+    for (const row of claimed) await this.processClaimed(row, now);
+    return claimed.length;
+  }
+
+  // Envoi immédiat d'une ligne précise (clic sur l'avoir). Ne lève jamais : le cron reprend ce qui reste.
+  async dispatchOne(orgId: string, refundId: string): Promise<void> {
+    try {
+      const now = new Date();
+      for (const row of await this.claim(now, { orgId, id: refundId })) await this.processClaimed(row, now);
+    } catch (error: unknown) {
+      this.logger.error(`Envoi immédiat d'un remboursement en échec (${formatLoggedError(error)})`);
+    }
+  }
+
+  // D-02 / C7 : appelé après le commit de l'avoir, ne lève jamais (l'avoir est déjà commité).
+  //  1. seconde chance : le crochet a pu être défait par son SAVEPOINT, on le rejoue dans une transaction neuve ;
+  //  2. une ligne QUEUED part tout de suite.
+  async ensureAndDispatch(orgId: string, creditNote: InvoiceDto): Promise<void> {
+    try {
+      let row = await this.findRow(orgId, creditNote.id);
+      if (row == null) {
+        await basePrisma.$transaction((tx) => this.hook.onIssued(tx, creditNote));
+        row = await this.findRow(orgId, creditNote.id);
+      }
+      if (row?.status === RefundStatus.QUEUED) await this.dispatchOne(orgId, row.id);
+    } catch (error: unknown) {
+      this.logger.warn(`Remboursement de l'avoir ${creditNote.id} non lancé (${formatLoggedError(error)}), le cron reprendra.`);
+    }
+  }
+
+  // list-and-match : le remboursement vivant de ce PaymentIntent dont metadata.refundId est la ligne. La métadonnée ne sert
+  // qu'à recouper un remboursement déjà lié au PaymentIntent de la ligne (D-13) ; un remboursement échoué ou annulé
+  // d'un essai antérieur n'est jamais adopté (C1).
+  async findStripeMatch(paymentIntentId: string, refundId: string): Promise<StripeRefundLike | null> {
+    const { data } = await this.stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 });
+    return data.find((refund) => refund.metadata?.refundId === refundId && isLiveStripeRefund(refund)) ?? null;
+  }
+
+  private async findRow(orgId: string, creditNoteId: string) {
+    return forOrg(orgId).refund.findFirst({ where: { creditNoteId }, select: { id: true, status: true } });
+  }
+
+  // Une seule requête : les lignes dues (bail absent ou expiré) sont verrouillées sans attente (SKIP LOCKED) puis
+  // marquées d'un bail de 5 minutes. Deux travailleurs ne réclament jamais la même ligne. `scope` borne la réclamation à
+  // une ligne (envoi immédiat) ; les deux paramètres nuls réclament le lot échu.
+  private async claim(now: Date, scope: { orgId: string; id: string } | null): Promise<ClaimedRow[]> {
+    const lease = new Date(now.getTime() + CLAIM_LEASE_MS);
+    const onlyId = scope?.id ?? null;
+    const onlyOrg = scope?.orgId ?? null;
+    return basePrisma.$queryRaw<ClaimedRow[]>`
+      WITH due AS (
+        SELECT r."id"
+        FROM "Refund" r
+        WHERE r."status" IN ('QUEUED', 'BLOCKED', 'SUBMITTING')
+          AND r."nextAttemptAt" <= ${now}
+          AND (r."lockedUntil" IS NULL OR r."lockedUntil" < ${now})
+          AND (${onlyId}::text IS NULL OR (r."id" = ${onlyId} AND r."orgId" = ${onlyOrg}))
+        ORDER BY r."nextAttemptAt"
+        LIMIT ${CLAIM_BATCH}
+        FOR UPDATE OF r SKIP LOCKED
+      )
+      UPDATE "Refund" u
+      SET "lockedUntil" = ${lease}
+      FROM due
+      WHERE u."id" = due."id"
+      RETURNING u."id", u."orgId", u."lockedUntil"`;
+  }
+
+  private async processClaimed(claimed: ClaimedRow, now: Date): Promise<void> {
+    try {
+      await this.processRow(claimed, now);
+    } catch (error: unknown) {
+      this.logger.error(`Envoi d'un remboursement en échec (${formatLoggedError(error)})`);
+    }
+  }
+
+  private async processRow(claimed: ClaimedRow, now: Date): Promise<void> {
+    const row = await forOrg(claimed.orgId).refund.findFirst({
+      where: { id: claimed.id },
+      include: { payment: { select: { stripePaymentIntentId: true } } },
+    });
+    if (row == null || !DISPATCHABLE_STATUSES.includes(row.status)) {
+      await this.release(claimed);
+      return;
+    }
+    const paymentIntentId = row.payment?.stripePaymentIntentId;
+    if (row.paymentId == null || paymentIntentId == null) {
+      // Une ligne à envoyer sans paiement ne devrait pas exister : on la décale pour qu'elle ne bloque pas le lot.
+      this.logger.warn(`Remboursement de l'avoir ${row.creditNoteId} sans paiement Stripe, envoi ignoré.`);
+      await this.release(claimed, new Date(now.getTime() + nextAttemptDelayMs(row.attempts)));
+      return;
+    }
+
+    // Un envoi a déjà commencé sans remboursement Stripe connu : on cherche AVANT tout nouvel envoi.
+    let match: StripeRefundLike | null = null;
+    if (row.submitStartedAt != null && row.stripeRefundId == null) {
+      try {
+        match = await this.findStripeMatch(paymentIntentId, row.id);
+      } catch {
+        // Recherche impossible : ni adoption ni envoi, la ligne repasse plus tard (jamais de clé neuve à l'aveugle).
+        this.logger.warn(`Recherche du remboursement de l'avoir ${row.creditNoteId} impossible, nouvel essai plus tard.`);
+        await this.release(claimed, new Date(now.getTime() + nextAttemptDelayMs(row.attempts + 1)));
+        return;
+      }
+    }
+
+    // SUBMITTING et heure de début AVANT l'appel Stripe ; false : la ligne a changé (marquée à la main, bail perdu),
+    // aucun appel. Une adoption ne compte pas comme un essai d'envoi.
+    const attempts = match == null ? row.attempts + 1 : row.attempts;
+    const started = await this.transition({
+      id: row.id,
+      orgId: row.orgId,
+      from: DISPATCHABLE_STATUSES,
+      to: RefundStatus.SUBMITTING,
+      lockedUntil: claimed.lockedUntil,
+      data: {
+        attempts,
+        submitStartedAt: row.submitStartedAt ?? now,
+        nextAttemptAt: new Date(now.getTime() + CLAIM_LEASE_MS),
+      },
+      event: { kind: "SUBMITTED" },
+    });
+    if (!started) return;
+
+    const ref = { id: row.id, orgId: row.orgId, lockedUntil: claimed.lockedUntil };
+    if (match != null) {
+      await this.sync.applyStripeRefund(ref, match, { paymentIntentId });
+      return;
+    }
+    let refund: StripeRefundLike;
+    try {
+      refund = await this.stripe.refunds.create(
+        {
+          payment_intent: paymentIntentId,
+          amount: row.amountCents,
+          reason: "requested_by_customer",
+          metadata: { refundId: row.id, creditNoteId: row.creditNoteId },
+        },
+        { idempotencyKey: `refund:${row.id}:${row.keyAttempt}` },
+      );
+    } catch {
+      await this.scheduleRetry(claimed, attempts, now);
+      return;
+    }
+    await this.sync.applyStripeRefund(ref, refund, { paymentIntentId });
+  }
+
+  // Nouvel essai silencieux : SUBMITTING redevient QUEUED, seuls les compteurs et l'échéance changent.
+  private async scheduleRetry(claimed: ClaimedRow, attempts: number, now: Date): Promise<void> {
+    await this.transition({
+      id: claimed.id,
+      orgId: claimed.orgId,
+      from: [RefundStatus.SUBMITTING],
+      to: RefundStatus.QUEUED,
+      lockedUntil: claimed.lockedUntil,
+      data: { lockedUntil: null, nextAttemptAt: new Date(now.getTime() + nextAttemptDelayMs(attempts)) },
+    });
+  }
+
+  private transition(args: RefundTransition): Promise<boolean> {
+    return basePrisma.$transaction((tx) => this.writer.transition(tx, args));
+  }
+
+  // Rend le bail sans changer l'état (ligne qui n'est plus à envoyer), éventuellement avec une nouvelle échéance.
+  private async release(claimed: ClaimedRow, nextAttemptAt?: Date): Promise<void> {
+    await basePrisma.refund.updateMany({
+      where: { id: claimed.id, orgId: claimed.orgId, lockedUntil: claimed.lockedUntil },
+      data: { lockedUntil: null, ...(nextAttemptAt != null ? { nextAttemptAt } : {}) },
+    });
+  }
+}

@@ -33,6 +33,7 @@ import type {
   InvoicePayLinkDto,
 } from "@nolvi/shared";
 import { isUUID } from "class-validator";
+import { RefundDispatchService } from "../refunds/refund-dispatch.service";
 import { requireOrg } from "../shared/require-org";
 import { InvoicesReadService } from "./invoices-read.service";
 import { InvoiceFinalizationService } from "./invoice-finalization.service";
@@ -73,6 +74,7 @@ export class InvoicesController {
     @Inject(InvoiceFinalizationService) private readonly finalization: InvoiceFinalizationService,
     @Inject(InvoiceEmailService) private readonly invoiceEmail: InvoiceEmailService,
     @Inject(DepositInvoiceService) private readonly deposits: DepositInvoiceService,
+    @Inject(RefundDispatchService) private readonly refundDispatch: RefundDispatchService,
   ) {}
 
   // INV-07/10 : liste des factures de l'org, plus récentes d'abord, avec overdue dérivé.
@@ -190,6 +192,9 @@ export class InvoicesController {
     // D-17 : les PaymentIntents en attente de la facture avoirée ne doivent plus être payables.
     // Best-effort : ne lève jamais, l'avoir est déjà commité.
     await this.invoicePay.cancelPendingPayments(orgId, id);
+    // D-02 : le remboursement Stripe part seulement après le commit de l'avoir. Best-effort : ne lève jamais (l'avoir est
+    // déjà commité, un échec ne touche que la ligne Refund) ; le cron refund-dispatch reprend ce qui reste.
+    await this.refundDispatch.ensureAndDispatch(orgId, dto);
     // FX-03 : Factur-X de l'avoir best-effort, ne lève jamais.
     return this.finalization.regenerateFacturx(orgId, dto);
   }

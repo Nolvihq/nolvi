@@ -116,7 +116,8 @@ describe("e2e RFD-01 : un avoir sur facture payée Stripe écrit une ligne Refun
       paymentId: payment.id,
       amountCents: TTC_CENTS,
     });
-    const events = await app.basePrisma.refundEvent.findMany({ where: { orgId, refundId: rows[0].id } });
+    // Depuis 02-04 l'envoi en ligne ajoute SUBMITTED puis SUCCEEDED : seul l'événement CREATED décrit l'intention écrite.
+    const events = await app.basePrisma.refundEvent.findMany({ where: { orgId, refundId: rows[0].id, kind: "CREATED" } });
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ kind: "CREATED", code: "QUEUED" });
   });
@@ -164,7 +165,7 @@ describe("e2e RFD-01 : un avoir sur facture payée Stripe écrit une ligne Refun
     const rows = await refundsOf(creditNote.id);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ invoiceId, paymentId: deposit.id, amountCents: 9000 });
-    const events = await app.basePrisma.refundEvent.findMany({ where: { orgId, refundId: rows[0].id } });
+    const events = await app.basePrisma.refundEvent.findMany({ where: { orgId, refundId: rows[0].id, kind: "CREATED" } });
     expect(events.map((e) => [e.kind, e.code])).toEqual([["CREATED", "QUEUED"]]);
   });
 
