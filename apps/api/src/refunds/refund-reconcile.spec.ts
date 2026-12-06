@@ -123,6 +123,56 @@ describe("e2e RFD-02 : le relevé des remboursements suit Stripe sans webhook (r
     expect(await reload(healthy.refundId)).toMatchObject({ status: "SUCCEEDED" });
   });
 
+  describe("CR-01 / IN-04 : une ligne FAILED REQUIRES_ACTION est relue, aucune autre ligne FAILED ne l'est", () => {
+    // RowPatch ne couvre pas failureCode : il se pose après la ligne.
+    async function seedFailed(failureCode: string, lastCheckedAt: Date) {
+      const stripeRefundId = newStripeRefundId();
+      const seeded = await seedRefund({ status: "FAILED", stripeRefundId, lastCheckedAt });
+      await app.basePrisma.refund.update({ where: { id: seeded.refundId }, data: { failureCode: failureCode as never } });
+      return { ...seeded, stripeRefundId };
+    }
+
+    it("vérifiée il y a plus de 10 minutes, relue failed (declined) : FAILED BANK_DECLINED", async () => {
+      const seeded = await seedFailed("REQUIRES_ACTION", ago(PENDING_RECHECK_MS + MINUTE_MS));
+      stripe.willReturn({ id: seeded.stripeRefundId, status: "failed", failure_reason: "declined", payment_intent: seeded.paymentIntentId });
+
+      await run();
+
+      expect(stripe.retrieveCalls).toContain(seeded.stripeRefundId);
+      expect(await reload(seeded.refundId)).toMatchObject({ status: "FAILED", failureCode: "BANK_DECLINED" });
+    });
+
+    it("relue succeeded (le client a agi) : SUCCEEDED, sans code d'échec", async () => {
+      const seeded = await seedFailed("REQUIRES_ACTION", ago(PENDING_RECHECK_MS + MINUTE_MS));
+      stripe.willReturn({ id: seeded.stripeRefundId, status: "succeeded", payment_intent: seeded.paymentIntentId });
+
+      await run();
+
+      expect(stripe.retrieveCalls).toContain(seeded.stripeRefundId);
+      expect(await reload(seeded.refundId)).toMatchObject({ status: "SUCCEEDED", failureCode: null });
+    });
+
+    it("vérifiée il y a une minute : pas relue", async () => {
+      const seeded = await seedFailed("REQUIRES_ACTION", ago(MINUTE_MS));
+      stripe.willReturn({ id: seeded.stripeRefundId, status: "failed", failure_reason: "declined", payment_intent: seeded.paymentIntentId });
+
+      await run();
+
+      expect(stripe.retrieveCalls).not.toContain(seeded.stripeRefundId);
+      expect(await reload(seeded.refundId)).toMatchObject({ status: "FAILED", failureCode: "REQUIRES_ACTION" });
+    });
+
+    it("une ligne FAILED BANK_DECLINED avec un remboursement Stripe, même ancienne, n'est jamais relue", async () => {
+      const seeded = await seedFailed("BANK_DECLINED", ago(3 * HOUR_MS));
+      stripe.willReturn({ id: seeded.stripeRefundId, status: "succeeded", payment_intent: seeded.paymentIntentId });
+
+      await run();
+
+      expect(stripe.retrieveCalls).not.toContain(seeded.stripeRefundId);
+      expect(await reload(seeded.refundId)).toMatchObject({ status: "FAILED", failureCode: "BANK_DECLINED" });
+    });
+  });
+
   it("D-15 : une transition refusée est tout de même marquée vérifiée, la ligne n'est pas relue à chaque passage", async () => {
     // SUCCEEDED relu canceled sur un PaymentIntent annulé donnerait NOT_REQUIRED, que la table refuse depuis SUCCEEDED.
     const stripeRefundId = newStripeRefundId();

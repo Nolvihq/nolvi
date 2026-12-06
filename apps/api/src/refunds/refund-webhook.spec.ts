@@ -182,6 +182,63 @@ describe("e2e RFD-02 : le webhook de remboursement applique l'état relu chez St
     expect(await reload(theirs.refundId)).toEqual(theirsBefore);
   });
 
+  // Ligne FAILED portant un code d'échec (RowPatch ne le couvre pas), avec son remboursement Stripe lié.
+  async function seedFailed(failureCode: string) {
+    const stripeRefundId = newStripeRefundId();
+    const seeded = await seedRefund(main, { status: "FAILED", stripeRefundId });
+    await app.basePrisma.refund.update({ where: { id: seeded.refundId }, data: { failureCode: failureCode as never } });
+    return { ...seeded, stripeRefundId };
+  }
+  const failedEventsOf = async (refundId: string) => (await eventsOf(refundId)).filter((e) => e.kind === "FAILED");
+
+  describe("CR-01 : une ligne FAILED REQUIRES_ACTION apprend l'issue Stripe (RFD-04)", () => {
+    it.each([
+      ["canceled", "CANCELED", { status: "canceled" }],
+      ["failed (declined)", "BANK_DECLINED", { status: "failed", failure_reason: "declined" }],
+    ] as const)(
+      "relu %s : le code d'échec devient %s, un seul événement FAILED porte ce code et l'identifiant de l'événement, un doublon n'en ajoute pas",
+      async (_label, expectedCode, stripeState) => {
+        const seeded = await seedFailed("REQUIRES_ACTION");
+        const failedBefore = (await failedEventsOf(seeded.refundId)).length;
+        stripe.willReturn({ id: seeded.stripeRefundId, payment_intent: seeded.paymentIntentId, ...stripeState });
+        const event = signed({ type: "refund.updated", object: { id: seeded.stripeRefundId, status: "requires_action", payment_intent: seeded.paymentIntentId } });
+
+        const first = await post(event);
+        const second = await post(event);
+
+        expect([first.status, second.status]).toEqual([200, 200]);
+        expect(await reload(seeded.refundId)).toMatchObject({ status: "FAILED", failureCode: expectedCode });
+        const failed = await failedEventsOf(seeded.refundId);
+        expect(failed).toHaveLength(failedBefore + 1);
+        expect(failed.filter((e) => e.stripeEventId === event.eventId)).toMatchObject([{ code: expectedCode }]);
+      },
+    );
+
+    it("relu encore requires_action : le code reste REQUIRES_ACTION et aucun événement FAILED n'est ajouté", async () => {
+      const seeded = await seedFailed("REQUIRES_ACTION");
+      const failedBefore = (await failedEventsOf(seeded.refundId)).length;
+      stripe.willReturn({ id: seeded.stripeRefundId, status: "requires_action", payment_intent: seeded.paymentIntentId });
+
+      const res = await post(signed({ type: "refund.updated", object: { id: seeded.stripeRefundId, status: "requires_action", payment_intent: seeded.paymentIntentId } }));
+
+      expect(res.status).toBe(200);
+      expect(await reload(seeded.refundId)).toMatchObject({ status: "FAILED", failureCode: "REQUIRES_ACTION" });
+      expect(await failedEventsOf(seeded.refundId)).toHaveLength(failedBefore);
+    });
+
+    it("LATE_FAILURE : un refund.failed rejoué (relu failed, raison inconnue) garde LATE_FAILURE et n'ajoute aucun événement FAILED", async () => {
+      const seeded = await seedFailed("LATE_FAILURE");
+      const failedBefore = (await failedEventsOf(seeded.refundId)).length;
+      stripe.willReturn({ id: seeded.stripeRefundId, status: "failed", failure_reason: "unknown", payment_intent: seeded.paymentIntentId });
+
+      const res = await post(signed({ type: "refund.failed", object: { id: seeded.stripeRefundId, status: "failed", payment_intent: seeded.paymentIntentId } }));
+
+      expect(res.status).toBe(200);
+      expect(await reload(seeded.refundId)).toMatchObject({ status: "FAILED", failureCode: "LATE_FAILURE" });
+      expect(await failedEventsOf(seeded.refundId)).toHaveLength(failedBefore);
+    });
+  });
+
   it("T-02-16 : une relecture Stripe en échec répond 500 sans rien écrire, la relivraison réussie applique ensuite l'état", async () => {
     const stripeRefundId = newStripeRefundId();
     const seeded = await seedRefund(main, { status: "PENDING", stripeRefundId });
