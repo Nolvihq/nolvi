@@ -19,6 +19,9 @@ import { RefundSyncService } from "./refund-sync.service";
 // Marquer à la main ne déplace jamais d'argent : aucune méthode Stripe qui crée un remboursement n'est appelée ici (T-02-31).
 // Journal : événements MANUAL_MARKED et RETRIED avec l'auteur (T-02-32), jamais d'identifiant ni de message Stripe (D-12).
 
+// Forme d'un jour calendaire saisi par l'owner.
+const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 // Statuts à partir desquels l'owner peut clore le remboursement à la main (D-19).
 const MARKABLE_STATUSES: readonly RefundStatus[] = [RefundStatus.MANUAL_REQUIRED, RefundStatus.FAILED, RefundStatus.BLOCKED];
 
@@ -164,8 +167,14 @@ export class RefundActionsService {
   }
 
   // Jour AAAA-MM-JJ de la saisie, borné entre l'émission de l'avoir et aujourd'hui (Europe/Paris, comme le marquage payé).
+  // Le DTO accepte aussi les formes ISO ordinale, semaine et basique, qui ne sont pas un jour AAAA-MM-JJ (WR-01) : la forme
+  // et l'existence du jour au calendrier sont vérifiées ici, avant les bornes et avant tout appel Stripe.
   private checkDay(date: string, issuedAt: Date | null): string {
     const day = date.slice(0, 10);
+    if (!CALENDAR_DAY.test(day)) throw dateOutOfRange();
+    const parsed = new Date(`${day}T00:00:00.000Z`);
+    // Les dépassements de calendrier (30 février) sont reportés par Date au mois suivant : l'aller-retour les démasque.
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== day) throw dateOutOfRange();
     if (day > parisToday(new Date())) throw dateOutOfRange();
     if (issuedAt != null && day < parisToday(issuedAt)) throw dateOutOfRange();
     return day;
