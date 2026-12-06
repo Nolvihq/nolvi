@@ -222,7 +222,9 @@ describe("e2e RFD-01 : un avoir sur facture payée Stripe écrit une ligne Refun
     expect(events.map((e) => e.code)).toEqual(["MANUAL_REQUIRED"]);
     const logged = warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes(invoiceId));
     expect(logged).toHaveLength(1);
-    expect(logged[0]).not.toMatch(/\d{4,}/);
+    // Aucun montant dans le journal (l'uuid de la facture contient des chiffres : on cherche les montants en centimes).
+    const withoutId = logged[0].replace(invoiceId, "");
+    for (const cents of ["5000", "7000", String(TTC_CENTS)]) expect(withoutId).not.toContain(cents);
   });
 
   it("A5 : un paiement encaissé il y a plus de 170 jours donne MANUAL_REQUIRED REFUND_WINDOW au montant du paiement", async () => {
