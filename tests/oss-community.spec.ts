@@ -254,7 +254,7 @@ type DependabotUpdate = {
   schedule?: { interval?: string };
   "versioning-strategy"?: string;
   cooldown?: { "default-days"?: number };
-  groups?: Record<string, { "group-by"?: string }>;
+  groups?: Record<string, { "applies-to"?: string; "group-by"?: string; patterns?: string[] }>;
   "target-branch"?: string;
   ignore?: { "dependency-name"?: string; "update-types"?: string[] }[];
 };
@@ -271,13 +271,30 @@ describe("Dependabot (OSS-02)", () => {
     expect(updates.every((u) => u.schedule?.interval === "weekly")).toBe(true);
   });
 
-  it("npm part de la racine du workspace (seul dossier qui a un lockfile), garde les versions exactes et regroupe par dépendance avec un délai de 7 jours", () => {
+  it("npm part de la racine du workspace (seul dossier qui a un lockfile), garde le style de chaque version (increase) et regroupe par dépendance avec un délai de 7 jours", () => {
     const [npm] = byEcosystem("npm");
     expect(npm).toBeDefined();
     expect(byEcosystem("npm").flatMap(dirsOf)).toEqual(["/"]);
     expect(npm?.["versioning-strategy"]).toBe("increase");
     expect(npm?.cooldown?.["default-days"]).toBe(7);
     expect(Object.values(npm?.groups ?? {}).some((g) => g["group-by"] === "dependency-name")).toBe(true);
+  });
+
+  // group-by ne sert qu'aux mises à jour de version : les mises à jour de sécurité ont donc leur propre groupe.
+  // GitHub ne prouve l'effet qu'à la prochaine alerte de sécurité npm.
+  it("npm regroupe les mises à jour de sécurité dans un groupe séparé (applies-to: security-updates, sans group-by)", () => {
+    const [npm] = byEcosystem("npm");
+    const groups = Object.entries(npm?.groups ?? {});
+    const securityGroups = groups.filter(([, g]) => g["applies-to"] === "security-updates");
+    expect(securityGroups).toHaveLength(1);
+    const [, security] = securityGroups[0];
+    expect(security.patterns).toEqual(["*"]);
+    expect(security["group-by"]).toBeUndefined();
+    const versionGroups = groups.filter(([, g]) => g["group-by"] === "dependency-name");
+    expect(versionGroups.length).toBeGreaterThanOrEqual(1);
+    expect(
+      versionGroups.every(([, g]) => g["applies-to"] === undefined || g["applies-to"] === "version-updates"),
+    ).toBe(true);
   });
 
   it("uv, docker, compose et github-actions sont déclarés sur les bons dossiers", () => {
