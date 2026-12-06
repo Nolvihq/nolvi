@@ -6,6 +6,7 @@ import { bootRefundOrg, seedRefundRow, StripeStub, type OrgCtx, type RowPatch, t
 import { addMember, setActive, signup } from "../test-helpers/time-fixtures";
 import type { RefundActionsService as RefundActionsServiceType } from "./refund-actions.service";
 import type { RefundDispatchService as RefundDispatchServiceType } from "./refund-dispatch.service";
+import type { RefundRowsWriter as RefundRowsWriterType } from "./refund-rows.writer";
 
 // e2e RFD-04 (v1.4 phase 2, 02-08) : l'owner marque un remboursement comme fait à la main (D-19) ou relance un échec (D-18),
 // sur Postgres RÉEL.
@@ -30,6 +31,7 @@ describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real 
   let ownerUserId: string;
   let RefundActionsService: new (...args: never[]) => RefundActionsServiceType;
   let RefundDispatchService: new (...args: never[]) => RefundDispatchServiceType;
+  let RefundRowsWriter: new (...args: never[]) => RefundRowsWriterType;
 
   const today = () => parisToday(new Date());
   const validBody = () => ({ date: today(), method: "TRANSFER", note: "Virement du 3 décembre" });
@@ -57,6 +59,7 @@ describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real 
     app = await bootTestApp({ disableThrottle: true, stripeClient: stripe.client });
     ({ RefundActionsService } = await import("./refund-actions.service"));
     ({ RefundDispatchService } = await import("./refund-dispatch.service"));
+    ({ RefundRowsWriter } = await import("./refund-rows.writer"));
     owner = await bootRefundOrg(app, "manual-owner");
     other = await bootRefundOrg(app, "manual-other");
     const member = await signup(app, "manual-member");
@@ -267,6 +270,7 @@ describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real 
 
     it("FAILED REQUIRES_ACTION avec id Stripe : le remboursement est annulé une fois, puis 204 MANUAL_DONE", async () => {
       const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_requires_action" }, { failureCode: "REQUIRES_ACTION" });
+      stripe.willReturn({ id: "re_requires_action", status: "requires_action" });
 
       const res = await markManual(owner.cookie, creditNoteId);
 
@@ -277,12 +281,15 @@ describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real 
 
     it("l'annulation du remboursement en erreur : 409 stripe_unverifiable, la ligne ne change pas", async () => {
       const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_requires_action_err" }, { failureCode: "REQUIRES_ACTION" });
+      stripe.willReturn({ id: "re_requires_action_err", status: "requires_action" });
       stripe.refundCancelError = new Error("stripe injoignable");
 
       const res = await markManual(owner.cookie, creditNoteId);
 
       expect(res.status).toBe(409);
       expect(await res.json()).toMatchObject({ message: frApi.refunds.stripe_unverifiable });
+      // L'annulation a bien été tentée : le cas exerce le chemin d'erreur de refunds.cancel, pas celui de refunds.retrieve.
+      expect(stripe.refundCancelCalls).toEqual(["re_requires_action_err"]);
       expect((await reload(refundId)).status).toBe("FAILED");
     });
 
@@ -327,6 +334,121 @@ describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real 
     });
   });
 
+  describe("CR-01 : remboursement Stripe REQUIRES_ACTION devenu terminal (RFD-04)", () => {
+    // Une route de l'owner à la fois : le comportement attendu est le même pour « marquer à la main » et « relancer ».
+    type Route = "mark-manual" | "retry";
+    const ROUTES: readonly Route[] = ["mark-manual", "retry"];
+    const call = (route: Route, creditNoteId: string) =>
+      route === "mark-manual" ? markManual(owner.cookie, creditNoteId) : retry(owner.cookie, creditNoteId);
+    const seedRequiresAction = (stripeRefundId: string) =>
+      seed({ status: "FAILED", stripeRefundId }, { failureCode: "REQUIRES_ACTION" });
+    const uniqueId = (label: string) => `re_cr01_${label}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+
+    // Stripe ne sait annuler qu'un remboursement `requires_action` : tout autre état refuse l'annulation.
+    const CANCEL_REFUSED = "Stripe : seul un remboursement requires_action peut être annulé";
+
+    it.each(ROUTES.flatMap((route) => (["failed", "canceled"] as const).map((status) => [route, status] as const)))(
+      "%s, remboursement Stripe %s : 204 sans annulation (Stripe refuserait)",
+      async (route, status) => {
+        const oldId = uniqueId(`${route}_${status}`);
+        stripe.createEnabled = route === "retry";
+        const { creditNoteId, refundId } = await seedRequiresAction(oldId);
+        stripe.willReturn({ id: oldId, status });
+        stripe.refundCancelError = new Error(CANCEL_REFUSED);
+
+        const res = await call(route, creditNoteId);
+
+        expect(res.status).toBe(204);
+        expect(stripe.retrieveCalls).toEqual([oldId]);
+        expect(stripe.refundCancelCalls).toHaveLength(0);
+        const row = await reload(refundId);
+        if (route === "mark-manual") {
+          expect(row.status).toBe("MANUAL_DONE");
+          expect(stripe.createCalls).toHaveLength(0);
+        } else {
+          expect(stripe.createCalls).toHaveLength(1);
+          expect(stripe.createCalls[0].idempotencyKey).toBe(`refund:${refundId}:1`);
+          expect(row).toMatchObject({ status: "SUCCEEDED", keyAttempt: 1 });
+          expect(row.stripeRefundId).not.toBeNull();
+          expect(row.stripeRefundId).not.toBe(oldId);
+        }
+      },
+    );
+
+    it.each(ROUTES)(
+      "%s, annulation réussie chez Stripe puis verrou refusé : le second appel aboutit sans second appel d'annulation",
+      async (route) => {
+        const stripeId = uniqueId(`dead_end_${route}`);
+        stripe.createEnabled = route === "retry";
+        const { creditNoteId, refundId } = await seedRequiresAction(stripeId);
+        stripe.willReturn({ id: stripeId, status: "requires_action" });
+        // Seul le premier verrou est refusé : aucune autre transition ne passe avant lui, dans l'une ou l'autre route.
+        const writer = app._nestApp.get(RefundRowsWriter);
+        vi.spyOn(writer, "transition").mockResolvedValueOnce(false);
+
+        const first = await call(route, creditNoteId);
+
+        expect(first.status).toBe(409);
+        expect(await first.json()).toMatchObject({ message: frApi.refunds.state_changed });
+        expect(stripe.refundCancelCalls).toEqual([stripeId]);
+        expect((await reload(refundId)).status).toBe("FAILED");
+
+        // Stripe a bien annulé : il le dit désormais, et refuse toute autre annulation.
+        stripe.willReturn({ id: stripeId, status: "canceled" });
+        stripe.refundCancelError = new Error(CANCEL_REFUSED);
+
+        const second = await call(route, creditNoteId);
+
+        expect(second.status).toBe(204);
+        expect(stripe.refundCancelCalls).toEqual([stripeId]);
+        expect((await reload(refundId)).status).toBe(route === "mark-manual" ? "MANUAL_DONE" : "SUCCEEDED");
+      },
+    );
+
+    it.each(ROUTES.flatMap((route) => (["pending", "succeeded"] as const).map((status) => [route, status] as const)))(
+      "%s, remboursement Stripe %s (le client a agi) : 409 state_changed, la ligne adopte l'état Stripe, rien n'est annulé ni envoyé",
+      async (route, status) => {
+        const stripeId = uniqueId(`live_${route}_${status}`);
+        stripe.createEnabled = true;
+        const { creditNoteId, refundId, paymentIntentId } = await seedRequiresAction(stripeId);
+        stripe.willReturn({ id: stripeId, status, payment_intent: paymentIntentId });
+
+        const res = await call(route, creditNoteId);
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ message: frApi.refunds.state_changed });
+        expect(await reload(refundId)).toMatchObject({
+          status: status === "pending" ? "PENDING" : "SUCCEEDED",
+          stripeRefundId: stripeId,
+          failureCode: null,
+        });
+        expect(stripe.refundCancelCalls).toHaveLength(0);
+        expect(stripe.createCalls).toHaveLength(0);
+        const kinds = await eventKinds(refundId);
+        expect(kinds).not.toContain("MANUAL_MARKED");
+        expect(kinds).not.toContain("RETRIED");
+      },
+    );
+
+    it.each(ROUTES)("%s, remboursement Stripe illisible : 409 stripe_unverifiable, la ligne ne change pas", async (route) => {
+      const stripeId = uniqueId(`unreadable_${route}`);
+      stripe.createEnabled = true;
+      const { creditNoteId, refundId } = await seedRequiresAction(stripeId);
+      stripe.willThrow(stripeId, new Error("stripe injoignable"));
+
+      const res = await call(route, creditNoteId);
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ message: frApi.refunds.stripe_unverifiable });
+      expect(stripe.refundCancelCalls).toHaveLength(0);
+      expect(stripe.createCalls).toHaveLength(0);
+      expect(await reload(refundId)).toMatchObject({ status: "FAILED", failureCode: "REQUIRES_ACTION", keyAttempt: 0 });
+      const kinds = await eventKinds(refundId);
+      expect(kinds).not.toContain("MANUAL_MARKED");
+      expect(kinds).not.toContain("RETRIED");
+    });
+  });
+
   describe("relance d'un échec (D-18, C1)", () => {
     it("FAILED BANK_DECLINED : 204, QUEUED puis SUCCEEDED, clé d'idempotence incrémentée, essais remis à zéro", async () => {
       stripe.createEnabled = true;
@@ -365,6 +487,7 @@ describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real 
     it("FAILED REQUIRES_ACTION : le remboursement en attente est annulé, puis un nouvel envoi part", async () => {
       stripe.createEnabled = true;
       const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_ra_retry" }, { failureCode: "REQUIRES_ACTION" });
+      stripe.willReturn({ id: "re_ra_retry", status: "requires_action" });
 
       const res = await retry(owner.cookie, creditNoteId);
 
@@ -377,6 +500,7 @@ describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real 
     it("FAILED REQUIRES_ACTION, annulation impossible : 409 stripe_unverifiable, la ligne ne change pas", async () => {
       stripe.createEnabled = true;
       const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_ra_retry_err" }, { failureCode: "REQUIRES_ACTION" });
+      stripe.willReturn({ id: "re_ra_retry_err", status: "requires_action" });
       stripe.refundCancelError = new Error("stripe injoignable");
 
       const res = await retry(owner.cookie, creditNoteId);
@@ -390,6 +514,7 @@ describe("e2e RFD-04 : actions de l'owner sur le remboursement d'un avoir (real 
     it("la ligne a bougé pendant l'annulation : 409 state_changed, rien n'est écrasé ni envoyé", async () => {
       stripe.createEnabled = true;
       const { creditNoteId, refundId } = await seed({ status: "FAILED", stripeRefundId: "re_ra_retry_race" }, { failureCode: "REQUIRES_ACTION" });
+      stripe.willReturn({ id: "re_ra_retry_race", status: "requires_action" });
       vi.spyOn(stripe.client.refunds, "cancel").mockImplementation(async (id: string) => {
         await app.basePrisma.refund.update({ where: { id: refundId }, data: { status: "MANUAL_DONE" } });
         return { id, status: "canceled", amount: 0, payment_intent: null };
