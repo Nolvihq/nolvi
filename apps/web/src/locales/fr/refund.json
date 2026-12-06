@@ -97,7 +97,8 @@
     "cancel": "Ne pas marquer comme remboursé",
     "date_error": "La date doit être comprise entre l'émission de l'avoir et aujourd'hui.",
     "date_required": "Date de remboursement requise.",
-    "method_required": "Moyen de remboursement requis."
+    "method_required": "Moyen de remboursement requis.",
+    "note_error": "La note ne peut pas dépasser 500 caractères."
   },
   "pointer": {
     "label": "Remboursement du client :",

@@ -232,6 +232,7 @@ export function InvoiceDetailPage() {
         <RefundCard
           creditNoteId={invoice.id}
           creditNoteNumber={invoice.invoiceNumber ?? ""}
+          creditNoteIssuedAt={invoice.issuedAt}
           enabled={invoice.status !== "DRAFT"}
           isOwner={isOwner}
         />

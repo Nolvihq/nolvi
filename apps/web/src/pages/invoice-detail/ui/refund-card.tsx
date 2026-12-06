@@ -12,6 +12,7 @@ import { formatEur } from "@/shared/lib/format-eur";
 import { useStatusAnnouncement } from "@/shared/lib/use-status-announcement";
 import { TRANSMISSION_HUE_CLASS, TRANSMISSION_MARKER_CLASS } from "@/entities/einvoicing/transmission-model";
 import { useCreditNoteRefund, useRetryRefund } from "@/entities/refund/api";
+import { MarkRefundedDialog } from "@/features/refund-mark-manual/ui/mark-refunded-dialog";
 import {
   isPolling,
   refundActionState,
@@ -150,7 +151,7 @@ export interface RefundCardViewProps {
   isOwner: boolean;
   onRetry: () => void;
   retryPending: boolean;
-  // Absent tant que la fenêtre de marquage manuel n'est pas branchée : le bouton n'est alors pas rendu.
+  // Absent : le bouton n'est pas rendu. Le conteneur le fournit pour ouvrir MarkRefundedDialog.
   onMarkManual?: () => void;
 }
 
@@ -216,15 +217,16 @@ export function RefundCardView({ refund, creditNoteNumber, isOwner, onRetry, ret
 export interface RefundCardProps {
   creditNoteId: string;
   creditNoteNumber: string;
+  creditNoteIssuedAt: string | null;
   enabled: boolean;
   isOwner: boolean;
-  onMarkManual?: () => void;
 }
 
 // Conteneur : squelette au premier chargement, rien en cas d'erreur (la fiche de l'avoir reste utilisable) et rien
 // sans remboursement (avoir antérieur à la phase ou sans net à rembourser, D-04).
-export function RefundCard({ creditNoteId, creditNoteNumber, enabled, isOwner, onMarkManual }: RefundCardProps) {
+export function RefundCard({ creditNoteId, creditNoteNumber, creditNoteIssuedAt, enabled, isOwner }: RefundCardProps) {
   const { t } = useTranslation();
+  const [markOpen, setMarkOpen] = useState(false);
   const { data, isLoading, isError } = useCreditNoteRefund(creditNoteId, enabled);
   const retry = useRetryRefund(creditNoteId);
 
@@ -244,13 +246,26 @@ export function RefundCard({ creditNoteId, creditNoteNumber, enabled, isOwner, o
     });
 
   return (
-    <RefundCardView
-      refund={refund}
-      creditNoteNumber={creditNoteNumber}
-      isOwner={isOwner}
-      onRetry={onRetry}
-      retryPending={retry.isPending}
-      onMarkManual={onMarkManual}
-    />
+    <>
+      <RefundCardView
+        refund={refund}
+        creditNoteNumber={creditNoteNumber}
+        isOwner={isOwner}
+        onRetry={onRetry}
+        retryPending={retry.isPending}
+        onMarkManual={() => setMarkOpen(true)}
+      />
+      {/* Monté tant que l'owner est là, sans suivre canMarkManual : la relecture de fin de mutation le passe à faux
+          avant les rappels de `mutate`, un démontage ici supprimerait le toast de succès. */}
+      {isOwner && (
+        <MarkRefundedDialog
+          refund={refund}
+          creditNoteNumber={creditNoteNumber}
+          creditNoteIssuedAt={creditNoteIssuedAt}
+          open={markOpen}
+          onOpenChange={setMarkOpen}
+        />
+      )}
+    </>
   );
 }

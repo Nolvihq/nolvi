@@ -97,7 +97,8 @@
     "cancel": "Do not mark as refunded",
     "date_error": "The date must be between the credit note's issue date and today.",
     "date_required": "Refund date required.",
-    "method_required": "Refund method required."
+    "method_required": "Refund method required.",
+    "note_error": "The note cannot exceed 500 characters."
   },
   "pointer": {
     "label": "Customer refund:",

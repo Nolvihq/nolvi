@@ -5,12 +5,19 @@ import {
   REFUND_METHOD_OPTIONS,
   REFUND_NOTE_MAX_LENGTH,
   markRefundedErrorMessage,
+  todayParisYmd,
   toMarkRefundInput,
   validateMarkRefunded,
 } from "./model";
 
 const BOUNDS = { today: "2026-10-18", issuedOn: "2026-10-01" };
 const VALID = { date: "2026-10-05", method: "TRANSFER", note: "" } as const;
+
+describe("todayParisYmd", () => {
+  it("bascule sur le jour suivant après minuit Europe/Paris", () => {
+    expect(todayParisYmd(new Date("2026-10-18T23:30:00Z"))).toBe("2026-10-19");
+  });
+});
 
 describe("validateMarkRefunded", () => {
   it("date vide -> date requise", () => {
