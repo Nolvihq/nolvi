@@ -105,6 +105,7 @@ describe("e2e RFD-02 : le webhook de remboursement applique l'état relu chez St
   const signer = new Stripe("sk_test_not_for_prod");
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let main: OrgCtx;
+  let other: OrgCtx;
   let seq = 0;
   let RefundDispatchService: new (...args: never[]) => RefundDispatchServiceType;
 
@@ -212,6 +213,7 @@ describe("e2e RFD-02 : le webhook de remboursement applique l'état relu chez St
     app = await bootTestApp({ disableThrottle: true, stripeClient: stripe.client });
     ({ RefundDispatchService } = await import("./refund-dispatch.service"));
     main = await bootOrg("main");
+    other = await bootOrg("other");
   });
 
   beforeEach(() => stripe.reset());
@@ -248,5 +250,125 @@ describe("e2e RFD-02 : le webhook de remboursement applique l'état relu chez St
     expect(await reload(seeded.refundId)).toMatchObject({ status: "FAILED", failureCode: "LATE_FAILURE", nextAttemptAt: null });
     const failed = (await eventsOf(seeded.refundId)).filter((e) => e.kind === "FAILED");
     expect(failed).toMatchObject([{ code: "LATE_FAILURE", stripeEventId: event.eventId }]);
+  });
+
+  it("edge ordre : un refund.updated périmé (charge utile pending) reçu après refund.failed laisse la ligne FAILED", async () => {
+    const stripeRefundId = newStripeRefundId();
+    const seeded = await seedRefund(main, { status: "PENDING", stripeRefundId });
+    // Stripe répond failed aux deux relectures : l'ordre d'arrivée ne change rien.
+    stripe.willReturn({ id: stripeRefundId, status: "failed", failure_reason: "declined", payment_intent: seeded.paymentIntentId });
+
+    const failed = await post(signed({ type: "refund.failed", object: { id: stripeRefundId, status: "failed", payment_intent: seeded.paymentIntentId } }));
+    const stale = await post(signed({ type: "refund.updated", object: { id: stripeRefundId, status: "pending", payment_intent: seeded.paymentIntentId } }));
+
+    expect([failed.status, stale.status]).toEqual([200, 200]);
+    expect(await reload(seeded.refundId)).toMatchObject({ status: "FAILED", failureCode: "BANK_DECLINED" });
+    expect((await eventsOf(seeded.refundId)).map((e) => e.kind)).not.toContain("PENDING");
+  });
+
+  it("edge doublon : le même événement signé livré deux fois répond 200 deux fois et n'écrit qu'un RefundEvent", async () => {
+    const stripeRefundId = newStripeRefundId();
+    const seeded = await seedRefund(main, { status: "PENDING", stripeRefundId });
+    stripe.willReturn({ id: stripeRefundId, status: "succeeded", payment_intent: seeded.paymentIntentId });
+    const event = signed({ type: "refund.updated", object: { id: stripeRefundId, status: "succeeded", payment_intent: seeded.paymentIntentId } });
+
+    const first = await post(event);
+    const second = await post(event);
+
+    expect([first.status, second.status]).toEqual([200, 200]);
+    const withEventId = (await eventsOf(seeded.refundId)).filter((e) => e.stripeEventId === event.eventId);
+    expect(withEventId).toHaveLength(1);
+    expect(await reload(seeded.refundId)).toMatchObject({ status: "SUCCEEDED" });
+  });
+
+  it("D-13 : un remboursement et un PaymentIntent inconnus de Nolvi (fait au tableau de bord) répondent 200 sans relecture ni écriture", async () => {
+    const known = await seedRefund(main, { status: "PENDING", stripeRefundId: newStripeRefundId() });
+    const before = await reload(known.refundId);
+
+    const unknownBoth = await post(signed({ type: "refund.updated", object: { id: "re_dashboard_only", status: "succeeded", payment_intent: "pi_dashboard_only" } }));
+    // PaymentIntent connu mais déjà lié à un autre remboursement : aucune ligne à rattacher, donc aucune relecture non plus.
+    const knownIntentNoRow = await post(signed({ type: "refund.updated", object: { id: "re_dashboard_second", status: "succeeded", payment_intent: known.paymentIntentId } }));
+
+    expect([unknownBoth.status, knownIntentNoRow.status]).toEqual([200, 200]);
+    expect(stripe.retrieveCalls).toEqual([]);
+    expect(await reload(known.refundId)).toEqual(before);
+  });
+
+  it("C5 : charge.refund.updated répond 200 sans relecture ni écriture", async () => {
+    const stripeRefundId = newStripeRefundId();
+    const seeded = await seedRefund(main, { status: "PENDING", stripeRefundId });
+    stripe.willReturn({ id: stripeRefundId, status: "succeeded", payment_intent: seeded.paymentIntentId });
+    const before = await reload(seeded.refundId);
+
+    const res = await post(signed({ type: "charge.refund.updated", object: { id: stripeRefundId, status: "succeeded", payment_intent: seeded.paymentIntentId } }));
+
+    expect(res.status).toBe(200);
+    expect(stripe.retrieveCalls).toEqual([]);
+    expect(await reload(seeded.refundId)).toEqual(before);
+    expect(await eventsOf(seeded.refundId)).toHaveLength(1);
+  });
+
+  it("A2 : un remboursement relu canceled donne FAILED CANCELED si le PaymentIntent est encaissé, NOT_REQUIRED s'il est annulé", async () => {
+    const collectedId = newStripeRefundId();
+    const collected = await seedRefund(main, { status: "PENDING", stripeRefundId: collectedId });
+    stripe.intentStatus.set(collected.paymentIntentId, "succeeded");
+    stripe.willReturn({ id: collectedId, status: "canceled", payment_intent: collected.paymentIntentId });
+    const debitFailedId = newStripeRefundId();
+    const debitFailed = await seedRefund(main, { status: "PENDING", stripeRefundId: debitFailedId });
+    stripe.intentStatus.set(debitFailed.paymentIntentId, "canceled");
+    stripe.willReturn({ id: debitFailedId, status: "canceled", payment_intent: debitFailed.paymentIntentId });
+
+    await post(signed({ type: "refund.updated", object: { id: collectedId, status: "canceled", payment_intent: collected.paymentIntentId } }));
+    await post(signed({ type: "refund.updated", object: { id: debitFailedId, status: "canceled", payment_intent: debitFailed.paymentIntentId } }));
+
+    expect(await reload(collected.refundId)).toMatchObject({ status: "FAILED", failureCode: "CANCELED" });
+    expect(await reload(debitFailed.refundId)).toMatchObject({ status: "NOT_REQUIRED", failureCode: null });
+  });
+
+  it("D-14 repli : une ligne SUBMITTING sans remboursement lié adopte le remboursement de son PaymentIntent quand metadata.refundId est sa clé", async () => {
+    const adoptedId = newStripeRefundId();
+    const seeded = await seedRefund(main, { status: "SUBMITTING", stripeRefundId: null });
+    stripe.willReturn({ id: adoptedId, status: "pending", payment_intent: seeded.paymentIntentId, metadata: { refundId: seeded.refundId } });
+
+    const res = await post(signed({ type: "refund.updated", object: { id: adoptedId, status: "pending", payment_intent: seeded.paymentIntentId } }));
+
+    expect(res.status).toBe(200);
+    expect(await reload(seeded.refundId)).toMatchObject({ status: "PENDING", stripeRefundId: adoptedId });
+  });
+
+  it("D-13 : metadata.refundId qui désigne la ligne d'une autre organisation est ignoré, les deux lignes restent inchangées", async () => {
+    const forgedId = newStripeRefundId();
+    const mine = await seedRefund(main, { status: "SUBMITTING", stripeRefundId: null });
+    const theirs = await seedRefund(other, { status: "SUBMITTING", stripeRefundId: null });
+    const mineBefore = await reload(mine.refundId);
+    const theirsBefore = await reload(theirs.refundId);
+    // Le remboursement est sur le PaymentIntent de main, mais ses métadonnées visent la ligne de l'autre organisation.
+    stripe.willReturn({ id: forgedId, status: "succeeded", payment_intent: mine.paymentIntentId, metadata: { refundId: theirs.refundId } });
+
+    const res = await post(signed({ type: "refund.updated", object: { id: forgedId, status: "succeeded", payment_intent: mine.paymentIntentId } }));
+
+    expect(res.status).toBe(200);
+    expect(await reload(mine.refundId)).toEqual(mineBefore);
+    expect(await reload(theirs.refundId)).toEqual(theirsBefore);
+  });
+
+  it("T-02-16 : une relecture Stripe en échec répond 500 sans rien écrire, la relivraison réussie applique ensuite l'état", async () => {
+    const stripeRefundId = newStripeRefundId();
+    const seeded = await seedRefund(main, { status: "PENDING", stripeRefundId });
+    const before = await reload(seeded.refundId);
+    stripe.willThrow(stripeRefundId, new Error("stripe injoignable"));
+    const event = signed({ type: "refund.updated", object: { id: stripeRefundId, status: "pending", payment_intent: seeded.paymentIntentId } });
+
+    const down = await post(event);
+
+    expect(down.status).toBe(500);
+    expect(await reload(seeded.refundId)).toEqual(before);
+    expect(await eventsOf(seeded.refundId)).toHaveLength(1);
+
+    stripe.willReturn({ id: stripeRefundId, status: "succeeded", payment_intent: seeded.paymentIntentId });
+    const redelivered = await post(event);
+
+    expect(redelivered.status).toBe(200);
+    expect(await reload(seeded.refundId)).toMatchObject({ status: "SUCCEEDED" });
   });
 });
