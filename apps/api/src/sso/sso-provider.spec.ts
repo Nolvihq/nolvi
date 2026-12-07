@@ -147,6 +147,7 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
       clientIdLastFour: idp.client.clientId.slice(-4),
       jitEnabled: false,
       jitRole: "viewer",
+      trustIdpEmail: false,
       redirectURI: ssoRedirectUri("acme"),
     });
 
@@ -215,6 +216,7 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
       ["aucun domaine", { domains: [] }],
       ["domaine avec joker", { domains: ["*.nolvi.test"] }],
       ["rôle owner", { jitRole: "owner" }],
+      ["trustIdpEmail non booléen", { trustIdpEmail: "yes" }],
       ["émetteur http public", { issuer: "http://auth.example.com" }],
       ["secret absent", { clientSecret: undefined }],
     ])("refuse : %s", async (_label, overrides) => {
@@ -329,6 +331,19 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
       expect(dto.providerId).toBe("acme");
       expect((await providerRow(app, "acme"))?.issuer).toBe(idp.issuer);
       expect(await providerRow(app, "autre")).toBeNull();
+    });
+
+    it("trustIdpEmail : le propriétaire le coche puis le décoche, GET le relit (D10)", async () => {
+      const checked = await patch(owner.cookie, { trustIdpEmail: true });
+
+      expect(checked.status).toBe(200);
+      expect(((await checked.json()) as SsoProviderDto).trustIdpEmail).toBe(true);
+      expect(((await (await get(owner.cookie)).json()) as SsoSettingsDto).provider?.trustIdpEmail).toBe(true);
+
+      const unchecked = await patch(owner.cookie, { trustIdpEmail: false });
+
+      expect(unchecked.status).toBe(200);
+      expect(((await (await get(owner.cookie)).json()) as SsoSettingsDto).provider?.trustIdpEmail).toBe(false);
     });
 
     it("un corps vide répond 200 avec le fournisseur courant", async () => {

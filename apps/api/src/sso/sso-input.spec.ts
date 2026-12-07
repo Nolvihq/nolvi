@@ -87,6 +87,7 @@ describe("toSsoProviderDto", () => {
       clientIdLastFour: "cdef",
       jitEnabled: true,
       jitRole: "member",
+      trustIdpEmail: false,
       redirectURI: "https://nolvi.test/api/auth/sso/callback/acme",
     });
     expect(JSON.stringify(dto)).not.toContain("SECRET-VALUE");
@@ -95,6 +96,15 @@ describe("toSsoProviderDto", () => {
   it("retombe sur viewer pour un rôle stocké qui n'est pas un rôle de création à la volée", () => {
     expect(toSsoProviderDto({ ...base, jitRole: "owner" }, "u").jitRole).toBe("viewer");
     expect(toSsoProviderDto({ ...base, jitRole: null, jitEnabled: null }, "u")).toMatchObject({ jitRole: "viewer", jitEnabled: false });
+  });
+
+  it.each([
+    ["nul (ligne antérieure à la colonne) se lit faux", null, false],
+    ["absent se lit faux", undefined, false],
+    ["faux se lit faux", false, false],
+    ["vrai se lit vrai", true, true],
+  ])("trustIdpEmail %s (échec fermé, D10)", (_name, stored, expected) => {
+    expect(toSsoProviderDto({ ...base, trustIdpEmail: stored }, "u").trustIdpEmail).toBe(expected);
   });
 
   it("supporte une configuration illisible sans lever", () => {
