@@ -1,11 +1,16 @@
+import { useEffect, useRef, useState } from "react";
+import type { Ref } from "react";
 import { KeyRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { SsoProviderDto } from "@nolvi/shared";
+import type { CreateSsoProviderInput, SsoProviderDto } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { ForbiddenCard, PageError, SkeletonForm } from "@/shared/ui/page-states";
+import { toast } from "@/shared/ui/sonner";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
-import { useSsoSettings } from "@/entities/sso/api";
+import { useCreateSsoProvider, useSsoSettings } from "@/entities/sso/api";
+import { ssoPageState } from "@/entities/sso/model";
 import { SsoDetailCard } from "./sso-detail-card";
+import { SsoForm, type SsoFormProps } from "./sso-form";
 
 // SettingsSsoPage : page /settings/sso (SSO-01). Réservée à l'owner : la requête du fournisseur n'est envoyée que
 // pour lui (useIsOwner est fail closed), le serveur répond 403 aux autres de toute façon.
@@ -17,7 +22,8 @@ export type SsoViewState =
   | { kind: "forbidden" }
   | { kind: "error"; onRetry: () => void }
   | { kind: "empty"; onConfigure: () => void }
-  | { kind: "read"; provider: SsoProviderDto; onEdit?: () => void; onDelete?: () => void };
+  | { kind: "create"; form: SsoFormProps }
+  | { kind: "read"; provider: SsoProviderDto; onEdit?: () => void; onDelete?: () => void; headingRef?: Ref<HTMLHeadingElement> };
 
 function EmptyCard({ onConfigure }: { onConfigure: () => void }) {
   const { t } = useTranslation();
@@ -45,8 +51,17 @@ export function SsoSettingsView({ state }: { state: SsoViewState }) {
         return <PageError onRetry={state.onRetry} heading={t("settings-sso:page.load_error")} />;
       case "empty":
         return <EmptyCard onConfigure={state.onConfigure} />;
+      case "create":
+        return <SsoForm {...state.form} />;
       case "read":
-        return <SsoDetailCard provider={state.provider} onEdit={state.onEdit} onDelete={state.onDelete} />;
+        return (
+          <SsoDetailCard
+            provider={state.provider}
+            onEdit={state.onEdit}
+            onDelete={state.onDelete}
+            headingRef={state.headingRef}
+          />
+        );
     }
   }
 
@@ -64,14 +79,62 @@ export function SsoSettingsView({ state }: { state: SsoViewState }) {
 export function SettingsSsoPage() {
   const { isOwner, isLoading: isRoleLoading } = useIsOwner();
   const { data, isPending, isError, refetch } = useSsoSettings(isOwner);
+  const { mutate: create, isPending: isCreatePending, error: createError, reset: resetCreate } = useCreateSsoProvider();
+  const { t } = useTranslation();
+  const [isCreating, setIsCreating] = useState(false);
+  const [shouldFocusHeading, setShouldFocusHeading] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const provider = data?.provider ?? null;
+
+  // Après une création, le focus passe au titre de la carte de lecture une fois qu'elle est rendue.
+  useEffect(() => {
+    if (shouldFocusHeading && provider) {
+      headingRef.current?.focus();
+      setShouldFocusHeading(false);
+    }
+  }, [shouldFocusHeading, provider]);
+
+  function handleSubmit(input: CreateSsoProviderInput) {
+    create(input, {
+      onSuccess: () => {
+        toast.success(t("settings-sso:toast.created"));
+        setIsCreating(false);
+        setShouldFocusHeading(true);
+      },
+    });
+  }
+
+  function handleCancel() {
+    resetCreate();
+    setIsCreating(false);
+  }
 
   function currentState(): SsoViewState {
-    if (isRoleLoading) return { kind: "loading" };
-    if (!isOwner) return { kind: "forbidden" };
-    if (isError) return { kind: "error", onRetry: () => void refetch() };
-    if (isPending || !data) return { kind: "loading" };
-    if (data.provider === null) return { kind: "empty", onConfigure: () => undefined };
-    return { kind: "read", provider: data.provider };
+    const page = ssoPageState({ isRoleLoading, isOwner, isError, isPending, hasProvider: provider !== null, isCreating });
+    switch (page) {
+      case "loading":
+        return { kind: "loading" };
+      case "forbidden":
+        return { kind: "forbidden" };
+      case "error":
+        return { kind: "error", onRetry: () => void refetch() };
+      case "create":
+        return {
+          kind: "create",
+          form: {
+            mode: "create",
+            origin: window.location.origin,
+            isPending: isCreatePending,
+            submitError: createError,
+            onSubmit: handleSubmit,
+            onCancel: handleCancel,
+          },
+        };
+      case "read":
+        return provider ? { kind: "read", provider, headingRef } : { kind: "loading" };
+      case "empty":
+        return { kind: "empty", onConfigure: () => setIsCreating(true) };
+    }
   }
 
   return <SsoSettingsView state={currentState()} />;

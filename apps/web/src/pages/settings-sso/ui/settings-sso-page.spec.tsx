@@ -201,8 +201,11 @@ describe("SsoForm : création", () => {
     expect(on.indexOf("même si les inscriptions")).toBeLessThan(on.indexOf("Rôle des nouveaux comptes"));
   });
 
-  it("le rôle par défaut est lecteur", () => {
-    expect(renderForm({ initialValues: { jitEnabled: true } })).toContain("Lecteur");
+  it("le sélecteur de rôle est relié à son aide", () => {
+    const on = renderForm({ initialValues: { jitEnabled: true } });
+
+    expect(on).toContain('id="sso-jit-role"');
+    expect(on).toContain('aria-describedby="sso-jit-role-help"');
   });
 });
 

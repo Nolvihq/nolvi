@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/shared/api/client";
 import {
+  EMPTY_SSO_FORM_VALUES,
   firstInvalidSsoField,
   isHttpsIssuer,
   isSsoProviderIdInput,
+  jitRoleLabel,
+  jitRoleOptions,
   redirectUriPreview,
   ssoErrorField,
   ssoErrorMessageKey,
@@ -162,6 +165,21 @@ describe("toCreateSsoInput", () => {
 
   it("rend null si les valeurs sont invalides", () => {
     expect(toCreateSsoInput({ ...validValues, domains: "" })).toBeNull();
+  });
+});
+
+describe("rôle des comptes créés à la volée (D3)", () => {
+  it("propose lecteur puis membre, jamais propriétaire", () => {
+    expect(jitRoleOptions()).toEqual([
+      { value: "viewer", label: "Lecteur" },
+      { value: "member", label: "Membre" },
+    ]);
+  });
+
+  it("le rôle par défaut du formulaire est lecteur et l'interrupteur est éteint", () => {
+    expect(EMPTY_SSO_FORM_VALUES.jitRole).toBe("viewer");
+    expect(EMPTY_SSO_FORM_VALUES.jitEnabled).toBe(false);
+    expect(jitRoleLabel("viewer")).toBe("Lecteur");
   });
 });
 

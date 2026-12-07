@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { toast } from "@/shared/ui/sonner";
+import { jitRoleLabel } from "@/entities/sso/model";
 
 // Carte de lecture du fournisseur SSO (UI-SPEC « Detail card »). Le secret client n'est jamais affiché (D6) :
 // le DTO ne le porte pas, la carte montre seulement la fin de l'identifiant client.
@@ -107,7 +108,7 @@ interface SsoDetailCardProps {
 
 export function SsoDetailCard({ provider, onEdit, onDelete, headingRef }: SsoDetailCardProps) {
   const { t } = useTranslation();
-  const roleLabel = provider.jitRole === "member" ? t("consent:roles.member") : t("consent:roles.viewer");
+  const roleLabel = jitRoleLabel(provider.jitRole);
 
   return (
     <section className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">

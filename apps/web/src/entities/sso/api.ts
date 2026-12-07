@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import type { SsoSettingsDto } from "@nolvi/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CreateSsoProviderInput, SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { isRetryable } from "@/entities/profitability/model";
 
@@ -20,4 +20,15 @@ export function ssoSettingsQuery(isOwner: boolean) {
 
 export function useSsoSettings(isOwner: boolean) {
   return useQuery(ssoSettingsQuery(isOwner));
+}
+
+// Création : le DTO renvoyé (adresse de redirection réelle comprise) remplace l'aperçu et alimente la carte de lecture.
+export function useCreateSsoProvider() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateSsoProviderInput) => api.post<SsoProviderDto>("/orgs/me/sso", input),
+    onSuccess: (provider) => {
+      queryClient.setQueryData<SsoSettingsDto>(SSO_SETTINGS_KEY, { provider });
+    },
+  });
 }
