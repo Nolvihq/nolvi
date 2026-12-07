@@ -4,6 +4,7 @@ import {
   SSO_ERROR_CODE,
   normalizeSsoDomains,
   type CreateSsoProviderInput,
+  type PublicSsoConfigDto,
   type SsoErrorCode,
   type SsoProviderDto,
   type SsoSettingsDto,
@@ -82,6 +83,15 @@ export class SsoService {
     }
     const settings = await this.get(orgId);
     return settings.provider as SsoProviderDto;
+  }
+
+  // Au plus deux lignes lues : l'identifiant n'est montré que s'il ne peut pas désigner l'org d'un autre (D5).
+  async publicConfig(): Promise<PublicSsoConfigDto> {
+    const { adapter } = await auth.$context;
+    const rows = await adapter.findMany<{ providerId: string }>({ model: "ssoProvider", limit: 2 });
+    if (rows.length === 0) return { available: false };
+    if (rows.length === 1) return { available: true, providerId: rows[0].providerId };
+    return { available: true };
   }
 
   private async providerIdExists(providerId: string): Promise<boolean> {
