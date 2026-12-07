@@ -10,6 +10,7 @@ import {
   StorageService,
 } from "@nolvi/proposals";
 import { ProjectsService } from "@nolvi/projects";
+import { McpAuditService } from "../mcp/mcp-audit.service";
 import { ApiKeyService } from "./api-key.service";
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
@@ -66,6 +67,8 @@ import { V1OpenApiController } from "./v1-openapi.controller";
     DeliveryService,
     OutcomeService,
     ProjectsService,
+    // Journal d'audit des écritures par clé (MD-03) : sans état, une instance par module.
+    McpAuditService,
   ],
   exports: [ApiKeyService, ApiKeyGuard, ApiKeyThrottlerGuard],
 })

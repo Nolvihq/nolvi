@@ -20,7 +20,9 @@ import type { DealInput } from "@nolvi/shared";
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
-import { ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
+import { ApiKeyId, ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
+import { McpAuditService } from "../mcp/mcp-audit.service";
+import { recordV1Write, V1_AUDIT_TOOLS } from "./v1-audit";
 import { V1ExceptionFilter } from "./v1-exception.filter";
 import { PaginationDto } from "./dto/pagination.dto";
 import { ok, paginated } from "./api-response";
@@ -44,7 +46,8 @@ import { CreateDealDto } from "../deals/dto/create-deal.dto";
 // relu avant toute lecture ou écriture (requireApiKeyCreator, allowViewer false : un lecteur n'écrit pas, et allowLegacy
 // false : une clé historique sans utilisateur n'écrit pas non plus). Toutes les autres routes de ce contrôleur relisent le
 // rôle aussi : lectures ouvertes au lecteur et à la clé historique, POST fermé comme le PATCH. Même chemin que le PATCH web : updateDeal, puis
-// OutcomeService.recordLostForDeal quand le statut passe à LOST. Aucun événement n'est émis, comme le PATCH web.
+// OutcomeService.recordLostForDeal quand le statut passe à LOST. Aucun événement n'est émis, comme le PATCH web. Chaque modification laisse
+// une ligne d'audit `v1.patch_deal` (MD-03).
 // Id inconnu, d'une autre organisation ou mal formé : le même 404.
 @Controller("api/v1/deals")
 @AllowAnonymous()
@@ -56,6 +59,7 @@ export class V1DealsController {
   constructor(
     @Inject(CrmService) private readonly crm: CrmService,
     @Inject(OutcomeService) private readonly outcome: OutcomeService,
+    @Inject(McpAuditService) private readonly audit: McpAuditService,
   ) {}
 
   @Get()
@@ -86,6 +90,7 @@ export class V1DealsController {
     @ApiKeyUser() creatorUserId: string | null,
     @Param("id", new ParseUUIDPipe({ exceptionFactory: () => new NotFoundException() })) id: string,
     @Body() dto: PatchDealV1Dto,
+    @ApiKeyId() apiKeyId: string | null,
   ) {
     await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: false, allowViewer: false });
 
@@ -100,6 +105,14 @@ export class V1DealsController {
     const deal = await this.crm.updateDeal(orgId, id, patch);
     // Effet de bord flywheel comme le PATCH web ; la raison de perte n'existe pas dans le contrat public.
     if (patch.status === "LOST") await this.outcome.recordLostForDeal(orgId, id, undefined);
+    // MD-03 : une ligne d'audit par modification (la clé et le créateur ne sont pas dans le deal).
+    await recordV1Write(this.audit, {
+      orgId,
+      userId: creatorUserId,
+      apiKeyId: apiKeyId ?? null,
+      tool: V1_AUDIT_TOOLS.patchDeal,
+      targetId: id,
+    });
     return ok(deal);
   }
 }

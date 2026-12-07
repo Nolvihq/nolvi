@@ -9,7 +9,9 @@ import { ListTimeEntriesQuery } from "../time-entries/dto/list-time-entries.quer
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
-import { ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
+import { ApiKeyId, ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
+import { McpAuditService } from "../mcp/mcp-audit.service";
+import { recordV1Write, V1_AUDIT_TOOLS } from "./v1-audit";
 import { V1ExceptionFilter } from "./v1-exception.filter";
 import { ok, paginated } from "./api-response";
 import { PaginationDto } from "./dto/pagination.dto";
@@ -35,6 +37,9 @@ function withoutHourlyRate<T extends { hourlyRate: string }>(entry: T): Omit<T, 
 // (TimetrackService.createTimeEntry). Une clé historique, un créateur lecteur ou un ex-membre sont refusés (403), le
 // rôle étant relu à chaque requête. Un projet non ACTIVE répond 400 avec le refus du domaine, traduit par le filtre.
 //
+// Audit (MD-03) : chaque saisie créée laisse une ligne dans McpAudit (outil `v1.log_time`, clé, créateur, saisie), comme
+// l'outil MCP log_time.
+//
 // TimeEntriesReadService plafonne une liste à 1000 lignes avant la pagination REST : meta.total ne dépasse jamais 1000.
 //
 // Enregistré dans AppModule (V1_APP_CONTROLLERS) et non dans V1Module : TimeEntriesReadService est un provider plat
@@ -49,6 +54,7 @@ export class V1TimeEntriesController {
   constructor(
     @Inject(TimeEntriesReadService) private readonly timeEntriesRead: TimeEntriesReadService,
     @Inject(TimetrackService) private readonly timetrack: TimetrackService,
+    @Inject(McpAuditService) private readonly audit: McpAuditService,
   ) {}
 
   // Deux @Query() : le ValidationPipe global (whitelist sans forbidNonWhitelisted) garde les champs de chaque DTO
@@ -83,7 +89,12 @@ export class V1TimeEntriesController {
   }
 
   @Post()
-  async create(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null, @Body() dto: CreateTimeEntryDto) {
+  async create(
+    @ApiOrg() orgId: string,
+    @ApiKeyUser() creatorUserId: string | null,
+    @Body() dto: CreateTimeEntryDto,
+    @ApiKeyId() apiKeyId: string | null,
+  ) {
     const creator = await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: false, allowViewer: false });
     // Mêmes quatre champs que l'outil MCP log_time : taskId et billable du corps ne sont jamais appliqués.
     const { projectId, date, durationMinutes, description } = dto;
@@ -93,6 +104,14 @@ export class V1TimeEntriesController {
       date,
       durationMinutes,
       description,
+    });
+    // MD-03 : une ligne d'audit par saisie créée, comme l'outil MCP log_time.
+    await recordV1Write(this.audit, {
+      orgId,
+      userId: creator.userId,
+      apiKeyId: apiKeyId ?? null,
+      tool: V1_AUDIT_TOOLS.logTime,
+      targetId: entry.id,
     });
     return ok(withoutHourlyRate(entry));
   }

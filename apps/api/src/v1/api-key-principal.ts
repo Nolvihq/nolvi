@@ -29,6 +29,12 @@ export const ApiKeyUser = createParamDecorator((_data: unknown, ctx: ExecutionCo
   return req.apiKeyUserId ?? null;
 });
 
+/** @ApiKeyId() — identifiant de la ligne ApiKey (null si absent), posé par ApiKeyGuard : sert à l'audit des écritures. */
+export const ApiKeyId = createParamDecorator((_data: unknown, ctx: ExecutionContext): string | null => {
+  const req = ctx.switchToHttp().getRequest<RequestWithApiOrg>();
+  return req.apiKeyId ?? null;
+});
+
 export async function requireApiKeyCreator(
   orgId: string,
   creatorUserId: string | null,
