@@ -20,7 +20,7 @@ const JIT_ON_CLASS = "bg-green-100 text-green-700 py-1";
 const JIT_OFF_CLASS = "bg-slate-100 text-slate-700 py-1";
 
 // Redéclaré ici (gap-1 au lieu de gap-0.5, UI-SPEC « Spacing ») : le helper de settings-ai n'est pas exporté.
-function DefinitionRow({ label, children }: { label: string; children: ReactNode }) {
+export function DefinitionRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
       <dt className="w-28 shrink-0 text-sm text-slate-500">{label}</dt>

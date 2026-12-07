@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
-import type { CreateSsoProviderInput, SsoJitRole } from "@nolvi/shared";
+import type { CreateSsoProviderInput, SsoJitRole, SsoProviderDto, UpdateSsoProviderInput } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -10,13 +10,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/shared/ui/switch";
 import { cn } from "@/shared/lib/utils";
 import {
+  buildSsoUpdate,
   EMPTY_SSO_FORM_VALUES,
   firstInvalidSsoField,
   jitRoleOptions,
   redirectUriPreview,
   ssoErrorField,
   ssoErrorMessageKey,
+  ssoFormValuesFromProvider,
   toCreateSsoInput,
+  validateSsoEditForm,
   validateSsoField,
   validateSsoForm,
   type SsoField,
@@ -24,11 +27,12 @@ import {
   type SsoFormErrors,
   type SsoFormValues,
 } from "@/entities/sso/model";
-import { RedirectUriField } from "./sso-detail-card";
+import { DefinitionRow, RedirectUriField } from "./sso-detail-card";
 
-// SsoForm : formulaire du fournisseur SSO (UI-SPEC « Create form »). Ici seul le mode `create` ; l'édition
-// ajoute son mode au même composant. Le secret est en écriture seule : jamais prérempli, jamais relu, effacé au
-// démontage (la carte de lecture remplace le formulaire après la création).
+// SsoForm : formulaire du fournisseur SSO (UI-SPEC « Create form » et « Edit form »), un seul composant à deux
+// modes. Le secret est en écriture seule : jamais prérempli, jamais relu, effacé au démontage (la carte de lecture
+// remplace le formulaire après l'enregistrement). En édition, l'identifiant et l'émetteur sont du texte : ils sont
+// figés à la création (plan 02.2-06, changer d'émetteur demande de supprimer puis recréer).
 
 const NOTICE_CLASS = "flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600";
 const SUBMIT_ERROR_CLASS = "rounded-md bg-red-50 px-4 py-2 text-xs text-red-600";
@@ -44,17 +48,29 @@ const FIELD_IDS: Record<SsoField, string> = {
 const JIT_SWITCH_ID = "sso-jit";
 const JIT_ROLE_ID = "sso-jit-role";
 
-export interface SsoFormProps {
-  mode: "create";
-  /** Origine du web (window.location.origin) : sert à l'aperçu de l'adresse de redirection. */
-  origin: string;
+interface SsoFormBaseProps {
   isPending: boolean;
   /** Dernière erreur d'envoi (ApiError ou autre) ; null sans échec. Jamais affichée telle quelle. */
   submitError: unknown;
-  onSubmit: (input: CreateSsoProviderInput) => void;
   onCancel: () => void;
+}
+
+export interface SsoCreateFormProps extends SsoFormBaseProps {
+  mode: "create";
+  /** Origine du web (window.location.origin) : sert à l'aperçu de l'adresse de redirection. */
+  origin: string;
+  onSubmit: (input: CreateSsoProviderInput) => void;
   initialValues?: Partial<SsoFormValues>;
 }
+
+export interface SsoEditFormProps extends SsoFormBaseProps {
+  mode: "edit";
+  /** Fournisseur à modifier : source des valeurs préremplies et de l'adresse de redirection réelle. */
+  provider: SsoProviderDto;
+  onSubmit: (input: UpdateSsoProviderInput) => void;
+}
+
+export type SsoFormProps = SsoCreateFormProps | SsoEditFormProps;
 
 interface FieldProps {
   field: SsoField;
@@ -93,9 +109,13 @@ function Field({ field, label, help, error, isInvalid, children }: FieldProps) {
   );
 }
 
-export function SsoForm({ origin, isPending, submitError, onSubmit, onCancel, initialValues }: SsoFormProps) {
+export function SsoForm(props: SsoFormProps) {
+  const { isPending, submitError, onCancel } = props;
   const { t } = useTranslation();
-  const [values, setValues] = useState<SsoFormValues>({ ...EMPTY_SSO_FORM_VALUES, ...initialValues });
+  const isEdit = props.mode === "edit";
+  const [values, setValues] = useState<SsoFormValues>(() =>
+    props.mode === "edit" ? ssoFormValuesFromProvider(props.provider) : { ...EMPTY_SSO_FORM_VALUES, ...props.initialValues },
+  );
   const [errors, setErrors] = useState<SsoFormErrors>({});
   const refs: Record<SsoField, RefObject<HTMLInputElement | null>> = {
     providerId: useRef<HTMLInputElement>(null),
@@ -147,82 +167,104 @@ export function SsoForm({ origin, isPending, submitError, onSubmit, onCancel, in
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isPending) return;
-    const found = validateSsoForm(values);
+    const found = props.mode === "edit" ? validateSsoEditForm(values) : validateSsoForm(values);
     const first = firstInvalidSsoField(found);
     if (first !== null) {
       setErrors(found);
       refs[first].current?.focus();
       return;
     }
+    if (props.mode === "edit") {
+      const update = buildSsoUpdate(props.provider, values);
+      if (update !== null) props.onSubmit(update);
+      return;
+    }
     const input = toCreateSsoInput(values);
-    if (input !== null) onSubmit(input);
+    if (input !== null) props.onSubmit(input);
   }
-
-  const preview = redirectUriPreview(origin, values.providerId);
 
   return (
     <section className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">
-      <h2 className="text-base font-semibold text-slate-900">{t("settings-sso:form.title_create")}</h2>
+      <h2 className="text-base font-semibold text-slate-900">
+        {props.mode === "edit" ? t("settings-sso:form.title_edit") : t("settings-sso:form.title_create")}
+      </h2>
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <p role="note" className={NOTICE_CLASS}>
-          <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            <Trans i18nKey="settings-sso:form.trusted_origin_notice" components={{ code: <code className="font-mono" /> }} />
-          </span>
-        </p>
+        {props.mode === "edit" ? (
+          <>
+            <dl className="flex flex-col gap-2">
+              <DefinitionRow label={t("settings-sso:detail.provider_id")}>
+                <span className="font-mono text-xs">{props.provider.providerId}</span>
+              </DefinitionRow>
+              <DefinitionRow label={t("settings-sso:detail.issuer")}>
+                <span className="break-all font-mono text-xs">{props.provider.issuer}</span>
+              </DefinitionRow>
+            </dl>
+            <RedirectUriField value={props.provider.redirectURI} />
+          </>
+        ) : (
+          <>
+            <p role="note" className={NOTICE_CLASS}>
+              <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                <Trans i18nKey="settings-sso:form.trusted_origin_notice" components={{ code: <code className="font-mono" /> }} />
+              </span>
+            </p>
 
-        <Field
-          field="providerId"
-          label={t("settings-sso:fields.provider_id.label")}
-          help={t("settings-sso:fields.provider_id.help")}
-          error={errorFor("providerId")}
-          isInvalid={isInvalid("providerId")}
-        >
-          {(aria) => (
-            <Input
-              {...aria}
-              ref={refs.providerId}
-              className={cn("font-mono", aria.className)}
-              value={values.providerId}
-              placeholder={t("settings-sso:fields.provider_id.placeholder")}
-              maxLength={32}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(event) => setValue("providerId", event.target.value)}
-              onBlur={() => handleBlur("providerId")}
-            />
-          )}
-        </Field>
+            <Field
+              field="providerId"
+              label={t("settings-sso:fields.provider_id.label")}
+              help={t("settings-sso:fields.provider_id.help")}
+              error={errorFor("providerId")}
+              isInvalid={isInvalid("providerId")}
+            >
+              {(aria) => (
+                <Input
+                  {...aria}
+                  ref={refs.providerId}
+                  className={cn("font-mono", aria.className)}
+                  value={values.providerId}
+                  placeholder={t("settings-sso:fields.provider_id.placeholder")}
+                  maxLength={32}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="off"
+                  onChange={(event) => setValue("providerId", event.target.value)}
+                  onBlur={() => handleBlur("providerId")}
+                />
+              )}
+            </Field>
 
-        <RedirectUriField value={preview} />
+            <RedirectUriField value={redirectUriPreview(props.origin, values.providerId)} />
 
-        <Field
-          field="issuer"
-          label={t("settings-sso:fields.issuer.label")}
-          help={t("settings-sso:fields.issuer.help")}
-          error={errorFor("issuer")}
-          isInvalid={isInvalid("issuer")}
-        >
-          {(aria) => (
-            <Input
-              {...aria}
-              ref={refs.issuer}
-              type="url"
-              inputMode="url"
-              value={values.issuer}
-              placeholder={t("settings-sso:fields.issuer.placeholder")}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setValue("issuer", event.target.value)}
-            />
-          )}
-        </Field>
+            <Field
+              field="issuer"
+              label={t("settings-sso:fields.issuer.label")}
+              help={t("settings-sso:fields.issuer.help")}
+              error={errorFor("issuer")}
+              isInvalid={isInvalid("issuer")}
+            >
+              {(aria) => (
+                <Input
+                  {...aria}
+                  ref={refs.issuer}
+                  type="url"
+                  inputMode="url"
+                  value={values.issuer}
+                  placeholder={t("settings-sso:fields.issuer.placeholder")}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(event) => setValue("issuer", event.target.value)}
+                />
+              )}
+            </Field>
+          </>
+        )}
 
         <Field
           field="clientId"
           label={t("settings-sso:fields.client_id.label")}
+          help={props.mode === "edit" ? t("settings-sso:fields.client_id.help_edit", { lastFour: props.provider.clientIdLastFour }) : undefined}
           error={errorFor("clientId")}
           isInvalid={isInvalid("clientId")}
         >
@@ -241,7 +283,7 @@ export function SsoForm({ origin, isPending, submitError, onSubmit, onCancel, in
         <Field
           field="clientSecret"
           label={t("settings-sso:fields.client_secret.label")}
-          help={t("settings-sso:fields.client_secret.help_create")}
+          help={isEdit ? t("settings-sso:fields.client_secret.help_edit") : t("settings-sso:fields.client_secret.help_create")}
           error={errorFor("clientSecret")}
           isInvalid={isInvalid("clientSecret")}
         >
@@ -328,10 +370,10 @@ export function SsoForm({ origin, isPending, submitError, onSubmit, onCancel, in
 
         <div className="flex flex-wrap gap-2">
           <Button type="submit" className="font-semibold" disabled={isPending} aria-describedby={submitError ? SUBMIT_ERROR_ID : undefined}>
-            {isPending ? t("settings-sso:actions.saving") : t("settings-sso:actions.create")}
+            {isPending ? t("settings-sso:actions.saving") : isEdit ? t("settings-sso:actions.save") : t("settings-sso:actions.create")}
           </Button>
           <Button type="button" variant="outline" className="font-semibold" onClick={onCancel}>
-            {t("settings-sso:actions.cancel_create")}
+            {isEdit ? t("settings-sso:actions.cancel_edit") : t("settings-sso:actions.cancel_create")}
           </Button>
         </div>
       </form>

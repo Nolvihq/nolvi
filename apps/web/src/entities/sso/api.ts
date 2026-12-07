@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateSsoProviderInput, SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
+import type { CreateSsoProviderInput, SsoProviderDto, SsoSettingsDto, UpdateSsoProviderInput } from "@nolvi/shared";
 import { api } from "@/shared/api/client";
 import { isRetryable } from "@/entities/profitability/model";
 
@@ -27,6 +27,17 @@ export function useCreateSsoProvider() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateSsoProviderInput) => api.post<SsoProviderDto>("/orgs/me/sso", input),
+    onSuccess: (provider) => {
+      queryClient.setQueryData<SsoSettingsDto>(SSO_SETTINGS_KEY, { provider });
+    },
+  });
+}
+
+// Modification : le serveur renvoie le fournisseur à jour (un corps vide renvoie l'actuel), il remplace le cache.
+export function useUpdateSsoProvider() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateSsoProviderInput) => api.patch<SsoProviderDto>("/orgs/me/sso", input),
     onSuccess: (provider) => {
       queryClient.setQueryData<SsoSettingsDto>(SSO_SETTINGS_KEY, { provider });
     },

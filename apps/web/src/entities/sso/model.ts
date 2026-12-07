@@ -6,6 +6,8 @@ import {
   SSO_PROVIDER_ID_PATTERN,
   type CreateSsoProviderInput,
   type SsoJitRole,
+  type SsoProviderDto,
+  type UpdateSsoProviderInput,
 } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
@@ -86,8 +88,10 @@ export function ssoErrorMessageKey(error: unknown): SsoErrorMessageKey {
 export type SsoField = "providerId" | "issuer" | "clientId" | "clientSecret" | "domains";
 
 // Champ à marquer invalide et à focaliser quand l'erreur du serveur le désigne.
-export function ssoErrorField(error: unknown): "providerId" | "issuer" | null {
+export function ssoErrorField(error: unknown): "providerId" | "issuer" | "clientId" | null {
   switch (errorCode(error)) {
+    case SSO_ERROR_CODE.IDENTITY_LOCKED:
+      return "clientId";
     case SSO_ERROR_CODE.PROVIDER_ID_TAKEN:
     case SSO_ERROR_CODE.PROVIDER_ID_RESERVED:
       return "providerId";
@@ -175,6 +179,47 @@ export function toCreateSsoInput(values: SsoFormValues): CreateSsoProviderInput 
     jitEnabled: values.jitEnabled,
     jitRole: values.jitRole,
   };
+}
+
+// Valeurs de départ de l'édition : l'identifiant et l'émetteur ne servent qu'à l'affichage (figés à la création,
+// plan 02.2-06). Le secret et l'identifiant client restent vides : le secret n'est jamais relu (D6).
+export function ssoFormValuesFromProvider(provider: SsoProviderDto): SsoFormValues {
+  return {
+    providerId: provider.providerId,
+    issuer: provider.issuer,
+    clientId: "",
+    clientSecret: "",
+    domains: provider.domains.join(", "),
+    jitEnabled: provider.jitEnabled,
+    jitRole: provider.jitRole,
+  };
+}
+
+// En édition, seuls les domaines se valident : un identifiant client ou un secret vide signifie « conserver ».
+export function validateSsoEditForm(values: SsoFormValues): SsoFormErrors {
+  const kind = validateSsoField("domains", values);
+  return kind === null ? {} : { domains: kind };
+}
+
+function sameDomains(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((domain) => right.includes(domain));
+}
+
+// Ne garde que ce qui change : un champ vide n'est jamais envoyé (le serveur conserve alors la valeur stockée),
+// et ni l'émetteur ni l'identifiant du fournisseur ne partent jamais (UpdateSsoProviderInput n'en porte pas).
+// Rend null si les domaines saisis sont invalides.
+export function buildSsoUpdate(initial: SsoProviderDto, form: SsoFormValues): UpdateSsoProviderInput | null {
+  const domains = normalizeSsoDomains(form.domains);
+  if (domains === null) return null;
+  const update: UpdateSsoProviderInput = {};
+  const clientId = form.clientId.trim();
+  const clientSecret = form.clientSecret.trim();
+  if (clientId !== "") update.clientId = clientId;
+  if (clientSecret !== "") update.clientSecret = clientSecret;
+  if (!sameDomains(domains, initial.domains)) update.domains = domains;
+  if (form.jitEnabled !== initial.jitEnabled) update.jitEnabled = form.jitEnabled;
+  if (form.jitRole !== initial.jitRole) update.jitRole = form.jitRole;
+  return update;
 }
 
 // Libellé résolu à l'appel : il suit la langue active.

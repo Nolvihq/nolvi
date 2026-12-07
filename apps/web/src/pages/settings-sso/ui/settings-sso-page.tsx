@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 import { KeyRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { CreateSsoProviderInput, SsoProviderDto } from "@nolvi/shared";
+import type { CreateSsoProviderInput, SsoProviderDto, UpdateSsoProviderInput } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
 import { ForbiddenCard, PageError, SkeletonForm } from "@/shared/ui/page-states";
 import { toast } from "@/shared/ui/sonner";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
-import { useCreateSsoProvider, useSsoSettings } from "@/entities/sso/api";
+import { useCreateSsoProvider, useSsoSettings, useUpdateSsoProvider } from "@/entities/sso/api";
 import { ssoPageState } from "@/entities/sso/model";
 import { SsoDetailCard } from "./sso-detail-card";
 import { SsoForm, type SsoFormProps } from "./sso-form";
@@ -23,6 +23,7 @@ export type SsoViewState =
   | { kind: "error"; onRetry: () => void }
   | { kind: "empty"; onConfigure: () => void }
   | { kind: "create"; form: SsoFormProps }
+  | { kind: "edit"; form: SsoFormProps }
   | { kind: "read"; provider: SsoProviderDto; onEdit?: () => void; onDelete?: () => void; headingRef?: Ref<HTMLHeadingElement> };
 
 function EmptyCard({ onConfigure }: { onConfigure: () => void }) {
@@ -52,6 +53,7 @@ export function SsoSettingsView({ state }: { state: SsoViewState }) {
       case "empty":
         return <EmptyCard onConfigure={state.onConfigure} />;
       case "create":
+      case "edit":
         return <SsoForm {...state.form} />;
       case "read":
         return (
@@ -80,13 +82,15 @@ export function SettingsSsoPage() {
   const { isOwner, isLoading: isRoleLoading } = useIsOwner();
   const { data, isPending, isError, refetch } = useSsoSettings(isOwner);
   const { mutate: create, isPending: isCreatePending, error: createError, reset: resetCreate } = useCreateSsoProvider();
+  const { mutate: update, isPending: isUpdatePending, error: updateError, reset: resetUpdate } = useUpdateSsoProvider();
   const { t } = useTranslation();
   const [isCreating, setIsCreating] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [shouldFocusHeading, setShouldFocusHeading] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const provider = data?.provider ?? null;
 
-  // Après une création, le focus passe au titre de la carte de lecture une fois qu'elle est rendue.
+  // Après une création ou une modification, le focus passe au titre de la carte de lecture une fois rendue.
   useEffect(() => {
     if (shouldFocusHeading && provider) {
       headingRef.current?.focus();
@@ -107,6 +111,26 @@ export function SettingsSsoPage() {
   function handleCancel() {
     resetCreate();
     setIsCreating(false);
+  }
+
+  function handleEdit() {
+    resetUpdate();
+    setIsEditing(true);
+  }
+
+  function handleUpdate(input: UpdateSsoProviderInput) {
+    update(input, {
+      onSuccess: () => {
+        toast.success(t("settings-sso:toast.updated"));
+        setIsEditing(false);
+        setShouldFocusHeading(true);
+      },
+    });
+  }
+
+  function handleCancelEdit() {
+    resetUpdate();
+    setIsEditing(false);
   }
 
   function currentState(): SsoViewState {
@@ -131,7 +155,21 @@ export function SettingsSsoPage() {
           },
         };
       case "read":
-        return provider ? { kind: "read", provider, headingRef } : { kind: "loading" };
+        if (!provider) return { kind: "loading" };
+        if (isEditing) {
+          return {
+            kind: "edit",
+            form: {
+              mode: "edit",
+              provider,
+              isPending: isUpdatePending,
+              submitError: updateError,
+              onSubmit: handleUpdate,
+              onCancel: handleCancelEdit,
+            },
+          };
+        }
+        return { kind: "read", provider, headingRef, onEdit: handleEdit };
       case "empty":
         return { kind: "empty", onConfigure: () => setIsCreating(true) };
     }
