@@ -80,6 +80,12 @@ const smtpConfigured = resolveInstanceConfig(process.env).smtpConfigured;
 const ABUSE_WINDOW_SECONDS = 3600;
 const ABUSE_MAX_PER_WINDOW = 5;
 
+// Connexion SSO et retour du fournisseur (T-02.2-20, RESEARCH Pitfall 9) : chacune appelle le fournisseur d'identité
+// (jetons, jwks, userinfo). 20 par minute et par IP laissent passer un bureau derrière une seule NAT à 9 h, et la règle
+// remplace celle de Better Auth sur /sign-in/* (3 par 10 s), trop serrée pour ce parcours.
+const SSO_WINDOW_SECONDS = 60;
+const SSO_MAX_PER_WINDOW = 20;
+
 // Captcha ALTCHA (ONB-03) : désactivé → "off". Activé → la charge `captchaPayload` doit être une solution fraîche
 // et jamais vue ; tout le reste (charge absente, altérée, expirée, rejouée, secret manquant) échoue fermé.
 async function verifyCaptchaFromEnv(body: Record<string, unknown>): Promise<CaptchaCheck> {
@@ -124,6 +130,8 @@ export const auth = betterAuth({
       "/sign-up/email": { window: ABUSE_WINDOW_SECONDS, max: ABUSE_MAX_PER_WINDOW },
       "/request-password-reset": { window: ABUSE_WINDOW_SECONDS, max: ABUSE_MAX_PER_WINDOW },
       "/send-verification-email": { window: ABUSE_WINDOW_SECONDS, max: ABUSE_MAX_PER_WINDOW },
+      "/sign-in/sso": { window: SSO_WINDOW_SECONDS, max: SSO_MAX_PER_WINDOW },
+      "/sso/callback/*": { window: SSO_WINDOW_SECONDS, max: SSO_MAX_PER_WINDOW },
     },
   },
   // Caddy pose X-Forwarded-For (T-04-22) : sans lui toutes les requêtes partageraient l'IP du proxy.
