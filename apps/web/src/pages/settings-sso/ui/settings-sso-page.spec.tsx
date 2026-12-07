@@ -78,6 +78,16 @@ describe("SsoSettingsView : lecture avec un fournisseur", () => {
     expect(off).not.toContain("Activée, rôle");
   });
 
+  it("affiche la règle sur l'email de l'IdP (D10)", () => {
+    expect(html).toContain("Email de l&#x27;IdP");
+    expect(html).toContain("Vérification exigée");
+    expect(html).not.toContain("Accepté tel quel");
+    const trusted = renderView({ kind: "read", provider: { ...provider, trustIdpEmail: true } });
+
+    expect(trusted).toContain("Accepté tel quel");
+    expect(trusted).not.toContain("Vérification exigée");
+  });
+
   it("affiche l'adresse de redirection complète dans un champ en lecture seule", () => {
     expect(html).toContain(`value="${REDIRECT_URI}"`);
     expect(html).toMatch(/<input[^>]*readOnly=""|<input[^>]*readonly=""/);
@@ -200,6 +210,24 @@ describe("SsoForm : création", () => {
     expect(html).toContain('aria-checked="false"');
     expect(html).not.toContain("Rôle des nouveaux comptes");
     expect(html).not.toContain("même si les inscriptions sont fermées");
+  });
+
+  it("case de confiance dans l'email de l'IdP décochée par défaut, avec son aide (D10)", () => {
+    const input = (html.match(/<input[^>]*>/g) ?? []).find((tag) => tag.includes('id="sso-trust-idp-email"'));
+
+    expect(input).toBeDefined();
+    expect(input).toContain('type="checkbox"');
+    expect(input).not.toContain('checked=""');
+    expect(input).toContain('aria-describedby="sso-trust-idp-email-help"');
+    expect(html).toContain('for="sso-trust-idp-email"');
+    expect(html).toContain("Faire confiance à l&#x27;email de l&#x27;IdP");
+    expect(html).toContain('id="sso-trust-idp-email-help"');
+    expect(html).toContain("email_verified");
+  });
+
+  it("la case de confiance est placée sous les domaines et avant la création de comptes", () => {
+    expect(html.indexOf("sso-domains")).toBeLessThan(html.indexOf("sso-trust-idp-email"));
+    expect(html.indexOf("sso-trust-idp-email")).toBeLessThan(html.indexOf("sso-jit"));
   });
 
   it("aperçu de l'adresse vide sans identifiant valide : invite et copie désactivée", () => {
@@ -326,6 +354,14 @@ describe("SsoForm : modification", () => {
     expect(hasInputValue(html, "nolvi.test, acme.fr")).toBe(true);
     expect(html).toContain('aria-checked="true"');
     expect(html).toContain("Rôle des nouveaux comptes");
+  });
+
+  it("la case de confiance reflète le fournisseur (D10)", () => {
+    const isChecked = (page: string): boolean =>
+      (page.match(/<input[^>]*>/g) ?? []).some((tag) => tag.includes('id="sso-trust-idp-email"') && tag.includes('checked=""'));
+
+    expect(isChecked(html)).toBe(false);
+    expect(isChecked(renderEditForm({ provider: { ...provider, trustIdpEmail: true } }))).toBe(true);
   });
 
   it("l'adresse de redirection vient du DTO, sans la note d'origine de confiance", () => {

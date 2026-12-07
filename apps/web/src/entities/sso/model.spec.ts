@@ -113,6 +113,7 @@ const validValues: SsoFormValues = {
   domains: "Nolvi.test, acme.fr",
   jitEnabled: false,
   jitRole: "viewer",
+  trustIdpEmail: false,
 };
 
 describe("validateSsoForm", () => {
@@ -158,7 +159,12 @@ describe("toCreateSsoInput", () => {
       domains: ["nolvi.test", "acme.fr"],
       jitEnabled: false,
       jitRole: "viewer",
+      trustIdpEmail: false,
     });
+  });
+
+  it("envoie trustIdpEmail true quand la case est cochée (D10)", () => {
+    expect(toCreateSsoInput({ ...validValues, trustIdpEmail: true })?.trustIdpEmail).toBe(true);
   });
 
   it("garde le rôle choisi mais envoie jitEnabled false quand l'interrupteur est éteint", () => {
@@ -170,6 +176,12 @@ describe("toCreateSsoInput", () => {
 
   it("rend null si les valeurs sont invalides", () => {
     expect(toCreateSsoInput({ ...validValues, domains: "" })).toBeNull();
+  });
+});
+
+describe("confiance dans l'email de l'IdP (D10)", () => {
+  it("la case est décochée par défaut", () => {
+    expect(EMPTY_SSO_FORM_VALUES.trustIdpEmail).toBe(false);
   });
 });
 
@@ -236,7 +248,12 @@ describe("ssoFormValuesFromProvider", () => {
       domains: "nolvi.test, acme.fr",
       jitEnabled: true,
       jitRole: "member",
+      trustIdpEmail: false,
     });
+  });
+
+  it("reprend la confiance dans l'email de l'IdP du fournisseur (D10)", () => {
+    expect(ssoFormValuesFromProvider({ ...initialProvider, trustIdpEmail: true }).trustIdpEmail).toBe(true);
   });
 });
 
@@ -268,6 +285,18 @@ describe("buildSsoUpdate", () => {
       jitEnabled: true,
       jitRole: "member",
     });
+  });
+
+  it("n'envoie pas trustIdpEmail quand la case n'a pas changé (D10)", () => {
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, trustIdpEmail: false })).toEqual({});
+    const trusted = { ...initialProvider, trustIdpEmail: true };
+    expect(buildSsoUpdate(trusted, ssoFormValuesFromProvider(trusted))).toEqual({});
+  });
+
+  it("envoie trustIdpEmail true quand la case est cochée, false quand elle est décochée (D10)", () => {
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, trustIdpEmail: true })).toEqual({ trustIdpEmail: true });
+    const trusted = { ...initialProvider, trustIdpEmail: true };
+    expect(buildSsoUpdate(trusted, { ...ssoFormValuesFromProvider(trusted), trustIdpEmail: false })).toEqual({ trustIdpEmail: false });
   });
 
   it("n'envoie que le rôle quand seul le rôle change", () => {

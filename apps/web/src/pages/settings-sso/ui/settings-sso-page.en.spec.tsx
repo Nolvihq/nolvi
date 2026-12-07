@@ -63,8 +63,27 @@ describe("page SSO en anglais", () => {
     expect(html).toContain("Saved, never shown");
     expect(html).toContain("Member");
     expect(html).toContain("On, role Member");
+    expect(html).toContain("Identity provider email");
+    expect(html).toContain("Verification required");
     expect(html).toContain("Edit provider");
     expect(html).toContain("Delete provider");
+    expect(html).not.toMatch(FRENCH_ACCENT);
+  });
+
+  it("lecture : un email de confiance affiche Accepted as is", () => {
+    const html = renderView({ kind: "read", provider: { ...provider, trustIdpEmail: true } });
+
+    expect(html).toContain("Accepted as is");
+    expect(html).not.toContain("Verification required");
+  });
+
+  it("création : libellé et aide de la case de confiance en anglais (D10)", () => {
+    const html = renderToStaticMarkup(
+      <SsoForm mode="create" origin="https://nolvi.exemple.fr" isPending={false} submitError={null} onSubmit={vi.fn()} onCancel={vi.fn()} />,
+    );
+
+    expect(html).toContain("Trust the identity provider&#x27;s email");
+    expect(html).toContain("When unchecked, Nolvi accepts an address only if your provider declares it verified");
     expect(html).not.toMatch(FRENCH_ACCENT);
   });
 
