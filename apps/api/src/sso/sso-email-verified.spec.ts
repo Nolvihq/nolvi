@@ -172,4 +172,18 @@ describe("e2e SSO : email_verified de l'IdP exigé sauf fournisseur de confiance
       expect(await ssoAccountCount(app, member.userId)).toBe(1);
     });
   });
+
+  describe("revendication email_verified absente de l'id_token", () => {
+    it("refuse un membre sur un fournisseur redevenu sans confiance : seule la revendication à true compte", async () => {
+      await configure({ trustIdpEmail: false });
+      const member = await soleMember("verif-absent");
+      idp.setUser({ sub: "idp-verif-absent", email: member.email, name: "Membre", email_verified: null });
+
+      const result = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+      expectGenericRefusal(result.location, result.cookie);
+      expect(await ssoAccountCount(app, member.userId)).toBe(0);
+      expect(loggedLines()).toContain("sso_email_unverified");
+    });
+  });
 });

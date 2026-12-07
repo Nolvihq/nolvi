@@ -164,3 +164,41 @@ describe("decideSsoResolution : email_verified de l'IdP (D10, M1)", () => {
     });
   });
 });
+
+describe("decideSsoResolution : cas limites de email_verified et adresse de l'id_token (D10)", () => {
+  const unverified = reject("sso_email_unverified");
+
+  describe.each([
+    ["membre", MEMBER, LINK],
+    ["inconnu", UNKNOWN, CONTINUE],
+  ])("%s", (_label, base, accepted) => {
+    it.each([
+      ["email_verified absent", undefined],
+      ["email_verified nul", null],
+      ["email_verified en chaîne \"true\"", "true"],
+      ["email_verified en nombre 1", 1],
+    ])("%s : refusé sur un fournisseur sans confiance", (_name, idTokenEmailVerified) => {
+      for (const trustIdpEmail of [false, null, undefined, "true"]) {
+        expect(decideSsoResolution({ ...base, trustIdpEmail, idTokenEmailVerified })).toEqual(unverified);
+      }
+    });
+
+    it.each([
+      ["même adresse, casse et espaces différents", " Alice@Nolvi.Test ", accepted],
+      ["revendication email absente : l'adresse vient du userinfo", undefined, accepted],
+      ["revendication email nulle", null, accepted],
+      ["autre adresse : le drapeau vérifié parle d'un autre compte", "autre@nolvi.test", unverified],
+      ["autre adresse du même domaine", "bob@nolvi.test", unverified],
+    ])("%s", (_name, idTokenEmail, expected) => {
+      expect(decideSsoResolution({ ...base, trustIdpEmail: false, idTokenEmailVerified: true, idTokenEmail })).toEqual(expected);
+    });
+
+    it("fournisseur de confiance : l'adresse de l'id_token n'est pas comparée, les règles D2 et D3 s'appliquent seules", () => {
+      for (const idTokenEmailVerified of [false, undefined, "true"]) {
+        expect(decideSsoResolution({ ...base, trustIdpEmail: true, idTokenEmailVerified, idTokenEmail: "autre@nolvi.test" })).toEqual(
+          accepted,
+        );
+      }
+    });
+  });
+});

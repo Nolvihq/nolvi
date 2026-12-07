@@ -140,7 +140,7 @@ describe("mise à niveau Better Auth 1.6.18 vers 1.7 sur une base existante", ()
     // Plugin SSO : la table est créée à la montée, avec les champs de provisionnement à la première connexion (D3).
     expect(tables).toContain("ssoProvider");
     expect(await columns("ssoProvider")).toEqual(
-      expect.arrayContaining(["providerId", "issuer", "domain", "oidcConfig", "organizationId", "userId", "jitEnabled", "jitRole"]),
+      expect.arrayContaining(["providerId", "issuer", "domain", "oidcConfig", "organizationId", "userId", "jitEnabled", "jitRole", "trustIdpEmail"]),
     );
   });
 
