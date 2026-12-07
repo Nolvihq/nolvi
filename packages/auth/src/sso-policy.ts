@@ -28,9 +28,9 @@ export interface SsoResolutionInput {
   existingUserId: string | null;
   isMemberOfProviderOrg: boolean;
   /** Vrai si l'utilisateur a une adhésion dans une organisation autre que celle du fournisseur. */
-  hasOtherOrgMembership: boolean;
+  hasOtherOrgMembership: unknown;
   /** `accountId` (sub du fournisseur d'identité) des lignes `account` de cet utilisateur pour CE fournisseur. */
-  boundAccountIds: readonly string[];
+  boundAccountIds: unknown;
   /** `sub` de l'identité qui se présente à cette connexion. */
   incomingAccountId: unknown;
   jitEnabled: unknown;
@@ -63,7 +63,7 @@ export function decideSsoResolution(input: SsoResolutionInput): SsoResolution {
     // CR-01 : un membre déjà lié à ce fournisseur ne se laisse pas relier à une autre identité (même email, autre sub).
     // Seule la liaison d'origine se reconnecte ; une liste absente ou une identité illisible sont refusées.
     const bound = Array.isArray(input.boundAccountIds) ? input.boundAccountIds : null;
-    if (bound === null || bound.some((accountId) => accountId !== input.incomingAccountId)) {
+    if (bound === null || bound.some((accountId: unknown) => accountId !== input.incomingAccountId)) {
       return reject("sso_identity_conflict");
     }
     return { action: "link", userId: input.existingUserId, profile: "preserve" };
