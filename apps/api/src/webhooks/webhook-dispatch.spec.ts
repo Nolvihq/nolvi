@@ -207,9 +207,10 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       const expectedHmac = createHmac("sha256", secret).update(captured.body).digest("hex");
       expect(sigHeader).toBe(`sha256=${expectedHmac}`);
 
-      // INT-04 : X-Nolvi-Signature-V2 = HMAC(secret, "<horodatage>.<corps>"), horodatage en ms.
+      // INT-04 : X-Nolvi-Signature-V2 = HMAC(secret, "<horodatage>.<événement>.<corps>"), horodatage en ms, événement
+      // = valeur de X-Nolvi-Event (MD-02).
       const timestamp = captured.headers["x-nolvi-timestamp"];
-      const expectedV2 = createHmac("sha256", secret).update(`${timestamp}.${captured.body}`).digest("hex");
+      const expectedV2 = createHmac("sha256", secret).update(`${timestamp}.${captured.headers["x-nolvi-event"]}.${captured.body}`).digest("hex");
       expect(captured.headers["x-nolvi-signature-v2"]).toBe(`sha256=${expectedV2}`);
 
       // Verify payload fields (only whitelisted: dealId, orgId, title, status, createdAt)
@@ -286,7 +287,7 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       for (const req of [first, second]) {
         const legacy = createHmac("sha256", secret).update(req.body).digest("hex");
         const v2 = createHmac("sha256", secret)
-          .update(`${req.headers["x-nolvi-timestamp"]}.${req.body}`)
+          .update(`${req.headers["x-nolvi-timestamp"]}.${req.headers["x-nolvi-event"]}.${req.body}`)
           .digest("hex");
         expect(req.headers["x-nolvi-signature"]).toBe(`sha256=${legacy}`);
         expect(req.headers["x-nolvi-signature-v2"]).toBe(`sha256=${v2}`);
