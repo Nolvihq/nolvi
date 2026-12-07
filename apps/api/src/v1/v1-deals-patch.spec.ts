@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import frApi from "../i18n/fr/api.json";
 import { bootTestApp } from "../test-app";
 import { createMcpApiKey, createTestOrg } from "../test-helpers/mcp-client";
 import { addMember, signup, type SignedUp } from "../test-helpers/time-fixtures";
@@ -299,6 +300,62 @@ describe("e2e PATCH /api/v1/deals/:id (INT-01 — Postgres réel)", () => {
       expect(res.status).toBe(200);
       expect(res.json.data?.status).toBe("WON");
       expect(await app.basePrisma.proposalOutcome.findFirst({ where: { proposalId } })).toBeNull();
+    });
+  });
+
+  describe("rôle du créateur de la clé", () => {
+    it("une clé dont le créateur a quitté l'organisation répond 403 avec le message français", async () => {
+      const leaver = await signup(app, "patch-leaver");
+      await addMember(app, ownerA.cookie, orgA, leaver.userId, "member");
+      const { key } = await createMcpApiKey(app, orgA, leaver.userId);
+      const dealId = await createDeal("Créateur parti");
+      await app.basePrisma
+        .$executeRaw`DELETE FROM "member" WHERE "organizationId" = ${orgA} AND "userId" = ${leaver.userId}`;
+
+      const res = await patch(key, dealId, { title: "Refusé" });
+
+      expect(res.status).toBe(403);
+      expect(res.json.error?.code).toBe("forbidden");
+      expect(res.json.error?.message).toBe(frApi.v1.creator_not_member);
+      const row = await app.basePrisma.deal.findFirstOrThrow({ where: { id: dealId } });
+      expect(row.title).toBe("Créateur parti");
+    });
+
+    it("une clé historique sans utilisateur est acceptée", async () => {
+      const { key } = await createMcpApiKey(app, orgA, null);
+      const dealId = await createDeal("Clé historique");
+
+      const res = await patch(key, dealId, { title: "Clé historique 2" });
+
+      expect(res.status).toBe(200);
+      expect(res.json.data?.title).toBe("Clé historique 2");
+    });
+
+    it("la clé du propriétaire est acceptée", async () => {
+      const { key } = await createMcpApiKey(app, orgA, ownerA.userId);
+      const dealId = await createDeal("Clé propriétaire");
+
+      const res = await patch(key, dealId, { amount: 42 });
+
+      expect(res.status).toBe(200);
+      expect(res.json.data?.amount).toBe("42");
+    });
+
+    it("un membre rétrogradé lecteur après la création de la clé est refusé à l'appel suivant", async () => {
+      const demoted = await signup(app, "patch-demoted");
+      await addMember(app, ownerA.cookie, orgA, demoted.userId, "member");
+      const { key } = await createMcpApiKey(app, orgA, demoted.userId);
+      const dealId = await createDeal("Rôle relu");
+      const before = await patch(key, dealId, { title: "Rôle relu 2" });
+      await app.basePrisma
+        .$executeRaw`UPDATE "member" SET "role" = 'viewer' WHERE "organizationId" = ${orgA} AND "userId" = ${demoted.userId}`;
+
+      const after = await patch(key, dealId, { title: "Rôle relu 3" });
+
+      expect(before.status).toBe(200);
+      expect(after.status).toBe(403);
+      const row = await app.basePrisma.deal.findFirstOrThrow({ where: { id: dealId } });
+      expect(row.title).toBe("Rôle relu 2");
     });
   });
 });
