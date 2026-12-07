@@ -304,10 +304,13 @@ identity_providers:
 ### Who can sign in
 
 - An existing member signs in if the domain of their email address is in the allowed domains of the provider. Their account is linked on the first SSO sign-in and keeps its password.
-- Nobody from another organization can sign in through the provider, whatever the email address.
+- Nobody from another organization can sign in through the provider, whatever the email address. A person who is a member of more than one organization is refused as well: an account is expected to belong to a single organization.
+- A member is tied to the identity of the first SSO sign-in (the `sub` claim of the identity provider). A later sign-in with the same email address but another identity is refused, so a reassigned or edited address cannot take over the account. To bind a member to a new identity (for example after a migration of the identity provider), delete the provider and create it again: the links are removed with it.
+- Every refused SSO sign-in sends the browser back to the sign-in page with the same generic error, whatever the reason. The precise reason is written to the API log as a warning with a reason code (`sso_not_a_member`, `sso_domain_not_allowed`, `sso_jit_disabled`, `sso_identity_conflict`, `sso_multi_org_member`), without the email address.
 - Just-in-time accounts are off by default. When the owner turns them on, a person who has no account yet and authenticates with an address on an allowed domain gets an account in the organization, as viewer by default or as member, never as owner. This is not subject to `SIGNUP_MODE`: it works even when signup is closed on the instance. Turning it on is an open invitation to everyone who can authenticate with that domain, so use a narrow domain list.
 - Members created this way have no password. They can set one with "Forgot password", which needs SMTP (see [Required variables](#required-variables)).
 - Deleting the provider signs out every member who used it, password sessions included. They keep their membership and sign in with their password afterwards.
+- Deleting an organization also signs out the members who have no other organization, such as just-in-time accounts.
 - Sign-in and callback requests are limited to 20 per minute and per IP address in production.
 
 The client secret is stored in clear text in the database, next to the provider settings. It is never shown again or written to the logs, but a database dump contains it: treat backups as sensitive (see [UPGRADE.md](../UPGRADE.md#single-sign-on-oidc) and [Backup and restore](#backup-and-restore)).

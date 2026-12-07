@@ -48,6 +48,10 @@ Do not invent a second org id space. Mail goes out through the mailer registered
 - SAML stays blocked in the free edition (D7): no SAML configuration is ever accepted.
 - `resolveUser` (`resolveSsoUser`) runs on every SSO sign-in, inside the callback transaction: it links only a member
   of the provider org with a listed email domain (D2) and lets an unknown email through only when `jitEnabled` (D3).
+  The pure policy (`decideSsoResolution`) also refuses a member that belongs to another organization (H1, defense in
+  depth) and a member already linked to another identity (`sub`) of the same provider (CR-01).
+- Every refusal returns the single code `SSO_REFUSED_CODE` (`sso_refused`) to the plugin, so the redirect URL never says
+  why (D5). The precise reason (`SsoRejectReason`) goes to the server log only, without email or identifier.
 - `databaseHooks.session.create.before` runs inside that same transaction on the SSO callback path. It reads through
   `getCurrentAdapter(context.context.adapter)` (never `authPool`, which cannot see the uncommitted user), sets
   `activeOrganizationId` to the provider org, and writes the JIT membership (viewer or member, never owner), so a
