@@ -117,11 +117,12 @@ export class WebhookDispatchListener {
     const body = JSON.stringify(payload);
     const ts = Date.now().toString();
 
-    // T-5-webhook-secret : déchiffrement AES-256-GCM uniquement ici, pour la signature.
-    const secret = decryptWebhookSecret(endpoint.secret);
-    const signatures = signWebhookPayload(secret, ts, event, body);
-
     try {
+      // T-5-webhook-secret : déchiffrement AES-256-GCM uniquement ici, pour la signature. Dans le try (LO-04) : un secret
+      // illisible (WEBHOOK_ENCRYPTION_KEY changée, valeur corrompue) marque la livraison FAILED au lieu de la laisser
+      // PENDING, et n'interrompt pas la livraison aux autres endpoints de l'organisation.
+      const secret = decryptWebhookSecret(endpoint.secret);
+      const signatures = signWebhookPayload(secret, ts, event, body);
       const res = await fetch(endpoint.url, {
         method: "POST",
         headers: {
@@ -148,7 +149,8 @@ export class WebhookDispatchListener {
         },
       });
     } catch {
-      // Timeout ou erreur réseau → FAILED (T-5-dos-slow).
+      // Timeout, erreur réseau ou secret illisible → FAILED (T-5-dos-slow). Aucun détail de l'erreur n'est journalisé :
+      // elle peut venir du déchiffrement du secret.
       await basePrisma.webhookDelivery.update({
         where: { id: delivery.id },
         data: {
