@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { auth, formatLoggedError, ssoRedirectUri } from "@nolvi/auth";
+import pg from "pg";
 import {
   SSO_ERROR_CODE,
   normalizeSsoDomains,
@@ -88,34 +89,60 @@ export class SsoService {
     if (domains === null) {
       throw new BadRequestException({ i18nKey: "api.sso.invalid_domains" });
     }
-    // D8 : un seul fournisseur par org, refusé avant tout appel réseau du plugin.
-    if ((await this.get(orgId)).provider !== null) throw ssoConflict(SSO_ERROR_CODE.PROVIDER_EXISTS);
-    if (await this.providerIdExists(input.providerId)) throw ssoConflict(SSO_ERROR_CODE.PROVIDER_ID_TAKEN);
+    // D8 : un seul fournisseur par org. Vérification et enregistrement tiennent le même verrou par organisation : deux
+    // créations simultanées ne passent plus toutes les deux la vérification (WR-06).
+    await this.withOrgLock(orgId, async () => {
+      if ((await this.get(orgId)).provider !== null) throw ssoConflict(SSO_ERROR_CODE.PROVIDER_EXISTS);
+      if (await this.providerIdExists(input.providerId)) throw ssoConflict(SSO_ERROR_CODE.PROVIDER_ID_TAKEN);
 
-    try {
-      // L'émetteur est transmis tel quel : le plugin le compare octet pour octet au document de découverte.
-      await auth.api.registerSSOProvider({
-        headers,
-        body: {
-          providerId: input.providerId,
-          issuer: input.issuer,
-          domain: domains.join(","),
-          organizationId: orgId,
-          // D1 : PKCE forcé et scopes fixes, jamais ceux du corps.
-          oidcConfig: { clientId: input.clientId, clientSecret: input.clientSecret, pkce: true, scopes: SSO_SCOPES },
-          jitEnabled: input.jitEnabled,
-          jitRole: input.jitRole,
-        },
-      } as never);
-    } catch (error) {
-      const code = mapSsoPluginError(error);
-      if (code !== null) throw ssoRefusal(code);
-      // Ni le corps de la requête ni les en-têtes (secret, cookie) ne sont journalisés.
-      this.logger.error(`Création du fournisseur SSO échouée (${formatLoggedError(error)})`);
-      throw genericPluginFailure(error);
-    }
+      try {
+        // L'émetteur est transmis tel quel : le plugin le compare octet pour octet au document de découverte.
+        await auth.api.registerSSOProvider({
+          headers,
+          body: {
+            providerId: input.providerId,
+            issuer: input.issuer,
+            domain: domains.join(","),
+            organizationId: orgId,
+            // D1 : PKCE forcé et scopes fixes, jamais ceux du corps.
+            oidcConfig: { clientId: input.clientId, clientSecret: input.clientSecret, pkce: true, scopes: SSO_SCOPES },
+            jitEnabled: input.jitEnabled,
+            jitRole: input.jitRole,
+          },
+        } as never);
+      } catch (error) {
+        const code = mapSsoPluginError(error);
+        if (code !== null) throw ssoRefusal(code);
+        // Ni le corps de la requête ni les en-têtes (secret, cookie) ne sont journalisés.
+        this.logger.error(`Création du fournisseur SSO échouée (${formatLoggedError(error)})`);
+        throw genericPluginFailure(error);
+      }
+    });
     const settings = await this.get(orgId);
     return settings.provider as SsoProviderDto;
+  }
+
+  // Verrou consultatif de transaction, par organisation, tenu sur une connexion dédiée pendant `work` (le plugin travaille
+  // sur d'autres connexions) : `ssoProvider` est une table de Better Auth, sans contrainte d'unicité sur l'org que
+  // Nolvi puisse ajouter par Prisma. Libéré au COMMIT ou au ROLLBACK, donc aussi si le processus tombe.
+  private async withOrgLock(orgId: string, work: () => Promise<void>): Promise<void> {
+    const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    // Sans écouteur, une coupure de la connexion dédiée (redémarrage de Postgres) planterait le processus.
+    client.on("error", (error: unknown) => {
+      this.logger.error(`Connexion dédiée du verrou SSO en erreur (${formatLoggedError(error)})`);
+    });
+    await client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [orgId]);
+      await work();
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      await client.end().catch(() => undefined);
+    }
   }
 
   // Modification partielle : un champ absent garde sa valeur stockée, un corps vide n'appelle pas le plugin.
