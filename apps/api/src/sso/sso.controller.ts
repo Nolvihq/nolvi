@@ -1,0 +1,33 @@
+import { Body, Controller, Get, Inject, Post, Req } from "@nestjs/common";
+import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
+import { fromNodeHeaders } from "better-auth/node";
+import type { IncomingMessage } from "node:http";
+import type { auth } from "@nolvi/auth";
+import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
+import { requireOrg } from "../shared/require-org";
+import { CreateSsoProviderDto } from "./dto/create-sso-provider.dto";
+import { SsoService } from "./sso.service";
+
+// Lecture et création du fournisseur SSO de l'org (SSO-01). @OrgRoles(["owner"]) sur CHAQUE route, GET compris : un membre ou un lecteur
+// ne lit pas la configuration du fournisseur. L'org vient uniquement de la session (T-02.2-25), jamais du corps.
+@Controller("api/orgs/me/sso")
+export class SsoController {
+  // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
+  constructor(@Inject(SsoService) private readonly svc: SsoService) {}
+
+  @OrgRoles(["owner"])
+  @Get()
+  get(@Session() session: UserSession<typeof auth>): Promise<SsoSettingsDto> {
+    return this.svc.get(requireOrg(session));
+  }
+
+  @OrgRoles(["owner"])
+  @Post()
+  create(
+    @Session() session: UserSession<typeof auth>,
+    @Req() req: IncomingMessage,
+    @Body() dto: CreateSsoProviderDto,
+  ): Promise<SsoProviderDto> {
+    return this.svc.create(requireOrg(session), fromNodeHeaders(req.headers), dto);
+  }
+}
