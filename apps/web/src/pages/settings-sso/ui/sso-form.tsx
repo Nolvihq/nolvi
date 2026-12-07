@@ -4,6 +4,7 @@ import { AlertTriangle, Info } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 import type { CreateSsoProviderInput, SsoJitRole, SsoProviderDto, UpdateSsoProviderInput } from "@nolvi/shared";
 import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
@@ -45,6 +46,7 @@ const FIELD_IDS: Record<SsoField, string> = {
   clientSecret: "sso-client-secret",
   domains: "sso-domains",
 };
+const TRUST_IDP_EMAIL_ID = "sso-trust-idp-email";
 const JIT_SWITCH_ID = "sso-jit";
 const JIT_ROLE_ID = "sso-jit-role";
 
@@ -320,6 +322,22 @@ export function SsoForm(props: SsoFormProps) {
             />
           )}
         </Field>
+
+        {/* D10 : décochée par défaut, l'adresse n'est acceptée que si l'IdP la déclare vérifiée (email_verified). */}
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={TRUST_IDP_EMAIL_ID}
+              checked={values.trustIdpEmail}
+              onCheckedChange={(checked) => setValue("trustIdpEmail", checked)}
+              aria-describedby={`${TRUST_IDP_EMAIL_ID}-help`}
+            />
+            <Label htmlFor={TRUST_IDP_EMAIL_ID}>{t("settings-sso:fields.trust_idp_email.label")}</Label>
+          </div>
+          <p id={`${TRUST_IDP_EMAIL_ID}-help`} className="text-xs text-slate-500">
+            {t("settings-sso:fields.trust_idp_email.help")}
+          </p>
+        </div>
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">

@@ -187,6 +187,9 @@ export function SsoDetailCard({ provider, onEdit, onDelete, deleteDialog, headin
         </DefinitionRow>
         <DefinitionRow label={t("settings-sso:detail.secret")}>{t("settings-sso:detail.secret_value")}</DefinitionRow>
         <DefinitionRow label={t("settings-sso:detail.domains")}>{provider.domains.join(", ")}</DefinitionRow>
+        <DefinitionRow label={t("settings-sso:detail.trust_idp_email")}>
+          {provider.trustIdpEmail ? t("settings-sso:detail.trust_idp_email_on") : t("settings-sso:detail.trust_idp_email_off")}
+        </DefinitionRow>
         <DefinitionRow label={t("settings-sso:detail.jit")}>
           {provider.jitEnabled ? (
             <Badge className={JIT_ON_CLASS}>{t("settings-sso:detail.jit_on", { role: roleLabel })}</Badge>

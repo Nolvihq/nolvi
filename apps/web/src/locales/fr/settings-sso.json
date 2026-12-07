@@ -53,6 +53,10 @@
       "help": "Seules les adresses de ces domaines peuvent se connecter par SSO. Séparez-les par des virgules.",
       "error_format": "Saisissez des noms de domaine sans @, par exemple exemple.fr."
     },
+    "trust_idp_email": {
+      "label": "Faire confiance à l'email de l'IdP",
+      "help": "Décochée, Nolvi n'accepte une adresse que si votre fournisseur la déclare vérifiée (email_verified dans l'id_token). Cochez seulement si votre fournisseur ne l'envoie pas et que vous contrôlez les adresses qu'il délivre."
+    },
     "jit": {
       "label": "Créer les comptes à la première connexion",
       "help": "Désactivé : seules les personnes déjà membres de l'organisation peuvent se connecter.",
@@ -84,6 +88,9 @@
     "secret": "Secret client",
     "secret_value": "Enregistré, jamais affiché",
     "domains": "Domaines",
+    "trust_idp_email": "Email de l'IdP",
+    "trust_idp_email_on": "Accepté tel quel",
+    "trust_idp_email_off": "Vérification exigée",
     "jit": "Création de comptes",
     "jit_off": "Désactivée",
     "jit_on": "Activée, rôle {{role}}"

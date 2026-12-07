@@ -53,6 +53,10 @@
       "help": "Only addresses on these domains can sign in with SSO. Separate them with commas.",
       "error_format": "Enter domain names without @, for example example.com."
     },
+    "trust_idp_email": {
+      "label": "Trust the identity provider's email",
+      "help": "When unchecked, Nolvi accepts an address only if your provider declares it verified (email_verified in the id_token). Check it only if your provider does not send it and you control the addresses it issues."
+    },
     "jit": {
       "label": "Create accounts on first sign-in",
       "help": "Off: only people who are already members of the organization can sign in.",
@@ -84,6 +88,9 @@
     "secret": "Client secret",
     "secret_value": "Saved, never shown",
     "domains": "Domains",
+    "trust_idp_email": "Identity provider email",
+    "trust_idp_email_on": "Accepted as is",
+    "trust_idp_email_off": "Verification required",
     "jit": "Account creation",
     "jit_off": "Off",
     "jit_on": "On, role {{role}}"

@@ -113,6 +113,8 @@ export interface SsoFormValues {
   domains: string;
   jitEnabled: boolean;
   jitRole: SsoJitRole;
+  /** D10 : accepter l'adresse de l'IdP sans email_verified. Décochée par défaut. */
+  trustIdpEmail: boolean;
 }
 
 export const EMPTY_SSO_FORM_VALUES: SsoFormValues = {
@@ -123,6 +125,7 @@ export const EMPTY_SSO_FORM_VALUES: SsoFormValues = {
   domains: "",
   jitEnabled: false,
   jitRole: DEFAULT_SSO_JIT_ROLE,
+  trustIdpEmail: false,
 };
 
 export type SsoFieldErrorKind = "required" | "format";
@@ -178,6 +181,7 @@ export function toCreateSsoInput(values: SsoFormValues): CreateSsoProviderInput 
     domains,
     jitEnabled: values.jitEnabled,
     jitRole: values.jitRole,
+    trustIdpEmail: values.trustIdpEmail,
   };
 }
 
@@ -192,6 +196,7 @@ export function ssoFormValuesFromProvider(provider: SsoProviderDto): SsoFormValu
     domains: provider.domains.join(", "),
     jitEnabled: provider.jitEnabled,
     jitRole: provider.jitRole,
+    trustIdpEmail: provider.trustIdpEmail,
   };
 }
 
