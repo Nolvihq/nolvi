@@ -141,6 +141,17 @@ an organization, and call the same domain services as the web app.
 key; controllers read it with `@ApiOrg()` and pass it to `forOrg`. Responses use the
 envelope of `v1/api-response.ts`.
 
+A controller that only needs services of `V1Module` is declared there. One that needs a service
+provided flat in `AppModule` (invoices, time tracking) goes into `V1_APP_CONTROLLERS`
+(`apps/api/src/v1/v1-app.controllers.ts`), which `AppModule` spreads into its controllers.
+Financial reads and every write that acts for a person check the role of the creator of the key
+with `requireApiKeyCreator` (`apps/api/src/v1/api-key-principal.ts`): the role is read again on
+each call, a former member is refused and a viewer cannot write.
+
+The contract is the OpenAPI document `docs/api/openapi.v1.json`, served at `GET /api/v1/openapi.json`.
+It is maintained by hand: a new route must be described in it, and
+`apps/api/src/v1/openapi-parity.spec.ts` fails when a mounted route and the document disagree.
+
 **MCP server, `/mcp`.** Tools are registered per request in `McpServerFactory` from
 `apps/api/src/mcp/tools/*`.
 
@@ -149,6 +160,8 @@ envelope of `v1/api-response.ts`.
   work.
 - Every tool body runs inside `runTool` (`apps/api/src/mcp/run-tool.ts`): access control,
   output sanitising, size bounds, error mapping, and an audit row for writes.
+- Every tool has a localized title (`tools.<name>.display_title` in the French and English
+  catalogues of `apps/api/src/i18n`), next to its description.
 - Read tools carry `READ_TOOL_ANNOTATIONS`, write tools `WRITE_TOOL_ANNOTATIONS`. A tool
   without `readOnlyHint: true` is hidden from a read-only connection.
 - Tools create and edit drafts only. Issuing, sending, signing, deleting and transmitting
