@@ -101,6 +101,7 @@ interface OpenApiSchema {
   properties?: Record<string, OpenApiSchema>;
   required?: string[];
   items?: OpenApiSchema;
+  enum?: unknown[];
 }
 
 interface ShapeDoc {
@@ -406,8 +407,7 @@ describe("parité des routes et forme des réponses de la spec OpenAPI (Postgres
       expect(createdProps).toContain("secret");
       expect(listProps).not.toContain("secret");
       const request = resolveSchema(doc, { $ref: "#/components/schemas/CreateWebhookRequest" });
-      const events = resolveSchema(doc, request.properties!.events.items!) as OpenApiSchema & { enum?: string[] };
-      expect(events.enum).toEqual([...WEBHOOK_EVENTS]);
+      expect(request.properties!.events.items!.enum).toEqual([...WEBHOOK_EVENTS]);
     });
   });
 });
