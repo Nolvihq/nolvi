@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Single sign-on with a generic OpenID Connect provider. The owner sets one provider per organization in **Settings >
   Single sign-on**, members of the organization sign in with **Sign in with SSO**, and password sign-in stays
   available. Accounts can optionally be created on first sign-in, as viewer or member. The self-hosting guide covers
-  Authentik and Authelia and the new `BETTER_AUTH_TRUSTED_ORIGINS` passthrough: see
+  Authentik and Authelia and the new `BETTER_AUTH_TRUSTED_ORIGINS` passthrough. Nolvi requires the `email_verified`
+  claim of the ID token to be true, unless the owner checks **Trust the identity provider's email**: see
   [docs/self-hosting.md](docs/self-hosting.md#single-sign-on-oidc) and [UPGRADE.md](UPGRADE.md#single-sign-on-oidc).
 - Build provenance attestations for the release images and artefacts, checked with `gh attestation verify` (see
   [docs/self-hosting.md](docs/self-hosting.md)).

@@ -250,7 +250,7 @@ Setting it up takes five steps:
 
    For a source install, use `-f docker-compose.yml`. List only the identity provider of the organization: every origin in this variable is also trusted for CSRF checks, so never add a wildcard, a public service or an origin you do not control. If the origin is not listed, Nolvi refuses to read the provider configuration and the settings page answers "This instance is not allowed to reach this provider". If you run your own compose file, pass the variable to the `api` service (see [UPGRADE.md](../UPGRADE.md#single-sign-on-oidc)).
 3. Create the client on the identity provider side: see [Authentik](#authentik) and [Authelia](#authelia) below.
-4. The owner fills in the issuer URL, the client ID, the client secret and the allowed email domains, then saves. The page shows the redirect URI, `https://<host>/api/auth/sso/callback/<provider-id>`, where `<host>` is the public address of Nolvi (`BETTER_AUTH_URL`). Copy the exact value from the page into the identity provider.
+4. The owner fills in the issuer URL, the client ID, the client secret and the allowed email domains. The **Trust the identity provider's email** box sits next to the domains and stays unchecked unless your provider cannot send `email_verified` (see [Who can sign in](#who-can-sign-in)). The owner then saves. The page shows the redirect URI, `https://<host>/api/auth/sso/callback/<provider-id>`, where `<host>` is the public address of Nolvi (`BETTER_AUTH_URL`). Copy the exact value from the page into the identity provider.
 5. A member opens the sign-in page and chooses **Sign in with SSO**. When the instance has more than one provider, the page asks for the provider ID instead.
 
 The issuer URL and the provider ID are read only once the provider is saved. To change either, delete the provider and create it again.
@@ -265,7 +265,19 @@ Follow the [Authentik OAuth2/OpenID provider documentation](https://docs.goauthe
 4. Keep the scopes `openid`, `email` and `profile`.
 5. In Nolvi, set the issuer to the "OpenID Configuration Issuer" value of the provider, copied exactly, trailing slash included (it looks like `https://auth.example.com/application/o/nolvi/`). Nolvi compares it character by character with the issuer in the tokens. Add the origin, `https://auth.example.com`, to `BETTER_AUTH_TRUSTED_ORIGINS` first, as in the setup steps above.
 
-Recent Authentik versions send `email_verified` as false by default. That is fine: Nolvi does not rely on this claim. It links an account only when the person is already a member of the organization and the domain of the email address is in the allowed domains of the provider.
+Nolvi requires the `email_verified` claim of the ID token to be true, unless the owner checks **Trust the identity provider's email** on the settings page. Since authentik 2025.10, the `email` scope returns `email_verified` as false by default. Before that version it always returned true, even for addresses nobody had verified (see [Email scope verification](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/#email-scope-verification) in the Authentik documentation). With the default mapping, every SSO sign-in is refused with the reason `sso_email_unverified`. There are two fixes:
+
+- Replace the default email scope mapping of the provider with your own. Under **Customization > Property Mappings**, create a **Scope Mapping** with the scope name `email`, then select it instead of the default one in the **Scopes** field of the provider. If your users cannot change their own address and you consider every address verified, the expression is:
+
+  ```python
+  return {
+      "email": request.user.email,
+      "email_verified": True,
+  }
+  ```
+
+  This asserts that every current address is verified. Do not use it if an address can be edited or left unverified. The [Authentik guide to verifying email addresses](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/) shows how to store a verification attribute and return it instead.
+- Or check **Trust the identity provider's email** in Nolvi. Nolvi then accepts the address without looking at `email_verified`. Check the box only if you control the addresses that Authentik issues.
 
 ### Authelia
 
@@ -299,14 +311,29 @@ identity_providers:
 
 - `redirect_uris` must hold the exact URI shown on the Nolvi settings page. Authelia is case sensitive.
 - Keep `require_pkce: true` and `pkce_challenge_method: S256`. Nolvi always sends a PKCE challenge, and Authelia does not require one by default.
+- By default, Authelia puts `email` and `email_verified` in the UserInfo endpoint only, not in the ID token (see the [Authelia claims reference](https://www.authelia.com/integration/openid-connect/openid-connect-1.0-claims/)). Nolvi reads the ID token, so without more configuration the claim is missing and the sign-in is refused with the reason `sso_email_unverified`. Either add a claims policy that puts these claims in the ID token and assign it to the client:
+
+  ```yaml
+  identity_providers:
+    oidc:
+      claims_policies:
+        nolvi:
+          id_token: ['email', 'email_verified']
+      clients:
+        - client_id: nolvi
+          claims_policy: nolvi
+  ```
+
+  The Authelia documentation calls this option a break-glass measure and offers it on a best-effort basis. It also states that Authelia assumes `email_verified` is true for the time being, so the claim does not prove that a person verified the address. Or check **Trust the identity provider's email** in Nolvi, which has the same effect for the owner without changing Authelia.
 - In Nolvi, the issuer is the root URL of Authelia, without a trailing slash, for example `https://auth.example.com`. Add that origin to `BETTER_AUTH_TRUSTED_ORIGINS` first. This also covers an Authelia on a private network address (for example a `.lan` name): Nolvi only reaches it when its origin is listed.
 
 ### Who can sign in
 
 - An existing member signs in if the domain of their email address is in the allowed domains of the provider. Their account is linked on the first SSO sign-in and keeps its password.
+- An address is accepted only when the identity provider declares it verified: the `email_verified` claim of the ID token must be `true`. If the ID token also carries an `email` claim, it must be the same address. The owner can turn this check off for one provider with **Trust the identity provider's email**. Check the box only if the provider does not send `email_verified` and you control the addresses it issues, because Nolvi then trusts whatever address the provider returns, and that address is what links an SSO identity to an existing account or creates a new one.
 - Nobody from another organization can sign in through the provider, whatever the email address. A person who is a member of more than one organization is refused as well: an account is expected to belong to a single organization.
 - A member is tied to the identity of the first SSO sign-in (the `sub` claim of the identity provider). A later sign-in with the same email address but another identity is refused, so a reassigned or edited address cannot take over the account. To bind a member to a new identity (for example after a migration of the identity provider), delete the provider and create it again: the links are removed with it.
-- Every refused SSO sign-in sends the browser back to the sign-in page with the same generic error, whatever the reason. The precise reason is written to the API log as a warning with a reason code (`sso_not_a_member`, `sso_domain_not_allowed`, `sso_jit_disabled`, `sso_identity_conflict`, `sso_multi_org_member`), without the email address.
+- Every refused SSO sign-in sends the browser back to the sign-in page with the same generic error, whatever the reason. The precise reason is written to the API log as a warning with a reason code (`sso_not_a_member`, `sso_domain_not_allowed`, `sso_email_unverified`, `sso_jit_disabled`, `sso_identity_conflict`, `sso_multi_org_member`), without the email address.
 - Just-in-time accounts are off by default. When the owner turns them on, a person who has no account yet and authenticates with an address on an allowed domain gets an account in the organization, as viewer by default or as member, never as owner. This is not subject to `SIGNUP_MODE`: it works even when signup is closed on the instance. Turning it on is an open invitation to everyone who can authenticate with that domain, so use a narrow domain list.
 - Members created this way have no password. They can set one with "Forgot password", which needs SMTP (see [Required variables](#required-variables)).
 - Deleting the provider signs out every member who used it, password sessions included. They keep their membership and sign in with their password afterwards.
