@@ -18,6 +18,7 @@
     "legal": "Legal identity",
     "branding": "Branding",
     "ai": "AI & quotas",
+    "sso": "Single sign-on",
     "data": "Data & GDPR"
   },
   "legal_links": {
