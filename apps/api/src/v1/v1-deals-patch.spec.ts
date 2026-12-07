@@ -116,6 +116,23 @@ describe("e2e PATCH /api/v1/deals/:id (INT-01 — Postgres réel)", () => {
     expect(outcome?.outcome).toBe("LOST");
   });
 
+  it("status LOST envoyé deux fois ne crée qu'un seul ProposalOutcome (enregistré sur la transition)", async () => {
+    const dealId = await createDeal("Deal perdu deux fois");
+    const created = await fetch(`${app.baseUrl}/api/v1/proposals`, {
+      method: "POST",
+      headers: headers(memberKey),
+      body: JSON.stringify({ dealId, title: "Offre", bodyJson: { type: "doc", content: [] } }),
+    });
+    const proposalId = ((await created.json()) as Envelope<{ id: string }>).data?.id as string;
+
+    const first = await patch(memberKey, dealId, { status: "LOST" });
+    const second = await patch(memberKey, dealId, { status: "LOST", title: "Perdu, renommé" });
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(await app.basePrisma.proposalOutcome.count({ where: { proposalId } })).toBe(1);
+  });
+
   it("titre et montant sont modifiés, le montant sort en chaîne et le GET relit les mêmes valeurs", async () => {
     // Arrange
     const dealId = await createDeal("Ancien titre");

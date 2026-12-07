@@ -101,10 +101,12 @@ export class V1DealsController {
     if (dto.amount !== undefined) patch.amount = dto.amount;
     if (Object.keys(patch).length === 0) throw new BadRequestException({ i18nKey: "api.v1.empty_patch" });
 
-    if (!(await this.crm.getDeal(orgId, id))) throw new NotFoundException();
+    const existing = await this.crm.getDeal(orgId, id);
+    if (!existing) throw new NotFoundException();
     const deal = await this.crm.updateDeal(orgId, id, patch);
-    // Effet de bord flywheel comme le PATCH web ; la raison de perte n'existe pas dans le contrat public.
-    if (patch.status === "LOST") await this.outcome.recordLostForDeal(orgId, id, undefined);
+    // Effet de bord flywheel comme le PATCH web ; la raison de perte n'existe pas dans le contrat public. Seulement sur la
+    // TRANSITION vers LOST : un deal déjà LOST qui reçoit encore status LOST ne ré-enregistre pas la perte.
+    if (patch.status === "LOST" && existing.status !== "LOST") await this.outcome.recordLostForDeal(orgId, id, undefined);
     // MD-03 : une ligne d'audit par modification (la clé et le créateur ne sont pas dans le deal).
     await recordV1Write(this.audit, {
       orgId,
