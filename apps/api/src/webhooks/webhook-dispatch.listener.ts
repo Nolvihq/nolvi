@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
-import { createHmac } from "node:crypto";
 import { basePrisma, db } from "@nolvi/db";
 import { decryptWebhookSecret } from "./webhook-crypto";
+import { signWebhookPayload } from "./webhook-signature";
 import type {
   DealCreatedEvent,
   ProposalSignedEvent,
@@ -20,6 +20,7 @@ import type {
 // immédiatement avant la signature HMAC. Jamais loggé, jamais retourné.
 //
 // Sécurité (T-5-spoof) : HMAC-SHA256 du body JSON → X-Nolvi-Signature: sha256=<hmac>.
+// Sécurité (T-02.1-10) : X-Nolvi-Signature-V2 signe `${horodatage}.${body}` (voir webhook-signature.ts).
 //
 // Sécurité (T-5-dos-slow) : AbortSignal.timeout(10_000) — 10s timeout par requête.
 //
@@ -118,7 +119,7 @@ export class WebhookDispatchListener {
 
     // T-5-webhook-secret : déchiffrement AES-256-GCM uniquement ici, pour la signature.
     const secret = decryptWebhookSecret(endpoint.secret);
-    const hmac = createHmac("sha256", secret).update(body).digest("hex");
+    const signatures = signWebhookPayload(secret, ts, body);
 
     try {
       const res = await fetch(endpoint.url, {
@@ -127,8 +128,10 @@ export class WebhookDispatchListener {
           "Content-Type": "application/json",
           "X-Nolvi-Event": event,
           "X-Nolvi-Timestamp": ts,
-          // T-5-spoof : signature Stripe-like (sha256=<hmac>)
-          "X-Nolvi-Signature": `sha256=${hmac}`,
+          // T-5-spoof : signature Stripe-like (sha256=<hmac>), valeur historique conservée.
+          "X-Nolvi-Signature": signatures.legacy,
+          // T-02.1-10 : V2 lie l'horodatage au corps (anti-rejeu côté récepteur).
+          "X-Nolvi-Signature-V2": signatures.v2,
         },
         body,
         // T-5-dos-slow : 10s timeout — le listener ne bloque pas la requête source.
