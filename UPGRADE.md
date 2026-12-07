@@ -196,7 +196,9 @@ Assistants connected through MCP and clients using an API key cannot trigger, re
 
 A webhook endpoint now has to use `https` and resolve to a public address. Registering a URL that points to the
 instance, a private network, a link-local address (such as `169.254.169.254`) or another reserved range answers 400.
-The check runs again when each delivery connects, and redirects are no longer followed.
+The check runs again when each delivery connects, and redirects are no longer followed. Deliveries never go through a
+proxy set in the environment. If your network forces outbound traffic through a proxy, give the proxy its own list of
+allowed destinations.
 
 Endpoints registered before the update are kept. Those that point to `http` or to a private address get `FAILED`
 deliveries and receive nothing. Check `GET /api/v1/webhooks` after the update:

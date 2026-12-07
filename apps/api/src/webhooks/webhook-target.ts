@@ -50,14 +50,26 @@ for (const [net, prefix] of [
 ] as const) {
   BLOCKED.addSubnet(net, prefix, "ipv4");
 }
-// IPv6 : non spécifiée, loopback, NAT64 (vise une IPv4 arbitraire), unique locale, link-local, multicast.
-// Les adresses IPv4 mappées (::ffff:a.b.c.d) sont ramenées à leur IPv4 avant la vérification.
-BLOCKED.addAddress("::", "ipv6");
-BLOCKED.addAddress("::1", "ipv6");
-BLOCKED.addSubnet("64:ff9b::", 96, "ipv6");
-BLOCKED.addSubnet("fc00::", 7, "ipv6");
-BLOCKED.addSubnet("fe80::", 10, "ipv6");
-BLOCKED.addSubnet("ff00::", 8, "ipv6");
+// IPv6 : ::/96 (non spécifiée, loopback, IPv4 compatible), SIIT, NAT64 global et local, abandon, Teredo, ORCHIDv2,
+// documentation, 6to4 (ces plages embarquent une IPv4 arbitraire derrière un relais), unique locale, link-local,
+// site-local (obsolète), multicast. Les IPv4 mappées (::ffff:a.b.c.d) sont ramenées à leur IPv4 avant la vérification.
+for (const [net, prefix] of [
+  ["::", 96],
+  ["::ffff:0:0:0", 96],
+  ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
+  ["100::", 64],
+  ["2001::", 32],
+  ["2001:10::", 28],
+  ["2001:db8::", 32],
+  ["2002::", 16],
+  ["fc00::", 7],
+  ["fe80::", 10],
+  ["fec0::", 10],
+  ["ff00::", 8],
+] as const) {
+  BLOCKED.addSubnet(net, prefix, "ipv6");
+}
 
 const MAPPED_DOTTED = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i;
 const MAPPED_HEX = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i;
@@ -154,6 +166,9 @@ export function postWebhook(
         method: "POST",
         headers: { ...headers, "Content-Length": Buffer.byteLength(body).toString() },
         lookup: isPrivateTargetsAllowed() ? undefined : guardedLookup,
+        // Pas d'agent global : un proxy pris dans l'environnement (NODE_USE_ENV_PROXY) résoudrait le nom à notre place
+        // et contournerait guardedLookup.
+        agent: false,
         signal: AbortSignal.timeout(timeoutMs),
       },
       (res: IncomingMessage) => {
