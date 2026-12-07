@@ -131,5 +131,17 @@
     "target_invalid": "The webhook URL must be a valid http or https address.",
     "target_https_required": "Webhook URLs must use https.",
     "target_private_address": "This webhook URL points to a private or local network address."
+  },
+  "sso": {
+    "provider_id_taken": "This ID is already used on this instance. Pick another one.",
+    "provider_id_reserved": "This ID is reserved. Pick another one.",
+    "provider_exists": "Your organization already has an SSO provider. Reload the page.",
+    "origin_not_allowed": "This instance is not allowed to reach this provider. Ask its administrator to add the issuer address to BETTER_AUTH_TRUSTED_ORIGINS, then restart the API.",
+    "discovery_failed": "Could not read the provider configuration at this address. Check the issuer and that the provider is reachable from the server.",
+    "no_signing_keys": "The provider publishes no signing key. With Authentik, attach a signing key (RS256) to the application.",
+    "identity_locked": "The client ID can no longer change: accounts are already linked to this provider.",
+    "invalid_issuer": "Enter a valid https address for the issuer.",
+    "invalid_domains": "Provide 1 to 10 valid email domains, with no wildcard or scheme.",
+    "not_found": "No SSO provider is configured for this organization."
   }
 }

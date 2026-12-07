@@ -131,5 +131,17 @@
     "target_invalid": "L'URL du webhook doit être une adresse http ou https valide.",
     "target_https_required": "L'URL du webhook doit utiliser https.",
     "target_private_address": "Cette URL de webhook vise une adresse du réseau privé ou local."
+  },
+  "sso": {
+    "provider_id_taken": "Cet identifiant est déjà utilisé sur l'instance. Choisissez-en un autre.",
+    "provider_id_reserved": "Cet identifiant est réservé. Choisissez-en un autre.",
+    "provider_exists": "Votre organisation a déjà un fournisseur SSO. Rechargez la page.",
+    "origin_not_allowed": "Cette instance n'est pas autorisée à joindre ce fournisseur. Demandez à son administrateur d'ajouter l'adresse de l'émetteur à BETTER_AUTH_TRUSTED_ORIGINS, puis de redémarrer l'API.",
+    "discovery_failed": "Impossible de lire la configuration du fournisseur à cette adresse. Vérifiez l'émetteur et que le fournisseur est joignable depuis le serveur.",
+    "no_signing_keys": "Le fournisseur ne publie aucune clé de signature. Avec Authentik, associez une clé de signature (RS256) à l'application.",
+    "identity_locked": "L'identifiant client ne peut plus changer : des comptes sont déjà liés à ce fournisseur.",
+    "invalid_issuer": "Saisissez une adresse https valide pour l'émetteur.",
+    "invalid_domains": "Indiquez entre 1 et 10 domaines d'email valides, sans joker ni schéma.",
+    "not_found": "Aucun fournisseur SSO n'est configuré pour cette organisation."
   }
 }

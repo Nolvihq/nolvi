@@ -1,15 +1,42 @@
-import { Injectable } from "@nestjs/common";
-import { auth, ssoRedirectUri } from "@nolvi/auth";
-import { normalizeSsoDomains, type CreateSsoProviderInput, type SsoProviderDto, type SsoSettingsDto } from "@nolvi/shared";
-import { SSO_SCOPES, toSsoProviderDto, type SsoProviderRow } from "./sso-input";
+import { BadRequestException, ConflictException, Injectable, Logger } from "@nestjs/common";
+import { auth, formatLoggedError, ssoRedirectUri } from "@nolvi/auth";
+import {
+  SSO_ERROR_CODE,
+  normalizeSsoDomains,
+  type CreateSsoProviderInput,
+  type SsoErrorCode,
+  type SsoProviderDto,
+  type SsoSettingsDto,
+} from "@nolvi/shared";
+import { SSO_SCOPES, isAllowedSsoIssuer, mapSsoPluginError, toSsoProviderDto, type SsoProviderRow } from "./sso-input";
 
 // Configuration du fournisseur SSO d'une org (SSO-01). Les écritures passent par `auth.api.registerSSOProvider`
 // avec les en-têtes de l'appelant : le plugin revérifie que l'appelant est owner ou admin de l'org (seconde barrière
 // après @OrgRoles). Les lectures passent par l'adaptateur Better Auth, sans appel à basePrisma (MODULES.md).
-// Le secret client est stocké par le plugin et n'est jamais relu ici (D6).
+// Le secret client est stocké par le plugin et n'est jamais relu ni journalisé ici (D6).
+
+// Codes qui sont un conflit d'état (409) ; les autres erreurs du plugin sont des entrées refusées (400).
+const CONFLICT_CODES: ReadonlySet<SsoErrorCode> = new Set([
+  SSO_ERROR_CODE.PROVIDER_ID_TAKEN,
+  SSO_ERROR_CODE.PROVIDER_ID_RESERVED,
+  SSO_ERROR_CODE.PROVIDER_EXISTS,
+  SSO_ERROR_CODE.IDENTITY_LOCKED,
+]);
+
+function ssoConflict(code: SsoErrorCode): ConflictException {
+  return new ConflictException({ code, i18nKey: `api.sso.${code}` });
+}
+
+// Erreur du plugin rendue sous son code stable : le texte du plugin n'atteint jamais le client.
+function ssoRefusal(code: SsoErrorCode): ConflictException | BadRequestException {
+  if (CONFLICT_CODES.has(code)) return ssoConflict(code);
+  return new BadRequestException({ code, i18nKey: `api.sso.${code}` });
+}
 
 @Injectable()
 export class SsoService {
+  private readonly logger = new Logger(SsoService.name);
+
   async get(orgId: string): Promise<SsoSettingsDto> {
     const { adapter } = await auth.$context;
     const row = await adapter.findOne<SsoProviderRow>({
@@ -20,21 +47,49 @@ export class SsoService {
   }
 
   async create(orgId: string, headers: Headers, input: CreateSsoProviderInput): Promise<SsoProviderDto> {
-    // L'émetteur est transmis tel quel : le plugin le compare octet pour octet au document de découverte.
-    await auth.api.registerSSOProvider({
-      headers,
-      body: {
-        providerId: input.providerId,
-        issuer: input.issuer,
-        domain: (normalizeSsoDomains(input.domains) ?? input.domains).join(","),
-        organizationId: orgId,
-        // D1 : PKCE forcé et scopes fixes, jamais ceux du corps.
-        oidcConfig: { clientId: input.clientId, clientSecret: input.clientSecret, pkce: true, scopes: SSO_SCOPES },
-        jitEnabled: input.jitEnabled,
-        jitRole: input.jitRole,
-      },
-    } as never);
+    if (!isAllowedSsoIssuer(input.issuer)) {
+      throw new BadRequestException({ i18nKey: "api.sso.invalid_issuer" });
+    }
+    const domains = normalizeSsoDomains(input.domains);
+    if (domains === null) {
+      throw new BadRequestException({ i18nKey: "api.sso.invalid_domains" });
+    }
+    // D8 : un seul fournisseur par org, refusé avant tout appel réseau du plugin.
+    if ((await this.get(orgId)).provider !== null) throw ssoConflict(SSO_ERROR_CODE.PROVIDER_EXISTS);
+    if (await this.providerIdExists(input.providerId)) throw ssoConflict(SSO_ERROR_CODE.PROVIDER_ID_TAKEN);
+
+    try {
+      // L'émetteur est transmis tel quel : le plugin le compare octet pour octet au document de découverte.
+      await auth.api.registerSSOProvider({
+        headers,
+        body: {
+          providerId: input.providerId,
+          issuer: input.issuer,
+          domain: domains.join(","),
+          organizationId: orgId,
+          // D1 : PKCE forcé et scopes fixes, jamais ceux du corps.
+          oidcConfig: { clientId: input.clientId, clientSecret: input.clientSecret, pkce: true, scopes: SSO_SCOPES },
+          jitEnabled: input.jitEnabled,
+          jitRole: input.jitRole,
+        },
+      } as never);
+    } catch (error) {
+      const code = mapSsoPluginError(error);
+      if (code !== null) throw ssoRefusal(code);
+      // Ni le corps de la requête ni les en-têtes (secret, cookie) ne sont journalisés.
+      this.logger.error(`Création du fournisseur SSO échouée (${formatLoggedError(error)})`);
+      throw error;
+    }
     const settings = await this.get(orgId);
     return settings.provider as SsoProviderDto;
+  }
+
+  private async providerIdExists(providerId: string): Promise<boolean> {
+    const { adapter } = await auth.$context;
+    const row = await adapter.findOne<{ id: string }>({
+      model: "ssoProvider",
+      where: [{ field: "providerId", value: providerId }],
+    });
+    return row !== null;
   }
 }
