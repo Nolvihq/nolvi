@@ -203,3 +203,17 @@ describe("decideSsoResolution : cas limites de email_verified et adresse de l'id
     });
   });
 });
+
+describe("decideSsoResolution : ordre des refus avec email_verified (D10)", () => {
+  const unverifiedInput = { trustIdpEmail: false, idTokenEmailVerified: false };
+
+  it("l'email non vérifié l'emporte sur le non-membre : la raison journalisée reste celle de l'IdP", () => {
+    expect(decideSsoResolution({ ...MEMBER, ...unverifiedInput, isMemberOfProviderOrg: false })).toEqual(
+      reject("sso_email_unverified"),
+    );
+  });
+
+  it("le domaine hors liste l'emporte sur l'email non vérifié", () => {
+    expect(decideSsoResolution({ ...MEMBER, ...unverifiedInput, email: "alice@autre.test" })).toEqual(reject("sso_domain_not_allowed"));
+  });
+});
