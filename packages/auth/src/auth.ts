@@ -16,6 +16,7 @@ import { resolveTrustedOrigins } from "./trusted-origins";
 import { oauthPlugins } from "./oauth";
 import { guardOAuthRegistration } from "./guard-oauth-registration";
 import { SSO_DISABLED_PATHS, ssoPlugin } from "./sso";
+import { ssoGuards } from "./sso-guards";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
 //
@@ -135,6 +136,8 @@ export const auth = betterAuth({
     // dynamique borné aux redirections connues.
     guardOAuthRegistration,
     ...oauthPlugins(),
+    // Garde SSO avant le plugin : SAML fermé (D7), connexion par identifiant de fournisseur seulement (D5).
+    ssoGuards,
     // Connexion unique OIDC : provisionnement d'adhésion fermé, gestion HTTP fermée (voir sso.ts).
     ssoPlugin(),
   ],

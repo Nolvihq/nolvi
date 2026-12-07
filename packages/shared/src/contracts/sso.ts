@@ -1,0 +1,130 @@
+// @nolvi/shared/contracts/sso — Contrat de la connexion unique OIDC (phase 02.2), source unique front/back.
+//
+// Règles partagées par le formulaire du propriétaire (web), l'écran de connexion, les DTO de l'API et la
+// politique d'authentification : D2 (un compte n'est lié que si son email appartient à un domaine listé),
+// D3 (création à la volée seulement en viewer ou member, jamais owner), D5 (le fournisseur est choisi par son
+// identifiant, jamais par email, domaine ou slug), D8 (un seul fournisseur par instance).
+// TypeScript PUR : aucun import de framework, aucune dépendance.
+
+// === Identifiant de fournisseur (D5) ===
+
+/** Minuscules, chiffres et tirets, 3 à 32 caractères. L'identifiant sert d'URL de rappel : il reste simple. */
+export const SSO_PROVIDER_ID_PATTERN = /^[a-z0-9-]{3,32}$/;
+
+// === Rôles de création à la volée (D3) ===
+
+/** Rôles que la création à la volée peut attribuer. `owner` et `admin` n'y figurent jamais. */
+export const SSO_JIT_ROLES = ["viewer", "member"] as const;
+export type SsoJitRole = (typeof SSO_JIT_ROLES)[number];
+
+export const DEFAULT_SSO_JIT_ROLE: SsoJitRole = "viewer";
+
+export function isSsoJitRole(value: unknown): value is SsoJitRole {
+  return typeof value === "string" && (SSO_JIT_ROLES as readonly string[]).includes(value);
+}
+
+// === Domaines ===
+
+/** Nombre maximal de domaines d'email listés sur le fournisseur. */
+export const SSO_MAX_DOMAINS = 10;
+
+const MAX_HOSTNAME_LENGTH = 253;
+const MAX_LABEL_LENGTH = 63;
+const MIN_TLD_LENGTH = 2;
+const LABEL_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+const TLD_PATTERN = /^[a-z]+$/;
+
+/** Nom d'hôte déjà en minuscules : au moins deux étiquettes, dernière étiquette alphabétique. */
+function isHostname(host: string): boolean {
+  if (host.length === 0 || host.length > MAX_HOSTNAME_LENGTH) return false;
+  const labels = host.split(".");
+  if (labels.length < 2) return false;
+  if (!labels.every((label) => label.length <= MAX_LABEL_LENGTH && LABEL_PATTERN.test(label))) return false;
+  const tld = labels[labels.length - 1] ?? "";
+  return tld.length >= MIN_TLD_LENGTH && TLD_PATTERN.test(tld);
+}
+
+/**
+ * Domaine d'une adresse email, en minuscules, ou null si l'adresse n'a pas exactement un `@`, une partie locale
+ * non vide et un domaine valide. Comparaison exacte : un sous-domaine n'est pas le domaine.
+ */
+export function emailDomainOf(email: unknown): string | null {
+  if (typeof email !== "string") return null;
+  const parts = email.trim().toLowerCase().split("@");
+  if (parts.length !== 2) return null;
+  const [local, domain] = parts;
+  if (!local || !domain || !isHostname(domain)) return null;
+  return domain;
+}
+
+/**
+ * Liste de domaines normalisée (minuscules, sans doublon, ordre d'apparition), ou null si elle est vide, dépasse
+ * SSO_MAX_DOMAINS ou contient une entrée qui n'est pas un nom d'hôte (joker, schéma, port, chemin, `@`).
+ */
+export function normalizeSsoDomains(raw: string | readonly string[]): string[] | null {
+  const entries = typeof raw === "string" ? raw.split(",") : raw;
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const domain = entry.trim().toLowerCase();
+    if (domain.length > 0) seen.add(domain);
+  }
+  const domains = [...seen];
+  if (domains.length === 0 || domains.length > SSO_MAX_DOMAINS) return null;
+  return domains.every(isHostname) ? domains : null;
+}
+
+// === Codes d'erreur (chaînes stables, rattachées aux textes par le web) ===
+
+export const SSO_ERROR_CODE = {
+  PROVIDER_ID_TAKEN: "provider_id_taken",
+  PROVIDER_ID_RESERVED: "provider_id_reserved",
+  PROVIDER_EXISTS: "provider_exists",
+  ORIGIN_NOT_ALLOWED: "origin_not_allowed",
+  DISCOVERY_FAILED: "discovery_failed",
+  NO_SIGNING_KEYS: "no_signing_keys",
+  IDENTITY_LOCKED: "identity_locked",
+} as const;
+export type SsoErrorCode = (typeof SSO_ERROR_CODE)[keyof typeof SSO_ERROR_CODE];
+
+// === DTO ===
+
+/** Fournisseur tel que le propriétaire le voit : jamais le secret, seulement la fin de l'identifiant client. */
+export interface SsoProviderDto {
+  providerId: string;
+  issuer: string;
+  domains: string[];
+  clientIdLastFour: string;
+  jitEnabled: boolean;
+  jitRole: SsoJitRole;
+  redirectURI: string;
+}
+
+/** Corps du GET propriétaire : l'absence de fournisseur est un null explicite, jamais une réponse vide. */
+export interface SsoSettingsDto {
+  provider: SsoProviderDto | null;
+}
+
+export interface CreateSsoProviderInput {
+  providerId: string;
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  domains: string[];
+  jitEnabled: boolean;
+  jitRole: SsoJitRole;
+}
+
+/** Ni `issuer` ni `providerId` : les deux sont figés à la création. */
+export interface UpdateSsoProviderInput {
+  clientId?: string;
+  clientSecret?: string;
+  domains?: string[];
+  jitEnabled?: boolean;
+  jitRole?: SsoJitRole;
+}
+
+/** Réponse publique de l'écran de connexion : seul l'identifiant à envoyer est révélé (D5). */
+export interface PublicSsoConfigDto {
+  available: boolean;
+  providerId?: string;
+}

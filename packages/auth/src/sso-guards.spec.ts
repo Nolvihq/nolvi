@@ -74,6 +74,20 @@ describe("decideSsoRequest : /sign-in/sso par identifiant seulement (D5)", () =>
   });
 });
 
+describe("decideSsoRequest : barre oblique finale", () => {
+  it("ne fait pas sortir /sign-in/sso/ de la garde", () => {
+    expect(decideSsoRequest("/sign-in/sso/", { domain: "nolvi.test" })).toEqual(ID_REQUIRED);
+  });
+
+  it("ne fait pas sortir une route SAML terminée par une barre de la garde", () => {
+    expect(decideSsoRequest("/sso/saml2/sp/metadata/", {})).toEqual(SAML_REFUSED);
+  });
+
+  it("ne fait pas sortir /sso/register/ de la garde", () => {
+    expect(decideSsoRequest("/sso/register/", { samlConfig: {} })).toEqual(SAML_REFUSED);
+  });
+});
+
 describe("decideSsoRequest : chemins hors périmètre", () => {
   it.each(["/sign-up/email", "/sso/callback/:providerId", "/sign-in/email", "/sso/callback/acme"])("%s n'est pas filtré", (path) => {
     expect(decideSsoRequest(path, { email: "a@b.c" })).toBeNull();
