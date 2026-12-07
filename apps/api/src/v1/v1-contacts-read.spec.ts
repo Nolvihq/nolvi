@@ -29,6 +29,8 @@ describe("e2e GET /api/v1/contacts (INT-01 — Postgres réel)", () => {
   let orgA: string;
   let orgB: string;
   let keyA: string;
+  let keyC: string;
+  let idB: string;
   // Contacts de l'org A, du plus ancien au plus récent.
   const idsA: Record<string, string> = {};
   let baseTime: number;
@@ -38,6 +40,15 @@ describe("e2e GET /api/v1/contacts (INT-01 — Postgres réel)", () => {
     const res = await fetch(`${app.baseUrl}/api/v1/contacts${query}`, { headers: { Authorization: `Bearer ${key}` } });
     return { status: res.status, json: (await res.json()) as Envelope<ContactBody[]> };
   }
+
+  async function detail(key: string | null, id: string): Promise<{ status: number; json: Envelope<ContactBody> }> {
+    const res = await fetch(`${app.baseUrl}/api/v1/contacts/${id}`, {
+      headers: key ? { Authorization: `Bearer ${key}` } : {},
+    });
+    return { status: res.status, json: (await res.json()) as Envelope<ContactBody> };
+  }
+
+  const names = (json: Envelope<ContactBody[]>): string[] | undefined => json.data?.map((c) => c.name);
 
   // createdAt distincts et croissants : l'ordre « plus récent d'abord » est déterministe.
   async function seed(orgId: string, name: string, email: string): Promise<string> {
@@ -62,7 +73,15 @@ describe("e2e GET /api/v1/contacts (INT-01 — Postgres réel)", () => {
     idsA.alice = await seed(orgA, "Alice Martin", "alice@acme.test");
     idsA.bob = await seed(orgA, "Bob Durand", "bob@globex.test");
     idsA.claire = await seed(orgA, "Claire Acme", "claire@x.test");
-    await seed(orgB, "Alice Autre", "alice@b.test");
+    idB = await seed(orgB, "Alice Autre", "alice@b.test");
+
+    // Org C : jokers LIKE, séparée de l'org A pour ne pas changer les totaux des cas ci-dessus.
+    const ownerC = await signup(app, "read-owner-c");
+    const orgC = await createTestOrg(app, ownerC.cookie, "ReadOrgC");
+    keyC = (await createMcpApiKey(app, orgC, ownerC.userId)).key;
+    await seed(orgC, "Taux 100% net", "taux@x.test");
+    await seed(orgC, "jean_dupont", "jean_dupont@x.test");
+    await seed(orgC, "jeanXdupont", "jeanxdupont@x.test");
   });
 
   afterAll(async () => {
@@ -105,5 +124,94 @@ describe("e2e GET /api/v1/contacts (INT-01 — Postgres réel)", () => {
     expect(json.data?.map((c) => c.email)).not.toContain("alice@b.test");
     expect(json.meta?.total).toBe(3);
     expect(orgB).not.toBe(orgA);
+  });
+
+  it("GET /:id d'un contact de l'org A répond ok avec exactement les sept clés du ContactDto", async () => {
+    const { status, json } = await detail(keyA, idsA.alice);
+
+    expect(status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(Object.keys(json.data ?? {}).sort()).toEqual(
+      ["clientOrgId", "createdAt", "email", "id", "name", "organizationName", "updatedAt"].sort(),
+    );
+    expect(json.data?.id).toBe(idsA.alice);
+  });
+
+  it("GET /:id inconnu, d'une autre org ou mal formé répond le même 404 not_found", async () => {
+    const foreign = await detail(keyA, idB);
+    const malformed = await detail(keyA, "abc");
+    const unknown = await detail(keyA, "6f1f3a52-1b0e-4c6e-9d8e-0a5b2c3d4e5f");
+
+    for (const res of [foreign, malformed, unknown]) {
+      expect(res.status).toBe(404);
+      expect(res.json.error?.code).toBe("not_found");
+      expect(res.json.error?.message).toBe(foreign.json.error?.message);
+    }
+  });
+
+  it("q=% ne trouve que le contact qui contient un vrai pourcentage", async () => {
+    const { status, json } = await list(keyC, `?q=${encodeURIComponent("%")}`);
+
+    expect(status).toBe(200);
+    expect(names(json)).toEqual(["Taux 100% net"]);
+    expect(json.meta?.total).toBe(1);
+  });
+
+  it("q=_ ne trouve que le contact qui contient un vrai tiret bas", async () => {
+    const { json } = await list(keyC, `?q=${encodeURIComponent("_")}`);
+
+    expect(names(json)).toEqual(["jean_dupont"]);
+  });
+
+  it("q=jean_d trouve jean_dupont et pas jeanXdupont", async () => {
+    const { json } = await list(keyC, "?q=jean_d");
+
+    expect(names(json)).toEqual(["jean_dupont"]);
+  });
+
+  it("q de 201 caractères répond 400 bad_request, q de 200 caractères répond 200", async () => {
+    const tooLong = await list(keyA, `?q=${"a".repeat(201)}`);
+    const maxLength = await list(keyA, `?q=${"a".repeat(200)}`);
+
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.json.error?.code).toBe("bad_request");
+    expect(maxLength.status).toBe(200);
+  });
+
+  it("q fait d'espaces donne le même résultat qu'une absence de q", async () => {
+    const blank = await list(keyA, `?q=${encodeURIComponent("   ")}`);
+    const none = await list(keyA);
+
+    expect(blank.status).toBe(200);
+    expect(blank.json.data).toEqual(none.json.data);
+    expect(blank.json.meta).toEqual(none.json.meta);
+  });
+
+  it.each([
+    ["limit=500", "?limit=500", 400],
+    ["limit=100", "?limit=100", 200],
+    ["page=0", "?page=0", 400],
+  ])("%s répond %i", async (_label, query, expected) => {
+    const { status } = await list(keyA, query);
+
+    expect(status).toBe(expected);
+  });
+
+  it("une page au-delà de la dernière répond 200 avec data vide et le vrai total", async () => {
+    const { status, json } = await list(keyA, "?page=50&limit=2");
+
+    expect(status).toBe(200);
+    expect(json.data).toEqual([]);
+    expect(json.meta).toEqual({ total: 3, page: 50, limit: 2 });
+  });
+
+  it("sans en-tête Authorization, les deux routes GET répondent 401", async () => {
+    const listRes = await fetch(`${app.baseUrl}/api/v1/contacts`);
+    const detailRes = await detail(null, idsA.alice);
+
+    expect(listRes.status).toBe(401);
+    expect(((await listRes.json()) as Envelope<unknown>).error?.code).toBe("unauthorized");
+    expect(detailRes.status).toBe(401);
+    expect(detailRes.json.error?.code).toBe("unauthorized");
   });
 });
