@@ -43,6 +43,7 @@ export interface SsoProviderRow {
   oidcConfig: string | { clientId?: unknown } | null;
   jitEnabled: boolean | null;
   jitRole: string | null;
+  trustIdpEmail?: boolean | null;
 }
 
 // Fin de l'identifiant client seulement : le secret et le reste de la configuration ne sortent jamais (D6).
@@ -74,6 +75,8 @@ export function toSsoProviderDto(row: SsoProviderRow, redirectURI: string): SsoP
     clientIdLastFour: clientIdLastFour(row.oidcConfig),
     jitEnabled: row.jitEnabled === true,
     jitRole,
+    // Échec fermé : une ligne antérieure à la colonne (NULL) se lit « pas de confiance ».
+    trustIdpEmail: row.trustIdpEmail === true,
     redirectURI,
   };
 }

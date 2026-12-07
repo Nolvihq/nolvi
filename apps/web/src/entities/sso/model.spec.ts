@@ -222,6 +222,7 @@ const initialProvider: SsoProviderDto = {
   clientIdLastFour: "a1b2",
   jitEnabled: false,
   jitRole: "viewer",
+  trustIdpEmail: false,
   redirectURI: "https://nolvi.exemple.fr/api/auth/sso/callback/acme",
 };
 

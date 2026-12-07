@@ -96,6 +96,8 @@ export interface SsoProviderDto {
   clientIdLastFour: string;
   jitEnabled: boolean;
   jitRole: SsoJitRole;
+  /** D10 : le propriétaire fait confiance à l'email de l'IdP. Une valeur absente en base se lit faux. */
+  trustIdpEmail: boolean;
   redirectURI: string;
 }
 

@@ -40,6 +40,7 @@ const provider: SsoProviderDto = {
   clientIdLastFour: "a1b2",
   jitEnabled: true,
   jitRole: "member",
+  trustIdpEmail: false,
   redirectURI: REDIRECT_URI,
 };
 
