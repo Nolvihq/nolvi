@@ -224,6 +224,8 @@ export function buildSsoUpdate(initial: SsoProviderDto, form: SsoFormValues): Up
   if (!sameDomains(domains, initial.domains)) update.domains = domains;
   if (form.jitEnabled !== initial.jitEnabled) update.jitEnabled = form.jitEnabled;
   if (form.jitRole !== initial.jitRole) update.jitRole = form.jitRole;
+  // D10 : la confiance dans l'email de l'IdP ne part que si la case a changé.
+  if (form.trustIdpEmail !== initial.trustIdpEmail) update.trustIdpEmail = form.trustIdpEmail;
   return update;
 }
 
