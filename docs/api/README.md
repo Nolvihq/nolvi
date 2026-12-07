@@ -17,7 +17,7 @@ curl -H "Authorization: Bearer nolvi_live_XXXXXXXX" https://nolvi.example.com/ap
 - A key acts for one organization. It only ever sees the data of that organization.
 - A key also remembers who created it. On every route, the current role of that user in the organization decides what
   the key may do. See [Roles](#roles).
-- A missing, malformed, revoked or expired key answers `401` with the message `Unauthorized`, whatever the cause.
+- A missing, malformed or revoked key answers `401` with the message `Unauthorized`, whatever the cause.
 
 ## Reference
 
@@ -48,7 +48,7 @@ Pagination uses two query parameters on every list: `page` (from 1, default 1) a
 | HTTP status | `error.code` | Meaning |
 |-------------|--------------|---------|
 | 400 | `bad_request` | A parameter or a body field is invalid. Invalid input always answers 400. |
-| 401 | `unauthorized` | The API key is missing, malformed, revoked or expired. |
+| 401 | `unauthorized` | The API key is missing, malformed or revoked. |
 | 403 | `forbidden` | The key is valid but its creator may not do this. The message gives the reason. |
 | 404 | `not_found` | The resource does not exist in your organization. An id of another organization answers the same 404. |
 | 429 | `rate_limited` | The rate limit of the key is reached. See `Retry-After`. |

@@ -2562,7 +2562,7 @@
         }
       },
       "Unauthorized": {
-        "description": "The API key is missing, malformed, revoked or expired.",
+        "description": "The API key is missing, malformed or revoked.",
         "content": {
           "application/json": {
             "schema": {
