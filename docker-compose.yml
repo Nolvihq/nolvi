@@ -50,6 +50,8 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL}
+      # Extra trusted origins, for example the SSO identity provider. Empty keeps the default.
+      BETTER_AUTH_TRUSTED_ORIGINS: ${BETTER_AUTH_TRUSTED_ORIGINS:-}
       PORT: 3000
       # MinIO (signed PDF storage, DELIV-03): endpoint = compose service name, internal network.
       # ACCESS/SECRET via .env (= ROOT_USER/PASSWORD or dedicated keys); never hardcoded (T-5-secret-cfg).

@@ -235,6 +235,45 @@ Your clients use the portal on its own origin. The second site of the `Caddyfile
 
 Locally, `CADDY_PORTAL_PORT` (default `5174`) is the host port of the portal origin; `CADDY_HTTP_PORT` and `CADDY_HTTPS_PORT` move ports 80 and 443 if they are taken.
 
+## Single sign-on (OIDC)
+
+Members can sign in with your own OpenID Connect identity provider (Authentik, Authelia or any provider that follows the standard). Password sign-in stays available. An organization has one provider, only its owner can set it up, and only members of that organization can use it. SAML is not available in this edition.
+
+Setting it up takes five steps:
+
+1. The owner opens **Settings > Single sign-on** and chooses a provider ID: 3 to 32 characters, lowercase letters, digits and hyphens. The ID cannot be changed later.
+2. You, as the operator, add the origin of the identity provider (scheme, host and port, no path, for example `https://auth.example.com`) to `BETTER_AUTH_TRUSTED_ORIGINS` in `.env`, then restart the API:
+
+   ```bash
+   docker compose -f docker-compose.release.yml --env-file .env up -d
+   ```
+
+   For a source install, use `-f docker-compose.yml`. List only the identity provider of the organization: every origin in this variable is also trusted for CSRF checks, so never add a wildcard, a public service or an origin you do not control. If the origin is not listed, Nolvi refuses to read the provider configuration and the settings page answers "This instance is not allowed to reach this provider". If you run your own compose file, pass the variable to the `api` service (see [UPGRADE.md](../UPGRADE.md#single-sign-on-oidc)).
+3. Create the client on the identity provider side: see [Authentik](#authentik) and [Authelia](#authelia) below.
+4. The owner fills in the issuer URL, the client ID, the client secret and the allowed email domains, then saves. The page shows the redirect URI, `https://<host>/api/auth/sso/callback/<provider-id>`, where `<host>` is the public address of Nolvi (`BETTER_AUTH_URL`). Copy the exact value from the page into the identity provider.
+5. A member opens the sign-in page and chooses **Sign in with SSO**. When the instance has more than one provider, the page asks for the provider ID instead.
+
+The issuer URL and the provider ID are read only once the provider is saved. To change either, delete the provider and create it again.
+
+### Authentik
+
+Create an OAuth2/OpenID provider and an application for Nolvi, then copy the issuer, the client ID and the client secret into the settings page.
+
+### Authelia
+
+Add a client for Nolvi in the Authelia configuration, then copy the issuer, the client ID and the client secret into the settings page.
+
+### Who can sign in
+
+- An existing member signs in if the domain of their email address is in the allowed domains of the provider. Their account is linked on the first SSO sign-in and keeps its password.
+- Nobody from another organization can sign in through the provider, whatever the email address.
+- Just-in-time accounts are off by default. When the owner turns them on, a person who has no account yet and authenticates with an address on an allowed domain gets an account in the organization, as viewer by default or as member, never as owner. This is not subject to `SIGNUP_MODE`: it works even when signup is closed on the instance. Turning it on is an open invitation to everyone who can authenticate with that domain, so use a narrow domain list.
+- Members created this way have no password. They can set one with "Forgot password", which needs SMTP (see [Required variables](#required-variables)).
+- Deleting the provider signs out every member who used it, password sessions included. They keep their membership and sign in with their password afterwards.
+- Sign-in and callback requests are limited to 20 per minute and per IP address in production.
+
+The client secret is stored in clear text in the database, next to the provider settings. It is never shown again or written to the logs, but a database dump contains it: treat backups as sensitive (see [UPGRADE.md](../UPGRADE.md#single-sign-on-oidc) and [Backup and restore](#backup-and-restore)).
+
 ## Backup and restore
 
 Nolvi makes no backup by itself. Back up three things: the database, the MinIO volume (signed documents, invoices, exports, portal files) and `.env` (without it, encrypted data cannot be read and sessions cannot be verified).
