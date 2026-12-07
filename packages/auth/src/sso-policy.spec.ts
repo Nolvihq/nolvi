@@ -8,6 +8,7 @@ const MEMBER: SsoResolutionInput = {
   providerDomains: "nolvi.test",
   existingUserId: USER_ID,
   isMemberOfProviderOrg: true,
+  hasOtherOrgMembership: false,
   boundAccountIds: [],
   incomingAccountId: "sub-a",
   jitEnabled: true,
@@ -44,6 +45,27 @@ describe("decideSsoResolution : utilisateur existant (D2)", () => {
 
   it.each(cases)("%s", (_name, input, expected) => {
     expect(decideSsoResolution(input)).toEqual(expected);
+  });
+});
+
+describe("decideSsoResolution : membre d'une autre organisation (H1, défense en profondeur)", () => {
+  const refused = reject("sso_multi_org_member");
+
+  const cases: [string, SsoResolutionInput, unknown][] = [
+    ["membre de la seule organisation du fournisseur", { ...MEMBER, hasOtherOrgMembership: false }, LINK],
+    ["membre aussi d'une autre organisation : refusé", { ...MEMBER, hasOtherOrgMembership: true }, refused],
+    ["information absente : refusé", { ...MEMBER, hasOtherOrgMembership: undefined }, refused],
+    ["information illisible : refusé", { ...MEMBER, hasOtherOrgMembership: "false" }, refused],
+    ["autre organisation et identité déjà liée : refusé, même raison", { ...MEMBER, hasOtherOrgMembership: true, boundAccountIds: ["sub-b"] }, refused],
+    ["non-membre l'emporte : même raison qu'avant", { ...MEMBER, isMemberOfProviderOrg: false, hasOtherOrgMembership: true }, reject("sso_not_a_member")],
+  ];
+
+  it.each(cases)("%s", (_name, input, expected) => {
+    expect(decideSsoResolution(input)).toEqual(expected);
+  });
+
+  it("n'affecte pas un inconnu créé à la volée", () => {
+    expect(decideSsoResolution({ ...UNKNOWN, hasOtherOrgMembership: false })).toEqual(CONTINUE);
   });
 });
 
