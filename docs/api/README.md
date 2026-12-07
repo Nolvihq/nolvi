@@ -74,7 +74,7 @@ is cached in the key.
 creator's role.
 
 Every other route checks the key and the organization only: the creator's role does not matter. The rules follow the
-MCP tools of the same data.
+MCP tools of the same data, described in [the Claude connector guide](../integrations/claude-connector.md).
 
 ## Rate limit
 
