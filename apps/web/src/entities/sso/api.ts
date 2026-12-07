@@ -33,6 +33,17 @@ export function useCreateSsoProvider() {
   });
 }
 
+// Suppression (204) : la page retombe sur l'état vide, d'où la création redevient possible (D8).
+export function useDeleteSsoProvider() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.del<void>("/orgs/me/sso"),
+    onSuccess: () => {
+      queryClient.setQueryData<SsoSettingsDto>(SSO_SETTINGS_KEY, { provider: null });
+    },
+  });
+}
+
 // Modification : le serveur renvoie le fournisseur à jour (un corps vide renvoie l'actuel), il remplace le cache.
 export function useUpdateSsoProvider() {
   const queryClient = useQueryClient();

@@ -7,9 +7,9 @@ import { Button } from "@/shared/ui/button";
 import { ForbiddenCard, PageError, SkeletonForm } from "@/shared/ui/page-states";
 import { toast } from "@/shared/ui/sonner";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
-import { useCreateSsoProvider, useSsoSettings, useUpdateSsoProvider } from "@/entities/sso/api";
+import { useCreateSsoProvider, useDeleteSsoProvider, useSsoSettings, useUpdateSsoProvider } from "@/entities/sso/api";
 import { ssoPageState } from "@/entities/sso/model";
-import { SsoDetailCard } from "./sso-detail-card";
+import { SsoDetailCard, type DeleteSsoDialogProps } from "./sso-detail-card";
 import { SsoForm, type SsoFormProps } from "./sso-form";
 
 // SettingsSsoPage : page /settings/sso (SSO-01). Réservée à l'owner : la requête du fournisseur n'est envoyée que
@@ -21,18 +21,25 @@ export type SsoViewState =
   | { kind: "loading" }
   | { kind: "forbidden" }
   | { kind: "error"; onRetry: () => void }
-  | { kind: "empty"; onConfigure: () => void }
+  | { kind: "empty"; onConfigure: () => void; ctaRef?: Ref<HTMLButtonElement> }
   | { kind: "create"; form: SsoFormProps }
   | { kind: "edit"; form: SsoFormProps }
-  | { kind: "read"; provider: SsoProviderDto; onEdit?: () => void; onDelete?: () => void; headingRef?: Ref<HTMLHeadingElement> };
+  | {
+      kind: "read";
+      provider: SsoProviderDto;
+      onEdit?: () => void;
+      onDelete?: () => void;
+      deleteDialog?: Omit<DeleteSsoDialogProps, "providerId">;
+      headingRef?: Ref<HTMLHeadingElement>;
+    };
 
-function EmptyCard({ onConfigure }: { onConfigure: () => void }) {
+function EmptyCard({ onConfigure, ctaRef }: { onConfigure: () => void; ctaRef?: Ref<HTMLButtonElement> }) {
   const { t } = useTranslation();
   return (
     <section className="flex max-w-xl flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6">
       <h2 className="text-base font-semibold text-slate-900">{t("settings-sso:empty.title")}</h2>
       <p className="text-sm text-slate-600">{t("settings-sso:empty.body")}</p>
-      <Button type="button" className="self-start font-semibold" onClick={onConfigure}>
+      <Button ref={ctaRef} type="button" className="self-start font-semibold" onClick={onConfigure}>
         {t("settings-sso:empty.cta")}
       </Button>
     </section>
@@ -51,7 +58,7 @@ export function SsoSettingsView({ state }: { state: SsoViewState }) {
       case "error":
         return <PageError onRetry={state.onRetry} heading={t("settings-sso:page.load_error")} />;
       case "empty":
-        return <EmptyCard onConfigure={state.onConfigure} />;
+        return <EmptyCard onConfigure={state.onConfigure} ctaRef={state.ctaRef} />;
       case "create":
       case "edit":
         return <SsoForm {...state.form} />;
@@ -61,6 +68,7 @@ export function SsoSettingsView({ state }: { state: SsoViewState }) {
             provider={state.provider}
             onEdit={state.onEdit}
             onDelete={state.onDelete}
+            deleteDialog={state.deleteDialog}
             headingRef={state.headingRef}
           />
         );
@@ -83,11 +91,15 @@ export function SettingsSsoPage() {
   const { data, isPending, isError, refetch } = useSsoSettings(isOwner);
   const { mutate: create, isPending: isCreatePending, error: createError, reset: resetCreate } = useCreateSsoProvider();
   const { mutate: update, isPending: isUpdatePending, error: updateError, reset: resetUpdate } = useUpdateSsoProvider();
+  const { mutate: remove, isPending: isDeletePending } = useDeleteSsoProvider();
   const { t } = useTranslation();
   const [isCreating, setIsCreating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [shouldFocusHeading, setShouldFocusHeading] = useState(false);
+  const [shouldFocusCta, setShouldFocusCta] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const ctaRef = useRef<HTMLButtonElement>(null);
   const provider = data?.provider ?? null;
 
   // Après une création ou une modification, le focus passe au titre de la carte de lecture une fois rendue.
@@ -97,6 +109,14 @@ export function SettingsSsoPage() {
       setShouldFocusHeading(false);
     }
   }, [shouldFocusHeading, provider]);
+
+  // Après une suppression, le focus passe au bouton de configuration de l'état vide une fois rendu.
+  useEffect(() => {
+    if (shouldFocusCta && !provider) {
+      ctaRef.current?.focus();
+      setShouldFocusCta(false);
+    }
+  }, [shouldFocusCta, provider]);
 
   function handleSubmit(input: CreateSsoProviderInput) {
     create(input, {
@@ -131,6 +151,28 @@ export function SettingsSsoPage() {
   function handleCancelEdit() {
     resetUpdate();
     setIsEditing(false);
+  }
+
+  // Le dialogue reste ouvert pendant la requête (boutons désactivés) : un clic dehors ou Échap ne l'interrompt pas.
+  function handleDeleteOpenChange(open: boolean) {
+    if (!isDeletePending) setIsDeleteOpen(open);
+  }
+
+  // Succès : état vide et focus sur son bouton. Échec : le dialogue se ferme, la carte reste telle quelle (le message
+  // du serveur n'est jamais affiché).
+  function handleDeleteConfirm() {
+    remove(undefined, {
+      onSuccess: () => {
+        toast.success(t("settings-sso:toast.deleted"));
+        setIsDeleteOpen(false);
+        setIsEditing(false);
+        setShouldFocusCta(true);
+      },
+      onError: () => {
+        setIsDeleteOpen(false);
+        toast.error(t("settings-sso:errors.delete_failed"));
+      },
+    });
   }
 
   function currentState(): SsoViewState {
@@ -169,9 +211,21 @@ export function SettingsSsoPage() {
             },
           };
         }
-        return { kind: "read", provider, headingRef, onEdit: handleEdit };
+        return {
+          kind: "read",
+          provider,
+          headingRef,
+          onEdit: handleEdit,
+          onDelete: () => setIsDeleteOpen(true),
+          deleteDialog: {
+            open: isDeleteOpen,
+            isPending: isDeletePending,
+            onOpenChange: handleDeleteOpenChange,
+            onConfirm: handleDeleteConfirm,
+          },
+        };
       case "empty":
-        return { kind: "empty", onConfigure: () => setIsCreating(true) };
+        return { kind: "empty", onConfigure: () => setIsCreating(true), ctaRef };
     }
   }
 

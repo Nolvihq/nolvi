@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Check, Copy } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import type { SsoProviderDto } from "@nolvi/shared";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/ui/alert-dialog";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -96,17 +106,66 @@ export function RedirectUriField({ value }: RedirectUriFieldProps) {
   );
 }
 
+const DELETE_ACTION_CLASS = "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100";
+
+export interface DeleteSsoDialogProps {
+  providerId: string;
+  open: boolean;
+  /** Suppression en cours : les deux boutons sont désactivés (T-02.2-48). */
+  isPending: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+}
+
+// Confirmation de suppression (UI-SPEC « Delete flow », patron de revoke-key-dialog) : l'annulation reçoit le focus
+// initial (défaut Radix). Le dialogue reste ouvert pendant la requête : la page le ferme au succès comme à l'échec.
+export function DeleteSsoDialog({ providerId, open, isPending, onOpenChange, onConfirm }: DeleteSsoDialogProps) {
+  const { t } = useTranslation();
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("settings-sso:dialogs.delete.title")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            <Trans
+              i18nKey="settings-sso:dialogs.delete.body"
+              values={{ providerId }}
+              components={{ code: <code className="font-mono" /> }}
+            />
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isPending}>{t("settings-sso:dialogs.delete.cancel")}</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={isPending}
+            className={DELETE_ACTION_CLASS}
+            onClick={(event) => {
+              // L'action Radix ferme le dialogue au clic : on l'empêche, il reste ouvert pendant la requête.
+              event.preventDefault();
+              onConfirm();
+            }}
+          >
+            {isPending ? t("settings-sso:dialogs.delete.pending") : t("settings-sso:dialogs.delete.confirm")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 interface SsoDetailCardProps {
   provider: SsoProviderDto;
   /** Rendu seulement si fourni : le bouton de modification arrive avec le formulaire d'édition. */
   onEdit?: () => void;
-  /** Rendu seulement si fourni : le bouton de suppression arrive avec la boîte de confirmation. */
+  /** Rendu seulement si fourni : ouvre la boîte de confirmation (la suppression part de la boîte). */
   onDelete?: () => void;
+  /** Pilotage de la boîte de confirmation par la page ; sans lui, la carte ne rend aucune boîte. */
+  deleteDialog?: Omit<DeleteSsoDialogProps, "providerId">;
   /** Cible du focus après une création ou une modification (le titre porte tabIndex -1). */
   headingRef?: Ref<HTMLHeadingElement>;
 }
 
-export function SsoDetailCard({ provider, onEdit, onDelete, headingRef }: SsoDetailCardProps) {
+export function SsoDetailCard({ provider, onEdit, onDelete, deleteDialog, headingRef }: SsoDetailCardProps) {
   const { t } = useTranslation();
   const roleLabel = jitRoleLabel(provider.jitRole);
 
@@ -158,6 +217,8 @@ export function SsoDetailCard({ provider, onEdit, onDelete, headingRef }: SsoDet
           )}
         </div>
       )}
+
+      {deleteDialog && <DeleteSsoDialog providerId={provider.providerId} {...deleteDialog} />}
     </section>
   );
 }

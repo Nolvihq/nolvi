@@ -24,8 +24,9 @@ const buttonVariants = cva(
   },
 );
 
+// ComponentProps<"button"> porte `ref` (React 19 le passe en prop) : sans lui, un parent ne peut pas focaliser un Button.
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
+  extends React.ComponentProps<"button">,
     VariantProps<typeof buttonVariants> {}
 
 export function Button({ className, variant, size, ...props }: ButtonProps) {
