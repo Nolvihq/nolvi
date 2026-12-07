@@ -507,8 +507,8 @@ describe("parité des routes et forme des réponses de la spec OpenAPI (Postgres
         (paths[route].get.parameters ?? []).find((parameter) => parameter.name === name)!.schema;
       const shared = (readSpec() as unknown as { components: { parameters: Record<string, Parameter> } }).components.parameters;
       expect(shared.Limit.schema).toMatchObject({ minimum: 1, maximum: 100 });
-      expect(shared.Page.schema).toMatchObject({ minimum: 1 });
-      expect(byName("/api/v1/contacts", "q")).toMatchObject({ maxLength: 200 });
+      expect(shared.Page.schema).toMatchObject({ minimum: 1, maximum: 100000 });
+      expect(byName("/api/v1/contacts", "q")).toMatchObject({ maxLength: 200, pattern: "^[^\\u0000]*$" });
       expect(byName("/api/v1/invoices", "overdueOnly")).toMatchObject({ enum: ["true", "false"] });
       expect(byName("/api/v1/invoices", "projectId")).toMatchObject({ format: "uuid" });
       expect(byName("/api/v1/time-entries", "userId")).toMatchObject({ maxLength: 64 });
