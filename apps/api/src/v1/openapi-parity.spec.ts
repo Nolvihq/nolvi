@@ -6,6 +6,7 @@ import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import { ModulesContainer } from "@nestjs/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
+import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { createMcpApiKey, createTestOrg } from "../test-helpers/mcp-client";
 import { seedProject, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { WEBHOOK_EVENTS } from "../webhooks/webhook-events";
@@ -263,6 +264,7 @@ describe("parité des routes et forme des réponses de la spec OpenAPI (Postgres
   let projectId: string;
   let proposalId: string;
   let webhookId: string;
+  let invoiceId: string;
 
   async function call(method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
     const res = await fetch(`${app.baseUrl}${path}`, {
@@ -317,6 +319,32 @@ describe("parité des routes et forme des réponses de la spec OpenAPI (Postgres
       data: { webhookEndpointId: webhookId, event: "deal.created", payload: { dealId }, status: "DELIVERED", responseCode: 200, attemptCount: 1, deliveredAt: new Date() },
     });
     await app.basePrisma.webhookDelivery.create({ data: { webhookEndpointId: webhookId, event: "deal.created", payload: { dealId }, status: "PENDING" } });
+
+    // Un brouillon de facture et une saisie de temps du créateur de la clé, pour lire les routes factures et temps.
+    await seedIssuableIdentity(app, orgId);
+    const draft = await fetch(`${app.baseUrl}/api/invoices`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: owner.cookie },
+      body: JSON.stringify({
+        clientOrgId: await createIssuableClient(app, orgId),
+        dueDate: "2035-01-01T00:00:00.000Z",
+        freeLines: [{ sourceType: "FREE", description: "Prestation de conseil", quantity: "2", unitPrice: "50", vatRate: 0.2, position: 0 }],
+      }),
+    });
+    expect(draft.status).toBe(201);
+    invoiceId = ((await draft.json()) as { id: string }).id;
+    await app.basePrisma.timeEntry.create({
+      data: {
+        orgId,
+        projectId,
+        userId: owner.userId,
+        date: new Date("2026-04-06T00:00:00.000Z"),
+        durationMinutes: 30,
+        hourlyRate: "80",
+        status: "DRAFT",
+        description: "saisie parité",
+      },
+    });
   });
 
   afterAll(async () => {
@@ -409,5 +437,87 @@ describe("parité des routes et forme des réponses de la spec OpenAPI (Postgres
       const request = resolveSchema(doc, { $ref: "#/components/schemas/CreateWebhookRequest" });
       expect(request.properties!.events.items!.enum).toEqual([...WEBHOOK_EVENTS]);
     });
+
+  describe("forme des réponses factures et temps, limites documentées", () => {
+    const spec = (): ShapeDoc => readSpec() as unknown as ShapeDoc;
+    const operation = (route: string, method: string): string =>
+      JSON.stringify((readSpec().paths as Record<string, Record<string, unknown>>)[route][method]);
+
+    it("factures : liste et détail", async () => {
+      const list = await probe("GET", "/api/v1/invoices", "/api/v1/invoices", 200);
+      const detail = await probe("GET", "/api/v1/invoices/{id}", `/api/v1/invoices/${invoiceId}`, 200);
+      expect(list.items.length).toBeGreaterThan(0);
+      expect([...list.failures, ...detail.failures]).toEqual([]);
+    });
+
+    it("temps : liste et saisie, sans taux horaire", async () => {
+      const list = await probe("GET", "/api/v1/time-entries", "/api/v1/time-entries", 200);
+      const created = await probe("POST", "/api/v1/time-entries", "/api/v1/time-entries", 201, {
+        projectId,
+        date: "2026-04-07",
+        durationMinutes: 45,
+        description: "saisie par la sonde",
+      });
+      expect(list.items.length).toBeGreaterThan(0);
+      expect([...list.failures, ...created.failures]).toEqual([]);
+      expect([...list.items, ...created.items].some((item) => "hourlyRate" in item)).toBe(false);
+    });
+
+    it("ni transmission, ni les cinq champs réservés au web, ni taux horaire dans les schémas", () => {
+      const keys = (route: string, method: string, status: number): string[] =>
+        Object.keys(documentedItemSchema(spec(), route, method, status).properties ?? {});
+      expect(keys("/api/v1/invoices", "GET", 200)).not.toContain("transmission");
+      for (const hidden of ["transmissionRulesApply", "dueDateRequired", "publicRoutingMode", "refundPlan", "creditNoteRefund"]) {
+        expect(keys("/api/v1/invoices/{id}", "GET", 200)).not.toContain(hidden);
+      }
+      expect(keys("/api/v1/time-entries", "GET", 200)).not.toContain("hourlyRate");
+      expect(keys("/api/v1/time-entries", "POST", 201)).not.toContain("hourlyRate");
+      expect(keys("/api/v1/projects", "GET", 200)).not.toContain("hourlyRate");
+    });
+
+    it("la liste du temps documente le plafond de 1000 lignes sur meta.total", () => {
+      expect(operation("/api/v1/time-entries", "get")).toMatch(/capped at 1000 entries[^"]*meta\.total/);
+    });
+
+    it("les cas 403 du créateur de la clé sont documentés sur les factures, le temps et le PATCH de deal", () => {
+      for (const [route, method] of [
+        ["/api/v1/invoices", "get"],
+        ["/api/v1/invoices/{id}", "get"],
+        ["/api/v1/time-entries", "get"],
+        ["/api/v1/time-entries", "post"],
+        ["/api/v1/deals/{id}", "patch"],
+      ]) {
+        expect(operation(route, method), `${method} ${route}`).toContain("api.v1.creator_not_member");
+      }
+      for (const [route, method] of [
+        ["/api/v1/time-entries", "post"],
+        ["/api/v1/deals/{id}", "patch"],
+      ]) {
+        expect(operation(route, method), `${method} ${route}`).toContain("api.v1.viewer_creator");
+      }
+      expect(operation("/api/v1/time-entries", "post")).toContain("api.v1.legacy_key_no_user");
+    });
+
+    it("les bornes documentées sont celles du code", () => {
+      type Parameter = { name: string; schema: Record<string, unknown> };
+      const paths = readSpec().paths as Record<string, Record<string, { parameters?: Parameter[] }>>;
+      const byName = (route: string, name: string): Record<string, unknown> =>
+        (paths[route].get.parameters ?? []).find((parameter) => parameter.name === name)!.schema;
+      const shared = (readSpec() as unknown as { components: { parameters: Record<string, Parameter> } }).components.parameters;
+      expect(shared.Limit.schema).toMatchObject({ minimum: 1, maximum: 100 });
+      expect(shared.Page.schema).toMatchObject({ minimum: 1 });
+      expect(byName("/api/v1/contacts", "q")).toMatchObject({ maxLength: 200 });
+      expect(byName("/api/v1/invoices", "overdueOnly")).toMatchObject({ enum: ["true", "false"] });
+      expect(byName("/api/v1/invoices", "projectId")).toMatchObject({ format: "uuid" });
+      expect(byName("/api/v1/time-entries", "userId")).toMatchObject({ maxLength: 64 });
+      expect(byName("/api/v1/time-entries", "status")).toMatchObject({ enum: ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"] });
+      expect(byName("/api/v1/time-entries", "from")).toMatchObject({ format: "date" });
+      expect(byName("/api/v1/time-entries", "to")).toMatchObject({ format: "date" });
+    });
+
+    it("la création de webhook documente les horodatages en millisecondes", () => {
+      expect(operation("/api/v1/webhooks", "post")).toContain("Unix time in milliseconds");
+    });
+  });
   });
 });
