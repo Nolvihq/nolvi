@@ -3,7 +3,7 @@
   "info": {
     "title": "Nolvi public REST API",
     "version": "1.0.0",
-    "description": "Public REST API of a Nolvi instance. Every request except the retrieval of this document must carry an API key as a Bearer token: `Authorization: Bearer nolvi_live_...`. Every JSON answer uses the envelope `{ success, data, error, meta }`. Lists are paginated with `page` and `limit`, and `meta` carries `total`, `page` and `limit`.",
+    "description": "Public REST API of a Nolvi instance. Every request except the retrieval of this document must carry an API key as a Bearer token: `Authorization: Bearer nolvi_live_...`. Every JSON answer uses the envelope `{ success, data, error, meta }`, except the answers of the webhook routes, which keep their original raw shape (the error answers of those routes still use the envelope). Lists are paginated with `page` and `limit`, and `meta` carries `total`, `page` and `limit`; the two webhook lists are bare arrays without pagination.",
     "license": {
       "name": "AGPL-3.0-only"
     }
@@ -2071,8 +2071,7 @@
             "format": "uuid"
           },
           "orgId": {
-            "type": "string",
-            "format": "uuid"
+            "type": "string"
           },
           "projectId": {
             "type": ["string", "null"],
@@ -2341,8 +2340,8 @@
           },
           "date": {
             "type": "string",
-            "format": "date",
-            "description": "Day of the work, `YYYY-MM-DD`."
+            "format": "date-time",
+            "description": "Day of the work as midnight UTC, for example `2026-04-06T00:00:00.000Z`."
           },
           "durationMinutes": {
             "type": "integer",
@@ -2434,8 +2433,8 @@
           },
           "date": {
             "type": "string",
-            "format": "date",
-            "description": "Day of the work, `YYYY-MM-DD`."
+            "format": "date-time",
+            "description": "Day of the work as midnight UTC, for example `2026-04-06T00:00:00.000Z`."
           },
           "durationMinutes": {
             "type": "integer",
