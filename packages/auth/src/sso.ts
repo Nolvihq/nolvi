@@ -1,7 +1,7 @@
 import { sso } from "@better-auth/sso";
 import type { SSOUserResolution, SSOUserResolutionInput } from "@better-auth/sso";
 import { APIError, type DBTransactionAdapter } from "better-auth";
-import { SSO_PROVIDER_ID_PATTERN } from "@nolvi/shared";
+import { SSO_PROVIDER_ID_PATTERN, isSsoJitRole } from "@nolvi/shared";
 import { oauthIssuerUrl } from "./oauth";
 import { decideSsoResolution } from "./sso-policy";
 
@@ -96,20 +96,41 @@ export function ssoCallbackProviderId(context: unknown): string | null {
   return typeof providerId === "string" && SSO_PROVIDER_ID_PATTERN.test(providerId) ? providerId : null;
 }
 
+// Contextes d'endpoint dont le retour SSO est en train de créer un utilisateur. La marque vit aussi longtemps que le
+// contexte de la requête : aucun nettoyage, aucune fuite. Elle lie l'adhésion à la volée à un utilisateur créé par CE
+// retour : un ancien membre retiré, retrouvé par son compte SSO, n'est jamais réadmis par la création à la volée (D3).
+const ssoUserCreations = new WeakSet<object>();
+
+export function markSsoUserCreation(context: unknown): void {
+  if (typeof context === "object" && context !== null) ssoUserCreations.add(context);
+}
+
+export function isSsoUserCreation(context: unknown): boolean {
+  return typeof context === "object" && context !== null && ssoUserCreations.has(context);
+}
+
 function membershipRefused(): APIError {
   return new APIError("FORBIDDEN", { code: "SSO_MEMBERSHIP_REFUSED", message: "SSO membership refused" });
 }
 
 // Organisation active de la session ouverte par une connexion SSO : celle du fournisseur (D2), pas l'adhésion la plus
-// ancienne (l'org personnelle du membre). Sans adhésion, la session n'est pas ouverte : l'erreur annule la transaction.
+// ancienne (l'org personnelle du membre). Un utilisateur créé par ce retour reçoit son adhésion ici si la création à la
+// volée est ouverte (D3) : rôle viewer ou member, jamais owner, dans la transaction du retour, donc annulée avec lui.
+// Dans tous les autres cas sans adhésion, l'erreur annule la transaction : aucune session n'est ouverte.
 export async function ssoSessionOrganization(
   database: DBTransactionAdapter,
   params: { providerId: string; userId: string; isNewUser: boolean },
 ): Promise<string> {
   const provider = await readProvider(database, params.providerId);
   if (!provider?.organizationId) throw membershipRefused();
-  if (await isOrgMember(database, provider.organizationId, params.userId)) return provider.organizationId;
-  throw membershipRefused();
+  const organizationId = provider.organizationId;
+  if (await isOrgMember(database, organizationId, params.userId)) return organizationId;
+  if (!params.isNewUser || provider.jitEnabled !== true || !isSsoJitRole(provider.jitRole)) throw membershipRefused();
+  await database.create({
+    model: "member",
+    data: { organizationId, userId: params.userId, role: provider.jitRole, createdAt: new Date() },
+  });
+  return organizationId;
 }
 
 export function ssoPlugin() {

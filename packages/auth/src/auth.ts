@@ -15,7 +15,14 @@ import { describeError, formatLoggedError } from "./describe-error";
 import { resolveTrustedOrigins } from "./trusted-origins";
 import { oauthPlugins } from "./oauth";
 import { guardOAuthRegistration } from "./guard-oauth-registration";
-import { SSO_DISABLED_PATHS, ssoCallbackProviderId, ssoPlugin, ssoSessionOrganization } from "./sso";
+import {
+  SSO_DISABLED_PATHS,
+  isSsoUserCreation,
+  markSsoUserCreation,
+  ssoCallbackProviderId,
+  ssoPlugin,
+  ssoSessionOrganization,
+} from "./sso";
 import { ssoGuards } from "./sso-guards";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
@@ -173,7 +180,13 @@ export const auth = betterAuth({
       create: {
         // D-03 : une instance fermée sans SMTP ne peut pas vérifier d'email, le compte est créé vérifié.
         // La reprise D-06 (plan 01) couvre les comptes antérieurs à la phase.
-        before: async (user) => (smtpConfigured ? undefined : { data: { ...user, emailVerified: true } }),
+        // Création par le retour SSO : le contexte est marqué pour que le hook de session ajoute l'adhésion (D3).
+        before: async (user, context) => {
+          if (ssoCallbackProviderId(context) !== null) markSsoUserCreation(context);
+          return smtpConfigured ? undefined : { data: { ...user, emailVerified: true } };
+        },
+        // Un utilisateur SSO a déjà son adhésion au commit (écrite par le hook de session dans la transaction du
+        // retour) : ensureUserOrganization la trouve et ne crée ni org personnelle ni rôle owner.
         after: async (user, context) => {
           const body = context?.body as { acceptTerms?: unknown } | undefined;
           // Versions relues dans l'env à chaque appel, pas figées à l'import.
@@ -215,7 +228,7 @@ export const auth = betterAuth({
             const activeOrganizationId = await ssoSessionOrganization(database, {
               providerId: ssoProviderId,
               userId: session.userId,
-              isNewUser: false,
+              isNewUser: isSsoUserCreation(context),
             });
             return { data: { ...session, activeOrganizationId } };
           }
