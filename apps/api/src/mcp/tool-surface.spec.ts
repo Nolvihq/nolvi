@@ -83,6 +83,7 @@ interface SchemaNode {
 }
 interface ToolListing {
   name: string;
+  title?: string;
   description?: string;
   annotations?: Record<string, unknown>;
   inputSchema: SchemaNode;
@@ -155,7 +156,7 @@ describe("surface d'outils MCP figée (MCP-03, D-11)", () => {
       const tools = await listTools(key());
       expect(tools).toHaveLength(17);
       for (const tool of tools) {
-        const found = forbiddenIn(`${tool.name} ${tool.description ?? ""}`, locale);
+        const found = forbiddenIn(`${tool.name} ${tool.title ?? ""} ${tool.description ?? ""}`, locale);
         expect(found, `${tool.name} (${locale}) contient un mot d'action interdit`).toEqual([]);
       }
     },
@@ -178,6 +179,10 @@ describe("surface d'outils MCP figée (MCP-03, D-11)", () => {
       const sibling = french.find((candidate) => candidate.name === tool.name);
       expect(tool.description, tool.name).not.toBe(sibling?.description);
       expect(tool.description, tool.name).not.toMatch(/^mcp./);
+      // Titre lisible (répertoire Claude) : présent, traduit, sans clé de catalogue.
+      expect(tool.title, tool.name).toBeTruthy();
+      expect(tool.title, tool.name).not.toBe(sibling?.title);
+      expect(tool.title, tool.name).not.toMatch(/^(tools|mcp)\./);
       expect(undescribedProperties(tool.inputSchema, tool.name)).toEqual([]);
       for (const text of describedTexts(tool.inputSchema)) expect(text, tool.name).not.toMatch(/^mcp.|^[a-z_]+(.[a-z_]+)+$/);
     }
@@ -196,6 +201,14 @@ describe("surface d'outils MCP figée (MCP-03, D-11)", () => {
       } else {
         expect(tool.annotations, tool.name).toEqual({ readOnlyHint: true, openWorldHint: false });
       }
+    }
+  });
+
+  it("organisation francophone : chaque outil a un titre lisible, sans clé de catalogue", async () => {
+    for (const tool of await listTools(fullKey)) {
+      expect(typeof tool.title, tool.name).toBe("string");
+      expect(tool.title?.trim(), tool.name).toBeTruthy();
+      expect(tool.title, tool.name).not.toMatch(/^(tools|mcp)\./);
     }
   });
 
