@@ -167,6 +167,13 @@ describe("docs/api/README.md (INT-04)", () => {
     expect(text).toMatch(/raw body/i);
   });
 
+  it("ne parle pas de clé expirée : une clé n'a pas de date d'expiration, seulement une révocation (LO-02)", () => {
+    const spec = readFileSync(resolve(ROOT, "docs/api/openapi.v1.json"), "utf8");
+
+    expect(readme()).not.toMatch(/expired/i);
+    expect(spec).not.toMatch(/expired/i);
+  });
+
   it("renvoie à la spec OpenAPI et à sa route", () => {
     const text = readme();
 
