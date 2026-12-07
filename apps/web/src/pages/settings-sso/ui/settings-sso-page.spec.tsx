@@ -4,7 +4,7 @@ import type { SsoProviderDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { RedirectUriField } from "./sso-detail-card";
 import { SsoSettingsView } from "./settings-sso-page";
-import { SsoForm, type SsoFormProps } from "./sso-form";
+import { SsoForm, type SsoCreateFormProps, type SsoEditFormProps } from "./sso-form";
 
 // Lecture et accès réservé de /settings/sso (SSO-01, D6, D8). Rendu statique en français : les états sont des
 // composants de présentation pilotés par props, la logique d'accès est dans useIsOwner et ssoSettingsQuery.
@@ -138,7 +138,7 @@ describe("RedirectUriField", () => {
 // Formulaire de création (SSO-01, D3, D5, D6, T-02.2-34, T-02.2-36, T-02.2-37).
 const ORIGIN = "https://nolvi.exemple.fr";
 
-function renderForm(overrides: Partial<SsoFormProps> = {}): string {
+function renderForm(overrides: Partial<SsoCreateFormProps> = {}): string {
   return renderToStaticMarkup(
     <SsoForm mode="create" origin={ORIGIN} isPending={false} submitError={null} onSubmit={vi.fn()} onCancel={vi.fn()} {...overrides} />,
   );
@@ -256,5 +256,90 @@ describe("SsoSettingsView : création", () => {
 
     expect(html).toContain("Configurer le SSO");
     expect(html).toContain("Enregistrer le fournisseur");
+  });
+});
+
+// Formulaire de modification (SSO-01, D5, D6, T-02.2-46, T-02.2-47).
+function renderEditForm(overrides: Partial<SsoEditFormProps> = {}): string {
+  return renderToStaticMarkup(
+    <SsoForm mode="edit" provider={provider} isPending={false} submitError={null} onSubmit={vi.fn()} onCancel={vi.fn()} {...overrides} />,
+  );
+}
+
+// Vrai si un champ <input> porte exactement cette valeur (les autres balises ne comptent pas).
+const hasInputValue = (html: string, value: string): boolean =>
+  (html.match(/<input[^>]*>/g) ?? []).some((input) => input.includes(`value="${value}"`));
+
+describe("SsoForm : modification", () => {
+  const html = renderEditForm();
+
+  it("titre et boutons propres à la modification", () => {
+    expect(html).toContain("Modifier le fournisseur");
+    expect(html).toContain("Enregistrer les modifications");
+    expect(html).toContain("Annuler la modification");
+    expect(html).not.toContain("Enregistrer le fournisseur");
+  });
+
+  it("identifiant et émetteur en texte en lecture seule, jamais en champ de saisie", () => {
+    expect(html).toContain(">acme<");
+    expect(html).toContain("https://auth.exemple.fr/application/o/nolvi/");
+    expect(hasInputValue(html, "acme")).toBe(false);
+    expect(hasInputValue(html, "https://auth.exemple.fr/application/o/nolvi/")).toBe(false);
+    expect(html).not.toContain('id="sso-provider-id"');
+    expect(html).not.toContain('id="sso-issuer"');
+    expect(html).not.toContain('type="url"');
+  });
+
+  it("identifiant client et secret vides avec l'aide de conservation, secret jamais prérempli", () => {
+    expect(html).toContain("Actuel : se termine par a1b2. Laissez vide pour le conserver.");
+    expect(html).toContain("Laissez vide pour conserver le secret actuel.");
+    expect(html).toMatch(/<input[^>]*id="sso-client-id"[^>]*value=""|<input[^>]*value=""[^>]*id="sso-client-id"/);
+    expect(html).toMatch(/<input[^>]*type="password"[^>]*value=""|<input[^>]*value=""[^>]*type="password"/);
+    expect(html).toContain('autoComplete="new-password"');
+    expect(html).not.toContain("Collez le secret fourni");
+  });
+
+  it("domaines, interrupteur et rôle préremplis", () => {
+    expect(hasInputValue(html, "nolvi.test, acme.fr")).toBe(true);
+    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain("Rôle des nouveaux comptes");
+  });
+
+  it("l'adresse de redirection vient du DTO, sans la note d'origine de confiance", () => {
+    expect(html).toContain(`value="${REDIRECT_URI}"`);
+    expect(html).not.toContain("BETTER_AUTH_TRUSTED_ORIGINS");
+  });
+
+  it("identity_locked : texte fixe dans le bloc alerte, identifiant client invalide, message brut absent", () => {
+    const error = new ApiError(409, { code: "identity_locked", message: "MESSAGE BRUT DU SERVEUR" });
+    const locked = renderEditForm({ submitError: error });
+
+    expect(locked).toContain('role="alert"');
+    expect(locked).toContain("L&#x27;identifiant client ne peut plus changer");
+    expect(locked).toMatch(/<input[^>]*id="sso-client-id"[^>]*aria-invalid="true"|<input[^>]*aria-invalid="true"[^>]*id="sso-client-id"/);
+    expect(locked).not.toContain("MESSAGE BRUT DU SERVEUR");
+  });
+
+  it("aucun bloc alerte sans erreur", () => {
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it("en attente : bouton désactivé avec le libellé d'enregistrement", () => {
+    const pending = renderEditForm({ isPending: true });
+
+    expect(pending).toContain("Enregistrement…");
+    expect(pending).toMatch(/<button[^>]*type="submit"[^>]*disabled=""|<button[^>]*disabled=""[^>]*type="submit"/);
+  });
+});
+
+describe("SsoSettingsView : modification", () => {
+  it("rend le formulaire de modification dans la page", () => {
+    const html = renderView({
+      kind: "edit",
+      form: { mode: "edit", provider, isPending: false, submitError: null, onSubmit: vi.fn(), onCancel: vi.fn() },
+    });
+
+    expect(html).toContain("Enregistrer les modifications");
+    expect(html).not.toContain("Supprimer le fournisseur");
   });
 });

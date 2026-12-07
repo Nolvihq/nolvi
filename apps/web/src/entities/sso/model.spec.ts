@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { SsoProviderDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import {
+  buildSsoUpdate,
   EMPTY_SSO_FORM_VALUES,
   firstInvalidSsoField,
   isHttpsIssuer,
@@ -10,8 +12,10 @@ import {
   redirectUriPreview,
   ssoErrorField,
   ssoErrorMessageKey,
+  ssoFormValuesFromProvider,
   ssoPageState,
   toCreateSsoInput,
+  validateSsoEditForm,
   validateSsoForm,
   type SsoFormValues,
 } from "./model";
@@ -94,6 +98,7 @@ describe("ssoErrorField", () => {
   });
 
   it("aucun champ pour les autres erreurs", () => {
+    expect(ssoErrorField(codeError(409, "identity_locked"))).toBe("clientId");
     expect(ssoErrorField(codeError(409, "provider_exists"))).toBeNull();
     expect(ssoErrorField(new ApiError(500))).toBeNull();
     expect(ssoErrorField(new Error("boom"))).toBeNull();
@@ -206,5 +211,98 @@ describe("ssoPageState", () => {
 
   it("D8 : un fournisseur existant l'emporte sur la création en cours", () => {
     expect(ssoPageState({ ...base, hasProvider: true, isCreating: true })).toBe("read");
+  });
+});
+
+// Modification (SSO-01, D5, D6) : seuls les champs changés ou non vides partent, jamais l'émetteur ni l'identifiant.
+const initialProvider: SsoProviderDto = {
+  providerId: "acme",
+  issuer: "https://auth.exemple.fr/application/o/nolvi/",
+  domains: ["nolvi.test", "acme.fr"],
+  clientIdLastFour: "a1b2",
+  jitEnabled: false,
+  jitRole: "viewer",
+  redirectURI: "https://nolvi.exemple.fr/api/auth/sso/callback/acme",
+};
+
+describe("ssoFormValuesFromProvider", () => {
+  it("préremplit domaines, interrupteur et rôle, jamais les identifiants client", () => {
+    expect(ssoFormValuesFromProvider({ ...initialProvider, jitEnabled: true, jitRole: "member" })).toEqual({
+      providerId: "acme",
+      issuer: "https://auth.exemple.fr/application/o/nolvi/",
+      clientId: "",
+      clientSecret: "",
+      domains: "nolvi.test, acme.fr",
+      jitEnabled: true,
+      jitRole: "member",
+    });
+  });
+});
+
+describe("buildSsoUpdate", () => {
+  const unchanged = ssoFormValuesFromProvider(initialProvider);
+
+  it("rend {} quand rien ne change et que les deux identifiants sont vides", () => {
+    expect(buildSsoUpdate(initialProvider, unchanged)).toEqual({});
+  });
+
+  it("n'envoie que le secret quand seul le secret est saisi", () => {
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, clientSecret: " s " })).toEqual({ clientSecret: "s" });
+  });
+
+  it("n'envoie que l'identifiant client quand seul celui-ci est saisi", () => {
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, clientId: "nouveau" })).toEqual({ clientId: "nouveau" });
+  });
+
+  it("n'envoie que les domaines quand seuls les domaines changent", () => {
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, domains: "Acme.fr" })).toEqual({ domains: ["acme.fr"] });
+  });
+
+  it("ne considère pas un simple changement d'ordre ou de casse comme une modification", () => {
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, domains: "ACME.fr, nolvi.test" })).toEqual({});
+  });
+
+  it("envoie l'interrupteur et le rôle quand la création de comptes est allumée avec membre", () => {
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, jitEnabled: true, jitRole: "member" })).toEqual({
+      jitEnabled: true,
+      jitRole: "member",
+    });
+  });
+
+  it("n'envoie que le rôle quand seul le rôle change", () => {
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, jitRole: "member" })).toEqual({ jitRole: "member" });
+  });
+
+  it("n'envoie jamais un identifiant client ou un secret vide ou blanc", () => {
+    const update = buildSsoUpdate(initialProvider, { ...unchanged, clientId: "", clientSecret: "   " });
+
+    expect(update).not.toBeNull();
+    expect(Object.keys(update ?? {})).not.toContain("clientId");
+    expect(Object.keys(update ?? {})).not.toContain("clientSecret");
+  });
+
+  it("n'envoie jamais l'émetteur ni l'identifiant du fournisseur, même modifiés dans les valeurs", () => {
+    const update = buildSsoUpdate(initialProvider, { ...unchanged, issuer: "https://autre.exemple.fr", providerId: "autre" });
+
+    expect(Object.keys(update ?? {})).not.toContain("issuer");
+    expect(Object.keys(update ?? {})).not.toContain("providerId");
+  });
+
+  it("rend null quand les domaines saisis sont invalides", () => {
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, domains: "a@b.fr" })).toBeNull();
+    expect(buildSsoUpdate(initialProvider, { ...unchanged, domains: "" })).toBeNull();
+  });
+});
+
+describe("validateSsoEditForm", () => {
+  const unchanged = ssoFormValuesFromProvider(initialProvider);
+
+  it("accepte les deux identifiants vides : ils sont conservés", () => {
+    expect(validateSsoEditForm(unchanged)).toEqual({});
+  });
+
+  it("ne vérifie que les domaines", () => {
+    expect(validateSsoEditForm({ ...unchanged, domains: " , " })).toEqual({ domains: "required" });
+    expect(validateSsoEditForm({ ...unchanged, domains: "a@b.fr" })).toEqual({ domains: "format" });
   });
 });
