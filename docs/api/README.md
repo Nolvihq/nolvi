@@ -22,7 +22,7 @@ curl -H "Authorization: Bearer nolvi_live_XXXXXXXX" https://nolvi.example.com/ap
 ## Reference
 
 - The OpenAPI 3.1 document is served without a key at `GET /api/v1/openapi.json`. The same file is in this
-  repository: [openapi.v1.json](openapi.v1.json).
+  repository: [openapi.v1.json](openapi.v1.json). The served copy names your instance as its server (the public address in `BETTER_AUTH_URL`); the file in the repository keeps the placeholder `https://nolvi.example.com`.
 - It describes every operation, its parameters and bounds, its response shapes and its error cases. A test fails when a
   route exists without an entry in the document, or when an entry has no route.
 - Use it to generate a client or to build nodes for an automation platform. The prose of this guide is the place to
