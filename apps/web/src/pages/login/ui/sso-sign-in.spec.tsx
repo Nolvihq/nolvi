@@ -14,7 +14,8 @@ describe("SsoSignInView, mode un fournisseur", () => {
     const html = rendre(UN_FOURNISSEUR);
 
     expect(html).toContain("Se connecter avec le SSO");
-    expect(html).toMatch(/aria-hidden="true"[^>]*>(?:(?!<\/div>).)*>ou</);
+    expect(html).toContain('<div class="flex items-center gap-4" aria-hidden="true">');
+    expect(html).toContain(">ou</span>");
     expect(html.match(/<button/g)).toHaveLength(1);
     expect(html).not.toContain("<input");
   });
@@ -31,7 +32,7 @@ describe("SsoSignInView, mode un fournisseur", () => {
     const html = rendre(UN_FOURNISSEUR, "pending");
 
     expect(html).toContain("Redirection…");
-    expect(html).toContain("disabled");
+    expect(html).toContain('disabled=""');
     expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain("Se connecter avec le SSO");
   });
@@ -42,6 +43,6 @@ describe("SsoSignInView, mode un fournisseur", () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain("Impossible de démarrer la connexion SSO. Réessayez ou utilisez votre mot de passe.");
     expect(html).toContain("Se connecter avec le SSO");
-    expect(html).not.toContain("disabled");
+    expect(html).not.toContain('disabled=""');
   });
 });

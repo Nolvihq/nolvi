@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateSsoProviderInput, SsoProviderDto, SsoSettingsDto, UpdateSsoProviderInput } from "@nolvi/shared";
+import type {
+  CreateSsoProviderInput,
+  PublicSsoConfigDto,
+  SsoProviderDto,
+  SsoSettingsDto,
+  UpdateSsoProviderInput,
+} from "@nolvi/shared";
 import { api } from "@/shared/api/client";
+import { publicApi } from "@/shared/api/public-client";
 import { isRetryable } from "@/entities/profitability/model";
 
 // Fournisseur SSO de l'org (phase 02.2). GET et écritures réservés à l'owner côté serveur (403).
@@ -52,5 +59,18 @@ export function useUpdateSsoProvider() {
     onSuccess: (provider) => {
       queryClient.setQueryData<SsoSettingsDto>(SSO_SETTINGS_KEY, { provider });
     },
+  });
+}
+
+// Config publique de l'écran de connexion : lue sans cookie (publicApi). `providerId` n'est présent que si
+// l'instance a exactement un fournisseur (D5). Pas de nouvelle tentative : en cas d'échec l'entrée SSO reste
+// simplement masquée et la connexion par mot de passe n'est pas touchée.
+export const PUBLIC_SSO_KEY = ["public-sso"] as const;
+
+export function usePublicSso() {
+  return useQuery({
+    queryKey: PUBLIC_SSO_KEY,
+    queryFn: () => publicApi.get<PublicSsoConfigDto>("/public/sso"),
+    retry: false,
   });
 }
