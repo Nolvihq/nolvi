@@ -36,14 +36,14 @@ describe("normalizeSsoIdInput", () => {
 describe("isSsoFailedReturn", () => {
   it.each([
     ["?sso=failed"],
-    ["?sso=failed&error=sso_not_a_member&error_description=x"],
+    ["?sso=failed&error=sso_refused&error_description=x"],
     // Retour réel observé (A9, 02.2-03-SUMMARY.md) : le code Better Auth suit sso=failed.
     ["?sso=failed&error=account+not+linked"],
   ])("est vrai pour %s", (search) => {
     expect(isSsoFailedReturn(search)).toBe(true);
   });
 
-  it.each([[""], ["?sso=1"], ["?error=sso_not_a_member"]])("est faux pour %j", (search) => {
+  it.each([[""], ["?sso=1"], ["?error=sso_refused"]])("est faux pour %j", (search) => {
     expect(isSsoFailedReturn(search)).toBe(false);
   });
 });

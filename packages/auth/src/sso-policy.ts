@@ -8,7 +8,11 @@ import { emailDomainOf, isSsoJitRole, normalizeSsoDomains } from "@nolvi/shared"
 // les specs e2e des plans 02.2-03 et 02.2-04 ne prouvent que le branchement. Tout ce qui manque ou paraît altéré
 // est refusé, il n'y a pas de rôle par défaut.
 
-export type SsoRejectCode =
+/** Code unique de tout refus de politique, seul à sortir dans l'URL de retour : la page ne dit jamais pourquoi (D5). */
+export const SSO_REFUSED_CODE = "sso_refused";
+
+/** Raison précise du refus : réservée au journal du serveur, jamais renvoyée au navigateur. */
+export type SsoRejectReason =
   | "sso_email_missing"
   | "sso_domain_not_allowed"
   | "sso_not_a_member"
@@ -29,10 +33,10 @@ export interface SsoResolutionInput {
 export type SsoResolution =
   | { action: "continue" }
   | { action: "link"; userId: string; profile: "preserve" }
-  | { action: "reject"; code: SsoRejectCode };
+  | { action: "reject"; code: typeof SSO_REFUSED_CODE; reason: SsoRejectReason };
 
-function reject(code: SsoRejectCode): SsoResolution {
-  return { action: "reject", code };
+function reject(reason: SsoRejectReason): SsoResolution {
+  return { action: "reject", code: SSO_REFUSED_CODE, reason };
 }
 
 export function decideSsoResolution(input: SsoResolutionInput): SsoResolution {

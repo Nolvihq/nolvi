@@ -3,7 +3,7 @@ import type { SSOUserResolution, SSOUserResolutionInput } from "@better-auth/sso
 import { APIError, type DBTransactionAdapter } from "better-auth";
 import { SSO_PROVIDER_ID_PATTERN, isSsoJitRole } from "@nolvi/shared";
 import { oauthIssuerUrl } from "./oauth";
-import { decideSsoResolution } from "./sso-policy";
+import { SSO_REFUSED_CODE, decideSsoResolution } from "./sso-policy";
 
 // Connexion unique (SSO) OIDC générique : @better-auth/sso 1.7.28, au même numéro que better-auth (D1).
 //
@@ -75,7 +75,7 @@ export async function resolveSsoUser(
   const email = input.providerUser.email.trim().toLowerCase();
   const existing = await database.findOne<{ id: string }>({ model: "user", where: [{ field: "email", value: email }] });
   const isMember = existing ? await isOrgMember(database, provider.organizationId, existing.id) : false;
-  return decideSsoResolution({
+  const decision = decideSsoResolution({
     email: input.providerUser.email,
     providerDomains: provider.domain,
     existingUserId: existing?.id ?? null,
@@ -83,6 +83,10 @@ export async function resolveSsoUser(
     jitEnabled: provider.jitEnabled,
     jitRole: provider.jitRole,
   });
+  if (decision.action !== "reject") return decision;
+  // D5 : la raison précise reste ici, au journal (ni email ni identifiant) ; le navigateur ne reçoit que le code unique.
+  console.warn("Nolvi : connexion SSO refusée", decision.reason);
+  return { action: "reject", code: decision.code };
 }
 
 const SSO_CALLBACK_PATH_PREFIX = "/sso/callback/";
@@ -110,7 +114,8 @@ export function isSsoUserCreation(context: unknown): boolean {
 }
 
 function membershipRefused(): APIError {
-  return new APIError("FORBIDDEN", { code: "SSO_MEMBERSHIP_REFUSED", message: "SSO membership refused" });
+  console.warn("Nolvi : connexion SSO refusée", "sso_membership_refused");
+  return new APIError("FORBIDDEN", { code: SSO_REFUSED_CODE });
 }
 
 // Organisation active de la session ouverte par une connexion SSO : celle du fournisseur (D2), pas l'adhésion la plus
