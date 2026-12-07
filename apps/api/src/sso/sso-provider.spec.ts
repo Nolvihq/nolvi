@@ -3,6 +3,7 @@ import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
+import { ssoSignIn } from "../test-helpers/sso-flow";
 
 // e2e de la configuration du fournisseur SSO par l'owner (plan 02.2-05, SSO-01, D1 D5 D6 D8) : vrai Postgres, vrai
 // plugin, faux fournisseur d'identité en boucle locale lancé AVANT le boot (son origine est de confiance). Un seul
@@ -20,13 +21,25 @@ async function orgIdOf(app: TestApp, userId: string): Promise<string> {
 
 interface ProviderRow {
   organizationId: string | null;
+  issuer: string;
   oidcConfig: string;
 }
 
 async function providerRow(app: TestApp, providerId: string): Promise<ProviderRow | null> {
   const rows = await app.basePrisma.$queryRaw<ProviderRow[]>`
-    SELECT "organizationId", "oidcConfig" FROM "ssoProvider" WHERE "providerId" = ${providerId}`;
+    SELECT "organizationId", issuer, "oidcConfig" FROM "ssoProvider" WHERE "providerId" = ${providerId}`;
   return rows[0] ?? null;
+}
+
+async function roleInOrg(app: TestApp, orgId: string, email: string): Promise<string | null> {
+  const rows = await app.basePrisma.$queryRaw<{ role: string }[]>`
+    SELECT m.role FROM member m JOIN "user" u ON u.id = m."userId"
+    WHERE m."organizationId" = ${orgId} AND u.email = ${email}`;
+  return rows[0]?.role ?? null;
+}
+
+function freshEmail(label: string): string {
+  return `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`;
 }
 
 describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner", () => {
@@ -43,6 +56,13 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
   const post = (cookie: string, body: unknown) =>
     fetch(`${app.baseUrl}${SSO_PATH}`, {
       method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify(body),
+    });
+
+  const patch = (cookie: string, body: unknown) =>
+    fetch(`${app.baseUrl}${SSO_PATH}`, {
+      method: "PATCH",
       headers: { "content-type": "application/json", cookie },
       body: JSON.stringify(body),
     });
@@ -216,6 +236,87 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
 
       expect(res.status).toBe(200);
       expect((await res.json()) as SsoSettingsDto).toEqual({ provider: null });
+    });
+  });
+
+  describe("modification par l'owner (PATCH, SSO-01)", () => {
+    it("jitEnabled et jitRole : le prochain retour SSO d'un inconnu crée un membre de rôle member", async () => {
+      const res = await patch(owner.cookie, { jitEnabled: true, jitRole: "member" });
+      const dto = (await res.json()) as SsoProviderDto;
+
+      expect(res.status).toBe(200);
+      expect(dto.jitEnabled).toBe(true);
+      expect(dto.jitRole).toBe("member");
+      expect(dto.domains).toEqual(["nolvi.test"]);
+
+      const email = freshEmail("patch-jit");
+      idp.setUser({ sub: "idp-sub-patch-jit", email, name: "Nouvelle recrue" });
+      const result = await ssoSignIn(app, { providerId: "acme" });
+
+      expect(result.location).not.toContain("sso=failed");
+      expect(await roleInOrg(app, orgA, email)).toBe("member");
+    });
+
+    it("domains : un membre hors des domaines est refusé au retour SSO, le rétablissement le réadmet", async () => {
+      idp.setUser({ sub: "idp-sub-patch-member", email: member.email, name: "Membre" });
+
+      const narrowed = await patch(owner.cookie, { domains: ["acme.test"] });
+      expect(narrowed.status).toBe(200);
+      expect(((await narrowed.json()) as SsoProviderDto).domains).toEqual(["acme.test"]);
+      const refused = await ssoSignIn(app, { providerId: "acme" });
+      expect(refused.location).toContain("sso=failed");
+      expect(refused.cookie).toBe("");
+
+      const restored = await patch(owner.cookie, { domains: ["nolvi.test"] });
+      expect(restored.status).toBe(200);
+      const admitted = await ssoSignIn(app, { providerId: "acme" });
+      expect(admitted.location).not.toContain("sso=failed");
+      expect(admitted.cookie).not.toBe("");
+    });
+
+    it("clientSecret : le nouveau secret sert au retour suivant, clientId et PKCE restent, le secret n'est pas renvoyé (D1 D6)", async () => {
+      const rotated = "fake-client-secret-rotated";
+      idp.rotateSecret(rotated);
+      idp.setUser({ sub: "idp-sub-patch-member", email: member.email, name: "Membre" });
+      const before = await ssoSignIn(app, { providerId: "acme" });
+      expect(before.cookie).toBe("");
+
+      const res = await patch(owner.cookie, { clientSecret: rotated });
+      const text = await res.text();
+
+      expect(res.status).toBe(200);
+      expect(text).not.toContain(rotated);
+      expect(text).not.toContain("clientSecret");
+      const config = JSON.parse((await providerRow(app, "acme"))?.oidcConfig ?? "{}") as {
+        clientId?: string;
+        pkce?: boolean;
+        scopes?: string[];
+      };
+      expect(config.clientId).toBe(idp.client.clientId);
+      expect(config.pkce).toBe(true);
+      expect(config.scopes).toEqual(["openid", "email", "profile"]);
+      const after = await ssoSignIn(app, { providerId: "acme" });
+      expect(after.location).not.toContain("sso=failed");
+      expect(after.cookie).not.toBe("");
+    });
+
+    it("un émetteur et un providerId dans le corps sont ignorés (D5)", async () => {
+      const res = await patch(owner.cookie, { issuer: "https://other.example.com", providerId: "autre" });
+      const dto = (await res.json()) as SsoProviderDto;
+
+      expect(res.status).toBe(200);
+      expect(dto.issuer).toBe(idp.issuer);
+      expect(dto.providerId).toBe("acme");
+      expect((await providerRow(app, "acme"))?.issuer).toBe(idp.issuer);
+      expect(await providerRow(app, "autre")).toBeNull();
+    });
+
+    it("un corps vide répond 200 avec le fournisseur courant", async () => {
+      const current = (await (await get(owner.cookie)).json()) as SsoSettingsDto;
+      const res = await patch(owner.cookie, {});
+
+      expect(res.status).toBe(200);
+      expect((await res.json()) as SsoProviderDto).toEqual(current.provider);
     });
   });
 });

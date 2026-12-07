@@ -19,6 +19,8 @@ export interface FakeOidcIdp {
   issuer: string;
   origin: string;
   client: { clientId: string; clientSecret: string };
+  /** Change le secret accepté à l'échange du code (rotation chez le fournisseur) ; `client.clientSecret` le reflète. */
+  rotateSecret: (value: string) => void;
   setUser: (claims: FakeIdpClaims) => void;
   lastAuthorize: () => URLSearchParams | null;
   stop: () => Promise<void>;
@@ -60,6 +62,8 @@ export async function startFakeOidcIdp(opts: { omitJwksUri?: boolean } = {}): Pr
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const publicJwk: JWK = { ...(await exportJWK(publicKey)), kid: KEY_ID, alg: "RS256", use: "sig" };
 
+  // Copie par instance : la rotation d'un faux fournisseur ne doit pas changer le secret des autres.
+  const client = { ...FAKE_CLIENT };
   let currentUser: FakeIdpClaims = { sub: "fake-sub-default", email: "default@nolvi.test" };
   let lastAuthorizeQuery: URLSearchParams | null = null;
   const codes = new Map<string, PendingCode>();
@@ -69,7 +73,7 @@ export async function startFakeOidcIdp(opts: { omitJwksUri?: boolean } = {}): Pr
   async function handleToken(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const form = await readForm(req);
     const credentials = clientCredentials(req, form);
-    if (credentials.id !== FAKE_CLIENT.clientId || credentials.secret !== FAKE_CLIENT.clientSecret) {
+    if (credentials.id !== client.clientId || credentials.secret !== client.clientSecret) {
       return sendJson(res, 401, { error: "invalid_client" });
     }
     const code = form.get("code") ?? "";
@@ -96,7 +100,7 @@ export async function startFakeOidcIdp(opts: { omitJwksUri?: boolean } = {}): Pr
     })
       .setProtectedHeader({ alg: "RS256", kid: KEY_ID })
       .setIssuer(issuer)
-      .setAudience(FAKE_CLIENT.clientId)
+      .setAudience(client.clientId)
       .setSubject(pending.claims.sub)
       .setIssuedAt(now)
       .setExpirationTime(now + ID_TOKEN_TTL_SECONDS)
@@ -166,7 +170,10 @@ export async function startFakeOidcIdp(opts: { omitJwksUri?: boolean } = {}): Pr
   return {
     issuer,
     origin,
-    client: FAKE_CLIENT,
+    client,
+    rotateSecret: (value) => {
+      client.clientSecret = value;
+    },
     setUser: (claims) => {
       currentUser = claims;
     },
