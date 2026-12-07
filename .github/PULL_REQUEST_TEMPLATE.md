@@ -17,7 +17,7 @@
 - [ ] Translations are updated together: FR and EN catalogues, with no hardcoded user-facing text.
 - [ ] Schema changes are a migration applied with `prisma migrate deploy`, never `prisma db push`.
 - [ ] No secret, token, credential or private path is committed (including in test fixtures and logs).
-- [ ] MCP tools and API endpoints never issue, send, sign, delete or transmit: drafts only.
+- [ ] MCP tools and API endpoints never issue, send, sign, delete or transmit business documents (drafts only): `DELETE /api/v1/webhooks/{id}` and `PATCH /api/v1/deals/{id}` are the only exceptions, as configuration and CRM data.
 - [ ] Documentation for contributors and operators is written in English.
 - [ ] Commits carry no `Co-Authored-By` trailer or other AI attribution.
 - [ ] I have signed the CLA (see [CONTRIBUTING.md](../CONTRIBUTING.md)); the CLA check on this pull request passes.

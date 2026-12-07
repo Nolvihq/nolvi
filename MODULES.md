@@ -152,9 +152,14 @@ envelope of `v1/api-response.ts`.
 - Read tools carry `READ_TOOL_ANNOTATIONS`, write tools `WRITE_TOOL_ANNOTATIONS`. A tool
   without `readOnlyHint: true` is hidden from a read-only connection.
 - Tools create and edit drafts only. Issuing, sending, signing, deleting and transmitting
-  stay in the Nolvi UI. Tool names and descriptions do not use those verbs.
+  business documents (proposals, invoices, credit notes, contracts) stay in the Nolvi UI.
+  Tool names and descriptions do not use those verbs.
 - `apps/api/src/mcp/tool-surface.spec.ts` freezes the list of tools. A new tool fails it
   until a reviewer adds the tool to `REVIEWED_TOOLS`.
+
+The public REST API follows the same rule for business documents. Two routes act on data that is
+not a business document and are allowed: `DELETE /api/v1/webhooks/{id}` removes a webhook endpoint
+(configuration) and `PATCH /api/v1/deals/{id}` edits a deal (CRM data).
 
 E-invoicing (connecting a platform, sending, retrying) is a Nolvi UI action only, owner-only, and is not
 exposed through `/api/v1` or MCP (checked by `apps/api/src/einvoicing/agent-surface.spec.ts`).
