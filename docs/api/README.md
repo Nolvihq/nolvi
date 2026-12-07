@@ -144,6 +144,13 @@ See the next section.
 A webhook endpoint is a URL of yours that receives an event as a signed `POST`. Use HTTPS: the body carries business
 data, and the signature protects the body but not the secrecy of the channel.
 
+The URL must use `https` and resolve to a public address. A URL that points to the instance itself, a private network
+(for example `10.0.0.0/8` or `192.168.0.0/16`), a link-local address such as the cloud metadata service
+`169.254.169.254`, or another reserved range answers 400 when you register it. The address is checked again when each
+delivery connects, so a name that later resolves to a private address gets a `FAILED` delivery and no request. A
+self-hosted instance that delivers to a receiver on its own network, such as n8n, sets
+`WEBHOOK_ALLOW_PRIVATE_TARGETS=true`: `http` and private addresses are then accepted.
+
 Events:
 
 | Event | Sent when |
@@ -171,7 +178,7 @@ These routes keep their original raw answers: there is no `{ success, data }` en
 - Each delivery is one `POST` with a JSON body: the fields of the event, nothing else. The request has a 10 second
   timeout.
 - There is one attempt and no automatic retry. Any 2xx answer marks the delivery `DELIVERED`. Any other answer, a
-  timeout or a network error marks it `FAILED`. Retry a failed delivery with the replay route.
+  timeout or a network error marks it `FAILED`. Redirects are not followed: a 3xx answer marks it `FAILED`. Retry a failed delivery with the replay route.
 - A replay signs again with a new timestamp, so the replayed request passes the 5 minute check of the verifier below.
   The original delivery keeps its row and its `attemptCount` goes up; the replay is recorded as a new delivery.
 - Headers:

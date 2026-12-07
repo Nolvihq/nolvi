@@ -126,5 +126,10 @@
     "viewer_creator": "Cette clé API a été créée par un membre en lecture seule : cette opération lui est refusée.",
     "legacy_key_no_user": "Cette clé API n'est rattachée à aucun utilisateur : créez une nouvelle clé pour écrire des données.",
     "empty_patch": "Indiquez au moins un champ à modifier : title, status ou amount."
+  },
+  "webhooks": {
+    "target_invalid": "L'URL du webhook doit être une adresse http ou https valide.",
+    "target_https_required": "L'URL du webhook doit utiliser https.",
+    "target_private_address": "Cette URL de webhook vise une adresse du réseau privé ou local."
   }
 }

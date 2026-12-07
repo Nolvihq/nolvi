@@ -126,5 +126,10 @@
     "viewer_creator": "This API key was created by a read-only member: this operation is refused.",
     "legacy_key_no_user": "This API key is not linked to any user: create a new key to write data.",
     "empty_patch": "Provide at least one field to change: title, status or amount."
+  },
+  "webhooks": {
+    "target_invalid": "The webhook URL must be a valid http or https address.",
+    "target_https_required": "Webhook URLs must use https.",
+    "target_private_address": "This webhook URL points to a private or local network address."
   }
 }

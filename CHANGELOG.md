@@ -43,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Factur-X service runs on Python 3.13 (`python:3.13-slim`) instead of 3.12. See "Python 3.13 for Factur-X" in
   [UPGRADE.md](UPGRADE.md).
 
+### Security
+- Outgoing webhooks only reach `https` URLs that resolve to public addresses. A URL pointing to the instance, a private
+  network or the cloud metadata service answers 400, the address is checked again when each delivery connects, and
+  redirects are no longer followed. An instance that delivers to its own network sets
+  `WEBHOOK_ALLOW_PRIVATE_TARGETS=true`. See "Outgoing webhooks: public https targets only" in [UPGRADE.md](UPGRADE.md).
+
 ## [1.4.0] - 2026-12-05
 
 Nolvi can now run without Docker and without S3.

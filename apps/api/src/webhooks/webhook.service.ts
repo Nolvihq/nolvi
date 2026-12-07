@@ -1,9 +1,10 @@
-import { Injectable, Inject, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, Inject, NotFoundException } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { basePrisma } from "@nolvi/db";
 import { forOrg } from "@nolvi/db";
 import { encryptWebhookSecret } from "./webhook-crypto";
 import { WebhookDispatchListener } from "./webhook-dispatch.listener";
+import { assertWebhookUrlAllowed, WebhookTargetError } from "./webhook-target";
 import type { CreateWebhookEndpointDto } from "./dto/create-webhook-endpoint.dto";
 
 // WebhookService — CRUD WebhookEndpoint + list/replay WebhookDelivery (API-03/05).
@@ -18,6 +19,22 @@ import type { CreateWebhookEndpointDto } from "./dto/create-webhook-endpoint.dto
 //
 // T-5-replay-xtenant : replayDelivery vérifie que la delivery appartient à l'org via JOIN.
 //   Cross-org → 404 (anti-énumération).
+
+// Clés littérales (lues par la garde i18n-keys) : une par motif de refus de l'URL (MD-04).
+const TARGET_REFUSAL_KEYS = {
+  invalid_url: "api.webhooks.target_invalid",
+  https_required: "api.webhooks.target_https_required",
+  private_address: "api.webhooks.target_private_address",
+} as const;
+
+async function assertTargetOrBadRequest(url: string): Promise<void> {
+  try {
+    await assertWebhookUrlAllowed(url);
+  } catch (err) {
+    if (err instanceof WebhookTargetError) throw new BadRequestException({ i18nKey: TARGET_REFUSAL_KEYS[err.reason] });
+    throw err;
+  }
+}
 
 type AnyEndpoint = {
   id: string;
@@ -43,6 +60,8 @@ export class WebhookService {
     orgId: string,
     dto: CreateWebhookEndpointDto,
   ): Promise<{ id: string; url: string; events: unknown; active: boolean; secret: string }> {
+    // MD-04 : https et adresse publique, sauf WEBHOOK_ALLOW_PRIVATE_TARGETS=true. L'envoi revérifie à la connexion.
+    await assertTargetOrBadRequest(dto.url);
     const plainSecret = randomBytes(32).toString("hex");
     const encryptedSecret = encryptWebhookSecret(plainSecret);
 

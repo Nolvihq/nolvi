@@ -1023,11 +1023,14 @@ describe("docs/self-hosting.md : section des artefacts", () => {
     }
   });
 
-  it("CHANGELOG.md annonce les artefacts sous Unreleased", () => {
+  // Les artefacts sont sortis en 1.4.0 : la version qui les annonce le fait sous « ### Added ». L'ancienne coupe s'arrêtait
+  // au premier « ### Security » du fichier et ne tenait que tant que Unreleased n'en avait pas.
+  it("CHANGELOG.md annonce les artefacts dans une section Added", () => {
     const changelog = read("CHANGELOG.md");
-    const unreleased = changelog.slice(changelog.indexOf("## [Unreleased]"), changelog.indexOf("### Security"));
+    const mention = changelog.indexOf("SHA256SUMS");
+    const release = changelog.slice(changelog.lastIndexOf("\n## [", mention), mention);
 
-    expect(unreleased).toContain("### Added");
-    expect(unreleased).toContain("SHA256SUMS");
+    expect(mention).toBeGreaterThan(-1);
+    expect(release).toContain("### Added");
   });
 });

@@ -3,6 +3,7 @@ import { OnEvent } from "@nestjs/event-emitter";
 import { basePrisma, db } from "@nolvi/db";
 import { decryptWebhookSecret } from "./webhook-crypto";
 import { signWebhookPayload } from "./webhook-signature";
+import { postWebhook } from "./webhook-target";
 import type {
   DealCreatedEvent,
   ProposalSignedEvent,
@@ -24,9 +25,13 @@ import type {
 //
 // Sécurité (T-5-dos-slow) : AbortSignal.timeout(10_000) — 10s timeout par requête.
 //
+// Sécurité (MD-04) : postWebhook refuse une cible privée à la connexion et ne suit aucune redirection (3xx → FAILED).
+//
 // Pitfall 2 : WebhookDelivery hors SCOPED_MODELS → basePrisma direct (jamais forOrg().webhookDelivery).
 //
 // FOUND-05 : ce listener est dans apps/api — les packages domain ne connaissent pas ce module.
+
+const DELIVERY_TIMEOUT_MS = 10_000;
 
 type AnyEndpoint = {
   id: string;
@@ -123,9 +128,9 @@ export class WebhookDispatchListener {
       // PENDING, et n'interrompt pas la livraison aux autres endpoints de l'organisation.
       const secret = decryptWebhookSecret(endpoint.secret);
       const signatures = signWebhookPayload(secret, ts, event, body);
-      const res = await fetch(endpoint.url, {
-        method: "POST",
-        headers: {
+      const status = await postWebhook(
+        endpoint.url,
+        {
           "Content-Type": "application/json",
           "X-Nolvi-Event": event,
           "X-Nolvi-Timestamp": ts,
@@ -136,20 +141,21 @@ export class WebhookDispatchListener {
         },
         body,
         // T-5-dos-slow : 10s timeout — le listener ne bloque pas la requête source.
-        signal: AbortSignal.timeout(10_000),
-      });
+        DELIVERY_TIMEOUT_MS,
+      );
+      const isDelivered = status >= 200 && status < 300;
 
       await basePrisma.webhookDelivery.update({
         where: { id: delivery.id },
         data: {
-          status: res.ok ? "DELIVERED" : "FAILED",
-          responseCode: res.status,
+          status: isDelivered ? "DELIVERED" : "FAILED",
+          responseCode: status,
           attemptCount: 1,
-          deliveredAt: res.ok ? new Date() : null,
+          deliveredAt: isDelivered ? new Date() : null,
         },
       });
     } catch {
-      // Timeout, erreur réseau ou secret illisible → FAILED (T-5-dos-slow). Aucun détail de l'erreur n'est journalisé :
+      // Timeout, erreur réseau, cible refusée (MD-04) ou secret illisible → FAILED (T-5-dos-slow). Aucun détail de l'erreur n'est journalisé :
       // elle peut venir du déchiffrement du secret.
       await basePrisma.webhookDelivery.update({
         where: { id: delivery.id },

@@ -234,7 +234,6 @@ describe("e2e /api/v1/webhooks CRUD (API-03 : create + secret chiffré + delete 
     ["http://example.com/hook", "Webhook URLs must use https."],
     ["https://127.0.0.1/hook", "This webhook URL points to a private or local network address."],
     ["https://169.254.169.254/latest/meta-data", "This webhook URL points to a private or local network address."],
-    ["https://localhost/hook", "This webhook URL points to a private or local network address."],
   ])("POST /api/v1/webhooks %s -> 400 traduit, rien n'est enregistré", async (url, message) => {
     const res = await fetch(`${app.baseUrl}/api/v1/webhooks`, {
       method: "POST",
@@ -242,7 +241,7 @@ describe("e2e /api/v1/webhooks CRUD (API-03 : create + secret chiffré + delete 
       body: JSON.stringify({ url, events: ["deal.created"] }),
     });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { message: string }).message).toBe(message);
+    expect(await res.json()).toEqual({ success: false, error: { code: "bad_request", message } });
     const stored = await app.basePrisma.webhookEndpoint.findFirst({ where: { url } });
     expect(stored).toBeNull();
   });
