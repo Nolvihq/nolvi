@@ -112,6 +112,8 @@ export interface CreateSsoProviderInput {
   domains: string[];
   jitEnabled: boolean;
   jitRole: SsoJitRole;
+  /** D10 : faux par défaut côté serveur, les clients écrits avant ce champ continuent de fonctionner. */
+  trustIdpEmail?: boolean;
 }
 
 /** Ni `issuer` ni `providerId` : les deux sont figés à la création. */
@@ -121,6 +123,7 @@ export interface UpdateSsoProviderInput {
   domains?: string[];
   jitEnabled?: boolean;
   jitRole?: SsoJitRole;
+  trustIdpEmail?: boolean;
 }
 
 /** Réponse publique de l'écran de connexion : seul l'identifiant à envoyer est révélé (D5). */

@@ -15,6 +15,7 @@ export const SSO_REFUSED_CODE = "sso_refused";
 export type SsoRejectReason =
   | "sso_email_missing"
   | "sso_domain_not_allowed"
+  | "sso_email_unverified"
   | "sso_not_a_member"
   | "sso_multi_org_member"
   | "sso_identity_conflict"
@@ -35,6 +36,12 @@ export interface SsoResolutionInput {
   incomingAccountId: unknown;
   jitEnabled: unknown;
   jitRole: unknown;
+  /** D10 : le propriétaire fait confiance à l'email de l'IdP. Seul le booléen `true` compte, NULL est « non ». */
+  trustIdpEmail: unknown;
+  /** D10 : revendication `email_verified` de l'id_token vérifié. Seul le booléen `true` compte. */
+  idTokenEmailVerified: unknown;
+  /** D10 : revendication `email` de l'id_token vérifié, absente chez certains IdP (l'email vient alors du userinfo). */
+  idTokenEmail: unknown;
 }
 
 /** Les trois formes de résultat que `resolveUser` du plugin accepte. */
@@ -53,6 +60,10 @@ export function decideSsoResolution(input: SsoResolutionInput): SsoResolution {
 
   const providerDomains = typeof input.providerDomains === "string" ? normalizeSsoDomains(input.providerDomains) : null;
   if (providerDomains === null || !providerDomains.includes(emailDomain)) return reject("sso_domain_not_allowed");
+
+  // D10 (M1) : sans confiance explicite du propriétaire, l'IdP doit déclarer l'email vérifié. Placé avant la branche
+  // du compte existant : la liaison (D2) et la création à la volée (D3) sont couvertes par la même règle.
+  if (input.trustIdpEmail !== true && input.idTokenEmailVerified !== true) return reject("sso_email_unverified");
 
   if (input.existingUserId !== null) {
     if (!input.isMemberOfProviderOrg) return reject("sso_not_a_member");

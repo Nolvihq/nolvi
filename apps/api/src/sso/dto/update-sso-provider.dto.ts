@@ -37,4 +37,8 @@ export class UpdateSsoProviderDto implements UpdateSsoProviderInput {
   @IsOptional()
   @IsIn(SSO_JIT_ROLES)
   jitRole?: SsoJitRole;
+
+  @IsOptional()
+  @IsBoolean()
+  trustIdpEmail?: boolean;
 }

@@ -12,7 +12,8 @@ export interface FakeIdpClaims {
   sub: string;
   email: string;
   name?: string;
-  email_verified?: boolean;
+  /** Absent : vrai, comme un IdP correctement configuré. `null` : la revendication est omise de l'id_token. */
+  email_verified?: boolean | null;
 }
 
 export interface FakeOidcIdp {
@@ -94,7 +95,7 @@ export async function startFakeOidcIdp(opts: { omitJwksUri?: boolean } = {}): Pr
     const now = Math.floor(Date.now() / 1000);
     const idToken = await new SignJWT({
       email: pending.claims.email,
-      email_verified: pending.claims.email_verified ?? false,
+      ...(pending.claims.email_verified === null ? {} : { email_verified: pending.claims.email_verified ?? true }),
       name: pending.claims.name,
       ...(pending.nonce ? { nonce: pending.nonce } : {}),
     })

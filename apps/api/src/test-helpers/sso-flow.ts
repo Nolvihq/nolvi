@@ -35,6 +35,7 @@ export interface TestProviderOptions {
   domains: string[];
   jitEnabled?: boolean;
   jitRole?: string;
+  trustIdpEmail?: boolean;
 }
 
 export interface RegisteredTestProvider {
@@ -63,6 +64,7 @@ export async function registerTestProvider(
       },
       jitEnabled: opts.jitEnabled,
       jitRole: opts.jitRole,
+      trustIdpEmail: opts.trustIdpEmail,
     },
   } as never)) as unknown as RegisteredTestProvider;
   return result;

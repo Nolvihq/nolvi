@@ -108,6 +108,8 @@ export class SsoService {
             oidcConfig: { clientId: input.clientId, clientSecret: input.clientSecret, pkce: true, scopes: SSO_SCOPES },
             jitEnabled: input.jitEnabled,
             jitRole: input.jitRole,
+            // D10 : l'email de l'IdP n'est de confiance que si le propriétaire l'a demandé explicitement.
+            trustIdpEmail: input.trustIdpEmail === true,
           },
         } as never);
       } catch (error) {
@@ -161,6 +163,7 @@ export class SsoService {
     if (domains !== null) body.domain = domains.join(",");
     if (isPresent(input.jitEnabled)) body.jitEnabled = input.jitEnabled;
     if (isPresent(input.jitRole)) body.jitRole = input.jitRole;
+    if (isPresent(input.trustIdpEmail)) body.trustIdpEmail = input.trustIdpEmail;
     if (touchesCredentials) {
       // D1 : PKCE et scopes renvoyés à chaque modification des identifiants ; le plugin fusionne sur la configuration
       // stockée, donc un clientId ou un secret omis reste en place.

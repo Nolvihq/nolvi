@@ -46,6 +46,8 @@ interface SsoProviderRow {
   domain: string;
   jitEnabled: boolean | null;
   jitRole: string | null;
+  // D10 : NULL (ligne antérieure à la colonne) vaut « pas de confiance ».
+  trustIdpEmail: boolean | null;
 }
 
 async function readProvider(database: DBTransactionAdapter, providerId: string): Promise<SsoProviderRow | null> {
@@ -94,6 +96,9 @@ export async function resolveSsoUser(
   const provider = await readProvider(database, input.providerId);
   if (!provider?.organizationId) throw new Error("fournisseur SSO introuvable ou sans organisation");
   const email = input.providerUser.email.trim().toLowerCase();
+  // D10 : les revendications de l'id_token vérifié, jamais `providerUser.emailVerified` que le plugin force à faux.
+  // Le SAML est fermé (D7) et n'a pas d'id_token : sans revendication, la politique refuse (échec fermé).
+  const idTokenClaims: Record<string, unknown> = input.protocol === "oidc" ? input.verifiedIdTokenClaims : {};
   const existing = await database.findOne<{ id: string }>({ model: "user", where: [{ field: "email", value: email }] });
   const isMember = existing ? await isOrgMember(database, provider.organizationId, existing.id) : false;
   const otherOrg = existing ? await hasOtherOrgMembership(database, provider.organizationId, existing.id) : false;
@@ -108,6 +113,9 @@ export async function resolveSsoUser(
     incomingAccountId: input.accountKey.accountId,
     jitEnabled: provider.jitEnabled,
     jitRole: provider.jitRole,
+    trustIdpEmail: provider.trustIdpEmail,
+    idTokenEmailVerified: idTokenClaims.email_verified,
+    idTokenEmail: idTokenClaims.email,
   });
   if (decision.action !== "reject") return decision;
   // D5 : la raison précise reste ici, au journal (ni email ni identifiant) ; le navigateur ne reçoit que le code unique.
@@ -175,6 +183,9 @@ export function ssoPlugin() {
           // Création du compte et de l'adhésion à la première connexion (D3) : fermé tant que le propriétaire ne l'ouvre pas.
           jitEnabled: { type: "boolean", required: false, defaultValue: false },
           jitRole: { type: "string", required: false, defaultValue: DEFAULT_JIT_ROLE },
+          // D10 : l'email de l'IdP est accepté tel quel seulement si le propriétaire fait confiance au fournisseur ;
+          // sinon l'id_token doit dire email_verified true. Fermé par défaut, et une valeur NULL est fermée aussi.
+          trustIdpEmail: { type: "boolean", required: false, defaultValue: false },
         },
       },
     },

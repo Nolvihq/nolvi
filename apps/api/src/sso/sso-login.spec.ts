@@ -88,11 +88,14 @@ describe("e2e connexion SSO OIDC", () => {
       await addSoleMember(app, owner.cookie, orgA, member.userId, "member");
       membershipsBefore = await memberRows(app, member.userId);
 
+      // D10 : l'IdP de ce cas dit email_verified false ; la liaison n'a lieu que parce que le propriétaire fait confiance
+      // à l'email du fournisseur (trustIdpEmail). Le refus sans cette confiance est prouvé dans sso-email-verified.spec.ts.
       const registered = await registerTestProvider(app, owner.cookie, {
         idp,
         providerId: PROVIDER_ID,
         organizationId: orgA,
         domains: ["nolvi.test"],
+        trustIdpEmail: true,
       });
       redirectURI = registered.redirectURI;
 

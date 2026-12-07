@@ -1,4 +1,4 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsNotEmpty, IsString, Matches, MaxLength } from "class-validator";
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from "class-validator";
 import {
   SSO_JIT_ROLES,
   SSO_MAX_DOMAINS,
@@ -43,4 +43,9 @@ export class CreateSsoProviderDto implements CreateSsoProviderInput {
 
   @IsIn(SSO_JIT_ROLES)
   jitRole!: SsoJitRole;
+
+  // D10 : facultatif, faux par défaut côté serveur.
+  @IsOptional()
+  @IsBoolean()
+  trustIdpEmail?: boolean;
 }

@@ -13,6 +13,10 @@ const MEMBER: SsoResolutionInput = {
   incomingAccountId: "sub-a",
   jitEnabled: true,
   jitRole: "member",
+  // D10 : fournisseur sans confiance explicite, dont l'IdP déclare l'email vérifié (cas courant).
+  trustIdpEmail: false,
+  idTokenEmailVerified: true,
+  idTokenEmail: undefined,
 };
 
 const UNKNOWN: SsoResolutionInput = { ...MEMBER, existingUserId: null, isMemberOfProviderOrg: false };
