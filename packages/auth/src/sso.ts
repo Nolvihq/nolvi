@@ -63,6 +63,18 @@ async function isOrgMember(database: DBTransactionAdapter, organizationId: strin
   return row !== null;
 }
 
+// Identités (sub) du fournisseur d'identité déjà liées à cet utilisateur pour ce fournisseur Nolvi (CR-01).
+async function readBoundAccountIds(database: DBTransactionAdapter, providerId: string, userId: string): Promise<string[]> {
+  const rows = await database.findMany<{ accountId: string }>({
+    model: "account",
+    where: [
+      { field: "userId", value: userId },
+      { field: "providerId", value: providerId },
+    ],
+  });
+  return rows.map((row) => row.accountId);
+}
+
 // Résolution de l'utilisateur à chaque connexion SSO (D2, D3), dans la transaction du retour. Les lectures passent par
 // l'adaptateur transactionnel reçu. Un fournisseur introuvable ou sans organisation lève : le plugin le transforme en
 // SSO_USER_RESOLUTION_FAILED, la connexion échoue fermée.
@@ -75,11 +87,14 @@ export async function resolveSsoUser(
   const email = input.providerUser.email.trim().toLowerCase();
   const existing = await database.findOne<{ id: string }>({ model: "user", where: [{ field: "email", value: email }] });
   const isMember = existing ? await isOrgMember(database, provider.organizationId, existing.id) : false;
+  const boundAccountIds = existing ? await readBoundAccountIds(database, input.providerId, existing.id) : [];
   const decision = decideSsoResolution({
     email: input.providerUser.email,
     providerDomains: provider.domain,
     existingUserId: existing?.id ?? null,
     isMemberOfProviderOrg: isMember,
+    boundAccountIds,
+    incomingAccountId: input.accountKey.accountId,
     jitEnabled: provider.jitEnabled,
     jitRole: provider.jitRole,
   });
