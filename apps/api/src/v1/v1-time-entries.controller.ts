@@ -1,25 +1,28 @@
-import { BadRequestException, Controller, Get, Inject, NotFoundException, Query, UseFilters, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Inject, NotFoundException, Post, Query, UseFilters, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { validateWindow, type TimeEntryViewDto } from "@nolvi/shared";
+import { TimetrackService } from "@nolvi/timetrack";
 import { TimeEntriesReadService } from "../time-entries/time-entries-read.service";
+import { CreateTimeEntryDto } from "../time-entries/dto/create-time-entry.dto";
 import { ListTimeEntriesQuery } from "../time-entries/dto/list-time-entries.query";
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
 import { ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
 import { V1ExceptionFilter } from "./v1-exception.filter";
-import { paginated } from "./api-response";
+import { ok, paginated } from "./api-response";
 import { PaginationDto } from "./dto/pagination.dto";
 
 // Copie sans le taux horaire : donnée de salaire interne, jamais exposée aux connecteurs (écart assumé avec le MCP,
 // qui le renvoie). Les autres champs restent ceux de list_time_entries.
 function withoutHourlyRate<T extends { hourlyRate: string }>(entry: T): Omit<T, "hourlyRate"> {
-  const { hourlyRate: _hourlyRate, ...rest } = entry;
-  return rest;
+  const copy: Partial<T> = { ...entry };
+  delete copy.hourlyRate;
+  return copy as Omit<T, "hourlyRate">;
 }
 
-// V1TimeEntriesController (INT-02) : temps par clé API, GET /api/v1/time-entries.
+// V1TimeEntriesController (INT-02) : temps par clé API, GET et POST /api/v1/time-entries.
 //
 // Mêmes règles que l'outil MCP list_time_entries : la clé lit les saisies de son créateur ; lire celles d'un autre
 // membre est réservé à l'owner (sinon 404, comme un inconnu) ; une clé historique sans utilisateur reçoit une page
@@ -27,6 +30,10 @@ function withoutHourlyRate<T extends { hourlyRate: string }>(entry: T): Omit<T, 
 //
 // Garde du créateur en lecture : parité avec le garde MCP. Un créateur qui n'est plus membre est refusé (403), un
 // lecteur lit ses propres saisies, une clé historique est acceptée.
+//
+// Écriture (POST) : la saisie est créée au nom du créateur de la clé, par le même service que l'outil MCP log_time
+// (TimetrackService.createTimeEntry). Une clé historique, un créateur lecteur ou un ex-membre sont refusés (403), le
+// rôle étant relu à chaque requête. Un projet non ACTIVE répond 400 avec le refus du domaine, traduit par le filtre.
 //
 // TimeEntriesReadService plafonne une liste à 1000 lignes avant la pagination REST : meta.total ne dépasse jamais 1000.
 //
@@ -39,7 +46,10 @@ function withoutHourlyRate<T extends { hourlyRate: string }>(entry: T): Omit<T, 
 @Throttle({ default: { ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN ?? 100) } })
 export class V1TimeEntriesController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
-  constructor(@Inject(TimeEntriesReadService) private readonly timeEntriesRead: TimeEntriesReadService) {}
+  constructor(
+    @Inject(TimeEntriesReadService) private readonly timeEntriesRead: TimeEntriesReadService,
+    @Inject(TimetrackService) private readonly timetrack: TimetrackService,
+  ) {}
 
   // Deux @Query() : le ValidationPipe global (whitelist sans forbidNonWhitelisted) garde les champs de chaque DTO
   // et ignore ceux de l'autre sans répondre 400.
@@ -70,5 +80,20 @@ export class V1TimeEntriesController {
     });
     const start = (page.page - 1) * page.limit;
     return paginated(all.slice(start, start + page.limit).map(withoutHourlyRate), all.length, page.page, page.limit);
+  }
+
+  @Post()
+  async create(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null, @Body() dto: CreateTimeEntryDto) {
+    const creator = await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: false, allowViewer: false });
+    // Mêmes quatre champs que l'outil MCP log_time : taskId et billable du corps ne sont jamais appliqués.
+    const { projectId, date, durationMinutes, description } = dto;
+    // Le refus du domaine (projet clos, projet inconnu) porte sa clé i18n : V1ExceptionFilter la traduit, rien à attraper.
+    const entry = await this.timetrack.createTimeEntry(orgId, creator.userId as string, {
+      projectId,
+      date,
+      durationMinutes,
+      description,
+    });
+    return ok(withoutHourlyRate(entry));
   }
 }
