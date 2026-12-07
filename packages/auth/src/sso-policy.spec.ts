@@ -141,3 +141,22 @@ describe("decideSsoResolution : ligne du fournisseur altérée (échec fermé)",
     expect(decideSsoResolution({ ...UNKNOWN, providerDomains })).toEqual(reject("sso_domain_not_allowed"));
   });
 });
+
+describe("decideSsoResolution : email_verified de l'IdP (D10, M1)", () => {
+  const unverified = reject("sso_email_unverified");
+
+  describe.each([
+    ["membre", MEMBER, LINK],
+    ["inconnu", UNKNOWN, CONTINUE],
+  ])("%s", (_label, base, accepted) => {
+    it.each([
+      ["non cochée (false), IdP email_verified false", { trustIdpEmail: false, idTokenEmailVerified: false }, unverified],
+      ["non cochée (nulle, ancienne ligne), IdP email_verified false", { trustIdpEmail: null, idTokenEmailVerified: false }, unverified],
+      ["non cochée (false), IdP email_verified true", { trustIdpEmail: false, idTokenEmailVerified: true }, accepted],
+      ["cochée, IdP email_verified false : l'email est accepté tel quel", { trustIdpEmail: true, idTokenEmailVerified: false }, accepted],
+      ["cochée, IdP email_verified true", { trustIdpEmail: true, idTokenEmailVerified: true }, accepted],
+    ])("%s", (_name, trust, expected) => {
+      expect(decideSsoResolution({ ...base, ...trust })).toEqual(expected);
+    });
+  });
+});
