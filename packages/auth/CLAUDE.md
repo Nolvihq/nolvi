@@ -25,8 +25,9 @@ assistants, and the helpers `apps/api` needs to boot it. Nx tags: `type:domain`,
 - `ensureUserOrganization`, `setAuthMailer`, `isAuthMailerRegistered`, `describeError`, `formatLoggedError`.
 - `createAltchaChallenge`, `altchaSecretFromEnv`.
 - `oauthPlugins`, `mcpResourceUrl`, `oauthIssuerUrl`, `guardOAuthRegistration`, `isAllowedRedirectUri`.
+- `ssoRedirectUri(providerId)`: the redirect URI to declare at the identity provider (`<BETTER_AUTH_URL>/api/auth/sso/callback/<providerId>`).
 
-Not exported from the index (used by `auth.ts` only): `src/sso.ts` (`ssoPlugin`, `SSO_DISABLED_PATHS`).
+Not exported from the index (used by `auth.ts` only): the rest of `src/sso.ts` (`ssoPlugin`, `SSO_DISABLED_PATHS`, `resolveSsoUser`, `ssoCallbackProviderId`, `ssoSessionOrganization`, `markSsoUserCreation`, `isSsoUserCreation`).
 
 ## Org isolation notes
 
@@ -45,6 +46,13 @@ Do not invent a second org id space. Mail goes out through the mailer registered
   `disabledPaths` only applies to the HTTP router, so server-side calls keep working. It is an exact
   match, so the parameterised SAML routes are blocked by a before hook instead.
 - SAML stays blocked in the free edition (D7): no SAML configuration is ever accepted.
+- `resolveUser` (`resolveSsoUser`) runs on every SSO sign-in, inside the callback transaction: it links only a member
+  of the provider org with a listed email domain (D2) and lets an unknown email through only when `jitEnabled` (D3).
+- `databaseHooks.session.create.before` runs inside that same transaction on the SSO callback path. It reads through
+  `getCurrentAdapter(context.context.adapter)` (never `authPool`, which cannot see the uncommitted user), sets
+  `activeOrganizationId` to the provider org, and writes the JIT membership (viewer or member, never owner), so a
+  failure rolls back the user too. A membership is only added for a user created by this very request
+  (`markSsoUserCreation` in `user.create.before`).
 - The `ssoProvider` table is created by `runBetterAuthMigrations`, never by Prisma. Whenever a plugin adds a
   table, update `apps/api/src/auth/better-auth-upgrade.spec.ts`.
 
