@@ -15,6 +15,7 @@ import { describeError, formatLoggedError } from "./describe-error";
 import { resolveTrustedOrigins } from "./trusted-origins";
 import { oauthPlugins } from "./oauth";
 import { guardOAuthRegistration } from "./guard-oauth-registration";
+import { SSO_DISABLED_PATHS, ssoPlugin } from "./sso";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
 //
@@ -134,10 +135,13 @@ export const auth = betterAuth({
     // dynamique borné aux redirections connues.
     guardOAuthRegistration,
     ...oauthPlugins(),
+    // Connexion unique OIDC : provisionnement d'adhésion fermé, gestion HTTP fermée (voir sso.ts).
+    ssoPlugin(),
   ],
   // /token (plugin JWT) est fermée : seul /oauth2/token émet des jetons (audience /mcp). /oauth2/consent (HTTP) l'est
   // aussi : le consentement ne passe que par POST /api/mcp/consent, qui applique interrupteur, rôle et connexion.
-  disabledPaths: ["/token", "/oauth2/consent"],
+  // Les routes natives de gestion SSO le sont aussi (SSO_DISABLED_PATHS) : la gestion passe par le contrôleur du propriétaire.
+  disabledPaths: ["/token", "/oauth2/consent", ...SSO_DISABLED_PATHS],
   // Porte d'inscription : mode, code d'installation, captcha, acceptation. Config relue à chaque requête.
   hooks: {
     before: createSignupGateHook({
