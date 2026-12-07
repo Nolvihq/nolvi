@@ -137,6 +137,32 @@ describe("mise à niveau Better Auth 1.6.18 vers 1.7 sur une base existante", ()
     expect(await columns("oauthRefreshToken")).toEqual(expect.arrayContaining(["resources", "rotatedAt", "confirmation"]));
     const tables = (await rows<{ table_name: string }>(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`)).map((t) => t.table_name);
     expect(tables).toEqual(expect.arrayContaining(["oauthResource", "oauthClientResource", "oauthClientAssertion"]));
+    // Plugin SSO : la table est créée à la montée, avec les champs de provisionnement à la première connexion (D3).
+    expect(tables).toContain("ssoProvider");
+    expect(await columns("ssoProvider")).toEqual(
+      expect.arrayContaining(["providerId", "issuer", "domain", "oidcConfig", "organizationId", "userId", "jitEnabled", "jitRole"]),
+    );
+  });
+
+  // Les routes natives de gestion du plugin SSO sont fermées : seul le contrôleur Nest réservé au propriétaire gère un fournisseur.
+  it.each([
+    ["POST", "/api/auth/sso/register"],
+    ["GET", "/api/auth/sso/providers"],
+    ["GET", "/api/auth/sso/get-provider"],
+    ["POST", "/api/auth/sso/update-provider"],
+    ["POST", "/api/auth/sso/delete-provider"],
+    ["POST", "/api/auth/sso/request-domain-verification"],
+    ["POST", "/api/auth/sso/verify-domain"],
+    ["GET", "/api/auth/sso/saml2/sp/metadata"],
+    ["GET", "/api/auth/sso/callback"],
+  ])("la route native SSO %s %s répond 404", async (method, path) => {
+    const res = await fetch(`${app.baseUrl}${path}`, {
+      method,
+      headers: method === "POST" ? { "content-type": "application/json", origin: app.baseUrl } : undefined,
+      body: method === "POST" ? "{}" : undefined,
+      redirect: "manual",
+    });
+    expect(res.status).toBe(404);
   });
 
   it("rejouer la migration Better Auth est sans effet (idempotence au redémarrage)", async () => {
