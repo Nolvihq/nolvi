@@ -8,6 +8,8 @@ const MEMBER: SsoResolutionInput = {
   providerDomains: "nolvi.test",
   existingUserId: USER_ID,
   isMemberOfProviderOrg: true,
+  boundAccountIds: [],
+  incomingAccountId: "sub-a",
   jitEnabled: true,
   jitRole: "member",
 };
@@ -38,6 +40,25 @@ describe("decideSsoResolution : utilisateur existant (D2)", () => {
     ["non-membre, JIT actif en viewer", { ...MEMBER, isMemberOfProviderOrg: false, jitRole: "viewer" }, reject("sso_not_a_member")],
     ["non-membre, JIT inactif", { ...MEMBER, isMemberOfProviderOrg: false, jitEnabled: false }, reject("sso_not_a_member")],
     ["membre, JIT inactif : la liaison ne dépend pas du JIT", { ...MEMBER, jitEnabled: false, jitRole: "" }, LINK],
+  ];
+
+  it.each(cases)("%s", (_name, input, expected) => {
+    expect(decideSsoResolution(input)).toEqual(expected);
+  });
+});
+
+describe("decideSsoResolution : identité déjà liée (CR-01)", () => {
+  const conflict = reject("sso_identity_conflict");
+
+  const cases: [string, SsoResolutionInput, unknown][] = [
+    ["aucune identité liée : première liaison", { ...MEMBER, boundAccountIds: [] }, LINK],
+    ["même identité déjà liée : reconnexion", { ...MEMBER, boundAccountIds: ["sub-a"] }, LINK],
+    ["une autre identité est liée : refusé", { ...MEMBER, boundAccountIds: ["sub-b"] }, conflict],
+    ["la bonne et une autre identité liées : refusé", { ...MEMBER, boundAccountIds: ["sub-a", "sub-b"] }, conflict],
+    ["identité entrante absente : refusé", { ...MEMBER, boundAccountIds: ["sub-a"], incomingAccountId: undefined }, conflict],
+    ["identité entrante vide : refusé", { ...MEMBER, boundAccountIds: ["sub-a"], incomingAccountId: "" }, conflict],
+    ["liste des identités altérée : refusé", { ...MEMBER, boundAccountIds: undefined }, conflict],
+    ["non-membre l'emporte : même raison qu'avant", { ...MEMBER, isMemberOfProviderOrg: false, boundAccountIds: ["sub-b"] }, reject("sso_not_a_member")],
   ];
 
   it.each(cases)("%s", (_name, input, expected) => {
