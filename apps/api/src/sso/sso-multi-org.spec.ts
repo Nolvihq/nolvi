@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { addMember, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
 
 // H1 (revue de sécurité 02.2), défense en profondeur : aujourd'hui chaque compte appartient à une seule organisation
 // (invitations fermées, création d'organisation fermée, aucun ajout de membre en HTTP). La liaison SSO refuse en plus
@@ -83,8 +83,7 @@ describe("e2e SSO : membre de plusieurs organisations (H1)", () => {
 
   it("garde un membre de la seule org A (contrôle) : la liaison réussit", async () => {
     const sole = await signup(app, "multi-sole");
-    await addMember(app, ownerA.cookie, orgA, sole.userId, "member");
-    await app.basePrisma.$executeRaw`DELETE FROM member WHERE "userId" = ${sole.userId} AND "organizationId" <> ${orgA}`;
+    await addSoleMember(app, ownerA.cookie, orgA, sole.userId, "member");
     expect(await membershipOrgs(app, sole.userId)).toEqual([orgA]);
     idp.setUser({ sub: "idp-multi-sole", email: sole.email, name: "Seul", email_verified: true });
 

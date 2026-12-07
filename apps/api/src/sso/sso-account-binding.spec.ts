@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
-import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, ssoSignIn } from "../test-helpers/sso-flow";
 
 // CR-01 (revue 02.2) : une seconde identité du fournisseur (autre `sub`, même email) ne reprend jamais un membre déjà
 // lié à ce fournisseur. Cas voisin : supprimer puis recréer le fournisseur sous le même identifiant ne garde aucun
@@ -62,7 +62,7 @@ describe("e2e liaison d'identité SSO : un membre, une identité par fournisseur
     orgA = await orgIdOf(app, owner.userId);
     await setActive(app, owner.cookie, orgA);
     member = await signup(app, "liaison-member");
-    await addMember(app, owner.cookie, orgA, member.userId, "member");
+    await addSoleMember(app, owner.cookie, orgA, member.userId, "member");
     expect((await createProvider()).status).toBe(201);
   }, BOOT_TIMEOUT_MS);
 

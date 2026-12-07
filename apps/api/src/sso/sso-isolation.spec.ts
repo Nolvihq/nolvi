@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
-import { addMember, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
 import { AUTH_MESSAGES } from "../../../../packages/auth/src/auth-messages.i18n";
 
 // Isolation des organisations à la connexion SSO (plan 02.2-04, SSO-03, D2 D3) : le fournisseur d'une organisation
@@ -160,7 +160,7 @@ describe("e2e isolation des organisations à la connexion SSO", () => {
 
     beforeAll(async () => {
       member = await signup(app, "iso-member");
-      await addMember(app, ownerA.cookie, orgA, member.userId, "member");
+      await addSoleMember(app, ownerA.cookie, orgA, member.userId, "member");
     });
 
     it("dont le domaine d'email n'est pas dans la liste du fournisseur est refusé", async () => {

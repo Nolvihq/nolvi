@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
-import { addMember, signIn, signUpVerified, TEST_PASSWORD, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { signIn, signUpVerified, TEST_PASSWORD, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
 import { downloadFreshExport, NO_ROWS, orgIdOf, orgNameOf, postDeletion, rowCounts } from "./deletion-fixtures";
 
 // e2e suppression d'une org qui a un fournisseur SSO (plan 02.2-06, SSO-03) : Postgres réel, plugin réel, faux
@@ -48,7 +48,7 @@ describe("e2e suppression d'organisation avec un fournisseur SSO (SSO-03 — rea
       expect(app.fakeMailer.sent.some((mail) => mail.to === owner.email && mail.meta.kind === "org-export-ready")).toBe(true);
     });
     const member = await signUpVerified(app, `${label}-member`);
-    await addMember(app, owner.cookie, orgId, member.userId, "member");
+    await addSoleMember(app, owner.cookie, orgId, member.userId, "member");
     await registerTestProvider(app, owner.cookie, { idp, providerId, organizationId: orgId, domains: ["nolvi.test"] });
     idp.setUser({ sub: `idp-sub-${providerId}`, email: member.email, name: "Membre SSO" });
     const result = await ssoSignIn(app, { providerId });

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
-import { addMember, signIn, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { signIn, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { registerTestProvider, ssoSignIn, type SsoSignInResult } from "../test-helpers/sso-flow";
+import { addSoleMember, registerTestProvider, ssoSignIn, type SsoSignInResult } from "../test-helpers/sso-flow";
 
 // e2e de la connexion SSO OIDC (plan 02.2-03, D1 D2 D3) : vrai flux de redirections contre un faux fournisseur
 // d'identité en boucle locale, sur Postgres réel. Un seul bootTestApp pour la spec (options Better Auth figées à l'import).
@@ -79,15 +79,13 @@ describe("e2e connexion SSO OIDC", () => {
 
   describe("membre existant (D2)", () => {
     let member: SignedUp;
-    let personalOrg: string;
     let membershipsBefore: { organizationId: string; role: string }[];
     let redirectURI: string;
     let result: SsoSignInResult;
 
     beforeAll(async () => {
       member = await signup(app, "sso-member");
-      personalOrg = await orgIdOf(app, member.userId);
-      await addMember(app, owner.cookie, orgA, member.userId, "member");
+      await addSoleMember(app, owner.cookie, orgA, member.userId, "member");
       membershipsBefore = await memberRows(app, member.userId);
 
       const registered = await registerTestProvider(app, owner.cookie, {
@@ -112,8 +110,7 @@ describe("e2e connexion SSO OIDC", () => {
       expect(result.cookie).not.toBe("");
     });
 
-    it("active l'organisation du fournisseur, pas l'org personnelle la plus ancienne", async () => {
-      expect(personalOrg).not.toBe(orgA);
+    it("active l'organisation du fournisseur", async () => {
       expect(await activeOrgId(app, result.cookie)).toBe(orgA);
     });
 

@@ -63,6 +63,15 @@ async function isOrgMember(database: DBTransactionAdapter, organizationId: strin
   return row !== null;
 }
 
+// Adhésion de l'utilisateur à une organisation autre que celle du fournisseur (H1).
+async function hasOtherOrgMembership(database: DBTransactionAdapter, organizationId: string, userId: string): Promise<boolean> {
+  const rows = await database.findMany<{ organizationId: string }>({
+    model: "member",
+    where: [{ field: "userId", value: userId }],
+  });
+  return rows.some((row) => row.organizationId !== organizationId);
+}
+
 // Identités (sub) du fournisseur d'identité déjà liées à cet utilisateur pour ce fournisseur Nolvi (CR-01).
 async function readBoundAccountIds(database: DBTransactionAdapter, providerId: string, userId: string): Promise<string[]> {
   const rows = await database.findMany<{ accountId: string }>({
@@ -87,12 +96,14 @@ export async function resolveSsoUser(
   const email = input.providerUser.email.trim().toLowerCase();
   const existing = await database.findOne<{ id: string }>({ model: "user", where: [{ field: "email", value: email }] });
   const isMember = existing ? await isOrgMember(database, provider.organizationId, existing.id) : false;
+  const otherOrg = existing ? await hasOtherOrgMembership(database, provider.organizationId, existing.id) : false;
   const boundAccountIds = existing ? await readBoundAccountIds(database, input.providerId, existing.id) : [];
   const decision = decideSsoResolution({
     email: input.providerUser.email,
     providerDomains: provider.domain,
     existingUserId: existing?.id ?? null,
     isMemberOfProviderOrg: isMember,
+    hasOtherOrgMembership: otherOrg,
     boundAccountIds,
     incomingAccountId: input.accountKey.accountId,
     jitEnabled: provider.jitEnabled,

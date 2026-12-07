@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
-import { addMember, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
 
 // WR-03 (revue 02.2) : un refus à la connexion SSO ne dit jamais pourquoi dans l'URL (D5). Chaque refus de politique
 // redirige avec le même code `sso_refused`, sans description ; la raison précise ne vit que dans le journal serveur,
@@ -126,7 +126,7 @@ describe("e2e refus SSO : un seul code public (WR-03, D5)", () => {
 
   it("un membre légitime n'est pas refusé", async () => {
     const member = await signup(app, "refus-member");
-    await addMember(app, ownerA.cookie, orgA, member.userId, "member");
+    await addSoleMember(app, ownerA.cookie, orgA, member.userId, "member");
     idp.setUser({ sub: "idp-refus-member", email: member.email, name: "Membre", email_verified: true });
 
     const result = await ssoSignIn(app, { providerId: PROVIDER_ID });

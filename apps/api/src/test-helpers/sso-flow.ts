@@ -1,11 +1,32 @@
 import { expect } from "vitest";
 import type { FakeOidcIdp } from "./fake-oidc-idp";
-import { cookieFrom, type TestApp } from "./time-fixtures";
+import { addMember, cookieFrom, type TestApp } from "./time-fixtures";
 
 // Helpers e2e de la connexion unique (SSO) : enregistrement d'un fournisseur côté serveur et parcours complet de
 // redirections du navigateur, cookies compris. Postgres réel, plugin réel, seul le fournisseur d'identité est le faux.
 
 export const SSO_ERROR_CALLBACK_URL = "/login?sso=failed";
+
+/**
+ * Ajoute un membre dont l'organisation du fournisseur est la seule : l'inscription lui a donné une org
+ * personnelle, qu'on supprime pour représenter un compte tel qu'une instance en produit (une seule organisation par
+ * compte). La liaison SSO refuse tout membre d'une autre organisation (H1).
+ */
+export async function addSoleMember(
+  app: TestApp,
+  ownerCookie: string,
+  orgId: string,
+  userId: string,
+  role: "member" | "viewer",
+): Promise<void> {
+  await addMember(app, ownerCookie, orgId, userId, role);
+  const others = await app.basePrisma.$queryRaw<{ organizationId: string }[]>`
+    SELECT "organizationId" FROM member WHERE "userId" = ${userId} AND "organizationId" <> ${orgId}`;
+  await app.basePrisma.$executeRaw`DELETE FROM member WHERE "userId" = ${userId} AND "organizationId" <> ${orgId}`;
+  for (const { organizationId } of others) {
+    await app.basePrisma.$executeRaw`DELETE FROM organization WHERE id = ${organizationId}`;
+  }
+}
 
 export interface TestProviderOptions {
   idp: FakeOidcIdp;

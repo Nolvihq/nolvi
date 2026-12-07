@@ -3,7 +3,7 @@ import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signIn, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, ssoSignIn } from "../test-helpers/sso-flow";
 
 // e2e de la configuration du fournisseur SSO par l'owner (plan 02.2-05, SSO-01, D1 D5 D6 D8) : vrai Postgres, vrai
 // plugin, faux fournisseur d'identité en boucle locale lancé AVANT le boot (son origine est de confiance). Un seul
@@ -110,7 +110,7 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
     orgA = await orgIdOf(app, owner.userId);
     await setActive(app, owner.cookie, orgA);
     member = await signup(app, "sso-prov-member");
-    await addMember(app, owner.cookie, orgA, member.userId, "member");
+    await addSoleMember(app, owner.cookie, orgA, member.userId, "member");
     await setActive(app, member.cookie, orgA);
     viewer = await signup(app, "sso-prov-viewer");
     await addMember(app, owner.cookie, orgA, viewer.userId, "viewer");
@@ -386,7 +386,7 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
     let ownerPwd: string;
 
     beforeAll(async () => {
-      idp.setUser({ sub: "idp-sub-del-member", email: member.email, name: "Membre" });
+      idp.setUser({ sub: "idp-sub-patch-member", email: member.email, name: "Membre" });
       memberSso = (await ssoSignIn(app, { providerId: "acme" })).cookie;
       memberPwd = await signIn(app, member.email, member.password);
       idp.setUser({ sub: "idp-sub-del-owner", email: owner.email, name: "Owner" });

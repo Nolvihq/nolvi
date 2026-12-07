@@ -3,7 +3,7 @@ import { emailDomainOf, isSsoJitRole, normalizeSsoDomains } from "@nolvi/shared"
 // Politique de connexion SSO, en fonction pure : qui peut se connecter par le fournisseur, et qui peut être créé.
 //
 // D2 : un compte existant n'est lié que s'il est déjà membre de l'organisation du fournisseur ET si le domaine de
-// son email figure parmi ceux du fournisseur, ET s'il n'est pas déjà lié à une autre identité de ce fournisseur ; le domaine restreint, il ne route jamais. D3 : un inconnu n'est créé
+// son email figure parmi ceux du fournisseur, ET s'il n'appartient à aucune autre organisation (H1) ET s'il n'est pas déjà lié à une autre identité de ce fournisseur ; le domaine restreint, il ne route jamais. D3 : un inconnu n'est créé
 // que si le propriétaire a activé la création à la volée, avec le rôle viewer ou member, jamais owner. Aucune E/S ici :
 // les specs e2e des plans 02.2-03 et 02.2-04 ne prouvent que le branchement. Tout ce qui manque ou paraît altéré
 // est refusé, il n'y a pas de rôle par défaut.
@@ -16,6 +16,7 @@ export type SsoRejectReason =
   | "sso_email_missing"
   | "sso_domain_not_allowed"
   | "sso_not_a_member"
+  | "sso_multi_org_member"
   | "sso_identity_conflict"
   | "sso_jit_disabled"
   | "sso_jit_role_invalid";
@@ -26,6 +27,8 @@ export interface SsoResolutionInput {
   providerDomains: unknown;
   existingUserId: string | null;
   isMemberOfProviderOrg: boolean;
+  /** Vrai si l'utilisateur a une adhésion dans une organisation autre que celle du fournisseur. */
+  hasOtherOrgMembership: boolean;
   /** `accountId` (sub du fournisseur d'identité) des lignes `account` de cet utilisateur pour CE fournisseur. */
   boundAccountIds: readonly string[];
   /** `sub` de l'identité qui se présente à cette connexion. */
@@ -53,6 +56,10 @@ export function decideSsoResolution(input: SsoResolutionInput): SsoResolution {
 
   if (input.existingUserId !== null) {
     if (!input.isMemberOfProviderOrg) return reject("sso_not_a_member");
+    // H1 (défense en profondeur) : tout compte appartient à une seule organisation aujourd'hui. Si une porte s'ouvre
+    // (invitations, création d'organisation), le propriétaire d'une org ne peut pas prendre le compte d'un membre d'une
+    // autre. Une information absente ou illisible est refusée.
+    if (input.hasOtherOrgMembership !== false) return reject("sso_multi_org_member");
     // CR-01 : un membre déjà lié à ce fournisseur ne se laisse pas relier à une autre identité (même email, autre sub).
     // Seule la liaison d'origine se reconnecte ; une liste absente ou une identité illisible sont refusées.
     const bound = Array.isArray(input.boundAccountIds) ? input.boundAccountIds : null;
