@@ -229,6 +229,16 @@ async function runDeletion(
       `DELETE FROM "InvoiceLine" WHERE "invoiceId" IN (SELECT "id" FROM "Invoice" WHERE "orgId" = $1)`,
       [orgId],
     );
+    // Membres de l'org sans autre adhésion (créés à la volée par le SSO) : l'org supprimée était leur seule porte, leurs
+    // sessions ne mènent plus nulle part et sont fermées ici, dans la même transaction (WR-02, avant la cascade de `member`).
+    await client.query(
+      `DELETE FROM "session" WHERE "userId" IN (
+         SELECT m."userId" FROM "member" m
+         WHERE m."organizationId" = $1
+           AND NOT EXISTS (SELECT 1 FROM "member" o WHERE o."userId" = m."userId" AND o."organizationId" <> $1)
+       )`,
+      [orgId],
+    );
     await client.query(
       `UPDATE "session" SET "activeOrganizationId" = (
          SELECT "organizationId" FROM "member"
