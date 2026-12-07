@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { SSO_ERROR_CODE } from "@nolvi/shared";
+import { isAllowedSsoIssuer, mapSsoPluginError, toSsoProviderDto } from "./sso-input";
+
+// Règles d'entrée pures du module SSO (plan 02.2-05) : émetteur, correspondance des erreurs du plugin, DTO. Sans base.
+// Les messages du plugin sont ceux de @better-auth/sso 1.7.28 : cette spec échoue à la montée de version (D1).
+
+function pluginError(body: Record<string, unknown>, statusCode = 400): unknown {
+  return Object.assign(new Error(String(body.message ?? "")), { statusCode, body });
+}
+
+describe("isAllowedSsoIssuer", () => {
+  it.each([
+    "https://auth.example.com/application/o/nolvi/",
+    "http://127.0.0.1:9000",
+    "http://localhost:9000",
+    "http://[::1]:9000",
+  ])("accepte %s", (issuer) => {
+    expect(isAllowedSsoIssuer(issuer)).toBe(true);
+  });
+
+  it.each(["http://auth.example.com", "ftp://x", "https://user:pw@x.com", "https://x.com#f", "not a url", ""])(
+    "refuse %s",
+    (issuer) => {
+      expect(isAllowedSsoIssuer(issuer)).toBe(false);
+    },
+  );
+});
+
+describe("mapSsoPluginError", () => {
+  it.each(["discovery_untrusted_origin", "discovery_private_host"])("%s donne origin_not_allowed", (code) => {
+    expect(mapSsoPluginError(pluginError({ code, message: "x" }))).toBe(SSO_ERROR_CODE.ORIGIN_NOT_ALLOWED);
+  });
+
+  it("discovery_incomplete qui nomme jwks_uri donne no_signing_keys", () => {
+    const message = "OIDC discovery document is missing required fields: Discovery document is missing required fields: jwks_uri";
+    expect(mapSsoPluginError(pluginError({ code: "discovery_incomplete", message }))).toBe(SSO_ERROR_CODE.NO_SIGNING_KEYS);
+  });
+
+  it.each([
+    ["discovery_incomplete", "OIDC discovery document is missing required fields: token_endpoint"],
+    ["discovery_not_found", "OIDC discovery endpoint not found."],
+    ["issuer_mismatch", "OIDC issuer mismatch: x"],
+    ["discovery_timeout", "OIDC discovery timed out: x"],
+    ["discovery_invalid_json", "OIDC discovery returned invalid data: x"],
+  ])("%s donne discovery_failed", (code, message) => {
+    expect(mapSsoPluginError(pluginError({ code, message }))).toBe(SSO_ERROR_CODE.DISCOVERY_FAILED);
+  });
+
+  it("reconnaît les erreurs de conflit du plugin par leur message", () => {
+    const reserved = pluginError({ message: "This providerId is reserved and cannot be used for an SSO provider" }, 422);
+    const taken = pluginError({ message: "SSO provider with this providerId already exists" }, 422);
+    const limit = pluginError({ message: "You have reached the maximum number of SSO providers" }, 403);
+    const locked = pluginError({ message: "Cannot change SSO provider identity fields while linked accounts exist" }, 409);
+
+    expect(mapSsoPluginError(reserved)).toBe(SSO_ERROR_CODE.PROVIDER_ID_RESERVED);
+    expect(mapSsoPluginError(taken)).toBe(SSO_ERROR_CODE.PROVIDER_ID_TAKEN);
+    expect(mapSsoPluginError(limit)).toBe(SSO_ERROR_CODE.PROVIDER_EXISTS);
+    expect(mapSsoPluginError(locked)).toBe(SSO_ERROR_CODE.IDENTITY_LOCKED);
+  });
+
+  it("rend null pour une erreur ordinaire ou une valeur inconnue", () => {
+    expect(mapSsoPluginError(new Error("boom"))).toBeNull();
+    expect(mapSsoPluginError(pluginError({ message: "autre chose" }, 500))).toBeNull();
+    expect(mapSsoPluginError(null)).toBeNull();
+    expect(mapSsoPluginError("texte")).toBeNull();
+  });
+});
+
+describe("toSsoProviderDto", () => {
+  const base = {
+    providerId: "acme",
+    issuer: "https://auth.example.com/",
+    domain: "a.test, b.test",
+    oidcConfig: JSON.stringify({ clientId: "client-abcdef", clientSecret: "SECRET-VALUE", pkce: true }),
+    jitEnabled: true,
+    jitRole: "member",
+  };
+
+  it("garde la fin de l'identifiant client, sépare les domaines et ne laisse passer ni secret ni configuration", () => {
+    const dto = toSsoProviderDto(base, "https://nolvi.test/api/auth/sso/callback/acme");
+
+    expect(dto).toEqual({
+      providerId: "acme",
+      issuer: "https://auth.example.com/",
+      domains: ["a.test", "b.test"],
+      clientIdLastFour: "cdef",
+      jitEnabled: true,
+      jitRole: "member",
+      redirectURI: "https://nolvi.test/api/auth/sso/callback/acme",
+    });
+    expect(JSON.stringify(dto)).not.toContain("SECRET-VALUE");
+  });
+
+  it("retombe sur viewer pour un rôle stocké qui n'est pas un rôle de création à la volée", () => {
+    expect(toSsoProviderDto({ ...base, jitRole: "owner" }, "u").jitRole).toBe("viewer");
+    expect(toSsoProviderDto({ ...base, jitRole: null, jitEnabled: null }, "u")).toMatchObject({ jitRole: "viewer", jitEnabled: false });
+  });
+
+  it("supporte une configuration illisible sans lever", () => {
+    expect(toSsoProviderDto({ ...base, oidcConfig: "pas du json" }, "u").clientIdLastFour).toBe("");
+  });
+});

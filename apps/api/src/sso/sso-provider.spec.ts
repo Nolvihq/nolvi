@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
-import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
 
 // e2e de la configuration du fournisseur SSO par l'owner (plan 02.2-05, SSO-01, D1 D5 D6 D8) : vrai Postgres, vrai
@@ -31,9 +31,13 @@ async function providerRow(app: TestApp, providerId: string): Promise<ProviderRo
 
 describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner", () => {
   let idp: FakeOidcIdp;
+  let idpNoJwks: FakeOidcIdp;
   let app: TestApp;
   let owner: SignedUp;
   let orgA: string;
+  let member: SignedUp;
+  let viewer: SignedUp;
+  let ownerB: SignedUp;
 
   const get = (cookie: string) => fetch(`${app.baseUrl}${SSO_PATH}`, { headers: { cookie } });
   const post = (cookie: string, body: unknown) =>
@@ -58,17 +62,27 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
 
   beforeAll(async () => {
     idp = await startFakeOidcIdp();
+    idpNoJwks = await startFakeOidcIdp({ omitJwksUri: true });
     app = await bootTestApp({
-      env: { BETTER_AUTH_TRUSTED_ORIGINS: `${DEV_TRUSTED_ORIGINS},${idp.origin}` },
+      env: { BETTER_AUTH_TRUSTED_ORIGINS: `${DEV_TRUSTED_ORIGINS},${idp.origin},${idpNoJwks.origin}` },
     });
     owner = await signup(app, "sso-prov-owner");
     orgA = await orgIdOf(app, owner.userId);
     await setActive(app, owner.cookie, orgA);
+    member = await signup(app, "sso-prov-member");
+    await addMember(app, owner.cookie, orgA, member.userId, "member");
+    await setActive(app, member.cookie, orgA);
+    viewer = await signup(app, "sso-prov-viewer");
+    await addMember(app, owner.cookie, orgA, viewer.userId, "viewer");
+    await setActive(app, viewer.cookie, orgA);
+    ownerB = await signup(app, "sso-prov-owner-b");
+    await setActive(app, ownerB.cookie, await orgIdOf(app, ownerB.userId));
   }, BOOT_TIMEOUT_MS);
 
   afterAll(async () => {
     await app?.stop();
     await idp?.stop();
+    await idpNoJwks?.stop();
   });
 
   it("répond { provider: null } avant toute création", async () => {
@@ -114,5 +128,94 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
     const config = JSON.parse(row?.oidcConfig ?? "{}") as { pkce?: boolean; scopes?: string[] };
     expect(config.pkce).toBe(true);
     expect(config.scopes).toEqual(["openid", "email", "profile"]);
+  });
+
+  describe("accès réservé à l'owner (T-02.2-22)", () => {
+    it.each([
+      ["un membre", () => member],
+      ["un lecteur", () => viewer],
+    ])("%s reçoit 403 en lecture comme en création", async (_label, who) => {
+      const read = await get(who().cookie);
+      const create = await post(who().cookie, validBody({ providerId: "intrus" }));
+
+      expect(read.status).toBe(403);
+      expect(create.status).toBe(403);
+      expect(await providerRow(app, "intrus")).toBeNull();
+    });
+  });
+
+  describe("un fournisseur par org (D8) et identifiant d'instance (D5)", () => {
+    it("un second POST de l'org A répond 409 provider_exists", async () => {
+      const res = await post(owner.cookie, validBody({ providerId: "acme-bis" }));
+
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { code: string }).code).toBe("provider_exists");
+      expect(await providerRow(app, "acme-bis")).toBeNull();
+    });
+
+    it("l'owner de l'org B ne peut pas reprendre l'identifiant de l'org A : 409 provider_id_taken", async () => {
+      const res = await post(ownerB.cookie, validBody({ providerId: "acme" }));
+
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { code: string }).code).toBe("provider_id_taken");
+    });
+
+    it("un identifiant réservé répond 409 provider_id_reserved", async () => {
+      const res = await post(ownerB.cookie, validBody({ providerId: "credential" }));
+
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { code: string }).code).toBe("provider_id_reserved");
+    });
+  });
+
+  describe("validation de l'entrée (400)", () => {
+    it.each([
+      ["identifiant trop court", { providerId: "ab" }],
+      ["identifiant trop long", { providerId: "a".repeat(33) }],
+      ["aucun domaine", { domains: [] }],
+      ["domaine avec joker", { domains: ["*.nolvi.test"] }],
+      ["rôle owner", { jitRole: "owner" }],
+      ["émetteur http public", { issuer: "http://auth.example.com" }],
+      ["secret absent", { clientSecret: undefined }],
+    ])("refuse : %s", async (_label, overrides) => {
+      const res = await post(ownerB.cookie, validBody(overrides));
+
+      expect(res.status).toBe(400);
+      expect(await providerRow(app, "acme-b")).toBeNull();
+    });
+  });
+
+  describe("erreurs du fournisseur d'identité : un code stable, jamais le message du plugin", () => {
+    async function expectCode(overrides: Record<string, unknown>, code: string): Promise<void> {
+      const res = await post(ownerB.cookie, validBody({ providerId: "acme-b", ...overrides }));
+      const body = (await res.json()) as { code?: string; message?: string };
+
+      expect(res.status).toBe(400);
+      expect(body.code).toBe(code);
+      expect(typeof body.message).toBe("string");
+      expect(body.message).not.toMatch(/OIDC|[Dd]iscovery|jwks_uri|Untrusted/);
+      expect(await providerRow(app, "acme-b")).toBeNull();
+    }
+
+    it("un émetteur hors des origines de confiance donne origin_not_allowed", async () => {
+      await expectCode({ issuer: "https://idp.example.invalid" }, "origin_not_allowed");
+    });
+
+    it("un fournisseur sans jwks_uri donne no_signing_keys", async () => {
+      await expectCode({ issuer: idpNoJwks.issuer }, "no_signing_keys");
+    });
+
+    it("un émetteur différent de celui du document de découverte donne discovery_failed", async () => {
+      await expectCode({ issuer: `${idp.issuer}/` }, "discovery_failed");
+    });
+  });
+
+  describe("isolation entre orgs (IDOR)", () => {
+    it("l'owner de l'org B lit { provider: null } alors que l'org A a un fournisseur", async () => {
+      const res = await get(ownerB.cookie);
+
+      expect(res.status).toBe(200);
+      expect((await res.json()) as SsoSettingsDto).toEqual({ provider: null });
+    });
   });
 });
