@@ -15,8 +15,8 @@ curl -H "Authorization: Bearer nolvi_live_XXXXXXXX" https://nolvi.example.com/ap
 ```
 
 - A key acts for one organization. It only ever sees the data of that organization.
-- A key also remembers who created it. On the invoice, time and deal update routes, the current role of that user in
-  the organization decides what the key may do. See [Roles](#roles).
+- A key also remembers who created it. On every route, the current role of that user in the organization decides what
+  the key may do. See [Roles](#roles).
 - A missing, malformed, revoked or expired key answers `401` with the message `Unauthorized`, whatever the cause.
 
 ## Reference
@@ -59,22 +59,21 @@ the OpenAPI document (`api.v1.creator_not_member`, `api.v1.viewer_creator`, `api
 
 ## Roles
 
-Three routes depend on the role of the user who created the key. The role is read again from the member list on every
-request, so demoting a user or removing them from the organization changes what their keys can do at once, and nothing
-is cached in the key.
+Every route except `GET /openapi.json` depends on the role of the user who created the key. The role is read again
+from the member list on every request, so demoting a user or removing them from the organization changes what their
+keys can do at once, and nothing is cached in the key. A refused request answers `403` before anything is read or
+written.
 
 | Route | Owner | Member | Viewer | Former member | Key without creator |
 |-------|-------|--------|--------|---------------|---------------------|
-| `GET /invoices`, `GET /invoices/{id}` | read | read | read | 403 | read |
+| Every `GET` route, except `GET /time-entries` | read | read | read | 403 | read |
 | `GET /time-entries` | read | read | read | 403 | empty page |
-| `POST /time-entries` | create | create | 403 | 403 | 403 |
-| `PATCH /deals/{id}` | update | update | 403 | 403 | update |
+| Every write: `POST /contacts`, `POST /deals`, `PATCH /deals/{id}`, `POST /proposals`, `POST /time-entries`, `POST /webhooks`, `PATCH /webhooks/{id}`, `DELETE /webhooks/{id}`, `POST /webhooks/deliveries/{id}/replay` | write | write | 403 | 403 | 403 |
 
-"Key without creator" is a key created before keys were linked to users. Create a new key to get the behavior of the
-creator's role.
-
-Every other route checks the key and the organization only: the creator's role does not matter. The rules follow the
-MCP tools of the same data, described in [the Claude connector guide](../integrations/claude-connector.md).
+"Key without creator" is a key created before keys were linked to users. It still reads, but it can no longer write:
+create a new key to write. This is a change from earlier versions, where a key without creator and a viewer's key could
+still create contacts, deals and proposals and manage webhooks. The rules follow the MCP tools of the same data,
+described in [the Claude connector guide](../integrations/claude-connector.md).
 
 ## Rate limit
 

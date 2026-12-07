@@ -124,7 +124,7 @@
   "v1": {
     "creator_not_member": "The creator of this API key is no longer a member of the organization. Create a new key.",
     "viewer_creator": "This API key was created by a read-only member: this operation is refused.",
-    "legacy_key_no_user": "This API key is not linked to any user: create a new key to log time.",
+    "legacy_key_no_user": "This API key is not linked to any user: create a new key to write data.",
     "empty_patch": "Provide at least one field to change: title, status or amount."
   }
 }

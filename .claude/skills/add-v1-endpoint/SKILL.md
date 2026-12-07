@@ -55,14 +55,15 @@ Do not use it for an AI assistant tool (use `add-mcp-tool`) or for a web-app rou
    reads the routes of the booted app and fails until the new route and its response shape are
    documented (and fails for a documented route that does not exist). `tests/openapi-spec.spec.ts`
    checks the structure of the document.
-9. **Apply the role of the key's creator.** A key outlives the person who made it, so the role is
-   read again on every call. Financial reads and every write that acts for a person call
+9. **Apply the role of the key's creator on every route.** A key outlives the person who made it, so the
+   role is read again on every call. Every handler starts with
    `requireApiKeyCreator(orgId, creatorUserId, { allowLegacy, allowViewer })` from
-   `apps/api/src/v1/api-key-principal.ts`, with the creator id read by `@ApiKeyUser()`. An owner or
-   a member passes, a former member always gets 403, a viewer passes only where `allowViewer` is
-   true (reads use it, writes never do) and a legacy key without a creator passes only where
-   `allowLegacy` is true. Both options are mandatory: each route states whether it reads or
-   writes. See `apps/api/src/v1/v1-time-entries.controller.ts` for a read and a write.
+   `apps/api/src/v1/api-key-principal.ts`, with the creator id read by `@ApiKeyUser()`, before it reads or
+   writes anything. An owner or a member passes, a former member always gets 403, a viewer passes only where
+   `allowViewer` is true and a legacy key without a creator passes only where `allowLegacy` is true. Reads pass
+   both options as true, writes pass both as false. Both options are mandatory: each route states whether it
+   reads or writes. Add the route to the table of `apps/api/src/v1/v1-creator-guard.spec.ts`. See
+   `apps/api/src/v1/v1-time-entries.controller.ts` for a read and a write.
 
 ## Checklist
 
@@ -74,8 +75,9 @@ Do not use it for an AI assistant tool (use `add-mcp-tool`) or for a web-app rou
       and a detail request for it is 404.
 - [ ] Limits: `limit=500` is rejected, and the rate limit answers 429 with `Retry-After`.
 - [ ] The route is in `docs/api/openapi.v1.json` and `apps/api/src/v1/openapi-parity.spec.ts` passes.
-- [ ] Creator role cases for a route that calls `requireApiKeyCreator`: owner and member pass, a former
-      member gets 403, a viewer is refused on a write, a legacy key follows `allowLegacy`.
+- [ ] The route is in the table of `apps/api/src/v1/v1-creator-guard.spec.ts` and of
+      `apps/api/src/v1/v1-creator-matrix.spec.ts`: a former member gets 403, a viewer and a legacy key are
+      refused on a write and allowed on a read.
 - [ ] Internal fields are absent from the response (assert with `not.toHaveProperty`).
 - [ ] `pnpm exec vitest run --root apps/api src/v1 --maxWorkers=3` and
       `pnpm exec vitest run --project root tests/openapi-spec.spec.ts`

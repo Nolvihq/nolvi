@@ -144,9 +144,10 @@ envelope of `v1/api-response.ts`.
 A controller that only needs services of `V1Module` is declared there. One that needs a service
 provided flat in `AppModule` (invoices, time tracking) goes into `V1_APP_CONTROLLERS`
 (`apps/api/src/v1/v1-app.controllers.ts`), which `AppModule` spreads into its controllers.
-Financial reads and the writes that act for a person (time entries, deal edits) check the role of the
-creator of the key with `requireApiKeyCreator` (`apps/api/src/v1/api-key-principal.ts`): the role is read again on
-each call, a former member is refused and a viewer cannot write.
+Every key-authenticated route checks the role of the creator of the key with `requireApiKeyCreator`
+(`apps/api/src/v1/api-key-principal.ts`), before it reads or writes anything: the role is read again on each call, a
+former member is refused everywhere, and a viewer or a key without a creator can read but not write.
+`apps/api/src/v1/v1-creator-guard.spec.ts` fails when a route skips the check.
 
 The contract is the OpenAPI document `docs/api/openapi.v1.json`, served at `GET /api/v1/openapi.json`.
 It is maintained by hand: a new route must be described in it, and

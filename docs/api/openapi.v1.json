@@ -81,6 +81,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -152,6 +155,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -205,6 +211,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -257,6 +266,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -308,6 +320,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -362,6 +377,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -370,7 +388,7 @@
       "patch": {
         "operationId": "updateDeal",
         "summary": "Update a deal",
-        "description": "Changes the `title`, the `status` and the `amount` of a deal. Send at least one of them. Any other field is ignored: the contact, the position and the organization cannot be changed. Moving the deal to `LOST` records the lost outcome of its pending proposal, as the web application does. The role of the user who created the key is read again on every request: a former member is refused (`api.v1.creator_not_member`) and so is a read-only member (`api.v1.viewer_creator`); a key created before keys were linked to users is accepted. An unknown id, an id of another organization and a malformed id all answer 404.",
+        "description": "Changes the `title`, the `status` and the `amount` of a deal. Send at least one of them. Any other field is ignored: the contact, the position and the organization cannot be changed. Moving the deal to `LOST` records the lost outcome of its pending proposal, as the web application does. The role of the user who created the key is read again on every request: a former member (`api.v1.creator_not_member`), a read-only member (`api.v1.viewer_creator`) and a key created before keys were linked to users (`api.v1.legacy_key_no_user`) are all refused with 403. An unknown id, an id of another organization and a malformed id all answer 404.",
         "tags": ["Deals"],
         "parameters": [
           {
@@ -488,6 +506,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -541,6 +562,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -592,6 +616,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -645,6 +672,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -697,6 +727,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -1059,6 +1092,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -1085,6 +1121,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -1127,6 +1166,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -1166,6 +1208,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           }
@@ -1194,6 +1239,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -1235,6 +1283,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2520,7 +2571,7 @@
         }
       },
       "Forbidden": {
-        "description": "The API key is valid but not allowed to do this.",
+        "description": "The API key is valid but its creator may not do this. Reasons: the creator is no longer a member of the organization (`api.v1.creator_not_member`), the creator is a read-only member and the route writes (`api.v1.viewer_creator`), or the key is not linked to any user and the route writes (`api.v1.legacy_key_no_user`). The role is read again on every request. The `error.code` is always `forbidden`; the translated message tells the reason.",
         "content": {
           "application/json": {
             "schema": {

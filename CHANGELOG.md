@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- API keys now follow the role of their creator on every `/api/v1` route, as the MCP server already did. A key whose
+  creator left the organization is refused with 403 everywhere, including contacts, deals, projects, proposals and
+  webhooks. A key created by a viewer can still read but can no longer create contacts, deals or proposals, nor manage
+  webhooks. A key created before keys were linked to users can still read, but every write is refused, including
+  `PATCH /api/v1/deals/{id}`: create a new key to write. See [docs/api/README.md](docs/api/README.md).
+
 ### Added
 - Build provenance attestations for the release images and artefacts, checked with `gh attestation verify` (see
   [docs/self-hosting.md](docs/self-hosting.md)).

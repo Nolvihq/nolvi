@@ -386,7 +386,7 @@ describe("e2e /api/v1/time-entries (INT-02 — Postgres réel)", () => {
       expect(res.status).toBe(403);
       expect(res.json.error?.code).toBe("forbidden");
       expect(res.json.error?.message).toBe(
-        "Cette clé API n'est rattachée à aucun utilisateur : créez une nouvelle clé pour saisir du temps.",
+        "Cette clé API n'est rattachée à aucun utilisateur : créez une nouvelle clé pour écrire des données.",
       );
       expect(await countEntries()).toBe(before);
     });

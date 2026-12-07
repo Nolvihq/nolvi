@@ -15,6 +15,7 @@ import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { ApiKeyGuard } from "../v1/guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "../v1/guards/api-key-throttler.guard";
 import { ApiOrg } from "../v1/decorators/api-org.decorator";
+import { ApiKeyUser, requireApiKeyCreator } from "../v1/api-key-principal";
 import { V1ExceptionFilter } from "../v1/v1-exception.filter";
 import { WebhookService } from "./webhook.service";
 import { CreateWebhookEndpointDto } from "./dto/create-webhook-endpoint.dto";
@@ -27,6 +28,10 @@ import { CreateWebhookEndpointDto } from "./dto/create-webhook-endpoint.dto";
 //
 // T-5-replay-xtenant : replay vérifie que la delivery.endpoint.orgId === apiOrgId (via JOIN).
 //   Cross-org → 404 (anti-énumération — le WebhookService lève NotFoundException).
+//
+// Rôle du créateur de la clé : relu à chaque appel (requireApiKeyCreator). Ex-membre : 403 partout ; les lectures
+// (liste, livraisons) acceptent un lecteur et une clé historique ; création, activation, suppression et rejeu les
+// refusent (un lecteur ou une clé sans utilisateur ne pointe pas un endpoint d'exfiltration).
 //
 // Route ordering : GET "deliveries" AVANT GET ":id" pour éviter le conflit de route.
 
@@ -42,13 +47,15 @@ export class WebhookController {
   /** POST /api/v1/webhooks — crée un endpoint avec secret chiffré. 201 + plaintext secret once. */
   @Post()
   @HttpCode(201)
-  async create(@ApiOrg() orgId: string, @Body() dto: CreateWebhookEndpointDto) {
+  async create(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null, @Body() dto: CreateWebhookEndpointDto) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: false, allowViewer: false });
     return this.svc.createEndpoint(orgId, dto);
   }
 
   /** GET /api/v1/webhooks — liste les endpoints (sans secret). */
   @Get()
-  async list(@ApiOrg() orgId: string) {
+  async list(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: true, allowViewer: true });
     return this.svc.listEndpoints(orgId);
   }
 
@@ -56,16 +63,19 @@ export class WebhookController {
   @Patch(":id")
   async toggle(
     @ApiOrg() orgId: string,
+    @ApiKeyUser() creatorUserId: string | null,
     @Param("id") id: string,
     @Body() body: { active: boolean },
   ) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: false, allowViewer: false });
     await this.svc.setActive(orgId, id, body.active);
   }
 
   /** DELETE /api/v1/webhooks/:id — supprime un endpoint. Cross-org → 404. */
   @Delete(":id")
   @HttpCode(200)
-  async remove(@ApiOrg() orgId: string, @Param("id") id: string) {
+  async remove(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null, @Param("id") id: string) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: false, allowViewer: false });
     await this.svc.deleteEndpoint(orgId, id);
     return { success: true };
   }
@@ -75,14 +85,16 @@ export class WebhookController {
 
   /** GET /api/v1/webhooks/deliveries — liste les livraisons de l'org. */
   @Get("deliveries")
-  async deliveries(@ApiOrg() orgId: string) {
+  async deliveries(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: true, allowViewer: true });
     return this.svc.listDeliveries(orgId);
   }
 
   /** POST /api/v1/webhooks/deliveries/:id/replay — rejoue une livraison. Cross-org → 404. */
   @Post("deliveries/:id/replay")
   @HttpCode(200)
-  async replay(@ApiOrg() orgId: string, @Param("id") id: string) {
+  async replay(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null, @Param("id") id: string) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: false, allowViewer: false });
     await this.svc.replayDelivery(orgId, id);
     return { success: true };
   }

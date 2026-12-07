@@ -41,8 +41,9 @@ import { CreateDealDto } from "../deals/dto/create-deal.dto";
 // Slice in-memory sur la liste complète (KISS — datasets petits en self-host v0, Plan 03).
 //
 // PATCH /api/v1/deals/:id (INT-01) : title, status et amount seulement. Le rôle ACTUEL du créateur de la clé est
-// relu avant toute lecture ou écriture (requireApiKeyCreator, allowViewer false : un lecteur n'écrit pas, une clé
-// historique sans utilisateur reste acceptée comme POST). Même chemin que le PATCH web : updateDeal, puis
+// relu avant toute lecture ou écriture (requireApiKeyCreator, allowViewer false : un lecteur n'écrit pas, et allowLegacy
+// false : une clé historique sans utilisateur n'écrit pas non plus). Toutes les autres routes de ce contrôleur relisent le
+// rôle aussi : lectures ouvertes au lecteur et à la clé historique, POST fermé comme le PATCH. Même chemin que le PATCH web : updateDeal, puis
 // OutcomeService.recordLostForDeal quand le statut passe à LOST. Aucun événement n'est émis, comme le PATCH web.
 // Id inconnu, d'une autre organisation ou mal formé : le même 404.
 @Controller("api/v1/deals")
@@ -58,21 +59,24 @@ export class V1DealsController {
   ) {}
 
   @Get()
-  async list(@ApiOrg() orgId: string, @Query() q: PaginationDto) {
+  async list(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null, @Query() q: PaginationDto) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: true, allowViewer: true });
     const all = await this.crm.listDeals(orgId);
     const start = (q.page - 1) * q.limit;
     return paginated(all.slice(start, start + q.limit), all.length, q.page, q.limit);
   }
 
   @Get(":id")
-  async detail(@ApiOrg() orgId: string, @Param("id") id: string) {
+  async detail(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null, @Param("id") id: string) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: true, allowViewer: true });
     const deal = await this.crm.getDeal(orgId, id);
     if (!deal) throw new NotFoundException();
     return ok(deal);
   }
 
   @Post()
-  async create(@ApiOrg() orgId: string, @Body() dto: CreateDealDto) {
+  async create(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null, @Body() dto: CreateDealDto) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: false, allowViewer: false });
     return ok(await this.crm.createDeal(orgId, dto));
   }
 
@@ -83,7 +87,7 @@ export class V1DealsController {
     @Param("id", new ParseUUIDPipe({ exceptionFactory: () => new NotFoundException() })) id: string,
     @Body() dto: PatchDealV1Dto,
   ) {
-    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: true, allowViewer: false });
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: false, allowViewer: false });
 
     // Seuls les trois champs publics, et seulement ceux qui sont fournis.
     const patch: Partial<DealInput> = {};
