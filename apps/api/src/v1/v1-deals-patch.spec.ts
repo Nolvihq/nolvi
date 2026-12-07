@@ -321,14 +321,18 @@ describe("e2e PATCH /api/v1/deals/:id (INT-01 — Postgres réel)", () => {
       expect(row.title).toBe("Créateur parti");
     });
 
-    it("une clé historique sans utilisateur est acceptée", async () => {
+    it("une clé historique sans utilisateur est refusée en 403 et le deal reste inchangé (décision du 2026-12-07)", async () => {
       const { key } = await createMcpApiKey(app, orgA, null);
       const dealId = await createDeal("Clé historique");
 
-      const res = await patch(key, dealId, { title: "Clé historique 2" });
+      const res = await patch(key, dealId, { title: "Clé historique 2", status: "LOST" });
 
-      expect(res.status).toBe(200);
-      expect(res.json.data?.title).toBe("Clé historique 2");
+      expect(res.status).toBe(403);
+      expect(res.json.error?.code).toBe("forbidden");
+      expect(res.json.error?.message).toBe(frApi.v1.legacy_key_no_user);
+      const row = await app.basePrisma.deal.findFirstOrThrow({ where: { id: dealId } });
+      expect(row.title).toBe("Clé historique");
+      expect(row.status).toBe("LEAD");
     });
 
     it("la clé du propriétaire est acceptée", async () => {
