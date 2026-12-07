@@ -1,10 +1,32 @@
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { SsoProviderDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
-import { RedirectUriField } from "./sso-detail-card";
+import { DeleteSsoDialog, RedirectUriField } from "./sso-detail-card";
 import { SsoSettingsView } from "./settings-sso-page";
 import { SsoForm, type SsoCreateFormProps, type SsoEditFormProps } from "./sso-form";
+
+// Le portail Radix ne rend rien côté serveur : on le remplace par des conteneurs transparents pour lire le contenu
+// de la boîte de suppression. Fermée, elle ne rend rien ; les boutons gardent leurs attributs (désactivation).
+vi.mock("@/shared/ui/alert-dialog", () => {
+  const Passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
+  const PassthroughButton = ({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button type="button" {...props}>
+      {children}
+    </button>
+  );
+  return {
+    AlertDialog: ({ open, children }: { open?: boolean; children?: ReactNode }) => (open ? <div>{children}</div> : null),
+    AlertDialogContent: Passthrough,
+    AlertDialogHeader: Passthrough,
+    AlertDialogFooter: Passthrough,
+    AlertDialogTitle: Passthrough,
+    AlertDialogDescription: Passthrough,
+    AlertDialogAction: PassthroughButton,
+    AlertDialogCancel: PassthroughButton,
+  };
+});
 
 // Lecture et accès réservé de /settings/sso (SSO-01, D6, D8). Rendu statique en français : les états sont des
 // composants de présentation pilotés par props, la logique d'accès est dans useIsOwner et ssoSettingsQuery.
@@ -341,5 +363,58 @@ describe("SsoSettingsView : modification", () => {
 
     expect(html).toContain("Enregistrer les modifications");
     expect(html).not.toContain("Supprimer le fournisseur");
+  });
+});
+
+// Suppression (SSO-01, D8, UI-SPEC A11, T-02.2-48).
+function renderDeleteDialog(overrides: Partial<Parameters<typeof DeleteSsoDialog>[0]> = {}): string {
+  return renderToStaticMarkup(
+    <DeleteSsoDialog providerId="acme" open isPending={false} onOpenChange={vi.fn()} onConfirm={vi.fn()} {...overrides} />,
+  );
+}
+
+describe("DeleteSsoDialog", () => {
+  const html = renderDeleteDialog();
+
+  it("titre, identifiant du fournisseur dans un élément code et phrase de déconnexion des membres", () => {
+    expect(html).toContain("Supprimer le fournisseur SSO ?");
+    expect(html).toContain('<code class="font-mono">acme</code>');
+    expect(html).toContain("Les membres connectés par ce SSO sont déconnectés.");
+  });
+
+  it("bouton d'annulation Conserver le fournisseur et action teintée en rouge", () => {
+    expect(html).toContain("Conserver le fournisseur");
+    expect(html).toMatch(/<button[^>]*class="[^"]*bg-red-50 text-red-700[^"]*"[^>]*>Supprimer le fournisseur<\/button>/);
+  });
+
+  it("fermée : rien n'est rendu", () => {
+    expect(renderDeleteDialog({ open: false })).toBe("");
+  });
+
+  it("en attente : les deux boutons sont désactivés et l'action indique la suppression en cours", () => {
+    const pending = renderDeleteDialog({ isPending: true });
+    const buttons = pending.match(/<button[^>]*>/g) ?? [];
+
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) expect(button).toContain('disabled=""');
+    expect(pending).toContain("Suppression…");
+  });
+
+  it("hors attente : aucun bouton désactivé", () => {
+    expect(html).not.toContain('disabled=""');
+  });
+});
+
+describe("SsoSettingsView : suppression", () => {
+  it("la carte rend la boîte de suppression quand elle est pilotée par la page", () => {
+    const deleteDialog = { open: true, isPending: false, onOpenChange: vi.fn(), onConfirm: vi.fn() };
+    const html = renderView({ kind: "read", provider, onEdit: vi.fn(), onDelete: vi.fn(), deleteDialog });
+
+    expect(html).toContain("Supprimer le fournisseur SSO ?");
+    expect(html).toContain("Modifier le fournisseur");
+  });
+
+  it("sans pilotage de la page, la carte ne rend aucune boîte", () => {
+    expect(renderView({ kind: "read", provider, onEdit: vi.fn(), onDelete: vi.fn() })).not.toContain("Supprimer le fournisseur SSO ?");
   });
 });
