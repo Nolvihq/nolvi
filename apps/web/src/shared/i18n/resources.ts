@@ -33,6 +33,7 @@ import frOrganisations from "../../locales/fr/organisations.json";
 import frSettingsApi from "../../locales/fr/settings-api.json";
 import frSettingsAssistants from "../../locales/fr/settings-assistants.json";
 import frSettingsAi from "../../locales/fr/settings-ai.json";
+import frSettingsSso from "../../locales/fr/settings-sso.json";
 import frSettingsData from "../../locales/fr/settings-data.json";
 import frSettingsBranding from "../../locales/fr/settings-branding.json";
 import enCommon from "../../locales/en/common.json";
@@ -67,6 +68,7 @@ import enOrganisations from "../../locales/en/organisations.json";
 import enSettingsApi from "../../locales/en/settings-api.json";
 import enSettingsAssistants from "../../locales/en/settings-assistants.json";
 import enSettingsAi from "../../locales/en/settings-ai.json";
+import enSettingsSso from "../../locales/en/settings-sso.json";
 import enSettingsData from "../../locales/en/settings-data.json";
 import enSettingsBranding from "../../locales/en/settings-branding.json";
 
@@ -103,6 +105,7 @@ export const NAMESPACES = [
   "settings-api",
   "settings-assistants",
   "settings-ai",
+  "settings-sso",
   "settings-data",
   "settings-branding",
 ] as const;
@@ -142,6 +145,7 @@ const fr: Record<Namespace, object> = {
   "settings-api": frSettingsApi,
   "settings-assistants": frSettingsAssistants,
   "settings-ai": frSettingsAi,
+  "settings-sso": frSettingsSso,
   "settings-data": frSettingsData,
   "settings-branding": frSettingsBranding,
 };
@@ -179,6 +183,7 @@ const en: Record<Namespace, object> = {
   "settings-api": enSettingsApi,
   "settings-assistants": enSettingsAssistants,
   "settings-ai": enSettingsAi,
+  "settings-sso": enSettingsSso,
   "settings-data": enSettingsData,
   "settings-branding": enSettingsBranding,
 };

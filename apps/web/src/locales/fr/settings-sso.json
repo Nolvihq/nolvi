@@ -1,0 +1,113 @@
+{
+  "page": {
+    "title": "Connexion SSO",
+    "intro": "Laissez les membres de votre organisation se connecter avec votre fournisseur OpenID Connect (Authentik, Authelia). Le mot de passe reste disponible.",
+    "load_error": "Impossible de charger le réglage SSO."
+  },
+  "empty": {
+    "title": "Aucun fournisseur SSO configuré",
+    "body": "Ajoutez votre fournisseur OpenID Connect pour que les membres se connectent avec leur compte d'entreprise. Une organisation a un seul fournisseur.",
+    "cta": "Configurer le SSO"
+  },
+  "actions": {
+    "create": "Enregistrer le fournisseur",
+    "saving": "Enregistrement…",
+    "save": "Enregistrer les modifications",
+    "cancel_create": "Annuler la configuration",
+    "cancel_edit": "Annuler la modification",
+    "edit": "Modifier le fournisseur",
+    "delete": "Supprimer le fournisseur",
+    "copy": "Copier l'adresse de redirection"
+  },
+  "form": {
+    "title_create": "Configurer le SSO",
+    "title_edit": "Modifier le fournisseur",
+    "trusted_origin_notice": "L'administrateur de l'instance doit d'abord autoriser l'adresse de votre fournisseur dans <code>BETTER_AUTH_TRUSTED_ORIGINS</code>, puis redémarrer l'API. Voir la section SSO du guide d'auto-hébergement."
+  },
+  "fields": {
+    "required": "Ce champ est obligatoire.",
+    "provider_id": {
+      "label": "Identifiant du fournisseur",
+      "placeholder": "acme",
+      "help": "3 à 32 caractères : minuscules, chiffres et tirets. Définitif : il fait partie de l'adresse de redirection et ne pourra plus être modifié.",
+      "error_format": "Utilisez 3 à 32 caractères : minuscules, chiffres et tirets."
+    },
+    "issuer": {
+      "label": "Adresse de l'émetteur (issuer)",
+      "placeholder": "https://auth.exemple.fr/application/o/nolvi/",
+      "help": "Adresse https de votre fournisseur, sans le chemin /.well-known.",
+      "error_format": "Saisissez une adresse https valide."
+    },
+    "client_id": {
+      "label": "Identifiant client (client ID)",
+      "help_edit": "Actuel : se termine par {{lastFour}}. Laissez vide pour le conserver."
+    },
+    "client_secret": {
+      "label": "Secret client",
+      "help_create": "Collez le secret fourni par votre fournisseur. Il ne sera plus jamais affiché.",
+      "help_edit": "Laissez vide pour conserver le secret actuel."
+    },
+    "domains": {
+      "label": "Domaines de courriel autorisés",
+      "placeholder": "exemple.fr, exemple.com",
+      "help": "Seules les adresses de ces domaines peuvent se connecter par SSO. Séparez-les par des virgules.",
+      "error_format": "Saisissez des noms de domaine sans @, par exemple exemple.fr."
+    },
+    "jit": {
+      "label": "Créer les comptes à la première connexion",
+      "help": "Désactivé : seules les personnes déjà membres de l'organisation peuvent se connecter.",
+      "notice": "Toute personne dont l'adresse correspond à ces domaines et qui s'authentifie auprès de votre fournisseur obtient un compte, même si les inscriptions sont fermées sur cette instance."
+    },
+    "jit_role": {
+      "label": "Rôle des nouveaux comptes",
+      "help": "Lecteur : lecture seule. Membre : peut aussi créer et modifier des données. Jamais propriétaire."
+    },
+    "redirect_uri": {
+      "label": "Adresse de redirection (redirect URI)",
+      "help": "Enregistrez cette adresse chez votre fournisseur avant de tester la connexion.",
+      "placeholder_empty": "Saisissez un identifiant pour voir l'adresse."
+    }
+  },
+  "toast": {
+    "copied": "Adresse copiée.",
+    "copy_failed": "Copie impossible. Sélectionnez l'adresse et copiez-la à la main.",
+    "created": "Fournisseur SSO enregistré.",
+    "updated": "Modifications enregistrées.",
+    "deleted": "Fournisseur SSO supprimé."
+  },
+  "detail": {
+    "title": "Fournisseur SSO",
+    "provider_id": "Identifiant",
+    "issuer": "Émetteur",
+    "client_id": "Identifiant client",
+    "client_id_value": "Se termine par {{lastFour}}",
+    "secret": "Secret client",
+    "secret_value": "Enregistré, jamais affiché",
+    "domains": "Domaines",
+    "jit": "Création de comptes",
+    "jit_off": "Désactivée",
+    "jit_on": "Activée, rôle {{role}}"
+  },
+  "dialogs": {
+    "delete": {
+      "title": "Supprimer le fournisseur SSO ?",
+      "body": "Le fournisseur <code>{{providerId}}</code> sera supprimé et plus personne ne pourra se connecter par ce SSO. Les membres connectés par ce SSO sont déconnectés. Les comptes déjà créés restent : leurs titulaires se connectent avec un mot de passe, à définir par « Mot de passe oublié » si besoin. Vous pourrez configurer un autre fournisseur ensuite.",
+      "cancel": "Conserver le fournisseur",
+      "confirm": "Supprimer le fournisseur",
+      "pending": "Suppression…"
+    }
+  },
+  "errors": {
+    "provider_id_taken": "Cet identifiant est déjà utilisé sur l'instance. Choisissez-en un autre.",
+    "provider_id_reserved": "Cet identifiant est réservé. Choisissez-en un autre.",
+    "provider_exists": "Votre organisation a déjà un fournisseur SSO. Rechargez la page.",
+    "origin_not_allowed": "Cette instance n'est pas autorisée à joindre ce fournisseur. Demandez à son administrateur d'ajouter l'adresse de l'émetteur à BETTER_AUTH_TRUSTED_ORIGINS, puis de redémarrer l'API.",
+    "discovery_failed": "Impossible de lire la configuration du fournisseur à cette adresse. Vérifiez l'émetteur et que le fournisseur est joignable depuis le serveur.",
+    "no_signing_keys": "Le fournisseur ne publie aucune clé de signature. Avec Authentik, associez une clé de signature (RS256) à l'application.",
+    "identity_locked": "L'identifiant client ne peut plus changer : des membres sont déjà liés à ce fournisseur. Supprimez le fournisseur puis recréez-le.",
+    "forbidden": "Seul le propriétaire peut modifier le SSO.",
+    "rate_limited": "Trop de tentatives. Réessayez dans quelques minutes.",
+    "generic": "Impossible d'enregistrer le fournisseur. Réessayez.",
+    "delete_failed": "Impossible de supprimer le fournisseur. Réessayez."
+  }
+}

@@ -28,6 +28,7 @@ import { SettingsLegalPage } from "@/pages/settings-legal/ui/settings-legal-page
 import { SettingsEinvoicingPage } from "@/pages/settings-einvoicing/ui/settings-einvoicing-page";
 import { SettingsBrandingPage } from "@/pages/settings-branding/ui/settings-branding-page";
 import { SettingsAiPage } from "@/pages/settings-ai/ui/settings-ai-page";
+import { SettingsSsoPage } from "@/pages/settings-sso/ui/settings-sso-page";
 import { SettingsAssistantsPage } from "@/pages/settings-assistants/ui/settings-assistants-page";
 import { SettingsDataPage } from "@/pages/settings-data/ui/settings-data-page";
 import { LoginPage } from "@/pages/login/ui/login-page";
@@ -104,6 +105,7 @@ export function App() {
             <Route path="/settings/einvoicing" element={<SettingsEinvoicingPage />} />
             <Route path="/settings/branding" element={<SettingsBrandingPage />} />
             <Route path="/settings/ai" element={<SettingsAiPage />} />
+            <Route path="/settings/sso" element={<SettingsSsoPage />} />
             <Route path="/settings/data" element={<SettingsDataPage />} />
           </Route>
           {/* Éditeur pleine largeur (échappe au cap max-w-6xl) : proposition + template. */}
