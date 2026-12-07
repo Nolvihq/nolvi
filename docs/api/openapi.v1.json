@@ -443,7 +443,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "The user who created the API key is no longer a member of the organization (reason `api.v1.creator_not_member`). Create a new key. Or: The API key was created by a read-only member (reason `api.v1.viewer_creator`). The role is read again on every request, so a demotion takes effect immediately. The `error.code` is always `forbidden`; the translated message tells the reason.",
+            "description": "The user who created the API key is no longer a member of the organization (reason `api.v1.creator_not_member`). Create a new key. Or: The API key was created by a read-only member (reason `api.v1.viewer_creator`). The role is read again on every request, so a demotion takes effect immediately. Or: The API key is not linked to any user (reason `api.v1.legacy_key_no_user`). Create a new key. The `error.code` is always `forbidden`; the translated message tells the reason.",
             "content": {
               "application/json": {
                 "schema": {

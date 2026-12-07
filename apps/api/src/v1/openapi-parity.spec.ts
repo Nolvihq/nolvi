@@ -497,7 +497,12 @@ describe("parité des routes et forme des réponses de la spec OpenAPI (Postgres
       ]) {
         expect(operation(route, method), `${method} ${route}`).toContain("api.v1.viewer_creator");
       }
-      expect(operation("/api/v1/time-entries", "post")).toContain("api.v1.legacy_key_no_user");
+      for (const [route, method] of [
+        ["/api/v1/time-entries", "post"],
+        ["/api/v1/deals/{id}", "patch"],
+      ]) {
+        expect(operation(route, method), `${method} ${route}`).toContain("api.v1.legacy_key_no_user");
+      }
     });
 
     it("les bornes documentées sont celles du code", () => {

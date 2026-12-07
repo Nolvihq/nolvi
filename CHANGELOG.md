@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `charge.dispute.closed` to your webhook endpoint: see "Refunds on credit notes" in [UPGRADE.md](UPGRADE.md).
 - `PATCH /api/v1/deals/{id}` changes the title, the amount and the status of a deal. Moving a deal to `LOST` records the
   lost outcome, as the web application does. The role of the user who created the key is checked on every request:
-  a former member or a viewer is refused. See [docs/api/README.md](docs/api/README.md).
+  a former member, a viewer or a key without a creator is refused. See [docs/api/README.md](docs/api/README.md).
 - Contacts over the API: `GET /api/v1/contacts` searches the name and the email with pagination, and
   `GET /api/v1/contacts/{id}` reads one contact.
 - Invoices over the API, read only: `GET /api/v1/invoices` and `GET /api/v1/invoices/{id}`, with the same fields as
