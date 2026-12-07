@@ -10,8 +10,11 @@ assistants, and the helpers `apps/api` needs to boot it. Nx tags: `type:domain`,
 
 - `@nolvi/shared` only (and its own name). The `scope:auth` constraint also tolerates
   `@nolvi/db`, but nothing here imports it today.
-- Runtime libraries: `better-auth`, `@better-auth/oauth-provider`, `altcha-lib`,
+- Runtime libraries: `better-auth`, `@better-auth/oauth-provider`, `@better-auth/sso`, `altcha-lib`,
   `mailchecker`, `pg`.
+- `@better-auth/sso` 1.7.28 provides the generic OIDC sign-in (SSO, D1 of phase 02.2). Exact version,
+  always equal to `better-auth`: bump both together, and keep `apps/api/package.json` on the same value
+  (`tests/api-dependency-pins.spec.ts`).
 
 ## Entry points
 
@@ -23,12 +26,27 @@ assistants, and the helpers `apps/api` needs to boot it. Nx tags: `type:domain`,
 - `createAltchaChallenge`, `altchaSecretFromEnv`.
 - `oauthPlugins`, `mcpResourceUrl`, `oauthIssuerUrl`, `guardOAuthRegistration`, `isAllowedRedirectUri`.
 
+Not exported from the index (used by `auth.ts` only): `src/sso.ts` (`ssoPlugin`, `SSO_DISABLED_PATHS`).
+
 ## Org isolation notes
 
 Better Auth is the canonical source of the organization identity: its
 `session.activeOrganizationId` is the `orgId` that `forOrg` receives everywhere else.
 Do not invent a second org id space. Mail goes out through the mailer registered with
 `setAuthMailer`, so this package never depends on the API's mail module.
+
+## SSO
+
+- `src/sso.ts` configures `@better-auth/sso`: one provider per user (`providersLimit: 1`), no member added
+  from the email domain (`organizationProvisioning.disabled`), and the `jitEnabled` and `jitRole` additional
+  fields on the `ssoProvider` table.
+- The plugin's native management and verification routes are closed by `disabledPaths`
+  (`SSO_DISABLED_PATHS`). Management goes through `auth.api.*` called by the owner-only Nest controller:
+  `disabledPaths` only applies to the HTTP router, so server-side calls keep working. It is an exact
+  match, so the parameterised SAML routes are blocked by a before hook instead.
+- SAML stays blocked in the free edition (D7): no SAML configuration is ever accepted.
+- The `ssoProvider` table is created by `runBetterAuthMigrations`, never by Prisma. Whenever a plugin adds a
+  table, update `apps/api/src/auth/better-auth-upgrade.spec.ts`.
 
 ## How to test
 
