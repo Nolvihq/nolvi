@@ -1,4 +1,4 @@
-import { Body, Controller, HttpStatus, Inject, Post, Res, UseFilters, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpStatus, Inject, Post, Query, Res, UseFilters, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { CrmService } from "@nolvi/crm";
@@ -7,9 +7,10 @@ import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
 import { V1ExceptionFilter } from "./v1-exception.filter";
 import { PushContactDto } from "./dto/push-contact.dto";
-import { ok } from "./api-response";
+import { ContactsQueryV1Dto } from "./dto/contacts-query.dto";
+import { ok, paginated } from "./api-response";
 
-// V1ContactsController — POST /api/v1/contacts : un outil externe (prospect-engine, Lemlist, Zapier, n8n)
+// V1ContactsController — GET /api/v1/contacts (liste, recherche, détail) et POST /api/v1/contacts : un outil externe (prospect-engine, Lemlist, Zapier, n8n)
 // pousse un lead qui a répondu, puis crée le deal via POST /api/v1/deals avec l'id renvoyé.
 //
 // Authentification : identique à V1DealsController (@AllowAnonymous + ApiKeyGuard en premier,
@@ -22,6 +23,9 @@ import { ok } from "./api-response";
 // Payload : name, email requis ; siren (9 ou 14 chiffres, Luhn), organizationName, city optionnels.
 // `city` n'est utilisé qu'avec un `siren` (création de la ClientOrg) : Contact n'a pas de colonne city
 // et il n'y a pas de migration.
+//
+// GET /api/v1/contacts?q=&page=&limit= (INT-01) : recherche q (nom ou email, insensible à la casse) et pagination
+// faites en base par CrmService.searchContacts, du plus récent au plus ancien. Réponse paginated(ContactDto[]).
 @Controller("api/v1/contacts")
 @AllowAnonymous()
 @UseFilters(V1ExceptionFilter)
@@ -29,6 +33,12 @@ import { ok } from "./api-response";
 @Throttle({ default: { ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN ?? 100) } })
 export class V1ContactsController {
   constructor(@Inject(CrmService) private readonly crm: CrmService) {}
+
+  @Get()
+  async list(@ApiOrg() orgId: string, @Query() query: ContactsQueryV1Dto) {
+    const { items, total } = await this.crm.searchContacts(orgId, query);
+    return paginated(items, total, query.page, query.limit);
+  }
 
   @Post()
   async push(

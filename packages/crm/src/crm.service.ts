@@ -157,6 +157,35 @@ export class CrmService {
     return rows.map((r) => toContactDto(r as ContactRow));
   }
 
+  // API publique v1 : liste paginée avec recherche q (sous-chaîne, insensible à la casse) sur le nom et l'email.
+  // Filtre, tri et pagination tournent en base (skip/take + count avec le même where), jamais en mémoire.
+  // Le tri secondaire sur id garde les pages stables quand deux contacts ont le même createdAt.
+  async searchContacts(
+    orgId: string,
+    opts: { q?: string; page: number; limit: number },
+  ): Promise<{ items: ContactDto[]; total: number }> {
+    const q = opts.q?.trim() ?? "";
+    const where = q
+      ? {
+          OR: [
+            { name: { contains: q, mode: "insensitive" as const } },
+            { email: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {};
+    const db = forOrg(orgId);
+    const [rows, total] = await Promise.all([
+      db.contact.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        skip: (opts.page - 1) * opts.limit,
+        take: opts.limit,
+      }),
+      db.contact.count({ where }),
+    ]);
+    return { items: rows.map((r) => toContactDto(r as ContactRow)), total };
+  }
+
   async getContact(orgId: string, id: string): Promise<ContactDto | null> {
     const row = await forOrg(orgId).contact.findFirst({ where: { id } });
     return row ? toContactDto(row as ContactRow) : null;
