@@ -240,6 +240,7 @@ async function runDeletion(
     // Jetons OAuth des assistants : les tables oauth* portent l'org en `referenceId` sans clé étrangère, y compris pour
     // les comptes des autres membres qui, eux, restent. McpConnection et McpAudit partent par cascade de l'org.
     await purgeOAuth(client, "referenceId", orgId);
+    await purgeSso(client, orgId);
     await client.query(`DELETE FROM "organization" WHERE "id" = $1`, [orgId]);
     // Lignes sans clé étrangère vers le compte, dans les autres orgs où l'owner était membre : profil (capacité,
     // coût interne) et chrono en cours partent avec lui. Les saisies de temps (TimeEntry) restent : rétention liée
@@ -269,6 +270,19 @@ async function purgeOAuth(client: pg.Client, column: "referenceId" | "userId", v
   for (const table of ["oauthAccessToken", "oauthRefreshToken", "oauthConsent"]) {
     await client.query(`DELETE FROM "${table}" WHERE "${column}" = $1`, [value]);
   }
+}
+
+// Fournisseur SSO de l'org et lignes `account` des utilisateurs liés à ce fournisseur (le compte par mot de passe de
+// chaque membre reste). `ssoProvider.organizationId` n'a pas de clé étrangère : sans cette purge la ligne resterait pour
+// toujours, et `ssoProvider.userId` référence l'owner, supprimé plus bas dans la même transaction. L'appel de suppression
+// du plugin n'est pas utilisé : toute la suppression est une seule transaction SQL. Les comptes d'abord : ils sont
+// retrouvés par le `providerId` du fournisseur, qui disparaît ensuite.
+async function purgeSso(client: pg.Client, orgId: string): Promise<void> {
+  await client.query(
+    `DELETE FROM "account" WHERE "providerId" IN (SELECT "providerId" FROM "ssoProvider" WHERE "organizationId" = $1)`,
+    [orgId],
+  );
+  await client.query(`DELETE FROM "ssoProvider" WHERE "organizationId" = $1`, [orgId]);
 }
 
 // Plusieurs owners : la suppression retirerait l'org à un co-owner (409). Owner d'une autre org : la suppression du
