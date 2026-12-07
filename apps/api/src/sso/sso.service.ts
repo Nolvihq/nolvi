@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { auth, formatLoggedError, ssoRedirectUri } from "@nolvi/auth";
 import {
   SSO_ERROR_CODE,
@@ -8,6 +8,7 @@ import {
   type SsoErrorCode,
   type SsoProviderDto,
   type SsoSettingsDto,
+  type UpdateSsoProviderInput,
 } from "@nolvi/shared";
 import { SSO_SCOPES, isAllowedSsoIssuer, mapSsoPluginError, toSsoProviderDto, type SsoProviderRow } from "./sso-input";
 
@@ -32,6 +33,10 @@ function ssoConflict(code: SsoErrorCode): ConflictException {
 function ssoRefusal(code: SsoErrorCode): ConflictException | BadRequestException {
   if (CONFLICT_CODES.has(code)) return ssoConflict(code);
   return new BadRequestException({ code, i18nKey: `api.sso.${code}` });
+}
+
+function isPresent<T>(value: T | null | undefined): value is T {
+  return value !== undefined && value !== null;
 }
 
 @Injectable()
@@ -83,6 +88,47 @@ export class SsoService {
     }
     const settings = await this.get(orgId);
     return settings.provider as SsoProviderDto;
+  }
+
+  // Modification partielle : un champ absent garde sa valeur stockée, un corps vide n'appelle pas le plugin.
+  // Le fournisseur est celui de l'org de la session, jamais un identifiant du corps (D8) ; l'émetteur et l'identifiant ne
+  // sont pas modifiables (D5, absents du DTO).
+  async update(orgId: string, headers: Headers, input: UpdateSsoProviderInput): Promise<SsoProviderDto> {
+    const current = (await this.get(orgId)).provider;
+    if (current === null) throw new NotFoundException({ i18nKey: "api.sso.not_found" });
+
+    const domains = input.domains === undefined || input.domains === null ? null : normalizeSsoDomains(input.domains);
+    if (input.domains !== undefined && input.domains !== null && domains === null) {
+      throw new BadRequestException({ i18nKey: "api.sso.invalid_domains" });
+    }
+    const touchesCredentials = isPresent(input.clientId) || isPresent(input.clientSecret);
+    const body: Record<string, unknown> = { providerId: current.providerId };
+    if (domains !== null) body.domain = domains.join(",");
+    if (isPresent(input.jitEnabled)) body.jitEnabled = input.jitEnabled;
+    if (isPresent(input.jitRole)) body.jitRole = input.jitRole;
+    if (touchesCredentials) {
+      // D1 : PKCE et scopes renvoyés à chaque modification des identifiants ; le plugin fusionne sur la configuration
+      // stockée, donc un clientId ou un secret omis reste en place.
+      body.oidcConfig = {
+        ...(isPresent(input.clientId) ? { clientId: input.clientId } : {}),
+        ...(isPresent(input.clientSecret) ? { clientSecret: input.clientSecret } : {}),
+        pkce: true,
+        scopes: SSO_SCOPES,
+      };
+    }
+    // Seul l'identifiant est présent : rien à modifier, le plugin refuserait le corps vide.
+    if (Object.keys(body).length === 1) return current;
+
+    try {
+      await auth.api.updateSSOProvider({ headers, body } as never);
+    } catch (error) {
+      const code = mapSsoPluginError(error);
+      if (code !== null) throw ssoRefusal(code);
+      // Ni le corps de la requête ni les en-têtes (secret, cookie) ne sont journalisés.
+      this.logger.error(`Modification du fournisseur SSO échouée (${formatLoggedError(error)})`);
+      throw error;
+    }
+    return (await this.get(orgId)).provider as SsoProviderDto;
   }
 
   // Au plus deux lignes lues : l'identifiant n'est montré que s'il ne peut pas désigner l'org d'un autre (D5).

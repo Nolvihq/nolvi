@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Patch, Post, Req } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { fromNodeHeaders } from "better-auth/node";
 import type { IncomingMessage } from "node:http";
@@ -6,9 +6,10 @@ import type { auth } from "@nolvi/auth";
 import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { CreateSsoProviderDto } from "./dto/create-sso-provider.dto";
+import { UpdateSsoProviderDto } from "./dto/update-sso-provider.dto";
 import { SsoService } from "./sso.service";
 
-// Lecture et création du fournisseur SSO de l'org (SSO-01). @OrgRoles(["owner"]) sur CHAQUE route, GET compris : un membre ou un lecteur
+// Lecture, création et modification du fournisseur SSO de l'org (SSO-01). @OrgRoles(["owner"]) sur CHAQUE route, GET compris : un membre ou un lecteur
 // ne lit pas la configuration du fournisseur. L'org vient uniquement de la session (T-02.2-25), jamais du corps.
 @Controller("api/orgs/me/sso")
 export class SsoController {
@@ -29,5 +30,15 @@ export class SsoController {
     @Body() dto: CreateSsoProviderDto,
   ): Promise<SsoProviderDto> {
     return this.svc.create(requireOrg(session), fromNodeHeaders(req.headers), dto);
+  }
+
+  @OrgRoles(["owner"])
+  @Patch()
+  update(
+    @Session() session: UserSession<typeof auth>,
+    @Req() req: IncomingMessage,
+    @Body() dto: UpdateSsoProviderDto,
+  ): Promise<SsoProviderDto> {
+    return this.svc.update(requireOrg(session), fromNodeHeaders(req.headers), dto);
   }
 }
