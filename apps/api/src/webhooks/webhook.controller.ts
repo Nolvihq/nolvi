@@ -11,6 +11,7 @@ import {
   UseFilters,
   UseGuards,
 } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { ApiKeyGuard } from "../v1/guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "../v1/guards/api-key-throttler.guard";
@@ -33,12 +34,20 @@ import { CreateWebhookEndpointDto } from "./dto/create-webhook-endpoint.dto";
 // (liste, livraisons) acceptent un lecteur et une clé historique ; création, activation, suppression et rejeu les
 // refusent (un lecteur ou une clé sans utilisateur ne pointe pas un endpoint d'exfiltration).
 //
+// Limite de débit (MD-01) : 20 requêtes par minute et par clé, posées ici sur le contrôleur. Elles ne dépendent ni de
+// API_RATE_LIMIT_PER_MIN (qui règle les autres routes v1) ni de l'ordre d'import des modules : sans @Throttle, la limite
+// venait du ThrottlerModule d'AppModule, résolu par hasard avant celui de V1Module. La gestion des endpoints est un
+// usage de configuration, pas un flux de données : 20 par minute suffisent et gardent l'exfiltration lente.
+//
 // Route ordering : GET "deliveries" AVANT GET ":id" pour éviter le conflit de route.
+
+const WEBHOOK_ROUTES_LIMIT_PER_MIN = 20;
 
 @Controller("api/v1/webhooks")
 @AllowAnonymous()
 @UseFilters(V1ExceptionFilter)
 @UseGuards(ApiKeyGuard, ApiKeyThrottlerGuard)
+@Throttle({ default: { ttl: 60_000, limit: WEBHOOK_ROUTES_LIMIT_PER_MIN } })
 export class WebhookController {
   constructor(
     @Inject(WebhookService) private readonly svc: WebhookService,

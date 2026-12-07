@@ -9,6 +9,7 @@ import { signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtur
 // AppModule a son propre ThrottlerModule non nommé (limite 20, throttler `default`) : le @Throttle({ default })
 // du contrôleur le surcharge, la limite par clé vient donc de API_RATE_LIMIT_PER_MIN et non de la valeur 20.
 const LIMIT = 3;
+const WEBHOOK_LIMIT = 20;
 
 interface Envelope {
   success: boolean;
@@ -65,6 +66,19 @@ describe("e2e limite de débit de GET /api/v1/invoices (INT-02, spike A6)", () =
 
     // Assert
     expect(res.status).toBe(200);
+  });
+
+  it("les routes webhooks ont leur limite fixe de 20 par minute, indépendante de API_RATE_LIMIT_PER_MIN (MD-01)", async () => {
+    // Arrange : la limite des autres routes est 3 dans ce fichier
+    const { key } = await createMcpApiKey(app, orgId, owner.userId);
+
+    // Act
+    const statuses: number[] = [];
+    for (let i = 0; i <= WEBHOOK_LIMIT; i++) statuses.push((await get(key, "/api/v1/webhooks")).status);
+
+    // Assert : 20 réponses 200 (plus que LIMIT), puis 429
+    expect(statuses.slice(0, WEBHOOK_LIMIT).every((status) => status === 200)).toBe(true);
+    expect(statuses[WEBHOOK_LIMIT]).toBe(429);
   });
 
   it("spike A6 : le compteur de /api/v1/deals n'est pas partagé avec celui de /api/v1/invoices", async () => {

@@ -81,8 +81,8 @@ described in [the Claude connector guide](../integrations/claude-connector.md).
 - The counter is kept per key and per route, not shared across routes: 100 calls to `GET /deals` do not use up
   `GET /invoices`. A second key has its own counters.
 - Past the limit, the answer is `429` with the code `rate_limited` and a `Retry-After` header in seconds.
-- The webhook routes carry no limit of their own and use the default of the limiter, which is currently 20 requests
-  per minute. Manage webhook endpoints with a script that backs off on 429.
+- The webhook routes have their own fixed limit of 20 requests per minute and per key. It does not follow
+  `API_RATE_LIMIT_PER_MIN`. Manage webhook endpoints with a script that backs off on 429.
 
 ## Routes
 

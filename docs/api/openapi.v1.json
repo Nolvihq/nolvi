@@ -2591,7 +2591,7 @@
         }
       },
       "TooManyRequests": {
-        "description": "The rate limit of the API key is reached. The counter is kept per route and per key, not shared across routes. The default is 100 requests per minute (set by the operator of the instance); the webhook routes use the default of the limiter, 20 per minute.",
+        "description": "The rate limit of the API key is reached. The counter is kept per route and per key, not shared across routes. The default is 100 requests per minute (set by the operator of the instance); the webhook routes have their own fixed limit of 20 per minute, whatever the operator sets.",
         "headers": {
           "Retry-After": {
             "description": "Seconds to wait before the next request.",
