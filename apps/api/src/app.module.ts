@@ -85,6 +85,7 @@ import { OrgDeletionController } from "./org-deletion/org-deletion.controller";
 import { OrgDeletionService } from "./org-deletion/org-deletion.service";
 import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports/data-exports.providers";
 import { MCP_CONTROLLERS, MCP_PROVIDERS } from "./mcp/mcp.providers";
+import { V1_APP_CONTROLLERS } from "./v1/v1-app.controllers";
 import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvoicing.providers";
 import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers";
 
@@ -149,6 +150,7 @@ import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers
     ProfitabilityController,
     ...DATA_EXPORTS_CONTROLLERS,
     ...MCP_CONTROLLERS,
+    ...V1_APP_CONTROLLERS,
     ...EINVOICING_CONTROLLERS,
     ...REFUND_CONTROLLERS,
     OrgDeletionController,
