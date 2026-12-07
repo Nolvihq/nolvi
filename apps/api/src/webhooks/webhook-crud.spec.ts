@@ -86,6 +86,114 @@ describe("e2e /api/v1/webhooks CRUD (API-03 : create + secret chiffré + delete 
     keyB = await generateApiKey(cookieB, "crud-b-key");
   });
 
+  // INT-03 : preuve qu'un connecteur gère ses abonnements webhook avec une clé API seule.
+  // Mutations qui feraient virer chaque cas au rouge :
+  //  - liste sans secret : ajouter `secret: true` au select de WebhookService.listEndpoints ;
+  //  - PATCH : retirer la mise à jour de `active` dans WebhookService.setActive ;
+  //  - sans clé / cookie seul : retirer ApiKeyGuard de WebhookController ;
+  //  - isolation : lister sans forOrg(orgId) dans WebhookService.listEndpoints.
+  describe("INT-03 : abonnements webhook par clé API seule", () => {
+    const WEBHOOKS = "/api/v1/webhooks";
+
+    async function createEndpointByKey(key: string, url: string): Promise<string> {
+      const res = await fetch(`${app.baseUrl}${WEBHOOKS}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ url, events: ["deal.created"] }),
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { id: string }).id;
+    }
+
+    async function listByKey(key: string): Promise<Array<Record<string, unknown>>> {
+      const res = await fetch(`${app.baseUrl}${WEBHOOKS}`, { headers: { Authorization: `Bearer ${key}` } });
+      expect(res.status).toBe(200);
+      return (await res.json()) as Array<Record<string, unknown>>;
+    }
+
+    it("GET liste les endpoints de l'org en tableau nu, sans secret, sans cookie", async () => {
+      const id = await createEndpointByKey(keyA, "https://example.com/int03-list");
+
+      const list = await listByKey(keyA);
+
+      const found = list.find((e) => e.id === id);
+      expect(found).toBeDefined();
+      expect(found).toMatchObject({ id, url: "https://example.com/int03-list", active: true });
+      expect(found?.events).toEqual(["deal.created"]);
+      for (const endpoint of list) {
+        expect(endpoint).not.toHaveProperty("secret");
+      }
+    });
+
+    it("PATCH { active: false } désactive l'endpoint, visible au GET suivant", async () => {
+      const id = await createEndpointByKey(keyA, "https://example.com/int03-toggle");
+
+      const patchRes = await fetch(`${app.baseUrl}${WEBHOOKS}/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", Authorization: `Bearer ${keyA}` },
+        body: JSON.stringify({ active: false }),
+      });
+
+      expect(patchRes.status).toBe(200);
+      const after = (await listByKey(keyA)).find((e) => e.id === id);
+      expect(after?.active).toBe(false);
+    });
+
+    it("sans Authorization : GET, POST, PATCH et DELETE répondent 401 avec l'enveloppe", async () => {
+      const calls: Array<[string, string]> = [
+        ["GET", WEBHOOKS],
+        ["POST", WEBHOOKS],
+        ["PATCH", `${WEBHOOKS}/inconnu`],
+        ["DELETE", `${WEBHOOKS}/inconnu`],
+      ];
+
+      for (const [method, path] of calls) {
+        const res = await fetch(`${app.baseUrl}${path}`, {
+          method,
+          headers: { "content-type": "application/json" },
+          body: method === "GET" || method === "DELETE" ? undefined : JSON.stringify({}),
+        });
+        expect(res.status, `${method} ${path}`).toBe(401);
+        const body = (await res.json()) as { success: boolean; error: { code: string } };
+        expect(body.success).toBe(false);
+        expect(body.error.code).toBe("unauthorized");
+      }
+    });
+
+    it("le cookie de session du propriétaire seul est refusé en 401 (GET, POST, PATCH, DELETE)", async () => {
+      const calls: Array<[string, string]> = [
+        ["GET", WEBHOOKS],
+        ["POST", WEBHOOKS],
+        ["PATCH", `${WEBHOOKS}/inconnu`],
+        ["DELETE", `${WEBHOOKS}/inconnu`],
+      ];
+
+      for (const [method, path] of calls) {
+        const res = await fetch(`${app.baseUrl}${path}`, {
+          method,
+          headers: { "content-type": "application/json", cookie: cookieA },
+          body:
+            method === "POST"
+              ? JSON.stringify({ url: "https://example.com/cookie-only", events: ["deal.created"] })
+              : method === "PATCH"
+                ? JSON.stringify({ active: false })
+                : undefined,
+        });
+        expect(res.status, `${method} ${path}`).toBe(401);
+      }
+    });
+
+    it("la liste de la clé de l'org B ne contient pas les endpoints de l'org A", async () => {
+      const idA = await createEndpointByKey(keyA, "https://example.com/int03-isolation");
+      await createEndpointByKey(keyB, "https://example.com/int03-b-own");
+
+      const listB = await listByKey(keyB);
+
+      expect(listB.map((e) => e.id)).not.toContain(idA);
+      expect(listB.length).toBeGreaterThan(0);
+    });
+  });
+
   afterAll(async () => {
     await app?.stop();
   });
