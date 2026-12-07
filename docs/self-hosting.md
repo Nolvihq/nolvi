@@ -257,11 +257,49 @@ The issuer URL and the provider ID are read only once the provider is saved. To 
 
 ### Authentik
 
-Create an OAuth2/OpenID provider and an application for Nolvi, then copy the issuer, the client ID and the client secret into the settings page.
+Follow the [Authentik OAuth2/OpenID provider documentation](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/) for the screens. What Nolvi needs:
+
+1. Create an OAuth2/OpenID provider and an application that uses it. Set the client type to confidential.
+2. Add the redirect URI shown on the Nolvi settings page, with the matching mode set to strict. Authentik compares it character by character.
+3. Select a signing key (a certificate and its private key, RS256). Without one, Authentik signs tokens with HS256 and publishes no key, and Nolvi answers "The provider publishes no signing key".
+4. Keep the scopes `openid`, `email` and `profile`.
+5. In Nolvi, set the issuer to the "OpenID Configuration Issuer" value of the provider, copied exactly, trailing slash included (it looks like `https://auth.example.com/application/o/nolvi/`). Nolvi compares it character by character with the issuer in the tokens. Add the origin, `https://auth.example.com`, to `BETTER_AUTH_TRUSTED_ORIGINS` first, as in the setup steps above.
+
+Recent Authentik versions send `email_verified` as false by default. That is fine: Nolvi does not rely on this claim. It links an account only when the person is already a member of the organization and the domain of the email address is in the allowed domains of the provider.
 
 ### Authelia
 
-Add a client for Nolvi in the Authelia configuration, then copy the issuer, the client ID and the client secret into the settings page.
+Authelia must have its OpenID Connect provider enabled: see the [Authelia client configuration reference](https://www.authelia.com/configuration/identity-providers/openid-connect/clients/) and the [OpenID Connect introduction](https://www.authelia.com/integration/openid-connect/introduction/). Generate a client secret and its hash:
+
+```bash
+authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72 --random.charset rfc3986
+```
+
+The command prints the random secret and its `$pbkdf2-sha512$...` digest. Authelia keeps only the digest. Nolvi receives the plain secret, so paste the plain value into the settings page. Then add one client under `identity_providers.oidc.clients`:
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: nolvi
+        client_name: Nolvi
+        client_secret: '$pbkdf2-sha512$310000$...'
+        public: false
+        authorization_policy: two_factor
+        redirect_uris:
+          - https://nolvi.example.com/api/auth/sso/callback/acme
+        scopes:
+          - openid
+          - email
+          - profile
+        require_pkce: true
+        pkce_challenge_method: S256
+        token_endpoint_auth_method: client_secret_basic
+```
+
+- `redirect_uris` must hold the exact URI shown on the Nolvi settings page. Authelia is case sensitive.
+- Keep `require_pkce: true` and `pkce_challenge_method: S256`. Nolvi always sends a PKCE challenge, and Authelia does not require one by default.
+- In Nolvi, the issuer is the root URL of Authelia, without a trailing slash, for example `https://auth.example.com`. Add that origin to `BETTER_AUTH_TRUSTED_ORIGINS` first. This also covers an Authelia on a private network address (for example a `.lan` name): Nolvi only reaches it when its origin is listed.
 
 ### Who can sign in
 
