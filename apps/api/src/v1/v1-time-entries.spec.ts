@@ -3,7 +3,7 @@ import { bootTestApp } from "../test-app";
 import { addMember, seedProject, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { createMcpApiKey, createTestOrg, mcpCallTool } from "../test-helpers/mcp-client";
 
-// e2e INT-02 (côté temps) : GET /api/v1/time-entries par clé API, Postgres réel, aucun mock.
+// e2e INT-02 (côté temps) : GET et POST /api/v1/time-entries par clé API, Postgres réel, aucun mock.
 //
 // Prouve : la lecture REST suit les règles de l'outil MCP list_time_entries (un membre ne lit que ses saisies, lire
 // celles d'un autre est réservé à l'owner avec un 404, clé historique = page vide, fenêtre validée par validateWindow),
@@ -296,6 +296,199 @@ describe("e2e /api/v1/time-entries (INT-02 — Postgres réel)", () => {
 
       expect(res.status).toBe(200);
       expect(res.json.data).toEqual([]);
+    });
+  });
+
+  describe("POST /api/v1/time-entries : saisie de temps", () => {
+    const BODY_DATE = "2026-04-07";
+
+    async function postJson<T>(key: string | null, body: unknown): Promise<{ status: number; json: Envelope<T> }> {
+      const res = await fetch(`${app.baseUrl}/api/v1/time-entries`, {
+        method: "POST",
+        headers: key === null ? { "content-type": "application/json" } : headers(key),
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, json: (await res.json()) as Envelope<T> };
+    }
+
+    async function countEntries(): Promise<number> {
+      return app.basePrisma.timeEntry.count({ where: { orgId: orgA } });
+    }
+
+    it("la clé d'un membre crée une saisie à son nom, en brouillon, sans hourlyRate", async () => {
+      // Arrange
+      const project = await app.basePrisma.project.findFirstOrThrow({ where: { id: projectOne } });
+
+      // Act
+      const res = await postJson<TimeRow & { description: string; durationMinutes: number }>(memberKey, {
+        projectId: projectOne,
+        date: BODY_DATE,
+        durationMinutes: 45,
+        description: "Atelier",
+      });
+
+      // Assert
+      expect(res.status).toBe(201);
+      expect(res.json.success).toBe(true);
+      expect(res.json.data?.userId).toBe(member.userId);
+      expect(res.json.data?.status).toBe("DRAFT");
+      expect(res.json.data?.durationMinutes).toBe(45);
+      expect(res.json.data).not.toHaveProperty("hourlyRate");
+      const stored = await app.basePrisma.timeEntry.findFirstOrThrow({ where: { id: res.json.data?.id } });
+      expect(stored.orgId).toBe(orgA);
+      expect(stored.userId).toBe(member.userId);
+      expect(stored.description).toBe("Atelier");
+      expect(stored.hourlyRate.toString()).toBe((project.hourlyRate ?? "80").toString());
+    });
+
+    it("taskId et billable du corps ne sont jamais appliqués : seuls les quatre champs du MCP le sont", async () => {
+      // Arrange
+      const foreignTask = await app.basePrisma.task.create({ data: { projectId: projectTwo, title: "Tâche d autre projet", position: 0 } });
+
+      // Act
+      const res = await postJson<TimeRow>(memberKey, {
+        projectId: projectOne,
+        date: BODY_DATE,
+        durationMinutes: 15,
+        description: "Avec champs en trop",
+        taskId: foreignTask.id,
+        billable: false,
+      });
+
+      // Assert
+      expect(res.status).toBe(201);
+      const stored = await app.basePrisma.timeEntry.findFirstOrThrow({ where: { id: res.json.data?.id } });
+      expect(stored.taskId).toBeNull();
+      expect(stored.billable).toBe(true);
+    });
+
+    it("la clé d'un owner crée une saisie à son propre nom, userId du corps ignoré", async () => {
+      const res = await postJson<TimeRow>(ownerKey, {
+        projectId: projectOne,
+        date: BODY_DATE,
+        durationMinutes: 10,
+        description: "Owner",
+        userId: member.userId,
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.json.data?.userId).toBe(ownerA.userId);
+    });
+
+    it("une clé historique sans utilisateur répond 403 avec le message de api.v1.legacy_key_no_user, rien n'est écrit", async () => {
+      // Arrange
+      const before = await countEntries();
+
+      // Act
+      const res = await postJson<TimeRow>(legacyKey, { projectId: projectOne, date: BODY_DATE, durationMinutes: 30 });
+
+      // Assert
+      expect(res.status).toBe(403);
+      expect(res.json.error?.code).toBe("forbidden");
+      expect(res.json.error?.message).toBe(
+        "Cette clé API n'est rattachée à aucun utilisateur : créez une nouvelle clé pour saisir du temps.",
+      );
+      expect(await countEntries()).toBe(before);
+    });
+
+    it("la clé d'un lecteur répond 403, rien n'est écrit", async () => {
+      const before = await countEntries();
+
+      const res = await postJson<TimeRow>(viewerKey, { projectId: projectOne, date: BODY_DATE, durationMinutes: 30 });
+
+      expect(res.status).toBe(403);
+      expect(res.json.error?.code).toBe("forbidden");
+      expect(await countEntries()).toBe(before);
+    });
+
+    it("la clé d'un créateur qui a quitté l'organisation répond 403, rien n'est écrit", async () => {
+      // Arrange
+      const leaver = await signup(app, "te-leaver-post");
+      await addMember(app, ownerA.cookie, orgA, leaver.userId, "member");
+      const { key } = await createMcpApiKey(app, orgA, leaver.userId);
+      await app.basePrisma
+        .$executeRaw`DELETE FROM "member" WHERE "organizationId" = ${orgA} AND "userId" = ${leaver.userId}`;
+      const before = await countEntries();
+
+      // Act
+      const res = await postJson<TimeRow>(key, { projectId: projectOne, date: BODY_DATE, durationMinutes: 30 });
+
+      // Assert
+      expect(res.status).toBe(403);
+      expect(await countEntries()).toBe(before);
+    });
+
+    it("un créateur rétrogradé en lecteur après la création de la clé ne peut plus écrire : le rôle est relu", async () => {
+      // Arrange
+      const demoted = await signup(app, "te-demoted");
+      await addMember(app, ownerA.cookie, orgA, demoted.userId, "member");
+      const { key } = await createMcpApiKey(app, orgA, demoted.userId);
+      const first = await postJson<TimeRow>(key, { projectId: projectOne, date: BODY_DATE, durationMinutes: 5 });
+      expect(first.status).toBe(201);
+      await app.basePrisma
+        .$executeRaw`UPDATE "member" SET "role" = 'viewer' WHERE "organizationId" = ${orgA} AND "userId" = ${demoted.userId}`;
+
+      // Act
+      const second = await postJson<TimeRow>(key, { projectId: projectOne, date: BODY_DATE, durationMinutes: 5 });
+
+      // Assert
+      expect(second.status).toBe(403);
+    });
+
+    it("un projet clos répond 400 avec le refus du domaine traduit", async () => {
+      // Arrange
+      const closed = await seedProject(app, ownerA.cookie);
+      await app.basePrisma.project.update({ where: { id: closed }, data: { status: "COMPLETED" } });
+      const before = await countEntries();
+
+      // Act
+      const res = await postJson<TimeRow>(memberKey, { projectId: closed, date: BODY_DATE, durationMinutes: 30 });
+
+      // Assert
+      expect(res.status).toBe(400);
+      expect(res.json.error?.code).toBe("bad_request");
+      expect(res.json.error?.message).toBe("Projet non actif : impossible de démarrer un chrono.");
+      expect(await countEntries()).toBe(before);
+    });
+
+    it("un projet d'une autre organisation répond 404", async () => {
+      const res = await postJson<TimeRow>(memberKey, { projectId: projectB, date: BODY_DATE, durationMinutes: 30 });
+
+      expect(res.status).toBe(404);
+      expect(res.json.error?.code).toBe("not_found");
+    });
+
+    it.each([
+      ["un projectId qui n'est pas un UUID", { projectId: "abc", date: "2026-04-07", durationMinutes: 30 }],
+      ["une date impossible", { date: "2026-02-30", durationMinutes: 30 }],
+      ["une durée absente", { date: "2026-04-07" }],
+      ["une durée de 0", { date: "2026-04-07", durationMinutes: 0 }],
+      ["une durée de plus de 24 h", { date: "2026-04-07", durationMinutes: 1441 }],
+    ])("%s répond 400 et n'écrit rien", async (_name, partial) => {
+      const before = await countEntries();
+
+      const res = await postJson<TimeRow>(memberKey, { projectId: projectOne, ...partial });
+
+      expect(res.status).toBe(400);
+      expect(await countEntries()).toBe(before);
+    });
+
+    it("sans en-tête Authorization : 401 avec l'enveloppe d'erreur, rien n'est écrit", async () => {
+      const before = await countEntries();
+
+      const res = await postJson<TimeRow>(null, { projectId: projectOne, date: BODY_DATE, durationMinutes: 30 });
+
+      expect(res.status).toBe(401);
+      expect(res.json.success).toBe(false);
+      expect(await countEntries()).toBe(before);
+    });
+
+    it("la saisie créée apparaît dans la liste de la clé, sans hourlyRate", async () => {
+      const res = await getJson<TimeRow[]>(memberKey, "/api/v1/time-entries?from=2026-04-07&to=2026-04-07");
+
+      expect(res.status).toBe(200);
+      expect(res.json.data?.length).toBeGreaterThan(0);
+      for (const item of res.json.data ?? []) expect(item).not.toHaveProperty("hourlyRate");
     });
   });
 });
