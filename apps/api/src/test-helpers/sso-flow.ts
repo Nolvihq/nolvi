@@ -1,0 +1,93 @@
+import { expect } from "vitest";
+import type { FakeOidcIdp } from "./fake-oidc-idp";
+import { cookieFrom, type TestApp } from "./time-fixtures";
+
+// Helpers e2e de la connexion unique (SSO) : enregistrement d'un fournisseur côté serveur et parcours complet de
+// redirections du navigateur, cookies compris. Postgres réel, plugin réel, seul le fournisseur d'identité est le faux.
+
+export const SSO_ERROR_CALLBACK_URL = "/login?sso=failed";
+
+export interface TestProviderOptions {
+  idp: FakeOidcIdp;
+  providerId: string;
+  organizationId: string;
+  domains: string[];
+  jitEnabled?: boolean;
+  jitRole?: string;
+}
+
+export interface RegisteredTestProvider {
+  providerId: string;
+  redirectURI: string;
+}
+
+/** Enregistre un fournisseur par l'API serveur, avec la même configuration OIDC que le contrôleur du propriétaire. */
+export async function registerTestProvider(
+  app: TestApp,
+  ownerCookie: string,
+  opts: TestProviderOptions,
+): Promise<RegisteredTestProvider> {
+  const result = (await app.auth.api.registerSSOProvider({
+    headers: new Headers({ cookie: ownerCookie }),
+    body: {
+      providerId: opts.providerId,
+      issuer: opts.idp.issuer,
+      domain: opts.domains.join(","),
+      organizationId: opts.organizationId,
+      oidcConfig: {
+        clientId: opts.idp.client.clientId,
+        clientSecret: opts.idp.client.clientSecret,
+        pkce: true,
+        scopes: ["openid", "email", "profile"],
+      },
+      jitEnabled: opts.jitEnabled,
+      jitRole: opts.jitRole,
+    },
+  } as never)) as unknown as RegisteredTestProvider;
+  return result;
+}
+
+export interface SsoSignInResult {
+  /** Statut de la réponse du retour (callback) : 302 attendu. */
+  status: number;
+  /** Cible de la redirection finale : callbackURL en cas de succès, errorCallbackURL en cas de refus. */
+  location: string;
+  /** Cookies de session posés par le retour ; chaîne vide quand aucune session n'a été ouverte. */
+  cookie: string;
+}
+
+/**
+ * Parcours du navigateur : POST /sign-in/sso, passage chez le fournisseur sans suivi automatique, puis retour sur
+ * l'API avec les cookies d'état posés au départ. L'origine http://localhost du retour est réécrite vers le port du harnais.
+ */
+export async function ssoSignIn(
+  app: TestApp,
+  opts: { providerId: string; errorCallbackURL?: string },
+): Promise<SsoSignInResult> {
+  const start = await fetch(`${app.baseUrl}/api/auth/sign-in/sso`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      providerId: opts.providerId,
+      callbackURL: "/",
+      errorCallbackURL: opts.errorCallbackURL ?? SSO_ERROR_CALLBACK_URL,
+    }),
+  });
+  expect(start.status).toBe(200);
+  const { url } = (await start.json()) as { url: string; redirect: boolean };
+  const stateCookie = cookieFrom(start);
+
+  const authorize = await fetch(url, { redirect: "manual" });
+  expect(authorize.status).toBe(302);
+  const back = new URL(authorize.headers.get("location") ?? "");
+  const callback = await fetch(`${app.baseUrl}${back.pathname}${back.search}`, {
+    redirect: "manual",
+    headers: { cookie: stateCookie },
+  });
+  const cookie = cookieFrom(callback);
+  return {
+    status: callback.status,
+    location: callback.headers.get("location") ?? "",
+    cookie: /session_token=[^;\s]+/.test(cookie) ? cookie : "",
+  };
+}
