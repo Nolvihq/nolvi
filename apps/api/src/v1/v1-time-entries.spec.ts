@@ -341,6 +341,23 @@ describe("e2e /api/v1/time-entries (INT-02 — Postgres réel)", () => {
       expect(stored.hourlyRate.toString()).toBe((project.hourlyRate ?? "80").toString());
     });
 
+    it("une saisie créée laisse une ligne d'audit v1.log_time avec la clé et le créateur (MD-03)", async () => {
+      const res = await postJson<TimeRow>(memberKey, {
+        projectId: projectOne,
+        date: BODY_DATE,
+        durationMinutes: 20,
+        description: "Audit",
+      });
+
+      expect(res.status).toBe(201);
+      const audit = await app.basePrisma.mcpAudit.findMany({
+        where: { orgId: orgA, tool: "v1.log_time", targetId: res.json.data?.id },
+      });
+      expect(audit).toHaveLength(1);
+      expect(audit[0]).toMatchObject({ userId: member.userId, outcome: "OK", connectionId: null });
+      expect(audit[0]?.apiKeyId).toBeTruthy();
+    });
+
     it("taskId et billable du corps ne sont jamais appliqués : seuls les quatre champs du MCP le sont", async () => {
       // Arrange
       const foreignTask = await app.basePrisma.task.create({ data: { projectId: projectTwo, title: "Tâche d autre projet", position: 0 } });

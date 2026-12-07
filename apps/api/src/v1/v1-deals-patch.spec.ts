@@ -133,6 +133,19 @@ describe("e2e PATCH /api/v1/deals/:id (INT-01 — Postgres réel)", () => {
     expect(body.data?.amount).toBe("1234.5");
   });
 
+  it("une modification laisse une ligne d'audit v1.patch_deal avec la clé et le créateur (MD-03)", async () => {
+    const dealId = await createDeal("Deal audité");
+
+    const res = await patch(memberKey, dealId, { title: "Deal audité 2" });
+
+    expect(res.status).toBe(200);
+    const audit = await app.basePrisma.mcpAudit.findMany({ where: { orgId: orgA, tool: "v1.patch_deal", targetId: dealId } });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ outcome: "OK", connectionId: null });
+    expect(audit[0]?.userId).toBeTruthy();
+    expect(audit[0]?.apiKeyId).toBeTruthy();
+  });
+
   it("la clé d'un lecteur est refusée en 403 et le deal reste inchangé", async () => {
     // Arrange
     const dealId = await createDeal("Deal protégé");
