@@ -20,6 +20,16 @@ export const SSO_ERROR_I18N_KEY: Record<SsoErrorCode, string> = {
   [SSO_ERROR_CODE.IDENTITY_LOCKED]: "api.sso.identity_locked",
 };
 
+/** Clé de l'erreur du plugin que Nolvi ne sait pas nommer : texte générique traduit, jamais celui du plugin. */
+export const SSO_GENERIC_I18N_KEY = "api.sso.generic";
+
+/** Statut HTTP d'une erreur du plugin (APIError de Better Auth), ou null quand l'erreur n'en est pas une. */
+export function pluginErrorStatus(error: unknown): number | null {
+  if (typeof error !== "object" || error === null) return null;
+  const status = (error as { statusCode?: unknown }).statusCode;
+  return typeof status === "number" ? status : null;
+}
+
 /** Scopes demandés au fournisseur d'identité (D1) : jamais offline_access, aucun jeton de rafraîchissement. */
 export const SSO_SCOPES = ["openid", "email", "profile"];
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SSO_ERROR_CODE } from "@nolvi/shared";
-import { isAllowedSsoIssuer, mapSsoPluginError, toSsoProviderDto } from "./sso-input";
+import { isAllowedSsoIssuer, mapSsoPluginError, pluginErrorStatus, toSsoProviderDto } from "./sso-input";
 
 // Règles d'entrée pures du module SSO (plan 02.2-05) : émetteur, correspondance des erreurs du plugin, DTO. Sans base.
 // Les messages du plugin sont ceux de @better-auth/sso 1.7.28 : cette spec échoue à la montée de version (D1).
@@ -100,4 +100,18 @@ describe("toSsoProviderDto", () => {
   it("supporte une configuration illisible sans lever", () => {
     expect(toSsoProviderDto({ ...base, oidcConfig: "pas du json" }, "u").clientIdLastFour).toBe("");
   });
+});
+
+describe("pluginErrorStatus (WR-05)", () => {
+  it("rend le statut d'une erreur du plugin", () => {
+    expect(pluginErrorStatus(pluginError({ message: "x" }, 403))).toBe(403);
+    expect(pluginErrorStatus(pluginError({ message: "x" }, 500))).toBe(500);
+  });
+
+  it.each([["une chaîne", "x"], ["null", null], ["une erreur sans statut", new Error("x")], ["un statut texte", { statusCode: "403" }]])(
+    "rend null pour %s",
+    (_name, error) => {
+      expect(pluginErrorStatus(error)).toBeNull();
+    },
+  );
 });

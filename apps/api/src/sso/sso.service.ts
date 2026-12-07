@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 import { auth, formatLoggedError, ssoRedirectUri } from "@nolvi/auth";
 import {
   SSO_ERROR_CODE,
@@ -10,7 +17,16 @@ import {
   type SsoSettingsDto,
   type UpdateSsoProviderInput,
 } from "@nolvi/shared";
-import { SSO_ERROR_I18N_KEY, SSO_SCOPES, isAllowedSsoIssuer, mapSsoPluginError, toSsoProviderDto, type SsoProviderRow } from "./sso-input";
+import {
+  SSO_ERROR_I18N_KEY,
+  SSO_GENERIC_I18N_KEY,
+  SSO_SCOPES,
+  isAllowedSsoIssuer,
+  mapSsoPluginError,
+  pluginErrorStatus,
+  toSsoProviderDto,
+  type SsoProviderRow,
+} from "./sso-input";
 
 // Configuration du fournisseur SSO d'une org (SSO-01). Les écritures passent par `auth.api.registerSSOProvider`
 // avec les en-têtes de l'appelant : le plugin revérifie que l'appelant est owner ou admin de l'org (seconde barrière
@@ -33,6 +49,15 @@ function ssoConflict(code: SsoErrorCode): ConflictException {
 function ssoRefusal(code: SsoErrorCode): ConflictException | BadRequestException {
   if (CONFLICT_CODES.has(code)) return ssoConflict(code);
   return new BadRequestException({ code, i18nKey: SSO_ERROR_I18N_KEY[code] });
+}
+
+// Erreur du plugin sans code connu (WR-05) : texte générique traduit, jamais celui du plugin. Une erreur 4xx du plugin
+// est une entrée refusée (400), le reste une panne (500). Une erreur qui n'est pas du plugin repart telle quelle.
+function genericPluginFailure(error: unknown): Error {
+  const status = pluginErrorStatus(error);
+  if (status === null) return error instanceof Error ? error : new Error("Erreur SSO inconnue");
+  const body = { i18nKey: SSO_GENERIC_I18N_KEY };
+  return status < 500 ? new BadRequestException(body) : new InternalServerErrorException(body);
 }
 
 // Taille des pages de lecture des comptes et des lots de suppression des sessions.
@@ -87,7 +112,7 @@ export class SsoService {
       if (code !== null) throw ssoRefusal(code);
       // Ni le corps de la requête ni les en-têtes (secret, cookie) ne sont journalisés.
       this.logger.error(`Création du fournisseur SSO échouée (${formatLoggedError(error)})`);
-      throw error;
+      throw genericPluginFailure(error);
     }
     const settings = await this.get(orgId);
     return settings.provider as SsoProviderDto;
@@ -129,7 +154,7 @@ export class SsoService {
       if (code !== null) throw ssoRefusal(code);
       // Ni le corps de la requête ni les en-têtes (secret, cookie) ne sont journalisés.
       this.logger.error(`Modification du fournisseur SSO échouée (${formatLoggedError(error)})`);
-      throw error;
+      throw genericPluginFailure(error);
     }
     return (await this.get(orgId)).provider as SsoProviderDto;
   }
@@ -149,7 +174,7 @@ export class SsoService {
       const code = mapSsoPluginError(error);
       if (code !== null) throw ssoRefusal(code);
       this.logger.error(`Suppression du fournisseur SSO échouée (${formatLoggedError(error)})`);
-      throw error;
+      throw genericPluginFailure(error);
     }
   }
 

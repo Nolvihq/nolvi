@@ -142,6 +142,7 @@
     "identity_locked": "The client ID can no longer change: accounts are already linked to this provider.",
     "invalid_issuer": "Enter a valid https address for the issuer.",
     "invalid_domains": "Provide 1 to 10 valid email domains, with no wildcard or scheme.",
-    "not_found": "No SSO provider is configured for this organization."
+    "not_found": "No SSO provider is configured for this organization.",
+    "generic": "Configuring the SSO provider failed. Try again, or check the server logs."
   }
 }

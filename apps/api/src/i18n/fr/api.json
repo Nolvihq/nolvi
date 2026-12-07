@@ -142,6 +142,7 @@
     "identity_locked": "L'identifiant client ne peut plus changer : des comptes sont déjà liés à ce fournisseur.",
     "invalid_issuer": "Saisissez une adresse https valide pour l'émetteur.",
     "invalid_domains": "Indiquez entre 1 et 10 domaines d'email valides, sans joker ni schéma.",
-    "not_found": "Aucun fournisseur SSO n'est configuré pour cette organisation."
+    "not_found": "Aucun fournisseur SSO n'est configuré pour cette organisation.",
+    "generic": "La configuration du fournisseur SSO a échoué. Réessayez, ou consultez les journaux du serveur."
   }
 }
