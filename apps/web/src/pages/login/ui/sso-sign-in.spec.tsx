@@ -119,7 +119,7 @@ describe("SsoSignInView, mode plusieurs fournisseurs", () => {
     const html = rendre(PLUSIEURS, { open: true, idValue: "acme-2", status: "error" });
 
     expect(html).toContain('role="alert"');
-    expect(html).toContain("Connexion SSO impossible. Vérifiez l'identifiant ou utilisez votre mot de passe.");
+    expect(html).toContain("Connexion SSO impossible. Vérifiez l&#x27;identifiant ou utilisez votre mot de passe.");
     expect(html).toContain('value="acme-2"');
     expect(boutonValider(html)).not.toContain('disabled=""');
   });
