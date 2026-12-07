@@ -188,6 +188,11 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       const expectedHmac = createHmac("sha256", secret).update(captured.body).digest("hex");
       expect(sigHeader).toBe(`sha256=${expectedHmac}`);
 
+      // INT-04 : X-Nolvi-Signature-V2 = HMAC(secret, "<horodatage>.<corps>"), horodatage en ms.
+      const timestamp = captured.headers["x-nolvi-timestamp"];
+      const expectedV2 = createHmac("sha256", secret).update(`${timestamp}.${captured.body}`).digest("hex");
+      expect(captured.headers["x-nolvi-signature-v2"]).toBe(`sha256=${expectedV2}`);
+
       // Verify payload fields (only whitelisted: dealId, orgId, title, status, createdAt)
       const payload = JSON.parse(captured.body) as Record<string, unknown>;
       expect(payload.dealId ?? payload.id).toBeTruthy();
