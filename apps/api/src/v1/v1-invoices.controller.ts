@@ -1,16 +1,17 @@
-import { Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, UseFilters, UseGuards } from "@nestjs/common";
+import { Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Query, UseFilters, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
-import { withoutTransmissionFlags } from "../invoices/public-invoice-view";
+import { withoutTransmission, withoutTransmissionFlags } from "../invoices/public-invoice-view";
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
 import { ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
 import { V1ExceptionFilter } from "./v1-exception.filter";
-import { ok } from "./api-response";
+import { ok, paginated } from "./api-response";
+import { InvoicesQueryV1Dto } from "./dto/invoices-query.dto";
 
-// V1InvoicesController (INT-02) : lecture seule des factures par clé API, GET /api/v1/invoices/:id.
+// V1InvoicesController (INT-02) : lecture seule des factures par clé API, GET /api/v1/invoices et GET /api/v1/invoices/:id.
 //
 // Mêmes données que les outils MCP get_invoice et list_invoices : même service (InvoicesReadService) et même filtre de
 // champs (public-invoice-view.ts), donc ni statut de transmission ni drapeaux réservés au web. Aucune route
@@ -33,6 +34,18 @@ import { ok } from "./api-response";
 export class V1InvoicesController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(@Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService) {}
+
+  // Pagination en mémoire sur la liste complète (comme les autres listes v1). overdueOnly n'est vrai que pour "true".
+  @Get()
+  async list(@ApiOrg() orgId: string, @ApiKeyUser() creatorUserId: string | null, @Query() query: InvoicesQueryV1Dto) {
+    await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: true, allowViewer: true });
+    const all = await this.invoicesRead.list(orgId, {
+      projectId: query.projectId,
+      overdueOnly: query.overdueOnly === "true",
+    });
+    const start = (query.page - 1) * query.limit;
+    return paginated(all.slice(start, start + query.limit).map(withoutTransmission), all.length, query.page, query.limit);
+  }
 
   @Get(":id")
   async detail(

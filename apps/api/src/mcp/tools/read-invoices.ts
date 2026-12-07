@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { validateWindow, type InvoiceDetailDto, type InvoiceListItemDto } from "@nolvi/shared";
+import { validateWindow } from "@nolvi/shared";
+import { withoutTransmission, withoutTransmissionFlags } from "../../invoices/public-invoice-view";
 import type { McpPrincipal } from "../mcp-principal";
 import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError, READ_TOOL_ANNOTATIONS, runTool } from "../run-tool";
@@ -22,25 +23,6 @@ export function assertUuid(value: string): void {
 function assertYmd(value: string | undefined): void {
   if (value === undefined) return;
   if (!YMD_PATTERN.test(value) || !validateWindow(value, value).ok) throw new McpToolError(INVALID_DATE_MESSAGE);
-}
-
-// D-13 : le statut de transmission à la PA n'est pas exposé aux assistants, la surface des outils reste figée.
-function withoutTransmission(item: InvoiceListItemDto): Omit<InvoiceListItemDto, "transmission"> {
-  const copy = { ...item };
-  delete copy.transmission;
-  return copy;
-}
-
-// 07-06 : les drapeaux de pré-validation et de routage public sont faits pour le web ; la surface MCP reste figée.
-// v1.4 P2 (D-21) : le plan et le statut de remboursement sont réservés à l'interface, jamais lus par un assistant.
-const WEB_ONLY_FIELDS = ["transmissionRulesApply", "dueDateRequired", "publicRoutingMode", "refundPlan", "creditNoteRefund"] as const;
-const WEB_ONLY_DETAIL_FIELDS: ReadonlySet<string> = new Set(WEB_ONLY_FIELDS);
-
-function withoutTransmissionFlags(detail: InvoiceDetailDto): Omit<InvoiceDetailDto, (typeof WEB_ONLY_FIELDS)[number]> {
-  return Object.fromEntries(Object.entries(detail).filter(([key]) => !WEB_ONLY_DETAIL_FIELDS.has(key))) as Omit<
-    InvoiceDetailDto,
-    (typeof WEB_ONLY_FIELDS)[number]
-  >;
 }
 
 export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext, principal: McpPrincipal, i18n: McpI18n): void {
