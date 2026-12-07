@@ -461,6 +461,8 @@ describe("parité des routes et forme des réponses de la spec OpenAPI (Postgres
       expect(list.items.length).toBeGreaterThan(0);
       expect([...list.failures, ...created.failures]).toEqual([]);
       expect([...list.items, ...created.items].some((item) => "hourlyRate" in item)).toBe(false);
+      // La spec décrit date comme un date-time (minuit UTC du jour), pas comme une date seule.
+      expect([...list.items, ...created.items].every((item) => /^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/.test(String(item.date)))).toBe(true);
     });
 
     it("ni transmission, ni les cinq champs réservés au web, ni taux horaire dans les schémas", () => {
