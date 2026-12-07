@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
-import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { addMember, setActive, signIn, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
 import { ssoSignIn } from "../test-helpers/sso-flow";
 
@@ -38,6 +38,25 @@ async function roleInOrg(app: TestApp, orgId: string, email: string): Promise<st
   return rows[0]?.role ?? null;
 }
 
+// Le filtre global rend la clé api.sso.not_found en texte traduit : jamais la clé brute.
+function expectNotFoundMessage(body: { message?: string }): void {
+  expect(typeof body.message).toBe("string");
+  expect(body.message).not.toBe("");
+  expect(body.message).not.toContain("api.sso");
+}
+
+async function hasSession(app: TestApp, cookie: string): Promise<boolean> {
+  const res = await fetch(`${app.baseUrl}/api/auth/get-session`, { headers: { cookie } });
+  const body = (await res.json()) as { session?: unknown } | null;
+  return body !== null && body.session !== undefined && body.session !== null;
+}
+
+async function accountCount(app: TestApp, providerId: string): Promise<number> {
+  const rows = await app.basePrisma.$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM account WHERE "providerId" = ${providerId}`;
+  return rows[0].n;
+}
+
 function freshEmail(label: string): string {
   return `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`;
 }
@@ -60,6 +79,7 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
       body: JSON.stringify(body),
     });
 
+  const del = (cookie: string) => fetch(`${app.baseUrl}${SSO_PATH}`, { method: "DELETE", headers: { cookie } });
   const patch = (cookie: string, body: unknown) =>
     fetch(`${app.baseUrl}${SSO_PATH}`, {
       method: "PATCH",
@@ -317,6 +337,99 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
 
       expect(res.status).toBe(200);
       expect((await res.json()) as SsoProviderDto).toEqual(current.provider);
+    });
+  });
+
+  describe("garde-fous du PATCH et du DELETE (T-02.2-30, T-02.2-33)", () => {
+    it.each([
+      ["un membre", () => member],
+      ["un lecteur", () => viewer],
+    ])("%s reçoit 403 au PATCH comme au DELETE, rien ne change", async (_label, who) => {
+      const before = await providerRow(app, "acme");
+
+      const patched = await patch(who().cookie, { jitRole: "viewer" });
+      const deleted = await del(who().cookie);
+
+      expect(patched.status).toBe(403);
+      expect(deleted.status).toBe(403);
+      expect(await providerRow(app, "acme")).toEqual(before);
+    });
+
+    it("l'owner de l'org B reçoit 404 au PATCH et au DELETE, le fournisseur de l'org A est intact (IDOR)", async () => {
+      const before = await providerRow(app, "acme");
+
+      const patched = await patch(ownerB.cookie, { jitRole: "viewer", domains: ["pirate.test"] });
+      const deleted = await del(ownerB.cookie);
+
+      expect(patched.status).toBe(404);
+      expectNotFoundMessage((await patched.json()) as { message?: string });
+      expect(deleted.status).toBe(404);
+      expect(await providerRow(app, "acme")).toEqual(before);
+    });
+
+    it("changer le clientId alors que des membres sont liés répond 409 identity_locked, sans rien modifier", async () => {
+      const before = await providerRow(app, "acme");
+      expect(await accountCount(app, "acme")).toBeGreaterThan(0);
+
+      const res = await patch(owner.cookie, { clientId: "un-autre-client" });
+
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { code: string }).code).toBe("identity_locked");
+      expect(await providerRow(app, "acme")).toEqual(before);
+    });
+  });
+
+  describe("suppression du fournisseur par l'owner (SSO-03, UI-SPEC A11)", () => {
+    let memberSso: string;
+    let memberPwd: string;
+    let ownerSso: string;
+    let ownerPwd: string;
+
+    beforeAll(async () => {
+      idp.setUser({ sub: "idp-sub-del-member", email: member.email, name: "Membre" });
+      memberSso = (await ssoSignIn(app, { providerId: "acme" })).cookie;
+      memberPwd = await signIn(app, member.email, member.password);
+      idp.setUser({ sub: "idp-sub-del-owner", email: owner.email, name: "Owner" });
+      ownerSso = (await ssoSignIn(app, { providerId: "acme" })).cookie;
+      ownerPwd = await signIn(app, owner.email, owner.password);
+    });
+
+    it("répond 204, ferme les sessions SSO et mot de passe du membre lié, garde celles de l'owner", async () => {
+      expect(memberSso).not.toBe("");
+      expect(ownerSso).not.toBe("");
+      expect(await hasSession(app, memberSso)).toBe(true);
+      expect(await hasSession(app, memberPwd)).toBe(true);
+
+      const res = await del(ownerPwd);
+
+      expect(res.status).toBe(204);
+      expect(await hasSession(app, memberSso)).toBe(false);
+      expect(await hasSession(app, memberPwd)).toBe(false);
+      expect(await hasSession(app, ownerPwd)).toBe(true);
+      expect(await hasSession(app, ownerSso)).toBe(true);
+    });
+
+    it("retire le fournisseur et ses comptes liés, GET répond { provider: null }", async () => {
+      expect(await providerRow(app, "acme")).toBeNull();
+      expect(await accountCount(app, "acme")).toBe(0);
+      expect((await (await get(owner.cookie)).json()) as SsoSettingsDto).toEqual({ provider: null });
+    });
+
+    it("le membre garde sa place dans l'org et se reconnecte par mot de passe", async () => {
+      expect(await roleInOrg(app, orgA, member.email)).toBe("member");
+
+      const cookie = await signIn(app, member.email, member.password);
+
+      expect(await hasSession(app, cookie)).toBe(true);
+    });
+
+    it("un second DELETE répond 404 (fournisseur introuvable), comme un PATCH", async () => {
+      const second = await del(ownerPwd);
+      const patched = await patch(ownerPwd, { jitRole: "viewer" });
+
+      expect(second.status).toBe(404);
+      expectNotFoundMessage((await second.json()) as { message?: string });
+      expect(patched.status).toBe(404);
     });
   });
 });
