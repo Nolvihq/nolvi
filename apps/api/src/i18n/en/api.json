@@ -120,5 +120,11 @@
     "state_changed": "The refund status has changed. Check it before trying again.",
     "stripe_unverifiable": "Stripe is not answering: it cannot be checked that no refund has gone out. Try again later.",
     "date_out_of_range": "The date must be between the credit note's issue date and today."
+  },
+  "v1": {
+    "creator_not_member": "The creator of this API key is no longer a member of the organization. Create a new key.",
+    "viewer_creator": "This API key was created by a read-only member: this operation is refused.",
+    "legacy_key_no_user": "This API key is not linked to any user: create a new key to log time.",
+    "empty_patch": "Provide at least one field to change: title, status or amount."
   }
 }

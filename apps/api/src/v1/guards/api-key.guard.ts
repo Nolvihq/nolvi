@@ -22,6 +22,8 @@ export interface RequestWithApiOrg {
   apiKeyHash?: string;
   // Langue de l'organisation de la clé (defaultLocale) : langue des erreurs v1 quand la requête n'en demande aucune.
   apiOrgLocale?: ApiLocale;
+  // Créateur de la clé (null pour une clé historique sans utilisateur) : lu par @ApiKeyUser().
+  apiKeyUserId?: string | null;
 }
 
 @Injectable()
@@ -55,6 +57,7 @@ export class ApiKeyGuard implements CanActivate {
     req.apiOrgId = apiKey.orgId;
     req.apiKeyHash = keyHash;
     req.apiOrgLocale = toApiLocale(apiKey.org.defaultLocale);
+    req.apiKeyUserId = apiKey.userId;
 
     return true;
   }
