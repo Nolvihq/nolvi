@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import { ApiError } from "@/shared/api/client";
+import {
+  firstInvalidSsoField,
+  isHttpsIssuer,
+  isSsoProviderIdInput,
+  redirectUriPreview,
+  ssoErrorField,
+  ssoErrorMessageKey,
+  ssoPageState,
+  toCreateSsoInput,
+  validateSsoForm,
+  type SsoFormValues,
+} from "./model";
+
+const codeError = (status: number, code: string) => new ApiError(status, { code, message: "MESSAGE BRUT DU SERVEUR" });
+
+describe("isSsoProviderIdInput", () => {
+  it("accepte 3 à 32 minuscules, chiffres et tirets", () => {
+    for (const value of ["abc", "a".repeat(32), "acme-2"]) expect(isSsoProviderIdInput(value)).toBe(true);
+  });
+
+  it("refuse trop court, trop long, majuscule ou caractère hors format", () => {
+    for (const value of ["ab", "a".repeat(33), "Acme", "ac_me", "", "ac me"]) expect(isSsoProviderIdInput(value)).toBe(false);
+  });
+});
+
+describe("isHttpsIssuer", () => {
+  it("accepte une adresse https", () => {
+    expect(isHttpsIssuer("https://auth.example.com/application/o/nolvi/")).toBe(true);
+  });
+
+  it("refuse http (même en boucle locale), le vide et une adresse sans schéma", () => {
+    for (const value of ["http://auth.example.com", "http://127.0.0.1:9000", "", "auth.example.com"]) {
+      expect(isHttpsIssuer(value)).toBe(false);
+    }
+  });
+});
+
+describe("redirectUriPreview", () => {
+  it("construit l'adresse de rappel depuis l'origine et l'identifiant", () => {
+    expect(redirectUriPreview("https://nolvi.exemple.fr", "acme")).toBe("https://nolvi.exemple.fr/api/auth/sso/callback/acme");
+  });
+
+  it("rend une chaîne vide pour un identifiant invalide", () => {
+    expect(redirectUriPreview("https://nolvi.exemple.fr", "Ac")).toBe("");
+    expect(redirectUriPreview("https://nolvi.exemple.fr", "")).toBe("");
+  });
+});
+
+describe("ssoErrorMessageKey", () => {
+  it.each([
+    ["provider_id_taken", "settings-sso:errors.provider_id_taken"],
+    ["provider_id_reserved", "settings-sso:errors.provider_id_reserved"],
+    ["provider_exists", "settings-sso:errors.provider_exists"],
+    ["origin_not_allowed", "settings-sso:errors.origin_not_allowed"],
+    ["discovery_failed", "settings-sso:errors.discovery_failed"],
+    ["no_signing_keys", "settings-sso:errors.no_signing_keys"],
+    ["identity_locked", "settings-sso:errors.identity_locked"],
+  ])("code %s -> %s", (code, key) => {
+    expect(ssoErrorMessageKey(codeError(409, code))).toBe(key);
+  });
+
+  it("403 -> forbidden, 429 -> rate_limited (par le statut)", () => {
+    expect(ssoErrorMessageKey(new ApiError(403))).toBe("settings-sso:errors.forbidden");
+    expect(ssoErrorMessageKey(new ApiError(429))).toBe("settings-sso:errors.rate_limited");
+  });
+
+  it("le code prime sur le statut", () => {
+    expect(ssoErrorMessageKey(codeError(403, "provider_exists"))).toBe("settings-sso:errors.provider_exists");
+  });
+
+  it("code inconnu, 500 ou erreur simple -> generic", () => {
+    expect(ssoErrorMessageKey(codeError(409, "autre"))).toBe("settings-sso:errors.generic");
+    expect(ssoErrorMessageKey(new ApiError(500))).toBe("settings-sso:errors.generic");
+    expect(ssoErrorMessageKey(new Error("boom"))).toBe("settings-sso:errors.generic");
+    expect(ssoErrorMessageKey(null)).toBe("settings-sso:errors.generic");
+  });
+});
+
+describe("ssoErrorField", () => {
+  it("identifiant pour provider_id_taken et provider_id_reserved", () => {
+    expect(ssoErrorField(codeError(409, "provider_id_taken"))).toBe("providerId");
+    expect(ssoErrorField(codeError(409, "provider_id_reserved"))).toBe("providerId");
+  });
+
+  it("émetteur pour origin_not_allowed, discovery_failed et no_signing_keys", () => {
+    for (const code of ["origin_not_allowed", "discovery_failed", "no_signing_keys"]) {
+      expect(ssoErrorField(codeError(400, code))).toBe("issuer");
+    }
+  });
+
+  it("aucun champ pour les autres erreurs", () => {
+    expect(ssoErrorField(codeError(409, "provider_exists"))).toBeNull();
+    expect(ssoErrorField(new ApiError(500))).toBeNull();
+    expect(ssoErrorField(new Error("boom"))).toBeNull();
+  });
+});
+
+const validValues: SsoFormValues = {
+  providerId: "acme",
+  issuer: "https://auth.exemple.fr/application/o/nolvi/",
+  clientId: "client-123",
+  clientSecret: "secret-456",
+  domains: "Nolvi.test, acme.fr",
+  jitEnabled: false,
+  jitRole: "viewer",
+};
+
+describe("validateSsoForm", () => {
+  it("ne signale rien pour des valeurs valides", () => {
+    expect(validateSsoForm(validValues)).toEqual({});
+  });
+
+  it("signale vide (required) puis format, champ par champ", () => {
+    const errors = validateSsoForm({ ...validValues, providerId: "", issuer: "http://x.fr", clientId: " ", clientSecret: "", domains: "a@b.fr" });
+
+    expect(errors).toEqual({
+      providerId: "required",
+      issuer: "format",
+      clientId: "required",
+      clientSecret: "required",
+      domains: "format",
+    });
+  });
+
+  it("refuse un identifiant en majuscules sans le réécrire", () => {
+    expect(validateSsoForm({ ...validValues, providerId: "Acme" }).providerId).toBe("format");
+  });
+
+  it("exige au moins un domaine", () => {
+    expect(validateSsoForm({ ...validValues, domains: " , " }).domains).toBe("required");
+  });
+});
+
+describe("firstInvalidSsoField", () => {
+  it("suit l'ordre du formulaire", () => {
+    expect(firstInvalidSsoField({ domains: "required", issuer: "format" })).toBe("issuer");
+    expect(firstInvalidSsoField({})).toBeNull();
+  });
+});
+
+describe("toCreateSsoInput", () => {
+  it("normalise les domaines et rogne les champs", () => {
+    expect(toCreateSsoInput({ ...validValues, clientSecret: " secret-456 " })).toEqual({
+      providerId: "acme",
+      issuer: "https://auth.exemple.fr/application/o/nolvi/",
+      clientId: "client-123",
+      clientSecret: "secret-456",
+      domains: ["nolvi.test", "acme.fr"],
+      jitEnabled: false,
+      jitRole: "viewer",
+    });
+  });
+
+  it("garde le rôle choisi mais envoie jitEnabled false quand l'interrupteur est éteint", () => {
+    const input = toCreateSsoInput({ ...validValues, jitEnabled: false, jitRole: "member" });
+
+    expect(input?.jitEnabled).toBe(false);
+    expect(input?.jitRole).toBe("member");
+  });
+
+  it("rend null si les valeurs sont invalides", () => {
+    expect(toCreateSsoInput({ ...validValues, domains: "" })).toBeNull();
+  });
+});
+
+describe("ssoPageState", () => {
+  const base = { isRoleLoading: false, isOwner: true, isError: false, isPending: false, hasProvider: false, isCreating: false };
+
+  it("chargement tant que le rôle est inconnu", () => {
+    expect(ssoPageState({ ...base, isRoleLoading: true })).toBe("loading");
+  });
+
+  it("accès réservé à un non-owner, même si une donnée traîne en cache", () => {
+    expect(ssoPageState({ ...base, isOwner: false, hasProvider: true })).toBe("forbidden");
+  });
+
+  it("erreur, chargement, vide", () => {
+    expect(ssoPageState({ ...base, isError: true })).toBe("error");
+    expect(ssoPageState({ ...base, isPending: true })).toBe("loading");
+    expect(ssoPageState(base)).toBe("empty");
+  });
+
+  it("création seulement depuis l'état vide", () => {
+    expect(ssoPageState({ ...base, isCreating: true })).toBe("create");
+  });
+
+  it("D8 : un fournisseur existant l'emporte sur la création en cours", () => {
+    expect(ssoPageState({ ...base, hasProvider: true, isCreating: true })).toBe("read");
+  });
+});

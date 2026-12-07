@@ -1,8 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { SsoProviderDto } from "@nolvi/shared";
+import { ApiError } from "@/shared/api/client";
 import { RedirectUriField } from "./sso-detail-card";
 import { SsoSettingsView } from "./settings-sso-page";
+import { SsoForm, type SsoFormProps } from "./sso-form";
 
 // Lecture et accès réservé de /settings/sso (SSO-01, D6, D8). Rendu statique en français : les états sont des
 // composants de présentation pilotés par props, la logique d'accès est dans useIsOwner et ssoSettingsQuery.
@@ -130,5 +132,126 @@ describe("RedirectUriField", () => {
 
     expect(html).toContain("font-mono text-xs");
     expect(html).not.toMatch(/<button[^>]*disabled=""/);
+  });
+});
+
+// Formulaire de création (SSO-01, D3, D5, D6, T-02.2-34, T-02.2-36, T-02.2-37).
+const ORIGIN = "https://nolvi.exemple.fr";
+
+function renderForm(overrides: Partial<SsoFormProps> = {}): string {
+  return renderToStaticMarkup(
+    <SsoForm mode="create" origin={ORIGIN} isPending={false} submitError={null} onSubmit={vi.fn()} onCancel={vi.fn()} {...overrides} />,
+  );
+}
+
+describe("SsoForm : création", () => {
+  const html = renderForm();
+
+  it("identifiant limité à 32 caractères, en police mono, sans correction automatique", () => {
+    expect(html).toContain('maxLength="32"');
+    expect(html).toContain('autoCapitalize="none"');
+    expect(html).toContain("Identifiant du fournisseur");
+    expect(html).toContain("font-mono");
+  });
+
+  it("émetteur de type url, secret en new-password et jamais prérempli", () => {
+    expect(html).toContain('type="url"');
+    expect(html).toContain('autoComplete="new-password"');
+    expect(html).toMatch(/<input[^>]*type="password"[^>]*value=""|<input[^>]*value=""[^>]*type="password"/);
+  });
+
+  it("note d'origine de confiance en role=note avec le nom de la variable en code", () => {
+    expect(html).toContain('role="note"');
+    expect(html).toContain("<code");
+    expect(html).toContain("BETTER_AUTH_TRUSTED_ORIGINS");
+  });
+
+  it("champ des domaines et boutons de création et d'annulation", () => {
+    expect(html).toContain("Domaines de courriel autorisés");
+    expect(html).toContain("Enregistrer le fournisseur");
+    expect(html).toContain("Annuler la configuration");
+  });
+
+  it("interrupteur éteint par défaut : ni avertissement ni choix du rôle", () => {
+    expect(html).toContain('role="switch"');
+    expect(html).toContain('aria-checked="false"');
+    expect(html).not.toContain("Rôle des nouveaux comptes");
+    expect(html).not.toContain("même si les inscriptions sont fermées");
+  });
+
+  it("aperçu de l'adresse vide sans identifiant valide : invite et copie désactivée", () => {
+    expect(html).toContain("Saisissez un identifiant pour voir l&#x27;adresse.");
+  });
+
+  it("aperçu de l'adresse avec un identifiant valide", () => {
+    const withId = renderForm({ initialValues: { providerId: "acme" } });
+
+    expect(withId).toContain(`value="${ORIGIN}/api/auth/sso/callback/acme"`);
+  });
+
+  it("interrupteur allumé : avertissement ambre puis choix du rôle, sans propriétaire", () => {
+    const on = renderForm({ initialValues: { jitEnabled: true } });
+
+    expect(on).toContain('aria-checked="true"');
+    expect(on).toContain("même si les inscriptions sont fermées");
+    expect(on).toContain("text-amber-700");
+    expect(on).toContain("Rôle des nouveaux comptes");
+    expect(on).toContain("Jamais propriétaire.");
+    expect(on).not.toContain("Propriétaire</");
+    expect(on.indexOf("même si les inscriptions")).toBeLessThan(on.indexOf("Rôle des nouveaux comptes"));
+  });
+
+  it("le rôle par défaut est lecteur", () => {
+    expect(renderForm({ initialValues: { jitEnabled: true } })).toContain("Lecteur");
+  });
+});
+
+describe("SsoForm : erreur d'envoi et attente", () => {
+  it("no_signing_keys : bloc alerte avec le texte fixe, émetteur invalide, message brut absent", () => {
+    const error = new ApiError(400, { code: "no_signing_keys", message: "MESSAGE BRUT DU SERVEUR" });
+    const html = renderForm({ submitError: error });
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Le fournisseur ne publie aucune clé de signature.");
+    expect(html).toMatch(/<input[^>]*id="sso-issuer"[^>]*aria-invalid="true"|<input[^>]*aria-invalid="true"[^>]*id="sso-issuer"/);
+    expect(html).not.toContain("MESSAGE BRUT DU SERVEUR");
+  });
+
+  it("provider_id_taken : identifiant invalide, émetteur intact", () => {
+    const html = renderForm({ submitError: new ApiError(409, { code: "provider_id_taken" }) });
+
+    expect(html).toMatch(/<input[^>]*id="sso-provider-id"[^>]*aria-invalid="true"|<input[^>]*aria-invalid="true"[^>]*id="sso-provider-id"/);
+    expect(html).not.toMatch(/<input[^>]*id="sso-issuer"[^>]*aria-invalid="true"/);
+  });
+
+  it("erreur inconnue : texte générique", () => {
+    expect(renderForm({ submitError: new ApiError(500) })).toContain("Impossible d&#x27;enregistrer le fournisseur. Réessayez.");
+  });
+
+  it("aucun bloc alerte sans erreur", () => {
+    expect(renderForm()).not.toContain('role="alert"');
+  });
+
+  it("en attente : bouton désactivé avec le libellé d'enregistrement", () => {
+    const html = renderForm({ isPending: true });
+
+    expect(html).toContain("Enregistrement…");
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""|<button[^>]*disabled=""[^>]*type="submit"/);
+  });
+});
+
+describe("SsoSettingsView : création", () => {
+  it("rend le formulaire de création dans la page", () => {
+    const html = renderToStaticMarkup(
+      <SsoSettingsView
+        state={{
+          kind: "create",
+          form: { mode: "create", origin: ORIGIN, isPending: false, submitError: null, onSubmit: vi.fn(), onCancel: vi.fn() },
+        }}
+      />,
+    );
+
+    expect(html).toContain("Configurer le SSO");
+    expect(html).toContain("Enregistrer le fournisseur");
   });
 });
