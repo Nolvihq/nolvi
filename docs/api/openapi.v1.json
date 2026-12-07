@@ -753,7 +753,9 @@
                       "properties": {
                         "data": {
                           "type": "array",
-                          "items": {}
+                          "items": {
+                            "$ref": "#/components/schemas/InvoiceListItem"
+                          }
                         }
                       }
                     }
@@ -815,7 +817,9 @@
                     {
                       "type": "object",
                       "properties": {
-                        "data": {}
+                        "data": {
+                          "$ref": "#/components/schemas/InvoiceDetail"
+                        }
                       }
                     }
                   ]
@@ -924,7 +928,9 @@
                       "properties": {
                         "data": {
                           "type": "array",
-                          "items": {}
+                          "items": {
+                            "$ref": "#/components/schemas/TimeEntry"
+                          }
                         }
                       }
                     }
@@ -966,7 +972,9 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": {}
+              "schema": {
+                "$ref": "#/components/schemas/CreateTimeEntryRequest"
+              }
             }
           }
         },
@@ -983,7 +991,9 @@
                     {
                       "type": "object",
                       "properties": {
-                        "data": {}
+                        "data": {
+                          "$ref": "#/components/schemas/CreatedTimeEntry"
+                        }
                       }
                     }
                   ]
@@ -1878,6 +1888,613 @@
         "properties": {
           "active": {
             "type": "boolean"
+          }
+        }
+      },
+      "InvoiceListItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "docType",
+          "series",
+          "invoiceNumber",
+          "issuedAt",
+          "dueDate",
+          "htTotal",
+          "vatTotal",
+          "ttcTotal",
+          "currency",
+          "overdue",
+          "lastReminderAt",
+          "reminderCount",
+          "facturxStatus",
+          "facturxError",
+          "createdAt",
+          "clientOrgId",
+          "clientName",
+          "projectId",
+          "projectTitle",
+          "correctedInvoiceId",
+          "hasCreditNote",
+          "hasBudgetLines",
+          "isDeposit"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "ISSUED", "PAID"]
+          },
+          "docType": {
+            "type": "string",
+            "enum": ["INVOICE", "CREDIT_NOTE"]
+          },
+          "series": {
+            "type": "string",
+            "enum": ["FA", "AV"]
+          },
+          "invoiceNumber": {
+            "type": ["string", "null"]
+          },
+          "issuedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "dueDate": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "htTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "vatTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "ttcTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Derived: issued and past its due date."
+          },
+          "lastReminderAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "reminderCount": {
+            "type": "integer"
+          },
+          "facturxStatus": {
+            "type": ["string", "null"]
+          },
+          "facturxError": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clientOrgId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": ["string", "null"]
+          },
+          "projectId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "projectTitle": {
+            "type": ["string", "null"]
+          },
+          "correctedInvoiceId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "For a credit note, the invoice it corrects."
+          },
+          "hasCreditNote": {
+            "type": "boolean"
+          },
+          "hasBudgetLines": {
+            "type": "boolean"
+          },
+          "isDeposit": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InvoiceDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "orgId",
+          "projectId",
+          "clientOrgId",
+          "docType",
+          "series",
+          "status",
+          "invoiceNumber",
+          "issuedAt",
+          "dueDate",
+          "correctedInvoiceId",
+          "vatSnapshot",
+          "sellerSnapshot",
+          "buyerSnapshot",
+          "operationCategory",
+          "deliveryAddress",
+          "commitmentNumber",
+          "htTotal",
+          "vatTotal",
+          "ttcTotal",
+          "currency",
+          "facturxStatus",
+          "facturxError",
+          "paidAt",
+          "lastReminderAt",
+          "reminderCount",
+          "depositPaymentId",
+          "depositSnapshot",
+          "priorInvoiceRefs",
+          "depositEmailStatus",
+          "depositEmailAt",
+          "overdue",
+          "lines",
+          "createdAt",
+          "updatedAt",
+          "clientName",
+          "projectTitle",
+          "correctedInvoiceNumber",
+          "creditNoteId",
+          "creditNoteNumber",
+          "paymentMethod",
+          "isDeposit",
+          "collectedAt",
+          "collectedAmountTtc",
+          "roundingGapCents",
+          "citedBy",
+          "autoEmail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orgId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "clientOrgId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "docType": {
+            "type": "string",
+            "enum": ["INVOICE", "CREDIT_NOTE"]
+          },
+          "series": {
+            "type": "string",
+            "enum": ["FA", "AV"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "ISSUED", "PAID"]
+          },
+          "invoiceNumber": {
+            "type": ["string", "null"]
+          },
+          "issuedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "dueDate": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "correctedInvoiceId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "vatSnapshot": {
+            "type": ["object", "null"],
+            "description": "Totals frozen at issue: `ht`, `tva` (rate, amount, base), `ttc`, `regime`, `legalMention`."
+          },
+          "sellerSnapshot": {
+            "type": ["object", "null"],
+            "description": "Identity of the seller frozen at issue."
+          },
+          "buyerSnapshot": {
+            "type": ["object", "null"],
+            "description": "Identity of the buyer frozen at issue."
+          },
+          "operationCategory": {
+            "type": ["string", "null"],
+            "enum": ["GOODS", "SERVICES", "MIXED", null]
+          },
+          "deliveryAddress": {
+            "type": ["object", "null"],
+            "description": "Optional delivery address: `street`, `postalCode`, `city`, `country`."
+          },
+          "commitmentNumber": {
+            "type": ["string", "null"]
+          },
+          "htTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "vatTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "ttcTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "facturxStatus": {
+            "type": ["string", "null"]
+          },
+          "facturxError": {
+            "type": ["string", "null"]
+          },
+          "paidAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "lastReminderAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "reminderCount": {
+            "type": "integer"
+          },
+          "depositPaymentId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "depositSnapshot": {
+            "type": ["object", "null"],
+            "description": "Deposit collection frozen on a deposit invoice."
+          },
+          "priorInvoiceRefs": {
+            "type": "array",
+            "description": "Deposit invoices cited by a final invoice.",
+            "items": {
+              "type": "object",
+              "required": ["number", "issuedAt"],
+              "properties": {
+                "number": {
+                  "type": "string"
+                },
+                "issuedAt": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "depositEmailStatus": {
+            "type": ["string", "null"],
+            "enum": ["PENDING", "SENT", "FAILED", "NO_SMTP", "NO_RECIPIENT", null]
+          },
+          "depositEmailAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Derived: issued and past its due date."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "sourceType", "timeEntryId", "description", "quantity", "unitPrice", "vatRate", "position"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sourceType": {
+                  "type": "string",
+                  "enum": ["BUDGET", "TIME", "FREE", "DEPOSIT"]
+                },
+                "timeEntryId": {
+                  "type": ["string", "null"],
+                  "format": "uuid"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "string"
+                },
+                "unitPrice": {
+                  "type": "string"
+                },
+                "vatRate": {
+                  "type": "string",
+                  "description": "Rate as a decimal string."
+                },
+                "position": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clientName": {
+            "type": ["string", "null"]
+          },
+          "projectTitle": {
+            "type": ["string", "null"]
+          },
+          "correctedInvoiceNumber": {
+            "type": ["string", "null"]
+          },
+          "creditNoteId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "creditNoteNumber": {
+            "type": ["string", "null"]
+          },
+          "paymentMethod": {
+            "type": ["string", "null"],
+            "enum": ["TRANSFER", "CHECK", "OTHER", null]
+          },
+          "isDeposit": {
+            "type": "boolean"
+          },
+          "collectedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "collectedAmountTtc": {
+            "type": ["string", "null"]
+          },
+          "roundingGapCents": {
+            "type": ["integer", "null"]
+          },
+          "citedBy": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "invoiceNumber"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "invoiceNumber": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          },
+          "autoEmail": {
+            "type": ["object", "null"],
+            "description": "Automatic deposit email: `status` and `at`."
+          }
+        }
+      },
+      "TimeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "taskId",
+          "userId",
+          "date",
+          "durationMinutes",
+          "description",
+          "billable",
+          "status",
+          "approvedById",
+          "approvedAt",
+          "invoicedAt",
+          "createdAt",
+          "updatedAt",
+          "projectTitle",
+          "taskTitle",
+          "userName",
+          "userEmail",
+          "invoiceStatus"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Day of the work, `YYYY-MM-DD`."
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "billable": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"]
+          },
+          "approvedById": {
+            "type": ["string", "null"]
+          },
+          "approvedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "invoicedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Set once the entry is on an invoice; the entry is then locked."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "projectTitle": {
+            "type": "string"
+          },
+          "taskTitle": {
+            "type": ["string", "null"]
+          },
+          "userName": {
+            "type": ["string", "null"]
+          },
+          "userEmail": {
+            "type": ["string", "null"]
+          },
+          "invoiceStatus": {
+            "type": ["string", "null"],
+            "enum": ["DRAFT", "ISSUED", "PAID", null],
+            "description": "Status of the invoice that bills the entry, null when it is not billed."
+          }
+        }
+      },
+      "CreatedTimeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "taskId",
+          "userId",
+          "date",
+          "durationMinutes",
+          "description",
+          "billable",
+          "status",
+          "approvedById",
+          "approvedAt",
+          "invoicedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Day of the work, `YYYY-MM-DD`."
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "billable": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"]
+          },
+          "approvedById": {
+            "type": ["string", "null"]
+          },
+          "approvedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "invoicedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Set once the entry is on an invoice; the entry is then locked."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateTimeEntryRequest": {
+        "type": "object",
+        "required": ["projectId", "date", "durationMinutes"],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Day of the work, `YYYY-MM-DD`."
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "description": {
+            "type": ["string", "null"],
+            "maxLength": 2000
           }
         }
       }
