@@ -47,6 +47,7 @@ export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "list_invoices",
     {
+      title: i18n.t("tools.list_invoices.display_title"),
       description: i18n.t("tools.list_invoices.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
         page: z.number().int().min(1).optional().describe(i18n.t("inputs.page")),
@@ -66,6 +67,7 @@ export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "get_invoice",
     {
+      title: i18n.t("tools.get_invoice.display_title"),
       description: i18n.t("tools.get_invoice.description"),
       inputSchema: z.object({
         invoiceId: z.string().describe(i18n.t("inputs.invoice_id")),
@@ -84,6 +86,7 @@ export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "list_billable_time",
     {
+      title: i18n.t("tools.list_billable_time.display_title"),
       description:
         i18n.t("tools.list_billable_time.description"),
       inputSchema: z.object({

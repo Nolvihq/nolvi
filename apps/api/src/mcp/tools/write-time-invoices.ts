@@ -92,6 +92,7 @@ export function registerTimeInvoiceWriteTools(server: McpServer, ctx: McpToolCon
   server.registerTool(
     "log_time",
     {
+      title: i18n.t("tools.log_time.display_title"),
       description: i18n.t("tools.log_time.description"),
       inputSchema: z.object({
         projectId: z.string().describe(i18n.t("inputs.project_id")),
@@ -134,6 +135,7 @@ export function registerTimeInvoiceWriteTools(server: McpServer, ctx: McpToolCon
   server.registerTool(
     "create_invoice_draft",
     {
+      title: i18n.t("tools.create_invoice_draft.display_title"),
       description:
         i18n.t("tools.create_invoice_draft.description"),
       inputSchema: z.object({
@@ -182,6 +184,7 @@ export function registerTimeInvoiceWriteTools(server: McpServer, ctx: McpToolCon
   server.registerTool(
     "update_invoice_draft",
     {
+      title: i18n.t("tools.update_invoice_draft.display_title"),
       description:
         i18n.t("tools.update_invoice_draft.description"),
       inputSchema: z.object({

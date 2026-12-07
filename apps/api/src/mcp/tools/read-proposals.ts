@@ -19,6 +19,7 @@ export function registerProposalReadTools(server: McpServer, ctx: McpToolContext
   server.registerTool(
     "list_proposals",
     {
+      title: i18n.t("tools.list_proposals.display_title"),
       description: i18n.t("tools.list_proposals.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
         page: z.number().int().min(1).optional().describe(i18n.t("inputs.page")),
@@ -35,6 +36,7 @@ export function registerProposalReadTools(server: McpServer, ctx: McpToolContext
   server.registerTool(
     "get_proposal",
     {
+      title: i18n.t("tools.get_proposal.display_title"),
       description: i18n.t("tools.get_proposal.description"),
       inputSchema: z.object({
         proposalId: z.string().describe(i18n.t("inputs.proposal_id")),
