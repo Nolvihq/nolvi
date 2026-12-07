@@ -1,4 +1,18 @@
-import { Body, Controller, Get, HttpStatus, Inject, Post, Query, Res, UseFilters, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpStatus,
+  Inject,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Res,
+  UseFilters,
+  UseGuards,
+} from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { CrmService } from "@nolvi/crm";
@@ -26,6 +40,7 @@ import { ok, paginated } from "./api-response";
 //
 // GET /api/v1/contacts?q=&page=&limit= (INT-01) : recherche q (nom ou email, insensible à la casse) et pagination
 // faites en base par CrmService.searchContacts, du plus récent au plus ancien. Réponse paginated(ContactDto[]).
+// GET /api/v1/contacts/:id : ok(ContactDto) ; id inconnu, d'une autre organisation ou mal formé : le même 404.
 @Controller("api/v1/contacts")
 @AllowAnonymous()
 @UseFilters(V1ExceptionFilter)
@@ -38,6 +53,16 @@ export class V1ContactsController {
   async list(@ApiOrg() orgId: string, @Query() query: ContactsQueryV1Dto) {
     const { items, total } = await this.crm.searchContacts(orgId, query);
     return paginated(items, total, query.page, query.limit);
+  }
+
+  @Get(":id")
+  async detail(
+    @ApiOrg() orgId: string,
+    @Param("id", new ParseUUIDPipe({ exceptionFactory: () => new NotFoundException() })) id: string,
+  ) {
+    const contact = await this.crm.getContact(orgId, id);
+    if (!contact) throw new NotFoundException();
+    return ok(contact);
   }
 
   @Post()

@@ -85,6 +85,12 @@ const SIREN_DIGITS = 9;
 // L'attente du verrou advisory compte dans le timeout interactif Prisma (5 s par défaut) : marge pour une rafale.
 const PUSH_TX_OPTIONS = { maxWait: 5_000, timeout: 10_000 };
 
+// Prisma passe `contains` tel quel à un ILIKE où `%` et `_` restent des jokers (le test « q=% » de
+// v1-contacts-read.spec.ts le prouve) : on échappe antislash, `%` et `_` avec l'antislash, échappement par défaut d'ILIKE.
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 function toContactDto(row: ContactRow): ContactDto {
   return {
     id: row.id,
@@ -164,7 +170,7 @@ export class CrmService {
     orgId: string,
     opts: { q?: string; page: number; limit: number },
   ): Promise<{ items: ContactDto[]; total: number }> {
-    const q = opts.q?.trim() ?? "";
+    const q = escapeLikePattern(opts.q?.trim() ?? "");
     const where = q
       ? {
           OR: [
