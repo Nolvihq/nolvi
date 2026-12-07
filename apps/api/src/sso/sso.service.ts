@@ -35,6 +35,9 @@ function ssoRefusal(code: SsoErrorCode): ConflictException | BadRequestException
   return new BadRequestException({ code, i18nKey: `api.sso.${code}` });
 }
 
+// Taille des pages de lecture des comptes et des lots de suppression des sessions.
+const REVOCATION_PAGE_SIZE = 500;
+
 function isPresent<T>(value: T | null | undefined): value is T {
   return value !== undefined && value !== null;
 }
@@ -129,6 +132,52 @@ export class SsoService {
       throw error;
     }
     return (await this.get(orgId)).provider as SsoProviderDto;
+  }
+
+  // Suppression du fournisseur de l'org (SSO-03). Le plugin retire le fournisseur et ses lignes `account`, mais ni les
+  // sessions ni les adhésions : les sessions des membres liés sont donc fermées d'abord, celles de l'appelant sont gardées.
+  async remove(orgId: string, headers: Headers, callerUserId: string): Promise<void> {
+    const current = (await this.get(orgId)).provider;
+    if (current === null) throw new NotFoundException({ i18nKey: "api.sso.not_found" });
+
+    // Avant l'appel au plugin : les lignes `account` sont le seul lien entre le fournisseur et ces utilisateurs, et le
+    // plugin les supprime. Une panne entre les deux laisse le fournisseur en place et rejouable.
+    await this.revokeProviderSessions(current.providerId, callerUserId);
+    try {
+      await auth.api.deleteSSOProvider({ headers, body: { providerId: current.providerId } } as never);
+    } catch (error) {
+      const code = mapSsoPluginError(error);
+      if (code !== null) throw ssoRefusal(code);
+      this.logger.error(`Suppression du fournisseur SSO échouée (${formatLoggedError(error)})`);
+      throw error;
+    }
+  }
+
+  // Ferme toutes les sessions des utilisateurs liés au fournisseur, sauf celles de `keepUserId`. Les sessions ne portent
+  // pas leur origine : les sessions par mot de passe d'un membre lié sont fermées avec les autres (copie de l'interface).
+  async revokeProviderSessions(providerId: string, keepUserId: string): Promise<void> {
+    const { adapter } = await auth.$context;
+    const userIds = new Set<string>();
+    // `findMany` de Better Auth rend 100 lignes au plus par défaut : lecture par pages jusqu'à une page courte.
+    for (let offset = 0; ; offset += REVOCATION_PAGE_SIZE) {
+      const accounts = await adapter.findMany<{ userId: string }>({
+        model: "account",
+        where: [{ field: "providerId", value: providerId }],
+        sortBy: { field: "id", direction: "asc" },
+        limit: REVOCATION_PAGE_SIZE,
+        offset,
+      });
+      for (const account of accounts) userIds.add(account.userId);
+      if (accounts.length < REVOCATION_PAGE_SIZE) break;
+    }
+    userIds.delete(keepUserId);
+    const linked = [...userIds];
+    for (let start = 0; start < linked.length; start += REVOCATION_PAGE_SIZE) {
+      await adapter.deleteMany({
+        model: "session",
+        where: [{ field: "userId", operator: "in", value: linked.slice(start, start + REVOCATION_PAGE_SIZE) }],
+      });
+    }
   }
 
   // Au plus deux lignes lues : l'identifiant n'est montré que s'il ne peut pas désigner l'org d'un autre (D5).

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Patch, Post, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Patch, Post, Req } from "@nestjs/common";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { fromNodeHeaders } from "better-auth/node";
 import type { IncomingMessage } from "node:http";
@@ -9,7 +9,7 @@ import { CreateSsoProviderDto } from "./dto/create-sso-provider.dto";
 import { UpdateSsoProviderDto } from "./dto/update-sso-provider.dto";
 import { SsoService } from "./sso.service";
 
-// Lecture, création et modification du fournisseur SSO de l'org (SSO-01). @OrgRoles(["owner"]) sur CHAQUE route, GET compris : un membre ou un lecteur
+// Lecture, création, modification et suppression du fournisseur SSO de l'org (SSO-01). @OrgRoles(["owner"]) sur CHAQUE route, GET compris : un membre ou un lecteur
 // ne lit pas la configuration du fournisseur. L'org vient uniquement de la session (T-02.2-25), jamais du corps.
 @Controller("api/orgs/me/sso")
 export class SsoController {
@@ -40,5 +40,12 @@ export class SsoController {
     @Body() dto: UpdateSsoProviderDto,
   ): Promise<SsoProviderDto> {
     return this.svc.update(requireOrg(session), fromNodeHeaders(req.headers), dto);
+  }
+
+  @OrgRoles(["owner"])
+  @Delete()
+  @HttpCode(204)
+  remove(@Session() session: UserSession<typeof auth>, @Req() req: IncomingMessage): Promise<void> {
+    return this.svc.remove(requireOrg(session), fromNodeHeaders(req.headers), session.user.id);
   }
 }
