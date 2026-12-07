@@ -3,6 +3,7 @@ import { bootTestApp } from "../test-app";
 import { addMember, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
 import { registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
+import { AUTH_MESSAGES } from "../../../../packages/auth/src/auth-messages.i18n";
 
 // Isolation des organisations à la connexion SSO (plan 02.2-04, SSO-03, D2 D3) : le fournisseur d'une organisation
 // ne connecte, ne lie et ne crée que des membres de cette organisation. Vrai flux de redirections contre un faux
@@ -34,6 +35,15 @@ async function accountProviders(app: TestApp, userId: string): Promise<string[]>
 async function countSessions(app: TestApp, userId: string): Promise<number> {
   const rows = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM session WHERE "userId" = ${userId}`;
   return rows[0].n;
+}
+
+async function userIdOf(app: TestApp, email: string): Promise<string | null> {
+  const rows = await app.basePrisma.$queryRaw<{ id: string }[]>`SELECT id FROM "user" WHERE email = ${email}`;
+  return rows[0]?.id ?? null;
+}
+
+function freshEmail(label: string): string {
+  return `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`;
 }
 
 async function activeOrgId(app: TestApp, cookie: string): Promise<string | null> {
@@ -186,6 +196,141 @@ describe("e2e isolation des organisations à la connexion SSO", () => {
       expect(afterRefusal).toBeNull();
       expect((await setActiveHttp(signedIn.cookie, orgA)).status).toBe(200);
       expect(await activeOrgId(app, signedIn.cookie)).toBe(orgA);
+    });
+  });
+
+  describe("création à la volée : abus", () => {
+    it("ne réadmet pas un utilisateur retiré par le propriétaire, même sub et même email", async () => {
+      await configure({ jitEnabled: true });
+      try {
+        const email = freshEmail("jit-removed");
+        idp.setUser({ sub: "idp-j", email, name: "Utilisateur J" });
+        const created = await ssoSignIn(app, { providerId: PROVIDER_ID });
+        expect(created.location).not.toContain("sso=failed");
+        const userId = (await userIdOf(app, email)) ?? "";
+        expect(await memberRows(app, userId)).toEqual([{ organizationId: orgA, role: "viewer" }]);
+
+        await app.auth.api.removeMember({
+          headers: new Headers({ cookie: ownerA.cookie }),
+          body: { memberIdOrEmail: email, organizationId: orgA },
+        } as never);
+        expect(await memberRows(app, userId)).toEqual([]);
+        const sessionsBefore = await countSessions(app, userId);
+
+        const again = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+        expect(again.location).toContain("/login?sso=failed");
+        expect(again.cookie).toBe("");
+        expect(await memberRows(app, userId)).toEqual([]);
+        expect(await countSessions(app, userId)).toBe(sessionsBefore);
+      } finally {
+        await resetProvider();
+      }
+    });
+
+    it("ne réadmet pas un utilisateur retiré quand le fournisseur d'identité renvoie un autre email pour le même sub (T-02.2-12)", async () => {
+      await configure({ jitEnabled: true });
+      try {
+        const email = freshEmail("jit-changed");
+        const changedEmail = freshEmail("jit-changed-new");
+        idp.setUser({ sub: "idp-j-changed", email, name: "Utilisateur J2" });
+        await ssoSignIn(app, { providerId: PROVIDER_ID });
+        const userId = (await userIdOf(app, email)) ?? "";
+        expect(userId).not.toBe("");
+        await app.auth.api.removeMember({
+          headers: new Headers({ cookie: ownerA.cookie }),
+          body: { memberIdOrEmail: email, organizationId: orgA },
+        } as never);
+        const sessionsBefore = await countSessions(app, userId);
+
+        idp.setUser({ sub: "idp-j-changed", email: changedEmail, name: "Utilisateur J2" });
+        const again = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+        expect(await memberRows(app, userId)).toEqual([]);
+        expect(await countSessions(app, userId)).toBe(sessionsBefore);
+        // Le plugin retrouve le compte par (fournisseur, sub) : il relie la connexion à l'ancien utilisateur J, sans en
+        // créer un second sous le nouvel email. Cet utilisateur n'est pas « nouveau » : aucune adhésion à la volée.
+        expect(await accountProviders(app, userId)).toContain(PROVIDER_ID);
+        const rebound = await userIdOf(app, changedEmail);
+        expect({ location: again.location.startsWith("/login?sso=failed"), cookie: again.cookie, rebound }).toEqual({
+          location: true,
+          cookie: "",
+          rebound: null,
+        });
+      } finally {
+        await resetProvider();
+      }
+    });
+
+    it("ne crée personne quand le rôle du fournisseur a été altéré en owner", async () => {
+      await configure({ jitEnabled: true });
+      await app.basePrisma.$executeRaw`UPDATE "ssoProvider" SET "jitRole" = 'owner' WHERE "providerId" = ${PROVIDER_ID}`;
+      try {
+        const email = freshEmail("jit-owner");
+        idp.setUser({ sub: "idp-jit-owner", email, name: "Prétendu owner" });
+
+        const result = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+        expect(result.location).toContain("/login?sso=failed");
+        expect(result.cookie).toBe("");
+        expect(await userIdOf(app, email)).toBeNull();
+      } finally {
+        await app.basePrisma.$executeRaw`UPDATE "ssoProvider" SET "jitRole" = 'viewer' WHERE "providerId" = ${PROVIDER_ID}`;
+        await resetProvider();
+      }
+    });
+  });
+
+  describe("gardes HTTP : routage par domaine et SAML", () => {
+    function post(path: string, body: unknown): Promise<Response> {
+      return fetch(`${app.baseUrl}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+
+    const refusedBodies: [string, Record<string, unknown>][] = [
+      ["domain", { domain: DOMAIN, callbackURL: "/" }],
+      ["email", { email: `a@${DOMAIN}`, callbackURL: "/" }],
+      ["organizationSlug", { organizationSlug: "x", callbackURL: "/" }],
+      ["scopes offline_access", { providerId: PROVIDER_ID, callbackURL: "/", scopes: ["offline_access"] }],
+      ["requestSignUp", { providerId: PROVIDER_ID, callbackURL: "/", requestSignUp: true }],
+    ];
+
+    it.each(refusedBodies)("refuse en 400 la connexion avec %s", async (_label, body) => {
+      const res = await post("/api/auth/sign-in/sso", body);
+
+      expect(res.status).toBe(400);
+    });
+
+    it("refuse en 403 un providerType saml à la connexion", async () => {
+      const res = await post("/api/auth/sign-in/sso", { providerId: PROVIDER_ID, callbackURL: "/", providerType: "saml" });
+
+      expect(res.status).toBe(403);
+    });
+
+    it("refuse en 403 la route ACS SAML avec le message localisé, sans rien écrire", async () => {
+      const accountsBefore = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM account`;
+      const sessionsBefore = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM session`;
+
+      const res = await post(`/api/auth/sso/saml2/sp/acs/${PROVIDER_ID}`, { SAMLResponse: "x", RelayState: "y" });
+
+      expect(res.status).toBe(403);
+      expect([AUTH_MESSAGES.fr.SAML_UNAVAILABLE, AUTH_MESSAGES.en.SAML_UNAVAILABLE]).toContain(
+        ((await res.json()) as { message: string }).message,
+      );
+      expect(await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM account`).toEqual(accountsBefore);
+      expect(await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM session`).toEqual(sessionsBefore);
+    });
+
+    it("refuse en 403 la route SLO SAML avec le message localisé", async () => {
+      const res = await fetch(`${app.baseUrl}/api/auth/sso/saml2/sp/slo/${PROVIDER_ID}`);
+
+      expect(res.status).toBe(403);
+      expect([AUTH_MESSAGES.fr.SAML_UNAVAILABLE, AUTH_MESSAGES.en.SAML_UNAVAILABLE]).toContain(
+        ((await res.json()) as { message: string }).message,
+      );
     });
   });
 });
