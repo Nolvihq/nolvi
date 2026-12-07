@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { decideSsoResolution, type SsoResolutionInput } from "./sso-policy";
+
+const USER_ID = "user_1";
+
+const MEMBER: SsoResolutionInput = {
+  email: "alice@nolvi.test",
+  providerDomains: "nolvi.test",
+  existingUserId: USER_ID,
+  isMemberOfProviderOrg: true,
+  jitEnabled: true,
+  jitRole: "member",
+};
+
+const UNKNOWN: SsoResolutionInput = { ...MEMBER, existingUserId: null, isMemberOfProviderOrg: false };
+
+const LINK = { action: "link", userId: USER_ID, profile: "preserve" };
+const CONTINUE = { action: "continue" };
+const reject = (code: string): { action: string; code: string } => ({ action: "reject", code });
+
+describe("decideSsoResolution : utilisateur existant (D2)", () => {
+  const cases: [string, SsoResolutionInput, unknown][] = [
+    ["membre de l'organisation du fournisseur, domaine listé", MEMBER, LINK],
+    ["domaine de l'email en majuscules", { ...MEMBER, email: "alice@NOLVI.TEST" }, LINK],
+    ["espaces autour de l'email", { ...MEMBER, email: " alice@nolvi.test " }, LINK],
+    ["domaines en majuscules en base", { ...MEMBER, providerDomains: "NOLVI.test" }, LINK],
+    ["plusieurs domaines, le second correspond", { ...MEMBER, providerDomains: "acme.fr,nolvi.test" }, LINK],
+    ["sous-domaine de la liste", { ...MEMBER, email: "alice@eu.nolvi.test" }, reject("sso_domain_not_allowed")],
+    ["domaine suffixé", { ...MEMBER, email: "alice@nolvi.test.evil" }, reject("sso_domain_not_allowed")],
+    ["domaine préfixé", { ...MEMBER, email: "alice@evilnolvi.test" }, reject("sso_domain_not_allowed")],
+    ["domaine hors liste", { ...MEMBER, email: "alice@autre.test" }, reject("sso_domain_not_allowed")],
+    ["non-membre, JIT actif en member", { ...MEMBER, isMemberOfProviderOrg: false }, reject("sso_not_a_member")],
+    ["non-membre, JIT actif en viewer", { ...MEMBER, isMemberOfProviderOrg: false, jitRole: "viewer" }, reject("sso_not_a_member")],
+    ["non-membre, JIT inactif", { ...MEMBER, isMemberOfProviderOrg: false, jitEnabled: false }, reject("sso_not_a_member")],
+    ["membre, JIT inactif : la liaison ne dépend pas du JIT", { ...MEMBER, jitEnabled: false, jitRole: "" }, LINK],
+  ];
+
+  it.each(cases)("%s", (_name, input, expected) => {
+    expect(decideSsoResolution(input)).toEqual(expected);
+  });
+});
+
+describe("decideSsoResolution : utilisateur inconnu (D3)", () => {
+  const cases: [string, SsoResolutionInput, unknown][] = [
+    ["JIT actif, rôle member", UNKNOWN, CONTINUE],
+    ["JIT actif, rôle viewer", { ...UNKNOWN, jitRole: "viewer" }, CONTINUE],
+    ["JIT inactif", { ...UNKNOWN, jitEnabled: false }, reject("sso_jit_disabled")],
+    ["JIT absent", { ...UNKNOWN, jitEnabled: undefined }, reject("sso_jit_disabled")],
+    ["JIT nul", { ...UNKNOWN, jitEnabled: null }, reject("sso_jit_disabled")],
+    ["JIT en chaîne \"true\"", { ...UNKNOWN, jitEnabled: "true" }, reject("sso_jit_disabled")],
+    ["JIT en nombre 1", { ...UNKNOWN, jitEnabled: 1 }, reject("sso_jit_disabled")],
+    ["rôle owner", { ...UNKNOWN, jitRole: "owner" }, reject("sso_jit_role_invalid")],
+    ["rôle admin", { ...UNKNOWN, jitRole: "admin" }, reject("sso_jit_role_invalid")],
+    ["rôle vide", { ...UNKNOWN, jitRole: "" }, reject("sso_jit_role_invalid")],
+    ["rôle nul", { ...UNKNOWN, jitRole: null }, reject("sso_jit_role_invalid")],
+    ["rôle absent", { ...UNKNOWN, jitRole: undefined }, reject("sso_jit_role_invalid")],
+    ["rôle Viewer avec majuscule", { ...UNKNOWN, jitRole: "Viewer" }, reject("sso_jit_role_invalid")],
+    ["JIT inactif l'emporte sur un rôle invalide", { ...UNKNOWN, jitEnabled: false, jitRole: "owner" }, reject("sso_jit_disabled")],
+    ["domaine hors liste l'emporte sur le JIT", { ...UNKNOWN, email: "bob@autre.test" }, reject("sso_domain_not_allowed")],
+  ];
+
+  it.each(cases)("%s", (_name, input, expected) => {
+    expect(decideSsoResolution(input)).toEqual(expected);
+  });
+});
+
+describe("decideSsoResolution : email", () => {
+  it.each([
+    ["absent", undefined],
+    ["nul", null],
+    ["vide", ""],
+    ["sans arobase", "alice"],
+    ["deux arobases", "a@b@nolvi.test"],
+    ["sans partie locale", "@nolvi.test"],
+    ["numérique", 42],
+  ])("%s est refusé, existant ou non", (_name, email) => {
+    expect(decideSsoResolution({ ...MEMBER, email })).toEqual(reject("sso_email_missing"));
+    expect(decideSsoResolution({ ...UNKNOWN, email })).toEqual(reject("sso_email_missing"));
+  });
+});
+
+describe("decideSsoResolution : ligne du fournisseur altérée (échec fermé)", () => {
+  it.each([
+    ["vide", ""],
+    ["séparateurs seuls", " , "],
+    ["absent", undefined],
+    ["nul", null],
+    ["numérique", 42],
+    ["entrée invalide", "nolvi.test,*.evil.test"],
+    ["joker seul", "*"],
+  ])("domaines %s : tout le monde est refusé", (_name, providerDomains) => {
+    expect(decideSsoResolution({ ...MEMBER, providerDomains })).toEqual(reject("sso_domain_not_allowed"));
+    expect(decideSsoResolution({ ...UNKNOWN, providerDomains })).toEqual(reject("sso_domain_not_allowed"));
+  });
+});
