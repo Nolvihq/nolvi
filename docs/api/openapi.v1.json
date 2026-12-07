@@ -1063,7 +1063,7 @@
       "post": {
         "operationId": "createWebhookEndpoint",
         "summary": "Subscribe to events",
-        "description": "Registers an endpoint that receives the selected events. The signing `secret` is returned once, here, and never again: store it. Each delivery is a POST of the JSON event with the headers `X-Nolvi-Event`, `X-Nolvi-Timestamp` (Unix time in milliseconds), `X-Nolvi-Signature` (HMAC-SHA256 of the body, deprecated) and `X-Nolvi-Signature-V2` (HMAC-SHA256 of `<timestamp>.<body>`, both as `sha256=<hex>`). This route keeps its original raw answer: no `{ success, data }` envelope. The error answers use the envelope as everywhere else.",
+        "description": "Registers an endpoint that receives the selected events. The signing `secret` is returned once, here, and never again: store it. Each delivery is a POST of the JSON event with the headers `X-Nolvi-Event`, `X-Nolvi-Timestamp` (Unix time in milliseconds), `X-Nolvi-Signature` (HMAC-SHA256 of the body, deprecated) and `X-Nolvi-Signature-V2` (HMAC-SHA256 of `<timestamp>.<event>.<body>`, where `<event>` is the value of `X-Nolvi-Event`; both signatures are sent as `sha256=<hex>`). This route keeps its original raw answer: no `{ success, data }` envelope. The error answers use the envelope as everywhere else.",
         "tags": ["Webhooks"],
         "requestBody": {
           "required": true,

@@ -181,16 +181,20 @@ These routes keep their original raw answers: there is no `{ success, data }` en
 | `Content-Type` | `application/json` |
 | `X-Nolvi-Event` | The event name, for example `deal.created`. |
 | `X-Nolvi-Timestamp` | The time of the delivery as Unix time in **milliseconds**. |
-| `X-Nolvi-Signature-V2` | `sha256=` and the hex HMAC-SHA256 of `<timestamp>.<raw body>`. Verify this one. |
+| `X-Nolvi-Signature-V2` | `sha256=` and the hex HMAC-SHA256 of `<timestamp>.<event>.<raw body>`. Verify this one. |
 | `X-Nolvi-Signature` | `sha256=` and the hex HMAC-SHA256 of the raw body alone. Deprecated, see [Deprecation](#deprecation). |
 
 ## Verifying signatures
 
-The signed message is the value of `X-Nolvi-Timestamp`, a dot, then the exact bytes of the request body:
+The signed message is the value of `X-Nolvi-Timestamp`, a dot, the value of `X-Nolvi-Event`, a dot, then the exact bytes
+of the request body:
 
 ```
-X-Nolvi-Signature-V2 = "sha256=" + hex(HMAC-SHA256(secret, X-Nolvi-Timestamp + "." + raw body))
+X-Nolvi-Signature-V2 = "sha256=" + hex(HMAC-SHA256(secret, X-Nolvi-Timestamp + "." + X-Nolvi-Event + "." + raw body))
 ```
+
+The event is signed, so a request cannot be relabelled: route on the `X-Nolvi-Event` header only after the signature
+has been verified with that same value. The legacy `X-Nolvi-Signature` does not cover the event.
 
 **`X-Nolvi-Timestamp` is in milliseconds, not seconds.** Compare it with `Date.now()` or `time.time() * 1000`. A check
 written for a timestamp in seconds, as some other providers use, rejects every delivery.
@@ -199,11 +203,12 @@ Rules for a correct receiver:
 
 1. Use the raw body, as received, before any JSON parsing. Parsing and serializing again can change the bytes, and the
    signature no longer matches.
-2. Use the secret as the literal string returned when the endpoint was created. It is already text (64 hex
+2. Pass the `X-Nolvi-Event` header exactly as received. Do not trim it or change its case.
+3. Use the secret as the literal string returned when the endpoint was created. It is already text (64 hex
    characters): do not decode it as hex.
-3. Reject a timestamp more than 5 minutes away from your clock. This stops a captured delivery from being replayed
+4. Reject a timestamp more than 5 minutes away from your clock. This stops a captured delivery from being replayed
    later. A replay from Nolvi carries a new timestamp.
-4. Compare the signatures in constant time, after checking that the lengths are equal. A plain `===` leaks timing.
+5. Compare the signatures in constant time, after checking that the lengths are equal. A plain `===` leaks timing.
 
 Node.js:
 
@@ -212,13 +217,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 const TOLERANCE_MS = 5 * 60 * 1000;
 
-export function verifyNolviSignatureV2(rawBody, timestamp, signature, secret, nowMs = Date.now()) {
-  if (!timestamp || !signature) return false;
+export function verifyNolviSignatureV2(rawBody, timestamp, event, signature, secret, nowMs = Date.now()) {
+  if (!timestamp || !event || !signature) return false;
   const sentMs = Number(timestamp);
   if (!Number.isFinite(sentMs) || Math.abs(nowMs - sentMs) > TOLERANCE_MS) return false;
 
   const expected =
-    "sha256=" + createHmac("sha256", secret).update(`${timestamp}.`).update(rawBody).digest("hex");
+    "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${event}.`).update(rawBody).digest("hex");
   const received = Buffer.from(signature);
   const wanted = Buffer.from(expected);
   if (received.length !== wanted.length) return false;
@@ -230,6 +235,7 @@ export function verifyNolviSignatureV2(rawBody, timestamp, signature, secret, no
 //   const ok = verifyNolviSignatureV2(
 //     req.body,
 //     req.get("X-Nolvi-Timestamp"),
+//     req.get("X-Nolvi-Event"),
 //     req.get("X-Nolvi-Signature-V2"),
 //     process.env.NOLVI_WEBHOOK_SECRET,
 //   );
@@ -249,8 +255,8 @@ import time
 TOLERANCE_MS = 5 * 60 * 1000
 
 
-def verify_nolvi_signature_v2(raw_body: bytes, timestamp: str, signature: str, secret: str, now_ms: int | None = None) -> bool:
-    if not timestamp or not signature:
+def verify_nolvi_signature_v2(raw_body: bytes, timestamp: str, event: str, signature: str, secret: str, now_ms: int | None = None) -> bool:
+    if not timestamp or not event or not signature:
         return False
     try:
         sent_ms = int(timestamp)
@@ -260,7 +266,7 @@ def verify_nolvi_signature_v2(raw_body: bytes, timestamp: str, signature: str, s
     if abs(now_ms - sent_ms) > TOLERANCE_MS:
         return False
 
-    signed = timestamp.encode() + b"." + raw_body
+    signed = f"{timestamp}.{event}.".encode() + raw_body
     expected = "sha256=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
     return hmac.compare_digest(signature.encode(), expected.encode())
 ```
@@ -268,21 +274,22 @@ def verify_nolvi_signature_v2(raw_body: bytes, timestamp: str, signature: str, s
 ## Test vector
 
 Use these values to check your implementation before you deploy it. The body is a test input, not a complete delivery.
-A test in this repository recomputes both signatures from the first three lines, so the published values cannot drift.
+A test in this repository recomputes both signatures from the secret, the timestamp, the event and the body, so the published values cannot drift.
 
 - Secret: `nolvi_test_secret`
 - Timestamp: `1733568000000`
+- Event: `deal.created`
 - Body: `{"event":"deal.created"}`
 - X-Nolvi-Signature: `sha256=d6e2d43b9067465e5d03575bff07c636685721513c12666b8749a8d66deefb69`
-- X-Nolvi-Signature-V2: `sha256=2abf370890590fdb643e68f75295963485c096f70f4edc8d94153e5021501453`
+- X-Nolvi-Signature-V2: `sha256=786413c677038c42551d865e53c43e79674299460f5ff9aadc982e7109253495`
 
 With this timestamp your verifier accepts the pair only when the current time passed as `nowMs` is within 5 minutes of
 `1733568000000`.
 
 ## Deprecation
 
-`X-Nolvi-Signature` signs the body alone. A captured delivery can therefore be replayed at any time, so
-`X-Nolvi-Signature-V2` was added.
+`X-Nolvi-Signature` signs the body alone. A captured delivery can therefore be replayed at any time, and relabelled with
+another `X-Nolvi-Event`, so `X-Nolvi-Signature-V2` was added: it covers the timestamp, the event and the body.
 
 - `X-Nolvi-Signature` is deprecated. It is still sent, with exactly the value it always had, so existing receivers keep
   working.

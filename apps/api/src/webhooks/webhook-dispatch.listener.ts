@@ -20,7 +20,7 @@ import type {
 // immédiatement avant la signature HMAC. Jamais loggé, jamais retourné.
 //
 // Sécurité (T-5-spoof) : HMAC-SHA256 du body JSON → X-Nolvi-Signature: sha256=<hmac>.
-// Sécurité (T-02.1-10) : X-Nolvi-Signature-V2 signe `${horodatage}.${body}` (voir webhook-signature.ts).
+// Sécurité (T-02.1-10) : X-Nolvi-Signature-V2 signe `${horodatage}.${événement}.${body}` (voir webhook-signature.ts).
 //
 // Sécurité (T-5-dos-slow) : AbortSignal.timeout(10_000) — 10s timeout par requête.
 //
@@ -119,7 +119,7 @@ export class WebhookDispatchListener {
 
     // T-5-webhook-secret : déchiffrement AES-256-GCM uniquement ici, pour la signature.
     const secret = decryptWebhookSecret(endpoint.secret);
-    const signatures = signWebhookPayload(secret, ts, body);
+    const signatures = signWebhookPayload(secret, ts, event, body);
 
     try {
       const res = await fetch(endpoint.url, {
@@ -130,7 +130,7 @@ export class WebhookDispatchListener {
           "X-Nolvi-Timestamp": ts,
           // T-5-spoof : signature Stripe-like (sha256=<hmac>), valeur historique conservée.
           "X-Nolvi-Signature": signatures.legacy,
-          // T-02.1-10 : V2 lie l'horodatage au corps (anti-rejeu côté récepteur).
+          // T-02.1-10 : V2 lie l'horodatage et l'événement au corps (anti-rejeu et anti-relabellisation côté récepteur).
           "X-Nolvi-Signature-V2": signatures.v2,
         },
         body,

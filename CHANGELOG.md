@@ -31,8 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Time over the API: `GET /api/v1/time-entries` lists the entries of the user who created the key (up to 1000
   entries) and `POST /api/v1/time-entries` logs time as a draft entry. Responses never carry the hourly rate. Writes are
   refused for a viewer, a former member and a key created before keys were linked to users.
-- Webhook deliveries carry `X-Nolvi-Signature-V2`, the HMAC-SHA256 of `<X-Nolvi-Timestamp>.<body>`, so a receiver can
-  reject a replayed delivery. The timestamp is in milliseconds. `X-Nolvi-Signature` is unchanged, deprecated, and stays
+- Webhook deliveries carry `X-Nolvi-Signature-V2`, the HMAC-SHA256 of `<X-Nolvi-Timestamp>.<X-Nolvi-Event>.<body>`, so a
+  receiver can reject a replayed or relabelled delivery. The timestamp is in milliseconds. `X-Nolvi-Signature` is unchanged, deprecated, and stays
   until at least v2.0. See "Verifying signatures" in [docs/api/README.md](docs/api/README.md).
 - The OpenAPI 3.1 description of the public API, served without a key at `GET /api/v1/openapi.json` and kept in
   [docs/api/openapi.v1.json](docs/api/openapi.v1.json). A test fails when a route and the document disagree.
