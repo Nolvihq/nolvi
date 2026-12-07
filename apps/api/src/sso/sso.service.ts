@@ -10,7 +10,7 @@ import {
   type SsoSettingsDto,
   type UpdateSsoProviderInput,
 } from "@nolvi/shared";
-import { SSO_SCOPES, isAllowedSsoIssuer, mapSsoPluginError, toSsoProviderDto, type SsoProviderRow } from "./sso-input";
+import { SSO_ERROR_I18N_KEY, SSO_SCOPES, isAllowedSsoIssuer, mapSsoPluginError, toSsoProviderDto, type SsoProviderRow } from "./sso-input";
 
 // Configuration du fournisseur SSO d'une org (SSO-01). Les écritures passent par `auth.api.registerSSOProvider`
 // avec les en-têtes de l'appelant : le plugin revérifie que l'appelant est owner ou admin de l'org (seconde barrière
@@ -26,13 +26,13 @@ const CONFLICT_CODES: ReadonlySet<SsoErrorCode> = new Set([
 ]);
 
 function ssoConflict(code: SsoErrorCode): ConflictException {
-  return new ConflictException({ code, i18nKey: `api.sso.${code}` });
+  return new ConflictException({ code, i18nKey: SSO_ERROR_I18N_KEY[code] });
 }
 
 // Erreur du plugin rendue sous son code stable : le texte du plugin n'atteint jamais le client.
 function ssoRefusal(code: SsoErrorCode): ConflictException | BadRequestException {
   if (CONFLICT_CODES.has(code)) return ssoConflict(code);
-  return new BadRequestException({ code, i18nKey: `api.sso.${code}` });
+  return new BadRequestException({ code, i18nKey: SSO_ERROR_I18N_KEY[code] });
 }
 
 // Taille des pages de lecture des comptes et des lots de suppression des sessions.

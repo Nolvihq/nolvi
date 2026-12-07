@@ -9,6 +9,17 @@ import {
 
 // Aides pures du module SSO de l'API (plan 02.2-05) : rien ici n'importe @nolvi/auth, la spec unitaire tourne sans base.
 
+/** Clés i18n des erreurs de gestion du fournisseur : des littéraux, que les gardes i18n savent lire (AGENTS.md). */
+export const SSO_ERROR_I18N_KEY: Record<SsoErrorCode, string> = {
+  [SSO_ERROR_CODE.PROVIDER_ID_TAKEN]: "api.sso.provider_id_taken",
+  [SSO_ERROR_CODE.PROVIDER_ID_RESERVED]: "api.sso.provider_id_reserved",
+  [SSO_ERROR_CODE.PROVIDER_EXISTS]: "api.sso.provider_exists",
+  [SSO_ERROR_CODE.ORIGIN_NOT_ALLOWED]: "api.sso.origin_not_allowed",
+  [SSO_ERROR_CODE.DISCOVERY_FAILED]: "api.sso.discovery_failed",
+  [SSO_ERROR_CODE.NO_SIGNING_KEYS]: "api.sso.no_signing_keys",
+  [SSO_ERROR_CODE.IDENTITY_LOCKED]: "api.sso.identity_locked",
+};
+
 /** Scopes demandés au fournisseur d'identité (D1) : jamais offline_access, aucun jeton de rafraîchissement. */
 export const SSO_SCOPES = ["openid", "email", "profile"];
 
