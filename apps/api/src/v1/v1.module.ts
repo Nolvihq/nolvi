@@ -18,6 +18,7 @@ import { V1ContactsController } from "./v1-contacts.controller";
 import { V1DealsController } from "./v1-deals.controller";
 import { V1ProposalsController } from "./v1-proposals.controller";
 import { V1ProjectsController } from "./v1-projects.controller";
+import { V1OpenApiController } from "./v1-openapi.controller";
 
 // V1Module — API publique versionnée /api/v1/* + dashboard gestion clés API /api/settings/api-keys.
 //
@@ -31,6 +32,8 @@ import { V1ProjectsController } from "./v1-projects.controller";
 //
 // ProposalsService nécessite ses dépendances (PdfService, SigningService, StorageService,
 // DeliveryService, OutcomeService) — miroir du provider set dans AppModule.
+//
+// V1OpenApiController : GET /api/v1/openapi.json, spec OpenAPI publique sans clé (INT-05).
 //
 // Guards exportés : ApiKeyGuard + ApiKeyThrottlerGuard pour consommation inter-module.
 @Module({
@@ -48,6 +51,7 @@ import { V1ProjectsController } from "./v1-projects.controller";
     V1DealsController,
     V1ProposalsController,
     V1ProjectsController,
+    V1OpenApiController,
   ],
   providers: [
     ApiKeyService,
