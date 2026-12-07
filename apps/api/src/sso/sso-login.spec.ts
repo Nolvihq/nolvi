@@ -38,6 +38,25 @@ async function countUsers(app: TestApp, email: string): Promise<number> {
   return rows[0].n;
 }
 
+async function countOrganizations(app: TestApp): Promise<number> {
+  const rows = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM organization`;
+  return rows[0].n;
+}
+
+async function countSessions(app: TestApp, userId: string): Promise<number> {
+  const rows = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM session WHERE "userId" = ${userId}`;
+  return rows[0].n;
+}
+
+async function userIdOf(app: TestApp, email: string): Promise<string | null> {
+  const rows = await app.basePrisma.$queryRaw<{ id: string }[]>`SELECT id FROM "user" WHERE email = ${email}`;
+  return rows[0]?.id ?? null;
+}
+
+function freshEmail(label: string): string {
+  return `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@nolvi.test`;
+}
+
 describe("e2e connexion SSO OIDC", () => {
   let idp: FakeOidcIdp;
   let app: TestApp;
@@ -124,6 +143,109 @@ describe("e2e connexion SSO OIDC", () => {
       const scopes = (query?.get("scope") ?? "").split(/[ ,]+/);
       expect(scopes).toEqual(expect.arrayContaining(["openid", "email", "profile"]));
       expect(scopes).not.toContain("offline_access");
+    });
+  });
+  describe("création à la volée (D3)", () => {
+    function configureJit(jitEnabled: boolean, jitRole?: string): Promise<unknown> {
+      return app.auth.api.updateSSOProvider({
+        headers: new Headers({ cookie: owner.cookie }),
+        body: { providerId: PROVIDER_ID, jitEnabled, ...(jitRole ? { jitRole } : {}) },
+      } as never);
+    }
+
+    it("refuse un inconnu quand la création est fermée, vers /login?sso=failed, sans créer d'utilisateur", async () => {
+      const email = freshEmail("jit-off");
+      idp.setUser({ sub: "idp-sub-jit-off", email, name: "Inconnu", email_verified: true });
+
+      const result = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+      expect(result.location).toContain("/login?sso=failed");
+      expect(result.cookie).toBe("");
+      expect(await countUsers(app, email)).toBe(0);
+    });
+
+    describe("ouverte", () => {
+      let orgCountBefore: number;
+      let viewerEmail: string;
+      let viewerId: string;
+      let viewerSession: SsoSignInResult;
+
+      beforeAll(async () => {
+        await configureJit(true);
+        orgCountBefore = await countOrganizations(app);
+        viewerEmail = freshEmail("jit-viewer");
+        idp.setUser({ sub: "idp-sub-jit-viewer", email: viewerEmail, name: "Nouveau Viewer" });
+        viewerSession = await ssoSignIn(app, { providerId: PROVIDER_ID });
+        viewerId = (await userIdOf(app, viewerEmail)) ?? "";
+      });
+
+      it("crée l'utilisateur viewer de l'org du fournisseur, sans org personnelle ni rôle owner, session déjà sur cette org", async () => {
+        expect(viewerSession.location).not.toContain("sso=failed");
+        expect(viewerId).not.toBe("");
+        expect(await memberRows(app, viewerId)).toEqual([{ organizationId: orgA, role: "viewer" }]);
+        expect(await countOrganizations(app)).toBe(orgCountBefore);
+        expect(await activeOrgId(app, viewerSession.cookie)).toBe(orgA);
+        expect(await accountProviders(app, viewerId)).toEqual(["acme-sso"]);
+      });
+
+      it("relie le même utilisateur à la seconde connexion : ni doublon, ni second compte, une adhésion", async () => {
+        const again = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+        expect(again.location).not.toContain("sso=failed");
+        expect(await countUsers(app, viewerEmail)).toBe(1);
+        expect(await accountProviders(app, viewerId)).toEqual(["acme-sso"]);
+        expect(await memberRows(app, viewerId)).toHaveLength(1);
+        expect(await activeOrgId(app, again.cookie)).toBe(orgA);
+      });
+
+      it("crée le rôle member quand le propriétaire le configure", async () => {
+        await configureJit(true, "member");
+        const email = freshEmail("jit-member");
+        idp.setUser({ sub: "idp-sub-jit-member", email, name: "Nouveau Member" });
+
+        const result = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+        expect(result.location).not.toContain("sso=failed");
+        const userId = (await userIdOf(app, email)) ?? "";
+        expect(await memberRows(app, userId)).toEqual([{ organizationId: orgA, role: "member" }]);
+      });
+
+      it("annule tout si l'insertion de l'adhésion échoue, puis réussit après la panne (Pitfall 7b)", async () => {
+        const email = freshEmail("jit-fault");
+        idp.setUser({ sub: "idp-sub-jit-fault", email, name: "Panne" });
+        const orgCount = await countOrganizations(app);
+        // Imite une insertion d'adhésion qui échoue : le déclencheur lève pour l'utilisateur créé avec cet email.
+        await app.basePrisma.$executeRawUnsafe(`
+          CREATE FUNCTION sso_login_spec_fail_member_insert() RETURNS trigger AS $$
+          BEGIN
+            IF EXISTS (SELECT 1 FROM "user" WHERE id = NEW."userId" AND email = '${email}') THEN
+              RAISE EXCEPTION 'insertion member refusée (test)';
+            END IF;
+            RETURN NEW;
+          END $$ LANGUAGE plpgsql`);
+        await app.basePrisma.$executeRawUnsafe(
+          `CREATE TRIGGER sso_login_spec_fail_member BEFORE INSERT ON member FOR EACH ROW EXECUTE FUNCTION sso_login_spec_fail_member_insert()`,
+        );
+        try {
+          const failed = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+          expect(failed.cookie).toBe("");
+          expect(await userIdOf(app, email)).toBeNull();
+          expect(await countOrganizations(app)).toBe(orgCount);
+        } finally {
+          await app.basePrisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS sso_login_spec_fail_member ON member`);
+          await app.basePrisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS sso_login_spec_fail_member_insert()`);
+        }
+
+        const retry = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+        expect(retry.location).not.toContain("sso=failed");
+        const userId = (await userIdOf(app, email)) ?? "";
+        expect(userId).not.toBe("");
+        expect(await memberRows(app, userId)).toEqual([{ organizationId: orgA, role: "member" }]);
+        expect(await countOrganizations(app)).toBe(orgCount);
+        expect(await countSessions(app, userId)).toBe(1);
+      });
     });
   });
 });
