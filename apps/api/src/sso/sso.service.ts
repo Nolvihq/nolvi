@@ -187,14 +187,15 @@ export class SsoService {
   }
 
   // Suppression du fournisseur de l'org (SSO-03). Le plugin retire le fournisseur et ses lignes `account`, mais ni les
-  // sessions ni les adhésions : les sessions des membres liés sont donc fermées d'abord, celles de l'appelant sont gardées.
+  // sessions ni les adhésions. Ordre (M3) : les utilisateurs liés sont relevés d'abord (les lignes `account` sont leur
+  // seul lien avec le fournisseur et disparaissent avec lui), le fournisseur est supprimé, puis leurs sessions sont
+  // fermées : une connexion qui aboutit entre le relevé et la suppression est fermée aussi. Les sessions de l'appelant
+  // sont gardées. Une suppression refusée par le plugin ne ferme rien.
   async remove(orgId: string, headers: Headers, callerUserId: string): Promise<void> {
     const current = (await this.get(orgId)).provider;
     if (current === null) throw new NotFoundException({ i18nKey: "api.sso.not_found" });
 
-    // Avant l'appel au plugin : les lignes `account` sont le seul lien entre le fournisseur et ces utilisateurs, et le
-    // plugin les supprime. Une panne entre les deux laisse le fournisseur en place et rejouable.
-    await this.revokeProviderSessions(current.providerId, callerUserId);
+    const linked = await this.linkedUserIds(current.providerId, callerUserId);
     try {
       await auth.api.deleteSSOProvider({ headers, body: { providerId: current.providerId } } as never);
     } catch (error) {
@@ -203,11 +204,12 @@ export class SsoService {
       this.logger.error(`Suppression du fournisseur SSO échouée (${formatLoggedError(error)})`);
       throw genericPluginFailure(error);
     }
+    await this.revokeSessions(linked);
   }
 
-  // Ferme toutes les sessions des utilisateurs liés au fournisseur, sauf celles de `keepUserId`. Les sessions ne portent
-  // pas leur origine : les sessions par mot de passe d'un membre lié sont fermées avec les autres (copie de l'interface).
-  async revokeProviderSessions(providerId: string, keepUserId: string): Promise<void> {
+  // Utilisateurs liés au fournisseur, sauf `keepUserId`. Les sessions ne portent pas leur origine : les sessions par mot
+  // de passe d'un membre lié sont fermées avec les autres (copie de l'interface).
+  private async linkedUserIds(providerId: string, keepUserId: string): Promise<string[]> {
     const { adapter } = await auth.$context;
     const userIds = new Set<string>();
     // `findMany` de Better Auth rend 100 lignes au plus par défaut : lecture par pages jusqu'à une page courte.
@@ -223,11 +225,15 @@ export class SsoService {
       if (accounts.length < REVOCATION_PAGE_SIZE) break;
     }
     userIds.delete(keepUserId);
-    const linked = [...userIds];
-    for (let start = 0; start < linked.length; start += REVOCATION_PAGE_SIZE) {
+    return [...userIds];
+  }
+
+  private async revokeSessions(userIds: readonly string[]): Promise<void> {
+    const { adapter } = await auth.$context;
+    for (let start = 0; start < userIds.length; start += REVOCATION_PAGE_SIZE) {
       await adapter.deleteMany({
         model: "session",
-        where: [{ field: "userId", operator: "in", value: linked.slice(start, start + REVOCATION_PAGE_SIZE) }],
+        where: [{ field: "userId", operator: "in", value: userIds.slice(start, start + REVOCATION_PAGE_SIZE) }],
       });
     }
   }
