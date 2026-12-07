@@ -1,0 +1,134 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { SsoProviderDto } from "@nolvi/shared";
+import { RedirectUriField } from "./sso-detail-card";
+import { SsoSettingsView } from "./settings-sso-page";
+
+// Lecture et accès réservé de /settings/sso (SSO-01, D6, D8). Rendu statique en français : les états sont des
+// composants de présentation pilotés par props, la logique d'accès est dans useIsOwner et ssoSettingsQuery.
+
+const REDIRECT_URI = "https://nolvi.exemple.fr/api/auth/sso/callback/acme";
+
+const provider: SsoProviderDto = {
+  providerId: "acme",
+  issuer: "https://auth.exemple.fr/application/o/nolvi/",
+  domains: ["nolvi.test", "acme.fr"],
+  clientIdLastFour: "a1b2",
+  jitEnabled: true,
+  jitRole: "member",
+  redirectURI: REDIRECT_URI,
+};
+
+function renderView(state: Parameters<typeof SsoSettingsView>[0]["state"]): string {
+  return renderToStaticMarkup(<SsoSettingsView state={state} />);
+}
+
+describe("SsoSettingsView : lecture avec un fournisseur", () => {
+  const html = renderView({ kind: "read", provider });
+
+  it("affiche le titre de la carte et les lignes du fournisseur", () => {
+    expect(html).toContain("Fournisseur SSO");
+    expect(html).toContain(">acme<");
+    expect(html).toContain("https://auth.exemple.fr/application/o/nolvi/");
+    expect(html).toContain("nolvi.test, acme.fr");
+  });
+
+  it("n'affiche que la fin de l'identifiant client et jamais le secret", () => {
+    expect(html).toContain("Se termine par a1b2");
+    expect(html).toContain("Enregistré, jamais affiché");
+    const leaking = { ...provider, clientSecret: "S3CRET-A-NE-PAS-AFFICHER" } as SsoProviderDto;
+    expect(renderView({ kind: "read", provider: leaking })).not.toContain("S3CRET-A-NE-PAS-AFFICHER");
+  });
+
+  it("affiche la pastille de création de comptes avec le rôle traduit", () => {
+    expect(html).toContain("Activée, rôle Membre");
+    expect(html).toContain("bg-green-100 text-green-700");
+  });
+
+  it("affiche la pastille neutre quand la création de comptes est désactivée", () => {
+    const off = renderView({ kind: "read", provider: { ...provider, jitEnabled: false } });
+
+    expect(off).toContain("Désactivée");
+    expect(off).toContain("bg-slate-100 text-slate-700");
+    expect(off).not.toContain("Activée, rôle");
+  });
+
+  it("affiche l'adresse de redirection complète dans un champ en lecture seule", () => {
+    expect(html).toContain(`value="${REDIRECT_URI}"`);
+    expect(html).toMatch(/<input[^>]*readOnly=""|<input[^>]*readonly=""/);
+    expect(html).toContain("Copier l&#x27;adresse de redirection");
+  });
+
+  it("enveloppe les valeurs longues sans élargir la carte", () => {
+    expect(html).toContain("break-all");
+    expect(html).toContain("min-w-0 break-words");
+  });
+
+  it("ne rend ni modifier ni supprimer sans callback", () => {
+    expect(html).not.toContain("Modifier le fournisseur");
+    expect(html).not.toContain("Supprimer le fournisseur");
+  });
+
+  it("rend modifier puis supprimer quand les callbacks sont donnés, supprimer en dernier", () => {
+    const withActions = renderView({ kind: "read", provider, onEdit: vi.fn(), onDelete: vi.fn() });
+
+    expect(withActions).toContain("Modifier le fournisseur");
+    expect(withActions.indexOf("Supprimer le fournisseur")).toBeGreaterThan(withActions.indexOf("Modifier le fournisseur"));
+  });
+});
+
+describe("SsoSettingsView : états sans fournisseur", () => {
+  it("accès réservé : texte commun, aucune donnée de fournisseur", () => {
+    const html = renderView({ kind: "forbidden" });
+
+    expect(html).toContain("Accès réservé");
+    expect(html).toContain("Cette page est réservée au propriétaire de l&#x27;organisation.");
+    expect(html).not.toContain("acme");
+    expect(html).not.toContain("Configurer le SSO");
+  });
+
+  it("vide : texte et bouton de configuration", () => {
+    const html = renderView({ kind: "empty", onConfigure: vi.fn() });
+
+    expect(html).toContain("Aucun fournisseur SSO configuré");
+    expect(html).toContain("Une organisation a un seul fournisseur.");
+    expect(html).toContain("Configurer le SSO");
+  });
+
+  it("erreur de chargement : titre de page et bouton Réessayer", () => {
+    const html = renderView({ kind: "error", onRetry: vi.fn() });
+
+    expect(html).toContain("Impossible de charger le réglage SSO.");
+    expect(html).toContain("Réessayer");
+  });
+
+  it("chargement : squelette de 4 champs, sans formulaire", () => {
+    const html = renderView({ kind: "loading" });
+
+    expect(html.split("h-4 w-32").length - 1).toBe(4);
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("Aucun fournisseur SSO configuré");
+  });
+
+  it("garde l'en-tête de page dans chaque état", () => {
+    for (const state of [{ kind: "loading" }, { kind: "forbidden" }] as const) {
+      expect(renderView(state)).toContain("Connexion SSO");
+    }
+  });
+});
+
+describe("RedirectUriField", () => {
+  it("vide : texte d'invite et copie désactivée", () => {
+    const html = renderToStaticMarkup(<RedirectUriField value="" />);
+
+    expect(html).toContain("Saisissez un identifiant pour voir l&#x27;adresse.");
+    expect(html).toMatch(/<button[^>]*disabled=""/);
+  });
+
+  it("renseigné : champ défilable en police mono et copie active", () => {
+    const html = renderToStaticMarkup(<RedirectUriField value={REDIRECT_URI} />);
+
+    expect(html).toContain("font-mono text-xs");
+    expect(html).not.toMatch(/<button[^>]*disabled=""/);
+  });
+});
