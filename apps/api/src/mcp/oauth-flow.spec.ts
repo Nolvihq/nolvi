@@ -473,4 +473,111 @@ describe("e2e OAuth des connecteurs (MCP-04)", () => {
       expect(res.status).toBe(404);
     });
   });
+
+  describe("répertoire des connecteurs Claude (INT-06)", () => {
+    const CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+    // Les URL publiées pointent sur BETTER_AUTH_URL ; en test le serveur écoute sur app.baseUrl : on garde le chemin.
+    const local = (published: string): string => `${app.baseUrl}${new URL(published).pathname}`;
+
+    it("parcours du connecteur : 401 avec resource_metadata, métadonnées, enregistrement, PKCE S256, jeton, /mcp", async () => {
+      // 1. Sans jeton : le défi WWW-Authenticate désigne les métadonnées de la ressource protégée.
+      const challenge401 = await mcpPost(app, null, TOOLS_LIST);
+      expect(challenge401.status).toBe(401);
+      const header = challenge401.headers.get("www-authenticate") ?? "";
+      const metadataUrl = /^Bearer resource_metadata="([^"]+)"$/.exec(header)?.[1];
+      expect(header).toBe(`Bearer resource_metadata="${process.env.BETTER_AUTH_URL}/.well-known/oauth-protected-resource/mcp"`);
+      expect(metadataUrl).toBeTruthy();
+
+      // 2. Métadonnées de la ressource : elles nomment le serveur d'autorisation.
+      const prmRes = await fetch(local(metadataUrl as string));
+      expect(prmRes.status).toBe(200);
+      const prm = (await prmRes.json()) as { resource: string; authorization_servers: string[] };
+      expect(prm.resource).toBe(mcpResource());
+      const issuer = new URL(prm.authorization_servers[0]);
+
+      // 3. Métadonnées du serveur d'autorisation (RFC 8414 : le chemin de l'émetteur suit le segment well-known).
+      const asRes = await fetch(`${app.baseUrl}/.well-known/oauth-authorization-server${issuer.pathname}`);
+      expect(asRes.status).toBe(200);
+      const meta = (await asRes.json()) as {
+        registration_endpoint: string;
+        token_endpoint: string;
+        code_challenge_methods_supported: string[];
+      };
+      expect(meta.registration_endpoint).toBeTruthy();
+      expect(meta.token_endpoint).toBeTruthy();
+      expect(meta.code_challenge_methods_supported).toContain("S256");
+
+      // 4. Enregistrement dynamique avec le rappel de Claude, client public.
+      const registration = await fetch(local(meta.registration_endpoint), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          redirect_uris: [CLAUDE_CALLBACK],
+          client_name: "Claude",
+          token_endpoint_auth_method: "none",
+          grant_types: ["authorization_code", "refresh_token"],
+        }),
+      });
+      expect([200, 201]).toContain(registration.status);
+      const client = (await registration.json()) as { client_id: string };
+      expect(client.client_id).toBeTruthy();
+
+      // 5. Autorisation PKCE S256, consentement accepté, code renvoyé sur le rappel de Claude.
+      const { verifier, challenge } = pkcePair();
+      const outcome = await authorizeWithConsent(app, owner.cookie, {
+        clientId: client.client_id,
+        challenge,
+        redirectUri: CLAUDE_CALLBACK,
+      });
+      expect(outcome.redirectTo.startsWith(`${CLAUDE_CALLBACK}?`)).toBe(true);
+      expect(outcome.code).toBeTruthy();
+
+      // 6. Échange du code au token_endpoint publié, en application/x-www-form-urlencoded.
+      const tokenRes = await fetch(local(meta.token_endpoint), {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          client_id: client.client_id,
+          code: outcome.code as string,
+          code_verifier: verifier,
+          redirect_uri: CLAUDE_CALLBACK,
+          resource: prm.resource,
+        }).toString(),
+      });
+      const token = (await tokenRes.json()) as { access_token: string; refresh_token?: string };
+      expect(tokenRes.status, JSON.stringify(token)).toBe(200);
+      expect(token.access_token).toBeTruthy();
+      expect(token.refresh_token).toBeTruthy();
+
+      // 7. Le jeton obtenu est accepté par /mcp.
+      const list = await mcpPost(app, token.access_token, TOOLS_LIST);
+      expect(list.status).toBe(200);
+    });
+
+    it("refresh d'un client public de Claude : nouveau jeton accepté, rotation observée sur le jeton d'origine", async () => {
+      const client = await registerClient(app, { redirectUri: CLAUDE_CALLBACK, name: "Claude" });
+      const { verifier, challenge } = pkcePair();
+      const outcome = await authorizeWithConsent(app, owner.cookie, {
+        clientId: client.client_id,
+        challenge,
+        redirectUri: CLAUDE_CALLBACK,
+      });
+      const first = await exchangeCode(app, {
+        clientId: client.client_id,
+        code: outcome.code as string,
+        verifier,
+        redirectUri: CLAUDE_CALLBACK,
+      });
+      expect(first.status, JSON.stringify(first.json)).toBe(200);
+      const original = first.json.refresh_token as string;
+
+      const rotated = await refreshToken(app, { clientId: client.client_id, refreshToken: original });
+      expect(rotated.status, JSON.stringify(rotated.json)).toBe(200);
+      expect((await mcpPost(app, rotated.json.access_token, TOOLS_LIST)).status).toBe(200);
+
+      const reused = await refreshToken(app, { clientId: client.client_id, refreshToken: original });
+      expect({ status: reused.status, error: reused.json.error }).toEqual({ status: 400, error: "invalid_grant" });
+    });
+  });
 });
