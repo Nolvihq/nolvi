@@ -80,6 +80,35 @@ export interface SsoSignInResult {
 }
 
 /**
+ * Raccourci de fixture (D9) : marque les domaines du fournisseur comme prouvés, sans passer par le DNS. Réservé aux specs
+ * dont le sujet n'est pas la preuve de domaine ; seul `sso-domain-verification.spec.ts` parcourt le vrai chemin.
+ */
+export async function markProviderDomainVerified(app: TestApp, providerId: string): Promise<void> {
+  const { adapter } = await app.auth.$context;
+  await adapter.update({
+    model: "ssoProvider",
+    where: [{ field: "providerId", value: providerId }],
+    update: { domainVerified: true },
+  });
+}
+
+export interface SsoSignInStartResult {
+  status: number;
+  /** Cookies posés par le départ ; chaîne vide quand rien n'est posé. */
+  cookie: string;
+}
+
+/** Départ seul de la connexion (POST /sign-in/sso) : rend le statut sans rien affirmer, pour observer un refus 401. */
+export async function ssoSignInStart(app: TestApp, opts: { providerId: string }): Promise<SsoSignInStartResult> {
+  const start = await fetch(`${app.baseUrl}/api/auth/sign-in/sso`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ providerId: opts.providerId, callbackURL: "/", errorCallbackURL: SSO_ERROR_CALLBACK_URL }),
+  });
+  return { status: start.status, cookie: cookieFrom(start) };
+}
+
+/**
  * Parcours du navigateur : POST /sign-in/sso, passage chez le fournisseur sans suivi automatique, puis retour sur
  * l'API avec les cookies d'état posés au départ. L'origine http://localhost du retour est réécrite vers le port du harnais.
  */

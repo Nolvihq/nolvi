@@ -1,0 +1,127 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { bootTestApp } from "../test-app";
+import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
+import { installFakeDns, type FakeDns } from "../test-helpers/fake-dns";
+import { addSoleMember, ssoSignIn, ssoSignInStart } from "../test-helpers/sso-flow";
+
+// D9 (H2, cause racine de H1) : aucune connexion SSO ne démarre sur un fournisseur dont les domaines ne sont pas
+// prouvés. Le propriétaire lit l'enregistrement TXT à publier, le publie (DNS remplacé par fake-dns), le fait
+// vérifier, puis les membres se connectent. Postgres réel, plugin réel, fournisseur créé par l'API du propriétaire
+// (POST /api/orgs/me/sso), jamais par un raccourci serveur. Aucune requête DNS réelle.
+
+const PROVIDER_ID = "preuve";
+const DOMAIN = "nolvi.test";
+const RECORD_NAME = `_nolvi-sso-${PROVIDER_ID}.${DOMAIN}`;
+const SSO_PATH = "/api/orgs/me/sso";
+const DEV_TRUSTED_ORIGINS = "http://localhost:5173,http://localhost:5174";
+const BOOT_TIMEOUT_MS = 180_000;
+
+interface VerificationBody {
+  value: string;
+  records: { domain: string; name: string }[];
+}
+
+async function orgIdOf(app: TestApp, userId: string): Promise<string> {
+  const rows = await app.basePrisma.$queryRaw<{ organizationId: string }[]>`
+    SELECT "organizationId" FROM member WHERE "userId" = ${userId} ORDER BY "createdAt" ASC LIMIT 1`;
+  return rows[0].organizationId;
+}
+
+describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
+  let idp: FakeOidcIdp;
+  let dns: FakeDns;
+  let app: TestApp;
+  let owner: SignedUp;
+  let member: SignedUp;
+  let orgA: string;
+
+  const ownerFetch = (method: string, path: string, body?: unknown) =>
+    fetch(`${app.baseUrl}${SSO_PATH}${path}`, {
+      method,
+      headers: { "content-type": "application/json", cookie: owner.cookie },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  const readVerification = async (): Promise<VerificationBody> => {
+    const res = await ownerFetch("GET", "/domain-verification");
+    expect(res.status).toBe(200);
+    return (await res.json()) as VerificationBody;
+  };
+
+  beforeAll(async () => {
+    dns = installFakeDns();
+    idp = await startFakeOidcIdp();
+    app = await bootTestApp({
+      env: { BETTER_AUTH_TRUSTED_ORIGINS: `${DEV_TRUSTED_ORIGINS},${idp.origin}` },
+    });
+    owner = await signup(app, "dv-owner");
+    orgA = await orgIdOf(app, owner.userId);
+    await setActive(app, owner.cookie, orgA);
+    member = await signup(app, "dv-member");
+    await addSoleMember(app, owner.cookie, orgA, member.userId, "member");
+    const created = await ownerFetch("POST", "", {
+      providerId: PROVIDER_ID,
+      issuer: idp.issuer,
+      clientId: idp.client.clientId,
+      clientSecret: idp.client.clientSecret,
+      domains: [DOMAIN],
+      jitEnabled: false,
+      jitRole: "viewer",
+    });
+    expect(created.status).toBe(201);
+  }, BOOT_TIMEOUT_MS);
+
+  afterAll(async () => {
+    dns?.restore();
+    await app?.stop();
+    await idp?.stop();
+  });
+
+  describe("tracer : preuve, puis connexion", () => {
+    it("refuse le départ de la connexion SSO tant que le domaine n'est pas prouvé (401, aucune session)", async () => {
+      const start = await ssoSignInStart(app, { providerId: PROVIDER_ID });
+
+      expect(start.status).toBe(401);
+      expect(start.cookie).not.toMatch(/session_token/);
+    });
+
+    it("rend à l'owner l'enregistrement TXT à publier, la même valeur à chaque lecture", async () => {
+      const first = await readVerification();
+      const second = await readVerification();
+
+      expect(first.value.length).toBeGreaterThan(0);
+      expect(first.records).toEqual([{ domain: DOMAIN, name: RECORD_NAME }]);
+      expect(second.value).toBe(first.value);
+    });
+
+    it("contrôle négatif : sans enregistrement publié, la vérification répond 400 générique et la connexion reste refusée", async () => {
+      dns.clear();
+
+      const res = await ownerFetch("POST", "/domain-verification/verify");
+      const body = (await res.json()) as { message?: string };
+
+      expect(res.status).toBe(400);
+      expect(typeof body.message).toBe("string");
+      expect(body.message).not.toMatch(/Unable to verify|DOMAIN_VERIFICATION/);
+      expect((await ssoSignInStart(app, { providerId: PROVIDER_ID })).status).toBe(401);
+    });
+
+    it("enregistrement publié : la vérification passe (200) et le membre se connecte par SSO", async () => {
+      const { value } = await readVerification();
+      dns.publishTxt(RECORD_NAME, [value]);
+
+      const res = await ownerFetch("POST", "/domain-verification/verify");
+
+      expect(res.status).toBe(200);
+      idp.setUser({ sub: "idp-sub-dv-member", email: member.email, name: "Membre", email_verified: true });
+      const result = await ssoSignIn(app, { providerId: PROVIDER_ID });
+      expect(result.location).not.toContain("sso=failed");
+      expect(result.cookie).not.toBe("");
+    });
+
+    it("le faux DNS a bien reçu la requête : le plugin n'a pas interrogé le réseau", () => {
+      expect(dns.queries).toContain(RECORD_NAME);
+    });
+  });
+});
