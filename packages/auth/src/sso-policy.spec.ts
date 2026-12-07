@@ -16,7 +16,12 @@ const UNKNOWN: SsoResolutionInput = { ...MEMBER, existingUserId: null, isMemberO
 
 const LINK = { action: "link", userId: USER_ID, profile: "preserve" };
 const CONTINUE = { action: "continue" };
-const reject = (code: string): { action: string; code: string } => ({ action: "reject", code });
+// D5 : un seul code public pour tout refus ; la raison précise reste côté serveur (journal), jamais dans l'URL.
+const reject = (reason: string): { action: string; code: string; reason: string } => ({
+  action: "reject",
+  code: "sso_refused",
+  reason,
+});
 
 describe("decideSsoResolution : utilisateur existant (D2)", () => {
   const cases: [string, SsoResolutionInput, unknown][] = [
