@@ -189,6 +189,7 @@ describe("decideSsoResolution : cas limites de email_verified et adresse de l'id
       ["revendication email nulle", null, accepted],
       ["autre adresse : le drapeau vérifié parle d'un autre compte", "autre@nolvi.test", unverified],
       ["autre adresse du même domaine", "bob@nolvi.test", unverified],
+      ["revendication email illisible (nombre)", 42, unverified],
     ])("%s", (_name, idTokenEmail, expected) => {
       expect(decideSsoResolution({ ...base, trustIdpEmail: false, idTokenEmailVerified: true, idTokenEmail })).toEqual(expected);
     });

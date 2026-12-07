@@ -50,6 +50,11 @@ Do not invent a second org id space. Mail goes out through the mailer registered
   of the provider org with a listed email domain (D2) and lets an unknown email through only when `jitEnabled` (D3).
   The pure policy (`decideSsoResolution`) also refuses a member that belongs to another organization (H1, defense in
   depth) and a member already linked to another identity (`sub`) of the same provider (CR-01).
+- `trustIdpEmail` (additional field on `ssoProvider`, D10, default false) says whether the owner trusts the email the
+  IdP sends. Unless it is exactly `true`, linking (D2) and JIT creation (D3) require `email_verified === true` in the
+  verified id_token claims (`verifiedIdTokenClaims`, never `providerUser.emailVerified`, which the plugin forces to
+  false), and an `email` claim in the id_token must match the provider email. A NULL value (row saved before the
+  column) is untrusted. The refusal reason is `sso_email_unverified`, logged only.
 - Every refusal returns the single code `SSO_REFUSED_CODE` (`sso_refused`) to the plugin, so the redirect URL never says
   why (D5). The precise reason (`SsoRejectReason`) goes to the server log only, without email or identifier.
 - `databaseHooks.session.create.before` runs inside that same transaction on the SSO callback path. It reads through

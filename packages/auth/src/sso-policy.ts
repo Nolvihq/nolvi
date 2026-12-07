@@ -2,6 +2,10 @@ import { emailDomainOf, isSsoJitRole, normalizeSsoDomains } from "@nolvi/shared"
 
 // Politique de connexion SSO, en fonction pure : qui peut se connecter par le fournisseur, et qui peut être créé.
 //
+// D10 : sauf confiance explicite du propriétaire dans le fournisseur, l'id_token doit déclarer `email_verified` à true
+// (booléen seulement) et, s'il porte une revendication `email`, c'est celle du fournisseur. Une ligne antérieure à la
+// colonne `trustIdpEmail` (NULL) est sans confiance.
+//
 // D2 : un compte existant n'est lié que s'il est déjà membre de l'organisation du fournisseur ET si le domaine de
 // son email figure parmi ceux du fournisseur, ET s'il n'appartient à aucune autre organisation (H1) ET s'il n'est pas déjà lié à une autre identité de ce fournisseur ; le domaine restreint, il ne route jamais. D3 : un inconnu n'est créé
 // que si le propriétaire a activé la création à la volée, avec le rôle viewer ou member, jamais owner. Aucune E/S ici :
@@ -54,6 +58,10 @@ function reject(reason: SsoRejectReason): SsoResolution {
   return { action: "reject", code: SSO_REFUSED_CODE, reason };
 }
 
+function isSameEmail(claimed: unknown, email: unknown): boolean {
+  return typeof claimed === "string" && typeof email === "string" && claimed.trim().toLowerCase() === email.trim().toLowerCase();
+}
+
 export function decideSsoResolution(input: SsoResolutionInput): SsoResolution {
   const emailDomain = emailDomainOf(input.email);
   if (emailDomain === null) return reject("sso_email_missing");
@@ -63,7 +71,14 @@ export function decideSsoResolution(input: SsoResolutionInput): SsoResolution {
 
   // D10 (M1) : sans confiance explicite du propriétaire, l'IdP doit déclarer l'email vérifié. Placé avant la branche
   // du compte existant : la liaison (D2) et la création à la volée (D3) sont couvertes par la même règle.
-  if (input.trustIdpEmail !== true && input.idTokenEmailVerified !== true) return reject("sso_email_unverified");
+  if (input.trustIdpEmail !== true) {
+    if (input.idTokenEmailVerified !== true) return reject("sso_email_unverified");
+    // Le drapeau vérifié doit parler de l'adresse utilisée : une revendication `email` qui diffère de celle du
+    // fournisseur d'identité (userinfo) est refusée. Absente ou nulle, elle est acceptée : certains IdP ne mettent que
+    // `email_verified` dans l'id_token. Une revendication d'un autre type est illisible, donc refusée.
+    const claimed = input.idTokenEmail;
+    if (claimed !== undefined && claimed !== null && !isSameEmail(claimed, input.email)) return reject("sso_email_unverified");
+  }
 
   if (input.existingUserId !== null) {
     if (!input.isMemberOfProviderOrg) return reject("sso_not_a_member");
