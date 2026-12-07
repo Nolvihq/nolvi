@@ -104,6 +104,14 @@ describe("e2e connexion SSO OIDC", () => {
       expect(await memberRows(app, member.userId)).toEqual(membershipsBefore);
     });
 
+    it("se reconnecte une seconde fois sans doublon : le compte déjà lié passe encore par la résolution (A2)", async () => {
+      const again = await ssoSignIn(app, { providerId: PROVIDER_ID });
+      expect(again.location).not.toContain("sso=failed");
+      expect(await activeOrgId(app, again.cookie)).toBe(orgA);
+      expect(await countUsers(app, member.email)).toBe(1);
+      expect(await accountProviders(app, member.userId)).toEqual(["acme-sso", "credential"]);
+    });
+
     it("garde la connexion par mot de passe (SSO-03)", async () => {
       const cookie = await signIn(app, member.email, member.password);
       expect(cookie).not.toBe("");

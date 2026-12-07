@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, getCurrentAdapter } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { Pool } from "pg";
 import { RESET_LINK_TTL_SECONDS, VERIFICATION_LINK_TTL_SECONDS, resolveInstanceConfig } from "@nolvi/shared";
@@ -15,7 +15,7 @@ import { describeError, formatLoggedError } from "./describe-error";
 import { resolveTrustedOrigins } from "./trusted-origins";
 import { oauthPlugins } from "./oauth";
 import { guardOAuthRegistration } from "./guard-oauth-registration";
-import { SSO_DISABLED_PATHS, ssoPlugin } from "./sso";
+import { SSO_DISABLED_PATHS, ssoCallbackProviderId, ssoPlugin, ssoSessionOrganization } from "./sso";
 import { ssoGuards } from "./sso-guards";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
@@ -203,9 +203,22 @@ export const auth = betterAuth({
     // Injecte activeOrganizationId dans la session à sa création : 1ère org du membre (ordre createdAt).
     // C'est cet id que forOrg(session.activeOrganizationId) (Plan 03) filtre côté requêtes métier.
     // Compte sans adhésion (hook après signup en échec, T-04-23) : réparé ici, à la connexion suivante.
+    // Connexion SSO (retour du fournisseur) : le hook tourne DANS la transaction du retour, sur la connexion de la
+    // transaction (getCurrentAdapter), seule à voir l'utilisateur pas encore committé. La session s'ouvre sur l'organisation
+    // du fournisseur (D2) ; une erreur ici annule tout le retour, aucun utilisateur ni session ne reste (Pitfall 7b).
     session: {
       create: {
-        before: async (session) => {
+        before: async (session, context) => {
+          const ssoProviderId = ssoCallbackProviderId(context);
+          if (ssoProviderId !== null && context) {
+            const database = await getCurrentAdapter(context.context.adapter);
+            const activeOrganizationId = await ssoSessionOrganization(database, {
+              providerId: ssoProviderId,
+              userId: session.userId,
+              isNewUser: false,
+            });
+            return { data: { ...session, activeOrganizationId } };
+          }
           const res = await authPool.query<{ organizationId: string }>(
             `SELECT "organizationId" FROM member WHERE "userId" = $1 ORDER BY "createdAt" ASC LIMIT 1`,
             [session.userId],

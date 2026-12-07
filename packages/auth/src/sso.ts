@@ -1,4 +1,9 @@
 import { sso } from "@better-auth/sso";
+import type { SSOUserResolution, SSOUserResolutionInput } from "@better-auth/sso";
+import { APIError, type DBTransactionAdapter } from "better-auth";
+import { SSO_PROVIDER_ID_PATTERN } from "@nolvi/shared";
+import { oauthIssuerUrl } from "./oauth";
+import { decideSsoResolution } from "./sso-policy";
 
 // Connexion unique (SSO) OIDC générique : @better-auth/sso 1.7.28, au même numéro que better-auth (D1).
 //
@@ -30,8 +35,86 @@ export const SSO_DISABLED_PATHS = [
 // Rôle donné par défaut à un compte créé à la première connexion (D3).
 const DEFAULT_JIT_ROLE = "viewer";
 
+// URI de retour déclarée chez le fournisseur d'identité : le préfixe /api/auth fait partie de l'URL de base du plugin
+// (A4, vérifié dans `getOIDCRedirectURI`). Chaque fournisseur a son retour dédié, sans option `redirectURI` partagée.
+export function ssoRedirectUri(providerId: string): string {
+  return `${oauthIssuerUrl()}/sso/callback/${providerId}`;
+}
+
+interface SsoProviderRow {
+  organizationId: string | null;
+  domain: string;
+  jitEnabled: boolean | null;
+  jitRole: string | null;
+}
+
+async function readProvider(database: DBTransactionAdapter, providerId: string): Promise<SsoProviderRow | null> {
+  return database.findOne<SsoProviderRow>({ model: "ssoProvider", where: [{ field: "providerId", value: providerId }] });
+}
+
+async function isOrgMember(database: DBTransactionAdapter, organizationId: string, userId: string): Promise<boolean> {
+  const row = await database.findOne<{ id: string }>({
+    model: "member",
+    where: [
+      { field: "organizationId", value: organizationId },
+      { field: "userId", value: userId },
+    ],
+  });
+  return row !== null;
+}
+
+// Résolution de l'utilisateur à chaque connexion SSO (D2, D3), dans la transaction du retour. Les lectures passent par
+// l'adaptateur transactionnel reçu. Un fournisseur introuvable ou sans organisation lève : le plugin le transforme en
+// SSO_USER_RESOLUTION_FAILED, la connexion échoue fermée.
+export async function resolveSsoUser(
+  input: SSOUserResolutionInput,
+  { database }: { database: DBTransactionAdapter },
+): Promise<SSOUserResolution> {
+  const provider = await readProvider(database, input.providerId);
+  if (!provider?.organizationId) throw new Error("fournisseur SSO introuvable ou sans organisation");
+  const email = input.providerUser.email.trim().toLowerCase();
+  const existing = await database.findOne<{ id: string }>({ model: "user", where: [{ field: "email", value: email }] });
+  const isMember = existing ? await isOrgMember(database, provider.organizationId, existing.id) : false;
+  return decideSsoResolution({
+    email: input.providerUser.email,
+    providerDomains: provider.domain,
+    existingUserId: existing?.id ?? null,
+    isMemberOfProviderOrg: isMember,
+    jitEnabled: provider.jitEnabled,
+    jitRole: provider.jitRole,
+  });
+}
+
+const SSO_CALLBACK_PATH_PREFIX = "/sso/callback/";
+
+// Identifiant du fournisseur quand le contexte du hook est celui du retour SSO, sinon null. Les hooks de base de
+// données reçoivent le contexte de l'endpoint en cours : le chemin et le paramètre de route disent d'où vient l'appel.
+export function ssoCallbackProviderId(context: unknown): string | null {
+  const ctx = context as { path?: unknown; params?: { providerId?: unknown } } | null | undefined;
+  if (typeof ctx?.path !== "string" || !ctx.path.startsWith(SSO_CALLBACK_PATH_PREFIX)) return null;
+  const providerId = ctx.params?.providerId;
+  return typeof providerId === "string" && SSO_PROVIDER_ID_PATTERN.test(providerId) ? providerId : null;
+}
+
+function membershipRefused(): APIError {
+  return new APIError("FORBIDDEN", { code: "SSO_MEMBERSHIP_REFUSED", message: "SSO membership refused" });
+}
+
+// Organisation active de la session ouverte par une connexion SSO : celle du fournisseur (D2), pas l'adhésion la plus
+// ancienne (l'org personnelle du membre). Sans adhésion, la session n'est pas ouverte : l'erreur annule la transaction.
+export async function ssoSessionOrganization(
+  database: DBTransactionAdapter,
+  params: { providerId: string; userId: string; isNewUser: boolean },
+): Promise<string> {
+  const provider = await readProvider(database, params.providerId);
+  if (!provider?.organizationId) throw membershipRefused();
+  if (await isOrgMember(database, provider.organizationId, params.userId)) return provider.organizationId;
+  throw membershipRefused();
+}
+
 export function ssoPlugin() {
   return sso({
+    resolveUser: resolveSsoUser,
     providersLimit: 1,
     organizationProvisioning: { disabled: true },
     schema: {
