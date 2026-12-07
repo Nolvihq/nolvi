@@ -229,6 +229,24 @@ describe("e2e /api/v1/webhooks CRUD (API-03 : create + secret chiffré + delete 
     expect(res.status).toBe(400);
   });
 
+  // MD-04 : sans WEBHOOK_ALLOW_PRIVATE_TARGETS, une clé ne peut pas pointer un webhook vers l'instance ou le réseau privé.
+  it.each([
+    ["http://example.com/hook", "Webhook URLs must use https."],
+    ["https://127.0.0.1/hook", "This webhook URL points to a private or local network address."],
+    ["https://169.254.169.254/latest/meta-data", "This webhook URL points to a private or local network address."],
+    ["https://localhost/hook", "This webhook URL points to a private or local network address."],
+  ])("POST /api/v1/webhooks %s -> 400 traduit, rien n'est enregistré", async (url, message) => {
+    const res = await fetch(`${app.baseUrl}/api/v1/webhooks`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept-language": "en", Authorization: `Bearer ${keyA}` },
+      body: JSON.stringify({ url, events: ["deal.created"] }),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(message);
+    const stored = await app.basePrisma.webhookEndpoint.findFirst({ where: { url } });
+    expect(stored).toBeNull();
+  });
+
   it("DELETE /api/v1/webhooks/:id removes the endpoint", async () => {
     // Create one
     const createRes = await fetch(`${app.baseUrl}/api/v1/webhooks`, {

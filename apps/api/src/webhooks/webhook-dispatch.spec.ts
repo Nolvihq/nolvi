@@ -149,7 +149,8 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
   }
 
   beforeAll(async () => {
-    app = await bootTestApp();
+    // Les serveurs de capture écoutent sur 127.0.0.1 : cible privée, autorisée explicitement (MD-04).
+    app = await bootTestApp({ env: { WEBHOOK_ALLOW_PRIVATE_TARGETS: "true" } });
     cookieA = await signup("dispatch-A");
     orgAId = await setupOrg(cookieA, "OrgDispatchA");
     keyA = await generateApiKey(cookieA);
@@ -389,6 +390,46 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       expect(delivery?.attemptCount).toBeGreaterThanOrEqual(1);
     } finally {
       failServer.close();
+    }
+  });
+
+  // MD-04 : un endpoint déjà enregistré qui vise une adresse privée n'est pas joint une fois l'autorisation retirée.
+  // La garde est à l'envoi aussi, pas seulement à l'enregistrement (endpoints anciens, DNS qui change).
+  it("cible privée enregistrée, autorisation retirée -> FAILED, aucune requête reçue", async () => {
+    const capture = await startCaptureServer();
+    try {
+      const registerRes = await fetch(`${app.baseUrl}/api/v1/webhooks`, {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: `Bearer ${keyA}` },
+        body: JSON.stringify({ url: capture.url, events: ["deal.created"] }),
+      });
+      expect(registerRes.status).toBe(201);
+      const { id: endpointId } = (await registerRes.json()) as { id: string };
+
+      delete process.env.WEBHOOK_ALLOW_PRIVATE_TARGETS;
+      const contactRes = await fetch(`${app.baseUrl}/api/contacts`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookieA },
+        body: JSON.stringify({ name: "Private Contact", email: "private@nolvi.test" }),
+      });
+      const contact = (await contactRes.json()) as { id: string };
+      await fetch(`${app.baseUrl}/api/deals`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookieA },
+        body: JSON.stringify({ title: "Private Deal", contactId: contact.id, status: "LEAD" }),
+      });
+
+      const delivery = await pollUntilTerminal(() =>
+        app.basePrisma.webhookDelivery.findFirst({
+          where: { webhookEndpointId: endpointId },
+          orderBy: { createdAt: "desc" },
+        }),
+      );
+      expect(delivery?.status).toBe("FAILED");
+      await expect(capture.waitForRequests(1, 500)).rejects.toThrow();
+    } finally {
+      process.env.WEBHOOK_ALLOW_PRIVATE_TARGETS = "true";
+      capture.close();
     }
   });
 });
