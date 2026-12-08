@@ -168,7 +168,13 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
         { domain: DOMAIN, name: RECORD_NAME },
         { domain: SECOND_DOMAIN, name: SECOND_RECORD_NAME },
       ]);
+      // H2 : le premier domaine reste prouvé, le second (non contrôlé) ne répond pas : la preuve échoue en entier.
       dns.publishTxt(RECORD_NAME, [value]);
+      const partial = await ownerFetch("POST", "/domain-verification/verify");
+      expect(partial.status).toBe(400);
+      expect((await readProvider()).domainVerified).toBe(false);
+      expect((await ssoSignInStart(app, { providerId: PROVIDER_ID })).status).toBe(401);
+
       dns.publishTxt(SECOND_RECORD_NAME, [value]);
       const verified = await ownerFetch("POST", "/domain-verification/verify");
 
