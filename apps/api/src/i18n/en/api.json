@@ -143,6 +143,9 @@
     "invalid_issuer": "Enter a valid https address for the issuer.",
     "invalid_domains": "Provide 1 to 10 valid email domains, with no wildcard or scheme.",
     "not_found": "No SSO provider is configured for this organization.",
-    "generic": "Configuring the SSO provider failed. Try again, or check the server logs."
+    "generic": "Configuring the SSO provider failed. Try again, or check the server logs.",
+    "domain_verification_failed": "TXT record not found or different. Check it in the DNS zone of each domain, then try again: propagation can take a few minutes.",
+    "domain_already_verified": "The domains of this provider are already verified.",
+    "domain_verification_expired": "The verification token expired. Reload the page to get the new value, then update your TXT records."
   }
 }

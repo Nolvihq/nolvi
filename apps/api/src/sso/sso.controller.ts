@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Patch, Post, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { fromNodeHeaders } from "better-auth/node";
 import type { IncomingMessage } from "node:http";
@@ -53,7 +54,10 @@ export class SsoController {
   }
 
   // D9 : prouve les domaines (le plugin interroge le DNS). 200 avec le fournisseur relu, pas le 204 du plugin.
+  // Limitée à 10 par minute (T-02.2-63) : chaque appel fait jusqu'à 10 requêtes DNS (une par domaine listé).
   @OrgRoles(["owner"])
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post("domain-verification/verify")
   @HttpCode(200)
   verifyDomains(@Session() session: UserSession<typeof auth>, @Req() req: IncomingMessage): Promise<SsoProviderDto> {

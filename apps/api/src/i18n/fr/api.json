@@ -143,6 +143,9 @@
     "invalid_issuer": "Saisissez une adresse https valide pour l'émetteur.",
     "invalid_domains": "Indiquez entre 1 et 10 domaines d'email valides, sans joker ni schéma.",
     "not_found": "Aucun fournisseur SSO n'est configuré pour cette organisation.",
-    "generic": "La configuration du fournisseur SSO a échoué. Réessayez, ou consultez les journaux du serveur."
+    "generic": "La configuration du fournisseur SSO a échoué. Réessayez, ou consultez les journaux du serveur.",
+    "domain_verification_failed": "Enregistrement TXT introuvable ou différent. Vérifiez-le dans la zone DNS de chaque domaine, puis réessayez : la propagation peut prendre quelques minutes.",
+    "domain_already_verified": "Les domaines de ce fournisseur sont déjà vérifiés.",
+    "domain_verification_expired": "Le jeton de vérification a expiré. Rechargez la page pour obtenir la nouvelle valeur, puis mettez à jour vos enregistrements TXT."
   }
 }

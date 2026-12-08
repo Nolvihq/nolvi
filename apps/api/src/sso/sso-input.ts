@@ -18,6 +18,9 @@ export const SSO_ERROR_I18N_KEY: Record<SsoErrorCode, string> = {
   [SSO_ERROR_CODE.DISCOVERY_FAILED]: "api.sso.discovery_failed",
   [SSO_ERROR_CODE.NO_SIGNING_KEYS]: "api.sso.no_signing_keys",
   [SSO_ERROR_CODE.IDENTITY_LOCKED]: "api.sso.identity_locked",
+  [SSO_ERROR_CODE.DOMAIN_VERIFICATION_FAILED]: "api.sso.domain_verification_failed",
+  [SSO_ERROR_CODE.DOMAIN_ALREADY_VERIFIED]: "api.sso.domain_already_verified",
+  [SSO_ERROR_CODE.DOMAIN_VERIFICATION_EXPIRED]: "api.sso.domain_verification_expired",
 };
 
 /** Clé de l'erreur du plugin que Nolvi ne sait pas nommer : texte générique traduit, jamais celui du plugin. */
@@ -137,4 +140,41 @@ export function mapSsoPluginError(error: unknown): SsoErrorCode | null {
   if (code === "discovery_incomplete" && message.includes("jwks_uri")) return SSO_ERROR_CODE.NO_SIGNING_KEYS;
   if (DISCOVERY_CODES.has(code)) return SSO_ERROR_CODE.DISCOVERY_FAILED;
   return MESSAGE_CODES.find(([fragment]) => message.includes(fragment))?.[1] ?? null;
+}
+
+// === Preuve DNS des domaines (D9) ===
+
+const BAD_GATEWAY_STATUS = 502;
+
+// Message de @better-auth/sso 1.7.28 quand le TXT d'un domaine manque ou diffère : seul endroit qui nomme le domaine.
+// Épinglé à cette version par la spec unitaire ; s'il change à la montée, seul le champ `domain` disparaît, le code et
+// le message traduit restent (T-02.2-67).
+const FAILED_DOMAIN_MESSAGE = /^Unable to verify domain ownership for (\S+)\. Try again later$/;
+
+/** Erreur de preuve de domaine rendue sous un code stable, avec le domaine en échec quand il est sûr. */
+export interface SsoVerificationFailure {
+  code: SsoErrorCode;
+  domain?: string;
+}
+
+/**
+ * Code Nolvi d'une erreur de vérification du plugin, lu sur `body.code` et le statut, ou null pour le repli générique.
+ * Le domaine n'est rendu que s'il appartient aux domaines du fournisseur : jamais un texte du plugin tel quel.
+ */
+export function mapSsoVerificationError(error: unknown, providerDomains: readonly string[]): SsoVerificationFailure | null {
+  if (typeof error !== "object" || error === null) return null;
+  const body = (error as { body?: { code?: unknown; message?: unknown } | null }).body;
+  const code = typeof body?.code === "string" ? body.code : "";
+  const status = pluginErrorStatus(error);
+
+  if (code === "DOMAIN_VERIFIED") return { code: SSO_ERROR_CODE.DOMAIN_ALREADY_VERIFIED };
+  if (code === "NO_PENDING_VERIFICATION") return { code: SSO_ERROR_CODE.DOMAIN_VERIFICATION_EXPIRED };
+  // Un 500 sous le même code (node:dns absent) est une panne du serveur, pas une entrée à corriger.
+  if (code !== "DOMAIN_VERIFICATION_FAILED" || status !== BAD_GATEWAY_STATUS) return null;
+
+  const message = typeof body?.message === "string" ? body.message : "";
+  const domain = FAILED_DOMAIN_MESSAGE.exec(message)?.[1];
+  return domain !== undefined && providerDomains.includes(domain)
+    ? { code: SSO_ERROR_CODE.DOMAIN_VERIFICATION_FAILED, domain }
+    : { code: SSO_ERROR_CODE.DOMAIN_VERIFICATION_FAILED };
 }

@@ -26,6 +26,7 @@ import {
   SSO_SCOPES,
   isAllowedSsoIssuer,
   mapSsoPluginError,
+  mapSsoVerificationError,
   pluginErrorStatus,
   toSsoProviderDto,
   type SsoProviderRow,
@@ -42,6 +43,8 @@ const CONFLICT_CODES: ReadonlySet<SsoErrorCode> = new Set([
   SSO_ERROR_CODE.PROVIDER_ID_RESERVED,
   SSO_ERROR_CODE.PROVIDER_EXISTS,
   SSO_ERROR_CODE.IDENTITY_LOCKED,
+  SSO_ERROR_CODE.DOMAIN_ALREADY_VERIFIED,
+  SSO_ERROR_CODE.DOMAIN_VERIFICATION_EXPIRED,
 ]);
 
 function ssoConflict(code: SsoErrorCode): ConflictException {
@@ -69,8 +72,6 @@ function sameDomainSet(next: readonly string[], stored: readonly string[]): bool
   return next.length === storedSet.size && next.every((domain) => storedSet.has(domain));
 }
 
-// Le plugin répond 502 quand le TXT attendu manque ou diffère (DOMAIN_VERIFICATION_FAILED).
-const BAD_GATEWAY_STATUS = 502;
 
 // Taille des pages de lecture des comptes et des lots de suppression des sessions.
 const REVOCATION_PAGE_SIZE = 500;
@@ -208,6 +209,8 @@ export class SsoService {
   async domainVerification(orgId: string, headers: Headers): Promise<SsoDomainVerificationDto> {
     const current = (await this.get(orgId)).provider;
     if (current === null) throw new NotFoundException({ i18nKey: "api.sso.not_found" });
+    // Fournisseur déjà prouvé : rien à publier, refusé ici sans appeler le plugin (qui répondrait 409 DOMAIN_VERIFIED).
+    if (current.domainVerified) throw ssoConflict(SSO_ERROR_CODE.DOMAIN_ALREADY_VERIFIED);
     let token: string;
     try {
       const result = (await auth.api.requestDomainVerification({
@@ -216,7 +219,7 @@ export class SsoService {
       } as never)) as unknown as { domainVerificationToken: string };
       token = result.domainVerificationToken;
     } catch (error) {
-      throw this.domainVerificationFailure("Demande de preuve de domaine SSO échouée", error);
+      throw this.domainVerificationFailure("Demande de preuve de domaine SSO échouée", error, current.domains);
     }
     const domains = normalizeSsoDomains(current.domains) ?? [];
     return {
@@ -232,19 +235,24 @@ export class SsoService {
     try {
       await auth.api.verifyDomain({ headers, body: { providerId: current.providerId } } as never);
     } catch (error) {
-      throw this.domainVerificationFailure("Vérification du domaine SSO échouée", error);
+      throw this.domainVerificationFailure("Vérification du domaine SSO échouée", error, current.domains);
     }
     return (await this.get(orgId)).provider as SsoProviderDto;
   }
 
-  // Erreur du plugin de preuve de domaine. Un 502 (enregistrement absent ou faux) est une entrée que le propriétaire peut
-  // corriger : 400 générique traduit, jamais le texte du plugin (les codes précis viennent au plan 02.2-14). Ni le corps
-  // de la requête ni les en-têtes (cookie) ne sont journalisés.
-  private domainVerificationFailure(message: string, error: unknown): Error {
-    const code = mapSsoPluginError(error);
-    if (code !== null) return ssoRefusal(code);
+  // Erreur du plugin de preuve de domaine (D9), lue sur son code : TXT absent ou différent (400, avec le domaine en échec
+  // quand il est sûr), déjà prouvé ou jeton expiré (409). Le reste passe par le repli générique, jamais le texte du
+  // plugin. Ni le corps de la requête ni les en-têtes (cookie) ne sont journalisés.
+  private domainVerificationFailure(message: string, error: unknown, providerDomains: readonly string[]): Error {
+    const failure = mapSsoVerificationError(error, providerDomains);
+    if (failure !== null) {
+      const body = { code: failure.code, ...(failure.domain === undefined ? {} : { domain: failure.domain }) };
+      const i18nKey = SSO_ERROR_I18N_KEY[failure.code];
+      return CONFLICT_CODES.has(failure.code)
+        ? new ConflictException({ ...body, i18nKey })
+        : new BadRequestException({ ...body, i18nKey });
+    }
     this.logger.error(`${message} (${formatLoggedError(error)})`);
-    if (pluginErrorStatus(error) === BAD_GATEWAY_STATUS) return new BadRequestException({ i18nKey: SSO_GENERIC_I18N_KEY });
     return genericPluginFailure(error);
   }
 

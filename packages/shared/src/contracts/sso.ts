@@ -97,6 +97,10 @@ export const SSO_ERROR_CODE = {
   DISCOVERY_FAILED: "discovery_failed",
   NO_SIGNING_KEYS: "no_signing_keys",
   IDENTITY_LOCKED: "identity_locked",
+  // Preuve DNS des domaines (D9).
+  DOMAIN_VERIFICATION_FAILED: "domain_verification_failed",
+  DOMAIN_ALREADY_VERIFIED: "domain_already_verified",
+  DOMAIN_VERIFICATION_EXPIRED: "domain_verification_expired",
 } as const;
 export type SsoErrorCode = (typeof SSO_ERROR_CODE)[keyof typeof SSO_ERROR_CODE];
 
