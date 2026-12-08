@@ -13,6 +13,7 @@ import {
   ssoErrorField,
   ssoErrorMessageKey,
   ssoFormValuesFromProvider,
+  ssoVerificationError,
   ssoPageState,
   toCreateSsoInput,
   validateSsoEditForm,
@@ -335,5 +336,64 @@ describe("validateSsoEditForm", () => {
   it("ne vérifie que les domaines", () => {
     expect(validateSsoEditForm({ ...unchanged, domains: " , " })).toEqual({ domains: "required" });
     expect(validateSsoEditForm({ ...unchanged, domains: "a@b.fr" })).toEqual({ domains: "format" });
+  });
+});
+
+// D9 : erreurs de la preuve DNS. Le texte vient du catalogue, choisi par le code et le statut ; le message du serveur
+// n'est jamais rendu, et un domaine du corps n'est gardé que s'il est l'un des domaines du fournisseur.
+describe("ssoVerificationError", () => {
+  const DOMAINS = ["nolvi.test", "acme.fr"];
+  const PLUGIN_TEXT = "Unable to verify domain ownership for acme.fr. Try again later";
+  const failed = (extra: Record<string, unknown>) =>
+    new ApiError(400, { code: "domain_verification_failed", message: PLUGIN_TEXT, ...extra });
+
+  it("échec qui nomme un domaine du fournisseur : clé avec domaine, sans rafraîchissement", () => {
+    expect(ssoVerificationError(failed({ domain: "acme.fr" }), DOMAINS)).toEqual({
+      messageKey: "settings-sso:errors.domain_verification_failed_for",
+      domain: "acme.fr",
+      refresh: null,
+    });
+  });
+
+  it.each([
+    ["un domaine hors de la liste", { domain: "evil.test" }],
+    ["aucun domaine", {}],
+    ["un domaine qui n'est pas une chaîne", { domain: 42 }],
+  ])("échec avec %s : clé sans domaine", (_label, extra) => {
+    expect(ssoVerificationError(failed(extra), DOMAINS)).toEqual({
+      messageKey: "settings-sso:errors.domain_verification_failed",
+      domain: null,
+      refresh: null,
+    });
+  });
+
+  it("déjà vérifié : relit le fournisseur ; jeton expiré : relit le jeton", () => {
+    expect(ssoVerificationError(new ApiError(409, { code: "domain_already_verified" }), DOMAINS)).toEqual({
+      messageKey: "settings-sso:errors.domain_already_verified",
+      domain: null,
+      refresh: "provider",
+    });
+    expect(ssoVerificationError(new ApiError(409, { code: "domain_verification_expired" }), DOMAINS)).toEqual({
+      messageKey: "settings-sso:errors.domain_verification_expired",
+      domain: null,
+      refresh: "token",
+    });
+  });
+
+  it("429 et 403 ont leur texte", () => {
+    expect(ssoVerificationError(new ApiError(429, undefined), DOMAINS).messageKey).toBe("settings-sso:errors.rate_limited");
+    expect(ssoVerificationError(new ApiError(403, { message: "Forbidden" }), DOMAINS).messageKey).toBe("settings-sso:errors.forbidden");
+  });
+
+  it.each([
+    ["une erreur 500", new ApiError(500, { message: PLUGIN_TEXT })],
+    ["une erreur 400 d'un autre code", new ApiError(400, { code: "provider_exists" })],
+    ["une erreur hors API", new Error(PLUGIN_TEXT)],
+  ])("%s donne le texte générique de la vérification", (_label, error) => {
+    expect(ssoVerificationError(error, DOMAINS)).toEqual({
+      messageKey: "settings-sso:errors.verify_generic",
+      domain: null,
+      refresh: null,
+    });
   });
 });
