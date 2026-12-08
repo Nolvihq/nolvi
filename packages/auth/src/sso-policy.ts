@@ -19,6 +19,7 @@ export const SSO_REFUSED_CODE = "sso_refused";
 export type SsoRejectReason =
   | "sso_email_missing"
   | "sso_domain_not_allowed"
+  | "sso_domain_unverified"
   | "sso_email_unverified"
   | "sso_not_a_member"
   | "sso_multi_org_member"
@@ -46,6 +47,8 @@ export interface SsoResolutionInput {
   idTokenEmailVerified: unknown;
   /** D10 : revendication `email` de l'id_token vérifié, absente chez certains IdP (l'email vient alors du userinfo). */
   idTokenEmail: unknown;
+  /** D9 : domaines du fournisseur prouvés par TXT DNS. Seul le booléen `true` compte, NULL (ligne antérieure) est « non ». */
+  domainVerified: unknown;
 }
 
 /** Les trois formes de résultat que `resolveUser` du plugin accepte. */
@@ -68,6 +71,10 @@ export function decideSsoResolution(input: SsoResolutionInput): SsoResolution {
 
   const providerDomains = typeof input.providerDomains === "string" ? normalizeSsoDomains(input.providerDomains) : null;
   if (providerDomains === null || !providerDomains.includes(emailDomain)) return reject("sso_domain_not_allowed");
+
+  // D9 (défense en profondeur) : le plugin refuse déjà le départ et le retour d'un fournisseur non prouvé. Cette règle
+  // garde la liaison (D2) et la création à la volée (D3) fermées si l'option était un jour désactivée par erreur.
+  if (input.domainVerified !== true) return reject("sso_domain_unverified");
 
   // D10 (M1) : sans confiance explicite du propriétaire, l'IdP doit déclarer l'email vérifié. Placé avant la branche
   // du compte existant : la liaison (D2) et la création à la volée (D3) sont couvertes par la même règle.

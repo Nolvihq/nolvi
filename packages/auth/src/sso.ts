@@ -49,6 +49,8 @@ interface SsoProviderRow {
   jitRole: string | null;
   // D10 : NULL (ligne antérieure à la colonne) vaut « pas de confiance ».
   trustIdpEmail: boolean | null;
+  // D9 : NULL (ligne antérieure à la vérification de domaine) vaut « non prouvé ».
+  domainVerified: boolean | null;
 }
 
 async function readProvider(database: DBTransactionAdapter, providerId: string): Promise<SsoProviderRow | null> {
@@ -117,6 +119,7 @@ export async function resolveSsoUser(
     trustIdpEmail: provider.trustIdpEmail,
     idTokenEmailVerified: idTokenClaims.email_verified,
     idTokenEmail: idTokenClaims.email,
+    domainVerified: provider.domainVerified,
   });
   if (decision.action !== "reject") return decision;
   // D5 : la raison précise reste ici, au journal (ni email ni identifiant) ; le navigateur ne reçoit que le code unique.

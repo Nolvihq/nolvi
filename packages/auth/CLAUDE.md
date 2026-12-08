@@ -53,6 +53,13 @@ Do not invent a second org id space. Mail goes out through the mailer registered
   `_nolvi-sso-<providerId>.<domain>`, and the proof succeeds only when all of them answer. Changing the `domain`
   string resets the flag. The API leaves an unchanged set of domains (reordered or recased) out of the update body,
   so only a domain added or removed needs a new proof. A provider created again gets a new token.
+- Defence in depth: `decideSsoResolution` also refuses with `sso_domain_unverified` unless `domainVerified` is exactly
+  `true`, so link and JIT stay closed if the plugin option is ever turned off. A row saved before D9 has
+  `domainVerified` NULL: it is refused at sign-in start and by the policy, reads as not verified, and the owner
+  verifies it through the owner routes like a new provider.
+- Verification errors are mapped by the plugin's `body.code` (`mapSsoVerificationError` in `apps/api/src/sso/sso-input.ts`).
+  The failed domain is read from the exact 1.7.28 message, pinned by a unit test. The verify route is limited to 10 calls
+  per minute.
 - The native routes `/sso/request-domain-verification` and `/sso/verify-domain` stay closed. The owner controller
   (`GET /api/orgs/me/sso/domain-verification`, `POST /api/orgs/me/sso/domain-verification/verify`) calls
   `auth.api.requestDomainVerification` and `auth.api.verifyDomain`.
