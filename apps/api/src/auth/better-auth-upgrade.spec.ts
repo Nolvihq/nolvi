@@ -140,8 +140,15 @@ describe("mise à niveau Better Auth 1.6.18 vers 1.7 sur une base existante", ()
     // Plugin SSO : la table est créée à la montée, avec les champs de provisionnement à la première connexion (D3).
     expect(tables).toContain("ssoProvider");
     expect(await columns("ssoProvider")).toEqual(
-      expect.arrayContaining(["providerId", "issuer", "domain", "oidcConfig", "organizationId", "userId", "jitEnabled", "jitRole", "trustIdpEmail"]),
+      expect.arrayContaining(["providerId", "issuer", "domain", "oidcConfig", "organizationId", "userId", "jitEnabled", "jitRole", "trustIdpEmail", "domainVerified"]),
     );
+  });
+
+  // D9 : la vérification de domaine est active, ses points d'entrée existent côté serveur. Sans eux, les lignes 404
+  // ci-dessous testeraient une route absente et non une route fermée.
+  it("expose requestDomainVerification et verifyDomain sur auth.api (appelés par le contrôleur du propriétaire)", () => {
+    expect(typeof app.auth.api.requestDomainVerification).toBe("function");
+    expect(typeof app.auth.api.verifyDomain).toBe("function");
   });
 
   // Les routes natives de gestion du plugin SSO sont fermées : seul le contrôleur Nest réservé au propriétaire gère un fournisseur.

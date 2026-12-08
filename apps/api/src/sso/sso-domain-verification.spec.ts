@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
-import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
 import { installFakeDns, type FakeDns } from "../test-helpers/fake-dns";
 import { addSoleMember, ssoSignIn, ssoSignInStart } from "../test-helpers/sso-flow";
@@ -36,6 +36,8 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
   let owner: SignedUp;
   let member: SignedUp;
   let orgA: string;
+  // Valeur TXT qui a prouvé le premier fournisseur : elle ne doit jamais prouver un fournisseur recréé.
+  let provenValue = "";
 
   const ownerFetch = (method: string, path: string, body?: unknown) =>
     fetch(`${app.baseUrl}${SSO_PATH}${path}`, {
@@ -118,6 +120,7 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
     it("enregistrement publié : la vérification passe (200) et le membre se connecte par SSO", async () => {
       const { value } = await readVerification();
       dns.publishTxt(RECORD_NAME, [value]);
+      provenValue = value;
 
       const res = await ownerFetch("POST", "/domain-verification/verify");
 
@@ -181,6 +184,80 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
       expect(((await patched.json()) as SsoProviderDto).domainVerified).toBe(true);
       expect((await readProvider()).domainVerified).toBe(true);
       await memberSignsIn();
+    });
+  });
+
+  // Garde-fous de régression : ils tiennent dès la tâche 1 (routes natives dans SSO_DISABLED_PATHS, @OrgRoles owner).
+  describe("accès : routes natives fermées, routes du propriétaire réservées à l'owner", () => {
+    let viewer: SignedUp;
+
+    beforeAll(async () => {
+      await setActive(app, member.cookie, orgA);
+      viewer = await signup(app, "dv-viewer");
+      await addMember(app, owner.cookie, orgA, viewer.userId, "viewer");
+      await setActive(app, viewer.cookie, orgA);
+    });
+
+    it.each([["/api/auth/sso/request-domain-verification"], ["/api/auth/sso/verify-domain"]])(
+      "la route native %s répond 404, même avec le cookie de l'owner et un corps valide",
+      async (path) => {
+        const res = await fetch(`${app.baseUrl}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie: owner.cookie, origin: app.baseUrl },
+          body: JSON.stringify({ providerId: PROVIDER_ID }),
+        });
+
+        expect(res.status).toBe(404);
+      },
+    );
+
+    it.each([
+      ["un membre", () => member],
+      ["un lecteur", () => viewer],
+    ])("%s reçoit 403 en lecture du jeton comme en vérification", async (_label, who) => {
+      const read = await fetch(`${app.baseUrl}${SSO_PATH}/domain-verification`, { headers: { cookie: who().cookie } });
+      const verify = await fetch(`${app.baseUrl}${SSO_PATH}/domain-verification/verify`, {
+        method: "POST",
+        headers: { cookie: who().cookie },
+      });
+
+      expect(read.status).toBe(403);
+      expect(verify.status).toBe(403);
+    });
+
+    it("un appel anonyme reçoit 401 sur les deux routes", async () => {
+      const read = await fetch(`${app.baseUrl}${SSO_PATH}/domain-verification`);
+      const verify = await fetch(`${app.baseUrl}${SSO_PATH}/domain-verification/verify`, { method: "POST" });
+
+      expect(read.status).toBe(401);
+      expect(verify.status).toBe(401);
+    });
+  });
+
+  describe("fournisseur supprimé puis recréé sous le même identifiant", () => {
+    it("reçoit un nouveau jeton : l'ancienne valeur TXT ne le prouve pas", async () => {
+      expect(provenValue).not.toBe("");
+      const removed = await ownerFetch("DELETE", "");
+      expect(removed.status).toBe(204);
+      const created = await ownerFetch("POST", "", {
+        providerId: PROVIDER_ID,
+        issuer: idp.issuer,
+        clientId: idp.client.clientId,
+        clientSecret: idp.client.clientSecret,
+        domains: [DOMAIN],
+        jitEnabled: false,
+        jitRole: "viewer",
+      });
+      expect(created.status).toBe(201);
+
+      const { value } = await readVerification();
+      expect(value).not.toBe(provenValue);
+      dns.clear();
+      dns.publishTxt(RECORD_NAME, [provenValue]);
+      const verify = await ownerFetch("POST", "/domain-verification/verify");
+
+      expect(verify.status).toBe(400);
+      expect((await ssoSignInStart(app, { providerId: PROVIDER_ID })).status).toBe(401);
     });
   });
 });
