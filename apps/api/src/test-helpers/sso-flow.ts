@@ -118,7 +118,7 @@ export async function ssoSignInStart(app: TestApp, opts: { providerId: string })
  */
 export async function ssoSignIn(
   app: TestApp,
-  opts: { providerId: string; errorCallbackURL?: string },
+  opts: { providerId: string; errorCallbackURL?: string; beforeCallback?: () => Promise<void> },
 ): Promise<SsoSignInResult> {
   const start = await fetch(`${app.baseUrl}/api/auth/sign-in/sso`, {
     method: "POST",
@@ -136,6 +136,8 @@ export async function ssoSignIn(
   const authorize = await fetch(url, { redirect: "manual" });
   expect(authorize.status).toBe(302);
   const back = new URL(authorize.headers.get("location") ?? "");
+  // Change l'état entre le départ et le retour : observe le contrôle propre au retour (D9).
+  await opts.beforeCallback?.();
   const callback = await fetch(`${app.baseUrl}${back.pathname}${back.search}`, {
     redirect: "manual",
     headers: { cookie: stateCookie },

@@ -4,7 +4,7 @@ import { bootTestApp } from "../test-app";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
 import { installFakeDns, type FakeDns } from "../test-helpers/fake-dns";
-import { addSoleMember, ssoSignIn, ssoSignInStart } from "../test-helpers/sso-flow";
+import { addSoleMember, markProviderDomainVerified, ssoSignIn, ssoSignInStart } from "../test-helpers/sso-flow";
 
 // D9 (H2, cause racine de H1) : aucune connexion SSO ne démarre sur un fournisseur dont les domaines ne sont pas
 // prouvés. Le propriétaire lit l'enregistrement TXT à publier, le publie (DNS remplacé par fake-dns), le fait
@@ -363,6 +363,77 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
 
       expect(statuses).not.toContain(429);
       expect(over.status).toBe(429);
+    });
+  });
+
+  describe("politique, anciennes lignes et provisionnement (plan 02.2-14)", () => {
+    const setDomainVerified = (value: boolean | null) =>
+      app.basePrisma.$executeRaw`UPDATE "ssoProvider" SET "domainVerified" = ${value} WHERE "providerId" = ${PROVIDER_ID}`;
+
+    const membershipsOf = (userId: string) =>
+      app.basePrisma.$queryRaw<{ organizationId: string; role: string }[]>`
+        SELECT "organizationId", role FROM member WHERE "userId" = ${userId}`;
+
+    const freshEmail = (label: string) => `${label}+${Date.now()}-${Math.random().toString(36).slice(2)}@${DOMAIN}`;
+
+    it("ligne antérieure à D9 (domainVerified NULL) : refusée au départ, lue non prouvée, puis prouvée par l'owner", async () => {
+      await setDomainVerified(null);
+
+      expect((await ssoSignInStart(app, { providerId: PROVIDER_ID })).status).toBe(401);
+      const read = await ownerFetch("GET", "");
+      expect(((await read.json()) as SsoSettingsDto).provider?.domainVerified).toBe(false);
+
+      const { value, records } = await readVerification();
+      for (const record of records) dns.publishTxt(record.name, [value]);
+      expect((await ownerFetch("POST", "/domain-verification/verify")).status).toBe(200);
+      idp.setUser({ sub: "idp-sub-dv-member", email: member.email, name: "Membre", email_verified: true });
+      const result = await ssoSignIn(app, { providerId: PROVIDER_ID });
+      expect(result.location).not.toContain("sso=failed");
+      expect(result.cookie).not.toBe("");
+    });
+
+    it("le retour (callback) est refusé quand la preuve tombe entre le départ et le retour : aucune session", async () => {
+      idp.setUser({ sub: "idp-sub-dv-member", email: member.email, name: "Membre", email_verified: true });
+
+      const result = await ssoSignIn(app, {
+        providerId: PROVIDER_ID,
+        beforeCallback: async () => {
+          await setDomainVerified(false);
+        },
+      });
+      await markProviderDomainVerified(app, PROVIDER_ID);
+
+      expect(result.cookie).toBe("");
+    });
+
+    it("domaine prouvé, JIT actif : un compte existant hors de l'organisation n'est ni lié ni ajouté", async () => {
+      expect((await ownerFetch("PATCH", "", { jitEnabled: true, jitRole: "viewer" })).status).toBe(200);
+      const outsider = await signup(app, "dv-outsider");
+      const before = await membershipsOf(outsider.userId);
+      idp.setUser({ sub: "idp-sub-dv-outsider", email: outsider.email, name: "Extérieur", email_verified: true });
+
+      const result = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+      expect(result.location).toContain("sso=failed");
+      expect(result.cookie).toBe("");
+      expect(await membershipsOf(outsider.userId)).toEqual(before);
+      const linked = await app.basePrisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM account WHERE "userId" = ${outsider.userId} AND "providerId" = ${PROVIDER_ID}`;
+      expect(linked).toHaveLength(0);
+    });
+
+    // Garde de régression sur organizationProvisioning.disabled : le plugin n'ajoute aucun membre par domaine prouvé.
+    it("domaine prouvé, JIT actif en viewer : l'inconnu créé a une seule adhésion, celle de Nolvi", async () => {
+      const email = freshEmail("dv-jit");
+      idp.setUser({ sub: "idp-sub-dv-jit", email, name: "Nouveau", email_verified: true });
+
+      const result = await ssoSignIn(app, { providerId: PROVIDER_ID });
+
+      expect(result.location).not.toContain("sso=failed");
+      expect(result.cookie).not.toBe("");
+      const users = await app.basePrisma.$queryRaw<{ id: string }[]>`SELECT id FROM "user" WHERE email = ${email}`;
+      expect(users).toHaveLength(1);
+      expect(await membershipsOf(users[0].id)).toEqual([{ organizationId: orgA, role: "viewer" }]);
     });
   });
 });

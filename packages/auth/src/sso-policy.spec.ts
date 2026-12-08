@@ -17,6 +17,8 @@ const MEMBER: SsoResolutionInput = {
   trustIdpEmail: false,
   idTokenEmailVerified: true,
   idTokenEmail: undefined,
+  // D9 : domaines du fournisseur prouvés par DNS.
+  domainVerified: true,
 };
 
 const UNKNOWN: SsoResolutionInput = { ...MEMBER, existingUserId: null, isMemberOfProviderOrg: false };
@@ -215,5 +217,31 @@ describe("decideSsoResolution : ordre des refus avec email_verified (D10)", () =
 
   it("le domaine hors liste l'emporte sur l'email non vérifié", () => {
     expect(decideSsoResolution({ ...MEMBER, ...unverifiedInput, email: "alice@autre.test" })).toEqual(reject("sso_domain_not_allowed"));
+  });
+});
+
+describe("decideSsoResolution : domaine non prouvé (D9, défense en profondeur)", () => {
+  const refused = reject("sso_domain_unverified");
+
+  it.each([
+    ["faux", false],
+    ["nul (ligne antérieure à D9)", null],
+    ["absent", undefined],
+    ["la chaîne \"true\"", "true"],
+  ])("domainVerified %s : refus du membre comme de l'inconnu", (_name, domainVerified) => {
+    expect(decideSsoResolution({ ...MEMBER, domainVerified })).toEqual(refused);
+    expect(decideSsoResolution({ ...UNKNOWN, domainVerified })).toEqual(refused);
+  });
+
+  it("domainVerified vrai garde la liaison du membre et la création de l'inconnu", () => {
+    expect(decideSsoResolution({ ...MEMBER, domainVerified: true })).toEqual(LINK);
+    expect(decideSsoResolution({ ...UNKNOWN, domainVerified: true })).toEqual(CONTINUE);
+  });
+
+  it("vient après le domaine de l'email et avant email_verified (D10)", () => {
+    expect(decideSsoResolution({ ...MEMBER, domainVerified: false, email: "alice@autre.test" })).toEqual(
+      reject("sso_domain_not_allowed"),
+    );
+    expect(decideSsoResolution({ ...MEMBER, domainVerified: false, idTokenEmailVerified: false })).toEqual(refused);
   });
 });
