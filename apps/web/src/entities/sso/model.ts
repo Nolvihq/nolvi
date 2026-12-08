@@ -85,6 +85,55 @@ export function ssoErrorMessageKey(error: unknown): SsoErrorMessageKey {
   return "settings-sso:errors.generic";
 }
 
+// === Preuve DNS des domaines (D9) ===
+
+export type SsoVerificationMessageKey =
+  | "settings-sso:errors.domain_verification_failed_for"
+  | "settings-sso:errors.domain_verification_failed"
+  | "settings-sso:errors.domain_already_verified"
+  | "settings-sso:errors.domain_verification_expired"
+  | "settings-sso:errors.forbidden"
+  | "settings-sso:errors.rate_limited"
+  | "settings-sso:errors.verify_generic";
+
+export interface SsoVerificationError {
+  messageKey: SsoVerificationMessageKey;
+  /** Domaine en échec, seulement s'il figure parmi ceux du fournisseur. */
+  domain: string | null;
+  /** Ce que la page relit : le fournisseur (déjà prouvé) ou le jeton (expiré). */
+  refresh: "provider" | "token" | null;
+}
+
+function failedDomain(error: unknown, domains: readonly string[]): string | null {
+  if (!(error instanceof ApiError) || typeof error.body !== "object" || error.body === null) return null;
+  const domain = (error.body as { domain?: unknown }).domain;
+  return typeof domain === "string" && domains.includes(domain) ? domain : null;
+}
+
+// Le texte du serveur n'est jamais affiché : la clé vient du code et du statut. Le domaine du corps est une donnée non
+// fiable, gardée seulement si elle est l'un des domaines du fournisseur. Clés littérales pour les gardes i18n.
+export function ssoVerificationError(error: unknown, domains: readonly string[]): SsoVerificationError {
+  switch (errorCode(error)) {
+    case SSO_ERROR_CODE.DOMAIN_VERIFICATION_FAILED: {
+      const domain = failedDomain(error, domains);
+      return domain === null
+        ? { messageKey: "settings-sso:errors.domain_verification_failed", domain: null, refresh: null }
+        : { messageKey: "settings-sso:errors.domain_verification_failed_for", domain, refresh: null };
+    }
+    case SSO_ERROR_CODE.DOMAIN_ALREADY_VERIFIED:
+      return { messageKey: "settings-sso:errors.domain_already_verified", domain: null, refresh: "provider" };
+    case SSO_ERROR_CODE.DOMAIN_VERIFICATION_EXPIRED:
+      return { messageKey: "settings-sso:errors.domain_verification_expired", domain: null, refresh: "token" };
+  }
+  if (error instanceof ApiError) {
+    if (error.status === HTTP_FORBIDDEN) return { messageKey: "settings-sso:errors.forbidden", domain: null, refresh: null };
+    if (error.status === HTTP_TOO_MANY_REQUESTS) {
+      return { messageKey: "settings-sso:errors.rate_limited", domain: null, refresh: null };
+    }
+  }
+  return { messageKey: "settings-sso:errors.verify_generic", domain: null, refresh: null };
+}
+
 export type SsoField = "providerId" | "issuer" | "clientId" | "clientSecret" | "domains";
 
 // Champ à marquer invalide et à focaliser quand l'erreur du serveur le désigne.

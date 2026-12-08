@@ -187,6 +187,14 @@ export function SsoDetailCard({ provider, onEdit, onDelete, deleteDialog, headin
         </DefinitionRow>
         <DefinitionRow label={t("settings-sso:detail.secret")}>{t("settings-sso:detail.secret_value")}</DefinitionRow>
         <DefinitionRow label={t("settings-sso:detail.domains")}>{provider.domains.join(", ")}</DefinitionRow>
+        {/* D9 : statut de la preuve DNS, un seul pour tout le fournisseur. Mêmes pastilles que la création de comptes. */}
+        <DefinitionRow label={t("settings-sso:detail.domains_status")}>
+          {provider.domainVerified ? (
+            <Badge className={JIT_ON_CLASS}>{t("settings-sso:detail.domains_verified")}</Badge>
+          ) : (
+            <Badge className={JIT_OFF_CLASS}>{t("settings-sso:detail.domains_pending")}</Badge>
+          )}
+        </DefinitionRow>
         <DefinitionRow label={t("settings-sso:detail.trust_idp_email")}>
           {provider.trustIdpEmail ? t("settings-sso:detail.trust_idp_email_on") : t("settings-sso:detail.trust_idp_email_off")}
         </DefinitionRow>

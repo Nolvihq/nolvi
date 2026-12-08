@@ -305,7 +305,9 @@ export function SsoForm(props: SsoFormProps) {
         <Field
           field="domains"
           label={t("settings-sso:fields.domains.label")}
-          help={t("settings-sso:fields.domains.help")}
+          help={`${t("settings-sso:fields.domains.help")} ${
+            isEdit ? t("settings-sso:fields.domains.verify_edit") : t("settings-sso:fields.domains.verify_create")
+          }`}
           error={errorFor("domains")}
           isInvalid={isInvalid("domains")}
         >

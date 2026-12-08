@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SsoDomainVerificationDto, SsoProviderDto } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
@@ -110,7 +110,7 @@ describe("preuve DNS : fournisseur non prouvé (FR)", () => {
   });
 
   it("propose le bouton Vérifier actif et un bouton de copie nommé par domaine", () => {
-    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Vérifier<\/button>/);
+    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*>Vérifier<\/button>/);
     expect(html).toContain('aria-label="Copier le nom pour nolvi.test"');
     expect(html).toContain('aria-label="Copier le nom pour acme.fr"');
     expect(html).toContain('aria-label="Copier la valeur TXT"');
@@ -201,11 +201,12 @@ describe("preuve DNS : rappel dans le champ des domaines (FR)", () => {
 });
 
 describe("preuve DNS : rendu anglais", () => {
-  beforeAll(async () => {
+  // Par cas, comme la spec anglaise de la page : la langue est remise à chaque test.
+  beforeEach(async () => {
     await i18n.changeLanguage("en");
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await i18n.changeLanguage("fr");
   });
 

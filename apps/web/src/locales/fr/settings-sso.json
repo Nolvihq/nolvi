@@ -17,7 +17,9 @@
     "cancel_edit": "Annuler la modification",
     "edit": "Modifier le fournisseur",
     "delete": "Supprimer le fournisseur",
-    "copy": "Copier l'adresse de redirection"
+    "copy": "Copier l'adresse de redirection",
+    "verify": "Vérifier",
+    "verifying": "Vérification…"
   },
   "form": {
     "title_create": "Configurer le SSO",
@@ -51,7 +53,9 @@
       "label": "Domaines de courriel autorisés",
       "placeholder": "exemple.fr, exemple.com",
       "help": "Seules les adresses de ces domaines peuvent se connecter par SSO. Séparez-les par des virgules.",
-      "error_format": "Saisissez des noms de domaine sans @, par exemple exemple.fr."
+      "error_format": "Saisissez des noms de domaine sans @, par exemple exemple.fr.",
+      "verify_create": "Après l'enregistrement, vous prouverez chaque domaine par un enregistrement TXT DNS.",
+      "verify_edit": "Ajouter, retirer ou changer un domaine demande une nouvelle preuve DNS : la connexion par SSO est refusée jusqu'à ce qu'elle soit faite."
     },
     "trust_idp_email": {
       "label": "Faire confiance à l'email de l'IdP",
@@ -77,7 +81,10 @@
     "copy_failed": "Copie impossible. Sélectionnez l'adresse et copiez-la à la main.",
     "created": "Fournisseur SSO enregistré.",
     "updated": "Modifications enregistrées.",
-    "deleted": "Fournisseur SSO supprimé."
+    "deleted": "Fournisseur SSO supprimé.",
+    "domains_verified": "Domaines vérifiés. La connexion par SSO est ouverte.",
+    "dns_copied": "Copié dans le presse-papiers.",
+    "dns_copy_failed": "Copie impossible. Sélectionnez le texte et copiez-le à la main."
   },
   "detail": {
     "title": "Fournisseur SSO",
@@ -93,7 +100,24 @@
     "trust_idp_email_off": "Vérification exigée",
     "jit": "Création de comptes",
     "jit_off": "Désactivée",
-    "jit_on": "Activée, rôle {{role}}"
+    "jit_on": "Activée, rôle {{role}}",
+    "domains_status": "Vérification DNS",
+    "domains_verified": "Vérifiés",
+    "domains_pending": "À vérifier"
+  },
+  "verification": {
+    "title": "Vérification des domaines",
+    "intro": "Prouvez que vous contrôlez chaque domaine autorisé : publiez l'enregistrement TXT ci-dessous dans sa zone DNS, puis cliquez sur Vérifier.",
+    "notice": "Tant que les domaines ne sont pas vérifiés, la connexion par SSO est refusée pour tout le monde : aucun compte existant n'est lié et aucun compte n'est créé. La connexion par mot de passe n'est pas touchée.",
+    "type_label": "Type",
+    "type_value": "TXT",
+    "name_label": "Nom pour {{domain}}",
+    "value_label": "Valeur",
+    "value_help": "La même valeur pour tous les domaines. Elle expire après quelques jours : si elle change, mettez à jour vos enregistrements.",
+    "propagation": "La propagation DNS peut prendre quelques minutes. Une fois les domaines vérifiés, vous pouvez retirer les enregistrements.",
+    "copy_name": "Copier le nom pour {{domain}}",
+    "copy_value": "Copier la valeur TXT",
+    "loading": "Chargement de l'enregistrement TXT"
   },
   "dialogs": {
     "delete": {
@@ -115,6 +139,12 @@
     "forbidden": "Seul le propriétaire peut modifier le SSO.",
     "rate_limited": "Trop de tentatives. Réessayez dans quelques minutes.",
     "generic": "Impossible d'enregistrer le fournisseur. Réessayez.",
-    "delete_failed": "Impossible de supprimer le fournisseur. Réessayez."
+    "delete_failed": "Impossible de supprimer le fournisseur. Réessayez.",
+    "domain_verification_failed": "Enregistrement TXT introuvable ou différent. Vérifiez-le dans la zone DNS de chaque domaine, puis réessayez : la propagation peut prendre quelques minutes.",
+    "domain_verification_failed_for": "Enregistrement TXT introuvable ou différent pour {{domain}}. Vérifiez-le dans sa zone DNS, puis réessayez : la propagation peut prendre quelques minutes.",
+    "domain_already_verified": "Les domaines de ce fournisseur sont déjà vérifiés.",
+    "domain_verification_expired": "Le jeton de vérification a expiré. La nouvelle valeur est affichée ci-dessous : mettez à jour vos enregistrements TXT, puis réessayez.",
+    "verify_generic": "Impossible de vérifier les domaines. Réessayez.",
+    "verify_load": "Impossible de charger l'enregistrement TXT à publier."
   }
 }

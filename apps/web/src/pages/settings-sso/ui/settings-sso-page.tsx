@@ -7,8 +7,16 @@ import { Button } from "@/shared/ui/button";
 import { ForbiddenCard, PageError, SkeletonForm } from "@/shared/ui/page-states";
 import { toast } from "@/shared/ui/sonner";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
-import { useCreateSsoProvider, useDeleteSsoProvider, useSsoSettings, useUpdateSsoProvider } from "@/entities/sso/api";
-import { ssoPageState } from "@/entities/sso/model";
+import {
+  useCreateSsoProvider,
+  useDeleteSsoProvider,
+  useSsoDomainVerification,
+  useSsoSettings,
+  useUpdateSsoProvider,
+  useVerifySsoDomains,
+} from "@/entities/sso/api";
+import { ssoPageState, ssoVerificationError } from "@/entities/sso/model";
+import { DomainVerificationCard, type DomainVerificationCardProps } from "./domain-verification-card";
 import { SsoDetailCard, type DeleteSsoDialogProps } from "./sso-detail-card";
 import { SsoForm, type SsoFormProps } from "./sso-form";
 
@@ -31,6 +39,8 @@ export type SsoViewState =
       onDelete?: () => void;
       deleteDialog?: Omit<DeleteSsoDialogProps, "providerId">;
       headingRef?: Ref<HTMLHeadingElement>;
+      /** D9 : carte de preuve DNS, présente seulement pour l'owner d'un fournisseur non prouvé. */
+      domainVerification?: DomainVerificationCardProps;
     };
 
 function EmptyCard({ onConfigure, ctaRef }: { onConfigure: () => void; ctaRef?: Ref<HTMLButtonElement> }) {
@@ -64,13 +74,16 @@ export function SsoSettingsView({ state }: { state: SsoViewState }) {
         return <SsoForm {...state.form} />;
       case "read":
         return (
-          <SsoDetailCard
-            provider={state.provider}
-            onEdit={state.onEdit}
-            onDelete={state.onDelete}
-            deleteDialog={state.deleteDialog}
-            headingRef={state.headingRef}
-          />
+          <div className="flex flex-col gap-6">
+            <SsoDetailCard
+              provider={state.provider}
+              onEdit={state.onEdit}
+              onDelete={state.onDelete}
+              deleteDialog={state.deleteDialog}
+              headingRef={state.headingRef}
+            />
+            {state.domainVerification && <DomainVerificationCard {...state.domainVerification} />}
+          </div>
         );
     }
   }
@@ -92,6 +105,11 @@ export function SettingsSsoPage() {
   const { mutate: create, isPending: isCreatePending, error: createError, reset: resetCreate } = useCreateSsoProvider();
   const { mutate: update, isPending: isUpdatePending, error: updateError, reset: resetUpdate } = useUpdateSsoProvider();
   const { mutate: remove, isPending: isDeletePending } = useDeleteSsoProvider();
+  const provider = data?.provider ?? null;
+  // D9 : le jeton n'est demandé que pour l'owner d'un fournisseur non prouvé (la route répond 409 une fois prouvé).
+  const needsDomainProof = isOwner && provider !== null && !provider.domainVerified;
+  const domainVerificationQuery = useSsoDomainVerification(needsDomainProof);
+  const { mutate: verify, isPending: isVerifyPending, error: verifyError, reset: resetVerify } = useVerifySsoDomains();
   const { t } = useTranslation();
   const [isCreating, setIsCreating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -100,7 +118,8 @@ export function SettingsSsoPage() {
   const [shouldFocusCta, setShouldFocusCta] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const ctaRef = useRef<HTMLButtonElement>(null);
-  const provider = data?.provider ?? null;
+  const providerDomains = provider?.domains;
+  const domainVerificationError = domainVerificationQuery.error;
 
   // Après une création ou une modification, le focus passe au titre de la carte de lecture une fois rendue.
   useEffect(() => {
@@ -118,9 +137,51 @@ export function SettingsSsoPage() {
     }
   }, [shouldFocusCta, provider]);
 
+  // D9 : un 409 « déjà prouvé » sur la lecture du jeton veut dire que le cache du fournisseur est en retard : relu.
+  useEffect(() => {
+    if (!domainVerificationError || !providerDomains) return;
+    if (ssoVerificationError(domainVerificationError, providerDomains).refresh === "provider") void refetch();
+  }, [domainVerificationError, providerDomains, refetch]);
+
+  // D9 : succès, la carte disparaît (le fournisseur prouvé remplace le cache) et le focus va au titre de la carte de
+  // lecture. Échec : déjà prouvé, le fournisseur est relu ; jeton expiré, la nouvelle valeur est relue sous l'erreur.
+  function handleVerify() {
+    if (!provider) return;
+    const domains = provider.domains;
+    verify(undefined, {
+      onSuccess: () => {
+        toast.success(t("settings-sso:toast.domains_verified"));
+        setShouldFocusHeading(true);
+      },
+      onError: (error) => {
+        const { refresh } = ssoVerificationError(error, domains);
+        if (refresh === "provider") void refetch();
+        if (refresh === "token") void domainVerificationQuery.refetch();
+      },
+    });
+  }
+
+  function domainVerificationBundle(current: SsoProviderDto): DomainVerificationCardProps | undefined {
+    if (!needsDomainProof) return undefined;
+    const common = {
+      domains: current.domains,
+      isVerifying: isVerifyPending,
+      verifyError,
+      onVerify: handleVerify,
+    };
+    if (domainVerificationQuery.data) {
+      return { ...common, status: { kind: "ready", verification: domainVerificationQuery.data } };
+    }
+    if (domainVerificationQuery.isError) {
+      return { ...common, status: { kind: "error", onRetry: () => void domainVerificationQuery.refetch() } };
+    }
+    return { ...common, status: { kind: "loading" } };
+  }
+
   function handleSubmit(input: CreateSsoProviderInput) {
     create(input, {
       onSuccess: () => {
+        resetVerify();
         toast.success(t("settings-sso:toast.created"));
         setIsCreating(false);
         setShouldFocusHeading(true);
@@ -141,6 +202,7 @@ export function SettingsSsoPage() {
   function handleUpdate(input: UpdateSsoProviderInput) {
     update(input, {
       onSuccess: () => {
+        resetVerify();
         toast.success(t("settings-sso:toast.updated"));
         setIsEditing(false);
         setShouldFocusHeading(true);
@@ -163,6 +225,7 @@ export function SettingsSsoPage() {
   function handleDeleteConfirm() {
     remove(undefined, {
       onSuccess: () => {
+        resetVerify();
         toast.success(t("settings-sso:toast.deleted"));
         setIsDeleteOpen(false);
         setIsEditing(false);
@@ -223,6 +286,7 @@ export function SettingsSsoPage() {
             onOpenChange: handleDeleteOpenChange,
             onConfirm: handleDeleteConfirm,
           },
+          domainVerification: domainVerificationBundle(provider),
         };
       case "empty":
         return { kind: "empty", onConfigure: () => setIsCreating(true), ctaRef };
