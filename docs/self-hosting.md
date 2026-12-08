@@ -239,7 +239,7 @@ Locally, `CADDY_PORTAL_PORT` (default `5174`) is the host port of the portal ori
 
 Members can sign in with your own OpenID Connect identity provider (Authentik, Authelia or any provider that follows the standard). Password sign-in stays available. An organization has one provider, only its owner can set it up, and only members of that organization can use it. SAML is not available in this edition.
 
-Setting it up takes five steps:
+Setting it up takes six steps:
 
 1. The owner opens **Settings > Single sign-on** and chooses a provider ID: 3 to 32 characters, lowercase letters, digits and hyphens. The ID cannot be changed later.
 2. You, as the operator, add the origin of the identity provider (scheme, host and port, no path, for example `https://auth.example.com`) to `BETTER_AUTH_TRUSTED_ORIGINS` in `.env`, then restart the API:
@@ -251,7 +251,8 @@ Setting it up takes five steps:
    For a source install, use `-f docker-compose.yml`. List only the identity provider of the organization: every origin in this variable is also trusted for CSRF checks, so never add a wildcard, a public service or an origin you do not control. If the origin is not listed, Nolvi refuses to read the provider configuration and the settings page answers "This instance is not allowed to reach this provider". If you run your own compose file, pass the variable to the `api` service (see [UPGRADE.md](../UPGRADE.md#single-sign-on-oidc)).
 3. Create the client on the identity provider side: see [Authentik](#authentik) and [Authelia](#authelia) below.
 4. The owner fills in the issuer URL, the client ID, the client secret and the allowed email domains. The **Trust the identity provider's email** box sits next to the domains and stays unchecked unless your provider cannot send `email_verified` (see [Who can sign in](#who-can-sign-in)). The owner then saves. The page shows the redirect URI, `https://<host>/api/auth/sso/callback/<provider-id>`, where `<host>` is the public address of Nolvi (`BETTER_AUTH_URL`). Copy the exact value from the page into the identity provider.
-5. A member opens the sign-in page and chooses **Sign in with SSO**. When the instance has more than one provider, the page asks for the provider ID instead.
+5. The owner proves the allowed domains: the settings page shows a DNS TXT record for each domain. Publish them in the DNS zones, then click **Verify**. Until this succeeds, nobody can sign in with SSO. See [Verify the domains](#verify-the-domains).
+6. A member opens the sign-in page and chooses **Sign in with SSO**. When the instance has more than one provider, the page asks for the provider ID instead.
 
 The issuer URL and the provider ID are read only once the provider is saved. To change either, delete the provider and create it again.
 
@@ -327,8 +328,34 @@ identity_providers:
   The Authelia documentation calls this option a break-glass measure and offers it on a best-effort basis. It also states that Authelia assumes `email_verified` is true for the time being, so the claim does not prove that a person verified the address. Or check **Trust the identity provider's email** in Nolvi, which has the same effect for the owner without changing Authelia.
 - In Nolvi, the issuer is the root URL of Authelia, without a trailing slash, for example `https://auth.example.com`. Add that origin to `BETTER_AUTH_TRUSTED_ORIGINS` first. This also covers an Authelia on a private network address (for example a `.lan` name): Nolvi only reaches it when its origin is listed.
 
+### Verify the domains
+
+An SSO sign-in links an existing account, or creates one, only for addresses on the allowed domains of the provider. Before it trusts those domains, Nolvi asks the owner to prove that they control the DNS zone of each one.
+
+The settings page shows what to publish:
+
+- Type: `TXT`.
+- Name: `_nolvi-sso-<provider-id>.<domain>`, one per allowed domain. For the provider `acme` and the domain `example.com`, the name is `_nolvi-sso-acme.example.com`.
+- Value: copy it from the settings page. It is the same for every domain of the provider.
+
+Some DNS panels want the host relative to the zone. In the zone `example.com`, the host is then `_nolvi-sso-acme`. Check that the record answers before you click **Verify**:
+
+```bash
+dig +short TXT _nolvi-sso-acme.example.com
+```
+
+Every listed domain needs its record. When one does not answer, the page names the first domain that failed, and nothing is verified. DNS propagation can take a few minutes.
+
+- The proof belongs to the provider, not to each domain: one value and one verified status cover all the listed domains.
+- The value stays valid for 7 days (the pinned version of the SSO plugin). After that the page shows a new value, and the records must hold the new one.
+- Once the domains are verified, you may remove the records. Nolvi does not check them again.
+- Adding, removing or renaming a domain asks for a new proof, and SSO sign-in is refused until it is made. Reordering the same domains, or changing their case, does not. If the value expired in the meantime, update every record with the new value.
+- Before the proof, SSO sign-in is refused for everyone, existing members and new accounts alike. The sign-in page shows the same generic error as for any refused SSO sign-in. Password sign-in is not affected.
+- A provider created before this change counts as unverified: SSO sign-in stops until the owner verifies the domains from the same settings page.
+
 ### Who can sign in
 
+- An address is accepted only once the owner has verified the domains of the provider (see [Verify the domains](#verify-the-domains)).
 - An existing member signs in if the domain of their email address is in the allowed domains of the provider. Their account is linked on the first SSO sign-in and keeps its password.
 - An address is accepted only when the identity provider declares it verified: the `email_verified` claim of the ID token must be `true`. If the ID token also carries an `email` claim, it must be the same address. The owner can turn this check off for one provider with **Trust the identity provider's email**. Check the box only if the provider does not send `email_verified` and you control the addresses it issues, because Nolvi then trusts whatever address the provider returns, and that address is what links an SSO identity to an existing account or creates a new one.
 - Nobody from another organization can sign in through the provider, whatever the email address. A person who is a member of more than one organization is refused as well: an account is expected to belong to a single organization.
