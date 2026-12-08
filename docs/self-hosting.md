@@ -350,7 +350,7 @@ Every listed domain needs its record. When one does not answer, the page names t
 - The value stays valid for 7 days (the pinned version of the SSO plugin). After that the page shows a new value, and the records must hold the new one.
 - Once the domains are verified, you may remove the records. Nolvi does not check them again.
 - Adding, removing or renaming a domain asks for a new proof, and SSO sign-in is refused until it is made. Reordering the same domains, or changing their case, does not. If the value expired in the meantime, update every record with the new value.
-- Before the proof, SSO sign-in is refused for everyone, existing members and new accounts alike. The sign-in page shows the same generic error as for any refused SSO sign-in. Password sign-in is not affected.
+- Before the proof, SSO sign-in is refused for everyone, existing members and new accounts alike. The sign-in page does not offer SSO for an unverified provider. A sign-in started before the proof was removed (for example, the owner added a domain meanwhile) comes back to the sign-in page with the same generic error as any refused SSO sign-in. Password sign-in is not affected.
 - A provider without a verification status counts as unverified, and the owner verifies it from the same settings page.
 
 ### Who can sign in

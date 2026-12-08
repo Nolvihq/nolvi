@@ -308,10 +308,16 @@ export class SsoService {
     }
   }
 
-  // Au plus deux lignes lues : l'identifiant n'est montré que s'il ne peut pas désigner l'org d'un autre (D5).
+  // Au plus deux lignes lues : l'identifiant n'est montré que s'il ne peut pas désigner l'org d'un autre (D5). Seuls les
+  // fournisseurs aux domaines prouvés comptent (D9, WR-02) : un fournisseur non prouvé refuse tout le monde, la page de
+  // connexion ne propose donc pas un bouton qui finirait toujours en erreur.
   async publicConfig(): Promise<PublicSsoConfigDto> {
     const { adapter } = await auth.$context;
-    const rows = await adapter.findMany<{ providerId: string }>({ model: "ssoProvider", limit: 2 });
+    const rows = await adapter.findMany<{ providerId: string }>({
+      model: "ssoProvider",
+      where: [{ field: "domainVerified", value: true }],
+      limit: 2,
+    });
     if (rows.length === 0) return { available: false };
     if (rows.length === 1) return { available: true, providerId: rows[0].providerId };
     return { available: true };
