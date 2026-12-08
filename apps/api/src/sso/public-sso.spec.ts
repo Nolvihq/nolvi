@@ -29,12 +29,13 @@ describe("e2e GET /api/public/sso : disponibilité du SSO pour l'écran de conne
     return fetch(`${app.baseUrl}/api/public/sso`);
   }
 
-  async function register(owner: SignedUp, providerId: string): Promise<void> {
+  async function register(owner: SignedUp, providerId: string, domainVerified = true): Promise<void> {
     await registerTestProvider(app, owner.cookie, {
       idp,
       providerId,
       organizationId: await orgIdOf(app, owner.userId),
       domains: ["nolvi.test"],
+      domainVerified,
     });
   }
 
@@ -59,7 +60,20 @@ describe("e2e GET /api/public/sso : disponibilité du SSO pour l'écran de conne
     expect("providerId" in body).toBe(false);
   });
 
-  it("avec un seul fournisseur : { available: true, providerId }", async () => {
+  // WR-02 (D9) : un fournisseur non prouvé refuse tout le monde, la page de connexion ne le propose pas.
+  it("avec un seul fournisseur non prouvé : { available: false }, sans providerId", async () => {
+    await register(await signup(app, "pub-owner-pending"), "pub-pending", false);
+
+    const res = await getPublic();
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as PublicSsoConfigDto;
+    expect(body).toEqual({ available: false });
+    expect("providerId" in body).toBe(false);
+  });
+
+  it("avec un seul fournisseur prouvé, l'autre non prouvé : { available: true, providerId } du prouvé", async () => {
+    await register(await signup(app, "pub-owner-pending-2"), "pub-pending-2", false);
     await register(await signup(app, "pub-owner-a"), "pub-a");
 
     const res = await getPublic();

@@ -392,7 +392,10 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
       expect(result.cookie).not.toBe("");
     });
 
-    it("le retour (callback) est refusé quand la preuve tombe entre le départ et le retour : aucune session", async () => {
+    // WR-01 : l'empreinte du fournisseur posée au départ contient `domainVerified` ; le plugin la compare au retour avant
+    // son contrôle de preuve (401 JSON). La preuve qui tombe en cours de route finit donc en redirection vers la page de
+    // connexion. Ce test fige cet ordre : une montée de version qui l'inverse le fait échouer.
+    it("le retour (callback) est refusé quand la preuve tombe entre le départ et le retour : redirection générique, aucune session", async () => {
       idp.setUser({ sub: "idp-sub-dv-member", email: member.email, name: "Membre", email_verified: true });
 
       const result = await ssoSignIn(app, {
@@ -403,6 +406,9 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
       });
       await markProviderDomainVerified(app, PROVIDER_ID);
 
+      expect(result.status).toBe(302);
+      expect(result.location).toContain("sso=failed");
+      expect(result.location).toContain("error_description=sso_provider_changed_during_authentication");
       expect(result.cookie).toBe("");
     });
 
