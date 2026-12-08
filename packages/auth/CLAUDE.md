@@ -46,6 +46,19 @@ Do not invent a second org id space. Mail goes out through the mailer registered
   `disabledPaths` only applies to the HTTP router, so server-side calls keep working. It is an exact
   match, so the parameterised SAML routes are blocked by a before hook instead.
 - SAML stays blocked in the free edition (D7): no SAML configuration is ever accepted.
+- Domain verification is on (D9, `domainVerification.enabled`, `tokenPrefix: SSO_DOMAIN_VERIFICATION_PREFIX` from
+  `@nolvi/shared`). The plugin refuses `/sign-in/sso` and the callback (401) until `ssoProvider.domainVerified` is
+  true, so neither link (D2) nor JIT (D3) happens through an unproven domain. Plugin limit: one token and one
+  `domainVerified` flag per provider, not per domain. Every listed domain publishes the same value under
+  `_nolvi-sso-<providerId>.<domain>`, and the proof succeeds only when all of them answer. Changing the `domain`
+  string resets the flag. The API leaves an unchanged set of domains (reordered or recased) out of the update body,
+  so only a domain added or removed needs a new proof. A provider created again gets a new token.
+- The native routes `/sso/request-domain-verification` and `/sso/verify-domain` stay closed. The owner controller
+  (`GET /api/orgs/me/sso/domain-verification`, `POST /api/orgs/me/sso/domain-verification/verify`) calls
+  `auth.api.requestDomainVerification` and `auth.api.verifyDomain`.
+- Specs never query real DNS: `apps/api/src/test-helpers/fake-dns.ts` replaces `resolveTxt` of `node:dns/promises`
+  (`syncBuiltinESMExports`) and is the only way a spec touches DNS. Specs whose subject is not D9 mark the provider
+  verified with `markProviderDomainVerified` (`apps/api/src/test-helpers/sso-flow.ts`).
 - `resolveUser` (`resolveSsoUser`) runs on every SSO sign-in, inside the callback transaction: it links only a member
   of the provider org with a listed email domain (D2) and lets an unknown email through only when `jitEnabled` (D3).
   The pure policy (`decideSsoResolution`) also refuses a member that belongs to another organization (H1, defense in
