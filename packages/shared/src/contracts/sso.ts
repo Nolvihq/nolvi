@@ -112,6 +112,8 @@ export interface SsoProviderDto {
   jitRole: SsoJitRole;
   /** D10 : le propriétaire fait confiance à l'email de l'IdP. Une valeur absente en base se lit faux. */
   trustIdpEmail: boolean;
+  /** D9 : domaines prouvés par TXT DNS. Un seul drapeau pour tout le fournisseur (limite du plugin). */
+  domainVerified: boolean;
   redirectURI: string;
 }
 

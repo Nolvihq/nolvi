@@ -63,6 +63,12 @@ function genericPluginFailure(error: unknown): Error {
   return status < 500 ? new BadRequestException(body) : new InternalServerErrorException(body);
 }
 
+// Même ensemble de domaines, à l'ordre et à la casse près (les deux listes sortent de normalizeSsoDomains ou du DTO).
+function sameDomainSet(next: readonly string[], stored: readonly string[]): boolean {
+  const storedSet = new Set(normalizeSsoDomains(stored) ?? []);
+  return next.length === storedSet.size && next.every((domain) => storedSet.has(domain));
+}
+
 // Le plugin répond 502 quand le TXT attendu manque ou diffère (DOMAIN_VERIFICATION_FAILED).
 const BAD_GATEWAY_STATUS = 502;
 
@@ -165,7 +171,9 @@ export class SsoService {
     }
     const touchesCredentials = isPresent(input.clientId) || isPresent(input.clientSecret);
     const body: Record<string, unknown> = { providerId: current.providerId };
-    if (domains !== null) body.domain = domains.join(",");
+    // D9 : le plugin remet la preuve à faux dès que la chaîne `domain` diffère, même pour un simple réordonnancement. Le
+    // même ensemble de domaines n'est donc pas renvoyé : seul un domaine ajouté ou retiré demande une nouvelle preuve.
+    if (domains !== null && !sameDomainSet(domains, current.domains)) body.domain = domains.join(",");
     if (isPresent(input.jitEnabled)) body.jitEnabled = input.jitEnabled;
     if (isPresent(input.jitRole)) body.jitRole = input.jitRole;
     if (isPresent(input.trustIdpEmail)) body.trustIdpEmail = input.trustIdpEmail;

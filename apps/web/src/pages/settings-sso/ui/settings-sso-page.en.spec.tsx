@@ -41,6 +41,7 @@ const provider: SsoProviderDto = {
   jitEnabled: true,
   jitRole: "member",
   trustIdpEmail: false,
+  domainVerified: true,
   redirectURI: REDIRECT_URI,
 };
 

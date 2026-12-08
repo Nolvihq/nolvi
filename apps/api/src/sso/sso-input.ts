@@ -44,6 +44,7 @@ export interface SsoProviderRow {
   jitEnabled: boolean | null;
   jitRole: string | null;
   trustIdpEmail?: boolean | null;
+  domainVerified?: boolean | null;
 }
 
 // Fin de l'identifiant client seulement : le secret et le reste de la configuration ne sortent jamais (D6).
@@ -77,6 +78,8 @@ export function toSsoProviderDto(row: SsoProviderRow, redirectURI: string): SsoP
     jitRole,
     // Échec fermé : une ligne antérieure à la colonne (NULL) se lit « pas de confiance ».
     trustIdpEmail: row.trustIdpEmail === true,
+    // D9, échec fermé : NULL ou absent se lit « domaine non prouvé ».
+    domainVerified: row.domainVerified === true,
     redirectURI,
   };
 }
