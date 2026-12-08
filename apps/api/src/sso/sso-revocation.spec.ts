@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { addSoleMember, ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, markProviderDomainVerified, ssoSignIn } from "../test-helpers/sso-flow";
 
 // M3 (revue de sécurité 02.2) : la révocation à la suppression du fournisseur ne laisse pas de fenêtre. Les
 // utilisateurs liés sont relevés d'abord, le fournisseur est supprimé, puis leurs sessions sont fermées : une connexion
@@ -55,6 +55,8 @@ describe("e2e révocation à la suppression du fournisseur SSO : sans fenêtre (
       jitRole: "viewer",
     });
     expect(created.status).toBe(201);
+    // D9 : le sujet de cette spec est la révocation, pas la preuve de domaine.
+    await markProviderDomainVerified(app, PROVIDER_ID);
   }, BOOT_TIMEOUT_MS);
 
   afterAll(async () => {

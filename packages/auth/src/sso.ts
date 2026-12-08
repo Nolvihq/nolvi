@@ -1,7 +1,7 @@
 import { sso } from "@better-auth/sso";
 import type { SSOUserResolution, SSOUserResolutionInput } from "@better-auth/sso";
 import { APIError, type DBTransactionAdapter } from "better-auth";
-import { SSO_PROVIDER_ID_PATTERN, isSsoJitRole } from "@nolvi/shared";
+import { SSO_DOMAIN_VERIFICATION_PREFIX, SSO_PROVIDER_ID_PATTERN, isSsoJitRole } from "@nolvi/shared";
 import { oauthIssuerUrl } from "./oauth";
 import { SSO_REFUSED_CODE, decideSsoResolution } from "./sso-policy";
 
@@ -23,7 +23,8 @@ export const SSO_DISABLED_PATHS = [
   "/sso/get-provider",
   "/sso/update-provider",
   "/sso/delete-provider",
-  // Vérification de domaine : inutilisée, le domaine est une restriction et non un aiguillage (D2).
+  // Vérification de domaine (D9) : fermée en HTTP, atteinte seulement par le contrôleur du propriétaire, qui appelle
+  // `auth.api.requestDomainVerification` et `auth.api.verifyDomain` (disabledPaths ne vise que le routeur HTTP).
   "/sso/request-domain-verification",
   "/sso/verify-domain",
   // Métadonnées du fournisseur de service SAML : fermées en édition gratuite (D7).
@@ -177,6 +178,9 @@ export function ssoPlugin() {
     resolveUser: resolveSsoUser,
     providersLimit: 1,
     organizationProvisioning: { disabled: true },
+    // D9 : aucune connexion ni liaison tant que le propriétaire n'a pas prouvé ses domaines par un TXT DNS. Un jeton et un
+    // drapeau `domainVerified` par fournisseur ; le plugin remet le drapeau à faux quand la chaîne `domain` change.
+    domainVerification: { enabled: true, tokenPrefix: SSO_DOMAIN_VERIFICATION_PREFIX },
     schema: {
       ssoProvider: {
         additionalFields: {

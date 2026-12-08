@@ -36,6 +36,8 @@ export interface TestProviderOptions {
   jitEnabled?: boolean;
   jitRole?: string;
   trustIdpEmail?: boolean;
+  /** Faux : le fournisseur reste non prouvé (D9). Par défaut les domaines sont marqués prouvés par la fixture. */
+  domainVerified?: boolean;
 }
 
 export interface RegisteredTestProvider {
@@ -67,6 +69,8 @@ export async function registerTestProvider(
       trustIdpEmail: opts.trustIdpEmail,
     },
   } as never)) as unknown as RegisteredTestProvider;
+  // D9 : le plugin enregistre `domainVerified: false` ; les specs dont le sujet n'est pas la preuve partent d'un fournisseur prouvé.
+  if (opts.domainVerified !== false) await markProviderDomainVerified(app, opts.providerId);
   return result;
 }
 

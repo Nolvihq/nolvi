@@ -11,8 +11,10 @@ import pg from "pg";
 import {
   SSO_ERROR_CODE,
   normalizeSsoDomains,
+  ssoDomainVerificationRecordName,
   type CreateSsoProviderInput,
   type PublicSsoConfigDto,
+  type SsoDomainVerificationDto,
   type SsoErrorCode,
   type SsoProviderDto,
   type SsoSettingsDto,
@@ -60,6 +62,9 @@ function genericPluginFailure(error: unknown): Error {
   const body = { i18nKey: SSO_GENERIC_I18N_KEY };
   return status < 500 ? new BadRequestException(body) : new InternalServerErrorException(body);
 }
+
+// Le plugin répond 502 quand le TXT attendu manque ou diffère (DOMAIN_VERIFICATION_FAILED).
+const BAD_GATEWAY_STATUS = 502;
 
 // Taille des pages de lecture des comptes et des lots de suppression des sessions.
 const REVOCATION_PAGE_SIZE = 500;
@@ -187,6 +192,52 @@ export class SsoService {
       throw genericPluginFailure(error);
     }
     return (await this.get(orgId)).provider as SsoProviderDto;
+  }
+
+  // Jeton de preuve de domaine et noms des enregistrements TXT à publier (D9). Le plugin rend le jeton actif (idempotent)
+  // ou en émet un nouveau après l'expiration de 7 jours. Limite du plugin : un jeton par fournisseur, donc la même valeur
+  // sous chaque domaine listé. Le jeton est public par conception (il prouve le contrôle de la zone, il n'ouvre rien).
+  async domainVerification(orgId: string, headers: Headers): Promise<SsoDomainVerificationDto> {
+    const current = (await this.get(orgId)).provider;
+    if (current === null) throw new NotFoundException({ i18nKey: "api.sso.not_found" });
+    let token: string;
+    try {
+      const result = (await auth.api.requestDomainVerification({
+        headers,
+        body: { providerId: current.providerId },
+      } as never)) as unknown as { domainVerificationToken: string };
+      token = result.domainVerificationToken;
+    } catch (error) {
+      throw this.domainVerificationFailure("Demande de preuve de domaine SSO échouée", error);
+    }
+    const domains = normalizeSsoDomains(current.domains) ?? [];
+    return {
+      value: token,
+      records: domains.map((domain) => ({ domain, name: ssoDomainVerificationRecordName(current.providerId, domain) })),
+    };
+  }
+
+  // Vérifie les TXT de tous les domaines par le plugin (D9). Rend le fournisseur relu : la preuve est son état.
+  async verifyDomains(orgId: string, headers: Headers): Promise<SsoProviderDto> {
+    const current = (await this.get(orgId)).provider;
+    if (current === null) throw new NotFoundException({ i18nKey: "api.sso.not_found" });
+    try {
+      await auth.api.verifyDomain({ headers, body: { providerId: current.providerId } } as never);
+    } catch (error) {
+      throw this.domainVerificationFailure("Vérification du domaine SSO échouée", error);
+    }
+    return (await this.get(orgId)).provider as SsoProviderDto;
+  }
+
+  // Erreur du plugin de preuve de domaine. Un 502 (enregistrement absent ou faux) est une entrée que le propriétaire peut
+  // corriger : 400 générique traduit, jamais le texte du plugin (les codes précis viennent au plan 02.2-14). Ni le corps
+  // de la requête ni les en-têtes (cookie) ne sont journalisés.
+  private domainVerificationFailure(message: string, error: unknown): Error {
+    const code = mapSsoPluginError(error);
+    if (code !== null) return ssoRefusal(code);
+    this.logger.error(`${message} (${formatLoggedError(error)})`);
+    if (pluginErrorStatus(error) === BAD_GATEWAY_STATUS) return new BadRequestException({ i18nKey: SSO_GENERIC_I18N_KEY });
+    return genericPluginFailure(error);
   }
 
   // Suppression du fournisseur de l'org (SSO-03). Le plugin retire le fournisseur et ses lignes `account`, mais ni les

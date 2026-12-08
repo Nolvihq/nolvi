@@ -3,7 +3,8 @@ import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signIn, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { addSoleMember, ssoSignIn } from "../test-helpers/sso-flow";
+import { installFakeDns, type FakeDns } from "../test-helpers/fake-dns";
+import { addSoleMember, markProviderDomainVerified, ssoSignIn } from "../test-helpers/sso-flow";
 
 // e2e de la configuration du fournisseur SSO par l'owner (plan 02.2-05, SSO-01, D1 D5 D6 D8) : vrai Postgres, vrai
 // plugin, faux fournisseur d'identité en boucle locale lancé AVANT le boot (son origine est de confiance). Un seul
@@ -64,6 +65,7 @@ function freshEmail(label: string): string {
 describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner", () => {
   let idp: FakeOidcIdp;
   let idpNoJwks: FakeOidcIdp;
+  let dns: FakeDns;
   let app: TestApp;
   let owner: SignedUp;
   let orgA: string;
@@ -100,7 +102,21 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
     };
   }
 
+  // D9 : preuve du domaine par le vrai chemin de l'owner (jeton lu, TXT publié sur le faux DNS, vérification).
+  async function proveDomainThroughDns(domain: string): Promise<void> {
+    const read = await fetch(`${app.baseUrl}${SSO_PATH}/domain-verification`, { headers: { cookie: owner.cookie } });
+    expect(read.status).toBe(200);
+    const { value } = (await read.json()) as { value: string };
+    dns.publishTxt(`_nolvi-sso-acme.${domain}`, [value]);
+    const verified = await fetch(`${app.baseUrl}${SSO_PATH}/domain-verification/verify`, {
+      method: "POST",
+      headers: { cookie: owner.cookie },
+    });
+    expect(verified.status).toBe(200);
+  }
+
   beforeAll(async () => {
+    dns = installFakeDns();
     idp = await startFakeOidcIdp();
     idpNoJwks = await startFakeOidcIdp({ omitJwksUri: true });
     app = await bootTestApp({
@@ -120,6 +136,7 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
   }, BOOT_TIMEOUT_MS);
 
   afterAll(async () => {
+    dns?.restore();
     await app?.stop();
     await idp?.stop();
     await idpNoJwks?.stop();
@@ -139,6 +156,9 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
     const createdText = await created.text();
 
     expect(created.status).toBe(201);
+    // D9 : le sujet de cette spec est la configuration ; le domaine est marqué prouvé, sauf dans le cas « domains »
+    // qui parcourt la preuve DNS de l'owner.
+    await markProviderDomainVerified(app, "acme");
     const dto = JSON.parse(createdText) as SsoProviderDto;
     expect(dto).toEqual({
       providerId: "acme",
@@ -285,12 +305,15 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
       const narrowed = await patch(owner.cookie, { domains: ["acme.test"] });
       expect(narrowed.status).toBe(200);
       expect(((await narrowed.json()) as SsoProviderDto).domains).toEqual(["acme.test"]);
+      // Ce cas porte sur le parcours de l'owner : la preuve repasse par le DNS simulé, pas par la fixture.
+      await proveDomainThroughDns("acme.test");
       const refused = await ssoSignIn(app, { providerId: "acme" });
       expect(refused.location).toContain("sso=failed");
       expect(refused.cookie).toBe("");
 
       const restored = await patch(owner.cookie, { domains: ["nolvi.test"] });
       expect(restored.status).toBe(200);
+      await proveDomainThroughDns("nolvi.test");
       const admitted = await ssoSignIn(app, { providerId: "acme" });
       expect(admitted.location).not.toContain("sso=failed");
       expect(admitted.cookie).not.toBe("");

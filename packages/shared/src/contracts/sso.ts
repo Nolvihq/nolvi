@@ -73,6 +73,20 @@ export function normalizeSsoDomains(raw: string | readonly string[]): string[] |
   return domains.every(isHostname) ? domains : null;
 }
 
+// === Preuve du domaine par DNS (D9) ===
+
+/**
+ * Préfixe de l'étiquette TXT : `_nolvi-sso-<providerId>`. Il alimente le plugin (`tokenPrefix`) et le nom montré au
+ * propriétaire : une seule source, sinon le nom affiché ne serait pas celui que le plugin interroge. L'étiquette fait au
+ * plus 43 caractères (identifiant de 32 au plus), sous la limite DNS de 63 que le plugin vérifie.
+ */
+export const SSO_DOMAIN_VERIFICATION_PREFIX = "nolvi-sso";
+
+/** Nom de l'enregistrement TXT à publier pour un domaine : `_<préfixe>-<providerId>.<domaine>`. */
+export function ssoDomainVerificationRecordName(providerId: string, domain: string): string {
+  return `_${SSO_DOMAIN_VERIFICATION_PREFIX}-${providerId}.${domain}`;
+}
+
 // === Codes d'erreur (chaînes stables, rattachées aux textes par le web) ===
 
 export const SSO_ERROR_CODE = {
@@ -99,6 +113,21 @@ export interface SsoProviderDto {
   /** D10 : le propriétaire fait confiance à l'email de l'IdP. Une valeur absente en base se lit faux. */
   trustIdpEmail: boolean;
   redirectURI: string;
+}
+
+/** Un enregistrement TXT à publier : le nom pour un domaine du fournisseur. */
+export interface SsoDomainVerificationRecordDto {
+  domain: string;
+  name: string;
+}
+
+/**
+ * Preuve de domaine à publier (D9). Limite du plugin : UN jeton et UN drapeau par fournisseur, pas par domaine. Chaque
+ * domaine listé reçoit donc un enregistrement de même valeur, et la preuve n'aboutit que si tous répondent.
+ */
+export interface SsoDomainVerificationDto {
+  value: string;
+  records: SsoDomainVerificationRecordDto[];
 }
 
 /** Corps du GET propriétaire : l'absence de fournisseur est un null explicite, jamais une réponse vide. */

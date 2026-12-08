@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { addSoleMember, ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, markProviderDomainVerified, ssoSignIn } from "../test-helpers/sso-flow";
 
 // CR-01 (revue 02.2) : une seconde identité du fournisseur (autre `sub`, même email) ne reprend jamais un membre déjà
 // lié à ce fournisseur. Cas voisin : supprimer puis recréer le fournisseur sous le même identifiant ne garde aucun
@@ -37,8 +37,9 @@ describe("e2e liaison d'identité SSO : un membre, une identité par fournisseur
   let member: SignedUp;
   let orgA: string;
 
-  const createProvider = () =>
-    fetch(`${app.baseUrl}${SSO_PATH}`, {
+  // D9 : le sujet de cette spec est la liaison, pas la preuve de domaine : le domaine est marqué prouvé après la création.
+  const createProvider = async () => {
+    const res = await fetch(`${app.baseUrl}${SSO_PATH}`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie: owner.cookie },
       body: JSON.stringify({
@@ -51,6 +52,9 @@ describe("e2e liaison d'identité SSO : un membre, une identité par fournisseur
         jitRole: "viewer",
       }),
     });
+    if (res.status === 201) await markProviderDomainVerified(app, PROVIDER_ID);
+    return res;
+  };
   const deleteProvider = () => fetch(`${app.baseUrl}${SSO_PATH}`, { method: "DELETE", headers: { cookie: owner.cookie } });
 
   beforeAll(async () => {

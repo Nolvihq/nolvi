@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { addSoleMember, registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, markProviderDomainVerified, registerTestProvider, ssoSignIn } from "../test-helpers/sso-flow";
 import { AUTH_MESSAGES } from "../../../../packages/auth/src/auth-messages.i18n";
 
 // Isolation des organisations à la connexion SSO (plan 02.2-04, SSO-03, D2 D3) : le fournisseur d'une organisation
@@ -69,11 +69,15 @@ describe("e2e isolation des organisations à la connexion SSO", () => {
   let orgB: string;
 
   // Chaque cas pose sa configuration : le fournisseur repart d'un état connu (domaine listé, création fermée).
-  function configure(config: { domain?: string; jitEnabled?: boolean; jitRole?: string }): Promise<unknown> {
-    return app.auth.api.updateSSOProvider({
+  // D9 : changer `domain` remet la preuve à faux ; le sujet de cette spec est l'isolation, pas la preuve, donc le
+  // domaine est marqué prouvé après chaque écriture.
+  async function configure(config: { domain?: string; jitEnabled?: boolean; jitRole?: string }): Promise<unknown> {
+    const result = await app.auth.api.updateSSOProvider({
       headers: new Headers({ cookie: ownerA.cookie }),
       body: { providerId: PROVIDER_ID, ...config },
     } as never);
+    await markProviderDomainVerified(app, PROVIDER_ID);
+    return result;
   }
 
   function resetProvider(): Promise<unknown> {

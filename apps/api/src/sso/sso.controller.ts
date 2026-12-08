@@ -3,7 +3,7 @@ import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-aut
 import { fromNodeHeaders } from "better-auth/node";
 import type { IncomingMessage } from "node:http";
 import type { auth } from "@nolvi/auth";
-import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
+import type { SsoDomainVerificationDto, SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { requireOrg } from "../shared/require-org";
 import { CreateSsoProviderDto } from "./dto/create-sso-provider.dto";
 import { UpdateSsoProviderDto } from "./dto/update-sso-provider.dto";
@@ -40,6 +40,24 @@ export class SsoController {
     @Body() dto: UpdateSsoProviderDto,
   ): Promise<SsoProviderDto> {
     return this.svc.update(requireOrg(session), fromNodeHeaders(req.headers), dto);
+  }
+
+  // D9 : jeton et noms des TXT à publier. Une lecture, car émettre un jeton est idempotent tant qu'il est actif.
+  @OrgRoles(["owner"])
+  @Get("domain-verification")
+  domainVerification(
+    @Session() session: UserSession<typeof auth>,
+    @Req() req: IncomingMessage,
+  ): Promise<SsoDomainVerificationDto> {
+    return this.svc.domainVerification(requireOrg(session), fromNodeHeaders(req.headers));
+  }
+
+  // D9 : prouve les domaines (le plugin interroge le DNS). 200 avec le fournisseur relu, pas le 204 du plugin.
+  @OrgRoles(["owner"])
+  @Post("domain-verification/verify")
+  @HttpCode(200)
+  verifyDomains(@Session() session: UserSession<typeof auth>, @Req() req: IncomingMessage): Promise<SsoProviderDto> {
+    return this.svc.verifyDomains(requireOrg(session), fromNodeHeaders(req.headers));
   }
 
   @OrgRoles(["owner"])

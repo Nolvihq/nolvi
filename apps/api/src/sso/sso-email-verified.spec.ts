@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
-import { addSoleMember, ssoSignIn } from "../test-helpers/sso-flow";
+import { addSoleMember, markProviderDomainVerified, ssoSignIn } from "../test-helpers/sso-flow";
 
 // D10 (M1, revue 02.2) : sur un fournisseur dont le propriétaire n'a pas coché « faire confiance à l'email de l'IdP »,
 // la liaison d'un membre (D2) et la création à la volée (D3) exigent `email_verified === true` dans l'id_token. Cochée,
@@ -98,6 +98,8 @@ describe("e2e SSO : email_verified de l'IdP exigé sauf fournisseur de confiance
       jitRole: "viewer",
     });
     expect(created.status).toBe(201);
+    // D9 : le sujet de cette spec est email_verified, pas la preuve de domaine.
+    await markProviderDomainVerified(app, PROVIDER_ID);
   }, BOOT_TIMEOUT_MS);
 
   afterEach(() => {
