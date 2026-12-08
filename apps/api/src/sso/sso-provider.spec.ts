@@ -168,13 +168,15 @@ describe("e2e /api/orgs/me/sso : création et lecture du fournisseur par l'owner
       jitEnabled: false,
       jitRole: "viewer",
       trustIdpEmail: false,
+      domainVerified: false,
       redirectURI: ssoRedirectUri("acme"),
     });
 
     const read = await get(owner.cookie);
     const readText = await read.text();
     expect(read.status).toBe(200);
-    expect(JSON.parse(readText) as SsoSettingsDto).toEqual({ provider: dto });
+    // La création rend l'état du plugin (non prouvé) ; la lecture suit la fixture qui a marqué le domaine prouvé.
+    expect(JSON.parse(readText) as SsoSettingsDto).toEqual({ provider: { ...dto, domainVerified: true } });
 
     for (const text of [createdText, readText]) {
       expect(text).not.toContain(idp.client.clientSecret);

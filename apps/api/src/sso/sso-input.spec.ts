@@ -88,6 +88,7 @@ describe("toSsoProviderDto", () => {
       jitEnabled: true,
       jitRole: "member",
       trustIdpEmail: false,
+      domainVerified: false,
       redirectURI: "https://nolvi.test/api/auth/sso/callback/acme",
     });
     expect(JSON.stringify(dto)).not.toContain("SECRET-VALUE");
@@ -105,6 +106,15 @@ describe("toSsoProviderDto", () => {
     ["vrai se lit vrai", true, true],
   ])("trustIdpEmail %s (échec fermé, D10)", (_name, stored, expected) => {
     expect(toSsoProviderDto({ ...base, trustIdpEmail: stored }, "u").trustIdpEmail).toBe(expected);
+  });
+
+  it.each([
+    ["nul (ligne antérieure à la colonne) se lit faux", null, false],
+    ["absent se lit faux", undefined, false],
+    ["faux se lit faux", false, false],
+    ["vrai se lit vrai", true, true],
+  ])("domainVerified %s (échec fermé, D9)", (_name, stored, expected) => {
+    expect(toSsoProviderDto({ ...base, domainVerified: stored }, "u").domainVerified).toBe(expected);
   });
 
   it("supporte une configuration illisible sans lever", () => {

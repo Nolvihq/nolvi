@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
 import { startFakeOidcIdp, type FakeOidcIdp } from "../test-helpers/fake-oidc-idp";
@@ -79,6 +80,13 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
   });
 
   describe("tracer : preuve, puis connexion", () => {
+    it("GET rend domainVerified faux tant que la preuve n'est pas faite", async () => {
+      const res = await ownerFetch("GET", "");
+
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as SsoSettingsDto).provider?.domainVerified).toBe(false);
+    });
+
     it("refuse le départ de la connexion SSO tant que le domaine n'est pas prouvé (401, aucune session)", async () => {
       const start = await ssoSignInStart(app, { providerId: PROVIDER_ID });
 
@@ -122,6 +130,57 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
 
     it("le faux DNS a bien reçu la requête : le plugin n'a pas interrogé le réseau", () => {
       expect(dns.queries).toContain(RECORD_NAME);
+    });
+  });
+
+  describe("statut de la preuve et domaines modifiés", () => {
+    const SECOND_DOMAIN = "acme.test";
+    const SECOND_RECORD_NAME = `_nolvi-sso-${PROVIDER_ID}.${SECOND_DOMAIN}`;
+
+    const readProvider = async (): Promise<SsoProviderDto> => {
+      const res = await ownerFetch("GET", "");
+      expect(res.status).toBe(200);
+      return ((await res.json()) as SsoSettingsDto).provider as SsoProviderDto;
+    };
+
+    const memberSignsIn = async (): Promise<void> => {
+      idp.setUser({ sub: "idp-sub-dv-member", email: member.email, name: "Membre", email_verified: true });
+      const result = await ssoSignIn(app, { providerId: PROVIDER_ID });
+      expect(result.location).not.toContain("sso=failed");
+      expect(result.cookie).not.toBe("");
+    };
+
+    it("GET rend domainVerified vrai une fois la preuve faite", async () => {
+      expect((await readProvider()).domainVerified).toBe(true);
+    });
+
+    it("ajouter un domaine remet la preuve à faux : connexion refusée jusqu'à une nouvelle vérification des deux noms", async () => {
+      const patched = await ownerFetch("PATCH", "", { domains: [DOMAIN, SECOND_DOMAIN] });
+      expect(patched.status).toBe(200);
+      expect(((await patched.json()) as SsoProviderDto).domainVerified).toBe(false);
+      expect((await ssoSignInStart(app, { providerId: PROVIDER_ID })).status).toBe(401);
+
+      const { value, records } = await readVerification();
+      expect(records).toEqual([
+        { domain: DOMAIN, name: RECORD_NAME },
+        { domain: SECOND_DOMAIN, name: SECOND_RECORD_NAME },
+      ]);
+      dns.publishTxt(RECORD_NAME, [value]);
+      dns.publishTxt(SECOND_RECORD_NAME, [value]);
+      const verified = await ownerFetch("POST", "/domain-verification/verify");
+
+      expect(verified.status).toBe(200);
+      expect(((await verified.json()) as SsoProviderDto).domainVerified).toBe(true);
+      await memberSignsIn();
+    });
+
+    it("réordonner les mêmes domaines (ou changer la casse) garde la preuve et la connexion", async () => {
+      const patched = await ownerFetch("PATCH", "", { domains: ["ACME.test", DOMAIN] });
+
+      expect(patched.status).toBe(200);
+      expect(((await patched.json()) as SsoProviderDto).domainVerified).toBe(true);
+      expect((await readProvider()).domainVerified).toBe(true);
+      await memberSignsIn();
     });
   });
 });
