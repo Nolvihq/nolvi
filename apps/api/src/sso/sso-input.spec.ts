@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SSO_ERROR_CODE } from "@nolvi/shared";
-import { isAllowedSsoIssuer, mapSsoPluginError, pluginErrorStatus, toSsoProviderDto } from "./sso-input";
+import { isAllowedSsoIssuer, mapSsoPluginError, mapSsoVerificationError, pluginErrorStatus, toSsoProviderDto } from "./sso-input";
 
 // Règles d'entrée pures du module SSO (plan 02.2-05) : émetteur, correspondance des erreurs du plugin, DTO. Sans base.
 // Les messages du plugin sont ceux de @better-auth/sso 1.7.28 : cette spec échoue à la montée de version (D1).
@@ -64,6 +64,53 @@ describe("mapSsoPluginError", () => {
     expect(mapSsoPluginError(pluginError({ message: "autre chose" }, 500))).toBeNull();
     expect(mapSsoPluginError(null)).toBeNull();
     expect(mapSsoPluginError("texte")).toBeNull();
+  });
+});
+
+describe("mapSsoVerificationError (D9)", () => {
+  const DOMAINS = ["nolvi.test", "acme.test"];
+  // Message exact de @better-auth/sso 1.7.28 : seul moyen de savoir quel domaine a échoué. Épinglé ici (T-02.2-67).
+  const failedFor = (domain: string) =>
+    pluginError({ code: "DOMAIN_VERIFICATION_FAILED", message: `Unable to verify domain ownership for ${domain}. Try again later` }, 502);
+
+  it("DOMAIN_VERIFIED (409) donne domain_already_verified", () => {
+    const error = pluginError({ code: "DOMAIN_VERIFIED", message: "Domain has already been verified" }, 409);
+    expect(mapSsoVerificationError(error, DOMAINS)).toEqual({ code: SSO_ERROR_CODE.DOMAIN_ALREADY_VERIFIED });
+  });
+
+  it("NO_PENDING_VERIFICATION (404) donne domain_verification_expired", () => {
+    const error = pluginError({ code: "NO_PENDING_VERIFICATION", message: "No pending domain verification exists" }, 404);
+    expect(mapSsoVerificationError(error, DOMAINS)).toEqual({ code: SSO_ERROR_CODE.DOMAIN_VERIFICATION_EXPIRED });
+  });
+
+  it("DOMAIN_VERIFICATION_FAILED (502) donne domain_verification_failed et le domaine en échec", () => {
+    expect(mapSsoVerificationError(failedFor("acme.test"), DOMAINS)).toEqual({
+      code: SSO_ERROR_CODE.DOMAIN_VERIFICATION_FAILED,
+      domain: "acme.test",
+    });
+  });
+
+  it("ne rend pas un domaine absent de la liste du fournisseur, ni un message qui ne suit pas le gabarit", () => {
+    const outside = mapSsoVerificationError(failedFor("evil.test"), DOMAINS);
+    const otherText = mapSsoVerificationError(
+      pluginError({ code: "DOMAIN_VERIFICATION_FAILED", message: "Unable to verify acme.test" }, 502),
+      DOMAINS,
+    );
+
+    expect(outside).toEqual({ code: SSO_ERROR_CODE.DOMAIN_VERIFICATION_FAILED });
+    expect(outside).not.toHaveProperty("domain");
+    expect(otherText).toEqual({ code: SSO_ERROR_CODE.DOMAIN_VERIFICATION_FAILED });
+  });
+
+  it.each([
+    ["DOMAIN_VERIFICATION_FAILED en 500 (node:dns absent)", pluginError({ code: "DOMAIN_VERIFICATION_FAILED", message: "Unable to verify domain ownership due to server error" }, 500)],
+    ["SSO_PROVIDER_CHANGED", pluginError({ code: "SSO_PROVIDER_CHANGED", message: "x" }, 409)],
+    ["IDENTIFIER_TOO_LONG", pluginError({ code: "IDENTIFIER_TOO_LONG", message: "x" }, 400)],
+    ["INVALID_DOMAIN", pluginError({ code: "INVALID_DOMAIN", message: "Invalid domain" }, 400)],
+    ["une erreur ordinaire", new Error("boom")],
+    ["null", null],
+  ])("rend null pour %s (repli générique)", (_label, error) => {
+    expect(mapSsoVerificationError(error, DOMAINS)).toBeNull();
   });
 });
 

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
@@ -23,6 +23,14 @@ interface VerificationBody {
   records: { domain: string; name: string }[];
 }
 
+// Textes du catalogue de l'API (plan 02.2-14) : la réponse porte ceux-ci, jamais le texte du plugin.
+const FAILED_FR =
+  "Enregistrement TXT introuvable ou différent. Vérifiez-le dans la zone DNS de chaque domaine, puis réessayez : la propagation peut prendre quelques minutes.";
+const FAILED_EN =
+  "TXT record not found or different. Check it in the DNS zone of each domain, then try again: propagation can take a few minutes.";
+const PLUGIN_TEXT = /Unable to verify|Try again later|DOMAIN_VERIFICATION/;
+const VERIFY_LIMIT_PER_MINUTE = 10;
+
 async function orgIdOf(app: TestApp, userId: string): Promise<string> {
   const rows = await app.basePrisma.$queryRaw<{ organizationId: string }[]>`
     SELECT "organizationId" FROM member WHERE "userId" = ${userId} ORDER BY "createdAt" ASC LIMIT 1`;
@@ -36,6 +44,7 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
   let owner: SignedUp;
   let member: SignedUp;
   let orgA: string;
+  let resetThrottle: () => void = () => undefined;
   // Valeur TXT qui a prouvé le premier fournisseur : elle ne doit jamais prouver un fournisseur recréé.
   let provenValue = "";
 
@@ -73,7 +82,24 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
       jitRole: "viewer",
     });
     expect(created.status).toBe(201);
+
+    // La limite de la route de vérification (10 par minute) est partagée par toute la spec : remise à zéro avant chaque
+    // cas, pour que seul le cas dédié atteigne 429.
+    const { getStorageToken } = await import("@nestjs/throttler");
+    const nestApp = (app as unknown as { _nestApp?: { get: (token: unknown, options: object) => unknown } })._nestApp;
+    const storages = (nestApp?.get(getStorageToken(), { strict: false, each: true }) ?? []) as {
+      storage?: Map<string, unknown>;
+      hitExpirations?: Map<string, unknown>;
+    }[];
+    resetThrottle = () => {
+      for (const storage of storages) {
+        storage.storage?.clear();
+        storage.hitExpirations?.clear();
+      }
+    };
   }, BOOT_TIMEOUT_MS);
+
+  beforeEach(() => resetThrottle());
 
   afterAll(async () => {
     dns?.restore();
@@ -264,6 +290,79 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
 
       expect(verify.status).toBe(400);
       expect((await ssoSignInStart(app, { providerId: PROVIDER_ID })).status).toBe(401);
+    });
+  });
+
+  describe("erreurs de vérification traduites (plan 02.2-14)", () => {
+    const SECOND_DOMAIN = "acme.test";
+    const SECOND_RECORD_NAME = `_nolvi-sso-${PROVIDER_ID}.${SECOND_DOMAIN}`;
+
+    const verify = (headers: Record<string, string> = {}) =>
+      fetch(`${app.baseUrl}${SSO_PATH}/domain-verification/verify`, {
+        method: "POST",
+        headers: { cookie: owner.cookie, ...headers },
+      });
+
+    it("TXT absent pour un domaine : 400 domain_verification_failed qui le nomme, en français puis en anglais, sans le texte du plugin", async () => {
+      const patched = await ownerFetch("PATCH", "", { domains: [DOMAIN, SECOND_DOMAIN] });
+      expect(patched.status).toBe(200);
+      const { value } = await readVerification();
+      dns.clear();
+      dns.publishTxt(RECORD_NAME, [value]);
+
+      const fr = await verify();
+      const frText = await fr.text();
+      const en = await verify({ "accept-language": "en" });
+      const enText = await en.text();
+
+      expect(fr.status).toBe(400);
+      expect(JSON.parse(frText)).toMatchObject({ code: "domain_verification_failed", domain: SECOND_DOMAIN, message: FAILED_FR });
+      expect(en.status).toBe(400);
+      expect(JSON.parse(enText)).toMatchObject({ code: "domain_verification_failed", domain: SECOND_DOMAIN, message: FAILED_EN });
+      expect(frText).not.toMatch(PLUGIN_TEXT);
+      expect(enText).not.toMatch(PLUGIN_TEXT);
+    });
+
+    it("jeton expiré : 409 domain_verification_expired, puis la lecture suivante rend une nouvelle valeur", async () => {
+      const { value: before } = await readVerification();
+      await app.basePrisma.$executeRaw`
+        UPDATE verification SET "expiresAt" = now() - interval '1 minute' WHERE identifier = ${`_nolvi-sso-${PROVIDER_ID}`}`;
+
+      const res = await verify();
+
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { code?: string }).code).toBe("domain_verification_expired");
+      const { value: after } = await readVerification();
+      expect(after).not.toBe(before);
+    });
+
+    it("fournisseur déjà vérifié : vérifier et lire le jeton répondent 409 domain_already_verified", async () => {
+      const { value } = await readVerification();
+      dns.publishTxt(RECORD_NAME, [value]);
+      dns.publishTxt(SECOND_RECORD_NAME, [value]);
+      expect((await verify()).status).toBe(200);
+
+      const again = await verify();
+      const read = await ownerFetch("GET", "/domain-verification");
+
+      expect(again.status).toBe(409);
+      expect(((await again.json()) as { code?: string }).code).toBe("domain_already_verified");
+      expect(read.status).toBe(409);
+      expect(((await read.json()) as { code?: string }).code).toBe("domain_already_verified");
+    });
+  });
+
+  describe("limite de la route de vérification (T-02.2-63)", () => {
+    it("la 11e vérification dans la minute répond 429 : l'owner ne peut pas enchaîner les requêtes DNS", async () => {
+      const statuses: number[] = [];
+      for (let call = 0; call < VERIFY_LIMIT_PER_MINUTE; call += 1) {
+        statuses.push((await ownerFetch("POST", "/domain-verification/verify")).status);
+      }
+
+      const over = await ownerFetch("POST", "/domain-verification/verify");
+
+      expect(statuses).not.toContain(429);
+      expect(over.status).toBe(429);
     });
   });
 });
