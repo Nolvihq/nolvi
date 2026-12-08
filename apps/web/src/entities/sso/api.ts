@@ -106,9 +106,13 @@ export function applyVerifiedSsoProvider(queryClient: QueryClient, provider: Sso
   queryClient.removeQueries({ queryKey: SSO_DOMAIN_VERIFICATION_KEY });
 }
 
-/** Les noms et la valeur changent avec les domaines, l'identifiant et le jeton : relus après chaque écriture. */
+/**
+ * Les noms et la valeur changent avec les domaines, l'identifiant et le jeton : après chaque écriture, le cache est
+ * vidé puis relu. Vider (et non seulement invalider) évite d'afficher les enregistrements de l'ancien fournisseur le
+ * temps de la relecture, par exemple après une suppression suivie d'une création.
+ */
 export function refreshSsoDomainVerification(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: SSO_DOMAIN_VERIFICATION_KEY });
+  return queryClient.resetQueries({ queryKey: SSO_DOMAIN_VERIFICATION_KEY });
 }
 
 export function useVerifySsoDomains() {

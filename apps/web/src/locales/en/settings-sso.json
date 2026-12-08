@@ -143,7 +143,7 @@
     "domain_verification_failed": "TXT record not found or different. Check it in the DNS zone of each domain, then try again: propagation can take a few minutes.",
     "domain_verification_failed_for": "TXT record not found or different for {{domain}}. Check it in its DNS zone, then try again: propagation can take a few minutes.",
     "domain_already_verified": "The domains of this provider are already verified.",
-    "domain_verification_expired": "The verification token expired. The new value is shown below: update your TXT records, then try again.",
+    "domain_verification_expired": "The verification token expired. The new value is shown above: update your TXT records, then try again.",
     "verify_generic": "Could not verify the domains. Try again.",
     "verify_load": "Could not load the TXT record to publish."
   }

@@ -81,14 +81,15 @@ describe("cache de la preuve DNS", () => {
     expect(queryClient.getQueryState(SSO_DOMAIN_VERIFICATION_KEY)).toBeUndefined();
   });
 
-  it("refreshSsoDomainVerification invalide le jeton et laisse le fournisseur intact", async () => {
+  it("refreshSsoDomainVerification vide le jeton (jamais les noms de l'ancien fournisseur) et laisse le fournisseur intact", async () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(SSO_DOMAIN_VERIFICATION_KEY, { value: "v", records: [] });
+    queryClient.setQueryData(SSO_DOMAIN_VERIFICATION_KEY, { value: "v", records: [{ domain: "a.test", name: "_x.a.test" }] });
     queryClient.setQueryData(SSO_SETTINGS_KEY, { provider });
 
     await refreshSsoDomainVerification(queryClient);
 
-    expect(queryClient.getQueryState(SSO_DOMAIN_VERIFICATION_KEY)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryData(SSO_DOMAIN_VERIFICATION_KEY)).toBeUndefined();
+    expect(queryClient.getQueryData(SSO_SETTINGS_KEY)).toEqual({ provider });
     expect(queryClient.getQueryState(SSO_SETTINGS_KEY)?.isInvalidated).toBe(false);
   });
 });

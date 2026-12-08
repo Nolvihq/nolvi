@@ -351,7 +351,7 @@ Every listed domain needs its record. When one does not answer, the page names t
 - Once the domains are verified, you may remove the records. Nolvi does not check them again.
 - Adding, removing or renaming a domain asks for a new proof, and SSO sign-in is refused until it is made. Reordering the same domains, or changing their case, does not. If the value expired in the meantime, update every record with the new value.
 - Before the proof, SSO sign-in is refused for everyone, existing members and new accounts alike. The sign-in page shows the same generic error as for any refused SSO sign-in. Password sign-in is not affected.
-- A provider created before this change counts as unverified: SSO sign-in stops until the owner verifies the domains from the same settings page.
+- A provider without a verification status counts as unverified, and the owner verifies it from the same settings page.
 
 ### Who can sign in
 

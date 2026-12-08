@@ -143,7 +143,7 @@
     "domain_verification_failed": "Enregistrement TXT introuvable ou différent. Vérifiez-le dans la zone DNS de chaque domaine, puis réessayez : la propagation peut prendre quelques minutes.",
     "domain_verification_failed_for": "Enregistrement TXT introuvable ou différent pour {{domain}}. Vérifiez-le dans sa zone DNS, puis réessayez : la propagation peut prendre quelques minutes.",
     "domain_already_verified": "Les domaines de ce fournisseur sont déjà vérifiés.",
-    "domain_verification_expired": "Le jeton de vérification a expiré. La nouvelle valeur est affichée ci-dessous : mettez à jour vos enregistrements TXT, puis réessayez.",
+    "domain_verification_expired": "Le jeton de vérification a expiré. La nouvelle valeur est affichée ci-dessus : mettez à jour vos enregistrements TXT, puis réessayez.",
     "verify_generic": "Impossible de vérifier les domaines. Réessayez.",
     "verify_load": "Impossible de charger l'enregistrement TXT à publier."
   }
