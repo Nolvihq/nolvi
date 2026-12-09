@@ -217,16 +217,9 @@ describe("ci.yml : paquet edition et types d'ee/api dans api-tests (D4, D6)", ()
 
 // Les six erreurs de type que l'API porte déjà (fichier, code, message) : le job free-edition les filtre et échoue sur tout le reste.
 const KNOWN_TYPE_ERRORS = [
-  "env-example-boot.spec.ts",
-  "contacts.controller.ts",
-  "portal-files.controller.ts",
-  "TS2339",
-  "TS2694",
-  "TS2322",
-  "SMTP_HOST",
-  "MAIL_FROM",
-  "PAYMENT_LINK_SECRET",
-  "Multer",
+  "env-example-boot\\.spec\\.ts.*error TS2339: Property '(SMTP_HOST|MAIL_FROM|PAYMENT_LINK_SECRET)'",
+  "(contacts|portal-files)\\.controller\\.ts.*error TS2694: Namespace 'global\\.Express' has no exported member 'Multer'",
+  "portal-files\\.controller\\.ts.*error TS2322: ",
 ];
 
 describe("ci.yml : job free-edition (D10, EE-04)", () => {
@@ -274,7 +267,8 @@ describe("ci.yml : job free-edition (D10, EE-04)", () => {
   it("filtre exactement les six erreurs de type connues (fichier, code, message) et échoue si tsc plante sans erreur de type", () => {
     const step = free().steps.find((s) => (s.run ?? "").includes("tsc -p apps/api/tsconfig.json"));
     const run = step?.run ?? "";
-    for (const file of KNOWN_TYPE_ERRORS) expect(run, file).toContain(file);
+    // Chaque motif du filtre figure tel quel dans l'étape (fichier, code et message de l'erreur).
+    for (const known of KNOWN_TYPE_ERRORS) expect(run, known).toContain(known);
     expect(run).toContain("error TS");
     expect(run).toContain("set +e");
     expect(run).not.toMatch(/\|\|\s*true/);
