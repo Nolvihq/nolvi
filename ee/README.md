@@ -26,7 +26,7 @@ components that run elsewhere stay elsewhere.
 
 | Component | License | Where it runs | Link with ee code |
 |-----------|---------|---------------|-------------------|
-| npm dependencies of the API | checked one by one | API process | Same process. Each package stays a separate file and is never inlined into `ee.js`. `node scripts/licenses-audit.mjs check-ee-process` fails on any package without a branch outside GPL and AGPL |
+| npm dependencies of the API | checked one by one | API process | Same process. Each package stays a separate file and is never inlined into `ee.js`. `node scripts/licenses-audit.mjs check-npm` blocks any package without a branch outside GPL and AGPL, and `check-ee-process` reports the weak copyleft packages and OR choices loaded by this process |
 | lightningcss | MPL-2.0 | API process | Same process, separate unmodified file |
 | node-forge | BSD-3-Clause OR GPL-2.0 | API process | Same process, used under BSD-3-Clause |
 | Chromium | BSD-3-Clause, plus third-party parts under their own licenses | Child process of the API, started by Puppeteer | None: the API talks to it over the DevTools protocol |

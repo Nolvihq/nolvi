@@ -21,8 +21,8 @@ import {
 //                                                  code 1 si une licence est incompatible ou inconnue.
 //   node scripts/licenses-audit.mjs check-ee-process
 //                                                  EE-05 : fermeture de production du processus api (celui qui charge
-//                                                  dist/ee.js) ; code 1 si une dépendance n'a aucune branche hors GPL
-//                                                  ou AGPL ; liste les copylefts faibles et les choix OR.
+//                                                  dist/ee.js) ; liste les copylefts faibles et les choix OR. Le blocage
+//                                                  vient de check-npm (même règle) ; code 1 ici aussi, en second filet.
 //   node scripts/licenses-audit.mjs check-python <json>
 //                                                  même contrôle sur l'inventaire de scripts/python-licenses.py,
 //                                                  lu dans l'image Factur-X.
@@ -124,6 +124,9 @@ function checkNpm() {
 }
 
 // EE-05 : le processus api charge dist/ee.js, aucune de ses dépendances de production ne doit être GPL ou AGPL seule.
+// Le blocage vient déjà de check-npm : il évalue tous les paquets du workspace avec la même règle, et la fermeture de
+// production de l'API en est un sous-ensemble. Cette commande ajoute le rapport (copylefts faibles chargés, choix OR) et
+// reste un second filet sur la seule fermeture de production.
 function checkEeProcess() {
   const packages = assertInventoryFloor(readNpmInventory(["--prod"], eeProcessFilters()), MIN_API_PROD_PACKAGES, "npm (processus api)");
   const { blocked, weakCopyleft, choices } = classifyEeProcess(packages);
