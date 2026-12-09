@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertEditionTree, editionMode } from "./support/edition-mode";
@@ -183,5 +183,83 @@ describe("garde ee-boundary : ee/ ne duplique aucun singleton du libre", () => {
     expect(files.length).toBeGreaterThanOrEqual(1);
     const violations = files.flatMap((file) => valueImportsOfNolvi(readText(file)).map((specifier) => `${file} -> ${specifier}`));
     expect(violations).toEqual([]);
+  });
+});
+
+// --- En-têtes et étiquettes d'ee/ ---------------------------------------------------------------------------------
+
+const EE_SPDX = "SPDX-License-Identifier: LicenseRef-Nolvi-EE";
+// Fichiers d'ee/ sans en-tête : le texte de la licence et deux fichiers de configuration JSON (pas de commentaire possible).
+const EE_WITHOUT_HEADER = new Set(["ee/LICENSE", "ee/api/project.json", "ee/api/tsconfig.json"]);
+
+describe("garde ee-boundary : en-têtes et étiquettes d'ee/", () => {
+  if (editionMode() === "free") {
+    it("en édition libre, ee/ est absent et les contrôles d'en-têtes et d'étiquettes sont remplacés par cette assertion", () => {
+      assertEditionTree("free");
+      expect(existsSync(`${ROOT}/ee`)).toBe(false);
+    });
+    return;
+  }
+
+  const eeFiles = listFiles("ee", () => true);
+
+  it("chaque fichier d'ee/ porte l'identifiant SPDX LicenseRef-Nolvi-EE dans ses trois premières lignes", () => {
+    const withHeader = eeFiles.filter((file) => !EE_WITHOUT_HEADER.has(file));
+    expect(withHeader.length).toBeGreaterThanOrEqual(1);
+    const firstThreeLines = (file: string): string => readText(file).split(/\r?\n/).slice(0, 3).join("\n");
+    const missing = withHeader.filter((file) => !firstThreeLines(file).includes(EE_SPDX));
+    expect(missing).toEqual([]);
+  });
+
+  it("le nom du titulaire n'apparaît que dans ee/LICENSE (D2)", () => {
+    const holders = eeFiles.filter((file) => file !== "ee/LICENSE" && readText(file).includes("Copyright"));
+    expect(holders).toEqual([]);
+  });
+
+  it("ee/api est étiqueté scope:ee et type:ee, jamais type:domain, et sans package.json", () => {
+    const project = JSON.parse(readText("ee/api/project.json")) as { tags?: string[] };
+    expect(project.tags).toEqual(expect.arrayContaining(["scope:ee", "type:ee"]));
+    expect(project.tags).not.toContain("type:domain");
+    expect(eeFiles.filter((file) => file.endsWith("/package.json") || file === "ee/package.json")).toEqual([]);
+  });
+});
+
+// --- Contrainte de dépendance ESLint -------------------------------------------------------------------------------
+
+interface DepConstraint {
+  sourceTag: string;
+  onlyDependOnLibsWithTags: string[];
+}
+
+// Les depConstraints de la règle @nx/enforce-module-boundaries, sur l'entrée de configuration qui couvre tous les fichiers.
+async function depConstraints(): Promise<DepConstraint[]> {
+  const { default: config } = (await import("../eslint.config.mjs")) as unknown as {
+    default: { files?: string[]; rules?: Record<string, unknown> }[];
+  };
+  const entry = config.find((item) => item.files?.includes("**/*.tsx") && item.rules?.["@nx/enforce-module-boundaries"]);
+  const rule = entry?.rules?.["@nx/enforce-module-boundaries"] as [string, { depConstraints: DepConstraint[] }] | undefined;
+  if (!rule) throw new Error("depConstraints introuvables dans eslint.config.mjs");
+  return rule[1].depConstraints;
+}
+
+describe("garde ee-boundary : contrainte scope:ee et contrat documenté", () => {
+  it("une seule contrainte scope:ee, qui n'autorise que ee et le libre", async () => {
+    const constraints = await depConstraints();
+    const eeConstraints = constraints.filter((constraint) => constraint.sourceTag === "scope:ee");
+    expect(eeConstraints).toHaveLength(1);
+    expect(eeConstraints[0].onlyDependOnLibsWithTags).toEqual(["scope:ee", "type:shared", "type:domain", "type:domain-api", "type:db"]);
+  });
+
+  it("aucune autre contrainte n'autorise scope:ee ni type:ee : le libre ne dépend jamais d'ee", async () => {
+    const constraints = await depConstraints();
+    const allowingEe = constraints
+      .filter((constraint) => constraint.sourceTag !== "scope:ee")
+      .filter((constraint) => constraint.onlyDependOnLibsWithTags.some((tag) => tag === "scope:ee" || tag === "type:ee"));
+    expect(allowingEe).toEqual([]);
+  });
+
+  it("MODULES.md documente @nolvi/edition, le dossier ee/, ses étiquettes et la règle à sens unique", () => {
+    const modules = readText("MODULES.md");
+    for (const text of ["@nolvi/edition", "scope:ee", "type:ee", "ee/"]) expect(modules).toContain(text);
   });
 });
