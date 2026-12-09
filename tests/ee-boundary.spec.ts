@@ -385,3 +385,54 @@ describe("documents : FAQ AGPL (EE-07)", () => {
     expect(readme).not.toMatch(/gnu\.org/i);
   });
 });
+
+// --- Documents : règles ee pour agents et contributeurs (EE-06) ------------------------------------------------------
+
+// Texte d'un titre de niveau `level` jusqu'au titre suivant de niveau inférieur ou égal (hors blocs de code).
+function headingBlock(markdown: string, heading: string, level: number): string {
+  const lines = lf(markdown).split("\n");
+  const marker = `${"#".repeat(level)} `;
+  let inFence = false;
+  let start = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (inFence) continue;
+    const match = /^(#+) /.exec(line);
+    if (start >= 0 && match && match[1].length <= level) return lines.slice(start, index).join("\n");
+    if (start < 0 && line === `${marker}${heading}`) start = index;
+  }
+  return start >= 0 ? lines.slice(start).join("\n") : "";
+}
+
+describe("documents : règles ee pour agents et contributeurs (EE-06)", () => {
+  it("AGENTS.md interdit de toucher ee/ sans demande explicite et nomme la garde et ee/LICENSE", () => {
+    const rules = headingBlock(readText("AGENTS.md"), "Rules that are enforced", 2);
+    for (const text of ["ee/", "`ee/LICENSE`", "explicitly", "tests/ee-boundary.spec.ts"]) expect(rules).toContain(text);
+  });
+
+  it("CONTRIBUTING.md a « The ee/ directory » entre « Pull request » et « CLA »", () => {
+    const contributing = lf(readText("CONTRIBUTING.md"));
+    const headings = contributing.split("\n").filter((line) => /^### /.test(line));
+    const eeIndex = headings.indexOf("### The `ee/` directory");
+    expect(eeIndex).toBeGreaterThanOrEqual(0);
+    expect(headings.indexOf("### Pull request")).toBe(eeIndex - 1);
+    expect(headings.indexOf("### CLA")).toBe(eeIndex + 1);
+  });
+
+  it("la section ee/ de CONTRIBUTING.md exige un accord préalable et dit que le libre ne dépend jamais d'ee/", () => {
+    const block = headingBlock(readText("CONTRIBUTING.md"), "The `ee/` directory", 3);
+    expect(block).toContain("Nolvi Enterprise License");
+    expect(block).toMatch(/not touch `ee\/` unless the maintainer/);
+    expect(block).toContain("is closed");
+    expect(block).toContain("never depends on `ee/`");
+  });
+
+  it("le CHANGELOG [Unreleased] annonce ee/, l'édition libre inchangée et NOLVI_LICENSE_KEY, avec un lien vers UPGRADE.md", () => {
+    const unreleased = headingBlock(readText("CHANGELOG.md"), "[Unreleased]", 2);
+    for (const text of ["`ee/`", "NOLVI_LICENSE_KEY", "AGPL FAQ"]) expect(unreleased).toContain(text);
+    const anchor = "UPGRADE.md#enterprise-edition-directory-ee";
+    expect(unreleased).toContain(anchor);
+    expect(lf(readText("UPGRADE.md"))).toContain("## Enterprise edition directory (ee/)");
+  });
+});
