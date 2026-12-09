@@ -153,6 +153,7 @@ jobs:
       # Puis les gardes de la phase 1 v1.4 (release, env, hygiene, licences, communaute, CLA, docs, cablage CI) et les
       # gardes racine d'avant la phase restees hors CI (traductions, tirets, correspondance des erreurs Factur-X),
       # listees par nom : la CI ne lance pas tout le projet root. tests/ci-wiring.spec.ts verifie cette liste.
+      # Puis les gardes du cadre ee (phase 02.3) : chargement d'ee/ (EE-03), bundle sans ee/ (EE-02), frontiere de licence.
       - name: Module contract
         if: ${{ !cancelled() }}
         run: >-
@@ -166,6 +167,7 @@ jobs:
           tests/release-artefacts.spec.ts
           tests/i18n-parity.spec.ts tests/i18n-keys.spec.ts tests/i18n-hardcoded-french.spec.ts
           tests/visible-text-dashes.spec.ts tests/facturx-error-map.spec.ts
+          tests/ee-load.spec.ts tests/ee-build.spec.ts tests/ee-boundary.spec.ts
 
       # Chaine de migrations (`prisma migrate deploy`, D-11) + isolation, garde anti `db push`.
       - name: Database migrations + isolation (migrate deploy, D-11)
@@ -181,6 +183,112 @@ jobs:
 
       # Suite API complete.
       - name: API full suite
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --root apps/api
+
+  # Edition libre (phase 02.3, D10, EE-04) : le depot SANS ee/. Le dossier est supprime du DISQUE juste apres le
+  # checkout (`rm -rf ee`), jamais de l'index git : tests/oss-community.spec.ts et tests/readme-releasing.spec.ts lisent
+  # l'index et doivent voir les memes fichiers que GitHub. NOLVI_FREE_EDITION=1 bascule les specs ee sur leur branche
+  # libre (tests/support/edition-mode.ts) ; un drapeau qui ne correspond pas a l'arbre fait echouer la garde.
+  # Rien ne doit dependre d'ee/ : bundle, types, lint, gardes racine, paquet edition et suite API complete passent sans lui.
+  # Marquer "free-edition" comme check requis apres son premier passage au vert sur main (RELEASING.md).
+  free-edition:
+    name: free-edition
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+      # Memes valeurs de TEST que api-tests (jamais de vrais secrets).
+      BETTER_AUTH_SECRET: test-secret-not-for-prod-min32-padding
+      STRIPE_SECRET_KEY: sk_test_not_for_prod
+      PORTAL_JWT_SECRET: test-portal-secret-32chars-minimum-ok
+      WEBHOOK_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      PAYMENT_LINK_SECRET: test-payment-link-secret-min-32-chars-ok
+      NOLVI_FREE_EDITION: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Remove ee/ (free edition)
+        run: |
+          rm -rf ee
+          test ! -e ee
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma generate
+        run: pnpm --filter @nolvi/db exec prisma generate
+        env:
+          DATABASE_URL: postgresql://build:build@localhost:5432/build
+
+      # Meme build que le Dockerfile, sans ee/ : le bundle ne doit pas produire dist/ee.js.
+      - name: API bundle without ee
+        run: |
+          node apps/api/esbuild.mjs
+          test ! -e apps/api/dist/ee.js
+
+      # Types du paquet edition, puis de l'API. L'API porte six erreurs de type anterieures a la phase (le filtre
+      # ci-dessous les connait une par une, fichier, code et message) : env-example-boot.spec.ts TS2339 sur SMTP_HOST,
+      # MAIL_FROM et PAYMENT_LINK_SECRET ; contacts.controller.ts et portal-files.controller.ts TS2694 sur Multer
+      # (@types/multer absent) ; portal-files.controller.ts TS2322 (orgId manquant). Toute autre erreur rend le job rouge,
+      # de meme qu'un tsc qui s'arrete en erreur sans afficher d'erreur de type (plantage).
+      - name: Type check
+        run: |
+          pnpm exec tsc -p packages/edition/tsconfig.json --noEmit
+          KNOWN="env-example-boot\.spec\.ts.*error TS2339: Property '(SMTP_HOST|MAIL_FROM|PAYMENT_LINK_SECRET)'|(contacts|portal-files)\.controller\.ts.*error TS2694: Namespace 'global\.Express' has no exported member 'Multer'|portal-files\.controller\.ts.*error TS2322: "
+          LOG="$RUNNER_TEMP/tsc-api.log"
+          set +e
+          pnpm exec tsc -p apps/api/tsconfig.json --noEmit --pretty false > "$LOG" 2>&1
+          code=$?
+          cat "$LOG"
+          total=$(grep -c "error TS" "$LOG")
+          unknown=$(grep "error TS" "$LOG" | grep -v -E "$KNOWN")
+          if [ -n "$unknown" ]; then
+            echo "Unexpected type error(s):"
+            echo "$unknown"
+            exit 1
+          fi
+          if [ "$code" -ne 0 ] && [ "$total" -eq 0 ]; then
+            echo "tsc exited with $code without any type error: crash, not a clean run"
+            exit 1
+          fi
+          echo "Type check: only the known type errors remain ($total)"
+
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: pnpm exec eslint apps packages
+
+      # Memes specs que l'etape Module contract de api-tests, dans le meme ordre (tests/ci-wiring.spec.ts compare les deux listes).
+      - name: Root guards (free edition)
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec vitest run --project root
+          tests/module-contract.spec.ts tests/agent-ready.spec.ts tests/api-bundle-externals.spec.ts
+          tests/api-dependency-pins.spec.ts tests/dev-migrate-tsx.spec.ts tests/no-library-self-run.spec.ts
+          tests/release-workflow.spec.ts tests/init-env.spec.ts tests/repo-hygiene.spec.ts tests/licenses.spec.ts
+          tests/oss-community.spec.ts tests/cla-workflow.spec.ts tests/portal-image.spec.ts tests/dev-setup.spec.ts
+          tests/public-docs.spec.ts tests/readme-releasing.spec.ts tests/ci-wiring.spec.ts tests/docs-links.spec.ts
+          tests/i18n-docs.spec.ts tests/phase1-ops-guards.spec.ts tests/nolvi-version.spec.ts
+          tests/release-artefacts.spec.ts
+          tests/i18n-parity.spec.ts tests/i18n-keys.spec.ts tests/i18n-hardcoded-french.spec.ts
+          tests/visible-text-dashes.spec.ts tests/facturx-error-map.spec.ts
+          tests/ee-load.spec.ts tests/ee-build.spec.ts tests/ee-boundary.spec.ts
+
+      - name: Edition package
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --root packages/edition
+
+      - name: API full suite (free edition)
         if: ${{ !cancelled() }}
         run: pnpm exec vitest run --root apps/api
 
