@@ -87,6 +87,8 @@ export async function resolveEeModule(deps: EditionDeps): Promise<DynamicModule 
   const created = createEeModule(entry, license, log);
   if (!created) return null;
 
-  log("info", `Enterprise edition loaded (kid ${license.kid}, customer ${license.customer}, expires ${license.expiresAt.toISOString()})`);
+  // Le nom du client vient de la charge signée sans restriction de caractères : JSON.stringify échappe saut de ligne et
+  // caractères de contrôle, la ligne de journal reste une seule ligne.
+  log("info", `Enterprise edition loaded (kid ${license.kid}, customer ${JSON.stringify(license.customer)}, expires ${license.expiresAt.toISOString()})`);
   return created;
 }

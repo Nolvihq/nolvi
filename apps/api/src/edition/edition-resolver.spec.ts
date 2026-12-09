@@ -207,6 +207,21 @@ describe("resolveEeModule : chemins dégradés du bundle (D7)", () => {
   });
 });
 
+describe("resolveEeModule, nom du client dans le journal", () => {
+  it("un nom de client avec saut de ligne et caractère de contrôle reste sur une seule ligne de journal", async () => {
+    const { now, signer, publicKeys, log } = setup();
+    const customer = "Acme\nWARN fausse ligne\u001b[31m";
+    const token = signer.sign({ sub: customer });
+    const entry: EeEntry = { createModule: () => ({ module: FakeEeModule }) };
+
+    await resolveEeModule({ licenseKey: token, publicKeys, now, log, loadEntry: async () => entry });
+
+    const [, line] = log.mock.calls[0];
+    expect(line).not.toMatch(/[\u0000-\u001f]/);
+    expect(line).toContain(JSON.stringify(customer));
+  });
+});
+
 describe("EditionModule.registerAsync", () => {
   it("sans clé : module vide, sans imports, contrôleurs ni fournisseurs", async () => {
     const result = await EditionModule.registerAsync(async () => undefined);

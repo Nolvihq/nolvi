@@ -168,14 +168,13 @@ export function verifyLicenseKey(token: string, { publicKeys, now }: VerifyLicen
   if (outOfWindow) return outOfWindow;
 
   const { sub, iat, exp, features } = claims.value;
-  return {
-    ok: true,
-    license: {
-      kid: found.value.kid,
-      customer: sub,
-      issuedAt: new Date(iat * MS_PER_SECOND),
-      expiresAt: new Date(exp * MS_PER_SECOND),
-      features,
-    },
-  };
+  // Licence et liste figées : `readonly` n'existe qu'au niveau du type, et le code d'ee/ reçoit cet objet par `host.license`.
+  const license: VerifiedLicense = Object.freeze({
+    kid: found.value.kid,
+    customer: sub,
+    issuedAt: new Date(iat * MS_PER_SECOND),
+    expiresAt: new Date(exp * MS_PER_SECOND),
+    features: Object.freeze([...features]),
+  });
+  return { ok: true, license };
 }

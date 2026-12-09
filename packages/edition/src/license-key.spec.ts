@@ -87,6 +87,21 @@ describe("verifyLicenseKey : clé valide", () => {
     });
   });
 
+  it("rend une licence figée, avec une liste de fonctionnalités figée : ee/ ne peut pas la modifier", () => {
+    const signer = newSigner();
+    const token = buildToken(signer, { payload: { features: ["sso"] } });
+
+    const check = verifyLicenseKey(token, { publicKeys: signer.publicKeys, now: NOW });
+
+    if (!check.ok) throw new Error("la clé aurait dû être acceptée");
+    const { license } = check;
+    expect(Object.isFrozen(license)).toBe(true);
+    expect(Object.isFrozen(license.features)).toBe(true);
+    expect(() => (license as { customer: string }).customer = "autre").toThrow(TypeError);
+    expect(() => (license.features as string[]).push("payant")).toThrow(TypeError);
+    expect(license.features).toEqual(["sso"]);
+  });
+
   it("accepte exactement MAX_LICENSE_FEATURES fonctionnalités et un client de MAX_LICENSE_SUBJECT_LENGTH caractères", () => {
     const signer = newSigner();
     const features = Array.from({ length: MAX_LICENSE_FEATURES }, (_, index) => `feature-${index}`);
