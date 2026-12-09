@@ -283,6 +283,13 @@ describe("verifyLicenseKey : fenêtre de validité et tolérance d'horloge (D7)"
     const payload = { iat: NOW_S + SKEW_S, exp: NOW_S + ONE_DAY_S };
     expect(refusal(buildToken(signer, { payload }), signer)).toBe("ok");
   });
+
+  it("refuse une horloge invalide (Invalid Date) au lieu d'accepter sans contrôle de date", () => {
+    const signer = newSigner();
+    const token = buildToken(signer, { payload: claims });
+    expect(() => verifyLicenseKey(token, { publicKeys: signer.publicKeys, now: new Date(Number.NaN) })).not.toThrow();
+    expect(refusal(token, signer, new Date(Number.NaN))).not.toBe("ok");
+  });
 });
 
 describe("verifyLicenseKey : ne lève jamais (T-02.3-12)", () => {

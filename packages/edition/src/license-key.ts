@@ -136,9 +136,14 @@ function readPayload(segment: string): Step<Claims> {
   return { ok: true, value: { sub, iat, exp, features } };
 }
 
-/** Fenêtre de validité avec la seule tolérance d'horloge : pas de période de grâce (D7). */
+/**
+ * Fenêtre de validité avec la seule tolérance d'horloge : pas de période de grâce (D7).
+ * Une horloge invalide (Invalid Date, getTime() vaut NaN) est refusée : les deux comparaisons seraient
+ * fausses et la clé passerait sans aucun contrôle de date.
+ */
 function checkWindow({ iat, exp }: Claims, now: Date): Refusal | null {
   const time = now.getTime();
+  if (!Number.isFinite(time)) return reject("not-yet-valid");
   if (time > exp * MS_PER_SECOND + LICENSE_CLOCK_SKEW_MS) return reject("expired");
   if (iat * MS_PER_SECOND - LICENSE_CLOCK_SKEW_MS > time) return reject("not-yet-valid");
   return null;
