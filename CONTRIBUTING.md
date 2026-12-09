@@ -156,6 +156,12 @@ Push your branch to your fork and open a pull request against `main`. Fill in th
 related issue, how to test, and the checklist. Keep the pull request focused; a large change is easier to review in
 several pull requests.
 
+### The `ee/` directory
+
+`ee/` holds source-available code under the Nolvi Enterprise License, not the AGPL. Pull requests from outside the
+maintainer team do not touch `ee/` unless the maintainer has agreed to it in an issue first. A pull request that
+changes `ee/` without that agreement is closed. The free edition never depends on `ee/`.
+
 ### CLA
 
 On your first pull request, the CLA check asks you to sign the [Contributor License Agreement](.github/CLA.md). Read it,
