@@ -1,12 +1,15 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  EE_PROCESS_UNDECLARED_PACKAGES,
   NOTICE_SECTIONS,
   assertInventoryFloor,
   OVERRIDES,
+  classifyEeProcess,
   classifyPython,
+  eeProcessFilters,
   effectiveLicense,
   evaluateExpression,
   extractSection,
@@ -547,7 +550,7 @@ describe("assertInventoryFloor (MD-02)", () => {
     expect(checked).toBe(packages);
   });
 
-  it("licenses-audit.mjs applique le plancher à check-npm (prod et dev) et à write, aucune lecture npm n'y échappe", () => {
+  it("licenses-audit.mjs applique le plancher à toute lecture npm (check-npm, write, check-ee-process), aucune n'y échappe", () => {
     // Arrange
     const source = readFileSync(resolve(ROOT, "scripts/licenses-audit.mjs"), "utf8");
 
@@ -555,8 +558,169 @@ describe("assertInventoryFloor (MD-02)", () => {
     const reads = source.match(/readNpmInventory\(/g) ?? [];
     const floored = source.match(/assertInventoryFloor\(readNpmInventory\(/g) ?? [];
 
-    // Assert : la définition plus les deux appels gardés, rien d'autre.
-    expect(reads).toHaveLength(3);
-    expect(floored).toHaveLength(2);
+    // Assert : la définition plus trois appels gardés, rien d'autre.
+    expect(reads).toHaveLength(4);
+    expect(floored).toHaveLength(3);
+  });
+
+  it("la lecture de check-ee-process est plafonnée et passe par eeProcessFilters(), avant « licenses »", () => {
+    // Arrange
+    const source = readFileSync(resolve(ROOT, "scripts/licenses-audit.mjs"), "utf8");
+
+    // Act
+    const call = source.match(/assertInventoryFloor\(readNpmInventory\(\["--prod"\], eeProcessFilters\(\)\)/g) ?? [];
+    const spawned = source.match(/\[\.\.\.leadingArgs, "licenses", "list"/g) ?? [];
+
+    // Assert
+    expect(call).toHaveLength(1);
+    expect(spawned).toHaveLength(1);
+  });
+});
+
+describe("classifyEeProcess (EE-05)", () => {
+  const pkg = (name: string, license: string) => ({ name, versions: ["1.0.0"], license });
+
+  it("laisse passer une dépendance permissive sans rien classer", () => {
+    // Act
+    const result = classifyEeProcess([pkg("a", "MIT")]);
+
+    // Assert
+    expect(result).toEqual({ blocked: [], weakCopyleft: [], choices: [] });
+  });
+
+  it.each(["GPL-3.0-only", "AGPL-3.0-or-later", "GPL-2.0-only AND MIT"])("bloque %s avec sa raison", (license) => {
+    // Act
+    const { blocked } = classifyEeProcess([pkg("fort", license)]);
+
+    // Assert
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0]).toMatchObject({ name: "fort", license });
+    expect(blocked[0].reason).toMatch(/denied/);
+  });
+
+  it.each(["", "UNKNOWN"])("bloque la licence inconnue %j", (license) => {
+    // Act
+    const { blocked } = classifyEeProcess([pkg("inconnu", license)]);
+
+    // Assert
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0].reason).toMatch(/unknown licence/);
+  });
+
+  it.each(["(BSD-3-Clause OR GPL-2.0)", "GPL-3.0-or-later OR MPL-2.0"])("range %s parmi les choix, sans bloquer", (license) => {
+    // Act
+    const result = classifyEeProcess([pkg("choix", license)]);
+
+    // Assert
+    expect(result.blocked).toEqual([]);
+    expect(result.choices).toEqual([{ name: "choix", license }]);
+    expect(result.weakCopyleft).toEqual([]);
+  });
+
+  it.each(["MPL-2.0", "LGPL-3.0-or-later"])("range %s parmi les copylefts faibles", (license) => {
+    // Act
+    const result = classifyEeProcess([pkg("faible", license)]);
+
+    // Assert
+    expect(result.blocked).toEqual([]);
+    expect(result.weakCopyleft).toEqual([{ name: "faible", license }]);
+  });
+
+  it.each(["EPL-2.0", "CDDL-1.0"])("bloque %s tant que la politique ne l'autorise pas, sans le ranger en copyleft faible", (license) => {
+    // Act
+    const result = classifyEeProcess([pkg("hors-politique", license)]);
+
+    // Assert
+    expect(result.blocked).toHaveLength(1);
+    expect(result.weakCopyleft).toEqual([]);
+  });
+
+  it("laisse un binaire de plateforme MPL-2.0 hors des copylefts faibles", () => {
+    // Act
+    const result = classifyEeProcess([pkg("lightningcss-linux-x64-gnu", "MPL-2.0"), pkg("lightningcss", "MPL-2.0")]);
+
+    // Assert
+    expect(result.weakCopyleft.map((entry: { name: string }) => entry.name)).toEqual(["lightningcss"]);
+  });
+
+  it("évalue quand même un binaire de plateforme pour le blocage", () => {
+    // Act
+    const { blocked } = classifyEeProcess([pkg("foo-linux-x64-gnu", "GPL-3.0-only")]);
+
+    // Assert
+    expect(blocked.map((entry: { name: string }) => entry.name)).toEqual(["foo-linux-x64-gnu"]);
+  });
+
+  it("applique la surcharge passée avant l'évaluation", () => {
+    // Arrange
+    const overrides = { "node-forge": { license: "GPL-2.0-only", reason: "test", source: "test" } };
+
+    // Act
+    const { blocked, choices } = classifyEeProcess([pkg("node-forge", "(BSD-3-Clause OR GPL-2.0)")], overrides);
+
+    // Assert
+    expect(choices).toEqual([]);
+    expect(blocked.map((entry: { name: string }) => entry.name)).toEqual(["node-forge"]);
+  });
+
+  it("ne modifie pas l'entrée et trie chaque liste par nom", () => {
+    // Arrange
+    const input = [pkg("zeta", "MPL-2.0"), pkg("alpha", "MPL-2.0"), pkg("mid", "MIT")];
+    const snapshot = JSON.parse(JSON.stringify(input));
+
+    // Act
+    const { weakCopyleft } = classifyEeProcess(input);
+
+    // Assert
+    expect(input).toEqual(snapshot);
+    expect(weakCopyleft.map((entry: { name: string }) => entry.name)).toEqual(["alpha", "zeta"]);
+  });
+});
+
+// Paquets du workspace importés par apps/api/src sans figurer dans apps/api/package.json : hors de « pnpm --filter api ».
+function undeclaredWorkspaceImports(): { names: string[]; scanned: number } {
+  const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+  const paths: Record<string, string[]> = readJson(resolve(ROOT, "tsconfig.base.json")).compilerOptions.paths;
+  const declared = readJson(resolve(ROOT, "apps/api/package.json")).dependencies ?? {};
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = resolve(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".spec.ts")) files.push(full);
+    }
+  };
+  walk(resolve(ROOT, "apps/api/src"));
+  const imported = new Set<string>();
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    for (const match of text.matchAll(/(?:from\s+|import\()\s*["'](@nolvi\/[a-z-]+)["']/g)) imported.add(match[1]);
+  }
+  const names = [...imported].filter((name) => {
+    const entry = paths[name]?.[0];
+    if (!entry || declared[name]) return false;
+    // Le dossier du paquet est le parent de src/ : sans package.json, il n'a aucune dépendance propre à auditer.
+    const folder = resolve(ROOT, entry.split("/src/")[0]);
+    return existsSync(resolve(folder, "package.json"));
+  });
+  return { names: names.sort(), scanned: files.length };
+}
+
+describe("fermeture auditée du processus api (EE-05, T-02.3-37)", () => {
+  it("eeProcessFilters() commence par api puis ajoute un --filter par import non déclaré", () => {
+    // Act
+    const filters = eeProcessFilters();
+
+    // Assert
+    expect(filters).toEqual(["--filter", "api", "--filter", "@nolvi/invoicing"]);
+  });
+
+  it("EE_PROCESS_UNDECLARED_PACKAGES suit les imports réels de apps/api/src", () => {
+    // Act
+    const { names, scanned } = undeclaredWorkspaceImports();
+
+    // Assert
+    expect(scanned).toBeGreaterThanOrEqual(50);
+    expect([...EE_PROCESS_UNDECLARED_PACKAGES].sort()).toEqual(names);
   });
 });
