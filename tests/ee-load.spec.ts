@@ -149,7 +149,9 @@ describe("vrai ee/ : build et chargement natif selon l'édition", () => {
     expect(builtReal).toBe(true);
     expect(existsSync(join(realOutDir, "ee.js"))).toBe(true);
     const outcome = runCase("valid", realBundle);
-    expect(outcome).toMatchObject({ loaded: true, moduleName: "EnterpriseModule" });
+    // Le décorateur compilé par SWC peut suffixer le nom de la classe (EnterpriseModule2) : on tolère un numéro.
+    expect(outcome).toMatchObject({ loaded: true });
+    expect(outcome.moduleName).toMatch(/^EnterpriseModule\d*$/);
     expect(outcome.logs).toHaveLength(1);
     expect(outcome.logs[0]).toMatchObject({ level: "info" });
     expectNoTokenInLogs(outcome);
