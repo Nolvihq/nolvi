@@ -42,6 +42,9 @@ plain Node process, and `apps/api/src/test-helpers/license-token.ts` signs keys 
   schema allows (200 control characters in `sub`, 64 features of 64 characters, compact JSON) is about 7.6 KB, so every
   valid key fits. The limit assumes the issuing tool writes compact JSON: a pretty-printed payload can go over it and is
   refused as `too-long`.
+- The expiry is checked once, at boot, when `EditionModule.registerAsync` runs. A key that expires while the API runs
+  stays active until the next restart, and there is no revocation. A paid feature must not assume continuous
+  enforcement; add a periodic re-check when the first one ships.
 - Only the clock tolerance applies to the validity window: an expired key gives the free edition, with no grace period.
 - The API resolver (`resolveEeModule`) logs reason codes and error names only, never a key, a segment or an error
   message, because a message can echo the key.
