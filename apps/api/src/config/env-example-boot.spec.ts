@@ -157,10 +157,14 @@ describe("boot réel avec les valeurs vides de .env.example", () => {
   });
 
   it("reste en édition libre : une seule ligne Edition, de niveau info, et aucun avertissement Edition", () => {
-    const infoLines = info.mock.calls.filter((call: unknown[]) => call[1] === "Edition");
+    // Nest range le contexte dans l'instance du Logger (this.context), pas dans les arguments : on lit mock.contexts.
+    const fromEdition = (spy: ReturnType<typeof vi.spyOn>): string[] =>
+      spy.mock.calls
+        .filter((_call: unknown[], index: number) => (spy.mock.contexts[index] as { context?: string }).context === "Edition")
+        .map((call: unknown[]) => String(call[0]));
+    const infoLines = fromEdition(info);
     expect(infoLines).toHaveLength(1);
-    expect(String(infoLines[0][0])).toContain("free edition");
-    const warnLines = warn.mock.calls.filter((call: unknown[]) => call[1] === "Edition");
-    expect(warnLines).toHaveLength(0);
+    expect(infoLines[0]).toContain("free edition");
+    expect(fromEdition(warn)).toHaveLength(0);
   });
 });

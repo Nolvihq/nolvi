@@ -38,6 +38,7 @@ const PACKAGE_ENTRIES = {
   "@nolvi/ai": "packages/ai/src/index.ts",
   "@nolvi/einvoicing": "packages/einvoicing/src/index.ts",
   "@nolvi/payments": "packages/payments/src/index.ts",
+  "@nolvi/edition": "packages/edition/src/index.ts",
 };
 
 const alias = Object.fromEntries(Object.entries(PACKAGE_ENTRIES).map(([name, rel]) => [name, resolve(repoRoot, rel)]));

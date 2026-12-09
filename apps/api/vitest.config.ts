@@ -29,6 +29,7 @@ export default defineConfig({
       "@nolvi/invoicing": resolve(repoRoot, "packages/invoicing/src/index.ts"),
       "@nolvi/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
       "@nolvi/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
+      "@nolvi/edition": resolve(repoRoot, "packages/edition/src/index.ts"),
       "@nolvi/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
     },
   },
