@@ -12,7 +12,7 @@ useDefault = true
 description = "Valeurs factices des specs : jamais un secret réel, voir le tableau de triage du plan 01-03"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''\.spec\.ts$''']
+paths = ['''\.spec\.tsx?$''']
 regexes = [
   # Motif de remplissage 0123456789abcdef (migrate-reprise, ai-proposals, startup-guard)
   '''0123456789abcdef''',
@@ -21,4 +21,8 @@ regexes = [
   # Valeurs "fraîches" de startup-guard.spec.ts : fixtures vérifiant qu'elles ne sont pas publiées
   '''3f9c1e7a5b2d4c6e8f0a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e''',
   '''Zq8xWm3kP0vN7rT2yB5uH9cL4dF6gJ1sA8eQ3wR0tY7iO2pK5zX9nM4bV6cL1aS3''',
+  # Secret client SSO factice qui ne doit jamais s'afficher (settings-sso-page.spec.tsx)
+  '''S3CRET-A-NE-PAS-AFFICHER''',
+  # UUID inconnu des tests de lecture /api/v1 (v1-contacts-read.spec.ts), passé après une clé de test
+  '''6f1f3a52-1b0e-4c6e-9d8e-0a5b2c3d4e5f''',
 ]
