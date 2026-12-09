@@ -38,6 +38,10 @@ plain Node process, and `apps/api/src/test-helpers/license-token.ts` signs keys 
   `MAX_LICENSE_KEY_LENGTH`, `LICENSE_CLOCK_SKEW_MS`, `LICENSE_ALG`, `LICENSE_ISSUER`, `LICENSE_PAYLOAD_VERSION`,
   `ED25519_SIGNATURE_BYTES`, `LICENSE_KID_PATTERN`, `MAX_LICENSE_SUBJECT_LENGTH`, `MAX_LICENSE_FEATURES` and
   `LICENSE_FEATURE_PATTERN`. The key issuing tool must produce exactly this schema.
+- Effective size limit: `MAX_LICENSE_KEY_LENGTH` is 8192 characters for the whole compact key. The largest key the
+  schema allows (200 control characters in `sub`, 64 features of 64 characters, compact JSON) is about 7.6 KB, so every
+  valid key fits. The limit assumes the issuing tool writes compact JSON: a pretty-printed payload can go over it and is
+  refused as `too-long`.
 - Only the clock tolerance applies to the validity window: an expired key gives the free edition, with no grace period.
 - The API resolver (`resolveEeModule`) logs reason codes and error names only, never a key, a segment or an error
   message, because a message can echo the key.

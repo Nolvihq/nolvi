@@ -109,6 +109,21 @@ describe("verifyLicenseKey : clé valide", () => {
 
     expect(refusal(token, signer)).toBe("ok");
   });
+
+  it("n'écarte pas comme trop longue la plus grosse clé que le schéma autorise", () => {
+    // Pire cas du schéma en JSON compact : client de 200 caractères de contrôle (échappés en six octets chacun), 64 fonctionnalités
+    // de 64 caractères, dates au maximum, kid de 32 caractères et en-tête avec typ.
+    const signer = newSigner("k".repeat(32));
+    const features = Array.from({ length: MAX_LICENSE_FEATURES }, () => "a".repeat(64));
+    const token = buildToken(signer, {
+      header: { kid: "k".repeat(32), typ: "JWT" },
+      payload: { sub: "\u0001".repeat(MAX_LICENSE_SUBJECT_LENGTH), features, exp: 8_640_000_000_000 },
+    });
+
+    expect(token.length).toBeGreaterThan(4096);
+    expect(token.length).toBeLessThanOrEqual(MAX_LICENSE_KEY_LENGTH);
+    expect(refusal(token, signer)).toBe("ok");
+  });
 });
 
 describe("verifyLicenseKey : too-long et malformed", () => {

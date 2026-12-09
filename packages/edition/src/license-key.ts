@@ -8,7 +8,9 @@ import type { VerifiedLicense } from "./ee-contract";
 //
 // En-tête : `{ alg: "EdDSA", kid, typ? }`. Charge : `{ v: 1, iss: "nolvi", sub, iat, exp, features }`, dates en secondes.
 
-export const MAX_LICENSE_KEY_LENGTH = 4096;
+// Pire clé que le schéma autorise, en JSON compact : environ 7,6 Ko (client de 200 caractères de contrôle échappés,
+// 64 fonctionnalités de 64 caractères). Le plafond la couvre ; il ne sert qu'à refuser une entrée démesurée avant tout décodage.
+export const MAX_LICENSE_KEY_LENGTH = 8192;
 export const LICENSE_CLOCK_SKEW_MS = 5 * 60 * 1000;
 // Épinglé : l'algorithme n'est jamais déduit de l'en-tête (alg: none, confusion HS256).
 export const LICENSE_ALG = "EdDSA";
