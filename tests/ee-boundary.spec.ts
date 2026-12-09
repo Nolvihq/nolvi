@@ -11,8 +11,8 @@ import { moduleSpecifiers } from "./support/module-specifiers";
 // C'est la vraie garde : la règle @nx/enforce-module-boundaries est coupée pour apps/api (eslint.config.mjs), donc le lint
 // seul ne bloque pas un import d'ee depuis l'API. Deux sens :
 //  - libre -> ee : aucun import, alias ni chemin ne mène à ee/ (le bundle d'ee est chargé à l'exécution seulement) ;
-//  - ee -> libre : ee/ n'importe les packages @nolvi/* qu'en types (sauf @nolvi/shared), sinon ee.js dupliquerait un
-//    singleton du libre.
+//  - ee -> libre : ee/ n'importe les packages @nolvi/* qu'en types (sauf @nolvi/shared), ni aucun fichier du libre par un
+//    chemin relatif qui sort d'ee/ (sauf en type), sinon ee.js dupliquerait un singleton du libre.
 // Lecture du système de fichiers seulement : aucune base, aucun réseau.
 // Les spécificateurs fautifs des cas synthétiques sont passés en arguments (chaînes) : un import écrit en clair dans ce
 // fichier serait lu par le scan du libre, qui couvre tests/.
@@ -40,22 +40,44 @@ function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\/|(^|[^:\\])\/\/.*$/gm, "$1");
 }
 
-// Spécificateurs @nolvi/* (hors @nolvi/shared) importés autrement que par « import type » ou « export type » :
+// Spécificateurs importés autrement que par « import type » ou « export type » :
 // import/export ... from, import "..." (effet de bord), import("...") et require("...").
-export function valueImportsOfNolvi(source: string): string[] {
+function valueImports(source: string): string[] {
   const code = stripComments(source);
   const found = new Set<string>();
-  for (const match of code.matchAll(/\b(?:import|export)(\s+type\b)?([^'";]*?)\bfrom\s*["'](@nolvi\/[^"']+)["']/g)) {
+  for (const match of code.matchAll(/\b(?:import|export)(\s+type\b)?([^'";]*?)\bfrom\s*["']([^"']+)["']/g)) {
     if (!match[1]) found.add(match[3]);
   }
   for (const pattern of [
-    /\bimport\s*["'](@nolvi\/[^"']+)["']/g,
-    /\bimport\s*\(\s*["'](@nolvi\/[^"']+)["']\s*\)/g,
-    /\brequire\s*\(\s*["'](@nolvi\/[^"']+)["']\s*\)/g,
+    /\bimport\s*["']([^"']+)["']/g,
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
   ]) {
     for (const match of code.matchAll(pattern)) found.add(match[1]);
   }
-  return [...found].filter((specifier) => specifier.split("/").slice(0, 2).join("/") !== "@nolvi/shared").sort();
+  return [...found];
+}
+
+// Spécificateurs @nolvi/* (hors @nolvi/shared) importés autrement que par « import type » ou « export type ».
+export function valueImportsOfNolvi(source: string): string[] {
+  return valueImports(source)
+    .filter((specifier) => specifier.startsWith("@nolvi/") && specifier.split("/").slice(0, 2).join("/") !== "@nolvi/shared")
+    .sort();
+}
+
+// Imports de valeur d'un fichier d'ee/ (`fromFile`, chemin relatif au dépôt, posix) qui mènent hors d'ee/ : un chemin relatif
+// qui se résout hors de <dépôt>/ee, ou un chemin nu depuis la racine (baseUrl « . ») qui commence par un dossier du libre.
+// esbuild les inclurait dans ee.js, qui dupliquerait alors un singleton du libre. Un import de type est effacé : permis.
+export function freeCodeEscapes(fromFile: string, source: string): string[] {
+  return valueImports(source)
+    .filter((specifier) => {
+      if (specifier.startsWith(".")) {
+        const resolved = posix.normalize(posix.join(posix.dirname(fromFile), specifier));
+        return resolved !== "ee" && !resolved.startsWith("ee/");
+      }
+      return FREE_DIRS.includes(specifier.split("/")[0]);
+    })
+    .sort();
 }
 
 // Fichiers sources du libre : apps, packages, tests, scripts, e2e, et les fichiers de config à la racine.
@@ -130,6 +152,48 @@ describe("garde ee-boundary : helpers", () => {
     expect(valueImportsOfNolvi('// import { a } from "@nolvi/db";\n/* import "@nolvi/crm"; */')).toEqual([]);
   });
 
+  it("repère un import de valeur qui sort d'ee/ vers le libre (chemin relatif ou chemin nu depuis la racine)", () => {
+    const from = "ee/api/src/index.ts";
+    const source = [
+      'import { x } from "../../../apps/api/src/x";',
+      'export * from "../../../packages/crm/src/index";',
+      'import "../../../scripts/lib.mjs";',
+      'const a = await import("../../../apps/api/src/y");',
+      'const b = require("../../../packages/db/src/z");',
+      'import { c } from "packages/crm/src/index";',
+      'import { d } from "../../../outside";',
+    ].join("\n");
+    expect(freeCodeEscapes(from, source)).toEqual(
+      [
+        "../../../apps/api/src/x",
+        "../../../apps/api/src/y",
+        "../../../packages/crm/src/index",
+        "../../../packages/db/src/z",
+        "../../../scripts/lib.mjs",
+        "../../../outside",
+        "packages/crm/src/index",
+      ].sort(),
+    );
+  });
+
+  it("ne repère pas un import relatif qui reste dans ee/, un import de type, ni un paquet npm", () => {
+    const from = "ee/api/src/index.ts";
+    const source = [
+      'import { a } from "./local";',
+      'import { b } from "../shared/b";',
+      'import { c } from "../../../ee/api/src/c";',
+      'import type { D } from "../../../apps/api/src/d";',
+      'export type { E } from "../../../packages/crm/src/e";',
+      'import { Module } from "@nestjs/common";',
+      'import { m } from "@nolvi/shared";',
+    ].join("\n");
+    expect(freeCodeEscapes(from, source)).toEqual([]);
+  });
+
+  it("ignore un import qui sort d'ee/ mais n'apparaît que dans un commentaire", () => {
+    expect(freeCodeEscapes("ee/api/src/i.ts", '// import { a } from "../../../apps/api/src/a";')).toEqual([]);
+  });
+
   it("repère un littéral de chemin vers ee/ dans une table d'alias", () => {
     expect(EE_PATH_LITERAL.test('"@nolvi/ee": ["ee/api/src/index.ts"]')).toBe(true);
     expect(EE_PATH_LITERAL.test('alias: { x: "../../ee/api/src" }')).toBe(true);
@@ -184,6 +248,13 @@ describe("garde ee-boundary : ee/ ne duplique aucun singleton du libre", () => {
     const files = listFiles("ee", (path) => SOURCE_EXTENSION.test(path));
     expect(files.length).toBeGreaterThanOrEqual(1);
     const violations = files.flatMap((file) => valueImportsOfNolvi(readText(file)).map((specifier) => `${file} -> ${specifier}`));
+    expect(violations).toEqual([]);
+  });
+
+  it("ee/ n'importe pas de valeur du libre par un chemin relatif ou un chemin nu qui sort d'ee/", () => {
+    const files = listFiles("ee", (path) => SOURCE_EXTENSION.test(path));
+    expect(files.length).toBeGreaterThanOrEqual(1);
+    const violations = files.flatMap((file) => freeCodeEscapes(file, readText(file)).map((specifier) => `${file} -> ${specifier}`));
     expect(violations).toEqual([]);
   });
 });
