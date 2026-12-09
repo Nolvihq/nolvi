@@ -265,6 +265,9 @@ and is never moved or deleted.
   Prerequisites: items 1 to 11 done, `main` up to date. On a branch from `main`:
   1. Set `NOLVI_VERSION = "1.3.1"` in `packages/shared/src/version.ts`. `tests/nolvi-version.spec.ts` fails
      when a tag is above it, so this change lands before the tag.
+     When the minor changes (for example `1.4.x` to `1.5.0`), also update Supported Versions in `SECURITY.md`
+     in the same commit: `tests/public-docs.spec.ts` reads the supported line from `NOLVI_VERSION` and fails
+     until the table names it.
   2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [1.3.1] - <date>`, add a new empty `## [Unreleased]`
      above it, and update the links at the bottom:
      `[Unreleased]: https://github.com/nolvihq/nolvi/compare/v1.3.1...HEAD` and
@@ -334,8 +337,7 @@ and is never moved or deleted.
   ```
 
   Then, in a pull request: remove the README sentence that says release images are not published yet (section
-  Status) and the "once a release is published" wording of its Quick start, and update the table of
-  `SECURITY.md` (Supported Versions) if the supported line changed.
+  Status) and the "once a release is published" wording of its Quick start.
 
 ## Switch the repository to public
 

@@ -1,8 +1,9 @@
-# Grouped version updates. Dependabot reads this file from the default branch only.
+# Grouped version and security updates. Dependabot reads this file from the default branch only.
 #
-# Exact pins: the repository pins exact versions on purpose. "versioning-strategy:
-# increase" makes Dependabot raise the specifier to the new version and keep its style,
-# instead of widening it to a range.
+# Version specifiers: the manifests mix exact versions and caret ranges. "versioning-strategy:
+# increase" raises each specifier to the new version and keeps its style: an exact version stays
+# exact, a caret range stays a caret range, and Dependabot never widens an exact pin into a range.
+# pnpm-lock.yaml records every resolved version.
 #
 # npm is declared on "/" only: from there Dependabot reads pnpm-workspace.yaml and updates every
 # workspace manifest together with the root pnpm-lock.yaml. Declaring the workspace folders as well
@@ -11,6 +12,12 @@
 # One pull request per dependency: "group-by: dependency-name" updates the same
 # dependency in every workspace manifest at once, so apps/api and the packages never
 # drift apart (tests/api-dependency-pins.spec.ts fails on drift and is the safety net).
+#
+# Security updates: "group-by" applies to version updates only, so the "npm-security-updates" group
+# ("applies-to: security-updates") batches the security updates of this entry into one pull request.
+# Dependabot also opens security updates for workspace manifests this file does not declare (for
+# example /apps/api and /packages/proposals). Grouping those across directories depends on the
+# repository setting "Grouped security updates" (Settings, Advanced Security), not on this file.
 #
 # Cooldown: a new release waits 7 days before Dependabot proposes it, a buffer against
 # compromised or yanked releases (supply chain).
@@ -29,6 +36,10 @@ updates:
     groups:
       npm-dependencies:
         group-by: dependency-name
+        patterns:
+          - "*"
+      npm-security-updates:
+        applies-to: security-updates
         patterns:
           - "*"
 

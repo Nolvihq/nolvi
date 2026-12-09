@@ -2,13 +2,15 @@
 
 This document describes how to upgrade an existing self-hosted instance (v1.2 to v1.3, and the release after 1.3.0). The full install, backup and update procedure is in [docs/self-hosting.md](docs/self-hosting.md).
 
+The commands below use `$COMPOSE`: set it first, as shown in [Before any update](#before-any-update), even if you jump straight to a section.
+
 Some startup errors and log lines are still written in French. They are quoted word for word in code spans, so that you can search your logs for them.
 
 ## Before any update
 
 Back up the database and the MinIO volume. Nolvi does not make any backup automatically.
 
-The commands below use `$COMPOSE`, defined in [docs/self-hosting.md](docs/self-hosting.md#backup-and-restore) on the compose file of your install, for example `COMPOSE="docker compose -f docker-compose.release.yml --env-file .env"`. They are the commands the release smoke runs.
+Every stack command of this document uses `$COMPOSE`, defined in [docs/self-hosting.md](docs/self-hosting.md#backup-and-restore) on the compose file of your install, for example `COMPOSE="docker compose -f docker-compose.release.yml --env-file .env"`. The backup and restore commands of that section are the ones the release smoke runs.
 
 ```bash
 $COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > nolvi-db.dump
@@ -56,7 +58,7 @@ update the integrations and assistants that use it, then revoke the old one.
 
 ## Node 24 images
 
-The API image is now based on `node:24-slim`, and the web and portal images build on `node:24-alpine` (instead of Node 22). Node 24 is the current long-term support line. Rebuild the images: `docker compose build`, or pull the new release images. Installing from source still works with Node 22 or later.
+The API image is now based on `node:24-slim`, and the web and portal images build on `node:24-alpine` (instead of Node 22). Node 24 is the current long-term support line. Rebuild from source with `$COMPOSE build`, or pull the new release images with `$COMPOSE pull`. Installing from source still works with Node 22 or later.
 
 ## Redis service removed
 
@@ -130,14 +132,14 @@ Possible causes of a code 2: a column or table added by hand, a modified index, 
 
 What to do after a code 2:
 
-1. read the message in `docker compose logs api`: it describes the difference found;
+1. read the message in `$COMPOSE logs api`: it describes the difference found;
 2. restore the backup, or undo the manual change that caused the difference;
 3. if the instance is on v1.1, follow the next section;
-4. run `docker compose up -d` again.
+4. run `$COMPOSE up -d` again.
 
 ## Exit code 3: invalid configuration
 
-An exit code 3 means a required setting is missing or invalid. `docker compose logs api` names it, for example `BETTER_AUTH_URL` (the public URL of the instance, `https://...`) or `DATABASE_URL`. The entrypoint does not retry the migration: each start stops at once with the message, with no retry loop inside the container. Because `restart: unless-stopped` applies, Docker keeps restarting the container, with a growing delay, until the setting is fixed. Read `docker compose logs api`, fix `.env`, then run `docker compose up -d` again.
+An exit code 3 means a required setting is missing or invalid. `$COMPOSE logs api` names it, for example `BETTER_AUTH_URL` (the public URL of the instance, `https://...`) or `DATABASE_URL`. The entrypoint does not retry the migration: each start stops at once with the message, with no retry loop inside the container. Because `restart: unless-stopped` applies, Docker keeps restarting the container, with a growing delay, until the setting is fixed. Read `$COMPOSE logs api`, fix `.env`, then run `$COMPOSE up -d` again.
 
 ## Instances still on v1.1
 
@@ -156,7 +158,7 @@ On deployment, the collected revenue of past months rises once. Deposits and bal
 
 The API applies the migrations itself when its container starts. Do not run `prisma migrate deploy` by hand while the old API is still running, and stop any second instance before you start v1.3.
 
-If a deposit is nevertheless collected by an earlier version on a database that is already migrated (second instance, migration run by hand, temporary return to the v1.2 image), it is attached to the historical deposits at the next API start. It is counted in its month of collection (the last update date of the payment), without a deposit invoice, and it appears in "Deposits to deduct" as a deposit without an invoice. The number of attached payments appears in `docker compose logs api`.
+If a deposit is nevertheless collected by an earlier version on a database that is already migrated (second instance, migration run by hand, temporary return to the v1.2 image), it is attached to the historical deposits at the next API start. It is counted in its month of collection (the last update date of the payment), without a deposit invoice, and it appears in "Deposits to deduct" as a deposit without an invoice. The number of attached payments appears in `$COMPOSE logs api`.
 
 Such a deposit must be deducted from the balance of the project. Issuing a balance that does not deduct it is refused, and the issue dialog offers "Deduct from this invoice". Review the draft balances after a start whose logs report attached deposits. Deposits collected before the upgrade and marked by the migration do not trigger this refusal. A balance that was already a draft at the time of the upgrade can therefore go out without deducting them: check each of these drafts before you issue it.
 
@@ -164,7 +166,7 @@ The columns concerned in the `Payment` table are `legacyUninvoiced` (historical 
 
 ## Node 22 image
 
-The API image is now based on `node:22-slim` (instead of `node:20-slim`). Rebuild the image: `docker compose build api`. For local development, use Node 22.
+The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you install from source, rebuild the image: `$COMPOSE build api`. With the release images, pull it: `$COMPOSE pull api`. For local development, use Node 22.
 
 ## New environment variables
 
@@ -267,7 +269,7 @@ This section describes what the phase changes for the operator. The bundled lega
 
 ### Signup mode: `SIGNUP_MODE`
 
-- **`closed` (default)**: an instance without any account prints an installation code in `docker compose logs api`. Enter it on the sign-in page to create the first account. The code changes at every API restart as long as no account exists, and stops working once the first account is created. After that, signup is closed.
+- **`closed` (default)**: an instance without any account prints an installation code in `$COMPOSE logs api`. Enter it on the sign-in page to create the first account. The code changes at every API restart as long as no account exists, and stops working once the first account is created. After that, signup is closed.
 - **`open`**: trial instance, open to anyone. This mode requires an SMTP server: without `SMTP_HOST`, the API refuses to start with `SIGNUP_MODE=open exige un serveur SMTP : renseignez SMTP_HOST ou passez SIGNUP_MODE=closed.` (SMTP is required in open mode: set `SMTP_HOST` or switch to `SIGNUP_MODE=closed`) and exits with a non-zero code. The default quotas are 20 AI generations and 50 PDFs per month per organisation; override them with `QUOTA_AI_PER_MONTH` and `QUOTA_PDF_PER_MONTH`.
 
 ### Existing accounts
@@ -276,10 +278,10 @@ On the first start, accounts that already exist are marked "email verified" once
 
 ### Resetting a password without SMTP
 
-Without SMTP, the "Forgot password" link sends nothing. An administrator with access to the container resets the password with one command:
+Without SMTP, the "Forgot password" link sends nothing. An administrator with access to the container resets the password with one command. `$COMPOSE` is the compose command of your install, defined in [Before any update](#before-any-update):
 
 ```bash
-docker compose exec api node apps/api/dist/cli.js reset-password <email>
+$COMPOSE exec api node apps/api/dist/cli.js reset-password <email>
 ```
 
 The command replaces the password, closes all sessions of the account and prints a single line on the terminal: `Nouveau mot de passe pour <email> : <password>` (new password for the account). This password is not written to any application log: note it, pass it to the person and ask them to change it. Do not redirect the output of the command to a file or to a log. The command also deletes the reset links still pending for this account. When `SMTP_HOST` is set, the command refuses: the user goes through "Forgot password" on the sign-in page.
