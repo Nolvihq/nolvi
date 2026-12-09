@@ -245,15 +245,25 @@ jobs:
           node apps/api/esbuild.mjs
           test ! -e apps/api/dist/ee.js
 
-      # Types du paquet edition, puis de l'API. L'API porte six erreurs de type anterieures a la phase (le filtre
-      # ci-dessous les connait une par une, fichier, code et message) : env-example-boot.spec.ts TS2339 sur SMTP_HOST,
-      # MAIL_FROM et PAYMENT_LINK_SECRET ; contacts.controller.ts et portal-files.controller.ts TS2694 sur Multer
-      # (@types/multer absent) ; portal-files.controller.ts TS2322 (orgId manquant). Toute autre erreur rend le job rouge,
-      # de meme qu'un tsc qui s'arrete en erreur sans afficher d'erreur de type (plantage).
+      # Types du paquet edition, puis de l'API. L'API porte six erreurs de type anterieures a la phase, listees une par
+      # une dans KNOWN_PATTERNS (fichier, code et message) : env-example-boot.spec.ts TS2339 sur SMTP_HOST, MAIL_FROM et
+      # PAYMENT_LINK_SECRET ; contacts.controller.ts et portal-files.controller.ts TS2694 sur Multer (@types/multer
+      # absent) ; portal-files.controller.ts TS2322 (orgId manquant). Chaque erreur connue est attendue exactement une
+      # fois : toute autre erreur, ou une erreur connue repetee, rend le job rouge, de meme qu'un tsc qui s'arrete en
+      # erreur sans afficher d'erreur de type (plantage). Une erreur corrigee n'echoue pas : retirer alors son motif ici
+      # et dans KNOWN_TYPE_ERRORS (tests/ci-wiring.spec.ts).
       - name: Type check
         run: |
           pnpm exec tsc -p packages/edition/tsconfig.json --noEmit
-          KNOWN="env-example-boot\.spec\.ts.*error TS2339: Property '(SMTP_HOST|MAIL_FROM|PAYMENT_LINK_SECRET)'|(contacts|portal-files)\.controller\.ts.*error TS2694: Namespace 'global\.Express' has no exported member 'Multer'|portal-files\.controller\.ts.*error TS2322: "
+          KNOWN_PATTERNS=(
+            "^apps/api/src/config/env-example-boot\.spec\.ts\([0-9]+,[0-9]+\): error TS2339: Property 'SMTP_HOST' does not exist on type '"
+            "^apps/api/src/config/env-example-boot\.spec\.ts\([0-9]+,[0-9]+\): error TS2339: Property 'MAIL_FROM' does not exist on type '"
+            "^apps/api/src/config/env-example-boot\.spec\.ts\([0-9]+,[0-9]+\): error TS2339: Property 'PAYMENT_LINK_SECRET' does not exist on type '"
+            "^apps/api/src/contacts/contacts\.controller\.ts\([0-9]+,[0-9]+\): error TS2694: Namespace 'global\.Express' has no exported member 'Multer'\."
+            "^apps/api/src/contacts/portal-files\.controller\.ts\([0-9]+,[0-9]+\): error TS2694: Namespace 'global\.Express' has no exported member 'Multer'\."
+            "^apps/api/src/contacts/portal-files\.controller\.ts\([0-9]+,[0-9]+\): error TS2322: Type '\{ id: [^;]*; contactId: string; filename: any; objectKey: string; contentType: any; sizeBytes: any; \}' is not assignable to type 'Exact<\(Without<PortalFileCreateInput, PortalFileUncheckedCreateInput>"
+          )
+          KNOWN=$(IFS='|'; echo "${KNOWN_PATTERNS[*]}")
           LOG="$RUNNER_TEMP/tsc-api.log"
           set +e
           pnpm exec tsc -p apps/api/tsconfig.json --noEmit --pretty false > "$LOG" 2>&1
@@ -261,9 +271,20 @@ jobs:
           cat "$LOG"
           total=$(grep -c "error TS" "$LOG")
           unknown=$(grep "error TS" "$LOG" | grep -v -E "$KNOWN")
+          failed=0
           if [ -n "$unknown" ]; then
             echo "Unexpected type error(s):"
             echo "$unknown"
+            failed=1
+          fi
+          for pattern in "${KNOWN_PATTERNS[@]}"; do
+            count=$(grep -c -E "$pattern" "$LOG")
+            if [ "$count" -gt 1 ]; then
+              echo "Known type error repeated $count times (expected at most 1): $pattern"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
             exit 1
           fi
           if [ "$code" -ne 0 ] && [ "$total" -eq 0 ]; then

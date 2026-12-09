@@ -215,12 +215,35 @@ describe("ci.yml : paquet edition et types d'ee/api dans api-tests (D4, D6)", ()
   });
 });
 
-// Les six erreurs de type que l'API porte déjà (fichier, code, message) : le job free-edition les filtre et échoue sur tout le reste.
+// Les six erreurs de type que l'API porte déjà, une par motif (fichier, code, message) : le job free-edition en attend
+// exactement une occurrence de chacune et échoue sur tout le reste. Même texte que le tableau KNOWN_PATTERNS de ci.yml.
 const KNOWN_TYPE_ERRORS = [
-  "env-example-boot\\.spec\\.ts.*error TS2339: Property '(SMTP_HOST|MAIL_FROM|PAYMENT_LINK_SECRET)'",
-  "(contacts|portal-files)\\.controller\\.ts.*error TS2694: Namespace 'global\\.Express' has no exported member 'Multer'",
-  "portal-files\\.controller\\.ts.*error TS2322: ",
+  "^apps/api/src/config/env-example-boot\\.spec\\.ts\\([0-9]+,[0-9]+\\): error TS2339: Property 'SMTP_HOST' does not exist on type '",
+  "^apps/api/src/config/env-example-boot\\.spec\\.ts\\([0-9]+,[0-9]+\\): error TS2339: Property 'MAIL_FROM' does not exist on type '",
+  "^apps/api/src/config/env-example-boot\\.spec\\.ts\\([0-9]+,[0-9]+\\): error TS2339: Property 'PAYMENT_LINK_SECRET' does not exist on type '",
+  "^apps/api/src/contacts/contacts\\.controller\\.ts\\([0-9]+,[0-9]+\\): error TS2694: Namespace 'global\\.Express' has no exported member 'Multer'\\.",
+  "^apps/api/src/contacts/portal-files\\.controller\\.ts\\([0-9]+,[0-9]+\\): error TS2694: Namespace 'global\\.Express' has no exported member 'Multer'\\.",
+  "^apps/api/src/contacts/portal-files\\.controller\\.ts\\([0-9]+,[0-9]+\\): error TS2322: Type '\\{ id: [^;]*; contactId: string; filename: any; objectKey: string; contentType: any; sizeBytes: any; \\}' is not assignable to type 'Exact<\\(Without<PortalFileCreateInput, PortalFileUncheckedCreateInput>",
 ];
+
+// Les six lignes que tsc affiche aujourd'hui sur apps/api (sans les lignes de détail, qui ne contiennent pas « error TS »).
+const KNOWN_TSC_LINES = [
+  "apps/api/src/config/env-example-boot.spec.ts(34,18): error TS2339: Property 'SMTP_HOST' does not exist on type '{ BETTER_AUTH_SECRET: string; PORTAL_JWT_SECRET: string; WEBHOOK_ENCRYPTION_KEY: string; }'.",
+  "apps/api/src/config/env-example-boot.spec.ts(35,18): error TS2339: Property 'MAIL_FROM' does not exist on type '{ BETTER_AUTH_SECRET: string; PORTAL_JWT_SECRET: string; WEBHOOK_ENCRYPTION_KEY: string; }'.",
+  "apps/api/src/config/env-example-boot.spec.ts(36,18): error TS2339: Property 'PAYMENT_LINK_SECRET' does not exist on type '{ BETTER_AUTH_SECRET: string; PORTAL_JWT_SECRET: string; WEBHOOK_ENCRYPTION_KEY: string; }'.",
+  "apps/api/src/contacts/contacts.controller.ts(86,35): error TS2694: Namespace 'global.Express' has no exported member 'Multer'.",
+  "apps/api/src/contacts/portal-files.controller.ts(54,35): error TS2694: Namespace 'global.Express' has no exported member 'Multer'.",
+  "apps/api/src/contacts/portal-files.controller.ts(109,7): error TS2322: Type '{ id: `${string}-${string}-${string}-${string}-${string}`; contactId: string; filename: any; objectKey: string; contentType: any; sizeBytes: any; }' is not assignable to type 'Exact<(Without<PortalFileCreateInput, PortalFileUncheckedCreateInput> & PortalFileUncheckedCreateInput) | (Without<...> & PortalFileCreateInput), (Without<...> & PortalFileUncheckedCreateInput) | (Without<...> & PortalFileCreateInput)>'.",
+];
+
+// Motifs du tableau KNOWN_PATTERNS=( ... ) de l'étape, un par ligne entre guillemets doubles.
+function knownPatternsOf(run: string): string[] {
+  const block = /KNOWN_PATTERNS=\(\n([\s\S]*?)\n\s*\)/.exec(run)?.[1] ?? "";
+  return block
+    .split("\n")
+    .map((line) => /^\s*"(.*)"\s*$/.exec(line)?.[1])
+    .filter((pattern): pattern is string => pattern !== undefined);
+}
 
 describe("ci.yml : job free-edition (D10, EE-04)", () => {
   const free = (): Job => job("free-edition");
@@ -267,11 +290,31 @@ describe("ci.yml : job free-edition (D10, EE-04)", () => {
   it("filtre exactement les six erreurs de type connues (fichier, code, message) et échoue si tsc plante sans erreur de type", () => {
     const step = free().steps.find((s) => (s.run ?? "").includes("tsc -p apps/api/tsconfig.json"));
     const run = step?.run ?? "";
-    // Chaque motif du filtre figure tel quel dans l'étape (fichier, code et message de l'erreur).
-    for (const known of KNOWN_TYPE_ERRORS) expect(run, known).toContain(known);
+    // Chaque motif du filtre figure tel quel dans l'étape, dans le tableau KNOWN_PATTERNS (fichier, code et message).
+    expect(knownPatternsOf(run)).toEqual(KNOWN_TYPE_ERRORS);
     expect(run).toContain("error TS");
     expect(run).toContain("set +e");
     expect(run).not.toMatch(/\|\|\s*true/);
+  });
+
+  it("chaque erreur connue n'est reconnue que par son motif, et une erreur voisine (autre message, autre fichier) ne l'est pas (WR-03)", () => {
+    const patterns = KNOWN_TYPE_ERRORS.map((pattern) => new RegExp(pattern));
+    const matching = (line: string): number => patterns.filter((pattern) => pattern.test(line)).length;
+    for (const line of KNOWN_TSC_LINES) expect(matching(line), line).toBe(1);
+    // Une nouvelle erreur TS2322 dans le même fichier, avec un autre message : refusée.
+    expect(matching("apps/api/src/contacts/portal-files.controller.ts(120,5): error TS2322: Type 'string' is not assignable to type 'number'.")).toBe(0);
+    // Une autre propriété d'env, la même erreur ailleurs, ou le même code dans un autre contrôleur : refusés.
+    expect(matching("apps/api/src/config/env-example-boot.spec.ts(40,18): error TS2339: Property 'SMTP_PORT' does not exist on type '{}'.")).toBe(0);
+    expect(matching("apps/api/src/config/env.spec.ts(34,18): error TS2339: Property 'SMTP_HOST' does not exist on type '{}'.")).toBe(0);
+    expect(matching("apps/api/src/invoices/invoices.controller.ts(9,3): error TS2694: Namespace 'global.Express' has no exported member 'Multer'.")).toBe(0);
+  });
+
+  it("attend exactement une occurrence de chaque erreur connue : une répétition fait échouer l'étape (WR-03)", () => {
+    const step = free().steps.find((s) => (s.run ?? "").includes("tsc -p apps/api/tsconfig.json"));
+    const run = step?.run ?? "";
+    expect(knownPatternsOf(run)).toHaveLength(6);
+    expect(run).toContain('grep -c -E "$pattern" "$LOG"');
+    expect(run).toMatch(/\[ "\$count" -gt 1 \]/);
   });
 
   it("lance comme gardes racine exactement les specs de Module contract, en NOLVI_FREE_EDITION=1", () => {
