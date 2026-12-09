@@ -7,6 +7,8 @@ import {
   emailDomainOf,
   isSsoJitRole,
   normalizeSsoDomains,
+  ssoDomainVerificationIdentifier,
+  ssoDomainVerificationRecordName,
 } from "./sso";
 
 const label = (length: number): string => "a".repeat(length);
@@ -115,5 +117,15 @@ describe("emailDomainOf (D2)", () => {
 
   it("garde un sous-domaine tel quel, il ne vaut pas le domaine parent", () => {
     expect(emailDomainOf("alice@eu.nolvi.test")).toBe("eu.nolvi.test");
+  });
+});
+
+describe("identifiant et nom TXT de la preuve de domaine (D9)", () => {
+  it("l'identifiant de la ligne verification est celui du plugin : _<préfixe>-<providerId>", () => {
+    expect(ssoDomainVerificationIdentifier("acme")).toBe("_nolvi-sso-acme");
+  });
+
+  it("le nom TXT est l'identifiant suivi du domaine", () => {
+    expect(ssoDomainVerificationRecordName("acme", "exemple.fr")).toBe("_nolvi-sso-acme.exemple.fr");
   });
 });

@@ -11,6 +11,7 @@ import pg from "pg";
 import {
   SSO_ERROR_CODE,
   normalizeSsoDomains,
+  ssoDomainVerificationIdentifier,
   ssoDomainVerificationRecordName,
   type CreateSsoProviderInput,
   type PublicSsoConfigDto,
@@ -80,6 +81,9 @@ function isPresent<T>(value: T | null | undefined): value is T {
   return value !== undefined && value !== null;
 }
 
+// Préfixe de la clé du verrou consultatif qui sérialise la création du fournisseur d'une org (IN-02).
+const SSO_PROVIDER_LOCK_PREFIX = "sso-provider:";
+
 @Injectable()
 export class SsoService {
   private readonly logger = new Logger(SsoService.name);
@@ -148,7 +152,8 @@ export class SsoService {
     await client.connect();
     try {
       await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [orgId]);
+      // Clé préfixée comme les autres verrous du dépôt (`org-export:`), pour ne jamais croiser un autre usage (IN-02).
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${SSO_PROVIDER_LOCK_PREFIX}${orgId}`]);
       await work();
       await client.query("COMMIT");
     } catch (error) {
@@ -260,7 +265,8 @@ export class SsoService {
   // sessions ni les adhésions. Ordre (M3) : les utilisateurs liés sont relevés d'abord (les lignes `account` sont leur
   // seul lien avec le fournisseur et disparaissent avec lui), le fournisseur est supprimé, puis leurs sessions sont
   // fermées : une connexion qui aboutit entre le relevé et la suppression est fermée aussi. Les sessions de l'appelant
-  // sont gardées. Une suppression refusée par le plugin ne ferme rien.
+  // sont gardées. Une suppression refusée par le plugin ne ferme rien. Le jeton de preuve DNS part juste après le
+  // fournisseur, avant la fermeture des sessions, pour qu'un échec de celle-ci ne le laisse pas derrière (IN-04).
   async remove(orgId: string, headers: Headers, callerUserId: string): Promise<void> {
     const current = (await this.get(orgId)).provider;
     if (current === null) throw new NotFoundException({ i18nKey: "api.sso.not_found" });
@@ -274,7 +280,23 @@ export class SsoService {
       this.logger.error(`Suppression du fournisseur SSO échouée (${formatLoggedError(error)})`);
       throw genericPluginFailure(error);
     }
+    await this.removeVerificationToken(current.providerId);
     await this.revokeSessions(linked);
+  }
+
+  // IN-04 : le jeton de preuve DNS (ligne `verification` du plugin) part avec le fournisseur. Au mieux : le fournisseur est
+  // déjà supprimé, un échec ici n'en fait pas une erreur 500 ; le jeton resté expire seul et ne prouve aucun fournisseur
+  // recréé (la ligne la plus récente gagne).
+  private async removeVerificationToken(providerId: string): Promise<void> {
+    try {
+      const { adapter } = await auth.$context;
+      await adapter.deleteMany({
+        model: "verification",
+        where: [{ field: "identifier", value: ssoDomainVerificationIdentifier(providerId) }],
+      });
+    } catch (error) {
+      this.logger.warn(`Jeton de preuve DNS du fournisseur SSO non supprimé (${formatLoggedError(error)})`);
+    }
   }
 
   // Utilisateurs liés au fournisseur, sauf `keepUserId`. Les sessions ne portent pas leur origine : les sessions par mot

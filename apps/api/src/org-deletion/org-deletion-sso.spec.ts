@@ -26,6 +26,14 @@ async function accountCount(app: TestApp, providerId: string): Promise<number> {
   return rows[0].n;
 }
 
+// IN-04 : jeton de preuve DNS que le plugin crée à l'enregistrement du fournisseur (ligne `verification`, identifiant
+// `_nolvi-sso-<providerId>`).
+async function verificationTokenCount(app: TestApp, providerId: string): Promise<number> {
+  const rows = await app.basePrisma.$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM "verification" WHERE "identifier" = ${`_nolvi-sso-${providerId}`}`;
+  return rows[0].n;
+}
+
 async function sessionCount(app: TestApp, userId: string): Promise<number> {
   const rows = await app.basePrisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM session WHERE "userId" = ${userId}`;
   return rows[0].n;
@@ -85,12 +93,14 @@ describe("e2e suppression d'organisation avec un fournisseur SSO (SSO-03 — rea
   it("retire le fournisseur et ses comptes liés, le compte de l'owner, et laisse le membre se connecter par mot de passe", async () => {
     const { owner, orgId, member } = await orgWithLinkedMember("del-sso", DELETED_PROVIDER);
     expect(await ssoRowCount(app, DELETED_PROVIDER, orgId)).toBe(1);
+    expect(await verificationTokenCount(app, DELETED_PROVIDER)).toBe(1);
 
     const res = await postDeletion(app, owner.cookie, await confirmed(orgId));
 
     expect(res.status).toBe(204);
     expect(await ssoRowCount(app, DELETED_PROVIDER, orgId)).toBe(0);
     expect(await accountCount(app, DELETED_PROVIDER)).toBe(0);
+    expect(await verificationTokenCount(app, DELETED_PROVIDER)).toBe(0);
     expect(await rowCounts(app, orgId, owner.userId)).toEqual(NO_ROWS);
     const memberRows = await rowCounts(app, orgId, member.userId);
     expect(memberRows.user).toBe(1);
@@ -101,6 +111,7 @@ describe("e2e suppression d'organisation avec un fournisseur SSO (SSO-03 — rea
   it("ne touche ni le fournisseur ni les comptes liés d'une autre org", async () => {
     const kept = await orgWithLinkedMember("keep-sso", KEPT_PROVIDER);
     const deleted = await orgWithLinkedMember("del-other", "org-del-other");
+    expect(await verificationTokenCount(app, KEPT_PROVIDER)).toBe(1);
 
     const res = await postDeletion(app, deleted.owner.cookie, await confirmed(deleted.orgId));
 
@@ -108,6 +119,7 @@ describe("e2e suppression d'organisation avec un fournisseur SSO (SSO-03 — rea
     expect(await ssoRowCount(app, "org-del-other", deleted.orgId)).toBe(0);
     expect(await ssoRowCount(app, KEPT_PROVIDER, kept.orgId)).toBe(1);
     expect(await accountCount(app, KEPT_PROVIDER)).toBe(1);
+    expect(await verificationTokenCount(app, KEPT_PROVIDER)).toBe(1);
   });
 
   it("une org sans fournisseur se supprime comme avant", async () => {

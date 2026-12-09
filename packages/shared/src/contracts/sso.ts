@@ -82,9 +82,14 @@ export function normalizeSsoDomains(raw: string | readonly string[]): string[] |
  */
 export const SSO_DOMAIN_VERIFICATION_PREFIX = "nolvi-sso";
 
+/** Identifiant de la ligne `verification` qui garde le jeton du fournisseur, le même que celui du plugin. */
+export function ssoDomainVerificationIdentifier(providerId: string): string {
+  return `_${SSO_DOMAIN_VERIFICATION_PREFIX}-${providerId}`;
+}
+
 /** Nom de l'enregistrement TXT à publier pour un domaine : `_<préfixe>-<providerId>.<domaine>`. */
 export function ssoDomainVerificationRecordName(providerId: string, domain: string): string {
-  return `_${SSO_DOMAIN_VERIFICATION_PREFIX}-${providerId}.${domain}`;
+  return `${ssoDomainVerificationIdentifier(providerId)}.${domain}`;
 }
 
 // === Codes d'erreur (chaînes stables, rattachées aux textes par le web) ===

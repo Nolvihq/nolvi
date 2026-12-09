@@ -63,9 +63,32 @@ export function decideSsoRequest(path: string, body: unknown): SsoRequestRefusal
   return null;
 }
 
+// Texte exact du refus de `/sign-in/sso` par @better-auth/sso 1.7.28 quand `domainVerified` n'est pas vrai (D9).
+const UNVERIFIED_PROVIDER_MESSAGE = "Provider domain has not been verified";
+const UNAUTHORIZED_STATUS = 401;
+
+/** Vrai quand la réponse de `/sign-in/sso` est le refus du plugin pour un fournisseur aux domaines non prouvés. */
+export function isUnverifiedProviderRefusal(returned: unknown): boolean {
+  if (!(returned instanceof APIError) || returned.statusCode !== UNAUTHORIZED_STATUS) return false;
+  const body = returned.body as { message?: unknown } | undefined;
+  return body?.message === UNVERIFIED_PROVIDER_MESSAGE;
+}
+
 export const ssoGuards = {
   id: "nolvi-sso-guards",
   hooks: {
+    // IN-01 : le plugin refuse un fournisseur non prouvé avant `resolveUser`, donc sans raison au journal. La raison
+    // est écrite ici, comme les autres refus (D5) : ni email ni identifiant.
+    after: [
+      {
+        matcher: (ctx) => withoutTrailingSlash(ctx.path ?? "") === SIGN_IN_PATH,
+        handler: createAuthMiddleware(async (ctx) => {
+          if (isUnverifiedProviderRefusal(ctx.context.returned)) {
+            console.warn("Nolvi : connexion SSO refusée", "sso_domain_unverified");
+          }
+        }),
+      },
+    ],
     before: [
       {
         matcher: (ctx) => isSsoGuardedPath(ctx.path),

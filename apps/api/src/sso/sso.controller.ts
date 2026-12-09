@@ -43,7 +43,8 @@ export class SsoController {
     return this.svc.update(requireOrg(session), fromNodeHeaders(req.headers), dto);
   }
 
-  // D9 : jeton et noms des TXT à publier. Une lecture, car émettre un jeton est idempotent tant qu'il est actif.
+  // D9 : jeton et noms des TXT à publier. Une lecture, car émettre un jeton est idempotent tant qu'il est actif : la route
+  // écrit au plus une ligne `verification` par fournisseur et par validité du jeton (7 jours), réservée à l'owner (IN-03).
   @OrgRoles(["owner"])
   @Get("domain-verification")
   domainVerification(

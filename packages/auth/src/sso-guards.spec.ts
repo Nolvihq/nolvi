@@ -1,7 +1,8 @@
 import { SSO_PROVIDER_ID_PATTERN } from "@nolvi/shared";
 import { describe, expect, it } from "vitest";
 import { AUTH_MESSAGES } from "./auth-messages.i18n";
-import { decideSsoRequest, ssoGuards } from "./sso-guards";
+import { APIError } from "better-auth/api";
+import { decideSsoRequest, isUnverifiedProviderRefusal, ssoGuards } from "./sso-guards";
 
 const SAML_REFUSED = { status: "FORBIDDEN", message: "SAML_UNAVAILABLE" };
 const ID_REQUIRED = { status: "BAD_REQUEST", message: "SSO_PROVIDER_ID_REQUIRED" };
@@ -94,10 +95,38 @@ describe("decideSsoRequest : chemins hors périmètre", () => {
   });
 });
 
+describe("isUnverifiedProviderRefusal (D9, IN-01)", () => {
+  it("reconnaît le 401 du plugin pour un fournisseur non prouvé", () => {
+    expect(isUnverifiedProviderRefusal(new APIError("UNAUTHORIZED", { message: "Provider domain has not been verified" }))).toBe(true);
+  });
+
+  it.each([
+    ["un autre 401", new APIError("UNAUTHORIZED", { message: "Invalid session" })],
+    ["le même texte sous un autre statut", new APIError("FORBIDDEN", { message: "Provider domain has not been verified" })],
+    ["une erreur ordinaire", new Error("Provider domain has not been verified")],
+    ["une réponse sans erreur", { url: "https://idp.test/authorize", redirect: true }],
+    ["rien", undefined],
+  ])("ignore %s", (_label, returned) => {
+    expect(isUnverifiedProviderRefusal(returned)).toBe(false);
+  });
+});
+
 describe("ssoGuards", () => {
-  it("expose un seul crochet before nommé nolvi-sso-guards", () => {
+  it("expose un crochet before et un crochet after nommés nolvi-sso-guards", () => {
     expect(ssoGuards.id).toBe("nolvi-sso-guards");
     expect(ssoGuards.hooks.before).toHaveLength(1);
+    expect(ssoGuards.hooks.after).toHaveLength(1);
+  });
+
+  it.each([
+    ["/sign-in/sso", true],
+    ["/sign-in/sso/", true],
+    ["/sso/callback/acme", false],
+    ["/sign-in/email", false],
+  ])("le filtre du crochet after pour %s vaut %s", (path, expected) => {
+    const matcher = ssoGuards.hooks.after[0]?.matcher as (ctx: { path?: string }) => boolean;
+
+    expect(matcher({ path })).toBe(expected);
   });
 
   it.each([

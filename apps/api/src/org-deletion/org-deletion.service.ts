@@ -15,7 +15,7 @@ import pg from "pg";
 import { armInstallCode, auth, formatLoggedError } from "@nolvi/auth";
 import { basePrisma } from "@nolvi/db";
 import { StorageService } from "@nolvi/proposals";
-import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@nolvi/shared";
+import { ACCOUNT_ERROR_CODE, SSO_DOMAIN_VERIFICATION_PREFIX, type DeleteOrgInput } from "@nolvi/shared";
 import {
   deletionExportReady,
   HISTORY_LIMIT,
@@ -288,6 +288,12 @@ async function purgeOAuth(client: pg.Client, column: "referenceId" | "userId", v
 // du plugin n'est pas utilisé : toute la suppression est une seule transaction SQL. Les comptes d'abord : ils sont
 // retrouvés par le `providerId` du fournisseur, qui disparaît ensuite.
 async function purgeSso(client: pg.Client, orgId: string): Promise<void> {
+  // IN-04 : jeton de preuve DNS du fournisseur (ligne `verification` du plugin), lu par l'identifiant du fournisseur
+  // avant que la ligne `ssoProvider` disparaisse. Même identifiant que le plugin (`ssoDomainVerificationIdentifier`).
+  await client.query(
+    `DELETE FROM "verification" WHERE "identifier" IN (SELECT $2::text || '-' || "providerId" FROM "ssoProvider" WHERE "organizationId" = $1)`,
+    [orgId, `_${SSO_DOMAIN_VERIFICATION_PREFIX}`],
+  );
   await client.query(
     `DELETE FROM "account" WHERE "providerId" IN (SELECT "providerId" FROM "ssoProvider" WHERE "organizationId" = $1)`,
     [orgId],

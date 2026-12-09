@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SsoProviderDto, SsoSettingsDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { addMember, setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
@@ -271,6 +271,10 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
       expect(provenValue).not.toBe("");
       const removed = await ownerFetch("DELETE", "");
       expect(removed.status).toBe(204);
+      // IN-04 : la suppression emporte la ligne `verification` du jeton, aucun jeton mort ne reste.
+      const leftovers = await app.basePrisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM "verification" WHERE "identifier" = ${`_nolvi-sso-${PROVIDER_ID}`}`;
+      expect(leftovers[0].n).toBe(0);
       const created = await ownerFetch("POST", "", {
         providerId: PROVIDER_ID,
         issuer: idp.issuer,
@@ -378,8 +382,17 @@ describe("e2e SSO : preuve DNS du domaine avant toute connexion (D9)", () => {
 
     it("ligne antérieure à D9 (domainVerified NULL) : refusée au départ, lue non prouvée, puis prouvée par l'owner", async () => {
       await setDomainVerified(null);
-
-      expect((await ssoSignInStart(app, { providerId: PROVIDER_ID })).status).toBe(401);
+      const warnings = vi.spyOn(console, "warn");
+      try {
+        expect((await ssoSignInStart(app, { providerId: PROVIDER_ID })).status).toBe(401);
+        // IN-01 : le refus du plugin laisse une raison au journal de l'API, sans email ni identifiant (D5).
+        const lines = warnings.mock.calls.map((call) => call.map(String).join(" "));
+        expect(lines).toContain("Nolvi : connexion SSO refusée sso_domain_unverified");
+        expect(lines.join(" ")).not.toContain(PROVIDER_ID);
+        expect(lines.join(" ")).not.toContain("@");
+      } finally {
+        warnings.mockRestore();
+      }
       const read = await ownerFetch("GET", "");
       expect(((await read.json()) as SsoSettingsDto).provider?.domainVerified).toBe(false);
 
