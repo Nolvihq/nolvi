@@ -19,7 +19,7 @@
     "test:uat": "playwright test -c e2e/playwright.config.ts"
   },
   "devDependencies": {
-    "@nx/eslint": "22.7.10",
+    "@nx/eslint": "24.1.0",
     "@nx/eslint-plugin": "22.7.10",
     "@nx/js": "22.7.10",
     "@nx/nest": "22.7.10",
