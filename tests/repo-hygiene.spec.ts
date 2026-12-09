@@ -151,10 +151,10 @@ describe(".gitleaks.toml", () => {
     }
   });
 
-  it("ne réduit au silence que generic-api-key dans les fichiers .spec.ts", () => {
+  it("ne réduit au silence que generic-api-key dans les fichiers .spec.ts et .spec.tsx", () => {
     for (const block of allowlistBlocks()) {
       expect(block).toMatch(/^targetRules\s*=\s*\["generic-api-key"\]\s*$/m);
-      expect(block).toMatch(/^paths\s*=\s*\['''\\\.spec\\\.ts\$'''\]\s*$/m);
+      expect(block).toMatch(/^paths\s*=\s*\['''\\\.spec\\\.tsx\?\$'''\]\s*$/m);
     }
   });
 });
