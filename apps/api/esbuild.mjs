@@ -1,10 +1,10 @@
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { readFile } from "node:fs/promises";
-import { transform as swcTransform } from "@swc/core";
 import { copyI18nCatalogues } from "./copy-i18n.mjs";
 import { assertExternalsResolvable } from "./check-bundle-externals.mjs";
+import { buildEeIfPresent } from "./build-ee.mjs";
+import { apiBuildOptions, repoRoot } from "./esbuild-options.mjs";
 
 // Build de l'API NestJS pour l'image Docker (Plan 05, FOUND-04).
 //
@@ -19,74 +19,11 @@ import { assertExternalsResolvable } from "./check-bundle-externals.mjs";
 // résout en remontant l'arbre (apps/api/dist -> apps/api/node_modules -> node_modules racine).
 // Hoister @prisma/client à la racine casserait la résolution de son client généré (.prisma/client).
 //
-// Les alias `@nolvi/*` (tsconfig.base.json paths) sont résolus ICI vers les sources TS des
-// packages, puis inlinés dans le bundle.
+// Les options (alias `@nolvi/*` issus de tsconfig.base.json, plugin SWC, banner, externes) vivent dans
+// esbuild-options.mjs : le spec natif tests/ee-load.spec.ts construit avec les mêmes.
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(here, "../..");
 const outDir = resolve(here, "dist");
-
-const alias = {
-  "@nolvi/db": resolve(repoRoot, "packages/shared/db/src/index.ts"),
-  "@nolvi/auth": resolve(repoRoot, "packages/auth/src/index.ts"),
-  "@nolvi/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
-  "@nolvi/crm": resolve(repoRoot, "packages/crm/src/index.ts"),
-  "@nolvi/proposals": resolve(repoRoot, "packages/proposals/src/index.ts"),
-  "@nolvi/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
-  "@nolvi/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
-};
-
-// Plugin SWC : esbuild N'ÉMET PAS design:paramtypes (emitDecoratorMetadata non supporté) — sans cela,
-// le DI NestJS (résolution par type de paramètre) et le ValidationPipe (lecture du metatype des DTO)
-// seraient cassés EN PROD. On transpile donc les .ts via @swc/core (legacyDecorator + decoratorMetadata)
-// AVANT le bundling esbuild. Couvre apps/api/src + les sources @nolvi/* inlinées (controllers/DTO/service).
-const swcDecoratorMetadataPlugin = {
-  name: "swc-decorator-metadata",
-  setup(buildApi) {
-    buildApi.onLoad({ filter: /\.ts$/ }, async (args) => {
-      const source = await readFile(args.path, "utf8");
-      const { code, map } = await swcTransform(source, {
-        filename: args.path,
-        sourceMaps: true,
-        jsc: {
-          target: "es2021",
-          parser: { syntax: "typescript", decorators: true },
-          transform: { legacyDecorator: true, decoratorMetadata: true },
-          keepClassNames: true,
-        },
-      });
-      const withMap = map
-        ? `${code}\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(map).toString("base64")}`
-        : code;
-      return { contents: withMap, loader: "js" };
-    });
-  },
-};
-
-const banner = {
-  // Banner : shim require/__dirname pour les paquets CJS chargés depuis un bundle ESM (NestJS, pg).
-  js: [
-    "import { createRequire as __cr } from 'node:module';",
-    "import { fileURLToPath as __ftp } from 'node:url';",
-    "import { dirname as __dn } from 'node:path';",
-    "const require = __cr(import.meta.url);",
-    "const __filename = __ftp(import.meta.url);",
-    "const __dirname = __dn(__filename);",
-  ].join("\n"),
-};
-
-const common = {
-  bundle: true,
-  platform: "node",
-  format: "esm",
-  target: "node20",
-  packages: "external", // node_modules résolus au runtime (Prisma/pg/better-auth/NestJS)
-  alias,
-  sourcemap: true,
-  metafile: true, // lue par assertExternalsResolvable
-  banner,
-  plugins: [swcDecoratorMetadataPlugin], // émet design:paramtypes (DI + ValidationPipe) — cf. plugin ci-dessus
-};
 
 // Après chaque bundle, assertExternalsResolvable vérifie que ses imports externes se résolvent depuis apps/api/dist :
 // le build Docker et la CI échouent ici, au lieu de produire une image qui boucle sur migrate.js (G-07-1).
@@ -104,7 +41,7 @@ const entries = [
 for (const [name, entry] of entries) {
   const outfile = resolve(outDir, `${name}.js`);
   const result = await build({
-    ...common,
+    ...apiBuildOptions,
     entryPoints: [resolve(here, entry)],
     outfile,
   });
@@ -114,4 +51,7 @@ for (const [name, entry] of entries) {
 // Catalogues i18n (fr/, en/) à côté des bundles : nestjs-i18n les lit au runtime depuis le dossier du bundle.
 await copyI18nCatalogues(outDir);
 
-console.log("api build OK -> apps/api/dist/main.js + migrate.js + cli.js");
+// D5 : ee.js n'est construit que si ee/api/src/index.ts existe. Sans ee/, le build libre est inchangé.
+const builtEe = await buildEeIfPresent({ build, options: apiBuildOptions, repoRoot, outDir });
+
+console.log(`api build OK -> apps/api/dist/main.js + migrate.js + cli.js${builtEe ? " + ee.js" : ""}`);
