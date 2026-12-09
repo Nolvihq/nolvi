@@ -1,40 +1,24 @@
-import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import type { DynamicModule } from "@nestjs/common";
 import type { EeEntry, EeHost } from "@nolvi/edition";
 import { describe, expect, it, vi } from "vitest";
+import { createLicenseSigner } from "../test-helpers/license-token";
 import { EditionModule } from "./edition.module";
 import { resolveEeModule } from "./edition-resolver";
 
 // Cas unitaires de la composition « clé, chargeur, module Nest » (D5, D6, D7), sans base ni conteneur.
-// Les clés sont éphémères et les jetons construits à l'exécution : aucun jeton ni PEM littéral dans le dépôt.
-// Le plan 02.3-03 déplacera l'aide de signature dans apps/api/src/test-helpers/license-token.ts.
+// Les clés sont éphémères et les jetons construits à l'exécution (test-helpers/license-token.ts) : aucun jeton ni PEM
+// littéral dans le dépôt.
 
-const KID = "spec-kid";
 const CUSTOMER = "Acme";
 const ONE_DAY_S = 86_400;
 
 class FakeEeModule {}
 
-function encode(value: unknown): string {
-  return Buffer.from(JSON.stringify(value)).toString("base64url");
-}
-
-function newKeyPair(): { privateKey: KeyObject; publicKeys: Record<string, string> } {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  return { privateKey, publicKeys: { [KID]: publicKey.export({ type: "spki", format: "der" }).toString("base64") } };
-}
-
-function signToken(privateKey: KeyObject, now: Date): string {
-  const nowS = Math.floor(now.getTime() / 1000);
-  const signingInput = `${encode({ alg: "EdDSA", kid: KID })}.${encode({ v: 1, iss: "nolvi", sub: CUSTOMER, iat: nowS - ONE_DAY_S, exp: nowS + ONE_DAY_S, features: [] })}`;
-  return `${signingInput}.${sign(null, Buffer.from(signingInput), privateKey).toString("base64url")}`;
-}
-
 function setup() {
   const now = new Date();
-  const { privateKey, publicKeys } = newKeyPair();
+  const signer = createLicenseSigner();
   const log = vi.fn<(level: "info" | "warn", message: string) => void>();
-  return { now, privateKey, publicKeys, log, token: signToken(privateKey, now) };
+  return { now, signer, publicKeys: signer.publicKeys, log, token: signer.sign() };
 }
 
 describe("resolveEeModule", () => {
@@ -63,7 +47,7 @@ describe("resolveEeModule", () => {
   });
 
   it("avec une clé valide et un bundle : rend le module de l'entrée et passe le kid signataire à createModule", async () => {
-    const { now, publicKeys, log, token } = setup();
+    const { now, publicKeys, log, token, signer } = setup();
     const expected: DynamicModule = { module: FakeEeModule };
     const createModule = vi.fn<(host: EeHost) => DynamicModule>(() => expected);
     const entry: EeEntry = { createModule };
@@ -73,7 +57,7 @@ describe("resolveEeModule", () => {
     expect(result).toBe(expected);
     expect(createModule).toHaveBeenCalledTimes(1);
     const host = createModule.mock.calls[0][0];
-    expect(host.license.kid).toBe(KID);
+    expect(host.license.kid).toBe(signer.kid);
     expect(host.license.customer).toBe(CUSTOMER);
     expect(log).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith("info", expect.stringContaining("Enterprise edition loaded"));
@@ -91,7 +75,7 @@ describe("resolveEeModule", () => {
 
   it("avec un jeton signé par une autre clé sous le même kid : refus, une ligne warn « signature », chargeur jamais appelé", async () => {
     const { now, publicKeys, log } = setup();
-    const forged = signToken(newKeyPair().privateKey, now);
+    const forged = createLicenseSigner().sign();
     const loadEntry = vi.fn();
 
     const result = await resolveEeModule({ licenseKey: forged, publicKeys, now, log, loadEntry });
@@ -101,6 +85,22 @@ describe("resolveEeModule", () => {
     expect(log).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith("warn", expect.stringContaining("signature"));
     expect(log.mock.calls[0][1]).not.toContain(forged);
+  });
+
+  it("avec une clé expirée : édition libre, une seule ligne warn « expired » sans aucun segment du jeton", async () => {
+    const { now, signer, publicKeys, log } = setup();
+    const nowS = Math.floor(now.getTime() / 1000);
+    const expired = signer.sign({ iat: nowS - 3 * ONE_DAY_S, exp: nowS - ONE_DAY_S });
+    const loadEntry = vi.fn();
+
+    const result = await resolveEeModule({ licenseKey: expired, publicKeys, now, log, loadEntry });
+
+    expect(result).toBeNull();
+    expect(loadEntry).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("warn", expect.stringContaining("expired"));
+    const line = log.mock.calls[0][1];
+    for (const segment of expired.split(".")) expect(line).not.toContain(segment);
   });
 });
 

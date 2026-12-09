@@ -11,6 +11,15 @@ export const LICENSE_CLOCK_SKEW_MS = 5 * 60 * 1000;
 // Épinglé : l'algorithme n'est jamais déduit de l'en-tête (alg: none, confusion HS256).
 export const LICENSE_ALG = "EdDSA";
 
+// Format et schéma de la charge (D6). Conventions choisies ici, à confirmer par le propriétaire pour tout engagement contractuel.
+export const LICENSE_ISSUER = "nolvi";
+export const LICENSE_PAYLOAD_VERSION = 1;
+export const ED25519_SIGNATURE_BYTES = 64;
+export const LICENSE_KID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
+export const MAX_LICENSE_SUBJECT_LENGTH = 200;
+export const MAX_LICENSE_FEATURES = 64;
+export const LICENSE_FEATURE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
 const SEGMENT_COUNT = 3;
 const MS_PER_SECOND = 1000;
 
