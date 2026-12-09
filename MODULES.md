@@ -53,8 +53,9 @@ packages/
 `ee/` holds the paid features. It is not a package and it is not part of the free edition.
 
 - `ee/api` is an Nx project tagged `type:ee` and `scope:ee`. It never carries `type:domain`.
-  It is under the Nolvi Enterprise License (`ee/LICENSE`), and every file has an SPDX header
-  that points to that license.
+  It is under the Nolvi Enterprise License (`ee/LICENSE`), and every source file has an SPDX
+  header that points to that license. `ee/LICENSE` and the JSON config files (`project.json`,
+  `tsconfig.json`) carry none, because JSON has no comments.
 - `ee/` may use the free edition: types from any `@nolvi/*` package (`import type` only) and
   values from `@nolvi/shared`. A value import of another package would copy a free singleton
   into `ee.js`.
