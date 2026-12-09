@@ -185,6 +185,65 @@ Tests use Vitest with Testcontainers against a real PostgreSQL.
   [Contributor License Agreement](.github/CLA.md), done by a comment on the pull request.
 - Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## AGPL FAQ
+
+These answers come from the text of the [LICENSE](LICENSE), mainly sections 2, 4 to 6 and 13. They are the project's
+reading of that text, not a ruling.
+
+### Can I run Nolvi for my business?
+
+Yes. Section 2 of the license "explicitly affirms your unlimited permission to run the unmodified Program". Running
+your own copy for your own work asks nothing of you in return: the source-sharing duty of section 13 applies only
+"if you modify the Program".
+
+### Can I modify it for internal use?
+
+Yes. Section 2 lets you "make, run and propagate covered works that you do not convey, without conditions". If other
+users interact with your modified version over a network, section 13 can apply, as the next answer explains.
+
+### What does section 13 require?
+
+If you modify Nolvi, your modified version "must prominently offer all users interacting with it remotely through
+a computer network (if your version supports such interaction) an opportunity to receive the Corresponding Source".
+The source has to be available from a network server at no charge. Whether your own staff count as users
+interacting remotely depends on your situation. Ask a lawyer.
+
+### Can I offer it to my clients without modifying it?
+
+Section 13 is triggered by modification, so an unmodified copy does not trigger it. If you hand copies of Nolvi to
+other people, sections 4 to 6 apply: keep the license notices, and provide the source along with the copies.
+Whether a given arrangement counts as handing over copies is another question for a lawyer.
+
+### Are my data and documents covered?
+
+Output from running a program is covered by the license "only if the output, given its content, constitutes a
+covered work" (section 2). Your contacts, proposals and invoices are not Nolvi code, and the project makes no claim
+on them.
+
+### What is `ee/`?
+
+A directory under a different license, the Nolvi Enterprise License in `ee/LICENSE`. It is source-available: you can
+read, copy and modify it for development and testing, and production use needs a license from the maintainer.
+Everything outside `ee/` is AGPL-3.0. No paid feature exists today, and Nolvi runs without `ee/`.
+
+### Can I fork and host Nolvi?
+
+Yes, under the AGPL. If you modify it and your version supports remote users, section 13 applies: offer them the
+source of your version. Nolvi builds and passes its tests without `ee/`, so a fork can drop that directory. Keeping
+`ee/` in production needs a license from the maintainer.
+
+### How do contributions work, and what is the CLA?
+
+You sign the [CLA](.github/CLA.md) once, by a comment on your first pull request, and you keep the copyright on your
+work. The CLA lets the maintainer license a contribution under the AGPL for the core, and under a proprietary
+license for `ee/`. Pull requests from outside the maintainer team do not touch `ee/` unless the maintainer agreed
+first: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Is this legal advice?
+
+No, it is not legal advice. Read the license text, and ask a lawyer about your own case, especially for staff
+access, hosting for clients or anything involving `ee/`.
+
 ## License
 
 Nolvi is licensed under [AGPL-3.0](LICENSE), except the `ee/` directory. That directory is under the Nolvi
