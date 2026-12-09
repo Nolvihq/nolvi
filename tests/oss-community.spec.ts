@@ -228,6 +228,7 @@ describe("CODEOWNERS (OSS-02)", () => {
       "/Caddyfile",
       "/SECURITY.md",
       "/LICENSE",
+      "/ee/",
     ]) {
       expect(paths, expected).toContain(expected);
     }
