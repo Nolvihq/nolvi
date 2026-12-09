@@ -355,3 +355,33 @@ describe("documents : licence racine et README (EE-01, D3)", () => {
     expect(violations).toEqual([]);
   });
 });
+
+// --- Documents : FAQ AGPL du README (EE-07) -------------------------------------------------------------------------
+
+const MIN_FAQ_QUESTIONS = 8;
+
+describe("documents : FAQ AGPL (EE-07)", () => {
+  const readme = lf(readText("README.md"));
+  const faq = markdownSection(readme, "AGPL FAQ");
+
+  it("le README a une section « AGPL FAQ » entre Community et License", () => {
+    const titles = readme.split("\n").filter((line) => /^## /.test(line)).map((line) => line.slice(3).trim());
+    expect(faq).not.toBe("");
+    expect(titles.indexOf("AGPL FAQ")).toBe(titles.indexOf("Community") + 1);
+    expect(titles.indexOf("License")).toBe(titles.indexOf("AGPL FAQ") + 1);
+  });
+
+  it("la FAQ pose au moins huit questions, chacune en titre de niveau 3 qui finit par un point d'interrogation", () => {
+    const questions = faq.split("\n").filter((line) => /^### .*\?$/.test(line));
+    expect(questions.length).toBeGreaterThanOrEqual(MIN_FAQ_QUESTIONS);
+  });
+
+  it("la FAQ couvre la section 13, l'usage sans modification, ee/LICENSE, le CLA et l'absence d'avis juridique", () => {
+    for (const text of ["section 13", "unmodified", "`ee/LICENSE`", "CLA", "not legal advice"]) expect(faq).toContain(text);
+  });
+
+  it("la FAQ s'appuie sur le LICENSE du dépôt : aucun renvoi vers la FAQ du site GNU", () => {
+    expect(faq).toContain("](LICENSE)");
+    expect(readme).not.toMatch(/gnu\.org/i);
+  });
+});
