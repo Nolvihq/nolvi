@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { copyI18nCatalogues } from "../apps/api/copy-i18n.mjs";
 import { assertExternalsResolvable } from "../apps/api/check-bundle-externals.mjs";
+import { buildEeIfPresent } from "../apps/api/build-ee.mjs";
 
 // Bundle du harness UAT (e2e/serve-test-app.ts) en un module ESM exécutable par `node`.
 //
@@ -15,6 +16,12 @@ import { assertExternalsResolvable } from "../apps/api/check-bundle-externals.mj
 //  - sortie dans apps/api/dist/e2e/ : les paquets (externes) se résolvent via apps/api/node_modules, puis la racine ;
 //  - `import.meta.url` est figé sur l'URL du fichier SOURCE d'origine : tests/setup/migrations.ts, i18n.module.ts,
 //    etc. calculent des chemins relatifs à leur propre emplacement, qui casseraient une fois inlinés dans le bundle.
+//
+// ee.js (D5) : si ee/ existe, la fonction partagée buildEeIfPresent le construit à côté du bundle (dist/e2e/ee.js) avec les
+// mêmes options, puis vérifie ses imports externes comme en production. Au run, l'UAT reste pourtant en édition libre :
+// aucune clé de licence n'est posée en e2e, et `import.meta.url` est figé sur l'URL du fichier source, donc le chargeur
+// (EditionModule) cherche ee.js dans apps/api/src/edition/ et non à côté du bundle. C'est le comportement voulu de l'UAT,
+// pas un écart : l'édition libre est ce que le parcours e2e doit exercer.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -74,19 +81,24 @@ const banner = {
   ].join("\n"),
 };
 
+// Options communes au bundle du harnais et à ee.js : tout sauf le point d'entrée et le fichier de sortie.
+const harnessBuildOptions = {
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node20",
+  packages: "external",
+  alias,
+  banner,
+  sourcemap: "inline",
+  logLevel: "warning",
+  metafile: true,
+  plugins: [swcDecoratorMetadataPlugin],
+};
+
 export async function buildHarness() {
   const result = await build({
-    bundle: true,
-    platform: "node",
-    format: "esm",
-    target: "node20",
-    packages: "external",
-    alias,
-    banner,
-    sourcemap: "inline",
-    logLevel: "warning",
-    metafile: true,
-    plugins: [swcDecoratorMetadataPlugin],
+    ...harnessBuildOptions,
     entryPoints: [resolve(repoRoot, "e2e/serve-test-app.ts")],
     outfile: HARNESS_BUNDLE,
   });
@@ -95,6 +107,7 @@ export async function buildHarness() {
   assertExternalsResolvable(result.metafile, HARNESS_BUNDLE);
   // Catalogues i18n à côté du bundle (__dirname du bundle = dist/e2e) : sinon les clés ressortent brutes.
   await copyI18nCatalogues(dirname(HARNESS_BUNDLE));
+  await buildEeIfPresent({ build, options: harnessBuildOptions, repoRoot, outDir: dirname(HARNESS_BUNDLE) });
   return HARNESS_BUNDLE;
 }
 
