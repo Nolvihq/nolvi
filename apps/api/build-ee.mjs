@@ -54,7 +54,15 @@ export async function buildEeIfPresent({ build, options, repoRoot, outDir }) {
     return false;
   }
   const result = await build({ ...options, metafile: true, entryPoints: [entry], outfile });
-  assertExternalsResolvable(result.metafile, outfile);
-  assertNoInlinedPackages(result.metafile, outfile);
+  try {
+    assertExternalsResolvable(result.metafile, outfile);
+    assertNoInlinedPackages(result.metafile, outfile);
+  } catch (error) {
+    // Une garde refuse le bundle : esbuild l'a déjà écrit, on ne le laisse pas sur le disque pour qu'un
+    // `node dist/main.js` local ne le charge pas derrière une clé valide.
+    rmSync(outfile, { force: true });
+    rmSync(`${outfile}.map`, { force: true });
+    throw error;
+  }
   return true;
 }

@@ -147,6 +147,51 @@ describe("buildEeIfPresent, entrée ee présente", () => {
   });
 });
 
+describe("buildEeIfPresent, garde en échec", () => {
+  // Le faux build écrit ee.js et sa source map comme esbuild, puis rend la métafile : la garde qui échoue ensuite
+  // ne doit rien laisser sur le disque, sinon un `node dist/main.js` local chargerait le bundle refusé.
+  function writingBuild(metafile: FakeMetafile, outDir: string) {
+    return async () => {
+      writeFileSync(join(outDir, "ee.js"), "export default {};");
+      writeFileSync(join(outDir, "ee.js.map"), "{}");
+      return { metafile };
+    };
+  }
+
+  it("retire ee.js et ee.js.map quand un paquet tiers est inliné, puis relance l'erreur", async () => {
+    const root = makeRoot(true);
+    const outDir = makeTempDir("nolvi-ee-build-out-", API_DIST);
+    writeFileSync(join(outDir, "main.js"), "export {};");
+    const build = writingBuild(metafileOf(["ee/api/src/index.ts", INLINED_PACKAGE_INPUT]), outDir);
+
+    const message = await failureMessage(() => buildEeIfPresent({ build, options: {}, repoRoot: root, outDir }));
+
+    expect(message).toContain("EE-05");
+    expect(readdirSync(outDir)).toEqual(["main.js"]);
+  });
+
+  it("retire ee.js et ee.js.map quand un import externe ne se résout pas, puis relance l'erreur", async () => {
+    const root = makeRoot(true);
+    const outDir = makeTempDir("nolvi-ee-build-out-", API_DIST);
+    const unresolvable = [{ path: "paquet-introuvable-nolvi", kind: "import-statement", external: true }];
+    const build = writingBuild(metafileOf(["ee/api/src/index.ts"], unresolvable), outDir);
+
+    await expect(buildEeIfPresent({ build, options: {}, repoRoot: root, outDir })).rejects.toThrow();
+
+    expect(readdirSync(outDir)).toEqual([]);
+  });
+
+  it("garde ee.js quand les deux gardes passent", async () => {
+    const root = makeRoot(true);
+    const outDir = makeTempDir("nolvi-ee-build-out-", API_DIST);
+    const build = writingBuild(metafileOf(["ee/api/src/index.ts"]), outDir);
+
+    await expect(buildEeIfPresent({ build, options: {}, repoRoot: root, outDir })).resolves.toBe(true);
+
+    expect(readdirSync(outDir).sort()).toEqual(["ee.js", "ee.js.map"]);
+  });
+});
+
 describe("assertNoInlinedPackages", () => {
   it("détecte aussi les séparateurs Windows", async () => {
     const input = "node_modules\\.pnpm\\left-pad@1.3.0\\node_modules\\left-pad\\index.js";
