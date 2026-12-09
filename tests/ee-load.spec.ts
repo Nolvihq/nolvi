@@ -23,7 +23,8 @@ const SMOKE_OUT_DIR = join(ROOT, "apps/api/dist/ee-load-smoke");
 const SETUP_TIMEOUT_MS = 120_000;
 const RUN_TIMEOUT_MS = 30_000;
 
-type Outcome = { loaded: boolean; moduleName: string | null; evaluated: boolean; reason: string | null };
+type LogLine = { level: string; message: string };
+type Outcome = { loaded: boolean; moduleName: string | null; evaluated: boolean; logs: LogLine[]; segments: string[] };
 
 let eeTree: string;
 let emptyTree: string;
@@ -77,20 +78,46 @@ describe("buildEeIfPresent", () => {
   });
 });
 
-describe("chargement natif d'ee.js (processus Node, pas vitest)", () => {
-  it("clé valide : importe l'ee.js voisin et obtient le module de l'entrée ee", () => {
-    expect(runCase("valid")).toEqual({ loaded: true, moduleName: "FixtureEnterpriseModule", evaluated: true, reason: null });
+/** Aucune ligne de journal ne contient le jeton ni l'un de ses segments (T-02.3-04). */
+function expectNoTokenInLogs(outcome: Outcome): void {
+  const token = outcome.segments.join(".");
+  const secrets = [token, ...outcome.segments].filter((part) => part.trim() !== "");
+  for (const { message } of outcome.logs) {
+    for (const secret of secrets) expect(message.includes(secret), `la ligne de journal contient un morceau de la clé : ${message}`).toBe(false);
+  }
+}
+
+describe("chargement natif d'ee.js par resolveEeModule (processus Node, pas vitest)", () => {
+  it("clé valide : importe l'ee.js voisin, rend son module, une ligne info avec le kid", () => {
+    const outcome = runCase("valid");
+    expect(outcome).toMatchObject({ loaded: true, moduleName: "FixtureEnterpriseModule", evaluated: true });
+    expect(outcome.logs).toHaveLength(1);
+    expect(outcome.logs[0]).toMatchObject({ level: "info" });
+    expect(outcome.logs[0]?.message).toContain("test-kid");
+    expectNoTokenInLogs(outcome);
   });
 
-  it("signature altérée : ee.js n'est jamais évalué", () => {
-    expect(runCase("tampered")).toEqual({ loaded: false, moduleName: null, evaluated: false, reason: "signature" });
+  it.each([
+    ["signature altérée", "tampered", "signature"],
+    ["kid inconnu", "unknown-kid", "unknown-kid"],
+    ["clé expirée au-delà de la tolérance d'horloge", "expired", "expired"],
+  ])("%s : ee.js n'est jamais évalué, une seule ligne warn nomme la raison", (_label, name, reason) => {
+    const outcome = runCase(name);
+    expect(outcome).toMatchObject({ loaded: false, moduleName: null, evaluated: false });
+    expect(outcome.logs).toHaveLength(1);
+    expect(outcome.logs[0]).toMatchObject({ level: "warn" });
+    expect(outcome.logs[0]?.message).toContain(reason);
+    expectNoTokenInLogs(outcome);
   });
 
-  it("kid inconnu : ee.js n'est jamais évalué", () => {
-    expect(runCase("unknown-kid")).toEqual({ loaded: false, moduleName: null, evaluated: false, reason: "unknown-kid" });
-  });
-
-  it("clé expirée au-delà de la tolérance d'horloge : ee.js n'est jamais évalué", () => {
-    expect(runCase("expired")).toEqual({ loaded: false, moduleName: null, evaluated: false, reason: "expired" });
+  it.each([
+    ["aucune clé", "none"],
+    ["clé faite d'espaces", "blank"],
+  ])("%s : édition libre, ee.js n'est jamais évalué, une seule ligne info", (_label, name) => {
+    const outcome = runCase(name);
+    expect(outcome).toMatchObject({ loaded: false, moduleName: null, evaluated: false });
+    expect(outcome.logs).toHaveLength(1);
+    expect(outcome.logs[0]).toMatchObject({ level: "info" });
+    expectNoTokenInLogs(outcome);
   });
 });

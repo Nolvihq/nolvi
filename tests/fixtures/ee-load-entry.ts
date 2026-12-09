@@ -1,12 +1,13 @@
 import { generateKeyPairSync, sign } from "node:crypto";
-import { verifyLicenseKey } from "@nolvi/edition";
-import { loadEeEntry } from "../../apps/api/src/edition/ee-loader";
+import { resolveEeModule } from "../../apps/api/src/edition/edition-resolver";
 
 // Point d'entrée de fumée de tests/ee-load.spec.ts : compilé avec les options de production de l'API puis lancé dans un
 // vrai processus Node (vitest remplace import(), donc ne prouve pas le chargement natif, hypothèse A9).
 // Le cas vient de EE_LOAD_CASE. La paire Ed25519 est éphémère : aucune clé, aucun jeton littéral dans le dépôt.
+// La garde testée est celle de production, resolveEeModule : vérification de la clé, puis chargement, puis module.
+// `segments` (les trois morceaux du jeton éphémère) sert au spec à prouver qu'aucune ligne de journal ne les contient.
 
-type EeCase = "valid" | "tampered" | "unknown-kid" | "expired";
+type EeCase = "valid" | "tampered" | "unknown-kid" | "expired" | "none" | "blank";
 
 const KNOWN_KID = "test-kid";
 const ONE_HOUR_S = 3600;
@@ -29,20 +30,27 @@ function buildToken(testCase: EeCase, privateKey: ReturnType<typeof generateKeyP
   return `${signingInput}.${swapped}${signature.slice(1)}`;
 }
 
+const BLANK_KEY = "   ";
+
+function licenseKeyFor(testCase: EeCase, privateKey: ReturnType<typeof generateKeyPairSync>["privateKey"]): string {
+  if (testCase === "none") return "";
+  if (testCase === "blank") return BLANK_KEY;
+  return buildToken(testCase, privateKey);
+}
+
 const testCase = process.env.EE_LOAD_CASE as EeCase;
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 const publicKeys = { [KNOWN_KID]: publicKey.export({ type: "spki", format: "der" }).toString("base64") };
+const licenseKey = licenseKeyFor(testCase, privateKey);
 
-const check = verifyLicenseKey(buildToken(testCase, privateKey), { publicKeys, now: new Date() });
-let moduleName: string | null = null;
-let loaded = false;
-if (check.ok) {
-  const entry = (await loadEeEntry()) as { createModule(): { module: { name: string } } } | null;
-  if (entry) {
-    moduleName = entry.createModule().module.name;
-    loaded = true;
-  }
-}
+const logs: { level: string; message: string }[] = [];
+const resolved = await resolveEeModule({
+  licenseKey,
+  publicKeys,
+  now: new Date(),
+  log: (level, message) => logs.push({ level, message }),
+});
 
 const evaluated = (globalThis as { __nolviEeEvaluated?: boolean }).__nolviEeEvaluated === true;
-console.log(JSON.stringify({ loaded, moduleName, evaluated, reason: check.ok ? null : check.reason }));
+const moduleName = resolved ? (resolved.module as { name: string }).name : null;
+console.log(JSON.stringify({ loaded: resolved !== null, moduleName, evaluated, logs, segments: licenseKey.split(".") }));
