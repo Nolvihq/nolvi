@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -261,5 +263,95 @@ describe("garde ee-boundary : contrainte scope:ee et contrat documenté", () => 
   it("MODULES.md documente @nolvi/edition, le dossier ee/, ses étiquettes et la règle à sens unique", () => {
     const modules = readText("MODULES.md");
     for (const text of ["@nolvi/edition", "scope:ee", "type:ee", "ee/"]) expect(modules).toContain(text);
+  });
+});
+
+// --- Documents : licence racine et README (EE-01, D3) ---------------------------------------------------------------
+// Aucun cas de cette section ni des suivantes ne lit ee/ sur le disque : ils tournent dans les deux éditions.
+
+// Empreinte du texte AGPL-3.0, du titre à la fin du fichier, fins de ligne normalisées en LF (valeur du commit 5b53314f).
+const AGPL_TEXT_SHA256 = "8d56b405468aad11f87ab5763f901e276e08d9646ff5c8481b1762b6b789e9ed";
+const AGPL_TITLE_LINE = `${" ".repeat(20)}GNU AFFERO GENERAL PUBLIC LICENSE`;
+const MAX_PREFACE_LINES = 15;
+const MIN_MARKDOWN_FILES = 10;
+
+const lf = (text: string): string => text.replace(/\r\n/g, "\n");
+
+// Section de niveau 2 d'un document Markdown dont le titre vaut `title`, jusqu'au titre de niveau 2 suivant (hors blocs de code).
+function markdownSection(markdown: string, title: string): string {
+  const lines = lf(markdown).split("\n");
+  let inFence = false;
+  let start = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (inFence || !/^## /.test(line)) continue;
+    if (start >= 0) return lines.slice(start, index).join("\n");
+    if (line.slice(3).trim() === title) start = index;
+  }
+  return start >= 0 ? lines.slice(start).join("\n") : "";
+}
+
+// Cibles des liens Markdown en ligne, des définitions de liens et des attributs HTML, hors blocs et code en ligne.
+function linkTargets(markdown: string): string[] {
+  const text = lf(markdown)
+    .replace(/^(\s*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1\2[^\n]*$/gm, "")
+    .replace(/`[^`\n]*`/g, "");
+  return [
+    ...[...text.matchAll(/!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)/g)].map((match) => match[1]),
+    ...[...text.matchAll(/^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$/gm)].map((match) => match[1]),
+    ...[...text.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/g)].map((match) => match[1]),
+  ];
+}
+
+// Documents Markdown suivis hors ee/, .planning/ et private/ : la CI libre supprime ee/, un lien vers lui casserait.
+function publicMarkdownFiles(): string[] {
+  return execFileSync("git", ["ls-files", "--cached"], { cwd: ROOT, encoding: "utf8" })
+    .split("\n")
+    .map((path) => path.trim())
+    .filter((path) => path.endsWith(".md") && !/^(ee|\.planning|private)\//.test(path) && existsSync(`${ROOT}/${path}`));
+}
+
+describe("documents : licence racine et README (EE-01, D3)", () => {
+  const license = lf(readText("LICENSE"));
+  const titleIndex = license.indexOf(AGPL_TITLE_LINE);
+
+  it("la licence racine contient une seule fois le titre AGPL, après une préface non vide d'au plus 15 lignes", () => {
+    expect(titleIndex).toBeGreaterThanOrEqual(0);
+    expect(license.indexOf(AGPL_TITLE_LINE, titleIndex + 1)).toBe(-1);
+    const preface = license.slice(0, titleIndex);
+    expect(preface.trim()).not.toBe("");
+    expect(preface.split("\n").length - 1).toBeLessThanOrEqual(MAX_PREFACE_LINES);
+  });
+
+  it("la préface annonce l'exception ee/ : AGPL-3.0, ee/, ee/LICENSE et Nolvi Enterprise License", () => {
+    const preface = license.slice(0, Math.max(titleIndex, 0));
+    for (const text of ["AGPL-3.0", "ee/", "ee/LICENSE", "Nolvi Enterprise License"]) expect(preface).toContain(text);
+  });
+
+  it("le texte AGPL-3.0 est inchangé : l'empreinte du titre à la fin du fichier est celle du commit 5b53314f", () => {
+    expect(titleIndex).toBeGreaterThanOrEqual(0);
+    const digest = createHash("sha256").update(license.slice(titleIndex)).digest("hex");
+    expect(digest).toBe(AGPL_TEXT_SHA256);
+  });
+
+  it("la section License du README dit AGPL-3.0 sauf ee/ et renvoie à ee/LICENSE", () => {
+    const readme = readText("README.md");
+    const licenseSection = markdownSection(readme, "License");
+    expect(licenseSection).toContain("AGPL-3.0");
+    expect(licenseSection).toContain("`ee/`");
+    expect(licenseSection).toContain("`ee/LICENSE`");
+    expect(readme).not.toContain("it does not exist yet");
+  });
+
+  it("aucun document Markdown public ne contient un lien Markdown vers ee/", () => {
+    const files = publicMarkdownFiles();
+    expect(files.length).toBeGreaterThanOrEqual(MIN_MARKDOWN_FILES);
+    const violations = files.flatMap((file) =>
+      linkTargets(readText(file))
+        .filter((target) => /^(?:\.{1,2}\/)*ee(?:\/|$|#)/.test(target))
+        .map((target) => `${file} -> ${target}`),
+    );
+    expect(violations).toEqual([]);
   });
 });
