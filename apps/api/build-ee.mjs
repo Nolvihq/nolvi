@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { assertExternalsResolvable } from "./check-bundle-externals.mjs";
 
@@ -11,7 +11,8 @@ import { assertExternalsResolvable } from "./check-bundle-externals.mjs";
 export const EE_ENTRY = "ee/api/src/index.ts";
 
 /**
- * Construit `<outDir>/ee.js` si l'entrée ee existe sous `repoRoot`.
+ * Construit `<outDir>/ee.js` si l'entrée ee existe sous `repoRoot`. Sans entrée, retire l'ee.js périmé d'un build
+ * précédent : sinon l'API charge, derrière une clé valide, un bundle qui ne correspond plus au dépôt.
  *
  * @param {{ build: Function, options: object, repoRoot: string, outDir: string }} params
  *   `build` : esbuild.build ; `options` : apiBuildOptions ; `repoRoot` : racine du dépôt (ou arbre de test).
@@ -19,8 +20,11 @@ export const EE_ENTRY = "ee/api/src/index.ts";
  */
 export async function buildEeIfPresent({ build, options, repoRoot, outDir }) {
   const entry = resolve(repoRoot, EE_ENTRY);
-  if (!existsSync(entry)) return false;
   const outfile = resolve(outDir, "ee.js");
+  if (!existsSync(entry)) {
+    rmSync(outfile, { force: true });
+    return false;
+  }
   const result = await build({ ...options, metafile: true, entryPoints: [entry], outfile });
   assertExternalsResolvable(result.metafile, outfile);
   return true;

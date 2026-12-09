@@ -28,11 +28,19 @@ None needed: no data access.
 pnpm exec vitest run --root packages/edition
 ```
 
-Available from plan 02.3-03. Until then `tests/ee-load.spec.ts` proves the check and the loading path in a plain Node
-process.
+The specs are pure (`node:crypto` only, ephemeral Ed25519 pairs). `tests/ee-load.spec.ts` proves the loading path in a
+plain Node process, and `apps/api/src/test-helpers/license-token.ts` signs keys for the API specs.
 
 ## Gotchas
 
+- Key format (compact JWS): header `{ alg: "EdDSA", kid, typ? }` without `crit`; payload
+  `{ v: 1, iss: "nolvi", sub, iat, exp, features }` with times in seconds. The constants live in `license-key.ts`:
+  `MAX_LICENSE_KEY_LENGTH`, `LICENSE_CLOCK_SKEW_MS`, `LICENSE_ALG`, `LICENSE_ISSUER`, `LICENSE_PAYLOAD_VERSION`,
+  `ED25519_SIGNATURE_BYTES`, `LICENSE_KID_PATTERN`, `MAX_LICENSE_SUBJECT_LENGTH`, `MAX_LICENSE_FEATURES` and
+  `LICENSE_FEATURE_PATTERN`. The key issuing tool must produce exactly this schema.
+- Only the clock tolerance applies to the validity window: an expired key gives the free edition, with no grace period.
+- The API resolver (`resolveEeModule`) logs reason codes and error names only, never a key, a segment or an error
+  message, because a message can echo the key.
 - Never log the key, one of its segments or a decoded segment. Log a reason code, the `kid`, the customer and the expiry.
 - `alg` is pinned to `EdDSA` and never chosen from the header.
 - No private key in the repository, for tests either: specs generate an ephemeral Ed25519 pair and inject the public key.
