@@ -10,6 +10,32 @@ import { assertExternalsResolvable } from "./check-bundle-externals.mjs";
 
 export const EE_ENTRY = "ee/api/src/index.ts";
 
+// Séparateur posix ou Windows autour du segment node_modules : esbuild écrit les clés de métafile avec le séparateur de l'OS.
+const NODE_MODULES_SEGMENT = /(^|[\\/])node_modules[\\/]/;
+
+/**
+ * EE-05 : ee.js ne fusionne aucun code tiers. Un paquet npm inliné dans le bundle propriétaire en changerait la licence
+ * effective (copyleft) et échapperait à l'audit des dépendances ; il doit rester externe, donc un fichier séparé.
+ *
+ * @param {{ inputs?: Record<string, unknown> } | undefined} metafile métafile d'esbuild (`metafile: true`)
+ * @param {string} outfile chemin du bundle, cité dans le message
+ * @returns {void}
+ */
+export function assertNoInlinedPackages(metafile, outfile) {
+  if (!metafile?.inputs) {
+    throw new Error(
+      `Garde EE-05 : esbuild n'a pas fourni de métafile pour ${outfile} (ajouter \`metafile: true\`). Sans elle, rien ne serait vérifié.`,
+    );
+  }
+  const inlined = Object.keys(metafile.inputs).filter((input) => NODE_MODULES_SEGMENT.test(input));
+  if (inlined.length > 0) {
+    throw new Error(
+      `Garde EE-05 : ${outfile} fusionne du code tiers (${inlined.join(", ")}). ` +
+        "Le code tiers reste un fichier externe séparé, jamais inliné dans le bundle d'entreprise.",
+    );
+  }
+}
+
 /**
  * Construit `<outDir>/ee.js` si l'entrée ee existe sous `repoRoot`. Sans entrée, retire l'ee.js périmé d'un build
  * précédent : sinon l'API charge, derrière une clé valide, un bundle qui ne correspond plus au dépôt.
@@ -22,10 +48,13 @@ export async function buildEeIfPresent({ build, options, repoRoot, outDir }) {
   const entry = resolve(repoRoot, EE_ENTRY);
   const outfile = resolve(outDir, "ee.js");
   if (!existsSync(entry)) {
+    // Un build libre ne garde jamais un bundle d'entreprise d'un build antérieur, ni sa source map.
     rmSync(outfile, { force: true });
+    rmSync(`${outfile}.map`, { force: true });
     return false;
   }
   const result = await build({ ...options, metafile: true, entryPoints: [entry], outfile });
   assertExternalsResolvable(result.metafile, outfile);
+  assertNoInlinedPackages(result.metafile, outfile);
   return true;
 }

@@ -51,7 +51,7 @@ for (const [name, entry] of entries) {
 // Catalogues i18n (fr/, en/) à côté des bundles : nestjs-i18n les lit au runtime depuis le dossier du bundle.
 await copyI18nCatalogues(outDir);
 
-// D5 : ee.js n'est construit que si ee/api/src/index.ts existe. Sans ee/, le build libre est inchangé.
+// D5 : ee.js n'est construit que si le dépôt contient l'entrée d'ee (voir build-ee.mjs). Sans ee/, le build libre est inchangé.
 const builtEe = await buildEeIfPresent({ build, options: apiBuildOptions, repoRoot, outDir });
 
 console.log(`api build OK -> apps/api/dist/main.js + migrate.js + cli.js${builtEe ? " + ee.js" : ""}`);
