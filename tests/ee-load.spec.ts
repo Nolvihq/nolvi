@@ -77,6 +77,17 @@ describe("buildEeIfPresent", () => {
     expect(built).toBe(false);
     expect(existsSync(join(emptyOut, "ee.js"))).toBe(false);
   });
+
+  it("retire l'ee.js périmé d'un build précédent quand l'arbre n'a plus d'ee/", async () => {
+    const staleOut = join(emptyTree, "stale-out");
+    mkdirSync(staleOut, { recursive: true });
+    writeFileSync(join(staleOut, "ee.js"), "export default {};");
+
+    const built = await buildEeIfPresent({ build, options: apiBuildOptions, repoRoot: emptyTree, outDir: staleOut });
+
+    expect(built).toBe(false);
+    expect(existsSync(join(staleOut, "ee.js"))).toBe(false);
+  });
 });
 
 /** Aucune ligne de journal ne contient le jeton ni l'un de ses segments (T-02.3-04). */

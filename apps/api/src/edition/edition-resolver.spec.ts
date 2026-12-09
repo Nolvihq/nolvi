@@ -104,6 +104,109 @@ describe("resolveEeModule", () => {
   });
 });
 
+describe("resolveEeModule : chemins dégradés du bundle (D7)", () => {
+  /** Une seule ligne de journal au total, du bon niveau, et jamais la clé ni un de ses segments. */
+  function expectSingleLine(log: ReturnType<typeof setup>["log"], level: "info" | "warn", token: string): string {
+    expect(log).toHaveBeenCalledTimes(1);
+    const [loggedLevel, line] = log.mock.calls[0];
+    expect(loggedLevel).toBe(level);
+    for (const segment of [token, ...token.split(".")]) expect(line).not.toContain(segment);
+    return line;
+  }
+
+  it("chargeur qui rejette avec un message contenant la clé : édition libre, une ligne warn avec le nom de l'erreur sans le message", async () => {
+    const { now, publicKeys, log, token } = setup();
+    const loadEntry = async () => {
+      throw new TypeError(`échec avec ${token}`);
+    };
+
+    const result = await resolveEeModule({ licenseKey: token, publicKeys, now, log, loadEntry });
+
+    expect(result).toBeNull();
+    const line = expectSingleLine(log, "warn", token);
+    expect(line).toContain("TypeError");
+    expect(line).not.toContain("échec");
+  });
+
+  it("chargeur qui rejette avec une valeur qui n'est pas une Error : une ligne warn sans lever", async () => {
+    const { now, publicKeys, log, token } = setup();
+
+    const result = await resolveEeModule({ licenseKey: token, publicKeys, now, log, loadEntry: () => Promise.reject(token) });
+
+    expect(result).toBeNull();
+    expectSingleLine(log, "warn", token);
+  });
+
+  it.each([
+    ["un objet vide", {}],
+    ["un createModule qui n'est pas une fonction", { createModule: 1 }],
+    ["une fonction", () => ({ module: FakeEeModule })],
+  ])("entrée sans createModule exploitable (%s) : édition libre, une ligne warn « no valid entry »", async (_label, entry) => {
+    const { now, publicKeys, log, token } = setup();
+
+    const result = await resolveEeModule({ licenseKey: token, publicKeys, now, log, loadEntry: async () => entry });
+
+    expect(result).toBeNull();
+    expect(expectSingleLine(log, "warn", token)).toContain("no valid entry");
+  });
+
+  it("createModule qui lève avec un message contenant la clé : une ligne warn avec le nom de l'erreur sans le message", async () => {
+    const { now, publicKeys, log, token } = setup();
+    const entry: EeEntry = {
+      createModule: () => {
+        throw new RangeError(`échec avec ${token}`);
+      },
+    };
+
+    const result = await resolveEeModule({ licenseKey: token, publicKeys, now, log, loadEntry: async () => entry });
+
+    expect(result).toBeNull();
+    const line = expectSingleLine(log, "warn", token);
+    expect(line).toContain("RangeError");
+    expect(line).not.toContain("échec");
+  });
+
+  it.each([
+    ["un objet vide", {}],
+    ["un champ module qui n'est pas une classe", { module: "x" }],
+    ["null", null],
+  ])("createModule qui rend %s : édition libre, une ligne warn « returned no module »", async (_label, returned) => {
+    const { now, publicKeys, log, token } = setup();
+    const entry = { createModule: () => returned };
+
+    const result = await resolveEeModule({ licenseKey: token, publicKeys, now, log, loadEntry: async () => entry });
+
+    expect(result).toBeNull();
+    expect(expectSingleLine(log, "warn", token)).toContain("returned no module");
+  });
+
+  it("succès : une ligne info avec kid, client et date d'expiration ISO ; l'hôte porte la licence et un log qui renvoie vers deps.log", async () => {
+    const { now, signer, publicKeys, log } = setup();
+    const nowS = Math.floor(now.getTime() / 1000);
+    const token = signer.sign({ iat: nowS - 60, exp: nowS + ONE_DAY_S, features: ["sso"] });
+    const expected: DynamicModule = { module: FakeEeModule };
+    const createModule = vi.fn<(host: EeHost) => DynamicModule>(() => expected);
+
+    const result = await resolveEeModule({ licenseKey: token, publicKeys, now, log, loadEntry: async () => ({ createModule }) });
+
+    expect(result).toBe(expected);
+    const line = expectSingleLine(log, "info", token);
+    expect(line).toContain(signer.kid);
+    expect(line).toContain(CUSTOMER);
+    expect(line).toContain(new Date((nowS + ONE_DAY_S) * 1000).toISOString());
+    const host = createModule.mock.calls[0][0];
+    expect(host.license).toEqual({
+      kid: signer.kid,
+      customer: CUSTOMER,
+      issuedAt: new Date((nowS - 60) * 1000),
+      expiresAt: new Date((nowS + ONE_DAY_S) * 1000),
+      features: ["sso"],
+    });
+    host.log("warn", "message de l'entreprise");
+    expect(log).toHaveBeenLastCalledWith("warn", "message de l'entreprise");
+  });
+});
+
 describe("EditionModule.registerAsync", () => {
   it("sans clé : module vide, sans imports, contrôleurs ni fournisseurs", async () => {
     const result = await EditionModule.registerAsync(async () => undefined);
