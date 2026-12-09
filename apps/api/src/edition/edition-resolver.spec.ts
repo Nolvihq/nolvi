@@ -217,6 +217,7 @@ describe("resolveEeModule, nom du client dans le journal", () => {
     await resolveEeModule({ licenseKey: token, publicKeys, now, log, loadEntry: async () => entry });
 
     const [, line] = log.mock.calls[0];
+    // eslint-disable-next-line no-control-regex -- le test vérifie justement l'absence de caractère de contrôle
     expect(line).not.toMatch(/[\u0000-\u001f]/);
     expect(line).toContain(JSON.stringify(customer));
   });
