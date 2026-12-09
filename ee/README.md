@@ -12,6 +12,17 @@ AGPL-3.0. No paid feature exists yet, and Nolvi works without this directory.
 The build produces `dist/ee.js` only when this directory exists. The API loads that file at run time, after
 `@nolvi/edition` has validated `NOLVI_LICENSE_KEY` offline. The public images do not contain it.
 
+## Known limits
+
+- The edition is resolved when `apps/api/src/app.module.ts` is imported, because `EditionModule.registerAsync()` is
+  called inside the `@Module` decorator. The `Edition` log lines and the import of `ee.js` happen then, before the Nest
+  application and its logger exist.
+- The fall back to the free edition covers a missing bundle, a failed import and a `createModule` that throws or returns
+  no module. Once `createModule` has returned, Nest builds the module with the rest of the application. A dependency
+  injection error inside `ee/` is not caught and stops the boot.
+- `tests/ee-boundary.spec.ts` scans `tsconfig.base.json`, the Vitest configurations and the build scripts for a path into
+  `ee/`. It does not scan `apps/*/tsconfig.json`, `nx.json` or the Dockerfiles. Check those by hand when you touch them.
+
 ## Rules
 
 - Each file starts with the SPDX header.

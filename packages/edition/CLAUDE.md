@@ -15,8 +15,11 @@ keys by `kid`. Nx tags: `type:domain`, `scope:edition`.
 
 ## Entry points
 
-`src/index.ts` exports `verifyLicenseKey`, `LicenseCheck`, `LicenseRejectReason`, `VerifiedLicense`,
-`MAX_LICENSE_KEY_LENGTH`, `LICENSE_CLOCK_SKEW_MS` and `LICENSE_ALG`.
+`src/index.ts` exports:
+
+- the contract: `isEeEntry`, `EeEntry`, `EeHost`, `EditionLogLevel` and `VerifiedLicense`;
+- the check: `verifyLicenseKey`, `VerifyLicenseOptions`, `LicenseCheck` and `LicenseRejectReason`;
+- the constants: `MAX_LICENSE_KEY_LENGTH`, `LICENSE_CLOCK_SKEW_MS`, `LICENSE_ALG` and `PRODUCTION_PUBLIC_KEYS`.
 
 ## Org isolation notes
 
