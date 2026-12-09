@@ -187,8 +187,9 @@ Tests use Vitest with Testcontainers against a real PostgreSQL.
 
 ## License
 
-Nolvi is licensed under [AGPL-3.0](LICENSE). A proprietary `/ee` directory is planned for enterprise features;
-it does not exist yet. Third-party components and their licences are listed in
-[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+Nolvi is licensed under [AGPL-3.0](LICENSE), except the `ee/` directory. That directory is under the Nolvi
+Enterprise License (`ee/LICENSE`): you can read, copy and modify it for development and testing, and running it
+in production needs a license from the maintainer. No paid feature exists yet, and Nolvi runs without `ee/`.
+Third-party components and their licences are listed in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
 Maintained by [@assinscreedFC](https://github.com/assinscreedFC) ([SolidScale](https://solidscale.tech)).
