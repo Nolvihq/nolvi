@@ -1,0 +1,187 @@
+import { readdirSync } from "node:fs";
+import { posix } from "node:path";
+import { describe, expect, it } from "vitest";
+import { assertEditionTree, editionMode } from "./support/edition-mode";
+import { listFiles, readText, ROOT } from "./support/i18n-scan";
+import { moduleSpecifiers } from "./support/module-specifiers";
+
+// Garde de la frontière entre l'édition libre (AGPL) et ee/ (licence propriétaire), EE-02, D4 et D5.
+// C'est la vraie garde : la règle @nx/enforce-module-boundaries est coupée pour apps/api (eslint.config.mjs), donc le lint
+// seul ne bloque pas un import d'ee depuis l'API. Deux sens :
+//  - libre -> ee : aucun import, alias ni chemin ne mène à ee/ (le bundle d'ee est chargé à l'exécution seulement) ;
+//  - ee -> libre : ee/ n'importe les packages @nolvi/* qu'en types (sauf @nolvi/shared), sinon ee.js dupliquerait un
+//    singleton du libre.
+// Lecture du système de fichiers seulement : aucune base, aucun réseau.
+// Les spécificateurs fautifs des cas synthétiques sont passés en arguments (chaînes) : un import écrit en clair dans ce
+// fichier serait lu par le scan du libre, qui couvre tests/.
+
+const SOURCE_EXTENSION = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const FREE_DIRS = ["apps", "packages", "tests", "scripts", "e2e"];
+const MIN_FREE_FILES = 500;
+const MIN_ALIAS_FILES = 8;
+
+// --- Helpers ------------------------------------------------------------------------------------------------------
+
+// Vrai si `specifier`, écrit dans `fromFile` (chemin relatif au dépôt, posix), mène sous ee/ : paquet @nolvi/ee*,
+// chemin nu « ee/... » (baseUrl « . » de tsconfig.base.json) ou chemin relatif qui se résout sous <dépôt>/ee.
+export function eeViolation(fromFile: string, specifier: string): boolean {
+  if (specifier.startsWith("@nolvi/ee")) return true;
+  if (specifier.startsWith(".")) {
+    const resolved = posix.normalize(posix.join(posix.dirname(fromFile), specifier));
+    return resolved === "ee" || resolved.startsWith("ee/");
+  }
+  return specifier === "ee" || specifier.startsWith("ee/");
+}
+
+// Retire les commentaires comme moduleSpecifiers, pour qu'une mention en prose ne compte pas.
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\/|(^|[^:\\])\/\/.*$/gm, "$1");
+}
+
+// Spécificateurs @nolvi/* (hors @nolvi/shared) importés autrement que par « import type » ou « export type » :
+// import/export ... from, import "..." (effet de bord), import("...") et require("...").
+export function valueImportsOfNolvi(source: string): string[] {
+  const code = stripComments(source);
+  const found = new Set<string>();
+  for (const match of code.matchAll(/\b(?:import|export)(\s+type\b)?([^'";]*?)\bfrom\s*["'](@nolvi\/[^"']+)["']/g)) {
+    if (!match[1]) found.add(match[3]);
+  }
+  for (const pattern of [
+    /\bimport\s*["'](@nolvi\/[^"']+)["']/g,
+    /\bimport\s*\(\s*["'](@nolvi\/[^"']+)["']\s*\)/g,
+    /\brequire\s*\(\s*["'](@nolvi\/[^"']+)["']\s*\)/g,
+  ]) {
+    for (const match of code.matchAll(pattern)) found.add(match[1]);
+  }
+  return [...found].filter((specifier) => specifier.split("/").slice(0, 2).join("/") !== "@nolvi/shared").sort();
+}
+
+// Fichiers sources du libre : apps, packages, tests, scripts, e2e, et les fichiers de config à la racine.
+function freeSourceFiles(): string[] {
+  const rootFiles = readdirSync(ROOT, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && SOURCE_EXTENSION.test(entry.name))
+    .map((entry) => entry.name);
+  return [...FREE_DIRS.flatMap((dir) => listFiles(dir, (path) => SOURCE_EXTENSION.test(path))), ...rootFiles].sort();
+}
+
+// Tables d'alias et de chemins : aucune ne doit nommer un chemin dans ee/ (D5). Seul apps/api/build-ee.mjs nomme l'entrée.
+const BUILD_EE = "apps/api/build-ee.mjs";
+function aliasTableFiles(): string[] {
+  const vitestConfigs = ["apps", "packages"].flatMap((dir) => listFiles(dir, (path) => path.endsWith("/vitest.config.ts")));
+  return [
+    "tsconfig.base.json",
+    ...vitestConfigs,
+    "apps/api/esbuild-options.mjs",
+    "apps/api/esbuild.mjs",
+    "apps/api/esbuild.dev.mjs",
+    "e2e/build-harness.mjs",
+  ];
+}
+
+// Littéral de chaîne qui commence par « ee/ », « ./ee/ » ou « ../ee/ » (n'importe quelle profondeur), ou « @nolvi/ee ».
+const EE_PATH_LITERAL = /["'`](?:\.{1,2}\/)*ee\/|@nolvi\/ee/;
+
+// --- Cas synthétiques de la garde ---------------------------------------------------------------------------------
+
+describe("garde ee-boundary : helpers", () => {
+  it("signale les spécificateurs qui mènent à ee/", () => {
+    expect(eeViolation("apps/api/src/x.ts", "@nolvi/ee")).toBe(true);
+    expect(eeViolation("apps/api/src/x.ts", "@nolvi/ee/api")).toBe(true);
+    expect(eeViolation("apps/api/src/x.ts", "ee/api/src/index")).toBe(true);
+    expect(eeViolation("apps/api/src/x.ts", "../../../ee/api/src")).toBe(true);
+    expect(eeViolation("apps/api/x.ts", "../../ee")).toBe(true);
+  });
+
+  it("ne signale pas les spécificateurs voisins d'ee", () => {
+    expect(eeViolation("apps/api/src/x.ts", "../edition/x")).toBe(false);
+    expect(eeViolation("apps/api/src/x.ts", "@nolvi/edition")).toBe(false);
+    expect(eeViolation("apps/api/src/x.ts", "./build-ee.mjs")).toBe(false);
+    expect(eeViolation("apps/api/src/x.ts", "@nestjs/common")).toBe(false);
+    expect(eeViolation("apps/api/src/x.ts", "../../ee-notes/x")).toBe(false);
+  });
+
+  it("repère un import de valeur de @nolvi/* hors @nolvi/shared, pas un import de type", () => {
+    const source = [
+      'import type { EeEntry } from "@nolvi/edition";',
+      'import { Module } from "@nestjs/common";',
+      'import { money } from "@nolvi/shared";',
+      'export type { X } from "@nolvi/crm";',
+    ].join("\n");
+    expect(valueImportsOfNolvi(source)).toEqual([]);
+  });
+
+  it("signale les formes de valeur : import nommé, export from, effet de bord, import() et require()", () => {
+    const source = [
+      'import { EDITION_TOKEN } from "@nolvi/edition";',
+      'export * from "@nolvi/crm";',
+      'import "@nolvi/db";',
+      'const a = await import("@nolvi/auth");',
+      'const b = require("@nolvi/payments");',
+      'import { type Y } from "@nolvi/ai";',
+    ].join("\n");
+    expect(valueImportsOfNolvi(source)).toEqual(
+      ["@nolvi/ai", "@nolvi/auth", "@nolvi/crm", "@nolvi/db", "@nolvi/edition", "@nolvi/payments"].sort(),
+    );
+  });
+
+  it("ignore un import qui n'apparaît que dans un commentaire", () => {
+    expect(valueImportsOfNolvi('// import { a } from "@nolvi/db";\n/* import "@nolvi/crm"; */')).toEqual([]);
+  });
+
+  it("repère un littéral de chemin vers ee/ dans une table d'alias", () => {
+    expect(EE_PATH_LITERAL.test('"@nolvi/ee": ["ee/api/src/index.ts"]')).toBe(true);
+    expect(EE_PATH_LITERAL.test('alias: { x: "../../ee/api/src" }')).toBe(true);
+    expect(EE_PATH_LITERAL.test('alias: { x: "./packages/edition/src" }')).toBe(false);
+    expect(EE_PATH_LITERAL.test('const dir = "dist/ee.js"')).toBe(false);
+  });
+});
+
+// --- Libre -> ee --------------------------------------------------------------------------------------------------
+
+describe("garde ee-boundary : l'édition libre n'atteint jamais ee/", () => {
+  it("l'arbre correspond au mode d'édition annoncé (ee/ présent, ou absent avec NOLVI_FREE_EDITION=1)", () => {
+    assertEditionTree(editionMode());
+  });
+
+  it("aucun fichier du libre n'importe, ne ré-exporte, ne requiert ni ne charge ee par un spécificateur statique", () => {
+    const files = freeSourceFiles();
+    expect(files.length).toBeGreaterThan(MIN_FREE_FILES);
+    const violations = files.flatMap((file) =>
+      moduleSpecifiers(readText(file))
+        .filter((specifier) => eeViolation(file, specifier))
+        .map((specifier) => `${file} -> ${specifier}`),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  it("aucune table d'alias ni de chemins ne nomme un chemin dans ee/", () => {
+    const files = aliasTableFiles();
+    expect(files.length).toBeGreaterThan(MIN_ALIAS_FILES);
+    const offenders = files.filter((file) => EE_PATH_LITERAL.test(stripComments(readText(file))));
+    expect(offenders).toEqual([]);
+  });
+
+  it("seul apps/api/build-ee.mjs nomme l'entrée ee/api/src dans un fichier de build ou de configuration", () => {
+    const configFiles = [...aliasTableFiles(), BUILD_EE, "apps/api/check-bundle-externals.mjs"];
+    const naming = configFiles.filter((file) => stripComments(readText(file)).includes("ee/api/src"));
+    expect(naming).toEqual([BUILD_EE]);
+  });
+});
+
+// --- ee -> libre --------------------------------------------------------------------------------------------------
+
+describe("garde ee-boundary : ee/ ne duplique aucun singleton du libre", () => {
+  if (editionMode() === "free") {
+    it("en édition libre, ee/ est absent et les contrôles côté ee sont remplacés par cette assertion", () => {
+      assertEditionTree("free");
+    });
+    return;
+  }
+
+  it("ee/ n'importe les packages @nolvi/* qu'en types, sauf @nolvi/shared", () => {
+    const files = listFiles("ee", (path) => SOURCE_EXTENSION.test(path));
+    expect(files.length).toBeGreaterThanOrEqual(1);
+    const violations = files.flatMap((file) => valueImportsOfNolvi(readText(file)).map((specifier) => `${file} -> ${specifier}`));
+    expect(violations).toEqual([]);
+  });
+});
