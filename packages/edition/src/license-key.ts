@@ -1,4 +1,5 @@
 import { createPublicKey, verify } from "node:crypto";
+import type { VerifiedLicense } from "./ee-contract";
 
 // Vérification hors ligne de la clé de licence (D6) : JWS compact `<en-tête>.<charge>.<signature>`, EdDSA (Ed25519),
 // `node:crypto` seul. Aucun réseau, aucune lecture d'environnement : le jeton, la table des clés publiques et l'horloge
@@ -23,14 +24,6 @@ export type LicenseRejectReason =
   | "payload"
   | "expired"
   | "not-yet-valid";
-
-export interface VerifiedLicense {
-  readonly kid: string;
-  readonly customer: string;
-  readonly issuedAt: Date;
-  readonly expiresAt: Date;
-  readonly features: readonly string[];
-}
 
 export type LicenseCheck = { readonly ok: true; readonly license: VerifiedLicense } | { readonly ok: false; readonly reason: LicenseRejectReason };
 

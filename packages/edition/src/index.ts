@@ -1,3 +1,4 @@
+export { isEeEntry, type EditionLogLevel, type EeEntry, type EeHost, type VerifiedLicense } from "./ee-contract";
 export {
   LICENSE_ALG,
   LICENSE_CLOCK_SKEW_MS,
@@ -5,6 +6,6 @@ export {
   verifyLicenseKey,
   type LicenseCheck,
   type LicenseRejectReason,
-  type VerifiedLicense,
   type VerifyLicenseOptions,
 } from "./license-key";
+export { PRODUCTION_PUBLIC_KEYS } from "./public-keys";
