@@ -57,11 +57,11 @@ describe("matchCredits : règle SAFE", () => {
   });
 
   it("un écart de 16 centimes n'est pas SAFE", () => {
-    expect(resultFor(credit("VIR FA-2026-0001", { amountCents: 11_984 }))).toEqual({ kind: "UNMATCHED" });
+    expect(resultFor(credit("VIR FA-2026-0001", { amountCents: 11_984 }))?.kind).not.toBe("SAFE");
   });
 
   it("un jour de valeur avant le jour d'émission n'est pas SAFE", () => {
-    expect(resultFor(credit("VIR FA-2026-0001", { valueDay: "2026-03-09" }))).toEqual({ kind: "UNMATCHED" });
+    expect(resultFor(credit("VIR FA-2026-0001", { valueDay: "2026-03-09" }))?.kind).not.toBe("SAFE");
   });
 
   it("le jour d'émission lui-même est accepté", () => {
@@ -98,5 +98,138 @@ describe("matchCredits : règle SAFE", () => {
     );
     expect(results.get("a")).toEqual({ kind: "SAFE", invoiceId: "inv-1" });
     expect(results.get("b")).toEqual({ kind: "UNMATCHED" });
+  });
+});
+
+function invoice(id: string, number: string, overrides: Partial<OpenInvoice> = {}): OpenInvoice {
+  return { ...INVOICE, id, invoiceNumber: number, ...overrides };
+}
+
+const SECOND = invoice("inv-2", "FA-2026-0002", { ttcCents: 25_000 });
+const SAME_AMOUNT = invoice("inv-3", "FA-2026-0003");
+
+interface DecisionCase {
+  name: string;
+  credit: MatchInput;
+  invoices: OpenInvoice[];
+  expected: ReturnType<typeof resultFor>;
+}
+
+const DECISION_CASES: DecisionCase[] = [
+  {
+    name: "un numéro, montant égal, même jour -> SAFE",
+    credit: credit("VIR FA-2026-0001"),
+    invoices: [INVOICE],
+    expected: { kind: "SAFE", invoiceId: "inv-1" },
+  },
+  {
+    name: "un numéro, 119,84 pour 120,00 -> à vérifier, écart -16",
+    credit: credit("VIR FA-2026-0001", { amountCents: 11_984 }),
+    invoices: [INVOICE],
+    expected: { kind: "REVIEW", invoiceId: "inv-1", gapCents: -16, reason: "amount_gap" },
+  },
+  {
+    name: "un numéro, 130,00 pour 120,00 -> à vérifier, écart 1000",
+    credit: credit("VIR FA-2026-0001", { amountCents: 13_000 }),
+    invoices: [INVOICE],
+    expected: { kind: "REVIEW", invoiceId: "inv-1", gapCents: 1000, reason: "amount_gap" },
+  },
+  {
+    name: "un numéro, montant égal, veille de l'émission -> à vérifier, date_before_issue",
+    credit: credit("VIR FA-2026-0001", { valueDay: "2026-03-09" }),
+    invoices: [INVOICE],
+    expected: { kind: "REVIEW", invoiceId: "inv-1", gapCents: 0, reason: "date_before_issue" },
+  },
+  {
+    name: "sans numéro, montant égal, une seule facture de ce montant -> à vérifier, amount_only",
+    credit: credit("VIR SARL DUPONT"),
+    invoices: [INVOICE, SECOND],
+    expected: { kind: "REVIEW", invoiceId: "inv-1", gapCents: 0, reason: "amount_only" },
+  },
+  {
+    name: "sans numéro, deux factures du même montant -> non rapproché",
+    credit: credit("VIR SARL DUPONT"),
+    invoices: [INVOICE, SAME_AMOUNT],
+    expected: { kind: "UNMATCHED" },
+  },
+  {
+    name: "sans numéro, la seule facture du montant est émise après le jour de valeur -> non rapproché",
+    credit: credit("VIR SARL DUPONT", { valueDay: "2026-03-09" }),
+    invoices: [INVOICE],
+    expected: { kind: "UNMATCHED" },
+  },
+  {
+    name: "deux numéros, un seul au montant exact -> à vérifier sur celui-là, amount_only",
+    credit: credit("VIR FA-2026-0001 ET FA-2026-0002", { amountCents: 25_000 }),
+    invoices: [INVOICE, SECOND],
+    expected: { kind: "REVIEW", invoiceId: "inv-2", gapCents: 0, reason: "amount_only" },
+  },
+  {
+    name: "deux numéros, aucun montant exact -> non rapproché",
+    credit: credit("VIR FA-2026-0001 ET FA-2026-0002", { amountCents: 99_900 }),
+    invoices: [INVOICE, SECOND],
+    expected: { kind: "UNMATCHED" },
+  },
+  {
+    name: "deux numéros, deux montants exacts -> non rapproché",
+    credit: credit("VIR FA-2026-0001 ET FA-2026-0003"),
+    invoices: [INVOICE, SAME_AMOUNT],
+    expected: { kind: "UNMATCHED" },
+  },
+  {
+    name: "devise USD avec un numéro et le même nombre de centimes -> non rapproché",
+    credit: credit("VIR FA-2026-0001", { currency: "USD" }),
+    invoices: [INVOICE],
+    expected: { kind: "UNMATCHED" },
+  },
+  {
+    name: "devise USD sans numéro, montant égal -> non rapproché",
+    credit: credit("VIR SARL DUPONT", { currency: "USD" }),
+    invoices: [INVOICE],
+    expected: { kind: "UNMATCHED" },
+  },
+];
+
+describe("matchCredits : table de décision (BANK-03)", () => {
+  it.each(DECISION_CASES)("$name", ({ credit: input, invoices, expected }) => {
+    expect(resultFor(input, invoices)).toEqual(expected);
+  });
+
+  it.each(DECISION_CASES)("au plus une facture SAFE par crédit et une seule cible SAFE : $name", ({ credit: input, invoices }) => {
+    const results = [...matchCredits([input], invoices).values()];
+    const safeTargets = results.flatMap((result) => (result.kind === "SAFE" ? [result.invoiceId] : []));
+    expect(new Set(safeTargets).size).toBe(safeTargets.length);
+  });
+
+  it.each([
+    ["VIR FA-2026-00012"],
+    ["FA2026000112"],
+    ["REF 202600012345"],
+    ["VIR AV-2026-0001"],
+  ])("libellé %s ne désigne pas FA-2026-0001 (montant égal, un seul numéro candidat)", (label) => {
+    const result = resultFor(credit(label, { amountCents: 99_900 }));
+    expect(result).toEqual({ kind: "UNMATCHED" });
+  });
+
+  it.each([["fa 2026 0001"], ["Fa.2026.0001"], ["facture FA_2026_0001"], ["2026/0001"]])(
+    "libellé %s désigne FA-2026-0001",
+    (label) => {
+      expect(resultFor(credit(label))).toEqual({ kind: "SAFE", invoiceId: "inv-1" });
+    },
+  );
+
+  it("un numéro collé à une suite de chiffres n'est jamais SAFE, même au montant exact", () => {
+    expect(resultFor(credit("VIR FA-2026-00012"))).toEqual({
+      kind: "REVIEW",
+      invoiceId: "inv-1",
+      gapCents: 0,
+      reason: "amount_only",
+    });
+  });
+
+  it("le numéro d'un avoir d'une autre série (AV-2026-0001) n'est pas un numéro de la facture FA-2026-0001", () => {
+    const pattern = invoiceNumberPattern("FA-2026-0001");
+    expect(pattern?.test("VIR AV-2026-0001")).toBe(false);
+    expect(pattern?.test("VIR AV2026-0001")).toBe(false);
   });
 });
