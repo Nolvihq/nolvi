@@ -601,7 +601,6 @@ require-from-string | MIT | https://github.com/floatdrop/require-from-string#rea
 reselect | MIT | https://github.com/reduxjs/reselect#readme
 retry | MIT | https://github.com/tim-kos/node-retry
 rolldown | MIT | https://rolldown.rs/
-rollup | MIT | https://rollupjs.org/
 rope-sequence | MIT | https://github.com/marijnh/rope-sequence#readme
 rou3 | MIT | https://github.com/h3js/rou3#readme
 router | MIT | https://github.com/pillarjs/router#readme
