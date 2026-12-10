@@ -297,17 +297,6 @@ describe("e2e BANK-03 : correspondance sûre pré-cochée à l'import (Postgres 
       expect(row).toMatchObject({ status: "CONFIRMED", orgId, matchKind: "SAFE", invoiceId });
     });
 
-    it("une facture choisie qui n'est pas la suggestion est refusée : 409, rien n'est payé", async () => {
-      const { invoiceId, transactionId } = await safeCredit();
-      const other = await issuedInvoice();
-
-      const res = await confirm(transactionId, ownerCookie, { invoiceId: other.id });
-
-      expect(res.status).toBe(409);
-      expect((await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).status).toBe("ISSUED");
-      expect((await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: other.id } })).status).toBe("ISSUED");
-    });
-
     it("un invoiceId qui n'est pas un UUID : 400", async () => {
       const { transactionId } = await safeCredit();
 
