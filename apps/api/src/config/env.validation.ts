@@ -123,6 +123,8 @@ export const envValidationSchema = Joi.object({
   // MD-04 : "true" laisse les webhooks sortants joindre http et les adresses privées. Toute autre valeur que
   // true/false refuse le démarrage, pour qu'une faute de frappe ne passe pas pour l'un ou l'autre.
   WEBHOOK_ALLOW_PRIVATE_TARGETS: Joi.string().valid("true", "false").empty("").optional(),
+  // Limite par utilisateur connecté, toutes routes du dashboard confondues. Vide = 600 par minute.
+  DASHBOARD_RATE_LIMIT_PER_MIN: Joi.number().integer().min(1).empty(""),
   // v1.3 phase 4 : mode d'inscription (D-01) et versions des textes légaux. Vide = valeur par défaut.
   SIGNUP_MODE: Joi.string().empty("").valid("closed", "open").default("closed").messages({
     "any.only": "SIGNUP_MODE doit valoir closed ou open",

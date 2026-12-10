@@ -82,6 +82,7 @@ import { InstanceModule } from "./instance/instance.module";
 import { OrgAiModule } from "./org-ai/org-ai.module";
 import { SsoModule } from "./sso/sso.module";
 import { OnboardingModule } from "./onboarding/onboarding.module";
+import { DashboardThrottleModule } from "./throttle/dashboard-throttle.module";
 import { CrmOverviewService } from "./crm/crm-overview.service";
 import { OrgDeletionController } from "./org-deletion/org-deletion.controller";
 import { OrgDeletionService } from "./org-deletion/org-deletion.service";
@@ -98,8 +99,8 @@ import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers
 // CRM (Phase 2) : ContactsController + DealsController (api/contacts, api/deals) injectent CrmService
 // (@nolvi/crm), enregistré comme provider pour que le DI NestJS le résolve.
 // ThrottlerModule.forRoot : rate-limit in-memory (mono-instance self-host v0, RESEARCH A1). Le
-// ThrottlerGuard est appliqué de façon CIBLÉE via @UseGuards sur le contrôleur public uniquement
-// (pas en APP_GUARD global) -> les routes authentifiées du dashboard ne sont pas throttlées.
+// ThrottlerGuard est appliqué de façon CIBLÉE via @UseGuards sur les contrôleurs publics. Les routes à session
+// du dashboard ont une limite large par utilisateur (DashboardThrottleModule, APP_GUARD).
 //
 // Module Project (Phase 2, Plan 03) : ProjectsController (GET list/detail/tasks, PATCH status) +
 // TasksController (PATCH done) injectent ProjectsService (@nolvi/projects). Kysely reads,
@@ -124,6 +125,7 @@ import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers
     OrgAiModule,
     SsoModule,
     OnboardingModule,
+    DashboardThrottleModule,
     // Édition (D5, D7) : dernier import, vide sans clé de licence valide ; ajoute le module entreprise sinon.
     EditionModule.registerAsync(),
   ],
