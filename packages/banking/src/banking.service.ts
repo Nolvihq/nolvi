@@ -226,10 +226,19 @@ export class BankingService {
     return updated.count > 0;
   }
 
-  /** Fin de période du relevé le plus récent de l'org (YYYY-MM-DD), null sans import. */
+  /**
+   * Fraîcheur des relevés de l'org (YYYY-MM-DD), null sans import : le compte le moins à jour, c'est-à-dire le minimum,
+   * sur les comptes ayant un import, de la fin de période la plus récente de chacun. Un compte à jour ne masque ainsi
+   * pas un compte en retard. Les relevés sans compte (CSV) forment un seul groupe.
+   */
   async statementUpTo(orgId: string): Promise<string | null> {
-    const latest = await forOrg(orgId).bankStatementImport.aggregate({ where: { orgId }, _max: { periodTo: true } });
-    return latest._max.periodTo === null ? null : toDay(latest._max.periodTo);
+    const perAccount = await forOrg(orgId).bankStatementImport.groupBy({
+      by: ["accountLabel"],
+      where: { orgId },
+      _max: { periodTo: true },
+    });
+    const latest = perAccount.flatMap((group) => (group._max.periodTo === null ? [] : [toDay(group._max.periodTo)]));
+    return latest.length === 0 ? null : latest.reduce((oldest, day) => (day < oldest ? day : oldest));
   }
 
   /** Page de crédits, les plus récents d'abord. Sans filtre : les crédits à traiter (UNMATCHED et SUGGESTED). */

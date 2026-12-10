@@ -104,7 +104,7 @@ export interface BankTransactionListDto {
   total: number;
   page: number;
   pageSize: number;
-  /** Fin de période du relevé le plus récent (YYYY-MM-DD), null sans import. */
+  /** Fraîcheur des relevés : fin de période la plus récente du compte le moins à jour (YYYY-MM-DD), null sans import. */
   statementUpTo: string | null;
 }
 

@@ -25,7 +25,7 @@ and credits per organization. Nx tags: `type:domain`, `scope:banking`.
 - `matchCredits(credits, invoices)`: pure decision table, safe / review / unmatched, with duplicate-claim downgrade.
 - `BankingService` (`src/banking.service.ts`): `recordImport`, `listMatchableCredits(orgId, importId?)` (every open
   credit of the org when `importId` is omitted), `applyMatches`, `getTransaction`, `listTransactions`,
-  `statementUpTo`. The confirmation itself (credit set to CONFIRMED) runs inside the invoice payment transaction, in
+  `statementUpTo` (freshness). The confirmation itself (credit set to CONFIRMED) runs inside the invoice payment transaction, in
   `apps/api/src/banking/banking-reconcile.service.ts`.
 
 ## Org isolation notes
@@ -63,3 +63,8 @@ The fixtures live in `src/__fixtures__/`; the API specs read them from there and
 - Every API import re-matches all the open credits of the organization (UNMATCHED and SUGGESTED), so a transfer
   imported before its invoice finds it later, and a proposal for an invoice paid meanwhile falls back to UNMATCHED.
   Confirmed and ignored credits are never touched: updates are conditional on the open statuses.
+- Statement freshness (`statementUpTo`, also computed in SQL in `apps/api/src/invoices/invoices-read.service.ts`) is the
+  minimum, over the accounts that have an import, of each account's latest `periodTo`, so an up-to-date account never
+  hides a stale one. Accounts are told apart by the masked `accountLabel`; every CSV import has no label and shares one
+  group. The same account read from two formats can carry two labels: the older one then keeps the freshness back,
+  which errs on the side of the warning.

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { InvoiceDetailDto } from "@nolvi/shared";
+import type { BankTransactionListDto, InvoiceDetailDto } from "@nolvi/shared";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup } from "../test-helpers/time-fixtures";
@@ -79,11 +79,12 @@ describe("e2e BANK-05 : état bancaire du détail facture (Postgres réel)", () 
     return (await res.json()) as InvoiceDetailDto;
   }
 
-  async function seedImport(orgId: string, userId: string, periodTo: string): Promise<string> {
+  async function seedImport(orgId: string, userId: string, periodTo: string, accountLabel?: string): Promise<string> {
     const row = await app.basePrisma.bankStatementImport.create({
       data: {
         orgId,
         format: "CSV",
+        accountLabel: accountLabel ?? null,
         periodFrom: new Date(`${periodTo}T00:00:00.000Z`),
         periodTo: new Date(`${periodTo}T00:00:00.000Z`),
         creditCount: 1,
@@ -152,6 +153,30 @@ describe("e2e BANK-05 : état bancaire du détail facture (Postgres réel)", () 
       transferPending: false,
       statementBeforeDueDate: false,
     });
+  });
+
+  it("deux comptes : la fraîcheur est celle du compte le moins à jour, sur la facture comme sur la liste Banque (WR-04)", async () => {
+    const org = await newOrg("bank-info-accounts");
+    const id = await issuedInvoice(org);
+    const bankList = async (): Promise<BankTransactionListDto> => {
+      const res = await fetch(`${app.baseUrl}/api/banking/transactions`, { headers: { cookie: org.cookie } });
+      expect(res.status).toBe(200);
+      return (await res.json()) as BankTransactionListDto;
+    };
+
+    await seedImport(org.orgId, org.userId, DUE_DAY, "FR76 **** 0001");
+    await seedImport(org.orgId, org.userId, DAY_BEFORE_DUE, "FR76 **** 0002");
+
+    expect((await detail(org.cookie, id)).bank).toEqual({
+      statementUpTo: DAY_BEFORE_DUE,
+      transferPending: false,
+      statementBeforeDueDate: true,
+    });
+    expect((await bankList()).statementUpTo).toBe(DAY_BEFORE_DUE);
+
+    await seedImport(org.orgId, org.userId, DUE_DAY, "FR76 **** 0002");
+    expect((await detail(org.cookie, id)).bank.statementUpTo).toBe(DUE_DAY);
+    expect((await bankList()).statementUpTo).toBe(DUE_DAY);
   });
 
   it("crédit SUGGESTED lié : virement en attente ; IGNORED : plus ; CONFIRMED sur facture émise : en attente", async () => {

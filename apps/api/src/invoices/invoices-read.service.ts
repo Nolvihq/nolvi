@@ -275,12 +275,20 @@ export class InvoicesReadService {
         .orderBy("createdAt", "desc")
         .limit(1)
         .executeTakeFirst(),
-      // v1.4 P5 : fin de période du relevé le plus récent de l'org. Formaté en SQL : le pilote lit une colonne date en
-      // heure locale, un toISOString() reculerait d'un jour sous un fuseau à l'est de UTC.
+      // v1.4 P5 : fraîcheur des relevés de l'org = le compte le moins à jour (minimum, par compte, de la fin de période
+      // la plus récente), pour qu'un compte à jour ne masque pas un compte en retard. Les relevés sans compte (CSV)
+      // forment un seul groupe. Formaté en SQL : le pilote lit une colonne date en heure locale, un toISOString()
+      // reculerait d'un jour sous un fuseau à l'est de UTC.
       db
-        .selectFrom("BankStatementImport")
-        .select(sql<string | null>`to_char(max("periodTo"), 'YYYY-MM-DD')`.as("statementUpTo"))
-        .where("orgId", "=", orgId)
+        .selectFrom(
+          db
+            .selectFrom("BankStatementImport")
+            .select(sql<Date>`max("periodTo")`.as("latest"))
+            .where("orgId", "=", orgId)
+            .groupBy("accountLabel")
+            .as("per_account"),
+        )
+        .select(sql<string | null>`to_char(min("latest"), 'YYYY-MM-DD')`.as("statementUpTo"))
         .executeTakeFirst(),
       // Un crédit SUGGESTED ou CONFIRMED de l'org pointe sur cette facture (la clé étrangère ne contrôle pas l'org).
       db
