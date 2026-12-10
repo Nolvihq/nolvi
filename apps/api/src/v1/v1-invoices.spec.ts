@@ -42,7 +42,15 @@ const DRAFT_BODY = {
   ],
 };
 
-const WEB_ONLY_FIELDS = ["transmissionRulesApply", "dueDateRequired", "publicRoutingMode", "refundPlan", "creditNoteRefund"];
+// `bank` : l'état bancaire est lu par les assistants MCP, l'API REST publique reste figée (v1.4 P5).
+const WEB_ONLY_FIELDS = [
+  "transmissionRulesApply",
+  "dueDateRequired",
+  "publicRoutingMode",
+  "refundPlan",
+  "creditNoteRefund",
+  "bank",
+];
 
 describe("e2e GET /api/v1/invoices (INT-02 — Postgres réel)", () => {
   let app: TestApp;
@@ -144,7 +152,9 @@ describe("e2e GET /api/v1/invoices (INT-02 — Postgres réel)", () => {
 
       // Assert
       expect(mcp.isError).toBe(false);
-      expect(Object.keys(rest.json.data ?? {}).sort()).toEqual(Object.keys(mcp.data as Record<string, unknown>).sort());
+      // `bank` est la seule différence voulue : l'état bancaire n'est lu que par les assistants MCP.
+      const mcpKeys = Object.keys(mcp.data as Record<string, unknown>).filter((key) => key !== "bank");
+      expect(Object.keys(rest.json.data ?? {}).sort()).toEqual(mcpKeys.sort());
     });
 
     it("la facture d'une autre organisation répond 404 not_found", async () => {
@@ -180,8 +190,10 @@ describe("e2e GET /api/v1/invoices (INT-02 — Postgres réel)", () => {
       expect(rest.json.data).toHaveLength(mcpItems.length);
       for (const item of rest.json.data ?? []) {
         expect(item).not.toHaveProperty("transmission");
+        expect(item).not.toHaveProperty("bankTransferPending");
         const twin = mcpItems.find((candidate) => candidate.id === item.id);
-        expect(Object.keys(item).sort()).toEqual(Object.keys(twin ?? {}).sort());
+        const twinKeys = Object.keys(twin ?? {}).filter((key) => key !== "bankTransferPending");
+        expect(Object.keys(item).sort()).toEqual(twinKeys.sort());
       }
     });
 

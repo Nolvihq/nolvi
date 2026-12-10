@@ -46,13 +46,13 @@
       "display_title": "Read a proposal"
     },
     "list_invoices": {
-      "description": "Lists the invoices of the connected organisation, from newest to oldest, {pageSize} per page. Filters: project, overdue invoices.",
+      "description": "Lists the invoices of the connected organisation, from newest to oldest, {pageSize} per page. Filters: project, overdue invoices. Each invoice says whether a received transfer awaits validation.",
       "display_title": "List invoices",
       "project_id": "Keep only the invoices of this project (identifier from list_projects).",
       "overdue_only": "True: only invoices that are overdue for payment."
     },
     "get_invoice": {
-      "description": "Gives the detail of an invoice of the connected organisation: lines, totals, status, client, linked credit note.",
+      "description": "Gives the detail of an invoice of the connected organisation: lines, totals, status, client, linked credit note, and the bank state: date up to which the bank statement is taken into account, received transfer awaiting validation, statement older than the due date.",
       "display_title": "Read an invoice"
     },
     "list_billable_time": {

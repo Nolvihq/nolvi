@@ -68,6 +68,7 @@ type ListRow = {
   correctedInvoiceId: string | null;
   hasCreditNote: boolean;
   hasBudgetLines: boolean;
+  bankTransferPending: boolean;
   depositPaymentId: string | null;
   // Résumé de transmission PA (jointure gauche) : tous nuls si la facture n'a pas de transmission.
   transmissionStatus: string | null;
@@ -129,6 +130,10 @@ export class InvoicesReadService {
     // D-09 : au moins une ligne BUDGET (InvoiceLine est scopée via son parent, déjà filtré par orgId).
     const hasBudgetLinesExpr = sql<boolean>`exists (select 1 from "InvoiceLine" il where il."invoiceId" = "Invoice"."id" and il."sourceType" = 'BUDGET')`;
 
+    // v1.4 P5 : un crédit SUGGESTED ou CONFIRMED de la même org pointe sur une facture encore émise.
+    const bankTransferPendingExpr = sql<boolean>`("Invoice"."status" = 'ISSUED'
+      and exists (select 1 from "BankTransaction" bt where bt."invoiceId" = "Invoice"."id" and bt."orgId" = "Invoice"."orgId" and bt."status" in ('SUGGESTED', 'CONFIRMED')))`;
+
     let query = db
       .selectFrom("Invoice")
       .leftJoin("ClientOrg", (j) =>
@@ -172,6 +177,7 @@ export class InvoicesReadService {
         "EInvoiceConnection.status as connectionStatus",
         hasCreditNoteExpr.as("hasCreditNote"),
         hasBudgetLinesExpr.as("hasBudgetLines"),
+        bankTransferPendingExpr.as("bankTransferPending"),
         overdueExpr.as("overdue"),
       ])
       .orderBy("Invoice.createdAt", "desc");
@@ -483,6 +489,7 @@ export class InvoicesReadService {
       correctedInvoiceId: r.correctedInvoiceId ?? null,
       hasCreditNote: r.hasCreditNote === true,
       hasBudgetLines: r.hasBudgetLines === true,
+      bankTransferPending: r.bankTransferPending === true,
       isDeposit: r.depositPaymentId != null,
       transmission:
         r.transmissionStatus == null
