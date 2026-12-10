@@ -58,8 +58,10 @@ The fixtures live in `src/__fixtures__/`; the API specs read them from there and
 - Dates are `YYYY-MM-DD` strings parsed by explicit patterns, never by the built-in JavaScript date-string
   parsers (they depend on locale and timezone).
 - The XML reader rejects any DOCTYPE or ENTITY declaration on purpose (XXE and entity expansion): do not relax it.
-- The CSV bank profiles in `src/csv-aliases.ts` are assumed from public descriptions, not checked against real
-  exports. To support another bank, add its aliases there and a fixture in `src/__fixtures__/`, never a code path.
+- The CSV bank profiles in `src/csv-aliases.ts` were checked against export samples published in open source projects
+  (BNP, Crédit Agricole, Qonto, Revolut: headers frozen in `src/csv-public-formats.spec.ts`), not yet against an
+  export from a real Nolvi user. To support another bank, add its aliases there and a fixture in `src/__fixtures__/`,
+  never a code path.
 - Every API import re-matches all the open credits of the organization (UNMATCHED and SUGGESTED), so a transfer
   imported before its invoice finds it later, and a proposal for an invoice paid meanwhile falls back to UNMATCHED.
   Confirmed and ignored credits are never touched: updates are conditional on the open statuses.
