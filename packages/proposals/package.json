@@ -12,6 +12,7 @@
     "@signpdf/signpdf": "3.3.0",
     "@signpdf/utils": "3.3.0",
     "@tiptap/html": "3.35.1",
+    "happy-dom": "21.0.4",
     "@tiptap/pm": "3.35.1",
     "@tiptap/starter-kit": "3.35.1",
     "decimal.js": "10.6.0",
