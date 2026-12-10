@@ -18,6 +18,7 @@ import {
 import { AiProposalService, PROPOSAL_GENERATOR, createProposalGenerator, readAiProviderConfig } from "@nolvi/ai";
 import { ProjectsService } from "@nolvi/projects";
 import { TimerService, TimetrackService } from "@nolvi/timetrack";
+import { BankingService } from "@nolvi/banking";
 import {
   CreditNoteService,
   FacturxClientService,
@@ -51,6 +52,8 @@ import { PortalIssueController } from "./portal/portal-issue.controller";
 import { PortalController } from "./portal/portal.controller";
 import { PortalFilesController } from "./contacts/portal-files.controller";
 import { TimeEntriesController } from "./time-entries/time-entries.controller";
+import { BankingController } from "./banking/banking.controller";
+import { BankingImportService } from "./banking/banking-import.service";
 import { TimerController } from "./timer/timer.controller";
 import { TimeAggregateService } from "./time-entries/time-aggregate.service";
 import { TimeEntriesReadService } from "./time-entries/time-entries-read.service";
@@ -153,6 +156,7 @@ import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers
     PortalFilesController,
     TimeEntriesController,
     TimerController,
+    BankingController,
     InvoicesController,
     ProfitabilityController,
     ...DATA_EXPORTS_CONTROLLERS,
@@ -179,6 +183,8 @@ import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers
     AiGenerationService,
     ProjectsService,
     TimetrackService,
+    BankingService,
+    BankingImportService,
     TimerService,
     TimeAggregateService,
     TimeEntriesReadService,
