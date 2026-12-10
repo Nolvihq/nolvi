@@ -33,6 +33,7 @@
     "csv_ambiguous_amount": "Ambiguous amount at line {line}: the decimal or thousands separator is uncertain.",
     "csv_invalid_date": "Unreadable date at line {line}.",
     "csv_missing_value": "Missing value at line {line}.",
+    "csv_unterminated_quote": "Quote opened and never closed at line {line}: the file is refused so that no credit is lost.",
     "amount_too_precise": "Amount with more than two decimals at line {line}.",
     "no_statement_date": "Cannot determine the end date of the statement."
   }

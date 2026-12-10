@@ -33,6 +33,7 @@
     "csv_ambiguous_amount": "Montant ambigu à la ligne {line} : le séparateur décimal ou de milliers est incertain.",
     "csv_invalid_date": "Date illisible à la ligne {line}.",
     "csv_missing_value": "Valeur manquante à la ligne {line}.",
+    "csv_unterminated_quote": "Guillemet ouvert jamais fermé à la ligne {line} : le fichier est refusé pour ne perdre aucun crédit.",
     "amount_too_precise": "Montant avec plus de deux décimales à la ligne {line}.",
     "no_statement_date": "Impossible de déterminer la date de fin du relevé."
   }

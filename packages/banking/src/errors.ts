@@ -3,7 +3,7 @@
 // message, un journal ou un corps de réponse. Le message affiché à l'utilisateur vient du catalogue
 // `banking.parse.<code>` de l'API.
 
-/** Les 19 codes de lecture, complets pour la phase (les catalogues FR et EN les portent tous). */
+/** Les 20 codes de lecture, complets pour la phase (les catalogues FR et EN les portent tous). */
 export type BankParseErrorCode =
   | "empty_file"
   | "unknown_format"
@@ -22,6 +22,7 @@ export type BankParseErrorCode =
   | "csv_ambiguous_amount"
   | "csv_invalid_date"
   | "csv_missing_value"
+  | "csv_unterminated_quote"
   | "amount_too_precise"
   | "no_statement_date";
 

@@ -217,6 +217,11 @@ export function parseCsv(text: string): ParsedStatement {
     header: false,
     skipEmptyLines: false,
   });
+  // Un guillemet ouvert jamais fermé avale toutes les lignes suivantes dans un seul champ : le fichier est refusé,
+  // jamais lu à moitié (les crédits finaux disparaîtraient sans erreur). Un guillemet isolé en milieu de champ reste lu
+  // littéralement par papaparse et n'émet pas cette erreur.
+  const unterminated = parsed.errors.find((error) => error.type === "Quotes" && error.code === "MissingQuotes");
+  if (unterminated) throw new BankParseError("csv_unterminated_quote", { line: (unterminated.row ?? 0) + 1 });
   const rows = parsed.data;
   const header = findHeader(rows);
   if (header === null) throw new BankParseError("csv_header_not_found");

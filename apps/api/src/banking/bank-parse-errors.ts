@@ -21,6 +21,7 @@ export const BANK_PARSE_I18N: Record<BankParseErrorCode, { i18nKey: string }> = 
   csv_ambiguous_amount: { i18nKey: "banking.parse.csv_ambiguous_amount" },
   csv_invalid_date: { i18nKey: "banking.parse.csv_invalid_date" },
   csv_missing_value: { i18nKey: "banking.parse.csv_missing_value" },
+  csv_unterminated_quote: { i18nKey: "banking.parse.csv_unterminated_quote" },
   amount_too_precise: { i18nKey: "banking.parse.amount_too_precise" },
   no_statement_date: { i18nKey: "banking.parse.no_statement_date" },
 };
