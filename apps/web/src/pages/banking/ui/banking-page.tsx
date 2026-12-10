@@ -120,8 +120,8 @@ export function BankingPage() {
       return next;
     });
 
-  // Une action sur un seul crédit : refus du serveur affiché sous la ligne, jamais en toast (il faut le relier à sa ligne).
-  // Renvoie vrai si l'action a abouti.
+  // Une action sur un seul crédit : refus du serveur affiché sous la ligne et en toast. Le toast reste visible quand la
+  // ligne disparaît au rechargement (crédit décidé entre-temps dans un autre onglet : 409). Renvoie vrai si l'action a abouti.
   const runRowAction = async (id: string, action: () => Promise<unknown>, successMessage: string): Promise<boolean> => {
     setPending([id], true);
     setRowErrors((current) => withoutKey(current, id));
@@ -132,6 +132,7 @@ export function BankingPage() {
     } catch (error) {
       const message = apiErrorMessage(error) ?? t("banking:table.action_failed");
       setRowErrors((current) => ({ ...current, [id]: message }));
+      toast.error(message);
       return false;
     } finally {
       setPending([id], false);

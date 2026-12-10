@@ -265,8 +265,8 @@ test("05 #7 : deux onglets sur le même crédit, le perdant reçoit le 409 et un
     const refused = await loserResponse;
     expect(refused.status()).toBe(409);
     expect(((await refused.json()) as { message: string }).message).toBe(MSG_NOT_CONFIRMABLE);
-    // ...et l'écran doit le dire à l'owner, sous la ligne du crédit.
-    await expect(page.getByText(MSG_NOT_CONFIRMABLE)).toBeVisible();
+    // ...et l'écran doit le dire à l'owner : la ligne a disparu au rechargement, le toast d'erreur reste.
+    await expect(page.getByText(MSG_NOT_CONFIRMABLE).first()).toBeVisible();
     await shotRef(page, "05-7", "409-onglet-perdant");
   } finally {
     await otherContext.close();
