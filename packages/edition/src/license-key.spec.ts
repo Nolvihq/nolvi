@@ -1,7 +1,8 @@
-import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   ED25519_SIGNATURE_BYTES,
+  LICENSE_KID_PATTERN,
   LICENSE_CLOCK_SKEW_MS,
   MAX_LICENSE_FEATURES,
   MAX_LICENSE_KEY_LENGTH,
@@ -221,12 +222,23 @@ describe("verifyLicenseKey : kid et clé de table", () => {
     expect(check).toEqual({ ok: false, reason: "unknown-kid" });
   });
 
-  it("refuse toute clé signée correctement face à PRODUCTION_PUBLIC_KEYS (table vide)", () => {
+  it("refuse une clé signée par une autre paire que celles de PRODUCTION_PUBLIC_KEYS", () => {
     const signer = newSigner();
 
     const check = verifyLicenseKey(buildToken(signer), { publicKeys: PRODUCTION_PUBLIC_KEYS, now: NOW });
 
     expect(check).toEqual({ ok: false, reason: "unknown-kid" });
+  });
+
+  it("chaque clé de PRODUCTION_PUBLIC_KEYS est une clé publique Ed25519 lisible sous un kid valide", () => {
+    const entries = Object.entries(PRODUCTION_PUBLIC_KEYS);
+
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [kid, spki] of entries) {
+      expect(kid).toMatch(LICENSE_KID_PATTERN);
+      const key = createPublicKey({ key: Buffer.from(spki, "base64"), format: "der", type: "spki" });
+      expect(key.asymmetricKeyType, kid).toBe("ed25519");
+    }
   });
 });
 

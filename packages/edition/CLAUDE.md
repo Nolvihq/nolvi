@@ -54,7 +54,8 @@ plain Node process, and `apps/api/src/test-helpers/license-token.ts` signs keys 
 - Never log the key, one of its segments or a decoded segment. Log a reason code, the `kid`, the customer and the expiry.
 - `alg` is pinned to `EdDSA` and never chosen from the header.
 - No private key in the repository, for tests either: specs generate an ephemeral Ed25519 pair and inject the public key.
-- The production table of public keys is empty until the owner provides a public key: no key validates in production.
+- Since 2026-12-10 the production table holds one entry (see `src/public-keys.ts`). Its private half lives outside the repository, in
+  the owner's secret manager. Rotate by adding a new `kid`, signing new licenses with it, then removing the old one.
 - A DI token shared with `ee.js` must be built with `Symbol.for`: `ee.js` is a separate bundle and a plain `Symbol()` is
   not the same token on both sides.
 - No `package.json`, on purpose: like `packages/portal` and `packages/shared`, the package is reached through the
