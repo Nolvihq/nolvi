@@ -127,7 +127,7 @@ describe("disposition du plan 05-02 (régression)", () => {
   });
 
   it("ignore un BOM en tête de fichier", () => {
-    expect(parseCsv(`﻿${TEXT}`).credits).toHaveLength(1);
+    expect(parseCsv(`${String.fromCharCode(0xfeff)}${TEXT}`).credits).toHaveLength(1);
   });
 });
 
