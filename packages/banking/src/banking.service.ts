@@ -218,6 +218,26 @@ export class BankingService {
     return updated.count > 0;
   }
 
+  /**
+   * Passe un crédit encore ouvert à IGNORED : la proposition (facture, nature, écart) est effacée, l'auteur et la date de
+   * la décision sont enregistrés. Conditionnel sur le statut : faux si le crédit est validé, déjà ignoré ou absent.
+   * Un ré-import ne le ramène pas : l'empreinte reste en base et le rapprochement ne touche que les crédits ouverts.
+   */
+  async markIgnored(orgId: string, id: string, userId: string): Promise<boolean> {
+    const updated = await forOrg(orgId).bankTransaction.updateMany({
+      where: { id, orgId, status: { in: OPEN_STATUSES } },
+      data: {
+        status: BankTransactionStatus.IGNORED,
+        invoiceId: null,
+        matchKind: null,
+        gapCents: null,
+        decidedById: userId,
+        decidedAt: new Date(),
+      },
+    });
+    return updated.count > 0;
+  }
+
   /** Fin de période du relevé le plus récent de l'org (YYYY-MM-DD), null sans import. */
   async statementUpTo(orgId: string): Promise<string | null> {
     const latest = await forOrg(orgId).bankStatementImport.aggregate({ where: { orgId }, _max: { periodTo: true } });

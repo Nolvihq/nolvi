@@ -10,11 +10,13 @@ import {
   Param,
   Post,
   Query,
+  Req,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import type { IncomingMessage } from "node:http";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { OrgRoles, Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { auth } from "@nolvi/auth";
@@ -25,15 +27,18 @@ import {
   BANK_IMPORT_THROTTLE_LIMIT,
   BANK_IMPORT_THROTTLE_TTL_MS,
   BankTransactionStatus,
+  type BankConfirmBatchResultDto,
   type BankImportResultDto,
   type BankTransactionDto,
   type BankTransactionListDto,
 } from "@nolvi/shared";
 import { isUUID } from "class-validator";
+import { localeFromRequest } from "../i18n/locale";
 import { getMemberRole } from "../rbac/member-role";
 import { requireOrg } from "../shared/require-org";
 import { BankingImportService } from "./banking-import.service";
 import { BankingReconcileService } from "./banking-reconcile.service";
+import { ConfirmBatchDto } from "./dto/confirm-batch.dto";
 import { ConfirmTransactionDto } from "./dto/confirm-transaction.dto";
 
 // Fichier reçu par multer (mémoire). Type local : `Express.Multer.File` n'est pas résolu par tsc dans ce dépôt.
@@ -108,6 +113,20 @@ export class BankingController {
     });
   }
 
+  // BANK-04 : validation en un clic des correspondances sûres. Déclarée avant les routes `transactions/:id/...` pour que
+  // `confirm-batch` ne soit jamais lu comme un id. Owner seul (T-05-36) ; le lot est borné par le DTO (T-05-41).
+  @Post("transactions/confirm-batch")
+  @OrgRoles(["owner"])
+  @HttpCode(200)
+  async confirmBatch(
+    @Session() session: UserSession<typeof auth>,
+    @Body() dto: ConfirmBatchDto,
+    @Req() req: IncomingMessage,
+  ): Promise<BankConfirmBatchResultDto> {
+    const orgId = requireOrg(session);
+    return this.reconcile.confirmBatch(orgId, session.user.id, dto.ids, localeFromRequest(req));
+  }
+
   // BANK-04 : validation d'un crédit rapproché. Owner seul (T-05-01) : marquer une facture payée est irréversible.
   @Post("transactions/:id/confirm")
   @OrgRoles(["owner"])
@@ -118,14 +137,31 @@ export class BankingController {
     @Body() dto: ConfirmTransactionDto,
   ): Promise<BankTransactionDto> {
     const orgId = requireOrg(session);
-    // Id non UUID -> 404 sans requête (Prisma lèverait sinon).
+    this.assertTransactionId(id);
+    return this.reconcile.confirm(orgId, session.user.id, id, dto.invoiceId);
+  }
+
+  // BANK-04 : ignorer un crédit (non rapproché ou proposé). Owner seul : la décision est tracée et définitive.
+  @Post("transactions/:id/ignore")
+  @OrgRoles(["owner"])
+  @HttpCode(200)
+  async ignoreTransaction(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+  ): Promise<BankTransactionDto> {
+    const orgId = requireOrg(session);
+    this.assertTransactionId(id);
+    return this.reconcile.ignore(orgId, session.user.id, id);
+  }
+
+  // Id non UUID -> 404 sans requête (Prisma lèverait sinon).
+  private assertTransactionId(id: string): void {
     if (!isUUID(id)) {
       throw new NotFoundException({
         message: "Transaction bancaire introuvable.",
         i18nKey: "banking.transactions.not_found",
       });
     }
-    return this.reconcile.confirm(orgId, session.user.id, id, dto.invoiceId);
   }
 
   // Le RolesGuard ne bloque le viewer que sur les écritures : la lecture du rapprochement l'exclut ici (fail-closed :

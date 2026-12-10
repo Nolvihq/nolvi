@@ -1,11 +1,26 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
+import { forOrg } from "@nolvi/db";
 import { BankingService } from "@nolvi/banking";
 import {
+  BankMatchKind,
   BankTransactionStatus,
   InvoicePaymentMethod,
   parisToday,
+  type BankConfirmBatchResultDto,
+  type BankConfirmItemResultDto,
   type BankTransactionDto,
 } from "@nolvi/shared";
+import { I18nService } from "nestjs-i18n";
+import type { ApiLocale } from "../i18n/locale";
+import { translateExceptionBody, type I18nErrorBody } from "../i18n/translate-exception";
 import { InvoicePayService } from "../invoices/invoice-pay.service";
 
 // Validation d'un crédit rapproché : la facture est marquée payée par virement par le chemin « marquer payée » existant
@@ -19,13 +34,15 @@ export class BankingReconcileService {
   constructor(
     @Inject(InvoicePayService) private readonly invoicePay: InvoicePayService,
     @Inject(BankingService) private readonly banking: BankingService,
+    @Inject(I18nService) private readonly i18n: I18nService,
   ) {}
 
   /**
-   * Valide un crédit SUGGESTED. Ordre : facture payée d'abord (le verrou de ligne de la facture rend la validation
-   * idempotente : un double clic ou deux crédits pour une facture donnent un 409 au perdant), puis annulation des
-   * paiements en attente, puis crédit CONFIRMED. Si le processus s'arrête entre la deuxième et la troisième étape, la
-   * facture est PAYÉE et le crédit reste SUGGESTED : la lecture le montre comme « facture déjà payée ».
+   * Valide un crédit ouvert contre la facture proposée, ou contre la facture choisie par l'owner (obligatoire pour un
+   * crédit non rapproché). Un crédit à vérifier (REVIEW) se valide ici, jamais en lot : c'est une action explicite de
+   * l'owner. Ordre : facture payée d'abord (le verrou de ligne de la facture rend la validation idempotente : un double
+   * clic ou deux crédits pour une facture donnent un 409 au perdant), puis annulation des paiements en attente, puis
+   * crédit CONFIRMED.
    */
   async confirm(
     orgId: string,
@@ -33,6 +50,124 @@ export class BankingReconcileService {
     transactionId: string,
     chosenInvoiceId?: string,
   ): Promise<BankTransactionDto> {
+    const transaction = await this.loadTransaction(orgId, transactionId);
+    await this.settle(orgId, userId, transaction, chosenInvoiceId);
+    return this.loadTransaction(orgId, transactionId);
+  }
+
+  /** Passe un crédit à traiter à IGNORED. 409 si le crédit est déjà validé ou ignoré. */
+  async ignore(orgId: string, userId: string, transactionId: string): Promise<BankTransactionDto> {
+    await this.loadTransaction(orgId, transactionId);
+    const ignored = await this.banking.markIgnored(orgId, transactionId, userId);
+    if (!ignored) {
+      throw new ConflictException({
+        message: "Ce crédit ne peut pas être ignoré dans son état actuel.",
+        i18nKey: "banking.transactions.not_ignorable",
+      });
+    }
+    this.logger.log(`Crédit ignoré org=${orgId} transaction=${transactionId}`);
+    return this.loadTransaction(orgId, transactionId);
+  }
+
+  /**
+   * Valide en un clic les correspondances sûres : seul un crédit SUGGESTED de nature SAFE est pris, contre sa facture
+   * enregistrée, jamais une facture choisie. Un crédit refusé (introuvable, pas sûr, facture réglée entre-temps...)
+   * ressort avec sa raison traduite dans la langue de la requête (le filtre global ne traduit pas un corps 200) ; les
+   * validations précédentes restent acquises : chacune est atomique. Séquentiel : le verrou de ligne de la facture
+   * sérialise de toute façon, des appels parallèles n'ajouteraient que de la contention.
+   */
+  async confirmBatch(
+    orgId: string,
+    userId: string,
+    ids: readonly string[],
+    lang: ApiLocale,
+  ): Promise<BankConfirmBatchResultDto> {
+    const results: BankConfirmItemResultDto[] = [];
+    let confirmed = 0;
+    for (const id of ids) {
+      try {
+        const transaction = await this.loadTransaction(orgId, id);
+        if (transaction.status !== BankTransactionStatus.SUGGESTED || transaction.matchKind !== BankMatchKind.SAFE) {
+          throw new ConflictException({
+            message: "Seules les correspondances sûres peuvent être validées en lot.",
+            i18nKey: "banking.transactions.not_safe",
+          });
+        }
+        const invoiceId = await this.settle(orgId, userId, transaction);
+        results.push({ id, ok: true, invoiceId });
+        confirmed += 1;
+      } catch (error) {
+        const refusal = this.refusalOf(id, error, lang);
+        if (refusal === null) {
+          this.logger.error(`Validation en lot interrompue org=${orgId} transaction=${id} validés=${confirmed}`);
+          throw error;
+        }
+        results.push(refusal);
+      }
+    }
+    return { results, confirmed, failed: results.length - confirmed };
+  }
+
+  // Applique la validation d'un crédit déjà lu et renvoie l'id de la facture payée.
+  private async settle(
+    orgId: string,
+    userId: string,
+    transaction: BankTransactionDto,
+    chosenInvoiceId?: string,
+  ): Promise<string> {
+    if (
+      transaction.status !== BankTransactionStatus.SUGGESTED &&
+      transaction.status !== BankTransactionStatus.UNMATCHED
+    ) {
+      throw this.notConfirmable();
+    }
+    const targetId = chosenInvoiceId ?? transaction.invoice?.id;
+    if (targetId === undefined) {
+      throw new BadRequestException({
+        message: "Choisissez la facture à marquer payée.",
+        i18nKey: "banking.transactions.invoice_required",
+      });
+    }
+    if (chosenInvoiceId !== undefined) await this.assertChosenInvoice(orgId, chosenInvoiceId, transaction.currency);
+
+    // Un jour de valeur futur (relevé daté d'après aujourd'hui) est ramené à aujourd'hui : sinon le service de paiement
+    // refuserait la date. Un jour de valeur avant l'émission reste refusé par ce service (paid_date_before_issue).
+    const today = parisToday(new Date());
+    const paidAt = transaction.valueDate < today ? transaction.valueDate : today;
+    await this.invoicePay.markInvoicePaidManually(orgId, targetId, { paidAt, method: InvoicePaymentMethod.TRANSFER });
+    await this.invoicePay.cancelPendingPayments(orgId, targetId);
+    const confirmed = await this.banking.markConfirmed(orgId, transaction.id, targetId, userId);
+    if (!confirmed) {
+      // Le crédit a été décidé entre la lecture et ici. La facture, elle, est bien payée par ce virement : l'état reste
+      // cohérent (le crédit décidé garde sa décision), mais un humain doit pouvoir le retrouver.
+      this.logger.warn(
+        `Crédit décidé pendant sa validation org=${orgId} transaction=${transaction.id} facture=${targetId}`,
+      );
+    }
+    this.logger.log(
+      `Crédit validé org=${orgId} transaction=${transaction.id} facture=${targetId} appliqué=${confirmed}`,
+    );
+    return targetId;
+  }
+
+  // La facture choisie est relue dans l'org (jamais un id étranger) et doit être dans la devise du crédit.
+  private async assertChosenInvoice(orgId: string, invoiceId: string, currency: string): Promise<void> {
+    const invoice = await forOrg(orgId).invoice.findFirst({
+      where: { id: invoiceId, orgId },
+      select: { currency: true },
+    });
+    if (invoice === null) {
+      throw new NotFoundException({ message: "Facture introuvable.", i18nKey: "banking.transactions.invoice_not_found" });
+    }
+    if (invoice.currency !== currency) {
+      throw new ConflictException({
+        message: "La devise du crédit ne correspond pas à celle de la facture.",
+        i18nKey: "banking.transactions.currency_mismatch",
+      });
+    }
+  }
+
+  private async loadTransaction(orgId: string, transactionId: string): Promise<BankTransactionDto> {
     const transaction = await this.banking.getTransaction(orgId, transactionId);
     if (transaction === null) {
       throw new NotFoundException({
@@ -40,33 +175,20 @@ export class BankingReconcileService {
         i18nKey: "banking.transactions.not_found",
       });
     }
-    const invoiceId = transaction.invoice?.id;
-    // Cette étape ne valide que la suggestion enregistrée : une facture choisie autre que la suggestion est refusée.
-    if (
-      transaction.status !== BankTransactionStatus.SUGGESTED ||
-      invoiceId === undefined ||
-      (chosenInvoiceId !== undefined && chosenInvoiceId !== invoiceId)
-    ) {
-      throw this.notConfirmable();
-    }
+    return transaction;
+  }
 
-    // Un jour de valeur futur (relevé daté d'après aujourd'hui) est ramené à aujourd'hui : sinon le service de paiement
-    // refuserait la date.
-    const today = parisToday(new Date());
-    const paidAt = transaction.valueDate < today ? transaction.valueDate : today;
-    await this.invoicePay.markInvoicePaidManually(orgId, invoiceId, { paidAt, method: InvoicePaymentMethod.TRANSFER });
-    await this.invoicePay.cancelPendingPayments(orgId, invoiceId);
-    const confirmed = await this.banking.markConfirmed(orgId, transactionId, invoiceId, userId);
-    this.logger.log(`Crédit validé org=${orgId} transaction=${transactionId} facture=${invoiceId} appliqué=${confirmed}`);
-
-    const reloaded = await this.banking.getTransaction(orgId, transactionId);
-    if (reloaded === null) {
-      throw new NotFoundException({
-        message: "Transaction bancaire introuvable.",
-        i18nKey: "banking.transactions.not_found",
-      });
-    }
-    return reloaded;
+  // Un refus métier (exception HTTP portant une clé de catalogue) devient un élément en échec ; toute autre erreur est
+  // inattendue : null, l'appelant la journalise et la relance.
+  private refusalOf(id: string, error: unknown, lang: ApiLocale): BankConfirmItemResultDto | null {
+    if (!(error instanceof HttpException)) return null;
+    const body = error.getResponse();
+    if (typeof body !== "object" || body === null) return null;
+    const { i18nKey } = body as Partial<I18nErrorBody>;
+    if (typeof i18nKey !== "string") return null;
+    // L'index de I18nErrorBody rend `message` indéfini côté type après Omit : le texte traduit est relu comme chaîne.
+    const { message } = translateExceptionBody(this.i18n, body as I18nErrorBody, lang);
+    return { id, ok: false, errorKey: i18nKey, message: String(message) };
   }
 
   private notConfirmable(): ConflictException {
