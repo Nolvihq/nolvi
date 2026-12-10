@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { FakePaAdapter } from "@nolvi/einvoicing";
 import type { BankConfirmBatchResultDto, BankImportResultDto, BankTransactionListDto } from "@nolvi/shared";
 import { parisToday } from "@nolvi/shared";
@@ -552,6 +552,64 @@ describe("e2e BANK-04 : valider, choisir une facture, ignorer, valider en lot (P
       expect((await invoiceRow(invoice.id)).status).toBe("PAID");
       const rows = await Promise.all(ids.map((id) => creditRow(id)));
       expect(rows.filter((row) => row.status === "CONFIRMED")).toHaveLength(1);
+    });
+  });
+
+  describe("proposition modifiée entre la lecture et la réservation du crédit (WR-02)", () => {
+    // Simule un import qui ré-apparie le crédit juste après sa lecture par la validation : la validation garde le
+    // crédit tel qu'il était lu, la base porte déjà la nouvelle proposition.
+    // Import dynamique : @nolvi/db lit DATABASE_URL au chargement, fixée seulement par bootTestApp.
+    async function rematchAfterRead(transactionId: string, change: Record<string, unknown>): Promise<() => void> {
+      const { BankingService } = await import("@nolvi/banking");
+      const banking = app._nestApp.get(BankingService);
+      const original = banking.getTransaction.bind(banking);
+      const spy = vi.spyOn(banking, "getTransaction").mockImplementationOnce(async (orgId, id) => {
+        const read = await original(orgId, id);
+        await app.basePrisma.bankTransaction.update({ where: { id: transactionId }, data: change });
+        return read;
+      });
+      return () => spy.mockRestore();
+    }
+
+    it("un crédit re-proposé pour une autre facture après sa lecture : 409, aucune des deux factures n'est payée", async () => {
+      const credit = await creditFor();
+      const other = await issuedInvoice();
+      const restore = await rematchAfterRead(credit.transactionId, { invoiceId: other.id });
+
+      const res = await confirm(credit.transactionId);
+      restore();
+
+      expect(res.status).toBe(409);
+      expect((await invoiceRow(credit.invoiceId)).status).toBe("ISSUED");
+      expect((await invoiceRow(other.id)).status).toBe("ISSUED");
+      expect((await creditRow(credit.transactionId)).status).toBe("SUGGESTED");
+    });
+
+    it("un crédit sûr rétrogradé à vérifier après sa lecture n'est pas validé en lot", async () => {
+      const credit = await creditFor();
+      const restore = await rematchAfterRead(credit.transactionId, { matchKind: "REVIEW", gapCents: 0 });
+
+      const res = await confirmBatch([credit.transactionId]);
+      restore();
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as BankConfirmBatchResultDto;
+      expect(body).toMatchObject({ confirmed: 0, failed: 1 });
+      expect(body.results[0]).toMatchObject({ ok: false, errorKey: "banking.transactions.not_confirmable" });
+      expect((await invoiceRow(credit.invoiceId)).status).toBe("ISSUED");
+      expect(await creditRow(credit.transactionId)).toMatchObject({ status: "SUGGESTED", matchKind: "REVIEW" });
+    });
+
+    it("une facture choisie par l'owner reste payable même si la proposition a changé après la lecture", async () => {
+      const transactionId = await unmatchedCredit();
+      const chosen = await issuedInvoice();
+      const restore = await rematchAfterRead(transactionId, { status: "SUGGESTED", matchKind: "REVIEW", invoiceId: chosen.id, gapCents: 5 });
+
+      const res = await confirm(transactionId, { invoiceId: chosen.id });
+      restore();
+
+      expect(res.status).toBe(200);
+      expect((await invoiceRow(chosen.id)).status).toBe("PAID");
     });
   });
 });

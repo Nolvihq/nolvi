@@ -140,27 +140,33 @@ export class BankingReconcileService {
       orgId,
       targetId,
       { paidAt, method: InvoicePaymentMethod.TRANSFER },
-      (tx) => this.claimCredit(tx, orgId, userId, transaction.id, targetId),
+      (tx) => this.claimCredit(tx, orgId, userId, transaction, targetId, chosenInvoiceId !== undefined),
     );
     await this.invoicePay.cancelPendingPayments(orgId, targetId);
     this.logger.log(`Crédit validé org=${orgId} transaction=${transaction.id} facture=${targetId}`);
     return targetId;
   }
 
-  // Passe le crédit à CONFIRMED par une mise à jour conditionnelle sur les statuts ouverts : une seule ligne modifiée ou
-  // 409. Le SQL passe par le client de la transaction de paiement, avec l'orgId explicite dans le where.
+  // Passe le crédit à CONFIRMED par une mise à jour conditionnelle : une seule ligne modifiée ou 409. Le SQL passe par le
+  // client de la transaction de paiement, avec l'orgId explicite dans le where. Sans facture choisie, la validation repose
+  // sur la proposition lue (facture et nature, SAFE ou REVIEW) : si un import l'a changée entre la lecture et ici, la
+  // réservation échoue au lieu de payer une facture qui n'est plus celle que l'owner a vue. Une facture choisie par
+  // l'owner ne dépend d'aucune proposition : seul le statut ouvert compte.
   private async claimCredit(
     tx: BaseTransaction,
     orgId: string,
     userId: string,
-    transactionId: string,
+    read: BankTransactionDto,
     invoiceId: string,
+    isChosen: boolean,
   ): Promise<void> {
+    const readProposal = isChosen ? {} : { status: BankTransactionStatus.SUGGESTED, invoiceId, matchKind: read.matchKind };
     const claimed = await tx.bankTransaction.updateMany({
       where: {
-        id: transactionId,
+        id: read.id,
         orgId,
         status: { in: [BankTransactionStatus.SUGGESTED, BankTransactionStatus.UNMATCHED] },
+        ...readProposal,
       },
       data: { status: BankTransactionStatus.CONFIRMED, invoiceId, decidedById: userId, decidedAt: new Date() },
     });
