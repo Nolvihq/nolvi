@@ -1,5 +1,7 @@
 import {
   BANK_CONFIRM_BATCH_MAX,
+  fromCents,
+  toCents,
   type BankConfirmBatchResultDto,
   BankMatchKind,
   BankTransactionStatus,
@@ -123,6 +125,21 @@ export interface ConfirmTarget {
   invoiceId?: string;
   invoiceNumber: string;
   amount: string;
+  /** Total TTC de la facture, formaté ; null si la facture n'en a pas. */
+  total: string | null;
+  /** Écart signé virement moins facture, formaté ; null si le virement égale le total ou si le total est inconnu. */
+  gap: string | null;
+}
+
+// Total et écart signé (virement moins facture) à montrer avant l'action irréversible : la facture est payée en
+// entier quel que soit l'écart, c'est le seul chiffre qui dit à l'owner qu'il s'agit d'un paiement partiel.
+function totalAndGap(item: BankTransactionDto, invoiceTotal: string | null): Pick<ConfirmTarget, "total" | "gap"> {
+  if (invoiceTotal === null) return { total: null, gap: null };
+  const gapCents = toCents(item.amount) - toCents(invoiceTotal);
+  return {
+    total: formatAmount(invoiceTotal, item.currency),
+    gap: gapCents === 0 ? null : formatGap(fromCents(gapCents).toFixed(2), item.currency),
+  };
 }
 
 /** Ce que la confirmation doit nommer : la facture choisie, sinon la proposée. Null si aucune n'est connue. */
@@ -135,11 +152,17 @@ export function confirmTarget(
   if (chosenInvoiceId !== undefined) {
     const chosen = choices?.find((choice) => choice.id === chosenInvoiceId);
     if (!chosen) return null;
-    return { id: item.id, invoiceId: chosen.id, invoiceNumber: chosen.invoiceNumber, amount };
+    return {
+      id: item.id,
+      invoiceId: chosen.id,
+      invoiceNumber: chosen.invoiceNumber,
+      amount,
+      ...totalAndGap(item, chosen.ttcTotal),
+    };
   }
   const number = item.invoice?.invoiceNumber;
   if (!number) return null;
-  return { id: item.id, invoiceNumber: number, amount };
+  return { id: item.id, invoiceNumber: number, amount, ...totalAndGap(item, item.invoice?.ttcTotal ?? null) };
 }
 
 /** Message d'une erreur d'API, déjà traduit par le serveur dans la langue de la requête. Null si absent. */

@@ -14,6 +14,7 @@ import {
   BankTransactionStatus,
   InvoicePaymentMethod,
   parisToday,
+  toCents,
   type BankConfirmBatchResultDto,
   type BankConfirmItemResultDto,
   type BankTransactionDto,
@@ -128,7 +129,8 @@ export class BankingReconcileService {
         i18nKey: "banking.transactions.invoice_required",
       });
     }
-    if (chosenInvoiceId !== undefined) await this.assertChosenInvoice(orgId, chosenInvoiceId, transaction.currency);
+    const acceptedGapCents =
+      chosenInvoiceId === undefined ? null : await this.assertChosenInvoice(orgId, chosenInvoiceId, transaction);
 
     // Un jour de valeur futur (relevé daté d'après aujourd'hui) est ramené à aujourd'hui : sinon le service de paiement
     // refuserait la date. Un jour de valeur avant l'émission reste refusé par ce service (paid_date_before_issue).
@@ -144,6 +146,11 @@ export class BankingReconcileService {
     );
     await this.invoicePay.cancelPendingPayments(orgId, targetId);
     this.logger.log(`Crédit validé org=${orgId} transaction=${transaction.id} facture=${targetId}`);
+    if (acceptedGapCents !== null && acceptedGapCents !== 0) {
+      this.logger.log(
+        `Écart accepté org=${orgId} transaction=${transaction.id} facture=${targetId} écart=${acceptedGapCents} centimes`,
+      );
+    }
     return targetId;
   }
 
@@ -173,21 +180,29 @@ export class BankingReconcileService {
     if (claimed.count !== 1) throw this.notConfirmable();
   }
 
-  // La facture choisie est relue dans l'org (jamais un id étranger) et doit être dans la devise du crédit.
-  private async assertChosenInvoice(orgId: string, invoiceId: string, currency: string): Promise<void> {
+  // La facture choisie est relue dans l'org (jamais un id étranger) et doit être dans la devise du crédit. Un écart de
+  // montant n'est pas un refus : l'owner a choisi la facture, c'est une décision du plan. L'écart signé (crédit moins
+  // facture, en centimes, null sans total) est renvoyé pour être journalisé après le paiement, jamais avec un libellé
+  // ni un payeur.
+  private async assertChosenInvoice(
+    orgId: string,
+    invoiceId: string,
+    transaction: BankTransactionDto,
+  ): Promise<number | null> {
     const invoice = await forOrg(orgId).invoice.findFirst({
       where: { id: invoiceId, orgId },
-      select: { currency: true },
+      select: { currency: true, ttcTotal: true },
     });
     if (invoice === null) {
       throw new NotFoundException({ message: "Facture introuvable.", i18nKey: "banking.transactions.invoice_not_found" });
     }
-    if (invoice.currency !== currency) {
+    if (invoice.currency !== transaction.currency) {
       throw new ConflictException({
         message: "La devise du crédit ne correspond pas à celle de la facture.",
         i18nKey: "banking.transactions.currency_mismatch",
       });
     }
+    return invoice.ttcTotal === null ? null : toCents(transaction.amount) - toCents(invoice.ttcTotal.toString());
   }
 
   private async loadTransaction(orgId: string, transactionId: string): Promise<BankTransactionDto> {

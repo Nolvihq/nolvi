@@ -291,6 +291,8 @@ export function BankingPage() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t("banking:confirm.body", { invoice: confirmPending?.invoiceNumber, amount: confirmPending?.amount })}
+              {confirmPending?.total ? ` ${t("banking:confirm.total", { total: confirmPending.total })}` : null}
+              {confirmPending?.gap ? ` ${t("banking:confirm.gap", { gap: confirmPending.gap })}` : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

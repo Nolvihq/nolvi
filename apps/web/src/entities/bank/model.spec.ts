@@ -265,6 +265,32 @@ describe("confirmTarget", () => {
     expect(target?.invoiceId).toBeUndefined();
   });
 
+  it("donne le total de la facture et l'écart signé pour une facture choisie (WR-03)", () => {
+    const target = confirmTarget(credit({ amount: "50.00" }), "inv-c", choices);
+    expect(target?.total).toContain("99");
+    expect(target?.gap).toContain("49");
+    expect(target?.gap).toMatch(/^[-−]/);
+  });
+
+  it("donne le total et l'écart pour la facture proposée (virement moins facture)", () => {
+    const target = confirmTarget(credit({ amount: "119.84", invoice: proposed }), undefined, null);
+    expect(target?.total).toContain("120");
+    expect(target?.gap).toContain("0,16");
+    expect(target?.gap).toMatch(/^[-−]/);
+  });
+
+  it("n'annonce aucun écart quand le virement égale le total", () => {
+    const target = confirmTarget(credit({ amount: "120.00", invoice: proposed }), undefined, null);
+    expect(target?.total).toContain("120");
+    expect(target?.gap).toBeNull();
+  });
+
+  it("n'invente ni total ni écart quand la facture n'a pas de total", () => {
+    const target = confirmTarget(credit({ invoice: { ...proposed, ttcTotal: null } }), undefined, null);
+    expect(target?.total).toBeNull();
+    expect(target?.gap).toBeNull();
+  });
+
   it("renvoie null sans facture connue", () => {
     expect(confirmTarget(credit({ invoice: null }), undefined, choices)).toBeNull();
     expect(confirmTarget(credit({ invoice: null }), "ghost", choices)).toBeNull();

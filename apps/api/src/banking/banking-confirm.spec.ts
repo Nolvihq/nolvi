@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Logger } from "@nestjs/common";
 import { FakePaAdapter } from "@nolvi/einvoicing";
 import type { BankConfirmBatchResultDto, BankImportResultDto, BankTransactionListDto } from "@nolvi/shared";
 import { parisToday } from "@nolvi/shared";
@@ -203,6 +204,25 @@ describe("e2e BANK-04 : valider, choisir une facture, ignorer, valider en lot (P
       expect(res.status).toBe(200);
       expect((await invoiceRow(chosen.id)).status).toBe("PAID");
       expect(await creditRow(transactionId)).toMatchObject({ status: "CONFIRMED", invoiceId: chosen.id });
+    });
+
+    it("un écart accepté sur une facture choisie est journalisé sans libellé ni payeur (WR-03)", async () => {
+      const transactionId = await unmatchedCredit();
+      const chosen = await issuedInvoice();
+      const logs: string[] = [];
+      const spy = vi.spyOn(Logger.prototype, "log").mockImplementation((message: unknown) => {
+        logs.push(String(message));
+      });
+
+      const res = await confirm(transactionId, { invoiceId: chosen.id });
+      spy.mockRestore();
+
+      expect(res.status).toBe(200);
+      const gapLog = logs.find((line) => line.includes("Écart accepté"));
+      expect(gapLog).toContain(`transaction=${transactionId}`);
+      expect(gapLog).toContain(`facture=${chosen.id}`);
+      expect(gapLog).toMatch(/écart=-\d+ centimes/);
+      expect(gapLog).not.toContain("PAYEUR");
     });
 
     it("un crédit proposé pour A et validé avec la facture B : B est payée, A reste intacte", async () => {

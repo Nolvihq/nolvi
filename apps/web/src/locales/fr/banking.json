@@ -105,6 +105,8 @@
   "confirm": {
     "title": "Marquer la facture {{invoice}} payée ?",
     "body": "Le virement de {{amount}} sera rapproché de la facture {{invoice}}. La facture sera marquée payée par virement, à la date de valeur du crédit. Cette action est irréversible.",
+    "total": "Total de la facture : {{total}}.",
+    "gap": "Écart entre le virement et la facture : {{gap}}. La facture sera tout de même marquée payée en entier.",
     "cancel": "Annuler",
     "confirm": "Marquer payée"
   }

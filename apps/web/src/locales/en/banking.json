@@ -105,6 +105,8 @@
   "confirm": {
     "title": "Mark invoice {{invoice}} as paid?",
     "body": "The transfer of {{amount}} will be matched to invoice {{invoice}}. The invoice will be marked as paid by bank transfer, on the credit's value date. This cannot be undone.",
+    "total": "Invoice total: {{total}}.",
+    "gap": "Difference between the transfer and the invoice: {{gap}}. The invoice will still be marked as paid in full.",
     "cancel": "Cancel",
     "confirm": "Mark as paid"
   }
