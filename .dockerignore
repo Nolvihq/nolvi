@@ -16,6 +16,8 @@ coverage
 **/*.e2e-spec.ts
 .planning
 docs
+# The API bundle imports the OpenAPI document at build time (apps/api/src/v1/v1-openapi.controller.ts): keep this one file.
+!docs/api/openapi.v1.json
 *.pdf
 *.md
 

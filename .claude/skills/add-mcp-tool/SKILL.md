@@ -24,8 +24,9 @@ Do not use it for a REST endpoint (use `add-v1-endpoint`) or for a new business 
   platform, to a payment provider). Those actions stay in the Nolvi UI.
 - No tool input carries an organization id. The organization comes from the principal
   (the authenticated connection or API key) only.
-- Tool names and descriptions must not contain the verbs `issue`, `send`, `sign`, `delete`,
-  `cancel`, `transmit` (or their French equivalents). `tool-surface.spec.ts` checks it.
+- Tool names, titles and descriptions must not contain the verbs `issue`, `send`, `sign`, `delete`,
+  `cancel`, `transmit` (or their French equivalents). `tool-surface.spec.ts` checks all three,
+  in both languages.
 
 ## Steps
 
@@ -33,19 +34,29 @@ Do not use it for a REST endpoint (use `add-v1-endpoint`) or for a new business 
    `read-proposals.ts`, `read-projects.ts`, `read-invoices.ts`, `read-time.ts`,
    `read-catalog.ts`. Write tools live in `write-proposals.ts` and `write-time-invoices.ts`.
    Add to the matching file, or create `read-<resource>.ts` / `write-<resource>.ts` with
-   one `register...Tools(server, ctx, principal)` function.
-2. **Register the tool** with `server.registerTool(name, { description, inputSchema, annotations }, handler)`.
+   one `register...Tools(server, ctx, principal, i18n)` function.
+2. **Register the tool** with `server.registerTool(name, { title, description, inputSchema, annotations }, handler)`.
+   - `title: i18n.t("tools.<name>.display_title")` and `description: i18n.t("tools.<name>.description")`,
+     with literal keys (no key built from a variable). Add both to `apps/api/src/i18n/fr/mcp.json`
+     (French is the source) and `apps/api/src/i18n/en/mcp.json`. The key is `display_title`, not
+     `title`, because two tools already have an input parameter whose description lives under
+     `tools.<name>.title`. Take a look at `registerInvoiceReadTools` in `apps/api/src/mcp/tools/read-invoices.ts`.
+   - Input descriptions come from the catalogue too, for example `i18n.t("inputs.page")`.
    - `inputSchema` is a `z.object` from zod. Every property, including nested ones, has a
      `.describe(...)`: the model reads nothing else.
    - Annotations: `READ_TOOL_ANNOTATIONS` for a read tool, `WRITE_TOOL_ANNOTATIONS` for a
      write tool (both from `apps/api/src/mcp/run-tool.ts`). Never hand-write the object.
-3. **Wrap the body in `runTool(principal, name, fn, opts)`** (`apps/api/src/mcp/run-tool.ts`).
-   It does access control, output sanitising, size bounds, error mapping and logging.
+3. **Wrap the body in `runTool(i18n, principal, name, fn, opts)`** (`apps/api/src/mcp/run-tool.ts`).
+   It does access control, output sanitising, size bounds, error mapping and logging. The `i18n`
+   service comes first because the refusals and the truncation notice are translated by it.
    - Write tool: pass `{ write: true, audit: ctx.audit, targetOf }` so a role check runs
      first and one audit row is written per call (`targetOf` returns the id of the object
      created or changed, never any content).
-   - Expected refusals: `throw new McpToolError(message)`. Use `MCP_NOT_FOUND_MESSAGE` for
-     an unknown, malformed or foreign id (one message for all three, so ids cannot be probed).
+   - Expected refusals: `throw new McpToolError(key)` where the key is a message of the `errors`
+     section of the mcp catalogue (for example `errors.invalid_date`). Use `MCP_NOT_FOUND_MESSAGE`
+     for an unknown, malformed or foreign id (one message for all three, so ids cannot be probed).
+     Texts a tool returns on success ("draft created") live in the `messages` section of the same
+     catalogue.
 4. **Reproduce the guards of the web controller.** The domain services do not carry the
    checks that protect the UI. Open the controller that serves the same operation and
    repeat what it does: role restrictions (for example owner-only data, as in
@@ -78,6 +89,9 @@ Do not use it for a REST endpoint (use `add-v1-endpoint`) or for a new business 
       organization A and receives the not-found message, never a refusal that confirms it exists.
 - [ ] Role tests: a `viewer` connection does not list the tool and a direct call is refused
       and audited (writes); a non-owner does not see owner-only fields.
+- [ ] The title and the description exist in both catalogues (`apps/api/src/i18n/fr/mcp.json` and
+      `apps/api/src/i18n/en/mcp.json`) and `apps/api/src/mcp/tool-surface.spec.ts` passes: it checks
+      that every tool has a title, distinct from its neighbours and not a raw key.
 - [ ] For a write tool: the audit row exists, holds the target id and no content, and a
       read-only connection is refused with `REFUSED_SCOPE`.
 - [ ] `pnpm exec vitest run --root apps/api src/mcp --maxWorkers=3`
@@ -87,8 +101,9 @@ Do not use it for a REST endpoint (use `add-v1-endpoint`) or for a new business 
 ## Pitfalls
 
 - A tool that forgets `runTool` skips the access control, the size bound and the audit.
-- Messages returned to the model are in French and carry no internal detail (no stack, no
-  SQL, no id of another organization).
+- Messages returned to the model come from the mcp catalogue, in the language of the connection
+  (French or English), and carry no internal detail (no stack, no SQL, no id of another
+  organization). Never hardcode French text in a tool.
 - `idempotentHint` is `false` for writes: a retry creates a second draft.
 - A write tool must never be reachable by a read-only connection: do not give a write tool
   `readOnlyHint: true`.

@@ -30,30 +30,38 @@
   },
   "tools": {
     "list_projects": {
-      "description": "Lists the projects of the connected organisation, from newest to oldest, {pageSize} per page."
+      "description": "Lists the projects of the connected organisation, from newest to oldest, {pageSize} per page.",
+      "display_title": "List projects"
     },
     "get_project": {
-      "description": "Gives the detail of a project of the connected organisation: status, budget, payments."
+      "description": "Gives the detail of a project of the connected organisation: status, budget, payments.",
+      "display_title": "Read a project"
     },
     "list_proposals": {
-      "description": "Lists the commercial proposals of the connected organisation, from newest to oldest, {pageSize} per page."
+      "description": "Lists the commercial proposals of the connected organisation, from newest to oldest, {pageSize} per page.",
+      "display_title": "List proposals"
     },
     "get_proposal": {
-      "description": "Gives the detail of a proposal of the connected organisation: body, lines, totals and VAT."
+      "description": "Gives the detail of a proposal of the connected organisation: body, lines, totals and VAT.",
+      "display_title": "Read a proposal"
     },
     "list_invoices": {
       "description": "Lists the invoices of the connected organisation, from newest to oldest, {pageSize} per page. Filters: project, overdue invoices.",
+      "display_title": "List invoices",
       "project_id": "Keep only the invoices of this project (identifier from list_projects).",
       "overdue_only": "True: only invoices that are overdue for payment."
     },
     "get_invoice": {
-      "description": "Gives the detail of an invoice of the connected organisation: lines, totals, status, client, linked credit note."
+      "description": "Gives the detail of an invoice of the connected organisation: lines, totals, status, client, linked credit note.",
+      "display_title": "Read an invoice"
     },
     "list_billable_time": {
-      "description": "Lists the billable time of a project of the connected organisation: approved, billable and not yet invoiced entries, with the indicative amount excluding VAT. Useful to prepare an invoice."
+      "description": "Lists the billable time of a project of the connected organisation: approved, billable and not yet invoiced entries, with the indicative amount excluding VAT. Useful to prepare an invoice.",
+      "display_title": "List billable time"
     },
     "list_time_entries": {
       "description": "Lists the time entries of the connected user, from newest to oldest, {pageSize} per page. Only the organisation owner can read those of another member. A period is given with from and to together (YYYY-MM-DD, 12 months at most).",
+      "display_title": "List time entries",
       "from": "First date included, format YYYY-MM-DD. Give it together with to.",
       "to": "Last date included, format YYYY-MM-DD. Give it together with from.",
       "project_id": "Keep only the entries of this project.",
@@ -62,40 +70,48 @@
     },
     "get_profitability": {
       "description": "Gives the profitability of the projects of the connected organisation (budget, cost, time value, invoiced amount, margin), {pageSize} per page, or that of a single project. Reserved for the organisation owner.",
+      "display_title": "Read profitability",
       "page": "Page number, starting at 1. Ignored if projectId is given.",
       "project_id": "Identifier of a project. Absent: all projects."
     },
     "list_deals": {
       "description": "Lists the deals (sales opportunities) of the connected organisation, from newest to oldest, {pageSize} per page. A deal identifier is required to create a proposal draft.",
+      "display_title": "List deals",
       "status": "Keep only this status: LEAD, PROPOSAL_SENT, WON, LOST."
     },
     "list_pricing_items": {
-      "description": "Lists the pricing grid of the connected organisation (name, unit price excluding VAT, unit), {pageSize} per page. Referencing an item by its identifier (id) in create_proposal_draft applies the grid price to the line."
+      "description": "Lists the pricing grid of the connected organisation (name, unit price excluding VAT, unit), {pageSize} per page. Referencing an item by its identifier (id) in create_proposal_draft applies the grid price to the line.",
+      "display_title": "List pricing items"
     },
     "create_proposal_draft": {
       "description": "Saves a draft commercial proposal that you write yourself, for a deal of the connected organisation: title, sections and quote lines. Lines that reference a pricing grid item take its name and price; the others are marked \"to review\" in Nolvi. The proposal stays a draft that the user reviews in Nolvi.",
+      "display_title": "Create a proposal draft",
       "title": "Proposal title, 200 characters at most.",
       "sections": "Body of the proposal: sections with title, paragraphs and bullet points. Empty array: empty body.",
       "lines": "Quote lines, in order. Empty array: proposal without lines."
     },
     "generate_proposal_draft": {
       "description": "Has the Nolvi AI write a draft proposal from a brief, for a deal of the connected organisation. Uses one unit of the monthly AI quota of the organisation. If the AI is switched off, not configured or the quota is reached, use create_proposal_draft. The proposal stays a draft.",
+      "display_title": "Generate a proposal draft",
       "brief": "Client brief, free text, 20,000 characters at most."
     },
     "update_proposal_draft": {
       "description": "Edits a proposal of the connected organisation while it is a draft: title, sections and lines (the lines provided replace all existing lines). A proposal that is no longer a draft is refused. Lines outside the pricing grid are marked \"to review\" in Nolvi.",
+      "display_title": "Edit a proposal draft",
       "title": "New title, 200 characters at most. Absent: unchanged.",
       "sections": "New body, replaces the existing body. Absent: unchanged.",
       "lines": "New quote lines, replace all existing lines. Absent: unchanged."
     },
     "log_time": {
       "description": "Records a time entry of the connected user on an active project of the organisation. The duration is given in whole minutes. The entry must be approved by the organisation owner before it becomes billable. No timer.",
+      "display_title": "Log time",
       "date": "Day worked, format YYYY-MM-DD.",
       "duration_minutes": "Duration in whole minutes, from 1 to 1440.",
       "what_done": "What was done, 2,000 characters at most."
     },
     "create_invoice_draft": {
       "description": "Prepares a draft invoice for the connected organisation, with the same rules as the interface: project budget, approved unbilled time, free lines, deposits to deduct, VAT per line. The invoice stays a draft that the user reviews in Nolvi.",
+      "display_title": "Create an invoice draft",
       "project_id": "Identifier of the invoiced project, as returned by list_projects.",
       "client_org_id": "Identifier of the client of the organisation to invoice.",
       "due_date": "Due date, ISO 8601 format (for example 2026-12-31T00:00:00.000Z).",
@@ -106,6 +122,7 @@
     },
     "update_invoice_draft": {
       "description": "Edits an invoice of the connected organisation while it is a draft: due date, client, free lines (the lines provided replace all free lines), VAT rate of budget and time lines, deposits. An invoice that is no longer a draft is refused.",
+      "display_title": "Edit an invoice draft",
       "due_date": "New due date, ISO 8601 format. Absent: unchanged.",
       "client_org_id": "New client of the organisation. Absent: unchanged.",
       "free_lines": "New free lines, replace all existing free lines. Absent: unchanged.",

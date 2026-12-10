@@ -45,15 +45,22 @@ async function pollUntilTerminal<T extends { status: string } | null>(
   return last;
 }
 
-/** Démarre un serveur HTTP local qui capture la première requête reçue. */
+type CapturedRequest = { headers: Record<string, string>; body: string };
+
+/**
+ * Démarre un serveur HTTP local qui capture les requêtes reçues, dans l'ordre.
+ * `waitForRequest()` résout avec la première ; `waitForRequests(n)` attend les n premières.
+ */
 function startCaptureServer(opts: { statusCode?: number } = {}): Promise<{
   url: string;
-  waitForRequest: () => Promise<{ headers: Record<string, string>; body: string }>;
+  waitForRequest: () => Promise<CapturedRequest>;
+  waitForRequests: (count: number, timeoutMs?: number) => Promise<CapturedRequest[]>;
   close: () => void;
 }> {
   return new Promise((resolve) => {
-    let resolveRequest: (req: { headers: Record<string, string>; body: string }) => void;
-    const requestPromise = new Promise<{ headers: Record<string, string>; body: string }>((r) => {
+    const received: CapturedRequest[] = [];
+    let resolveRequest: (req: CapturedRequest) => void;
+    const requestPromise = new Promise<CapturedRequest>((r) => {
       resolveRequest = r;
     });
 
@@ -63,7 +70,9 @@ function startCaptureServer(opts: { statusCode?: number } = {}): Promise<{
       req.on("end", () => {
         res.writeHead(opts.statusCode ?? 200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true }));
-        resolveRequest({ headers: req.headers as Record<string, string>, body });
+        const captured = { headers: req.headers as Record<string, string>, body };
+        received.push(captured);
+        if (received.length === 1) resolveRequest(captured);
       });
     });
 
@@ -72,6 +81,16 @@ function startCaptureServer(opts: { statusCode?: number } = {}): Promise<{
       resolve({
         url: `http://127.0.0.1:${addr.port}`,
         waitForRequest: () => requestPromise,
+        waitForRequests: async (count, timeoutMs = 5000) => {
+          const deadline = Date.now() + timeoutMs;
+          while (received.length < count && Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 25));
+          }
+          if (received.length < count) {
+            throw new Error(`Seulement ${received.length}/${count} requêtes reçues après ${timeoutMs} ms`);
+          }
+          return received.slice(0, count);
+        },
         close: () => server.close(),
       });
     });
@@ -130,7 +149,8 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
   }
 
   beforeAll(async () => {
-    app = await bootTestApp();
+    // Les serveurs de capture écoutent sur 127.0.0.1 : cible privée, autorisée explicitement (MD-04).
+    app = await bootTestApp({ env: { WEBHOOK_ALLOW_PRIVATE_TARGETS: "true" } });
     cookieA = await signup("dispatch-A");
     orgAId = await setupOrg(cookieA, "OrgDispatchA");
     keyA = await generateApiKey(cookieA);
@@ -188,6 +208,12 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       const expectedHmac = createHmac("sha256", secret).update(captured.body).digest("hex");
       expect(sigHeader).toBe(`sha256=${expectedHmac}`);
 
+      // INT-04 : X-Nolvi-Signature-V2 = HMAC(secret, "<horodatage>.<événement>.<corps>"), horodatage en ms, événement
+      // = valeur de X-Nolvi-Event (MD-02).
+      const timestamp = captured.headers["x-nolvi-timestamp"];
+      const expectedV2 = createHmac("sha256", secret).update(`${timestamp}.${captured.headers["x-nolvi-event"]}.${captured.body}`).digest("hex");
+      expect(captured.headers["x-nolvi-signature-v2"]).toBe(`sha256=${expectedV2}`);
+
       // Verify payload fields (only whitelisted: dealId, orgId, title, status, createdAt)
       const payload = JSON.parse(captured.body) as Record<string, unknown>;
       expect(payload.dealId ?? payload.id).toBeTruthy();
@@ -204,6 +230,69 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       );
       expect(delivery).toBeDefined();
       expect(delivery?.status).toBe("DELIVERED");
+    } finally {
+      capture.close();
+    }
+  });
+
+  it("rejeu : re-signe avec un horodatage neuf, les deux signatures vérifient sur le corps rejoué", async () => {
+    const capture = await startCaptureServer();
+    try {
+      const registerRes = await fetch(`${app.baseUrl}/api/v1/webhooks`, {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: `Bearer ${keyA}` },
+        body: JSON.stringify({ url: capture.url, events: ["deal.created"] }),
+      });
+      expect(registerRes.status).toBe(201);
+      const { secret, id: endpointId } = (await registerRes.json()) as { secret: string; id: string };
+
+      const contactRes = await fetch(`${app.baseUrl}/api/contacts`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookieA },
+        body: JSON.stringify({ name: "Replay Contact", email: "replay@nolvi.test" }),
+      });
+      const contact = (await contactRes.json()) as { id: string };
+      const dealRes = await fetch(`${app.baseUrl}/api/deals`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookieA },
+        body: JSON.stringify({ title: "Replay Deal", contactId: contact.id, status: "LEAD" }),
+      });
+      expect(dealRes.status).toBe(201);
+
+      // Première livraison reçue, puis livraison tracée en base (id nécessaire pour le rejeu).
+      await capture.waitForRequests(1);
+      const original = await pollUntilTerminal(() =>
+        app.basePrisma.webhookDelivery.findFirst({
+          where: { webhookEndpointId: endpointId },
+          orderBy: { createdAt: "asc" },
+        }),
+      );
+      expect(original).not.toBeNull();
+
+      // Quelques millisecondes d'écart pour que les deux horodatages (ms) diffèrent.
+      await new Promise((r) => setTimeout(r, 20));
+      const replayRes = await fetch(`${app.baseUrl}/api/v1/webhooks/deliveries/${original?.id}/replay`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${keyA}` },
+      });
+      expect(replayRes.status).toBe(200);
+
+      const [first, second] = await capture.waitForRequests(2);
+
+      expect(Number(second.headers["x-nolvi-timestamp"])).toBeGreaterThan(
+        Number(first.headers["x-nolvi-timestamp"]),
+      );
+
+      // Chaque requête est vérifiée contre son propre corps : le payload stocké est en jsonb et le
+      // corps rejoué peut ordonner les clés autrement, donc on ne compare jamais les deux entre eux.
+      for (const req of [first, second]) {
+        const legacy = createHmac("sha256", secret).update(req.body).digest("hex");
+        const v2 = createHmac("sha256", secret)
+          .update(`${req.headers["x-nolvi-timestamp"]}.${req.headers["x-nolvi-event"]}.${req.body}`)
+          .digest("hex");
+        expect(req.headers["x-nolvi-signature"]).toBe(`sha256=${legacy}`);
+        expect(req.headers["x-nolvi-signature-v2"]).toBe(`sha256=${v2}`);
+      }
     } finally {
       capture.close();
     }
@@ -301,6 +390,46 @@ describe("e2e outbound webhook dispatch (API-04/05 : dispatch + HMAC + delivery 
       expect(delivery?.attemptCount).toBeGreaterThanOrEqual(1);
     } finally {
       failServer.close();
+    }
+  });
+
+  // MD-04 : un endpoint déjà enregistré qui vise une adresse privée n'est pas joint une fois l'autorisation retirée.
+  // La garde est à l'envoi aussi, pas seulement à l'enregistrement (endpoints anciens, DNS qui change).
+  it("cible privée enregistrée, autorisation retirée -> FAILED, aucune requête reçue", async () => {
+    const capture = await startCaptureServer();
+    try {
+      const registerRes = await fetch(`${app.baseUrl}/api/v1/webhooks`, {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: `Bearer ${keyA}` },
+        body: JSON.stringify({ url: capture.url, events: ["deal.created"] }),
+      });
+      expect(registerRes.status).toBe(201);
+      const { id: endpointId } = (await registerRes.json()) as { id: string };
+
+      delete process.env.WEBHOOK_ALLOW_PRIVATE_TARGETS;
+      const contactRes = await fetch(`${app.baseUrl}/api/contacts`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookieA },
+        body: JSON.stringify({ name: "Private Contact", email: "private@nolvi.test" }),
+      });
+      const contact = (await contactRes.json()) as { id: string };
+      await fetch(`${app.baseUrl}/api/deals`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookieA },
+        body: JSON.stringify({ title: "Private Deal", contactId: contact.id, status: "LEAD" }),
+      });
+
+      const delivery = await pollUntilTerminal(() =>
+        app.basePrisma.webhookDelivery.findFirst({
+          where: { webhookEndpointId: endpointId },
+          orderBy: { createdAt: "desc" },
+        }),
+      );
+      expect(delivery?.status).toBe("FAILED");
+      await expect(capture.waitForRequests(1, 500)).rejects.toThrow();
+    } finally {
+      process.env.WEBHOOK_ALLOW_PRIVATE_TARGETS = "true";
+      capture.close();
     }
   });
 });

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- API keys now follow the role of their creator on every `/api/v1` route, as the MCP server already did. A key whose
+  creator left the organization is refused with 403 everywhere, including contacts, deals, projects, proposals and
+  webhooks. A key created by a viewer can still read but can no longer create contacts, deals or proposals, nor manage
+  webhooks. A key created before keys were linked to users can still read, but every write is refused, including
+  `PATCH /api/v1/deals/{id}`: create a new key to write. See [docs/api/README.md](docs/api/README.md).
+
 ### Added
 - Build provenance attestations for the release images and artefacts, checked with `gh attestation verify` (see
   [docs/self-hosting.md](docs/self-hosting.md)).
@@ -14,10 +21,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   original payment method, the status shows on the credit note, and invoices paid outside Stripe get a refund to do
   that the owner marks as done. Add the Stripe events `refund.updated`, `refund.failed`, `charge.dispute.created` and
   `charge.dispute.closed` to your webhook endpoint: see "Refunds on credit notes" in [UPGRADE.md](UPGRADE.md).
+- `PATCH /api/v1/deals/{id}` changes the title, the amount and the status of a deal. Moving a deal to `LOST` records the
+  lost outcome, as the web application does. The role of the user who created the key is checked on every request:
+  a former member, a viewer or a key without a creator is refused. See [docs/api/README.md](docs/api/README.md).
+- Contacts over the API: `GET /api/v1/contacts` searches the name and the email with pagination, and
+  `GET /api/v1/contacts/{id}` reads one contact.
+- Invoices over the API, read only: `GET /api/v1/invoices` and `GET /api/v1/invoices/{id}`, with the same fields as
+  the MCP tools. A former member's key is refused.
+- Time over the API: `GET /api/v1/time-entries` lists the entries of the user who created the key (up to 1000
+  entries) and `POST /api/v1/time-entries` logs time as a draft entry. Responses never carry the hourly rate. Writes are
+  refused for a viewer, a former member and a key created before keys were linked to users.
+- Webhook deliveries carry `X-Nolvi-Signature-V2`, the HMAC-SHA256 of `<X-Nolvi-Timestamp>.<X-Nolvi-Event>.<body>`, so a
+  receiver can reject a replayed or relabelled delivery. The timestamp is in milliseconds. `X-Nolvi-Signature` is unchanged, deprecated, and stays
+  until at least v2.0. See "Verifying signatures" in [docs/api/README.md](docs/api/README.md).
+- The OpenAPI 3.1 description of the public API, served without a key at `GET /api/v1/openapi.json` and kept in
+  [docs/api/openapi.v1.json](docs/api/openapi.v1.json). A test fails when a route and the document disagree.
+- A title on each of the 17 MCP tools, and a guide to connect Claude to your instance, with what remains before a
+  listing in the Claude connector directory: [docs/integrations/claude-connector.md](docs/integrations/claude-connector.md).
 
 ### Changed
 - The Factur-X service runs on Python 3.13 (`python:3.13-slim`) instead of 3.12. See "Python 3.13 for Factur-X" in
   [UPGRADE.md](UPGRADE.md).
+
+### Security
+- Outgoing webhooks only reach `https` URLs that resolve to public addresses. A URL pointing to the instance, a private
+  network or the cloud metadata service answers 400, the address is checked again when each delivery connects, and
+  redirects are no longer followed. An instance that delivers to its own network sets
+  `WEBHOOK_ALLOW_PRIVATE_TARGETS=true`. See "Outgoing webhooks: public https targets only" in [UPGRADE.md](UPGRADE.md).
 
 ## [1.4.0] - 2026-12-05
 

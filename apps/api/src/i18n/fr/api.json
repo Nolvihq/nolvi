@@ -120,5 +120,16 @@
     "state_changed": "Le statut du remboursement a changé. Vérifiez-le avant de recommencer.",
     "stripe_unverifiable": "Stripe ne répond pas : impossible de vérifier qu'aucun remboursement n'est parti. Réessayez plus tard.",
     "date_out_of_range": "La date doit être comprise entre l'émission de l'avoir et aujourd'hui."
+  },
+  "v1": {
+    "creator_not_member": "Le créateur de cette clé API n'est plus membre de l'organisation. Créez une nouvelle clé.",
+    "viewer_creator": "Cette clé API a été créée par un membre en lecture seule : cette opération lui est refusée.",
+    "legacy_key_no_user": "Cette clé API n'est rattachée à aucun utilisateur : créez une nouvelle clé pour écrire des données.",
+    "empty_patch": "Indiquez au moins un champ à modifier : title, status ou amount."
+  },
+  "webhooks": {
+    "target_invalid": "L'URL du webhook doit être une adresse http ou https valide.",
+    "target_https_required": "L'URL du webhook doit utiliser https.",
+    "target_private_address": "Cette URL de webhook vise une adresse du réseau privé ou local."
   }
 }

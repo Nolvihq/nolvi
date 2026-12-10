@@ -193,6 +193,43 @@ describe("agent-ready: no private reference in public documents (T-05-63)", () =
   });
 });
 
+// --- Règle des surfaces publiques : une seule formulation ----------------------------------------------------
+
+const PR_TEMPLATE_FILE = join(ROOT, ".github", "PULL_REQUEST_TEMPLATE.md");
+
+// Fragments que les trois documents doivent tous porter : la règle vise les documents métier, et les deux
+// exceptions (configuration et données CRM) sont nommées.
+export const PUBLIC_SURFACE_RULE_FRAGMENTS = [
+  "business documents",
+  "DELETE /api/v1/webhooks/{id}",
+  "PATCH /api/v1/deals/{id}",
+] as const;
+
+export function missingRuleFragments(text: string): string[] {
+  return PUBLIC_SURFACE_RULE_FRAGMENTS.filter((fragment) => !text.includes(fragment));
+}
+
+describe("agent-ready: one wording for the public-surface rule", () => {
+  it("signale un texte sans les documents métier ni les exceptions (le contrôle n'est pas vacant)", () => {
+    expect(missingRuleFragments("MCP tools and API endpoints never issue, send, sign, delete or transmit.")).toEqual([
+      ...PUBLIC_SURFACE_RULE_FRAGMENTS,
+    ]);
+    expect(missingRuleFragments("business documents, `DELETE /api/v1/webhooks/{id}`")).toEqual([
+      "PATCH /api/v1/deals/{id}",
+    ]);
+    expect(missingRuleFragments(PUBLIC_SURFACE_RULE_FRAGMENTS.join(" "))).toEqual([]);
+  });
+
+  it.each([
+    ["AGENTS.md", AGENTS_FILE],
+    ["MODULES.md", MODULES_FILE],
+    [".github/PULL_REQUEST_TEMPLATE.md", PR_TEMPLATE_FILE],
+  ])("%s porte la règle sur les documents métier et les deux exceptions", (_name, file) => {
+    expect(existsSync(file), `${rel(file)} manque`).toBe(true);
+    expect(missingRuleFragments(readText(file)), rel(file)).toEqual([]);
+  });
+});
+
 describe("agent-ready: the rules themselves", () => {
   it("flags /private, private/ and .planning paths", () => {
     expect(findPrivateReferences("see /private/docs for details")).toHaveLength(1);

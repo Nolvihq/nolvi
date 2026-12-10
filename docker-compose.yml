@@ -76,6 +76,8 @@ services:
       EINVOICE_CREDENTIALS_KEYS: ${EINVOICE_CREDENTIALS_KEYS:-}
       PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:5174}
       API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-100}
+      # true lets outgoing webhooks reach http and private addresses (receiver on your own network). See UPGRADE.md.
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: ${WEBHOOK_ALLOW_PRIVATE_TARGETS:-false}
       APP_ORIGIN: ${APP_ORIGIN:-}
       # Extra OAuth redirects of the MCP connectors (exact URIs separated by commas, empty by default).
       MCP_OAUTH_REDIRECT_URIS: ${MCP_OAUTH_REDIRECT_URIS:-}

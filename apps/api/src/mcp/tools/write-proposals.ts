@@ -193,6 +193,7 @@ export function registerProposalWriteTools(server: McpServer, ctx: McpToolContex
   server.registerTool(
     "create_proposal_draft",
     {
+      title: i18n.t("tools.create_proposal_draft.display_title"),
       description:
         i18n.t("tools.create_proposal_draft.description"),
       inputSchema: z.object({
@@ -226,6 +227,7 @@ export function registerProposalWriteTools(server: McpServer, ctx: McpToolContex
   server.registerTool(
     "generate_proposal_draft",
     {
+      title: i18n.t("tools.generate_proposal_draft.display_title"),
       description:
         i18n.t("tools.generate_proposal_draft.description"),
       inputSchema: z.object({
@@ -257,6 +259,7 @@ export function registerProposalWriteTools(server: McpServer, ctx: McpToolContex
   server.registerTool(
     "update_proposal_draft",
     {
+      title: i18n.t("tools.update_proposal_draft.display_title"),
       description:
         i18n.t("tools.update_proposal_draft.description"),
       inputSchema: z.object({

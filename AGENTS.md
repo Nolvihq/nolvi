@@ -80,7 +80,9 @@ Guards (root project, run them with `pnpm exec vitest run --project root <file>`
   client `basePrisma` needs a review (see `MODULES.md`).
 - A package imports only what its Nx tags allow. Domain packages never import each other.
 - Schema changes are migrations applied with `prisma migrate deploy`. `prisma db push` is never used.
-- MCP tools and API endpoints never issue, send, sign, delete or transmit. Drafts only.
+- MCP tools and API endpoints never issue, send, sign, delete or transmit business documents (proposals,
+  invoices, credit notes, contracts). Drafts only. Configuration and CRM data are not business documents:
+  `DELETE /api/v1/webhooks/{id}` removes a webhook endpoint and `PATCH /api/v1/deals/{id}` edits a deal.
 - No AI provider and no model is the default. Only a model on the public validated list is
   shown as "tested by the project".
 - Never add a `Co-Authored-By` trailer or any AI attribution to a commit or a pull request.

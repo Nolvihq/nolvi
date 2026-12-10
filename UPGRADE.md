@@ -192,6 +192,21 @@ Credit notes issued before this version are never refunded by Nolvi, whether or 
 
 Assistants connected through MCP and clients using an API key cannot trigger, read or be notified about refunds. Refunds stay an owner action in the Nolvi interface, and no outbound webhook event is sent for them.
 
+## Outgoing webhooks: public https targets only
+
+A webhook endpoint now has to use `https` and resolve to a public address. Registering a URL that points to the
+instance, a private network, a link-local address (such as `169.254.169.254`) or another reserved range answers 400.
+The check runs again when each delivery connects, and redirects are no longer followed. Deliveries never go through a
+proxy set in the environment. If your network forces outbound traffic through a proxy, give the proxy its own list of
+allowed destinations.
+
+Endpoints registered before the update are kept. Those that point to `http` or to a private address get `FAILED`
+deliveries and receive nothing. Check `GET /api/v1/webhooks` after the update:
+
+- move a public receiver to `https`;
+- if a receiver is on your own network on purpose (n8n on the LAN, for example), set
+  `WEBHOOK_ALLOW_PRIVATE_TARGETS=true` in `.env` and restart the API.
+
 ## Node 22 image
 
 The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you install from source, rebuild the image: `$COMPOSE build api`. With the release images, pull it: `$COMPOSE pull api`. For local development, use Node 22.
@@ -224,6 +239,7 @@ The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you
 | `EINVOICE_CREDENTIALS_KEYS` | empty | Keyring `kid:<64 hex>,kid:<64 hex>` that encrypts the credentials of the approved e-invoicing platform (PA). Without it, connecting to a PA answers that it is not configured; the API starts anyway |
 | `STORAGE_DRIVER` | empty | Means `s3` (MinIO or any S3-compatible service): nothing to do for a compose instance. `local` stores files on the API host disk under `STORAGE_LOCAL_DIR`, for installs without MinIO (see "File storage" in [docs/self-hosting.md](docs/self-hosting.md)) |
 | `STORAGE_LOCAL_DIR` | empty | Absolute path of the root of the `local` driver. Required when `STORAGE_DRIVER=local`, ignored otherwise |
+| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | `false` | Outgoing webhooks only reach `https` URLs that resolve to public addresses. `true` also accepts `http` and private, loopback and link-local addresses (see "Outgoing webhooks: public https targets only") |
 | `STORAGE_LOCAL_MIN_FREE_BYTES` | empty | `local` driver only: free space, in bytes, kept on the partition. Below it uploads are refused with HTTP 507. Empty means 1 GiB, `0` turns the check off |
 
 The API now refuses to start in `s3` mode (the default) without `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`. Every compose instance already sets both, so nothing changes for it. Switching an existing instance from `s3` to `local` does not move the stored files: copy them out of the MinIO buckets first, or keep `s3`.
