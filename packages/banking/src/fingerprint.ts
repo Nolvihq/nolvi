@@ -1,6 +1,7 @@
-// Clé de dédoublonnage d'un crédit. Une référence bancaire exploitable donne une clé stable ; à défaut, un hachage du
-// contenu (jour, montant, devise, libellé normalisé) avec un indice d'occurrence pour que deux crédits réellement
-// identiques d'un même fichier survivent tous les deux, et qu'un second import du même fichier redonne les mêmes clés.
+// Clé de dédoublonnage d'un crédit. Une référence bancaire exploitable donne une clé stable (référence, jour, montant,
+// devise) ; à défaut, un hachage du contenu (jour, montant, devise, libellé normalisé). Dans les deux cas un indice
+// d'occurrence fait survivre deux crédits réellement identiques d'un même fichier, et un second import du même fichier
+// redonne les mêmes clés.
 // La clé porte le compte (hachée) : les identifiants de transaction ne sont uniques que par compte.
 
 import { createHash } from "node:crypto";
@@ -33,14 +34,16 @@ export function fingerprintCredits(credits: readonly ParsedCredit[]): Fingerprin
   const occurrences = new Map<string, number>();
   return credits.map((credit) => {
     const account = credit.accountId ?? NO_ACCOUNT;
-    if (credit.bankRef !== null && isUsableBankRef(credit.bankRef)) {
-      return { ...credit, fingerprint: sha256Hex(`ref|${account}|${credit.bankRef.trim()}`) };
-    }
-    const content = sha256Hex(
-      `content|${account}|${credit.valueDay}|${credit.amountCents}|${credit.currency}|${normalizeLabel(credit.label)}`,
-    );
-    const index = occurrences.get(content) ?? 0;
-    occurrences.set(content, index + 1);
-    return { ...credit, fingerprint: `${content}#${index}` };
+    // Une banque peut réutiliser une référence (FITID constant, compteur redémarré) : jour, montant et devise
+    // l'accompagnent, et l'indice d'occurrence garde deux crédits strictement identiques d'un même fichier.
+    const key =
+      credit.bankRef !== null && isUsableBankRef(credit.bankRef)
+        ? sha256Hex(`ref|${account}|${credit.bankRef.trim()}|${credit.valueDay}|${credit.amountCents}|${credit.currency}`)
+        : sha256Hex(
+            `content|${account}|${credit.valueDay}|${credit.amountCents}|${credit.currency}|${normalizeLabel(credit.label)}`,
+          );
+    const index = occurrences.get(key) ?? 0;
+    occurrences.set(key, index + 1);
+    return { ...credit, fingerprint: `${key}#${index}` };
   });
 }

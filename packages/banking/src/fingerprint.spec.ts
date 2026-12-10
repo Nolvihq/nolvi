@@ -54,12 +54,44 @@ describe("fingerprintCredits", () => {
     expect(a?.fingerprint.split("#")[0]).toBe(b?.fingerprint.split("#")[0]);
   });
 
-  it("donne une empreinte indépendante du libellé et du montant quand la référence est utilisable", () => {
+  it("donne une empreinte indépendante du libellé quand la référence est utilisable", () => {
     const [a, b] = fingerprintCredits([
       credit({ bankRef: "REF0001" }),
-      credit({ bankRef: "REF0001", label: "AUTRE LIBELLE", amountCents: 999 }),
+      credit({ bankRef: "REF0001", label: "AUTRE LIBELLE" }),
     ]);
-    expect(a?.fingerprint).toBe(b?.fingerprint);
+    expect(a?.fingerprint.split("#")[0]).toBe(b?.fingerprint.split("#")[0]);
+  });
+
+  it("garde deux crédits de même référence mais de montants différents dans un même fichier (WR-01)", () => {
+    const [a, b] = fingerprintCredits([
+      credit({ bankRef: "FITID-2026", amountCents: 12_000 }),
+      credit({ bankRef: "FITID-2026", amountCents: 50_000 }),
+    ]);
+    expect(a?.fingerprint).not.toBe(b?.fingerprint);
+  });
+
+  it("garde deux crédits de même référence mais de jours différents (WR-01)", () => {
+    const [a, b] = fingerprintCredits([
+      credit({ bankRef: "FITID-2026" }),
+      credit({ bankRef: "FITID-2026", valueDay: "2026-12-06" }),
+    ]);
+    expect(a?.fingerprint).not.toBe(b?.fingerprint);
+  });
+
+  it("garde deux crédits strictement identiques de même référence grâce à l'indice d'occurrence (WR-01)", () => {
+    const [a, b] = fingerprintCredits([credit({ bankRef: "FITID-2026" }), credit({ bankRef: "FITID-2026" })]);
+    expect(a?.fingerprint).toMatch(/#0$/);
+    expect(b?.fingerprint).toMatch(/#1$/);
+  });
+
+  it("redonne les mêmes empreintes au réimport d'un fichier à référence réutilisée (WR-01)", () => {
+    const file = [
+      credit({ bankRef: "FITID-2026", amountCents: 12_000 }),
+      credit({ bankRef: "FITID-2026", amountCents: 50_000 }),
+    ];
+    expect(fingerprintCredits(file).map((c) => c.fingerprint)).toEqual(
+      fingerprintCredits(file).map((c) => c.fingerprint),
+    );
   });
 
   it.each([["NOTPROVIDED"], ["NONREF"], ["NOREF"], [""], ["12345"]])(
