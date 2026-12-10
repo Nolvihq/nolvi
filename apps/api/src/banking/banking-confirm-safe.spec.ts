@@ -1,15 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BankImportResultDto, BankTransactionListDto } from "@nolvi/shared";
 import { parisToday } from "@nolvi/shared";
+import frBanking from "../i18n/fr/banking.json";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { addMember, setActive, signup } from "../test-helpers/time-fixtures";
 
-// e2e BANK-03 (jonction SAFE) : un crédit certain (numéro de facture dans le libellé, montant au centime, facture
-// émise unique) est enregistré SUGGESTED / SAFE à l'import, sans rien payer. Postgres RÉEL, aucun mock.
-// Le stub Stripe est passé à bootTestApp pour que la validation (BANK-04) étende ce même fichier.
+// e2e BANK-03 et BANK-04 (jonction SAFE puis validation) : un crédit certain (numéro de facture dans le libellé,
+// montant au centime, facture émise unique) est enregistré SUGGESTED / SAFE à l'import sans rien payer ; l'owner le
+// valide en un clic par le chemin « marquer payée » existant (virement, jour de valeur). Postgres RÉEL, aucun mock.
 
 const CREATE_ORG = "/api/auth/organization/create";
+const MS_PER_DAY = 86_400_000;
 
 // Une ligne libre : HT 100, TVA 20 % -> TTC 120.
 const DRAFT_BODY = {
@@ -34,6 +36,10 @@ const STRIPE_STUB = {
   },
 };
 
+function shiftDay(day: string, deltaDays: number): string {
+  return new Date(Date.parse(`${day}T00:00:00.000Z`) + deltaDays * MS_PER_DAY).toISOString().slice(0, 10);
+}
+
 // YYYY-MM-DD -> DD/MM/YYYY (format français des exports de banque).
 function frenchDate(day: string): string {
   const [year, month, dayOfMonth] = day.split("-");
@@ -43,6 +49,8 @@ function frenchDate(day: string): string {
 describe("e2e BANK-03 : correspondance sûre pré-cochée à l'import (Postgres réel)", () => {
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let ownerCookie: string;
+  let memberCookie: string;
+  let outsiderCookie: string;
   let orgId: string;
   let clientId: string;
 
@@ -94,6 +102,25 @@ describe("e2e BANK-03 : correspondance sûre pré-cochée à l'import (Postgres 
     return (await res.json()) as BankImportResultDto;
   }
 
+  // Facture émise + crédit SAFE importé : renvoie l'id de la facture et celui du crédit pré-coché.
+  async function safeCredit(valueDay = today): Promise<{ invoiceId: string; transactionId: string }> {
+    const invoice = await issuedInvoice();
+    const body = await importCsv([`${frenchDate(valueDay)};VIR ${invoice.invoiceNumber} SARL DUPONT;120,00`]);
+    expect(body.safe).toBe(1);
+    const listed = await listTransactions();
+    const item = listed.items.find((candidate) => candidate.label.includes(invoice.invoiceNumber));
+    expect(item?.matchKind).toBe("SAFE");
+    return { invoiceId: invoice.id, transactionId: item?.id as string };
+  }
+
+  function confirm(id: string, cookie: string | null = ownerCookie, body: unknown = {}): Promise<Response> {
+    return fetch(`${app.baseUrl}/api/banking/transactions/${id}/confirm`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+  }
+
   async function listTransactions(): Promise<BankTransactionListDto> {
     const res = await fetch(`${app.baseUrl}/api/banking/transactions`, { headers: { cookie: ownerCookie } });
     expect(res.status).toBe(200);
@@ -108,9 +135,15 @@ describe("e2e BANK-03 : correspondance sûre pré-cochée à l'import (Postgres 
     orgId = await createOrgFor(ownerCookie, "SafeOrg");
     await seedIssuableIdentity(app, orgId);
     clientId = await createIssuableClient(app, orgId);
-    // Un membre réel pour la suite (BANK-04) : le fichier est étendu par la tâche suivante.
+
     const member = await signup(app, "bs-member");
     await addMember(app, ownerCookie, orgId, member.userId, "member");
+    await setActive(app, member.cookie, orgId);
+    memberCookie = member.cookie;
+
+    const outsider = await signup(app, "bs-outsider");
+    await createOrgFor(outsider.cookie, "OutsiderSafeOrg");
+    outsiderCookie = outsider.cookie;
   });
 
   afterAll(async () => {
@@ -154,6 +187,105 @@ describe("e2e BANK-03 : correspondance sûre pré-cochée à l'import (Postgres 
       const body = await importCsv([`${frenchDate(today)};VIR ${invoice.invoiceNumber} ECART;119,84`]);
 
       expect(body).toMatchObject({ created: 1, safe: 0, unmatched: 1 });
+    });
+  });
+
+  describe("validation en un clic (BANK-04)", () => {
+    it("l'owner valide un crédit SAFE : crédit CONFIRMED, facture PAID par virement au jour de valeur", async () => {
+      const { invoiceId, transactionId } = await safeCredit();
+
+      const res = await confirm(transactionId);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ id: transactionId, status: "CONFIRMED", confirmable: false });
+      const invoice = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(invoice.status).toBe("PAID");
+      expect(invoice.paymentMethod).toBe("TRANSFER");
+      expect(invoice.paidAt?.toISOString()).toBe(`${today}T00:00:00.000Z`);
+      const row = await app.basePrisma.bankTransaction.findUniqueOrThrow({ where: { id: transactionId } });
+      expect(row.status).toBe("CONFIRMED");
+      expect(row.invoiceId).toBe(invoiceId);
+      expect(row.decidedAt).not.toBeNull();
+      expect(row.decidedById).not.toBeNull();
+    });
+
+    it("une seconde validation du même crédit : 409 traduit, la facture reste payée une seule fois", async () => {
+      const { invoiceId, transactionId } = await safeCredit();
+      expect((await confirm(transactionId)).status).toBe(200);
+      const paidAt = (await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).paidAt;
+
+      const second = await confirm(transactionId);
+
+      expect(second.status).toBe(409);
+      const body = (await second.json()) as { message: string; i18nKey?: string };
+      expect(body.message).toBe(frBanking.transactions.not_confirmable);
+      expect(body.i18nKey).toBeUndefined();
+      const invoice = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(invoice.status).toBe("PAID");
+      expect(invoice.paidAt?.toISOString()).toBe(paidAt?.toISOString());
+    });
+
+    it("un jour de valeur futur est ramené à aujourd'hui : la facture est payée sans erreur de date", async () => {
+      const { invoiceId, transactionId } = await safeCredit(shiftDay(today, 1));
+
+      const res = await confirm(transactionId);
+
+      expect(res.status).toBe(200);
+      const invoice = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(invoice.status).toBe("PAID");
+      expect(invoice.paidAt?.toISOString()).toBe(`${today}T00:00:00.000Z`);
+    });
+
+    it("une facture payée entre-temps par un autre chemin : 409, le crédit reste SUGGESTED", async () => {
+      const { invoiceId, transactionId } = await safeCredit();
+      const direct = await fetch(`${app.baseUrl}/api/invoices/${invoiceId}/mark-paid`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: ownerCookie },
+        body: JSON.stringify({ method: "CHECK" }),
+      });
+      expect(direct.status).toBe(200);
+
+      const res = await confirm(transactionId);
+
+      expect(res.status).toBe(409);
+      const row = await app.basePrisma.bankTransaction.findUniqueOrThrow({ where: { id: transactionId } });
+      expect(row.status).toBe("SUGGESTED");
+    });
+
+    it("un member réel ne peut pas valider : 403, rien n'est payé", async () => {
+      const { invoiceId, transactionId } = await safeCredit();
+
+      expect((await confirm(transactionId, memberCookie)).status).toBe(403);
+
+      const invoice = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(invoice.status).toBe("ISSUED");
+    });
+
+    it("un anonyme ne peut pas valider : 401", async () => {
+      const { transactionId } = await safeCredit();
+
+      expect((await confirm(transactionId, null)).status).toBe(401);
+    });
+
+    it("un owner d'une autre org reçoit 404 sur ce crédit (IDOR), sans modification", async () => {
+      const { invoiceId, transactionId } = await safeCredit();
+
+      const res = await confirm(transactionId, outsiderCookie);
+
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { message: string }).message).toBe(frBanking.transactions.not_found);
+      const invoice = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(invoice.status).toBe("ISSUED");
+    });
+
+    it("un identifiant qui n'est pas un UUID : 404", async () => {
+      expect((await confirm("pas-un-uuid")).status).toBe(404);
+    });
+
+    it("un champ inconnu dans le corps est refusé : 400", async () => {
+      const { transactionId } = await safeCredit();
+
+      expect((await confirm(transactionId, ownerCookie, { status: "CONFIRMED" })).status).toBe(400);
     });
   });
 });
