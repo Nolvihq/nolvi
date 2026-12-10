@@ -1,0 +1,39 @@
+{
+  "upload": {
+    "no_file": "No file received. Attach a bank statement in CAMT.053, OFX or CSV format."
+  },
+  "read": {
+    "forbidden": "Your role does not allow you to view bank reconciliation."
+  },
+  "transactions": {
+    "invalid_query": "Invalid search parameters.",
+    "not_found": "Bank transaction not found.",
+    "not_confirmable": "This credit cannot be confirmed in its current state.",
+    "invoice_required": "Choose the invoice to mark as paid.",
+    "invoice_not_found": "Invoice not found.",
+    "currency_mismatch": "The currency of the credit does not match the invoice currency.",
+    "not_safe": "Only safe matches can be validated in a batch.",
+    "not_ignorable": "This credit cannot be ignored in its current state."
+  },
+  "parse": {
+    "empty_file": "The file is empty.",
+    "unknown_format": "Statement format not recognized. Import a CAMT.053, OFX or CSV file.",
+    "xml_forbidden_declaration": "The XML file contains a forbidden declaration (DOCTYPE or ENTITY) at line {line}.",
+    "xml_malformed": "The XML file is malformed at line {line} (element {element}).",
+    "xml_unknown_entity": "The XML file contains an unknown entity at line {line}.",
+    "xml_invalid_character": "The XML file contains an invalid character at line {line}.",
+    "xml_too_complex": "The XML file is too complex at line {line} (excessive depth or number of elements).",
+    "camt_no_statement": "No CAMT.053 statement found in the file.",
+    "camt_invalid_value": "Invalid value in element {element} at line {line}.",
+    "ofx_credit_card_unsupported": "OFX credit card statements are not supported. Import the account statement.",
+    "ofx_no_statement": "No account statement found in the OFX file.",
+    "ofx_invalid_value": "Invalid value in tag {element} at line {line}.",
+    "csv_header_not_found": "Date and amount columns not found in the CSV file.",
+    "csv_invalid_amount": "Unreadable amount at line {line}.",
+    "csv_ambiguous_amount": "Ambiguous amount at line {line}: the decimal or thousands separator is uncertain.",
+    "csv_invalid_date": "Unreadable date at line {line}.",
+    "csv_missing_value": "Missing value at line {line}.",
+    "amount_too_precise": "Amount with more than two decimals at line {line}.",
+    "no_statement_date": "Cannot determine the end date of the statement."
+  }
+}
