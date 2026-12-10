@@ -66,7 +66,10 @@
     "no_open_invoice": "No open invoice",
     "action_failed": "The action failed. Try again.",
     "confirmed_toast": "Transfer confirmed, invoice paid.",
-    "ignored_toast": "Transfer ignored."
+    "ignored_toast": "Transfer ignored.",
+    "first_use_title": "No statement imported yet",
+    "first_use_body": "Import a bank statement (CAMT.053, OFX or CSV): received transfers will appear here with the invoice they match.",
+    "loading_invoices": "Loading invoices…"
   },
   "status": {
     "unmatched": "No match",
@@ -98,5 +101,11 @@
     "pending_reminder": "Transfer received, to be confirmed: check the Bank page before sending a reminder.",
     "warning_before_due": "The statement predates the due date: a recent payment may not appear in it.",
     "warning_none": "No statement imported: the payment could not be checked."
+  },
+  "confirm": {
+    "title": "Mark invoice {{invoice}} as paid?",
+    "body": "The transfer of {{amount}} will be matched to invoice {{invoice}}. The invoice will be marked as paid by bank transfer, on the credit's value date. This cannot be undone.",
+    "cancel": "Cancel",
+    "confirm": "Mark as paid"
   }
 }

@@ -20,15 +20,33 @@ function isSafeConfirmable(item: BankTransactionDto): boolean {
   );
 }
 
-export function initialSelection(items: readonly BankTransactionDto[]): ReadonlySet<string> {
-  return new Set(items.filter(isSafeConfirmable).map((item) => item.id));
+/**
+ * Cases cochées du lot et crédits que le propriétaire a déjà touchés. Un crédit touché garde son choix
+ * à travers les rechargements ; seuls les autres sont pré-cochés quand leur correspondance est sûre.
+ */
+export interface BankSelection {
+  checked: ReadonlySet<string>;
+  touched: ReadonlySet<string>;
 }
 
-export function toggleSelection(selection: ReadonlySet<string>, id: string): ReadonlySet<string> {
-  const next = new Set(selection);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  return next;
+export const EMPTY_SELECTION: BankSelection = { checked: new Set(), touched: new Set() };
+
+/** Rapproche la sélection d'une liste rechargée : retire les crédits disparus, pré-coche les sûrs non touchés. */
+export function syncSelection(selection: BankSelection, items: readonly BankTransactionDto[]): BankSelection {
+  const present = new Set(items.map((item) => item.id));
+  const touched = new Set([...selection.touched].filter((id) => present.has(id)));
+  const checked = new Set([...selection.checked].filter((id) => present.has(id)));
+  for (const item of items) {
+    if (!touched.has(item.id) && isSafeConfirmable(item)) checked.add(item.id);
+  }
+  return { checked, touched };
+}
+
+export function toggleSelection(selection: BankSelection, id: string): BankSelection {
+  const checked = new Set(selection.checked);
+  if (checked.has(id)) checked.delete(id);
+  else checked.add(id);
+  return { checked, touched: new Set(selection.touched).add(id) };
 }
 
 /** Identifiants envoyés au lot : seulement ceux encore sûrs et validables dans la liste rechargée, 50 au plus. */
@@ -74,6 +92,7 @@ export interface InvoiceChoice {
   invoiceNumber: string;
   clientName: string | null;
   ttcTotal: string | null;
+  currency: string;
 }
 
 /** Factures que le propriétaire peut associer à un crédit : émises, non payées, sans avoir, numérotées. */
@@ -87,9 +106,40 @@ export function openInvoiceChoices(invoices: readonly InvoiceListItemDto[]): Inv
       invoiceNumber: invoice.invoiceNumber,
       clientName: invoice.clientName,
       ttcTotal: invoice.ttcTotal,
+      currency: invoice.currency,
     });
   }
   return choices.sort((a, b) => a.invoiceNumber.localeCompare(b.invoiceNumber, "en", { numeric: true }));
+}
+
+/** Factures offertes pour un crédit : même devise seulement (le serveur refuse un écart de devise). */
+export function choicesForCurrency(choices: readonly InvoiceChoice[], currency: string): InvoiceChoice[] {
+  return choices.filter((choice) => choice.currency === currency);
+}
+
+export interface ConfirmTarget {
+  id: string;
+  /** Absent quand la facture proposée par le serveur est confirmée telle quelle. */
+  invoiceId?: string;
+  invoiceNumber: string;
+  amount: string;
+}
+
+/** Ce que la confirmation doit nommer : la facture choisie, sinon la proposée. Null si aucune n'est connue. */
+export function confirmTarget(
+  item: BankTransactionDto,
+  chosenInvoiceId: string | undefined,
+  choices: readonly InvoiceChoice[] | null,
+): ConfirmTarget | null {
+  const amount = formatAmount(item.amount, item.currency);
+  if (chosenInvoiceId !== undefined) {
+    const chosen = choices?.find((choice) => choice.id === chosenInvoiceId);
+    if (!chosen) return null;
+    return { id: item.id, invoiceId: chosen.id, invoiceNumber: chosen.invoiceNumber, amount };
+  }
+  const number = item.invoice?.invoiceNumber;
+  if (!number) return null;
+  return { id: item.id, invoiceNumber: number, amount };
 }
 
 /** Message d'une erreur d'API, déjà traduit par le serveur dans la langue de la requête. Null si absent. */

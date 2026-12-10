@@ -15,7 +15,12 @@ import {
   batchIds,
   formatAmount,
   formatGap,
-  initialSelection,
+  EMPTY_SELECTION,
+  syncSelection,
+  choicesForCurrency,
+  confirmTarget,
+  type BankSelection,
+  type InvoiceChoice,
   matchLabelKey,
   openInvoiceChoices,
   rowErrorsFrom,
@@ -54,30 +59,60 @@ function invoice(over: Partial<InvoiceListItemDto>): InvoiceListItemDto {
     ttcTotal: "120.00",
     clientName: "Acme",
     hasCreditNote: false,
+    currency: "EUR",
     ...over,
   } as InvoiceListItemDto;
 }
 
-describe("initialSelection", () => {
-  it("ne coche que les correspondances sûres validables", () => {
+describe("syncSelection", () => {
+  it("pré-coche seulement les correspondances sûres validables", () => {
     const items = [
       credit({ id: "safe-ok" }),
       credit({ id: "safe-locked", confirmable: false }),
       credit({ id: "review", matchKind: BankMatchKind.REVIEW }),
       credit({ id: "done", status: BankTransactionStatus.CONFIRMED }),
     ];
-    expect([...initialSelection(items)]).toEqual(["safe-ok"]);
+    expect([...syncSelection(EMPTY_SELECTION, items).checked]).toEqual(["safe-ok"]);
+  });
+
+  it("garde une case décochée par le propriétaire après un rechargement", () => {
+    const items = [credit({ id: "a" }), credit({ id: "b" })];
+    const first = syncSelection(EMPTY_SELECTION, items);
+    const unticked = toggleSelection(first, "a");
+    const reloaded = syncSelection(unticked, [...items]);
+    expect([...reloaded.checked]).toEqual(["b"]);
+  });
+
+  it("garde une case cochée à la main sur un crédit à vérifier", () => {
+    const items = [credit({ id: "r", matchKind: BankMatchKind.REVIEW })];
+    const ticked = toggleSelection(EMPTY_SELECTION, "r");
+    expect([...syncSelection(ticked, items).checked]).toEqual(["r"]);
+  });
+
+  it("pré-coche un nouveau crédit sûr apparu au rechargement", () => {
+    const first = toggleSelection(syncSelection(EMPTY_SELECTION, [credit({ id: "a" })]), "a");
+    const reloaded = syncSelection(first, [credit({ id: "a" }), credit({ id: "n" })]);
+    expect([...reloaded.checked]).toEqual(["n"]);
+  });
+
+  it("retire les identifiants qui ne sont plus dans la liste", () => {
+    const first = toggleSelection(syncSelection(EMPTY_SELECTION, [credit({ id: "a" }), credit({ id: "b" })]), "a");
+    const reloaded = syncSelection(first, [credit({ id: "b" })]);
+    expect([...reloaded.checked]).toEqual(["b"]);
+    expect([...reloaded.touched]).toEqual([]);
   });
 });
 
 describe("toggleSelection", () => {
-  it("renvoie un nouvel ensemble sans modifier l'original", () => {
-    const base = new Set(["a"]);
+  it("renvoie une nouvelle sélection sans modifier l'originale", () => {
+    const base: BankSelection = { checked: new Set(["a"]), touched: new Set() };
     const added = toggleSelection(base, "b");
     const removed = toggleSelection(added, "a");
-    expect([...base]).toEqual(["a"]);
-    expect([...added].sort()).toEqual(["a", "b"]);
-    expect([...removed]).toEqual(["b"]);
+    expect([...base.checked]).toEqual(["a"]);
+    expect([...base.touched]).toEqual([]);
+    expect([...added.checked].sort()).toEqual(["a", "b"]);
+    expect([...removed.checked]).toEqual(["b"]);
+    expect([...removed.touched].sort()).toEqual(["a", "b"]);
   });
 });
 
@@ -198,5 +233,40 @@ describe("rowErrorsFrom", () => {
 
   it("renvoie un objet vide sans refus", () => {
     expect(rowErrorsFrom({ confirmed: 1, failed: 0, results: [{ id: "a", ok: true, invoiceId: "x" }] })).toEqual({});
+  });
+});
+
+describe("choicesForCurrency", () => {
+  it("ne garde que les factures dans la devise du crédit", () => {
+    const choices = openInvoiceChoices([
+      invoice({ id: "eur" }),
+      invoice({ id: "usd", invoiceNumber: "FA-2026-0002", currency: "USD" }),
+    ]);
+    expect(choicesForCurrency(choices, "EUR").map((choice) => choice.id)).toEqual(["eur"]);
+    expect(choicesForCurrency(choices, "GBP")).toEqual([]);
+  });
+});
+
+describe("confirmTarget", () => {
+  const proposed = { id: "inv-p", invoiceNumber: "FA-2026-0001", clientName: "Acme", ttcTotal: "120.00", status: "ISSUED", issuedDay: "2026-11-20" } as const;
+  const choices: InvoiceChoice[] = [
+    { id: "inv-c", invoiceNumber: "FA-2026-0009", clientName: "Beta", ttcTotal: "99.00", currency: "EUR" },
+  ];
+
+  it("nomme la facture choisie et la transmet au serveur", () => {
+    const target = confirmTarget(credit({ invoice: proposed }), "inv-c", choices);
+    expect(target).toMatchObject({ id: "t1", invoiceId: "inv-c", invoiceNumber: "FA-2026-0009" });
+    expect(target?.amount).toContain("120");
+  });
+
+  it("nomme la facture proposée sans envoyer d'identifiant", () => {
+    const target = confirmTarget(credit({ invoice: proposed }), undefined, null);
+    expect(target?.invoiceNumber).toBe("FA-2026-0001");
+    expect(target?.invoiceId).toBeUndefined();
+  });
+
+  it("renvoie null sans facture connue", () => {
+    expect(confirmTarget(credit({ invoice: null }), undefined, choices)).toBeNull();
+    expect(confirmTarget(credit({ invoice: null }), "ghost", choices)).toBeNull();
   });
 });

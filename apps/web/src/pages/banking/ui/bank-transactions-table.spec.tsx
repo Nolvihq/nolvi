@@ -63,6 +63,9 @@ function render(over: Partial<BankTransactionsTableProps> = {}): string {
     pendingIds: new Set(),
     rowErrors: {},
     invoiceChoices: [],
+    chosenInvoices: {},
+    neverImported: false,
+    onImport: () => undefined,
     onToggle: () => undefined,
     onConfirm: () => undefined,
     onIgnore: () => undefined,
@@ -116,6 +119,38 @@ describe("BankTransactionsTable en français", () => {
 
   it("affiche le texte d'une liste vide", () => {
     expect(render({ items: [] })).toContain("Aucun virement à afficher.");
+  });
+
+  it("invite à importer un premier relevé quand rien n'a jamais été importé", () => {
+    const html = render({ items: [], neverImported: true });
+
+    expect(html).toContain("Aucun relevé importé");
+    expect(html).toContain("Importer un relevé");
+    expect(html).not.toContain("Aucun virement à afficher.");
+  });
+
+  it("n'offre pas l'import à un non-owner au premier usage", () => {
+    const html = render({ items: [], neverImported: true, canAct: false });
+
+    expect(html).toContain("Aucun relevé importé");
+    expect(html).not.toContain("<button");
+  });
+
+  it("garde le message simple quand des relevés existent mais que le filtre est vide", () => {
+    const html = render({ items: [], neverImported: false });
+
+    expect(html).toContain("Aucun virement à afficher.");
+    expect(html).not.toContain("Aucun relevé importé");
+  });
+
+  it("n'offre pas Valider sur un crédit sans correspondance tant qu'aucune facture n'est choisie", () => {
+    expect(render({ items: [UNMATCHED] })).not.toContain("Valider");
+  });
+
+  it("offre Valider sur un crédit sans correspondance une fois une facture choisie", () => {
+    const html = render({ items: [UNMATCHED], chosenInvoices: { "t-none": "inv-9" } });
+
+    expect(html).toContain("Valider");
   });
 
   it("échappe le nom du payeur et le libellé venus du fichier bancaire", () => {

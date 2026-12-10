@@ -66,7 +66,10 @@
     "no_open_invoice": "Aucune facture ouverte",
     "action_failed": "L'action a échoué. Réessayez.",
     "confirmed_toast": "Virement validé, facture payée.",
-    "ignored_toast": "Virement ignoré."
+    "ignored_toast": "Virement ignoré.",
+    "first_use_title": "Aucun relevé importé",
+    "first_use_body": "Importez un relevé bancaire (CAMT.053, OFX ou CSV) : les virements reçus apparaîtront ici avec la facture qui leur correspond.",
+    "loading_invoices": "Chargement des factures…"
   },
   "status": {
     "unmatched": "Sans correspondance",
@@ -98,5 +101,11 @@
     "pending_reminder": "Virement reçu, à valider : vérifiez la page Banque avant de relancer.",
     "warning_before_due": "Le relevé est antérieur à l'échéance : un paiement récent peut ne pas y figurer.",
     "warning_none": "Aucun relevé importé : le paiement n'a pas pu être vérifié."
+  },
+  "confirm": {
+    "title": "Marquer la facture {{invoice}} payée ?",
+    "body": "Le virement de {{amount}} sera rapproché de la facture {{invoice}}. La facture sera marquée payée par virement, à la date de valeur du crédit. Cette action est irréversible.",
+    "cancel": "Annuler",
+    "confirm": "Marquer payée"
   }
 }

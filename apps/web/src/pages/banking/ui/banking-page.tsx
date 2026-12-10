@@ -30,10 +30,14 @@ import {
   apiErrorMessage,
   batchIds,
   batchSummaryKey,
-  initialSelection,
+  EMPTY_SELECTION,
+  confirmTarget,
   openInvoiceChoices,
   rowErrorsFrom,
+  syncSelection,
   toggleSelection,
+  type BankSelection,
+  type ConfirmTarget,
   type InvoiceChoice,
 } from "@/entities/bank/model";
 import { useInvoices } from "@/entities/invoice/api";
@@ -80,12 +84,15 @@ export function BankingPage() {
   const [filter, setFilter] = useState<StatusFilter>(TODO);
   const [page, setPage] = useState(1);
   const [importOpen, setImportOpen] = useState(false);
-  const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  const [selection, setSelection] = useState<BankSelection>(EMPTY_SELECTION);
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
   const [rowErrors, setRowErrors] = useState<Readonly<Record<string, string>>>({});
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
   const [chooserOpened, setChooserOpened] = useState(false);
-  const [invoiceChoices, setInvoiceChoices] = useState<InvoiceChoice[]>([]);
+  // null tant que les factures ne sont pas arrivées : le sélecteur affiche alors un chargement.
+  const [invoiceChoices, setInvoiceChoices] = useState<InvoiceChoice[] | null>(null);
+  const [chosenInvoices, setChosenInvoices] = useState<Readonly<Record<string, string>>>({});
+  const [confirmPending, setConfirmPending] = useState<ConfirmTarget | null>(null);
   const confirmOne = useConfirmBankTransaction();
   const ignoreOne = useIgnoreBankTransaction();
   const confirmBatch = useConfirmBankBatch();
@@ -96,12 +103,12 @@ export function BankingPage() {
 
   const items = useMemo(() => data?.items ?? [], [data]);
 
-  // La sélection repart des correspondances sûres à chaque nouvelle liste (changement de page, rechargement).
+  // Chaque nouvelle liste pré-coche les correspondances sûres encore intouchées ; les choix du propriétaire restent.
   useEffect(() => {
-    setSelection(initialSelection(items));
+    setSelection((current) => syncSelection(current, items));
   }, [items]);
 
-  const ids = useMemo(() => batchIds(selection, items), [selection, items]);
+  const ids = useMemo(() => batchIds(selection.checked, items), [selection, items]);
 
   const setPending = (targets: readonly string[], pending: boolean) =>
     setPendingIds((current) => {
@@ -128,8 +135,22 @@ export function BankingPage() {
     }
   };
 
-  const handleConfirm = (id: string, invoiceId?: string) =>
-    runRowAction(id, () => confirmOne.mutateAsync({ id, invoiceId }), t("banking:table.confirmed_toast"));
+  const handleConfirm = async (target: ConfirmTarget) => {
+    setConfirmPending(null);
+    await runRowAction(
+      target.id,
+      () => confirmOne.mutateAsync({ id: target.id, invoiceId: target.invoiceId }),
+      t("banking:table.confirmed_toast"),
+    );
+    setChosenInvoices((current) => withoutKey(current, target.id));
+  };
+
+  // La confirmation nomme la facture : sans facture connue (liste pas encore chargée), rien n'est envoyé.
+  const requestConfirm = (id: string) => {
+    const item = items.find((candidate) => candidate.id === id);
+    if (!item) return;
+    setConfirmPending(confirmTarget(item, chosenInvoices[id], invoiceChoices));
+  };
 
   const handleIgnore = (id: string) =>
     runRowAction(id, () => ignoreOne.mutateAsync(id), t("banking:table.ignored_toast"));
@@ -227,15 +248,18 @@ export function BankingPage() {
             ) : (
               <BankTransactionsTable
                 items={items}
-                selection={selection}
+                selection={selection.checked}
+                chosenInvoices={chosenInvoices}
+                neverImported={data?.statementUpTo === null && data.total === 0}
+                onImport={() => setImportOpen(true)}
                 canAct={isOwner}
                 pendingIds={pendingIds}
                 rowErrors={rowErrors}
                 invoiceChoices={invoiceChoices}
                 onToggle={(id) => setSelection((current) => toggleSelection(current, id))}
-                onConfirm={(id) => void handleConfirm(id)}
+                onConfirm={requestConfirm}
                 onIgnore={(id) => void handleIgnore(id)}
-                onChooseInvoice={(id, invoiceId) => void handleConfirm(id, invoiceId)}
+                onChooseInvoice={(id, invoiceId) => setChosenInvoices((current) => ({ ...current, [id]: invoiceId }))}
                 onChooserOpen={() => setChooserOpened(true)}
               />
             )}
@@ -257,6 +281,26 @@ export function BankingPage() {
 
       {isOwner && <BankImportDialog open={importOpen} onOpenChange={setImportOpen} />}
       {isOwner && chooserOpened && <OpenInvoicesLoader onLoaded={setInvoiceChoices} />}
+
+      {/* Un crédit seul passe aussi par une confirmation (comme le marquage payé manuel) : la facture est nommée. */}
+      <AlertDialog open={confirmPending !== null} onOpenChange={(open) => !open && setConfirmPending(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("banking:confirm.title", { invoice: confirmPending?.invoiceNumber })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("banking:confirm.body", { invoice: confirmPending?.invoiceNumber, amount: confirmPending?.amount })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("banking:confirm.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => confirmPending && void handleConfirm(confirmPending)}>
+              {t("banking:confirm.confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Deux clics voulus : un lot marque plusieurs factures payées, sans retour possible. */}
       <AlertDialog open={batchDialogOpen} onOpenChange={setBatchDialogOpen}>

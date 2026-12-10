@@ -30,7 +30,7 @@ const REVIEW: BankTransactionDto = {
   decidedAt: null,
 };
 
-function render(items: BankTransactionDto[], canAct = true): string {
+function render(items: BankTransactionDto[], canAct = true, neverImported = false): string {
   return renderToStaticMarkup(
     <BankTransactionsTable
       items={items}
@@ -39,6 +39,9 @@ function render(items: BankTransactionDto[], canAct = true): string {
       pendingIds={new Set()}
       rowErrors={{}}
       invoiceChoices={[]}
+      chosenInvoices={{}}
+      neverImported={neverImported}
+      onImport={() => undefined}
       onToggle={() => undefined}
       onConfirm={() => undefined}
       onIgnore={() => undefined}
@@ -80,5 +83,13 @@ describe("BankTransactionsTable en anglais", () => {
 
   it("affiche l'état vide en anglais", () => {
     expect(render([])).toContain("No transfer to display.");
+  });
+
+  it("invite à importer un premier relevé en anglais", () => {
+    const html = render([], true, true);
+
+    expect(html).toContain("No statement imported yet");
+    expect(html).toContain("Import a bank statement");
+    expect(html).not.toContain("No transfer to display.");
   });
 });

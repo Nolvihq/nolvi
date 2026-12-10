@@ -6,7 +6,14 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { EM_DASH, formatDate, formatEur } from "@/shared/lib/format";
-import { formatAmount, formatGap, matchLabelKey, statusLabelKey, type InvoiceChoice } from "@/entities/bank/model";
+import {
+  choicesForCurrency,
+  formatAmount,
+  formatGap,
+  matchLabelKey,
+  statusLabelKey,
+  type InvoiceChoice,
+} from "@/entities/bank/model";
 
 // Liste des crédits reçus (présentationnelle) : aucune requête, tout vient des props. Le serveur reste l'autorité :
 // les boutons masqués à un non-owner ne sont qu'un confort d'interface. Les textes du fichier bancaire (payeur,
@@ -20,7 +27,13 @@ export interface BankTransactionsTableProps {
   pendingIds: ReadonlySet<string>;
   /** Refus du serveur par crédit, déjà traduit. */
   rowErrors: Readonly<Record<string, string>>;
-  invoiceChoices: readonly InvoiceChoice[];
+  /** Factures ouvertes de l'organisation ; null tant qu'elles se chargent. */
+  invoiceChoices: readonly InvoiceChoice[] | null;
+  /** Facture choisie par ligne, en attente de confirmation : le choix seul ne paie rien. */
+  chosenInvoices: Readonly<Record<string, string>>;
+  /** Aucun relevé jamais importé : la liste vide invite à en importer un. */
+  neverImported: boolean;
+  onImport: () => void;
   onToggle: (id: string) => void;
   onConfirm: (id: string) => void;
   onIgnore: (id: string) => void;
@@ -60,6 +73,15 @@ export function BankTransactionsTable(props: BankTransactionsTableProps) {
   const { t } = useTranslation();
   const { items, canAct, rowErrors } = props;
 
+  if (items.length === 0 && props.neverImported) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+        <p className="text-sm font-medium text-slate-900">{t("banking:table.first_use_title")}</p>
+        <p className="max-w-md text-sm text-slate-500">{t("banking:table.first_use_body")}</p>
+        {canAct && <Button onClick={props.onImport}>{t("banking:page.import_button")}</Button>}
+      </div>
+    );
+  }
   if (items.length === 0) {
     return <p className="px-4 py-12 text-center text-sm text-slate-500">{t("banking:table.empty")}</p>;
   }
@@ -110,6 +132,7 @@ function BankRows({
   canAct,
   pendingIds,
   invoiceChoices,
+  chosenInvoices,
   onToggle,
   onConfirm,
   onIgnore,
@@ -121,7 +144,10 @@ function BankRows({
   const badge = statusBadge(item);
   const payer = item.payerName ?? t("banking:table.unknown_payer");
   const gap = formatGap(item.gap, item.currency);
-  const canValidate = item.status === BankTransactionStatus.SUGGESTED && item.confirmable;
+  const chosenInvoiceId = chosenInvoices[item.id];
+  // Le bouton existe pour la correspondance proposée, ou dès qu'une facture est choisie à la main.
+  const canValidate = chosenInvoiceId !== undefined || (item.status === BankTransactionStatus.SUGGESTED && item.confirmable);
+  const rowChoices = invoiceChoices === null ? [] : choicesForCurrency(invoiceChoices, item.currency);
 
   return (
     <>
@@ -173,7 +199,7 @@ function BankRows({
                   </Button>
                 )}
                 <Select
-                  value={UNSELECTED}
+                  value={chosenInvoiceId ?? UNSELECTED}
                   disabled={pending}
                   onValueChange={(invoiceId) => onChooseInvoice(item.id, invoiceId)}
                   onOpenChange={(open) => {
@@ -184,12 +210,17 @@ function BankRows({
                     <SelectValue placeholder={t("banking:table.choose_invoice")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {invoiceChoices.length === 0 && (
+                    {invoiceChoices === null && (
+                      <SelectItem value="loading" disabled>
+                        {t("banking:table.loading_invoices")}
+                      </SelectItem>
+                    )}
+                    {invoiceChoices !== null && rowChoices.length === 0 && (
                       <SelectItem value="none" disabled>
                         {t("banking:table.no_open_invoice")}
                       </SelectItem>
                     )}
-                    {invoiceChoices.map((choice) => (
+                    {rowChoices.map((choice) => (
                       <SelectItem key={choice.id} value={choice.id}>
                         {choice.invoiceNumber} · {choice.clientName ?? EM_DASH} · {formatEur(choice.ttcTotal)}
                       </SelectItem>
