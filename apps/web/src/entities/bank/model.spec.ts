@@ -281,10 +281,10 @@ describe("confirmTarget", () => {
     expect(target?.amount).toContain("120");
   });
 
-  it("nomme la facture proposée sans envoyer d'identifiant", () => {
+  it("nomme la facture proposée et transmet son identifiant : le serveur paie celle que l'owner a vue (WR-02)", () => {
     const target = confirmTarget(credit({ invoice: proposed }), undefined, null);
     expect(target?.invoiceNumber).toBe("FA-2026-0001");
-    expect(target?.invoiceId).toBeUndefined();
+    expect(target?.invoiceId).toBe("inv-p");
   });
 
   it("donne le total de la facture et l'écart signé pour une facture choisie (WR-03)", () => {

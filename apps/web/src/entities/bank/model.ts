@@ -127,8 +127,8 @@ export function choiceLabel(choice: InvoiceChoice): string {
 
 export interface ConfirmTarget {
   id: string;
-  /** Absent quand la facture proposée par le serveur est confirmée telle quelle. */
-  invoiceId?: string;
+  /** Toujours la facture nommée dans le dialogue : le serveur paie celle-là, jamais une proposition changée depuis. */
+  invoiceId: string;
   invoiceNumber: string;
   amount: string;
   /** Total TTC de la facture, formaté ; null si la facture n'en a pas. */
@@ -166,9 +166,15 @@ export function confirmTarget(
       ...totalAndGap(item, chosen.ttcTotal),
     };
   }
-  const number = item.invoice?.invoiceNumber;
-  if (!number) return null;
-  return { id: item.id, invoiceNumber: number, amount, ...totalAndGap(item, item.invoice?.ttcTotal ?? null) };
+  const proposed = item.invoice;
+  if (!proposed?.invoiceNumber) return null;
+  return {
+    id: item.id,
+    invoiceId: proposed.id,
+    invoiceNumber: proposed.invoiceNumber,
+    amount,
+    ...totalAndGap(item, proposed.ttcTotal),
+  };
 }
 
 /** Message d'une erreur d'API, déjà traduit par le serveur dans la langue de la requête. Null si absent. */
