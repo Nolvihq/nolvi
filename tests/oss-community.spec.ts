@@ -327,6 +327,15 @@ describe("Dependabot (OSS-02)", () => {
     expect(ignored("nginx")).toEqual(["version-update:semver-minor"]);
   });
 
+  // Une majeure Postgres impose un dump/restore ou un pg_upgrade sur chaque instance (#126).
+  it("pas de majeure postgres par Dependabot dans les fichiers compose", () => {
+    const [compose] = byEcosystem("docker-compose");
+    const ignored = (compose?.ignore ?? [])
+      .filter((i) => i["dependency-name"] === "postgres")
+      .flatMap((i) => i["update-types"] ?? []);
+    expect(ignored).toEqual(["version-update:semver-major"]);
+  });
+
   it("aucune entrée ne vise une autre branche que la branche par défaut", () => {
     expect(updates.filter((u) => u["target-branch"] !== undefined)).toEqual([]);
   });

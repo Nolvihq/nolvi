@@ -82,6 +82,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # A Postgres major needs a dump and restore (or pg_upgrade) on every existing instance:
+    # it ships by hand, with its steps in UPGRADE.md.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
 
   # Keeps the full commit SHA pins of the actions (with their version comment) fresh.
   - package-ecosystem: github-actions
