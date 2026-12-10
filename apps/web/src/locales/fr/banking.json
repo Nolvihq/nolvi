@@ -63,7 +63,10 @@
     "validate": "Valider",
     "ignore": "Ignorer",
     "choose_invoice": "Choisir une facture",
-    "no_open_invoice": "Aucune facture ouverte"
+    "no_open_invoice": "Aucune facture ouverte",
+    "action_failed": "L'action a échoué. Réessayez.",
+    "confirmed_toast": "Virement validé, facture payée.",
+    "ignored_toast": "Virement ignoré."
   },
   "status": {
     "unmatched": "Sans correspondance",
@@ -74,5 +77,17 @@
   "match": {
     "safe": "Sûre",
     "review": "À vérifier"
+  },
+  "batch": {
+    "confirm_title_one": "Valider {{count}} correspondance sûre ?",
+    "confirm_title_other": "Valider les {{count}} correspondances sûres ?",
+    "confirm_body": "Chaque facture concernée passera en payée par virement, à la date de valeur du crédit. Cette action est irréversible.",
+    "cancel": "Annuler",
+    "confirm": "Valider",
+    "button_one": "Valider {{count}} correspondance sûre",
+    "button_other": "Valider les {{count}} correspondances sûres",
+    "done_one": "{{count}} correspondance validée.",
+    "done_other": "{{count}} correspondances validées.",
+    "partial": "{{confirmed}} validées, {{failed}} refusées. Le motif est indiqué sous chaque ligne concernée."
   }
 }

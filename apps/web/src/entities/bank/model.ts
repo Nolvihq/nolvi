@@ -1,5 +1,6 @@
 import {
   BANK_CONFIRM_BATCH_MAX,
+  type BankConfirmBatchResultDto,
   BankMatchKind,
   BankTransactionStatus,
   type BankTransactionDto,
@@ -105,4 +106,18 @@ export function formatAmount(amount: string, currency: string): string {
   const value = Number(amount);
   if (Number.isNaN(value)) return amount;
   return formatNumber(value, { style: "currency", currency });
+}
+
+/** Clé du message de fin de lot : complet, ou partiel dès qu'un crédit est refusé. */
+export function batchSummaryKey(result: BankConfirmBatchResultDto): string {
+  return result.failed === 0 ? "banking:batch.done" : "banking:batch.partial";
+}
+
+/** Refus d'un lot par crédit : identifiant vers le message déjà traduit par le serveur. Les succès sont absents. */
+export function rowErrorsFrom(result: BankConfirmBatchResultDto): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const item of result.results) {
+    if (!item.ok) errors[item.id] = item.message;
+  }
+  return errors;
 }

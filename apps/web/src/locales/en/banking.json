@@ -63,7 +63,10 @@
     "validate": "Confirm",
     "ignore": "Ignore",
     "choose_invoice": "Choose an invoice",
-    "no_open_invoice": "No open invoice"
+    "no_open_invoice": "No open invoice",
+    "action_failed": "The action failed. Try again.",
+    "confirmed_toast": "Transfer confirmed, invoice paid.",
+    "ignored_toast": "Transfer ignored."
   },
   "status": {
     "unmatched": "No match",
@@ -74,5 +77,17 @@
   "match": {
     "safe": "Safe",
     "review": "To review"
+  },
+  "batch": {
+    "confirm_title_one": "Confirm {{count}} safe match?",
+    "confirm_title_other": "Confirm {{count}} safe matches?",
+    "confirm_body": "Each invoice concerned will be marked as paid by transfer, on the value date of the credit. This cannot be undone.",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "button_one": "Confirm {{count}} safe match",
+    "button_other": "Confirm {{count}} safe matches",
+    "done_one": "{{count}} match confirmed.",
+    "done_other": "{{count}} matches confirmed.",
+    "partial": "{{confirmed}} confirmed, {{failed}} refused. The reason is shown under each row concerned."
   }
 }

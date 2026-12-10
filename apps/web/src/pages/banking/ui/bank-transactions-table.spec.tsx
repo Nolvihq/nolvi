@@ -168,15 +168,15 @@ describe("actions par crédit", () => {
 
 describe("BankBatchButton", () => {
   it("annonce le nombre de correspondances sûres cochées", () => {
-    const html = renderToStaticMarkup(<BankBatchButton count={3} pending={false} onConfirm={() => undefined} />);
+    const html = renderToStaticMarkup(<BankBatchButton count={3} pending={false} onClick={() => undefined} />);
 
     expect(html).toContain("Valider les 3 correspondances sûres");
-    expect(html).not.toContain("disabled");
+    expect(html).not.toContain("disabled=\"\"");
   });
 
   it("est désactivé sans correspondance cochée", () => {
-    const html = renderToStaticMarkup(<BankBatchButton count={0} pending={false} onConfirm={() => undefined} />);
+    const html = renderToStaticMarkup(<BankBatchButton count={0} pending={false} onClick={() => undefined} />);
 
-    expect(html).toContain("disabled");
+    expect(html).toContain("disabled=\"\"");
   });
 });

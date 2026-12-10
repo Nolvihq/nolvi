@@ -2,16 +2,43 @@ import { useEffect, useMemo, useState } from "react";
 import { Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { BANK_TRANSACTIONS_PAGE_SIZE, BankTransactionStatus } from "@nolvi/shared";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import { ForbiddenCard, PageError } from "@/shared/ui/page-states";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { toast } from "@/shared/ui/sonner";
 import { TableContainer } from "@/shared/ui/table";
 import { ApiError } from "@/shared/api/client";
 import { useIsOwner } from "@/shared/lib/use-is-owner";
-import { useBankTransactions } from "@/entities/bank/api";
-import { initialSelection, toggleSelection } from "@/entities/bank/model";
+import {
+  useBankTransactions,
+  useConfirmBankBatch,
+  useConfirmBankTransaction,
+  useIgnoreBankTransaction,
+} from "@/entities/bank/api";
+import {
+  apiErrorMessage,
+  batchIds,
+  batchSummaryKey,
+  initialSelection,
+  openInvoiceChoices,
+  rowErrorsFrom,
+  toggleSelection,
+  type InvoiceChoice,
+} from "@/entities/bank/model";
+import { useInvoices } from "@/entities/invoice/api";
 import { BankImportDialog } from "@/features/bank-import/ui/bank-import-dialog";
+import { BankBatchButton } from "./bank-batch-button";
 import { BankTransactionsTable } from "./bank-transactions-table";
 
 // Page /banking (couche `pages`) : relevé importé, crédits reçus et leur facture proposée. Les correspondances
@@ -30,7 +57,22 @@ const FILTER_OPTIONS: readonly { value: StatusFilter; labelKey: string }[] = [
   { value: BankTransactionStatus.IGNORED, labelKey: "banking:filter.ignored" },
 ];
 
-const NO_ERRORS: Readonly<Record<string, string>> = {};
+
+function withoutKey(errors: Readonly<Record<string, string>>, id: string): Record<string, string> {
+  const next = { ...errors };
+  delete next[id];
+  return next;
+}
+
+// Charge les factures ouvertes seulement une fois un sélecteur de facture ouvert : monté à la demande,
+// il remonte ses choix à la page (la liste des factures est partagée avec le reste de l'application).
+function OpenInvoicesLoader({ onLoaded }: { onLoaded: (choices: InvoiceChoice[]) => void }) {
+  const { data } = useInvoices();
+  useEffect(() => {
+    if (data) onLoaded(openInvoiceChoices(data));
+  }, [data, onLoaded]);
+  return null;
+}
 
 export function BankingPage() {
   const { t } = useTranslation();
@@ -39,6 +81,14 @@ export function BankingPage() {
   const [page, setPage] = useState(1);
   const [importOpen, setImportOpen] = useState(false);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
+  const [rowErrors, setRowErrors] = useState<Readonly<Record<string, string>>>({});
+  const [batchDialogOpen, setBatchDialogOpen] = useState(false);
+  const [chooserOpened, setChooserOpened] = useState(false);
+  const [invoiceChoices, setInvoiceChoices] = useState<InvoiceChoice[]>([]);
+  const confirmOne = useConfirmBankTransaction();
+  const ignoreOne = useIgnoreBankTransaction();
+  const confirmBatch = useConfirmBankBatch();
   const { data, isPending, isError, error, refetch } = useBankTransactions({
     status: filter === TODO ? undefined : filter,
     page,
@@ -51,8 +101,60 @@ export function BankingPage() {
     setSelection(initialSelection(items));
   }, [items]);
 
-  // Les actions sont branchées à l'étape suivante : toutes les lignes restent désactivées.
-  const pendingIds = useMemo(() => new Set(items.map((item) => item.id)), [items]);
+  const ids = useMemo(() => batchIds(selection, items), [selection, items]);
+
+  const setPending = (targets: readonly string[], pending: boolean) =>
+    setPendingIds((current) => {
+      const next = new Set(current);
+      for (const id of targets) {
+        if (pending) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+
+  // Une action sur un seul crédit : refus du serveur affiché sous la ligne, jamais en toast (il faut le relier à sa ligne).
+  const runRowAction = async (id: string, action: () => Promise<unknown>, successMessage: string) => {
+    setPending([id], true);
+    setRowErrors((current) => withoutKey(current, id));
+    try {
+      await action();
+      toast.success(successMessage);
+    } catch (error) {
+      const message = apiErrorMessage(error) ?? t("banking:table.action_failed");
+      setRowErrors((current) => ({ ...current, [id]: message }));
+    } finally {
+      setPending([id], false);
+    }
+  };
+
+  const handleConfirm = (id: string, invoiceId?: string) =>
+    runRowAction(id, () => confirmOne.mutateAsync({ id, invoiceId }), t("banking:table.confirmed_toast"));
+
+  const handleIgnore = (id: string) =>
+    runRowAction(id, () => ignoreOne.mutateAsync(id), t("banking:table.ignored_toast"));
+
+  const handleBatch = async () => {
+    setBatchDialogOpen(false);
+    if (ids.length === 0) return;
+    setPending(ids, true);
+    setRowErrors({});
+    try {
+      const result = await confirmBatch.mutateAsync({ ids });
+      setRowErrors(rowErrorsFrom(result));
+      const message = t(batchSummaryKey(result), {
+        count: result.confirmed,
+        confirmed: result.confirmed,
+        failed: result.failed,
+      });
+      if (result.failed === 0) toast.success(message);
+      else toast.warning(message);
+    } catch (error) {
+      toast.error(apiErrorMessage(error) ?? t("banking:table.action_failed"));
+    } finally {
+      setPending(ids, false);
+    }
+  };
 
   const pageCount = data ? Math.max(1, Math.ceil(data.total / (data.pageSize || BANK_TRANSACTIONS_PAGE_SIZE))) : 1;
   const forbidden = isError && error instanceof ApiError && error.status === 403;
@@ -60,6 +162,7 @@ export function BankingPage() {
   const changeFilter = (value: string) => {
     setFilter(value as StatusFilter);
     setPage(1);
+    setRowErrors({});
   };
 
   return (
@@ -81,22 +184,31 @@ export function BankingPage() {
         <ForbiddenCard heading={t("banking:page.forbidden")} body={t("banking:page.forbidden_body")} />
       ) : (
         <>
-          <div className="mb-4 flex w-56 flex-col gap-1.5">
-            <label htmlFor="bank-filter-status" className="text-sm font-medium text-slate-700">
-              {t("banking:filter.label")}
-            </label>
-            <Select value={filter} onValueChange={changeFilter}>
-              <SelectTrigger id="bank-filter-status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {FILTER_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {t(option.labelKey)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <div className="flex w-56 flex-col gap-1.5">
+              <label htmlFor="bank-filter-status" className="text-sm font-medium text-slate-700">
+                {t("banking:filter.label")}
+              </label>
+              <Select value={filter} onValueChange={changeFilter}>
+                <SelectTrigger id="bank-filter-status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FILTER_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {t(option.labelKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {isOwner && (
+              <BankBatchButton
+                count={ids.length}
+                pending={confirmBatch.isPending}
+                onClick={() => setBatchDialogOpen(true)}
+              />
+            )}
           </div>
 
           <TableContainer>
@@ -118,13 +230,13 @@ export function BankingPage() {
                 selection={selection}
                 canAct={isOwner}
                 pendingIds={pendingIds}
-                rowErrors={NO_ERRORS}
-                invoiceChoices={[]}
+                rowErrors={rowErrors}
+                invoiceChoices={invoiceChoices}
                 onToggle={(id) => setSelection((current) => toggleSelection(current, id))}
-                onConfirm={() => undefined}
-                onIgnore={() => undefined}
-                onChooseInvoice={() => undefined}
-                onChooserOpen={() => undefined}
+                onConfirm={(id) => void handleConfirm(id)}
+                onIgnore={(id) => void handleIgnore(id)}
+                onChooseInvoice={(id, invoiceId) => void handleConfirm(id, invoiceId)}
+                onChooserOpen={() => setChooserOpened(true)}
               />
             )}
           </TableContainer>
@@ -144,6 +256,21 @@ export function BankingPage() {
       )}
 
       {isOwner && <BankImportDialog open={importOpen} onOpenChange={setImportOpen} />}
+      {isOwner && chooserOpened && <OpenInvoicesLoader onLoaded={setInvoiceChoices} />}
+
+      {/* Deux clics voulus : un lot marque plusieurs factures payées, sans retour possible. */}
+      <AlertDialog open={batchDialogOpen} onOpenChange={setBatchDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("banking:batch.confirm_title", { count: ids.length })}</AlertDialogTitle>
+            <AlertDialogDescription>{t("banking:batch.confirm_body")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("banking:batch.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleBatch()}>{t("banking:batch.confirm")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
