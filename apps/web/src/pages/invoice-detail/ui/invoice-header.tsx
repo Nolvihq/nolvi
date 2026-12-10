@@ -12,6 +12,7 @@ import {
   isFullyCoveredByDeposits,
   isNothingDue,
 } from "@/entities/invoice/model";
+import { BankFreshnessNotice } from "@/entities/bank/ui/bank-freshness-notice";
 import { INVOICE_STATUS_META } from "@/entities/invoice/status";
 import { paidNoticeText } from "@/features/invoice-mark-paid/model";
 import { buyerChorusRefs } from "../lib/chorus-references";
@@ -76,6 +77,8 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
   const commitmentNumber = showChorusRefs ? invoice.commitmentNumber : null;
   const serviceCode = showChorusRefs ? buyer.serviceCode : null;
   const showReminders = display !== "DRAFT" && display !== "CREDIT_NOTE" && !isNothingDue(invoice);
+  // BANK-05 : fraîcheur du relevé pour une facture émise ou payée, ni brouillon ni avoir.
+  const showBank = display !== "DRAFT" && display !== "CREDIT_NOTE";
 
   return (
     <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4">
@@ -140,6 +143,7 @@ export function InvoiceMeta({ invoice, now, onAttachClient }: InvoiceMetaProps) 
           {showReminders && (
             <span className="text-xs text-slate-500">{reminderText(invoice.reminderCount, invoice.lastReminderAt)}</span>
           )}
+          {showBank && <BankFreshnessNotice bank={invoice.bank} variant="meta" />}
         </Field>
       </div>
 

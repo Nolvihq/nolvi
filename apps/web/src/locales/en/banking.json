@@ -89,5 +89,14 @@
     "done_one": "{{count}} match confirmed.",
     "done_other": "{{count}} matches confirmed.",
     "partial": "{{confirmed}} confirmed, {{failed}} refused. The reason is shown under each row concerned."
+  },
+  "freshness": {
+    "up_to": "Bank statement taken into account up to {{date}}",
+    "none": "No statement imported",
+    "pending": "Transfer received, to be confirmed",
+    "open_bank": "Open the Bank page",
+    "pending_reminder": "Transfer received, to be confirmed: check the Bank page before sending a reminder.",
+    "warning_before_due": "The statement predates the due date: a recent payment may not appear in it.",
+    "warning_none": "No statement imported: the payment could not be checked."
   }
 }

@@ -89,5 +89,14 @@
     "done_one": "{{count}} correspondance validée.",
     "done_other": "{{count}} correspondances validées.",
     "partial": "{{confirmed}} validées, {{failed}} refusées. Le motif est indiqué sous chaque ligne concernée."
+  },
+  "freshness": {
+    "up_to": "Relevé bancaire pris en compte jusqu'au {{date}}",
+    "none": "Aucun relevé importé",
+    "pending": "Virement reçu, à valider",
+    "open_bank": "Ouvrir la page Banque",
+    "pending_reminder": "Virement reçu, à valider : vérifiez la page Banque avant de relancer.",
+    "warning_before_due": "Le relevé est antérieur à l'échéance : un paiement récent peut ne pas y figurer.",
+    "warning_none": "Aucun relevé importé : le paiement n'a pas pu être vérifié."
   }
 }
