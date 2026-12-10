@@ -87,6 +87,40 @@ describe("InvoiceMeta en anglais", () => {
   });
 });
 
+describe("InvoiceMeta, fraîcheur du relevé bancaire (BANK-05)", () => {
+  const withStatement = {
+    ...INVOICE,
+    bank: { statementUpTo: "2026-11-30", transferPending: false, statementBeforeDueDate: true },
+  } as unknown as InvoiceDetailDto;
+
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+  afterEach(async () => {
+    await i18n.changeLanguage("fr");
+  });
+
+  it("facture émise : la ligne de fraîcheur est en anglais avec la date du relevé", () => {
+    const html = render(withStatement);
+
+    expect(html).toContain("Bank statement taken into account up to 30/11/2026");
+    expect(html).not.toContain("Relevé");
+  });
+
+  it("facture payée : la ligne de fraîcheur reste affichée", () => {
+    const html = render({ ...withStatement, status: "PAID", paidAt: "2026-12-01T09:00:00.000Z" } as unknown as InvoiceDetailDto);
+
+    expect(html).toContain("Bank statement taken into account up to 30/11/2026");
+  });
+
+  it("un brouillon n'affiche aucune ligne de fraîcheur", () => {
+    const html = render({ ...withStatement, status: "DRAFT", issuedAt: null } as unknown as InvoiceDetailDto);
+
+    expect(html).not.toContain("Bank statement");
+    expect(html).not.toContain("No statement imported");
+  });
+});
+
 describe("InvoiceMeta, références Chorus Pro figées (D-15)", () => {
   const issuedPublic = {
     ...INVOICE,
