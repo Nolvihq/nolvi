@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Bot, Brain, Briefcase, Building2, Clock, Columns3, FileCheck2, FileText, FolderKanban, Key, KeyRound, LayoutTemplate, LogOut, Paintbrush, Receipt, ReceiptText, Scale, ShieldCheck, Sparkles, Tag, TrendingUp, Users } from "lucide-react";
+import { Bot, Brain, Briefcase, Building2, Clock, Columns3, FileCheck2, FileText, FolderKanban, Key, KeyRound, Landmark, LayoutTemplate, LogOut, Paintbrush, Receipt, ReceiptText, Scale, ShieldCheck, Sparkles, Tag, TrendingUp, Users } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { useSession, useSignOut } from "@/shared/lib/use-session";
 import { TimerWidget } from "@/features/timer-widget/ui/timer-widget";
@@ -67,6 +67,7 @@ function Sidebar() {
         <NavItem to="/time" icon={Clock} label={t("shell:nav.time")} />
         <NavItem to="/profitability" icon={TrendingUp} label={t("shell:nav.profitability")} />
         <NavItem to="/invoices" icon={ReceiptText} label={t("shell:nav.invoices")} />
+        <NavItem to="/banking" icon={Landmark} label={t("shell:nav.banking")} />
         <NavItem to="/proposals" icon={FileText} label={t("shell:nav.proposals")} />
         <NavItem to="/dataset" icon={Brain} label={t("shell:nav.dataset")} />
         <NavItem to="/pricing" icon={Tag} label={t("shell:nav.pricing")} />

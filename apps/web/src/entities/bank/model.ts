@@ -99,3 +99,10 @@ export function apiErrorMessage(error: unknown): string | null {
   const message = (body as { message?: unknown }).message;
   return typeof message === "string" && message.length > 0 ? message : null;
 }
+
+/** Montant d'un crédit dans sa devise, formaté à l'appel dans la langue active. */
+export function formatAmount(amount: string, currency: string): string {
+  const value = Number(amount);
+  if (Number.isNaN(value)) return amount;
+  return formatNumber(value, { style: "currency", currency });
+}

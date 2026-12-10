@@ -62,7 +62,8 @@
     "settled": "Invoice already settled",
     "validate": "Confirm",
     "ignore": "Ignore",
-    "choose_invoice": "Choose an invoice"
+    "choose_invoice": "Choose an invoice",
+    "no_open_invoice": "No open invoice"
   },
   "status": {
     "unmatched": "No match",

@@ -1,9 +1,18 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { BankMatchKind, BankTransactionStatus, type BankTransactionDto } from "@nolvi/shared";
+import { BankMatchKind, BankTransactionStatus, type BankTransactionDto, type BankTransactionInvoiceDto } from "@nolvi/shared";
 import { describe, expect, it } from "vitest";
 import { BankTransactionsTable, type BankTransactionsTableProps } from "./bank-transactions-table";
 
 // Liste des crédits reçus : rendu statique en français (sans DOM, les interactions sont couvertes à l'UAT).
+
+const SAFE_INVOICE: BankTransactionInvoiceDto = {
+  id: "inv-1",
+  invoiceNumber: "FA-2026-0001",
+  clientName: "Acme",
+  ttcTotal: "120.00",
+  status: "ISSUED",
+  issuedDay: "2026-11-20",
+};
 
 const SAFE: BankTransactionDto = {
   id: "t-safe",
@@ -16,14 +25,7 @@ const SAFE: BankTransactionDto = {
   status: BankTransactionStatus.SUGGESTED,
   matchKind: BankMatchKind.SAFE,
   gap: null,
-  invoice: {
-    id: "inv-1",
-    invoiceNumber: "FA-2026-0001",
-    clientName: "Acme",
-    ttcTotal: "120.00",
-    status: "ISSUED",
-    issuedDay: "2026-11-20",
-  },
+  invoice: SAFE_INVOICE,
   invoiceSettled: false,
   confirmable: true,
   decidedAt: null,
@@ -37,7 +39,7 @@ const REVIEW: BankTransactionDto = {
   payerName: "Beta SARL",
   matchKind: BankMatchKind.REVIEW,
   gap: "-0.16",
-  invoice: { ...SAFE.invoice!, id: "inv-2", invoiceNumber: "FA-2026-0002", clientName: "Beta Studio", ttcTotal: "100.00" },
+  invoice: { ...SAFE_INVOICE, id: "inv-2", invoiceNumber: "FA-2026-0002", clientName: "Beta Studio", ttcTotal: "100.00" },
 };
 
 const UNMATCHED: BankTransactionDto = {

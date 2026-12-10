@@ -11,6 +11,7 @@ import { i18n } from "@/shared/i18n";
 import {
   apiErrorMessage,
   batchIds,
+  formatAmount,
   formatGap,
   initialSelection,
   matchLabelKey,
@@ -150,5 +151,13 @@ describe("apiErrorMessage", () => {
     expect(apiErrorMessage(new ApiError(500))).toBeNull();
     expect(apiErrorMessage(new ApiError(500, { message: "" }))).toBeNull();
     expect(apiErrorMessage(new Error("boom"))).toBeNull();
+  });
+});
+
+describe("formatAmount", () => {
+  it("formate le crédit dans sa devise et la langue active", async () => {
+    expect(formatAmount("1200.00", "EUR")).toMatch(/^1\s?200,00\s€$/);
+    await i18n.changeLanguage("en");
+    expect(formatAmount("1200.00", "EUR")).toBe("€1,200.00");
   });
 });

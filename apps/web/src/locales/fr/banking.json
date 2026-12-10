@@ -62,7 +62,8 @@
     "settled": "Facture déjà réglée",
     "validate": "Valider",
     "ignore": "Ignorer",
-    "choose_invoice": "Choisir une facture"
+    "choose_invoice": "Choisir une facture",
+    "no_open_invoice": "Aucune facture ouverte"
   },
   "status": {
     "unmatched": "Sans correspondance",
