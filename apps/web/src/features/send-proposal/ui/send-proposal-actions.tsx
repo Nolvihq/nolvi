@@ -20,6 +20,7 @@ import {
   PopoverTrigger,
 } from "@/shared/ui/popover";
 import { toast } from "@/shared/ui/sonner";
+import { ApiError } from "@/shared/api/client";
 import type { ProposalStatus } from "@nolvi/shared";
 import { useReopenProposal, useSendProposal, downloadSignedPdf } from "@/entities/proposal/api";
 
@@ -58,6 +59,11 @@ async function tryCopy(text: string): Promise<boolean> {
   }
 }
 
+function readMessage(body: unknown): string | null {
+  const message = typeof body === "object" && body !== null ? (body as { message?: unknown }).message : null;
+  return typeof message === "string" && message !== "" ? message : null;
+}
+
 interface SendProposalActionsProps {
   proposalId: string;
   status: ProposalStatus;
@@ -91,8 +97,10 @@ export function SendProposalActions({
     let result;
     try {
       result = await send.mutateAsync();
-    } catch {
-      toast.error(t("proposal-editor:send.error"));
+    } catch (error) {
+      // 409 : des lignes du devis restent à vérifier ; le serveur dit combien, dans la langue de l'utilisateur.
+      const serverMessage = error instanceof ApiError && error.status === 409 ? readMessage(error.body) : null;
+      toast.error(serverMessage ?? t("proposal-editor:send.error"));
       return;
     }
     const url = result.url;

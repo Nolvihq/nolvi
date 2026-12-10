@@ -153,6 +153,18 @@ export class DeliveryService {
 
     const token = generateShareToken();
     const sent = await forOrg(orgId).$transaction(async (tx) => {
+      // Garde « lignes à vérifier » : un prix signalé hors grille ne part pas chez le client tant que
+      // l'utilisateur ne l'a pas confirmé ou corrigé (PATCH de la ligne). Lue dans la même transaction que
+      // l'envoi ; QuoteLine n'a pas d'orgId, la proposition de l'org est déjà prouvée par la lecture scopée.
+      const pending = await tx.quoteLine.count({ where: { proposalId: id, needsReview: true } });
+      if (pending > 0) {
+        throw new ConflictException({
+          message: `${pending} ligne(s) du devis restent à vérifier : confirmez ou corrigez-les avant l'envoi.`,
+          i18nKey: "domain.proposals.lines_need_review",
+          i18nArgs: { count: pending },
+          count: pending,
+        });
+      }
       const written = await tx.proposal.updateMany({
         where: { id, status: "DRAFT" } as never,
         data: { shareTokenHash: hashToken(token), status: "SENT", sentAt: new Date() } as never,
