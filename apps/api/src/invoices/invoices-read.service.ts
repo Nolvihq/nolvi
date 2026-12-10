@@ -37,8 +37,9 @@ import {
 // Pool de temps facturable : borne anti-DoS (T-6-19).
 const BILLABLE_TIME_LIMIT = 1000;
 
-// Crédits bancaires qui comptent comme « virement reçu, à valider » (BANK-05).
-const PENDING_TRANSFER_STATUSES = ["SUGGESTED", "CONFIRMED"] as const;
+// Crédits bancaires qui comptent comme « virement reçu, à valider » (BANK-05). Seule une proposition attend : un crédit
+// devient CONFIRMED dans la transaction qui passe la facture à PAYÉE (irréversible), donc jamais sur une facture émise.
+const PENDING_TRANSFER_STATUSES = ["SUGGESTED"] as const;
 
 const CENTS_PER_UNIT = 100;
 const AMOUNT_DECIMALS = 2;
@@ -130,9 +131,9 @@ export class InvoicesReadService {
     // D-09 : au moins une ligne BUDGET (InvoiceLine est scopée via son parent, déjà filtré par orgId).
     const hasBudgetLinesExpr = sql<boolean>`exists (select 1 from "InvoiceLine" il where il."invoiceId" = "Invoice"."id" and il."sourceType" = 'BUDGET')`;
 
-    // v1.4 P5 : un crédit SUGGESTED ou CONFIRMED de la même org pointe sur une facture encore émise.
+    // v1.4 P5 : un crédit SUGGESTED de la même org pointe sur une facture encore émise.
     const bankTransferPendingExpr = sql<boolean>`("Invoice"."status" = 'ISSUED'
-      and exists (select 1 from "BankTransaction" bt where bt."invoiceId" = "Invoice"."id" and bt."orgId" = "Invoice"."orgId" and bt."status" in ('SUGGESTED', 'CONFIRMED')))`;
+      and exists (select 1 from "BankTransaction" bt where bt."invoiceId" = "Invoice"."id" and bt."orgId" = "Invoice"."orgId" and bt."status" = 'SUGGESTED'))`;
 
     let query = db
       .selectFrom("Invoice")
@@ -290,7 +291,7 @@ export class InvoicesReadService {
         )
         .select(sql<string | null>`to_char(min("latest"), 'YYYY-MM-DD')`.as("statementUpTo"))
         .executeTakeFirst(),
-      // Un crédit SUGGESTED ou CONFIRMED de l'org pointe sur cette facture (la clé étrangère ne contrôle pas l'org).
+      // Un crédit SUGGESTED de l'org pointe sur cette facture (la clé étrangère ne contrôle pas l'org).
       db
         .selectFrom("BankTransaction")
         .select("id")

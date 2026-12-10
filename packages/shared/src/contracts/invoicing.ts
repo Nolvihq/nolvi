@@ -388,7 +388,7 @@ export interface RefundPlanDto {
  */
 export interface InvoiceBankInfoDto {
   statementUpTo: string | null; // YYYY-MM-DD : fin de période la plus récente du compte le moins à jour de l'org, null sans import
-  transferPending: boolean; // un crédit SUGGESTED ou CONFIRMED est lié à cette facture encore émise
+  transferPending: boolean; // un crédit SUGGESTED (proposition à valider) est lié à cette facture encore émise
   statementBeforeDueDate: boolean; // relevé connu et antérieur au jour d'échéance (Paris) ; faux sans relevé ni échéance
 }
 

@@ -179,7 +179,7 @@ describe("e2e BANK-05 : état bancaire du détail facture (Postgres réel)", () 
     expect((await bankList()).statementUpTo).toBe(DUE_DAY);
   });
 
-  it("crédit SUGGESTED lié : virement en attente ; IGNORED : plus ; CONFIRMED sur facture émise : en attente", async () => {
+  it("crédit SUGGESTED lié : virement en attente ; IGNORED : plus ; CONFIRMED : plus non plus (seule une proposition attend)", async () => {
     const org = await newOrg("bank-info-pending");
     const id = await issuedInvoice(org);
     const importId = await seedImport(org.orgId, org.userId, DAY_BEFORE_DUE);
@@ -190,8 +190,10 @@ describe("e2e BANK-05 : état bancaire du détail facture (Postgres réel)", () 
     await app.basePrisma.bankTransaction.update({ where: { id: creditId }, data: { status: "IGNORED" } });
     expect((await detail(org.cookie, id)).bank.transferPending).toBe(false);
 
+    // Un crédit CONFIRMED sur une facture encore émise n'existe pas en production (il est réservé dans la transaction
+    // qui paie la facture) : seul SUGGESTED compte comme virement en attente.
     await app.basePrisma.bankTransaction.update({ where: { id: creditId }, data: { status: "CONFIRMED" } });
-    expect((await detail(org.cookie, id)).bank.transferPending).toBe(true);
+    expect((await detail(org.cookie, id)).bank.transferPending).toBe(false);
   });
 
   it("facture marquée payée : plus de virement en attente", async () => {
