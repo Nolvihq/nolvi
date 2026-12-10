@@ -43,6 +43,8 @@ export const BETTER_AUTH_TABLES = [
   "oauthResource",
   "oauthClientResource",
   "oauthClientAssertion",
+  // Plugin @better-auth/sso (phase 2.2) : table créée par sa migration au démarrage de l'API.
+  "ssoProvider",
 ];
 
 const BASELINE_SCHEMA_PATH = "prisma/baseline/v1.2.schema.prisma";

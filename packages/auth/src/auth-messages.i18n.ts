@@ -18,7 +18,9 @@ export type AuthMessageCode =
   | "ORG_UPDATE_UNAVAILABLE"
   | "OAUTH_REDIRECT_URI_REFUSED"
   | "OAUTH_SCOPES_ALLOWED"
-  | "OAUTH_METADATA_REFUSED";
+  | "OAUTH_METADATA_REFUSED"
+  | "SAML_UNAVAILABLE"
+  | "SSO_PROVIDER_ID_REQUIRED";
 
 /** Interpolation en accolades simples `{nom}`, comme les catalogues de l'API. */
 export const AUTH_MESSAGES: Record<AuthLocale, Record<AuthMessageCode, string>> = {
@@ -35,6 +37,8 @@ export const AUTH_MESSAGES: Record<AuthLocale, Record<AuthMessageCode, string>> 
     OAUTH_REDIRECT_URI_REFUSED: "redirect_uri non autorisée pour l'enregistrement dynamique",
     OAUTH_SCOPES_ALLOWED: "portées autorisées : {scopes}",
     OAUTH_METADATA_REFUSED: "métadonnée non prise en charge pour l'enregistrement dynamique : {field}",
+    SAML_UNAVAILABLE: "La connexion SAML n'est pas disponible dans cette édition.",
+    SSO_PROVIDER_ID_REQUIRED: "Indiquez l'identifiant SSO de votre organisation.",
   },
   en: {
     SIGNUP_CLOSED: "Sign-ups are closed on this instance.",
@@ -49,6 +53,8 @@ export const AUTH_MESSAGES: Record<AuthLocale, Record<AuthMessageCode, string>> 
     OAUTH_REDIRECT_URI_REFUSED: "redirect_uri not allowed for dynamic registration",
     OAUTH_SCOPES_ALLOWED: "allowed scopes: {scopes}",
     OAUTH_METADATA_REFUSED: "metadata not supported for dynamic registration: {field}",
+    SAML_UNAVAILABLE: "SAML sign-in is not available in this edition.",
+    SSO_PROVIDER_ID_REQUIRED: "Enter your organization's SSO ID.",
   },
 };
 

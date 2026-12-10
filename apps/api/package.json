@@ -11,6 +11,7 @@
     "@anthropic-ai/sdk": "^0.104.1",
     "@aws-sdk/client-bedrock-runtime": "3.1170.0",
     "@better-auth/oauth-provider": "1.7.28",
+    "@better-auth/sso": "1.7.28",
     "@nolvi/ai": "workspace:*",
     "@nolvi/auth": "workspace:*",
     "@nolvi/crm": "workspace:*",

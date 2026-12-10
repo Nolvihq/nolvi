@@ -192,6 +192,18 @@ Credit notes issued before this version are never refunded by Nolvi, whether or 
 
 Assistants connected through MCP and clients using an API key cannot trigger, read or be notified about refunds. Refunds stay an owner action in the Nolvi interface, and no outbound webhook event is sent for them.
 
+## Single sign-on (OIDC)
+
+Members can sign in with an OpenID Connect identity provider that the owner of the organization sets up in **Settings > Single sign-on**. The walkthrough, with Authentik and Authelia, is in [docs/self-hosting.md](docs/self-hosting.md#single-sign-on-oidc).
+
+- **Database.** The `ssoProvider` table is created by the Better Auth migrations when the API starts. There is nothing to run.
+- **Trusted origins.** An identity provider is only reached when its origin is in `BETTER_AUTH_TRUSTED_ORIGINS`, and the API must be restarted after the change. The compose files now pass this variable to the `api` service (empty by default, which changes nothing). If you use your own compose file, add `BETTER_AUTH_TRUSTED_ORIGINS: ${BETTER_AUTH_TRUSTED_ORIGINS:-}` to the `api` environment. List only the identity provider of the organization: each listed origin is also trusted for CSRF checks.
+- **Client secret and backups.** The client secret of each provider is stored in clear text in the database (`ssoProvider.oidcConfig`). The API never returns it and never writes it to the logs, but a database dump contains it. Treat database backups as sensitive, as they already are for sessions and accounts.
+- **Identity provider email.** Nolvi now requires the `email_verified` claim of the ID token to be true before it links an existing member or creates a just-in-time account. A new option, **Trust the identity provider's email**, turns the check off for the provider. It is unchecked by default. For example, an Authentik provider that sends `email_verified` as false (the default since authentik 2025.10), or an Authelia client that keeps `email_verified` out of the ID token, refuses every SSO sign-in until the owner checks the box or you fix the claim on the identity provider side. The refusals appear in the API log with the reason `sso_email_unverified`. See [docs/self-hosting.md](docs/self-hosting.md#authentik).
+- **Domain verification.** The email domains of each provider must be proven with a DNS TXT record before anyone signs in with SSO. The `domainVerified` column is added by the Better Auth migrations when the API starts. A provider starts unverified and refuses every SSO sign-in until the owner publishes the records and clicks **Verify** in **Settings > Single sign-on**. Password sign-in is unaffected. A provider needs both the verified domains and, if its identity provider does not declare the email verified, the option described in **Identity provider email** above. See [docs/self-hosting.md](docs/self-hosting.md#verify-the-domains).
+- **Just-in-time accounts.** Off by default. When the owner turns them on, they are not subject to `SIGNUP_MODE`: anyone who authenticates with an address on an allowed domain joins the organization as viewer (default) or member, never as owner.
+- **SAML.** Not available in this edition.
+
 ## Outgoing webhooks: public https targets only
 
 A webhook endpoint now has to use `https` and resolve to a public address. Registering a URL that points to the
@@ -240,6 +252,7 @@ The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you
 | `STORAGE_DRIVER` | empty | Means `s3` (MinIO or any S3-compatible service): nothing to do for a compose instance. `local` stores files on the API host disk under `STORAGE_LOCAL_DIR`, for installs without MinIO (see "File storage" in [docs/self-hosting.md](docs/self-hosting.md)) |
 | `STORAGE_LOCAL_DIR` | empty | Absolute path of the root of the `local` driver. Required when `STORAGE_DRIVER=local`, ignored otherwise |
 | `WEBHOOK_ALLOW_PRIVATE_TARGETS` | `false` | Outgoing webhooks only reach `https` URLs that resolve to public addresses. `true` also accepts `http` and private, loopback and link-local addresses (see "Outgoing webhooks: public https targets only") |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | empty | No extra trusted origin in production, the local development origins (`http://localhost:5173,http://localhost:5174`) otherwise. List the origin of your SSO identity provider here (see "Single sign-on (OIDC)") |
 | `STORAGE_LOCAL_MIN_FREE_BYTES` | empty | `local` driver only: free space, in bytes, kept on the partition. Below it uploads are refused with HTTP 507. Empty means 1 GiB, `0` turns the check off |
 
 The API now refuses to start in `s3` mode (the default) without `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`. Every compose instance already sets both, so nothing changes for it. Switching an existing instance from `s3` to `local` does not move the stored files: copy them out of the MinIO buckets first, or keep `s3`.

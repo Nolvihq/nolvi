@@ -90,3 +90,6 @@ export * from "./version";
 
 // v1.4 Phase 2 : contrat du remboursement sur avoir (statuts, canaux, codes d'échec bornés).
 export * from "./contracts/refund";
+
+// v1.4 Phase 02.2 : contrat de la connexion unique OIDC (identifiant de fournisseur, domaines, rôles de création à la volée, DTO).
+export * from "./contracts/sso";

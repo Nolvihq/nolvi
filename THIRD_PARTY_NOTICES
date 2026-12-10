@@ -16,6 +16,7 @@ generated blocks is maintained by hand and survives regeneration.
 @asamuzakjp/dom-selector | MIT | https://github.com/asamuzaK/domSelector#readme
 @asamuzakjp/generational-cache | MIT | https://github.com/asamuzaK/generationalCache
 @asamuzakjp/nwsapi | MIT | http://javascript.nwbox.com/nwsapi/
+@authenio/xml-encryption | MIT | https://github.com/auth0/node-xml-encryption#readme
 @aws-sdk/client-bedrock-runtime | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-bedrock-runtime
 @aws-sdk/core | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/core
 @aws-sdk/credential-provider-env | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-env
@@ -48,6 +49,7 @@ generated blocks is maintained by hand and survives regeneration.
 @better-auth/mongo-adapter | MIT | https://www.better-auth.com/docs/adapters/mongodb
 @better-auth/oauth-provider | MIT | https://www.better-auth.com/docs/plugins/oauth-provider
 @better-auth/prisma-adapter | MIT | https://www.better-auth.com/docs/adapters/prisma
+@better-auth/sso | MIT | https://www.better-auth.com/docs/plugins/sso
 @better-auth/telemetry | MIT | https://www.better-auth.com
 @better-auth/utils | MIT | https://github.com/better-auth/utils#readme
 @better-fetch/fetch | MIT | https://github.com/better-auth/better-fetch#readme
@@ -248,6 +250,8 @@ generated blocks is maintained by hand and survives regeneration.
 @vitest/snapshot | MIT | https://vitest.dev/guide/snapshot
 @vitest/spy | MIT | https://vitest.dev/api/mock
 @vitest/utils | MIT | https://github.com/vitest-dev/vitest/tree/main/packages/utils
+@xmldom/is-dom-node | MIT | https://github.com/xmldom/is-dom-node#readme
+@xmldom/xmldom | MIT | https://github.com/xmldom/xmldom
 accepts | MIT | https://github.com/jshttp/accepts#readme
 ajv | MIT | https://ajv.js.org
 altcha | MIT | https://altcha.org
@@ -608,6 +612,7 @@ rxjs | Apache-2.0 | https://rxjs.dev
 safe-buffer | MIT | https://github.com/feross/safe-buffer
 safe-identifier | ISC | https://github.com/eemeli/safe-identifier#readme
 safer-buffer | MIT | https://github.com/ChALkeR/safer-buffer#readme
+samlify | MIT | https://github.com/tngan/samlify#readme
 sax | BlueOak-1.0.0 | https://github.com/isaacs/sax-js#readme
 saxes | ISC | https://github.com/lddubeau/saxes#readme
 scheduler | MIT | https://react.dev/
@@ -707,11 +712,15 @@ why-is-node-running | MIT | https://github.com/mafintosh/why-is-node-running
 wrap-ansi | MIT | https://github.com/chalk/wrap-ansi#readme
 wrappy | ISC | https://github.com/npm/wrappy
 ws | MIT | https://github.com/websockets/ws
+xml | MIT | http://github.com/dylang/node-xml
+xml-crypto | MIT | https://github.com/node-saml/xml-crypto#readme
+xml-escape | MIT License | https://github.com/miketheprogrammer/xml-escape
 xml-name-validator | Apache-2.0 | https://github.com/jsdom/xml-name-validator#readme
 xml-naming | MIT | https://github.com/NaturalIntelligence/xml-naming#readme
 xml2js | MIT | https://github.com/Leonidas-from-XIV/node-xml2js
 xmlbuilder | MIT | http://github.com/oozcitak/xmlbuilder-js
 xmlchars | MIT | https://github.com/lddubeau/xmlchars#readme
+xpath | MIT | https://github.com/goto100/xpath#readme
 xtend | MIT | https://github.com/Raynos/xtend
 y18n | ISC | https://github.com/yargs/y18n
 yaml | ISC | https://eemeli.org/yaml/

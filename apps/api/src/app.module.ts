@@ -79,6 +79,7 @@ import { JobsModule } from "./jobs/jobs.module";
 import { MailModule } from "./mail/mail.module";
 import { InstanceModule } from "./instance/instance.module";
 import { OrgAiModule } from "./org-ai/org-ai.module";
+import { SsoModule } from "./sso/sso.module";
 import { OnboardingModule } from "./onboarding/onboarding.module";
 import { CrmOverviewService } from "./crm/crm-overview.service";
 import { OrgDeletionController } from "./org-deletion/org-deletion.controller";
@@ -120,6 +121,7 @@ import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers
     RbacModule,
     InstanceModule,
     OrgAiModule,
+    SsoModule,
     OnboardingModule,
   ],
   controllers: [

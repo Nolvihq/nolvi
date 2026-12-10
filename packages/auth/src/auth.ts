@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, getCurrentAdapter } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { Pool } from "pg";
 import { RESET_LINK_TTL_SECONDS, VERIFICATION_LINK_TTL_SECONDS, resolveInstanceConfig } from "@nolvi/shared";
@@ -15,6 +15,15 @@ import { describeError, formatLoggedError } from "./describe-error";
 import { resolveTrustedOrigins } from "./trusted-origins";
 import { oauthPlugins } from "./oauth";
 import { guardOAuthRegistration } from "./guard-oauth-registration";
+import {
+  SSO_DISABLED_PATHS,
+  isSsoUserCreation,
+  markSsoUserCreation,
+  ssoCallbackProviderId,
+  ssoPlugin,
+  ssoSessionOrganization,
+} from "./sso";
+import { ssoGuards } from "./sso-guards";
 
 // Instance Better Auth — SOURCE CANONIQUE de l'identité organisation (FOUND-01/02/03).
 //
@@ -71,6 +80,12 @@ const smtpConfigured = resolveInstanceConfig(process.env).smtpConfigured;
 const ABUSE_WINDOW_SECONDS = 3600;
 const ABUSE_MAX_PER_WINDOW = 5;
 
+// Connexion SSO et retour du fournisseur (T-02.2-20, RESEARCH Pitfall 9) : chacune appelle le fournisseur d'identité
+// (jetons, jwks, userinfo). 20 par minute et par IP laissent passer un bureau derrière une seule NAT à 9 h, et la règle
+// remplace celle de Better Auth sur /sign-in/* (3 par 10 s), trop serrée pour ce parcours.
+const SSO_WINDOW_SECONDS = 60;
+const SSO_MAX_PER_WINDOW = 20;
+
 // Captcha ALTCHA (ONB-03) : désactivé → "off". Activé → la charge `captchaPayload` doit être une solution fraîche
 // et jamais vue ; tout le reste (charge absente, altérée, expirée, rejouée, secret manquant) échoue fermé.
 async function verifyCaptchaFromEnv(body: Record<string, unknown>): Promise<CaptchaCheck> {
@@ -115,6 +130,8 @@ export const auth = betterAuth({
       "/sign-up/email": { window: ABUSE_WINDOW_SECONDS, max: ABUSE_MAX_PER_WINDOW },
       "/request-password-reset": { window: ABUSE_WINDOW_SECONDS, max: ABUSE_MAX_PER_WINDOW },
       "/send-verification-email": { window: ABUSE_WINDOW_SECONDS, max: ABUSE_MAX_PER_WINDOW },
+      "/sign-in/sso": { window: SSO_WINDOW_SECONDS, max: SSO_MAX_PER_WINDOW },
+      "/sso/callback/*": { window: SSO_WINDOW_SECONDS, max: SSO_MAX_PER_WINDOW },
     },
   },
   // Caddy pose X-Forwarded-For (T-04-22) : sans lui toutes les requêtes partageraient l'IP du proxy.
@@ -134,10 +151,15 @@ export const auth = betterAuth({
     // dynamique borné aux redirections connues.
     guardOAuthRegistration,
     ...oauthPlugins(),
+    // Garde SSO avant le plugin : SAML fermé (D7), connexion par identifiant de fournisseur seulement (D5).
+    ssoGuards,
+    // Connexion unique OIDC : provisionnement d'adhésion fermé, gestion HTTP fermée (voir sso.ts).
+    ssoPlugin(),
   ],
   // /token (plugin JWT) est fermée : seul /oauth2/token émet des jetons (audience /mcp). /oauth2/consent (HTTP) l'est
   // aussi : le consentement ne passe que par POST /api/mcp/consent, qui applique interrupteur, rôle et connexion.
-  disabledPaths: ["/token", "/oauth2/consent"],
+  // Les routes natives de gestion SSO le sont aussi (SSO_DISABLED_PATHS) : la gestion passe par le contrôleur du propriétaire.
+  disabledPaths: ["/token", "/oauth2/consent", ...SSO_DISABLED_PATHS],
   // Porte d'inscription : mode, code d'installation, captcha, acceptation. Config relue à chaque requête.
   hooks: {
     before: createSignupGateHook({
@@ -166,7 +188,13 @@ export const auth = betterAuth({
       create: {
         // D-03 : une instance fermée sans SMTP ne peut pas vérifier d'email, le compte est créé vérifié.
         // La reprise D-06 (plan 01) couvre les comptes antérieurs à la phase.
-        before: async (user) => (smtpConfigured ? undefined : { data: { ...user, emailVerified: true } }),
+        // Création par le retour SSO : le contexte est marqué pour que le hook de session ajoute l'adhésion (D3).
+        before: async (user, context) => {
+          if (ssoCallbackProviderId(context) !== null) markSsoUserCreation(context);
+          return smtpConfigured ? undefined : { data: { ...user, emailVerified: true } };
+        },
+        // Un utilisateur SSO a déjà son adhésion au commit (écrite par le hook de session dans la transaction du
+        // retour) : ensureUserOrganization la trouve et ne crée ni org personnelle ni rôle owner.
         after: async (user, context) => {
           const body = context?.body as { acceptTerms?: unknown } | undefined;
           // Versions relues dans l'env à chaque appel, pas figées à l'import.
@@ -196,9 +224,22 @@ export const auth = betterAuth({
     // Injecte activeOrganizationId dans la session à sa création : 1ère org du membre (ordre createdAt).
     // C'est cet id que forOrg(session.activeOrganizationId) (Plan 03) filtre côté requêtes métier.
     // Compte sans adhésion (hook après signup en échec, T-04-23) : réparé ici, à la connexion suivante.
+    // Connexion SSO (retour du fournisseur) : le hook tourne DANS la transaction du retour, sur la connexion de la
+    // transaction (getCurrentAdapter), seule à voir l'utilisateur pas encore committé. La session s'ouvre sur l'organisation
+    // du fournisseur (D2) ; une erreur ici annule tout le retour, aucun utilisateur ni session ne reste (Pitfall 7b).
     session: {
       create: {
-        before: async (session) => {
+        before: async (session, context) => {
+          const ssoProviderId = ssoCallbackProviderId(context);
+          if (ssoProviderId !== null && context) {
+            const database = await getCurrentAdapter(context.context.adapter);
+            const activeOrganizationId = await ssoSessionOrganization(database, {
+              providerId: ssoProviderId,
+              userId: session.userId,
+              isNewUser: isSsoUserCreation(context),
+            });
+            return { data: { ...session, activeOrganizationId } };
+          }
           const res = await authPool.query<{ organizationId: string }>(
             `SELECT "organizationId" FROM member WHERE "userId" = $1 ORDER BY "createdAt" ASC LIMIT 1`,
             [session.userId],

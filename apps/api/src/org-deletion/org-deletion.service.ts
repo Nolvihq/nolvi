@@ -15,7 +15,7 @@ import pg from "pg";
 import { armInstallCode, auth, formatLoggedError } from "@nolvi/auth";
 import { basePrisma } from "@nolvi/db";
 import { StorageService } from "@nolvi/proposals";
-import { ACCOUNT_ERROR_CODE, type DeleteOrgInput } from "@nolvi/shared";
+import { ACCOUNT_ERROR_CODE, SSO_DOMAIN_VERIFICATION_PREFIX, type DeleteOrgInput } from "@nolvi/shared";
 import {
   deletionExportReady,
   HISTORY_LIMIT,
@@ -229,6 +229,16 @@ async function runDeletion(
       `DELETE FROM "InvoiceLine" WHERE "invoiceId" IN (SELECT "id" FROM "Invoice" WHERE "orgId" = $1)`,
       [orgId],
     );
+    // Membres de l'org sans autre adhésion (créés à la volée par le SSO) : l'org supprimée était leur seule porte, leurs
+    // sessions ne mènent plus nulle part et sont fermées ici, dans la même transaction (WR-02, avant la cascade de `member`).
+    await client.query(
+      `DELETE FROM "session" WHERE "userId" IN (
+         SELECT m."userId" FROM "member" m
+         WHERE m."organizationId" = $1
+           AND NOT EXISTS (SELECT 1 FROM "member" o WHERE o."userId" = m."userId" AND o."organizationId" <> $1)
+       )`,
+      [orgId],
+    );
     await client.query(
       `UPDATE "session" SET "activeOrganizationId" = (
          SELECT "organizationId" FROM "member"
@@ -240,6 +250,7 @@ async function runDeletion(
     // Jetons OAuth des assistants : les tables oauth* portent l'org en `referenceId` sans clé étrangère, y compris pour
     // les comptes des autres membres qui, eux, restent. McpConnection et McpAudit partent par cascade de l'org.
     await purgeOAuth(client, "referenceId", orgId);
+    await purgeSso(client, orgId);
     await client.query(`DELETE FROM "organization" WHERE "id" = $1`, [orgId]);
     // Lignes sans clé étrangère vers le compte, dans les autres orgs où l'owner était membre : profil (capacité,
     // coût interne) et chrono en cours partent avec lui. Les saisies de temps (TimeEntry) restent : rétention liée
@@ -269,6 +280,25 @@ async function purgeOAuth(client: pg.Client, column: "referenceId" | "userId", v
   for (const table of ["oauthAccessToken", "oauthRefreshToken", "oauthConsent"]) {
     await client.query(`DELETE FROM "${table}" WHERE "${column}" = $1`, [value]);
   }
+}
+
+// Fournisseur SSO de l'org et lignes `account` des utilisateurs liés à ce fournisseur (le compte par mot de passe de
+// chaque membre reste). `ssoProvider.organizationId` n'a pas de clé étrangère : sans cette purge la ligne resterait pour
+// toujours, et `ssoProvider.userId` référence l'owner, supprimé plus bas dans la même transaction. L'appel de suppression
+// du plugin n'est pas utilisé : toute la suppression est une seule transaction SQL. Les comptes d'abord : ils sont
+// retrouvés par le `providerId` du fournisseur, qui disparaît ensuite.
+async function purgeSso(client: pg.Client, orgId: string): Promise<void> {
+  // IN-04 : jeton de preuve DNS du fournisseur (ligne `verification` du plugin), lu par l'identifiant du fournisseur
+  // avant que la ligne `ssoProvider` disparaisse. Même identifiant que le plugin (`ssoDomainVerificationIdentifier`).
+  await client.query(
+    `DELETE FROM "verification" WHERE "identifier" IN (SELECT $2::text || '-' || "providerId" FROM "ssoProvider" WHERE "organizationId" = $1)`,
+    [orgId, `_${SSO_DOMAIN_VERIFICATION_PREFIX}`],
+  );
+  await client.query(
+    `DELETE FROM "account" WHERE "providerId" IN (SELECT "providerId" FROM "ssoProvider" WHERE "organizationId" = $1)`,
+    [orgId],
+  );
+  await client.query(`DELETE FROM "ssoProvider" WHERE "organizationId" = $1`, [orgId]);
 }
 
 // Plusieurs owners : la suppression retirerait l'org à un co-owner (409). Owner d'une autre org : la suppression du

@@ -66,6 +66,28 @@ export async function signIn(email: string, password: string): Promise<void> {
   await postAuth("/sign-in/email", { email, password });
 }
 
+export interface SsoSignInInput {
+  providerId: string;
+  callbackURL: string;
+  errorCallbackURL: string;
+}
+
+// Démarre la connexion SSO et renvoie l'URL du fournisseur d'identité. Le corps est reconstruit avec exactement
+// ces trois clés : la garde du serveur (plan 02.2-02) refuse toute autre clé (domaine, e-mail, portées).
+// L'URL doit être http(s) : jamais de navigation vers un autre schéma, quoi que réponde le serveur.
+export async function startSsoSignIn({ providerId, callbackURL, errorCallbackURL }: SsoSignInInput): Promise<string> {
+  const record = await postAuth("/sign-in/sso", { providerId, callbackURL, errorCallbackURL });
+  if (typeof record.url !== "string") throw new AuthRequestError(0, null);
+  let protocol: string;
+  try {
+    protocol = new URL(record.url).protocol;
+  } catch {
+    throw new AuthRequestError(0, null);
+  }
+  if (protocol !== "https:" && protocol !== "http:") throw new AuthRequestError(0, null);
+  return record.url;
+}
+
 export interface SignUpInput {
   email: string;
   password: string;

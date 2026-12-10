@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PATCH /api/v1/deals/{id}`: create a new key to write. See [docs/api/README.md](docs/api/README.md).
 
 ### Added
+- Single sign-on with a generic OpenID Connect provider. The owner sets one provider per organization in **Settings >
+  Single sign-on**, members of the organization sign in with **Sign in with SSO**, and password sign-in stays
+  available. Accounts can optionally be created on first sign-in, as viewer or member. The self-hosting guide covers
+  Authentik and Authelia and the new `BETTER_AUTH_TRUSTED_ORIGINS` passthrough. Nolvi requires the `email_verified`
+  claim of the ID token to be true, unless the owner checks **Trust the identity provider's email**. The email domains
+  of a provider must be proven by a DNS TXT record, from the settings page, before members can sign in: see
+  [docs/self-hosting.md](docs/self-hosting.md#single-sign-on-oidc) and [UPGRADE.md](UPGRADE.md#single-sign-on-oidc).
 - Build provenance attestations for the release images and artefacts, checked with `gh attestation verify` (see
   [docs/self-hosting.md](docs/self-hosting.md)).
 - Refunds on credit notes. Issuing a credit note on an invoice paid through Stripe refunds the collected amount to the
