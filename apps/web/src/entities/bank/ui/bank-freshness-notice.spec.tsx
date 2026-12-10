@@ -79,3 +79,19 @@ describe("BankFreshnessNotice, variante reminder", () => {
     expect(html).not.toContain("Virement reçu");
   });
 });
+
+describe("BankFreshnessNotice, relance jamais bloquée", () => {
+  it("n'émet aucun bouton ni attribut disabled, quel que soit l'état", () => {
+    const states = [
+      bank({}),
+      bank({ statementUpTo: "2026-12-01", statementBeforeDueDate: true }),
+      bank({ statementUpTo: "2026-12-08", transferPending: true }),
+    ];
+
+    for (const state of states) {
+      const html = render(state, "reminder");
+      expect(html).not.toContain("<button");
+      expect(html).not.toContain("disabled");
+    }
+  });
+});
