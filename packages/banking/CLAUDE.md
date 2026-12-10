@@ -72,10 +72,10 @@ The fixtures live in `src/__fixtures__/`; the API specs read them from there and
   in `src/csv.ts`). A USD export without that column becomes EUR credits and can be proposed against EUR invoices of the
   same figure. Known and left as is: the owner confirms every proposal, and the one-click batch only takes numbered SAFE
   matches. If this changes, add a `currencyDefaulted` flag to the import result and show it in the summary.
-- In the CSV profiles, `credit*` and `debit*` are prefix aliases, so the money-column exclusions in
-  `CSV_HEADER_EXCLUSIONS` (`creditor`, `name`, `card`, `iban`...) keep `Creditor Name` or `Credit Card` from being read
-  as the amount column. A bare `Créditeur` header is still taken as an amount: it normalizes to the same text as
-  `Crédit (EUR)`.
+- In the CSV profiles, the credit and debit aliases are exact (`credit`, `credits`, `creditamount`, `montantcredit`,
+  `crediteuros`, and the debit equivalents), never prefixes: a prefix would read `Creditor Name` or `Credit Card` as the
+  amount column. A header such as `Crédit (EUR)` normalizes to `crediteur` and is not recognized: add it to the
+  dictionary with a fixture when a real export needs it. `montant*` and `amount*` stay prefixes.
 - A reference-based fingerprint covers reference, account, value day, amount and currency, plus an occurrence index
   within one file: banks do reuse references (constant `FITID`, restarted counters), so the reference alone must never
   decide that two credits are the same.
