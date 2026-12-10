@@ -297,6 +297,19 @@ describe("Dependabot (OSS-02)", () => {
     ).toBe(true);
   });
 
+  // Nx exige la même version pour nx et tous les @nx/* : une PR par paquet casse le workspace (#135, #136, #150).
+  // Dependabot range une dépendance dans le premier groupe qui la couvre, d'où le groupe nx avant le groupe par dépendance.
+  it("npm regroupe nx et @nx/* dans une seule PR, avant le groupe par dépendance", () => {
+    const [npm] = byEcosystem("npm");
+    const names = Object.keys(npm?.groups ?? {});
+    const nx = npm?.groups?.nx;
+    expect(nx?.patterns).toEqual(["nx", "@nx/*"]);
+    expect(nx?.["group-by"]).toBeUndefined();
+    expect(nx?.["applies-to"]).toBeUndefined();
+    const firstByName = names.findIndex((n) => npm?.groups?.[n]["group-by"] === "dependency-name");
+    expect(names.indexOf("nx")).toBeLessThan(firstByName);
+  });
+
   it("uv, docker, compose et github-actions sont déclarés sur les bons dossiers", () => {
     expect(byEcosystem("uv").flatMap(dirsOf)).toContain("/services/facturx");
     expect(byEcosystem("docker").flatMap(dirsOf)).toEqual(
@@ -312,6 +325,15 @@ describe("Dependabot (OSS-02)", () => {
       (docker?.ignore ?? []).filter((i) => i["dependency-name"] === name).flatMap((i) => i["update-types"] ?? []);
     expect(ignored("node")).toEqual(["version-update:semver-major"]);
     expect(ignored("nginx")).toEqual(["version-update:semver-minor"]);
+  });
+
+  // Une majeure Postgres impose un dump/restore ou un pg_upgrade sur chaque instance (#126).
+  it("pas de majeure postgres par Dependabot dans les fichiers compose", () => {
+    const [compose] = byEcosystem("docker-compose");
+    const ignored = (compose?.ignore ?? [])
+      .filter((i) => i["dependency-name"] === "postgres")
+      .flatMap((i) => i["update-types"] ?? []);
+    expect(ignored).toEqual(["version-update:semver-major"]);
   });
 
   it("aucune entrée ne vise une autre branche que la branche par défaut", () => {
