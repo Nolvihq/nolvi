@@ -52,8 +52,8 @@ describe("matchCredits : règle SAFE", () => {
     ["FA2026000112", "séparateurs retirés qui feraient croire à la facture 1"],
     ["VIR 12026-0001", "chiffre collé avant l'année sans préfixe"],
     ["VIR SANS NUMERO", "aucun numéro"],
-  ])("libellé %s (%s) -> UNMATCHED", (label) => {
-    expect(resultFor(credit(label))).toEqual({ kind: "UNMATCHED" });
+  ])("libellé %s (%s) : aucun numéro reconnu, montant différent -> UNMATCHED", (label) => {
+    expect(resultFor(credit(label, { amountCents: 99_900 }))).toEqual({ kind: "UNMATCHED" });
   });
 
   it("un écart de 16 centimes n'est pas SAFE", () => {
@@ -88,12 +88,12 @@ describe("matchCredits : règle SAFE", () => {
   it("un numéro à cinq chiffres de séquence se reconnaît tel qu'écrit", () => {
     const long: OpenInvoice = { ...INVOICE, id: "inv-long", invoiceNumber: "FA-2026-10000" };
     expect(resultFor(credit("VIR FA-2026-10000"), [long])).toEqual({ kind: "SAFE", invoiceId: "inv-long" });
-    expect(resultFor(credit("VIR FA-2026-1000"), [long])).toEqual({ kind: "UNMATCHED" });
+    expect(resultFor(credit("VIR FA-2026-1000", { amountCents: 99_900 }), [long])).toEqual({ kind: "UNMATCHED" });
   });
 
   it("classe chaque crédit d'une liste séparément", () => {
     const results = matchCredits(
-      [credit("VIR FA-2026-0001", { id: "a" }), credit("VIR INCONNU", { id: "b" })],
+      [credit("VIR FA-2026-0001", { id: "a" }), credit("VIR INCONNU", { id: "b", amountCents: 99_900 })],
       [INVOICE],
     );
     expect(results.get("a")).toEqual({ kind: "SAFE", invoiceId: "inv-1" });
