@@ -11,7 +11,13 @@ import { FacturxStatusCard } from "./facturx-status";
 const STORED_SERVICE = FACTURX_STORED_TEXT.service;
 
 function render(facturxError: string | null): string {
-  const invoice = { id: "inv-1", status: "ISSUED", facturxStatus: "FAILED", facturxError } as unknown as InvoiceDetailDto;
+  const invoice = {
+    id: "inv-1",
+    status: "ISSUED",
+    facturxStatus: "FAILED",
+    facturxError,
+    bank: { statementUpTo: null, transferPending: false, statementBeforeDueDate: false },
+  } as unknown as InvoiceDetailDto;
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
       <FacturxStatusCard invoice={invoice} isOwner />

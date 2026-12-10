@@ -14,7 +14,7 @@ import type { SendMode } from "../model";
 // pendant le chargement du statut (fail-closed, D-07) ; la raison est dite en Tooltip et en sr-only.
 
 interface MailActionButtonsProps {
-  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "clientOrgId">;
+  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "clientOrgId" | "bank">;
   flags: Pick<InvoiceActionFlags, "canSendEmail" | "canSendReminderEmail">;
   orgLocale: string | null | undefined;
 }

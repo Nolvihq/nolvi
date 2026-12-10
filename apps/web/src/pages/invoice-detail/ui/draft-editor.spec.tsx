@@ -17,6 +17,7 @@ const INVOICE = {
   deliveryAddress: null,
   updatedAt: "2026-11-01T10:00:00.000Z",
   lines: [],
+  bank: { statementUpTo: null, transferPending: false, statementBeforeDueDate: false },
 } as unknown as InvoiceDetailDto;
 
 const PUBLIC_CLIENT = { id: "c-1", isPublicEntity: true, serviceCode: null } as unknown as ClientOrgDto;

@@ -83,7 +83,7 @@ type InvoiceRow = {
 };
 
 // Transaction interactive basePrisma : type dérivé du client pour ne pas importer le runtime Prisma (FOUND-05).
-type BaseTransaction = Parameters<Parameters<typeof basePrisma.$transaction>[0]>[0];
+export type BaseTransaction = Parameters<Parameters<typeof basePrisma.$transaction>[0]>[0];
 
 // Seul le code d'erreur est lu, jamais le message (peut contenir des identifiants).
 function isStripeResourceMissing(error: unknown): boolean {
@@ -468,10 +468,13 @@ export class InvoicePayService {
   // D-13 : marquage manuel par l'owner. 404 cross-org (verrou orgId explicite), 400 avoir / DRAFT / date
   // hors bornes, 409 déjà payée ou avoirée. La date est un jour calendaire (Paris) stocké à minuit UTC :
   // le CA encaissé relit paidAt en UTC puis Paris, le jour reste identique (PROFIT-02).
+  // `claimInTransaction` (optionnel) s'exécute sous le verrou de la facture, juste avant le passage à PAYÉE, dans la même
+  // transaction : s'il lève, rien n'est payé. Le rapprochement bancaire y réserve son crédit (un crédit, une facture).
   async markInvoicePaidManually(
     orgId: string,
     invoiceId: string,
     input: MarkInvoicePaidInput,
+    claimInTransaction?: (tx: BaseTransaction) => Promise<void>,
   ): Promise<void> {
     // D-21 : vérification Stripe hors transaction (aucun appel réseau sous FOR UPDATE).
     const checkedPendingIds = await this.assertNoCardPayment(orgId, invoiceId);
@@ -563,6 +566,8 @@ export class InvoicePayService {
           i18nKey: "api.pay_link.paid_date_before_issue",
         });
       }
+
+      if (claimInTransaction) await claimInTransaction(tx);
 
       const updated = await this.transitionToPaid(
         tx,

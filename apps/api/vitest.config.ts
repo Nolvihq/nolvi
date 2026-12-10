@@ -26,6 +26,7 @@ export default defineConfig({
       "@nolvi/proposals": resolve(repoRoot, "packages/proposals/src/index.ts"),
       "@nolvi/projects": resolve(repoRoot, "packages/projects/src/index.ts"),
       "@nolvi/timetrack": resolve(repoRoot, "packages/timetrack/src/index.ts"),
+      "@nolvi/banking": resolve(repoRoot, "packages/banking/src/index.ts"),
       "@nolvi/invoicing": resolve(repoRoot, "packages/invoicing/src/index.ts"),
       "@nolvi/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
       "@nolvi/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),

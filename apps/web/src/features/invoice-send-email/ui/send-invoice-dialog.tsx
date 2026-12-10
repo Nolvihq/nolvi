@@ -8,6 +8,7 @@ import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { toast } from "@/shared/ui/sonner";
+import { BankFreshnessNotice } from "@/entities/bank/ui/bank-freshness-notice";
 import { useContacts } from "@/entities/contact/api";
 import { useSendInvoiceEmail, useSendReminderEmail } from "@/entities/invoice/api";
 import { defaultMailLocale, isValidEmail, type MailLocale } from "@/entities/mail/model";
@@ -36,7 +37,7 @@ const DATALIST_ID = "send-invoice-contacts";
 
 interface SendInvoiceDialogProps {
   mode: SendMode;
-  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "clientOrgId">;
+  invoice: Pick<InvoiceDetailDto, "id" | "invoiceNumber" | "status" | "clientOrgId" | "bank">;
   orgLocale: string | null | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -119,6 +120,7 @@ export function SendInvoiceDialog({ mode, invoice, orgLocale, open, onOpenChange
           </p>
         </DialogHeader>
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+          {mode === "reminder" && <BankFreshnessNotice bank={invoice.bank} variant="reminder" />}
           <div>
             <Label htmlFor={RECIPIENT_ID} className="mb-1.5 block">
               {t("invoice-payment:send.recipient.label")}

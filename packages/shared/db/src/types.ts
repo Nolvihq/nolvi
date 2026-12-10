@@ -245,6 +245,24 @@ export const RefundEventKind = {
     STRIPE_CANCELED: "STRIPE_CANCELED"
 } as const;
 export type RefundEventKind = (typeof RefundEventKind)[keyof typeof RefundEventKind];
+export const BankStatementFormat = {
+    CAMT053: "CAMT053",
+    OFX: "OFX",
+    CSV: "CSV"
+} as const;
+export type BankStatementFormat = (typeof BankStatementFormat)[keyof typeof BankStatementFormat];
+export const BankTransactionStatus = {
+    UNMATCHED: "UNMATCHED",
+    SUGGESTED: "SUGGESTED",
+    CONFIRMED: "CONFIRMED",
+    IGNORED: "IGNORED"
+} as const;
+export type BankTransactionStatus = (typeof BankTransactionStatus)[keyof typeof BankTransactionStatus];
+export const BankMatchKind = {
+    SAFE: "SAFE",
+    REVIEW: "REVIEW"
+} as const;
+export type BankMatchKind = (typeof BankMatchKind)[keyof typeof BankMatchKind];
 export type ApiKey = {
     id: string;
     orgId: string;
@@ -254,6 +272,37 @@ export type ApiKey = {
     revokedAt: Timestamp | null;
     createdAt: Generated<Timestamp>;
     userId: string | null;
+};
+export type BankStatementImport = {
+    id: string;
+    orgId: string;
+    format: BankStatementFormat;
+    accountLabel: string | null;
+    periodFrom: Timestamp | null;
+    periodTo: Timestamp;
+    creditCount: number;
+    createdById: string;
+    createdAt: Generated<Timestamp>;
+};
+export type BankTransaction = {
+    id: string;
+    orgId: string;
+    importId: string;
+    valueDate: Timestamp;
+    amountCents: number;
+    currency: Generated<string>;
+    label: string;
+    payerName: string | null;
+    bankRef: string | null;
+    fingerprint: string;
+    status: Generated<BankTransactionStatus>;
+    matchKind: BankMatchKind | null;
+    gapCents: number | null;
+    invoiceId: string | null;
+    decidedById: string | null;
+    decidedAt: Timestamp | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
 };
 export type ClientOrg = {
     id: string;
@@ -751,6 +800,8 @@ export type WebhookEndpoint = {
 };
 export type DB = {
     ApiKey: ApiKey;
+    BankStatementImport: BankStatementImport;
+    BankTransaction: BankTransaction;
     ClientOrg: ClientOrg;
     Contact: Contact;
     Deal: Deal;

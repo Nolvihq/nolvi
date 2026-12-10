@@ -14,11 +14,13 @@ import {
   type DepositEmailStatus,
   type DepositSnapshot,
   type InvoiceDetailDto,
+  type InvoiceBankInfoDto,
   type InvoiceDto,
   type InvoiceListItemDto,
   type InvoicePaymentMethod,
   type RefundPlanDto,
   type RefundStatus,
+  parisToday,
   toCents,
 } from "@nolvi/shared";
 
@@ -34,6 +36,10 @@ import {
 
 // Pool de temps facturable : borne anti-DoS (T-6-19).
 const BILLABLE_TIME_LIMIT = 1000;
+
+// Crédits bancaires qui comptent comme « virement reçu, à valider » (BANK-05). Seule une proposition attend : un crédit
+// devient CONFIRMED dans la transaction qui passe la facture à PAYÉE (irréversible), donc jamais sur une facture émise.
+const PENDING_TRANSFER_STATUSES = ["SUGGESTED"] as const;
 
 const CENTS_PER_UNIT = 100;
 const AMOUNT_DECIMALS = 2;
@@ -63,6 +69,7 @@ type ListRow = {
   correctedInvoiceId: string | null;
   hasCreditNote: boolean;
   hasBudgetLines: boolean;
+  bankTransferPending: boolean;
   depositPaymentId: string | null;
   // Résumé de transmission PA (jointure gauche) : tous nuls si la facture n'a pas de transmission.
   transmissionStatus: string | null;
@@ -124,6 +131,10 @@ export class InvoicesReadService {
     // D-09 : au moins une ligne BUDGET (InvoiceLine est scopée via son parent, déjà filtré par orgId).
     const hasBudgetLinesExpr = sql<boolean>`exists (select 1 from "InvoiceLine" il where il."invoiceId" = "Invoice"."id" and il."sourceType" = 'BUDGET')`;
 
+    // v1.4 P5 : un crédit SUGGESTED de la même org pointe sur une facture encore émise.
+    const bankTransferPendingExpr = sql<boolean>`("Invoice"."status" = 'ISSUED'
+      and exists (select 1 from "BankTransaction" bt where bt."invoiceId" = "Invoice"."id" and bt."orgId" = "Invoice"."orgId" and bt."status" = 'SUGGESTED'))`;
+
     let query = db
       .selectFrom("Invoice")
       .leftJoin("ClientOrg", (j) =>
@@ -167,6 +178,7 @@ export class InvoicesReadService {
         "EInvoiceConnection.status as connectionStatus",
         hasCreditNoteExpr.as("hasCreditNote"),
         hasBudgetLinesExpr.as("hasBudgetLines"),
+        bankTransferPendingExpr.as("bankTransferPending"),
         overdueExpr.as("overdue"),
       ])
       .orderBy("Invoice.createdAt", "desc");
@@ -199,7 +211,7 @@ export class InvoicesReadService {
     const base = await this.getForOrg(orgId, id);
     if (!base) return null;
 
-    const [client, project, original, creditNote, paid, citedBy, paidPayments, depositPayment, refund] = await Promise.all([
+    const [client, project, original, creditNote, paid, citedBy, paidPayments, depositPayment, refund, statement, pendingCredit] = await Promise.all([
       base.clientOrgId
         ? db
             .selectFrom("ClientOrg")
@@ -264,6 +276,30 @@ export class InvoicesReadService {
         .orderBy("createdAt", "desc")
         .limit(1)
         .executeTakeFirst(),
+      // v1.4 P5 : fraîcheur des relevés de l'org = le compte le moins à jour (minimum, par compte, de la fin de période
+      // la plus récente), pour qu'un compte à jour ne masque pas un compte en retard. Les relevés sans compte (CSV)
+      // forment un seul groupe. Formaté en SQL : le pilote lit une colonne date en heure locale, un toISOString()
+      // reculerait d'un jour sous un fuseau à l'est de UTC.
+      db
+        .selectFrom(
+          db
+            .selectFrom("BankStatementImport")
+            .select(sql<Date>`max("periodTo")`.as("latest"))
+            .where("orgId", "=", orgId)
+            .groupBy("accountLabel")
+            .as("per_account"),
+        )
+        .select(sql<string | null>`to_char(min("latest"), 'YYYY-MM-DD')`.as("statementUpTo"))
+        .executeTakeFirst(),
+      // Un crédit SUGGESTED de l'org pointe sur cette facture (la clé étrangère ne contrôle pas l'org).
+      db
+        .selectFrom("BankTransaction")
+        .select("id")
+        .where("invoiceId", "=", id)
+        .where("orgId", "=", orgId)
+        .where("status", "in", PENDING_TRANSFER_STATUSES)
+        .limit(1)
+        .executeTakeFirst(),
     ]);
 
     const flags = await this.transmissionRules.flagsFor(
@@ -299,6 +335,19 @@ export class InvoicesReadService {
           : { status: base.depositEmailStatus as DepositEmailStatus, at: base.depositEmailAt },
       refundPlan: creditNote == null ? this.refundPlanFor(base, paidPayments, depositPayment ?? null) : null,
       creditNoteRefund: refund ? { status: refund.status as RefundStatus } : null,
+      bank: this.bankInfoFor(base, statement?.statementUpTo ?? null, pendingCredit != null),
+    };
+  }
+
+  // BANK-05 : état bancaire calculé par le serveur. Virement en attente seulement tant que la facture est émise (une
+  // facture payée n'attend plus rien). Relevé antérieur à l'échéance : comparaison de jours calendaires `YYYY-MM-DD`
+  // (jour de l'échéance à l'heure de Paris, dueDate étant stocké en UTC). Sans relevé ou sans échéance : pas d'avertissement.
+  private bankInfoFor(base: InvoiceDto, statementUpTo: string | null, hasPendingCredit: boolean): InvoiceBankInfoDto {
+    const dueDay = base.dueDate ? parisToday(new Date(base.dueDate)) : null;
+    return {
+      statementUpTo,
+      transferPending: hasPendingCredit && base.status === InvoiceStatus.ISSUED,
+      statementBeforeDueDate: statementUpTo !== null && dueDay !== null && statementUpTo < dueDay,
     };
   }
 
@@ -449,6 +498,7 @@ export class InvoicesReadService {
       correctedInvoiceId: r.correctedInvoiceId ?? null,
       hasCreditNote: r.hasCreditNote === true,
       hasBudgetLines: r.hasBudgetLines === true,
+      bankTransferPending: r.bankTransferPending === true,
       isDeposit: r.depositPaymentId != null,
       transmission:
         r.transmissionStatus == null

@@ -1,0 +1,4 @@
+Status,Settlement date (UTC),Operation date (UTC),Counterparty name,Reference,Total amount (incl. VAT),Currency,Payment method
+Executed,05-12-2026 10:00:00,05-12-2026 09:58:00,SARL EXEMPLE,Facture FA-2026-0010,"1,234.56",EUR,transfer
+Declined,06-12-2026 11:00:00,06-12-2026 10:55:00,CLIENT REFUSE,Facture FA-2026-0011,"500.00",EUR,transfer
+Executed,09-12-2026 15:30:00,09-12-2026 15:29:00,Fournisseur Demo,Abonnement,"-29.00",EUR,card

@@ -36,6 +36,7 @@ import frSettingsAi from "../../locales/fr/settings-ai.json";
 import frSettingsSso from "../../locales/fr/settings-sso.json";
 import frSettingsData from "../../locales/fr/settings-data.json";
 import frSettingsBranding from "../../locales/fr/settings-branding.json";
+import frBanking from "../../locales/fr/banking.json";
 import enCommon from "../../locales/en/common.json";
 import enSettingsVat from "../../locales/en/settings-vat.json";
 import enVat from "../../locales/en/vat.json";
@@ -71,6 +72,7 @@ import enSettingsAi from "../../locales/en/settings-ai.json";
 import enSettingsSso from "../../locales/en/settings-sso.json";
 import enSettingsData from "../../locales/en/settings-data.json";
 import enSettingsBranding from "../../locales/en/settings-branding.json";
+import enBanking from "../../locales/en/banking.json";
 
 export const NAMESPACES = [
   "common",
@@ -108,6 +110,7 @@ export const NAMESPACES = [
   "settings-sso",
   "settings-data",
   "settings-branding",
+  "banking",
 ] as const;
 
 export type Namespace = (typeof NAMESPACES)[number];
@@ -148,6 +151,7 @@ const fr: Record<Namespace, object> = {
   "settings-sso": frSettingsSso,
   "settings-data": frSettingsData,
   "settings-branding": frSettingsBranding,
+  "banking": frBanking,
 };
 
 const en: Record<Namespace, object> = {
@@ -186,6 +190,7 @@ const en: Record<Namespace, object> = {
   "settings-sso": enSettingsSso,
   "settings-data": enSettingsData,
   "settings-branding": enSettingsBranding,
+  "banking": enBanking,
 };
 
 export const resources: Record<"fr" | "en", Record<Namespace, object>> = { fr, en };

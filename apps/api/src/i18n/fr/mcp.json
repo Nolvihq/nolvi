@@ -46,13 +46,13 @@
       "display_title": "Lire une proposition"
     },
     "list_invoices": {
-      "description": "Liste les factures de l'organisation connectée, de la plus récente à la plus ancienne, {pageSize} par page. Filtres : projet, factures en retard.",
+      "description": "Liste les factures de l'organisation connectée, de la plus récente à la plus ancienne, {pageSize} par page. Filtres : projet, factures en retard. Chaque facture indique si un virement reçu attend une validation.",
       "display_title": "Lister les factures",
       "project_id": "Ne garder que les factures de ce projet (identifiant de list_projects).",
       "overdue_only": "Vrai : uniquement les factures émises en retard de paiement."
     },
     "get_invoice": {
-      "description": "Donne le détail d'une facture de l'organisation connectée : lignes, totaux, statut, client, avoir lié.",
+      "description": "Donne le détail d'une facture de l'organisation connectée : lignes, totaux, statut, client, avoir lié, et l'état bancaire : date jusqu'à laquelle le relevé bancaire est pris en compte, virement reçu en attente de validation, relevé antérieur à l'échéance.",
       "display_title": "Lire une facture"
     },
     "list_billable_time": {

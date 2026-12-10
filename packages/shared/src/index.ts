@@ -93,3 +93,6 @@ export * from "./contracts/refund";
 
 // v1.4 Phase 02.2 : contrat de la connexion unique OIDC (identifiant de fournisseur, domaines, rôles de création à la volée, DTO).
 export * from "./contracts/sso";
+
+// v1.4 Phase 5 : contrat du rapprochement bancaire (limites, statuts, DTO des relevés et des crédits).
+export * from "./contracts/banking";

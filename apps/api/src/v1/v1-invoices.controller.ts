@@ -2,7 +2,12 @@ import { Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Query
 import { Throttle } from "@nestjs/throttler";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
-import { withoutTransmission, withoutTransmissionFlags } from "../invoices/public-invoice-view";
+import {
+  withoutBankDetailState,
+  withoutBankListState,
+  withoutTransmission,
+  withoutTransmissionFlags,
+} from "../invoices/public-invoice-view";
 import { ApiKeyGuard } from "./guards/api-key.guard";
 import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
@@ -44,7 +49,13 @@ export class V1InvoicesController {
       overdueOnly: query.overdueOnly === "true",
     });
     const start = (query.page - 1) * query.limit;
-    return paginated(all.slice(start, start + query.limit).map(withoutTransmission), all.length, query.page, query.limit);
+    const items = all.slice(start, start + query.limit).map((item) => withoutBankListState(withoutTransmission(item)));
+    return paginated(
+      items,
+      all.length,
+      query.page,
+      query.limit,
+    );
   }
 
   @Get(":id")
@@ -56,6 +67,6 @@ export class V1InvoicesController {
     await requireApiKeyCreator(orgId, creatorUserId, { allowLegacy: true, allowViewer: true });
     const detail = await this.invoicesRead.getDetail(orgId, id);
     if (!detail) throw new NotFoundException();
-    return ok(withoutTransmissionFlags(detail));
+    return ok(withoutBankDetailState(withoutTransmissionFlags(detail)));
   }
 }

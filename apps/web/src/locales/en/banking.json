@@ -1,0 +1,114 @@
+{
+  "page": {
+    "title": "Bank",
+    "subtitle": "Import a statement and confirm the transfers you received.",
+    "import_button": "Import a statement",
+    "forbidden": "Restricted access",
+    "forbidden_body": "Received transfers are only visible to authorised members of the organisation.",
+    "load_error": "Unable to load the transfers.",
+    "retry_load": "Retry loading",
+    "pagination_label": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "page_of": "Page {{page}} of {{total}}"
+  },
+  "filter": {
+    "label": "Show",
+    "todo": "To process",
+    "suggested": "To confirm",
+    "unmatched": "No match",
+    "confirmed": "Confirmed",
+    "ignored": "Ignored"
+  },
+  "import": {
+    "title": "Import a statement",
+    "hint": "Accepted formats: CAMT.053, OFX and CSV. 5 MB maximum.",
+    "pick_file": "Choose a file",
+    "change": "Change file",
+    "cancel": "Cancel",
+    "submit": "Import",
+    "importing": "Importing…",
+    "close": "Close",
+    "too_large": "This file is larger than 5 MB.",
+    "bad_extension": "Unsupported format. Choose a CAMT.053, OFX or CSV file.",
+    "failed": "The import failed. Check the file.",
+    "summary": {
+      "credits_one": "{{count}} credit read",
+      "credits_other": "{{count}} credits read",
+      "created_one": "{{count}} new",
+      "created_other": "{{count}} new",
+      "duplicates_one": "{{count}} already imported",
+      "duplicates_other": "{{count}} already imported",
+      "safe_one": "{{count}} safe match",
+      "safe_other": "{{count}} safe matches",
+      "review_one": "{{count}} to review",
+      "review_other": "{{count}} to review",
+      "unmatched_one": "{{count}} unmatched",
+      "unmatched_other": "{{count}} unmatched"
+    }
+  },
+  "table": {
+    "select_row": "Select the transfer from {{payer}}",
+    "date": "Value date",
+    "amount": "Amount",
+    "payer": "Payer",
+    "label": "Label",
+    "status": "Status",
+    "invoice": "Proposed invoice",
+    "gap": "Gap",
+    "actions": "Actions",
+    "empty": "No transfer to display.",
+    "unknown_payer": "Unknown payer",
+    "settled": "Invoice already settled",
+    "validate": "Confirm",
+    "ignore": "Ignore",
+    "choose_invoice": "Choose an invoice",
+    "no_open_invoice": "No open invoice",
+    "action_failed": "The action failed. Try again.",
+    "chosen_invoice_gone": "The chosen invoice is no longer payable (settled in the meantime?). Choose another one.",
+    "confirmed_toast": "Transfer confirmed, invoice paid.",
+    "ignored_toast": "Transfer ignored.",
+    "first_use_title": "No statement imported yet",
+    "first_use_body": "Import a bank statement (CAMT.053, OFX or CSV): received transfers will appear here with the invoice they match.",
+    "loading_invoices": "Loading invoices…"
+  },
+  "status": {
+    "unmatched": "No match",
+    "suggested": "To confirm",
+    "confirmed": "Confirmed",
+    "ignored": "Ignored"
+  },
+  "match": {
+    "safe": "Safe",
+    "review": "To review"
+  },
+  "batch": {
+    "confirm_title_one": "Confirm {{count}} safe match?",
+    "confirm_title_other": "Confirm {{count}} safe matches?",
+    "confirm_body": "Each invoice concerned will be marked as paid by transfer, on the value date of the credit. This cannot be undone.",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "button_one": "Confirm {{count}} safe match",
+    "button_other": "Confirm {{count}} safe matches",
+    "done_one": "{{count}} match confirmed.",
+    "done_other": "{{count}} matches confirmed.",
+    "partial": "{{confirmed}} confirmed, {{failed}} refused. The reason is shown under each row concerned."
+  },
+  "freshness": {
+    "up_to": "Bank statement taken into account up to {{date}}",
+    "none": "No statement imported",
+    "pending": "Transfer received, to be confirmed",
+    "open_bank": "Open the Bank page",
+    "pending_reminder": "Transfer received, to be confirmed: check the Bank page before sending a reminder.",
+    "warning_before_due": "The statement predates the due date: a recent payment may not appear in it.",
+    "warning_none": "No statement imported: the payment could not be checked."
+  },
+  "confirm": {
+    "title": "Mark invoice {{invoice}} as paid?",
+    "body": "The transfer of {{amount}} will be matched to invoice {{invoice}}. The invoice will be marked as paid by bank transfer, on the credit's value date. This cannot be undone.",
+    "total": "Invoice total: {{total}}.",
+    "gap": "Difference between the transfer and the invoice: {{gap}}. The invoice will still be marked as paid in full.",
+    "cancel": "Cancel",
+    "confirm": "Mark as paid"
+  }
+}

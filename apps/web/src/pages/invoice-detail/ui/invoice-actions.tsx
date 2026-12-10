@@ -276,7 +276,7 @@ export function InvoiceActions({ invoice, flags, client, isOwner }: InvoiceActio
         <PayLinkDialog invoice={invoice} open={payLinkOpen} onOpenChange={setPayLinkOpen} />
       )}
       {flags.showReminder && (
-        <ReminderDialog invoiceId={invoice.id} open={reminderOpen} onOpenChange={setReminderOpen} />
+        <ReminderDialog invoiceId={invoice.id} bank={invoice.bank} open={reminderOpen} onOpenChange={setReminderOpen} />
       )}
       {flags.showDelete && <DeleteDraftDialog invoiceId={invoice.id} open={deleteOpen} onOpenChange={setDeleteOpen} />}
     </div>

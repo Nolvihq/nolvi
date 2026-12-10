@@ -183,6 +183,7 @@ jobs:
         run: |
           pnpm exec vitest run --root packages/shared/db
           pnpm exec vitest run --root packages/timetrack
+          pnpm exec vitest run --root packages/banking
 
       # Inclut invoices-facturx.spec.ts (FX-03 : service Factur-X absent/en panne -> ISSUED + FAILED).
       - name: API invoicing + FX-03 e2e
