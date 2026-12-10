@@ -198,6 +198,26 @@ export class BankingService {
     }
   }
 
+  /** Un crédit de l'org avec sa facture liée, null s'il n'existe pas dans cette org (un id étranger donne null). */
+  async getTransaction(orgId: string, id: string): Promise<BankTransactionDto | null> {
+    const row = await forOrg(orgId).bankTransaction.findFirst({ where: { id, orgId } });
+    if (row === null) return null;
+    const invoices = await this.loadInvoices(orgId, [row]);
+    return toTransactionDto(row, row.invoiceId === null ? null : (invoices.get(row.invoiceId) ?? null));
+  }
+
+  /**
+   * Passe un crédit encore ouvert à CONFIRMED avec sa facture et l'auteur de la décision. Conditionnel sur le statut :
+   * faux si le crédit a été validé ou ignoré entre-temps.
+   */
+  async markConfirmed(orgId: string, id: string, invoiceId: string, userId: string): Promise<boolean> {
+    const updated = await forOrg(orgId).bankTransaction.updateMany({
+      where: { id, orgId, status: { in: OPEN_STATUSES } },
+      data: { status: BankTransactionStatus.CONFIRMED, invoiceId, decidedById: userId, decidedAt: new Date() },
+    });
+    return updated.count > 0;
+  }
+
   /** Fin de période du relevé le plus récent de l'org (YYYY-MM-DD), null sans import. */
   async statementUpTo(orgId: string): Promise<string | null> {
     const latest = await forOrg(orgId).bankStatementImport.aggregate({ where: { orgId }, _max: { periodTo: true } });

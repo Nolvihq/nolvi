@@ -1,10 +1,13 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   ForbiddenException,
   Get,
   HttpCode,
   Inject,
+  NotFoundException,
+  Param,
   Post,
   Query,
   UploadedFile,
@@ -23,11 +26,15 @@ import {
   BANK_IMPORT_THROTTLE_TTL_MS,
   BankTransactionStatus,
   type BankImportResultDto,
+  type BankTransactionDto,
   type BankTransactionListDto,
 } from "@nolvi/shared";
+import { isUUID } from "class-validator";
 import { getMemberRole } from "../rbac/member-role";
 import { requireOrg } from "../shared/require-org";
 import { BankingImportService } from "./banking-import.service";
+import { BankingReconcileService } from "./banking-reconcile.service";
+import { ConfirmTransactionDto } from "./dto/confirm-transaction.dto";
 
 // Fichier reçu par multer (mémoire). Type local : `Express.Multer.File` n'est pas résolu par tsc dans ce dépôt.
 export interface UploadedBankFile {
@@ -61,6 +68,7 @@ export class BankingController {
   constructor(
     @Inject(BankingService) private readonly banking: BankingService,
     @Inject(BankingImportService) private readonly importService: BankingImportService,
+    @Inject(BankingReconcileService) private readonly reconcile: BankingReconcileService,
   ) {}
 
   // BANK-01/02 : import d'un relevé. L'owner seul (T-05-01), 10 imports par minute (T-05-04), 5 Mo en mémoire.
@@ -98,6 +106,26 @@ export class BankingController {
       page: this.parsePage(page),
       status: this.parseStatus(status),
     });
+  }
+
+  // BANK-04 : validation d'un crédit rapproché. Owner seul (T-05-01) : marquer une facture payée est irréversible.
+  @Post("transactions/:id/confirm")
+  @OrgRoles(["owner"])
+  @HttpCode(200)
+  async confirmTransaction(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+    @Body() dto: ConfirmTransactionDto,
+  ): Promise<BankTransactionDto> {
+    const orgId = requireOrg(session);
+    // Id non UUID -> 404 sans requête (Prisma lèverait sinon).
+    if (!isUUID(id)) {
+      throw new NotFoundException({
+        message: "Transaction bancaire introuvable.",
+        i18nKey: "banking.transactions.not_found",
+      });
+    }
+    return this.reconcile.confirm(orgId, session.user.id, id, dto.invoiceId);
   }
 
   // Le RolesGuard ne bloque le viewer que sur les écritures : la lecture du rapprochement l'exclut ici (fail-closed :

@@ -282,10 +282,31 @@ describe("e2e BANK-03 : correspondance sûre pré-cochée à l'import (Postgres 
       expect((await confirm("pas-un-uuid")).status).toBe(404);
     });
 
-    it("un champ inconnu dans le corps est refusé : 400", async () => {
+    it("un champ hors DTO est retiré par la validation : le statut et l'org ne viennent jamais du client (T-05-07)", async () => {
+      const { invoiceId, transactionId } = await safeCredit();
+
+      const res = await confirm(transactionId, ownerCookie, { status: "IGNORED", orgId: "autre-org", matchKind: "REVIEW" });
+
+      expect(res.status).toBe(200);
+      const row = await app.basePrisma.bankTransaction.findUniqueOrThrow({ where: { id: transactionId } });
+      expect(row).toMatchObject({ status: "CONFIRMED", orgId, matchKind: "SAFE", invoiceId });
+    });
+
+    it("une facture choisie qui n'est pas la suggestion est refusée : 409, rien n'est payé", async () => {
+      const { invoiceId, transactionId } = await safeCredit();
+      const other = await issuedInvoice();
+
+      const res = await confirm(transactionId, ownerCookie, { invoiceId: other.id });
+
+      expect(res.status).toBe(409);
+      expect((await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).status).toBe("ISSUED");
+      expect((await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: other.id } })).status).toBe("ISSUED");
+    });
+
+    it("un invoiceId qui n'est pas un UUID : 400", async () => {
       const { transactionId } = await safeCredit();
 
-      expect((await confirm(transactionId, ownerCookie, { status: "CONFIRMED" })).status).toBe(400);
+      expect((await confirm(transactionId, ownerCookie, { invoiceId: "pas-un-uuid" })).status).toBe(400);
     });
   });
 });
