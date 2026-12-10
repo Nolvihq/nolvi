@@ -303,3 +303,31 @@ jobs:
 
       - name: npm licences (check-npm)
         run: node scripts/licenses-audit.mjs check-npm
+
+  # lint (#89) : ESLint de tous les projets Nx, dont la frontiere de modules @nx/enforce-module-boundaries.
+  # Sans ce job, une erreur de lint pouvait arriver sur main sans etre vue. Le typecheck de apps/api
+  # s'ajoutera ici quand ses 6 erreurs tsc seront corrigees (#88).
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: ESLint (nx run-many -t lint)
+        env:
+          NX_NO_CLOUD: "true"
+          NX_DAEMON: "false"
+        run: pnpm exec nx run-many -t lint

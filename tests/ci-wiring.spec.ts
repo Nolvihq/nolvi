@@ -154,6 +154,19 @@ describe("ci.yml : jobs secret-scan et licenses (D-09, D-18)", () => {
   });
 });
 
+// #89 : sans ce job, une erreur de lint arrivait sur main sans que rien ne la voie (portal:lint, décembre 2026).
+describe("ci.yml : job lint (#89)", () => {
+  it("lance le lint Nx de tous les projets, sans secret, sans droit et sans échappatoire", () => {
+    expect(job("lint").name).toBe("lint");
+    expect(runs(job("lint"))).toContain("pnpm exec nx run-many -t lint");
+    const lines = jobLines("lint").join("\n");
+    expect(lines).not.toMatch(/secrets\./);
+    expect(lines).not.toMatch(/continue-on-error/);
+    expect(lines).not.toMatch(/\|\|\s*true/);
+    expect(job("lint").permissions).toBeUndefined();
+  });
+});
+
 describe("ci.yml : gardes de la phase listées par nom (D-18)", () => {
   it("garde les specs déjà listées, en tête et dans le même ordre", () => {
     expect(contractSpecs().slice(0, EXISTING_CONTRACT_SPECS.length)).toEqual(EXISTING_CONTRACT_SPECS);
