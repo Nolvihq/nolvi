@@ -7,5 +7,7 @@ export type { ListTransactionsOptions, RecordImportInput, RecordImportResult } f
 export { BankParseError } from "./errors";
 export type { BankParseErrorCode, BankParseErrorLocation } from "./errors";
 export { fingerprintCredits } from "./fingerprint";
+export { invoiceNumberPattern, matchCredits } from "./matcher";
+export type { MatchInput, MatchResult, OpenInvoice } from "./matcher";
 export { parseStatement } from "./statement";
 export type { BankFormat, FingerprintedCredit, ParsedCredit, ParsedStatement } from "./types";

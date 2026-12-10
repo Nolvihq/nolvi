@@ -45,6 +45,7 @@ packages/
   portal/        @nolvi/portal   boundary marker only                       type:domain
   ai/            @nolvi/ai       proposal generation, AI providers          type:domain
   einvoicing/    @nolvi/einvoicing   PA transmission port, SUPER PDP adapter   type:domain  scope:einvoicing
+  banking/       @nolvi/banking   bank statement import, matching         type:domain  scope:banking
   edition/       @nolvi/edition  license check and ee extension contract   type:domain  scope:edition
 ```
 

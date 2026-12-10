@@ -8,6 +8,7 @@ import { Injectable } from "@nestjs/common";
 import { forOrg } from "@nolvi/db";
 import {
   BANK_TRANSACTIONS_PAGE_SIZE,
+  BankMatchKind,
   BankTransactionStatus,
   fromCents,
   parisToday,
@@ -18,11 +19,13 @@ import {
   type BankTransactionListDto,
   type InvoiceStatus,
 } from "@nolvi/shared";
+import type { MatchInput, MatchResult } from "./matcher";
 import type { FingerprintedCredit } from "./types";
 
 const DAY_START = "T00:00:00.000Z";
 const ISO_DAY_LENGTH = 10;
-const DEFAULT_LIST_STATUSES: BankTransactionStatus[] = [BankTransactionStatus.UNMATCHED, BankTransactionStatus.SUGGESTED];
+// Crédits encore à traiter : ni validés ni ignorés.
+const OPEN_STATUSES: BankTransactionStatus[] = [BankTransactionStatus.UNMATCHED, BankTransactionStatus.SUGGESTED];
 
 /** Données d'un import à enregistrer : le relevé lu et ses crédits déjà munis de leur empreinte. */
 export interface RecordImportInput {
@@ -154,6 +157,47 @@ export class BankingService {
     });
   }
 
+  /**
+   * Crédits encore à traiter (UNMATCHED ou SUGGESTED) sous la forme attendue par le rapprocheur. `importId` restreint
+   * la sélection aux crédits créés par cet import : un doublon reste rattaché au premier import qui l'a enregistré.
+   */
+  async listMatchableCredits(orgId: string, importId?: string): Promise<MatchInput[]> {
+    const rows = await forOrg(orgId).bankTransaction.findMany({
+      where: { orgId, status: { in: OPEN_STATUSES }, ...(importId === undefined ? {} : { importId }) },
+      select: { id: true, amountCents: true, currency: true, valueDate: true, label: true },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      amountCents: row.amountCents,
+      currency: row.currency,
+      valueDay: toDay(row.valueDate),
+      label: row.label,
+    }));
+  }
+
+  /**
+   * Enregistre le résultat du rapprocheur : un `updateMany` conditionnel par crédit, qui ne touche jamais un crédit
+   * validé ou ignoré entre-temps. SAFE et REVIEW deviennent SUGGESTED, UNMATCHED efface toute proposition.
+   */
+  async applyMatches(orgId: string, results: ReadonlyMap<string, MatchResult>): Promise<void> {
+    const scoped = forOrg(orgId);
+    for (const [id, result] of results) {
+      const proposal =
+        result.kind === "UNMATCHED"
+          ? { status: BankTransactionStatus.UNMATCHED, matchKind: null, invoiceId: null, gapCents: null }
+          : {
+              status: BankTransactionStatus.SUGGESTED,
+              matchKind: result.kind === "SAFE" ? BankMatchKind.SAFE : BankMatchKind.REVIEW,
+              invoiceId: result.invoiceId,
+              gapCents: result.kind === "SAFE" ? null : result.gapCents,
+            };
+      await scoped.bankTransaction.updateMany({
+        where: { id, orgId, status: { in: OPEN_STATUSES } },
+        data: proposal,
+      });
+    }
+  }
+
   /** Fin de période du relevé le plus récent de l'org (YYYY-MM-DD), null sans import. */
   async statementUpTo(orgId: string): Promise<string | null> {
     const latest = await forOrg(orgId).bankStatementImport.aggregate({ where: { orgId }, _max: { periodTo: true } });
@@ -163,7 +207,7 @@ export class BankingService {
   /** Page de crédits, les plus récents d'abord. Sans filtre : les crédits à traiter (UNMATCHED et SUGGESTED). */
   async listTransactions(orgId: string, options: ListTransactionsOptions): Promise<BankTransactionListDto> {
     const scoped = forOrg(orgId);
-    const where = { orgId, status: { in: options.status ? [options.status] : DEFAULT_LIST_STATUSES } };
+    const where = { orgId, status: { in: options.status ? [options.status] : OPEN_STATUSES } };
     const [rows, total, statementUpTo] = await Promise.all([
       scoped.bankTransaction.findMany({
         where,
