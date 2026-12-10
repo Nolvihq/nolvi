@@ -106,7 +106,7 @@ test.describe("UAT statut du modèle et lignes à vérifier", () => {
     await expect(page.getByText(REVIEW_BADGE, { exact: true })).toHaveCount(0);
     // Le rechargement prouve que la confirmation est enregistrée avant l'envoi.
     await page.reload();
-    await expect(page.getByText(proposal.title).first()).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByRole("button", { name: "Exporter PDF" })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
     await expect(page.getByText(REVIEW_BADGE, { exact: true })).toHaveCount(0);
     const token = await sendProposal(owner, proposal.id);
     // Contexte vierge : le client qui ouvre le lien n'a pas de session Nolvi.
