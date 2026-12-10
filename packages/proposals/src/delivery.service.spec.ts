@@ -62,6 +62,14 @@ describe("DeliveryService.sendProposal : lignes à vérifier", () => {
     expect(db.tx.quoteLine.count).not.toHaveBeenCalled();
   });
 
+  it("refuse aussi quand une ligne est remise à vérifier entre le comptage et l'écriture", async () => {
+    db.written = 0;
+    db.tx.quoteLine.count.mockReset().mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+
+    await expect(service.sendProposal("org", "p1")).rejects.toMatchObject({ status: 409, response: { count: 1 } });
+    expect(db.tx.proposalEvent.create).not.toHaveBeenCalled();
+  });
+
   it("répond 404 pour une proposition absente de l'organisation", async () => {
     db.proposal = null;
 

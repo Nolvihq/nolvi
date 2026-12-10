@@ -41,6 +41,10 @@ describe("hasUnfilledPlaceholder", () => {
     expect(hasUnfilledPlaceholder(text)).toBe(true);
   });
 
+  it("laisse passer un lien Markdown dont le texte ressemble à un marqueur", () => {
+    expect(hasUnfilledPlaceholder("Écrire à [adresse de contact](mailto:dpo@example.com).")).toBe(false);
+  });
+
   it("laisse passer un texte rempli et un lien Markdown", () => {
     expect(hasUnfilledPlaceholder("Éditeur : Anis Hammouche. Voir [la page](https://example.com).")).toBe(false);
   });
