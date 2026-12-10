@@ -37,6 +37,7 @@ const INVOICE = {
   collectedAmountTtc: null,
   depositsDeducted: [],
   lines: [],
+  bank: { statementUpTo: null, transferPending: false, statementBeforeDueDate: false },
 } as unknown as InvoiceDetailDto;
 
 function render(invoice: InvoiceDetailDto = INVOICE): string {

@@ -365,6 +365,8 @@ export interface InvoiceListItemDto {
   hasBudgetLines: boolean; // D-09 : la facture porte au moins une ligne BUDGET
   isDeposit: boolean; // v1.3 P3 : facture d'acompte (depositPaymentId non nul)
   transmission?: InvoiceTransmissionBadgeDto | null; // v1.3 P6 : résumé de transmission PA, rempli par 06-06
+  // v1.4 P5 : un virement reçu attend une validation (facture émise). Rempli par le serveur sur chaque liste.
+  bankTransferPending?: boolean;
 }
 
 /** D-14 : routage d'une facture à un client public ; manuel tant que la PA ne prend pas le B2G. */
@@ -378,6 +380,16 @@ export interface RefundPlanDto {
   kind: "STRIPE" | "MANUAL" | "NONE";
   amountCents: number | null; // montant encaissé à rendre ; null quand rien n'a été encaissé
   amountDiffers: boolean; // D-08 : le montant encaissé diffère du total de l'avoir
+}
+
+/**
+ * État bancaire d'une facture (v1.4 P5, BANK-05), calculé par le serveur, jamais dérivé par le web (même règle que les
+ * drapeaux de transmission). Une date et deux booléens : aucun libellé ni nom de payeur.
+ */
+export interface InvoiceBankInfoDto {
+  statementUpTo: string | null; // YYYY-MM-DD : fin de période du relevé le plus récent de l'org, null sans import
+  transferPending: boolean; // un crédit SUGGESTED ou CONFIRMED est lié à cette facture encore émise
+  statementBeforeDueDate: boolean; // relevé connu et antérieur au jour d'échéance (Paris) ; faux sans relevé ni échéance
 }
 
 /** Détail d'une facture : DTO complet + libellés résolus et avoir lié. */
@@ -402,6 +414,8 @@ export interface InvoiceDetailDto extends InvoiceDto {
   refundPlan: RefundPlanDto | null;
   // Statut du remboursement de l'avoir de cette facture, null sans ligne Refund.
   creditNoteRefund: { status: RefundStatus } | null;
+  // v1.4 P5 : fraîcheur du relevé bancaire et virement en attente, avant une relance.
+  bank: InvoiceBankInfoDto;
 }
 
 /** Avertissement avant envoi d'une proposition (D-03) : acompte prévu et informations légales manquantes. Jamais bloquant. */
