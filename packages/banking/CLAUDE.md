@@ -2,9 +2,11 @@
 
 ## Purpose
 
-Bank reconciliation: readers for bank statements (CAMT.053, OFX, CSV) that extract incoming credits,
-the helpers that normalize amounts, dates and labels, the dedup fingerprint, and (in later plans) the
-matcher that pairs a credit with an open invoice. Nx tags: `type:domain`, `scope:banking`.
+Bank reconciliation. Readers for bank statements extract the incoming credits: CAMT.053 (versions .02 and .08, with or
+without a namespace prefix), OFX 1.x (SGML) and 2.x (XML), and CSV with the columns recognized through an alias
+dictionary (no mapping screen). Helpers normalize amounts, dates and labels, and compute the dedup fingerprint. The
+matcher pairs a credit with an open invoice (safe, to review, or unmatched). The persistence service stores statements
+and credits per organization. Nx tags: `type:domain`, `scope:banking`.
 
 ## Allowed dependencies
 
@@ -15,23 +17,36 @@ matcher that pairs a credit with an open invoice. Nx tags: `type:domain`, `scope
 
 ## Entry points
 
-`src/index.ts` exports the `BANKING_MODULE` marker. Later plans add the readers, the matcher and the service there.
+`src/index.ts` is the only public entry point:
+
+- `parseStatement(buffer)`: decodes the bytes (UTF-8 or windows-1252), detects the format from the content (never the
+  file name) and routes to the reader. Throws `BankParseError` with a code and a line, never text from the file.
+- `fingerprintCredits(credits)`: adds the per-organization dedup fingerprint to each credit.
+- `matchCredits(credits, invoices)`: pure decision table, safe / review / unmatched, with duplicate-claim downgrade.
+- `BankingService` (`src/banking.service.ts`): `recordImport`, `listMatchableCredits(orgId, importId?)` (every open
+  credit of the org when `importId` is omitted), `applyMatches`, `getTransaction`, `listTransactions`,
+  `statementUpTo`, `markConfirmed`.
 
 ## Org isolation notes
 
 `BankStatementImport` and `BankTransaction` are scoped models (`SCOPED_MODELS` in
-`packages/shared/db/src/tenant-client.ts`): every query on them goes through `forOrg(orgId)`. The unique
-index is `(orgId, fingerprint)`, so the same credit imported by two organizations never collides.
+`packages/shared/db/src/tenant-client.ts`): every query on them goes through `forOrg(orgId)` with an explicit
+`orgId`, never the raw client. The unique index is `(orgId, fingerprint)`, so the same credit imported by two
+organizations never collides, and the same credit imported twice by one organization is stored once.
 
 ## How to test
 
 ```bash
+pnpm exec vitest run --root packages/banking
+pnpm exec vitest run --root apps/api src/banking --maxWorkers=3
 pnpm exec tsc -p packages/banking/tsconfig.json --noEmit
 pnpm exec eslint packages/banking/src
 ```
 
-Pure readers and helpers are tested by relative import (`./amount`, not `@nolvi/banking`) and never import
-`@nolvi/db`: importing it throws when `DATABASE_URL` is unset. API-level specs are added with the endpoints.
+The package specs are pure (no database): they import the readers by relative path (`./amount`, not
+`@nolvi/banking`) and never import `@nolvi/db`, which throws when `DATABASE_URL` is unset. The API specs run the real
+endpoint on a real PostgreSQL (Testcontainers, Docker required): purge the containers afterwards (see `MODULES.md`).
+The fixtures live in `src/__fixtures__/`; the API specs read them from there and never copy them.
 
 ## Gotchas
 
@@ -41,3 +56,9 @@ Pure readers and helpers are tested by relative import (`./amount`, not `@nolvi/
 - Amounts are integer cents (`toCents` from `@nolvi/shared`), never floats.
 - Dates are `YYYY-MM-DD` strings parsed by explicit patterns, never by the built-in JavaScript date-string
   parsers (they depend on locale and timezone).
+- The XML reader rejects any DOCTYPE or ENTITY declaration on purpose (XXE and entity expansion): do not relax it.
+- The CSV bank profiles in `src/csv-aliases.ts` are assumed from public descriptions, not checked against real
+  exports. To support another bank, add its aliases there and a fixture in `src/__fixtures__/`, never a code path.
+- Every API import re-matches all the open credits of the organization (UNMATCHED and SUGGESTED), so a transfer
+  imported before its invoice finds it later, and a proposal for an invoice paid meanwhile falls back to UNMATCHED.
+  Confirmed and ignored credits are never touched: updates are conditional on the open statuses.
