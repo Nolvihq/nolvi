@@ -88,6 +88,9 @@ export const EXPORT_MANIFEST: Record<string, ExportManifestEntry> = {
   // v1.4 phase 2 : outbox du remboursement sur avoir et son journal. Le code d'échec est borné, aucun secret.
   Refund: ofOrg("refunds"),
   RefundEvent: ofOrg("refund-events"),
+  // v1.4 phase 5 : relevés importés et crédits. Noms de payeurs et comptes masqués = données de l'org, exportées, rien d'omis.
+  BankStatementImport: ofOrg("bank-statement-imports"),
+  BankTransaction: ofOrg("bank-transactions"),
   InstanceState: excluded("InstanceState"),
   LegalAcceptance: excluded("LegalAcceptance"),
   OrgExport: excluded("OrgExport"),

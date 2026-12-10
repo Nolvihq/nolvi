@@ -103,6 +103,9 @@ model Organization {
   // v1.4 Phase 2 — relations inverses du remboursement sur avoir (SCOPED_MODELS orgId direct)
   refunds                   Refund[]
   refundEvents              RefundEvent[]
+  // v1.4 Phase 5 — relations inverses du rapprochement bancaire (SCOPED_MODELS orgId direct)
+  bankStatementImports      BankStatementImport[]
+  bankTransactions          BankTransaction[]
 
   @@map("organization")
 }
@@ -626,6 +629,8 @@ model Invoice {
   // (celle de son avoir).
   refundOfCreditNote Refund? @relation("RefundCreditNote")
   refundsOfOriginal  Refund[] @relation("RefundOriginalInvoice")
+  // v1.4 P5 : crédits bancaires rapprochés de cette facture (jamais exposés dans le DTO de facture)
+  bankTransactions   BankTransaction[]
 
   @@unique([orgId, invoiceNumber])
   @@index([orgId])
@@ -1298,4 +1303,74 @@ model RefundEvent {
 
   @@unique([refundId, stripeEventId])
   @@index([orgId, refundId, occurredAt])
+}
+
+// v1.4 Phase 5 : rapprochement bancaire (BANK-01 à BANK-06). Les relevés importés et leurs crédits sont scopés par org
+// (SCOPED_MODELS). Le fichier brut n'est jamais stocké : seuls les crédits extraits et le compte masqué le sont.
+enum BankStatementFormat {
+  CAMT053
+  OFX
+  CSV
+}
+
+enum BankTransactionStatus {
+  UNMATCHED
+  SUGGESTED
+  CONFIRMED
+  IGNORED
+}
+
+enum BankMatchKind {
+  SAFE
+  REVIEW
+}
+
+// BankStatementImport : un relevé importé. periodTo est calculée sur toutes les lignes du fichier avant le filtre des
+// crédits (un relevé sans crédit avance quand même la date « pris en compte jusqu'au »). createdById est l'id
+// Better Auth de l'utilisateur, sans clé étrangère (comme McpAudit.userId).
+model BankStatementImport {
+  id           String              @id @default(uuid())
+  orgId        String
+  format       BankStatementFormat
+  accountLabel String? // compte masqué, null affiché « inconnu »
+  periodFrom   DateTime?           @db.Date
+  periodTo     DateTime            @db.Date
+  creditCount  Int
+  createdById  String
+  createdAt    DateTime            @default(now())
+  org          Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  transactions BankTransaction[]
+
+  @@index([orgId, periodTo])
+}
+
+// BankTransaction : un crédit extrait d'un relevé. fingerprint = clé de dédoublonnage (référence bancaire ou hachage du
+// contenu, voir packages/banking), unique par org. matchKind et gapCents décrivent la suggestion (SAFE ou REVIEW, écart
+// en centimes) ; decidedById et decidedAt tracent qui a confirmé ou ignoré.
+model BankTransaction {
+  id          String                @id @default(uuid())
+  orgId       String
+  importId    String
+  valueDate   DateTime              @db.Date
+  amountCents Int
+  currency    String                @default("EUR")
+  label       String // borné à 500 caractères
+  payerName   String? // borné à 140 caractères
+  bankRef     String?
+  fingerprint String
+  status      BankTransactionStatus @default(UNMATCHED)
+  matchKind   BankMatchKind?
+  gapCents    Int?
+  invoiceId   String?
+  decidedById String?
+  decidedAt   DateTime?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  org         Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  import      BankStatementImport   @relation(fields: [importId], references: [id], onDelete: Cascade)
+  invoice     Invoice?              @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@unique([orgId, fingerprint])
+  @@index([orgId, status])
+  @@index([invoiceId])
 }
