@@ -100,6 +100,9 @@ model Organization {
   invoiceTransmissionEvents InvoiceTransmissionEvent[]
   // v1.3 Phase 7 — relation inverse de la notification d'encaissement (SCOPED_MODELS orgId direct)
   invoiceCollectionNotices  InvoiceCollectionNotice[]
+  // v1.4 Phase 2 — relations inverses du remboursement sur avoir (SCOPED_MODELS orgId direct)
+  refunds                   Refund[]
+  refundEvents              RefundEvent[]
 
   @@map("organization")
 }
@@ -619,6 +622,10 @@ model Invoice {
   // v1.3 P7 (D-15, EINV-08) : n° d'engagement Chorus Pro, modifiable sur un brouillon, figé par l'immuabilité après émission
   commitmentNumber   String?
   collectionNotice   InvoiceCollectionNotice? // v1.3 P7 : notification d'encaissement (212) de cette facture
+  // v1.4 P2 : remboursement sur avoir. Un avoir porte au plus une ligne Refund ; la facture d'origine peut en porter une
+  // (celle de son avoir).
+  refundOfCreditNote Refund? @relation("RefundCreditNote")
+  refundsOfOriginal  Refund[] @relation("RefundOriginalInvoice")
 
   @@unique([orgId, invoiceNumber])
   @@index([orgId])
@@ -714,6 +721,7 @@ model Payment {
   invoice               Invoice?      @relation("InvoicePayments", fields: [invoiceId], references: [id], onDelete: SetNull)
   depositInvoice        Invoice?      @relation("DepositInvoice")
   depositReprises       InvoiceLine[] @relation("LineDepositPayment")
+  refunds               Refund[] // v1.4 P2 : remboursements émis sur ce paiement
 
   @@index([orgId])
   @@index([projectId])
@@ -1186,4 +1194,108 @@ model InvoiceCollectionNotice {
 
   @@index([orgId, status])
   @@index([status, nextAttemptAt])
+}
+
+// === Remboursement sur avoir (v1.4 Phase 2, RFD-01..05) ===
+enum RefundStatus {
+  QUEUED
+  BLOCKED
+  SUBMITTING
+  PENDING
+  SUCCEEDED
+  FAILED
+  MANUAL_REQUIRED
+  MANUAL_DONE
+  NOT_REQUIRED
+}
+
+enum RefundBlockReason {
+  DISPUTE_OPEN
+  DISPUTE_LOST
+  PAYMENT_UNSETTLED
+}
+
+enum RefundChannel {
+  CARD
+  SEPA_DEBIT
+  OTHER
+}
+
+enum RefundEventKind {
+  CREATED
+  SUBMITTED
+  PENDING
+  SUCCEEDED
+  FAILED
+  BLOCKED
+  RESUMED
+  NOT_REQUIRED
+  RETRIED
+  MANUAL_MARKED
+  DISPUTE_NOTED
+  STRIPE_CANCELED
+}
+
+// Refund : ligne d'outbox du remboursement d'un avoir (v1.4 phase 2, RFD-01..05, D-02, D-10). Écrite dans la transaction
+// d'émission de l'avoir (CREDIT_NOTE_ISSUED_HOOK), jamais par un appel Stripe. creditNoteId @unique : une seule ligne
+// par avoir (garde d'idempotence en base, D-03 couche 1). amountCents est le montant encaissé en entier (D-05, D-08),
+// stocké sur la ligne : aucun montant partiel n'existe. paymentId nul pour un règlement hors Stripe (D-09).
+// keyAttempt compose la clé d'idempotence Stripe et ne revient jamais à zéro (C4) ; attempts compte les essais depuis la
+// dernière reprise du propriétaire. SCOPED_MODELS orgId direct. failureCode borné (D-12) : jamais le message Stripe.
+model Refund {
+  id              String             @id @default(uuid())
+  orgId           String
+  creditNoteId    String             @unique
+  invoiceId       String
+  paymentId       String?
+  status          RefundStatus
+  blockReason     RefundBlockReason?
+  amountCents     Int
+  currency        String             @default("EUR")
+  channel         RefundChannel?
+  stripeRefundId  String?            @unique
+  attempts        Int                @default(0)
+  keyAttempt      Int                @default(0)
+  nextAttemptAt   DateTime?
+  lockedUntil     DateTime?
+  submitStartedAt DateTime?
+  failureCode     String?
+  lastCheckedAt   DateTime?
+  succeededAt     DateTime?
+  manualDate      DateTime?
+  manualMethod    InvoicePaymentMethod?
+  manualNote      String?
+  manualByUserId  String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  org             Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  creditNote      Invoice            @relation("RefundCreditNote", fields: [creditNoteId], references: [id], onDelete: Cascade)
+  invoice         Invoice            @relation("RefundOriginalInvoice", fields: [invoiceId], references: [id], onDelete: Cascade)
+  payment         Payment?           @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  events          RefundEvent[]
+
+  @@index([orgId, status])
+  @@index([status, nextAttemptAt])
+  @@index([orgId, invoiceId])
+  @@index([paymentId])
+}
+
+// RefundEvent : journal en ajout seul d'un remboursement (v1.4 phase 2, D-11). Porte son propre orgId (SCOPED_MODELS) :
+// les écritures hors requête (cron, webhook) se font en transaction non scopée avec orgId explicite, et le web le lit par
+// forOrg. stripeEventId nul pour les événements propres à Nolvi (plusieurs NULL admis par l'unique, comme paEventId).
+model RefundEvent {
+  id            String          @id @default(uuid())
+  orgId         String
+  refundId      String
+  kind          RefundEventKind
+  stripeEventId String?
+  actorUserId   String?
+  code          String?
+  occurredAt    DateTime        @default(now())
+  createdAt     DateTime        @default(now())
+  org           Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  refund        Refund          @relation(fields: [refundId], references: [id], onDelete: Cascade)
+
+  @@unique([refundId, stripeEventId])
+  @@index([orgId, refundId, occurredAt])
 }

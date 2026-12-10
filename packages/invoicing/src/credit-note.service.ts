@@ -25,6 +25,7 @@ import {
   type SellerLegalIdentity,
   type VatTotals,
 } from "@nolvi/shared";
+import { CREDIT_NOTE_ISSUED_HOOK, type CreditNoteIssuedHook } from "./credit-note-issued-hook";
 import { INVOICE_ISSUED_HOOK, type InvoiceIssuedHook } from "./invoice-issued-hook";
 import { allocateNextNumber } from "./invoice-numbering";
 import {
@@ -53,7 +54,11 @@ import {
 @Injectable()
 export class CreditNoteService {
   // Couture e-invoicing (D-07) : facultative, les specs qui construisent le service sans argument restent valides.
-  constructor(@Optional() @Inject(INVOICE_ISSUED_HOOK) private readonly issuedHook?: InvoiceIssuedHook) {}
+  constructor(
+    @Optional() @Inject(INVOICE_ISSUED_HOOK) private readonly issuedHook?: InvoiceIssuedHook,
+    // Phase 2 remboursement : couture propre à l'avoir, facultative elle aussi.
+    @Optional() @Inject(CREDIT_NOTE_ISSUED_HOOK) private readonly creditNoteHook?: CreditNoteIssuedHook,
+  ) {}
 
   // INV-09 — émet un avoir contre une facture ISSUED/PAID. UNE basePrisma.$transaction (numéro AV
   // rollback-safe). Cross-org : { id, orgId } explicite -> 404. Original DRAFT -> 403 (rien à corriger).
@@ -217,6 +222,8 @@ export class CreditNoteService {
       const dto = toInvoiceDto(issued);
       // D-07 : l'avoir n'appelle pas issueWithinTx, il appelle donc la couture lui-même, dans la même transaction.
       await this.issuedHook?.onIssued(tx, dto);
+      // Phase 2 remboursement : intention de remboursement écrite dans la même transaction, base de données seule.
+      await this.creditNoteHook?.onIssued(tx, dto);
       return dto;
     });
   }

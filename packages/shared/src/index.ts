@@ -87,3 +87,6 @@ export * from "./contracts/einvoicing";
 
 // Version du produit, source unique de la version annoncée par le serveur MCP (05 IN-06).
 export * from "./version";
+
+// v1.4 Phase 2 : contrat du remboursement sur avoir (statuts, canaux, codes d'échec bornés).
+export * from "./contracts/refund";

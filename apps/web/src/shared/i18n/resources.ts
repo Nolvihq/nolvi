@@ -5,6 +5,7 @@ import frCommon from "../../locales/fr/common.json";
 import frSettingsVat from "../../locales/fr/settings-vat.json";
 import frVat from "../../locales/fr/vat.json";
 import frEinvoicing from "../../locales/fr/einvoicing.json";
+import frRefund from "../../locales/fr/refund.json";
 import frShell from "../../locales/fr/shell.json";
 import frAuth from "../../locales/fr/auth.json";
 import frOnboarding from "../../locales/fr/onboarding.json";
@@ -38,6 +39,7 @@ import enCommon from "../../locales/en/common.json";
 import enSettingsVat from "../../locales/en/settings-vat.json";
 import enVat from "../../locales/en/vat.json";
 import enEinvoicing from "../../locales/en/einvoicing.json";
+import enRefund from "../../locales/en/refund.json";
 import enShell from "../../locales/en/shell.json";
 import enAuth from "../../locales/en/auth.json";
 import enOnboarding from "../../locales/en/onboarding.json";
@@ -73,6 +75,7 @@ export const NAMESPACES = [
   "settings-vat",
   "vat",
   "einvoicing",
+  "refund",
   "shell",
   "auth",
   "onboarding",
@@ -111,6 +114,7 @@ const fr: Record<Namespace, object> = {
   "settings-vat": frSettingsVat,
   "vat": frVat,
   "einvoicing": frEinvoicing,
+  "refund": frRefund,
   "shell": frShell,
   "auth": frAuth,
   "onboarding": frOnboarding,
@@ -147,6 +151,7 @@ const en: Record<Namespace, object> = {
   "settings-vat": enSettingsVat,
   "vat": enVat,
   "einvoicing": enEinvoicing,
+  "refund": enRefund,
   "shell": enShell,
   "auth": enAuth,
   "onboarding": enOnboarding,

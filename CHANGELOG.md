@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Build provenance attestations for the release images and artefacts, checked with `gh attestation verify` (see
   [docs/self-hosting.md](docs/self-hosting.md)).
+- Refunds on credit notes. Issuing a credit note on an invoice paid through Stripe refunds the collected amount to the
+  original payment method, the status shows on the credit note, and invoices paid outside Stripe get a refund to do
+  that the owner marks as done. Add the Stripe events `refund.updated`, `refund.failed`, `charge.dispute.created` and
+  `charge.dispute.closed` to your webhook endpoint: see "Refunds on credit notes" in [UPGRADE.md](UPGRADE.md).
 
 ### Changed
 - The Factur-X service runs on Python 3.13 (`python:3.13-slim`) instead of 3.12. See "Python 3.13 for Factur-X" in

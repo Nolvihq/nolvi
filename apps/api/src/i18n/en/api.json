@@ -112,5 +112,13 @@
       "client_secret_empty": "clientSecret must not be empty",
       "client_secret_max": "clientSecret must not exceed 500 characters"
     }
+  },
+  "refunds": {
+    "not_found": "Credit note not found in the organization.",
+    "mark_not_allowed": "This refund can no longer be marked as done by hand.",
+    "retry_not_allowed": "This refund cannot be retried.",
+    "state_changed": "The refund status has changed. Check it before trying again.",
+    "stripe_unverifiable": "Stripe is not answering: it cannot be checked that no refund has gone out. Try again later.",
+    "date_out_of_range": "The date must be between the credit note's issue date and today."
   }
 }

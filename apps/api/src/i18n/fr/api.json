@@ -112,5 +112,13 @@
       "client_secret_empty": "clientSecret ne peut pas être vide",
       "client_secret_max": "clientSecret ne doit pas dépasser 500 caractères"
     }
+  },
+  "refunds": {
+    "not_found": "Avoir introuvable dans l'organisation.",
+    "mark_not_allowed": "Ce remboursement ne peut plus être marqué comme fait à la main.",
+    "retry_not_allowed": "Ce remboursement ne peut pas être relancé.",
+    "state_changed": "Le statut du remboursement a changé. Vérifiez-le avant de recommencer.",
+    "stripe_unverifiable": "Stripe ne répond pas : impossible de vérifier qu'aucun remboursement n'est parti. Réessayez plus tard.",
+    "date_out_of_range": "La date doit être comprise entre l'émission de l'avoir et aujourd'hui."
   }
 }

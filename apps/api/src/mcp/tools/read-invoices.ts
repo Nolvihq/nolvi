@@ -32,14 +32,14 @@ function withoutTransmission(item: InvoiceListItemDto): Omit<InvoiceListItemDto,
 }
 
 // 07-06 : les drapeaux de pré-validation et de routage public sont faits pour le web ; la surface MCP reste figée.
-const WEB_ONLY_DETAIL_FIELDS: ReadonlySet<string> = new Set(["transmissionRulesApply", "dueDateRequired", "publicRoutingMode"]);
+// v1.4 P2 (D-21) : le plan et le statut de remboursement sont réservés à l'interface, jamais lus par un assistant.
+const WEB_ONLY_FIELDS = ["transmissionRulesApply", "dueDateRequired", "publicRoutingMode", "refundPlan", "creditNoteRefund"] as const;
+const WEB_ONLY_DETAIL_FIELDS: ReadonlySet<string> = new Set(WEB_ONLY_FIELDS);
 
-function withoutTransmissionFlags(
-  detail: InvoiceDetailDto,
-): Omit<InvoiceDetailDto, "transmissionRulesApply" | "dueDateRequired" | "publicRoutingMode"> {
+function withoutTransmissionFlags(detail: InvoiceDetailDto): Omit<InvoiceDetailDto, (typeof WEB_ONLY_FIELDS)[number]> {
   return Object.fromEntries(Object.entries(detail).filter(([key]) => !WEB_ONLY_DETAIL_FIELDS.has(key))) as Omit<
     InvoiceDetailDto,
-    "transmissionRulesApply" | "dueDateRequired" | "publicRoutingMode"
+    (typeof WEB_ONLY_FIELDS)[number]
   >;
 }
 

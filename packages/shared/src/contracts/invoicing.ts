@@ -11,6 +11,7 @@
 import type { VatTotals } from "../vat";
 import type { MissingLegalField } from "./legal-identity";
 import type { InvoiceTransmissionBadgeDto } from "./einvoicing";
+import type { RefundStatus } from "./refund";
 
 // === Enums const-object (miroirs des enums Prisma) ===
 
@@ -369,6 +370,16 @@ export interface InvoiceListItemDto {
 /** D-14 : routage d'une facture à un client public ; manuel tant que la PA ne prend pas le B2G. */
 export type PublicRoutingMode = "manual" | "via_pa";
 
+/**
+ * Plan de remboursement d'un futur avoir (v1.4 P2, D-01, C6) : calculé en base seulement, sans appel Stripe. Ni moyen
+ * de paiement ni motif de blocage : l'état du PaymentIntent et des litiges n'est vérifié qu'à l'envoi.
+ */
+export interface RefundPlanDto {
+  kind: "STRIPE" | "MANUAL" | "NONE";
+  amountCents: number | null; // montant encaissé à rendre ; null quand rien n'a été encaissé
+  amountDiffers: boolean; // D-08 : le montant encaissé diffère du total de l'avoir
+}
+
 /** Détail d'une facture : DTO complet + libellés résolus et avoir lié. */
 export interface InvoiceDetailDto extends InvoiceDto {
   clientName: string | null;
@@ -387,6 +398,10 @@ export interface InvoiceDetailDto extends InvoiceDto {
   roundingGapCents: number | null; // D-23 : non nul seulement si l'écart est non nul
   citedBy: { id: string; invoiceNumber: string | null }[]; // factures actives qui reprennent cet acompte (D-20)
   autoEmail: { status: DepositEmailStatus; at: string | null } | null; // D-19
+  // v1.4 P2 : null hors facture émise ou payée sans avoir (brouillon, avoir, facture déjà avoirée).
+  refundPlan: RefundPlanDto | null;
+  // Statut du remboursement de l'avoir de cette facture, null sans ligne Refund.
+  creditNoteRefund: { status: RefundStatus } | null;
 }
 
 /** Avertissement avant envoi d'une proposition (D-03) : acompte prévu et informations légales manquantes. Jamais bloquant. */

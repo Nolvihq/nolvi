@@ -1,0 +1,110 @@
+{
+  "card": {
+    "title": "Refund",
+    "reassurance": "Credit note {{number}} stays issued and valid, whatever the state of the refund.",
+    "facts_card": "{{amount}} refunded by card, requested on {{date}}",
+    "facts_sepa": "{{amount}} refunded by SEPA debit, requested on {{date}}",
+    "facts_generic": "{{amount}} to refund, requested on {{date}}",
+    "badge": {
+      "in_progress": "In progress",
+      "succeeded": "Refunded",
+      "failed": "Failed",
+      "blocked": "Blocked",
+      "manual_required": "To refund outside Stripe",
+      "manual_done": "Refunded outside Stripe",
+      "not_required": "No refund"
+    },
+    "polling": "Updating automatically.",
+    "in_progress": "The refund is in progress. It will show on the customer's payment method in the coming days.",
+    "in_progress_sepa": "A SEPA refund can take several days and can still fail after it was accepted.",
+    "succeeded": "{{amount}} refunded to the customer on {{date}}.",
+    "blocked_dispute_open": "The customer opened a dispute on this payment: the refund is on hold. Nolvi will resume it automatically if the dispute is won.",
+    "blocked_dispute_lost": "The dispute is lost: Stripe already took the funds back, so there is nothing left to refund through Stripe. If you settled with the customer another way, mark the refund as done.",
+    "blocked_unsettled": "The customer's SEPA debit is not settled yet: the refund is on hold. Nolvi will start it as soon as the payment settles.",
+    "manual_required": "This invoice was paid outside Stripe: Nolvi cannot refund the customer. Refund them yourself, then mark it here.",
+    "manual_window": "The payment is too old to be refunded through Stripe: Nolvi cannot refund the customer. Refund them yourself, then mark it here.",
+    "manual_multiple": "This invoice was paid with several payments: Nolvi cannot refund the customer automatically. Refund them yourself, then mark it here.",
+    "manual_fallback": "Nolvi could not prepare the automatic refund for this credit note. The customer has not been refunded. Refund them yourself, for example from your Stripe dashboard, then mark it here.",
+    "manual_done": "Refunded outside Stripe on {{date}} ({{method}}).",
+    "manual_note": "Note: {{note}}",
+    "not_required": "The payment was never collected: no refund is due.",
+    "owner_only": "Only the owner can act on this refund.",
+    "wait": "An action will be possible if the refund fails.",
+    "failed_generic": "The refund failed. The customer has not been refunded. Retry, or mark it as refunded outside Stripe if you settle with the customer another way.",
+    "failed_late_sepa": "The SEPA refund had been accepted, then the bank rejected it on {{date}}. The customer did not receive the money. Retry, or mark it as refunded outside Stripe.",
+    "failed_late_generic": "The refund had been accepted, then it failed on {{date}}. The customer did not receive the money. Retry, or mark it as refunded outside Stripe.",
+    "failed_bank_declined": "The refund was declined by the customer's bank. Retry, or mark it as refunded outside Stripe.",
+    "failed_insufficient_balance": "Your Stripe balance is too low for this refund. Top it up, then retry.",
+    "failed_already_refunded": "Stripe says this payment is already refunded. Check in Stripe, then mark the refund as done."
+  },
+  "history": {
+    "title": "History",
+    "show_more": "Show {{count}} earlier events",
+    "hide": "Hide earlier events"
+  },
+  "event": {
+    "CREATED": "Refund created",
+    "SUBMITTED": "Request sent to Stripe",
+    "PENDING": "Refund being processed",
+    "SUCCEEDED": "Refund confirmed by Stripe",
+    "FAILED": "Refund failed",
+    "BLOCKED": "Refund put on hold",
+    "RESUMED": "Refund resumed",
+    "NOT_REQUIRED": "No refund to make",
+    "RETRIED": "New attempt started",
+    "MANUAL_MARKED": "Marked as refunded outside Stripe",
+    "DISPUTE_NOTED": "Dispute reported",
+    "STRIPE_CANCELED": "Refund stopped on the Stripe side"
+  },
+  "action": {
+    "retry": "Retry the refund",
+    "mark_manual": "Mark as refunded outside Stripe"
+  },
+  "toast": {
+    "retry_ok": "Refund restarted.",
+    "retry_error": "Could not restart the refund. Try again.",
+    "conflict": "The refund status changed. Check it before trying again.",
+    "mark_ok": "Refund marked as done outside Stripe.",
+    "mark_owner_only": "Only the owner can mark a refund.",
+    "mark_error": "Could not save the refund. Try again.",
+    "created_stripe": "Credit note {{number}} created. Refund in progress.",
+    "created_manual": "Credit note {{number}} created. Refund to do outside Stripe."
+  },
+  "plan": {
+    "stripe": "{{amount}} will be refunded to the customer's original payment method automatically as soon as the credit note is created. A refund cannot be recalled.",
+    "manual": "This invoice was paid outside Stripe: Nolvi does not refund the customer. A \"To refund outside Stripe\" task will be added to the credit note.",
+    "amount_gap": "The refunded amount is what was actually collected ({{paid}}), not the credit note total ({{total}}).",
+    "confirm_refund": "Create credit note and refund"
+  },
+  "mark": {
+    "title_numbered": "Mark the refund of {{number}} as done outside Stripe?",
+    "title": "Mark this refund as done outside Stripe?",
+    "description": "Record a refund made outside Stripe, for example by bank transfer or cheque.",
+    "date_label": "Refund date",
+    "method_label": "Refund method",
+    "method_placeholder": "Choose a method",
+    "method": {
+      "transfer": "Bank transfer",
+      "check": "Cheque",
+      "other": "Other"
+    },
+    "note_label": "Note (optional)",
+    "note_help": "Visible to members of the organization. 500 characters at most.",
+    "irreversible": "This cannot be undone. Nolvi sends no money: it records a refund that has already been made.",
+    "stripe_stop": "Nolvi will no longer send a Stripe refund for this credit note.",
+    "confirm": "Mark as refunded",
+    "confirm_pending": "Saving…",
+    "cancel": "Do not mark as refunded",
+    "date_error": "The date must be between the credit note's issue date and today.",
+    "date_required": "Refund date required.",
+    "method_required": "Refund method required.",
+    "note_error": "The note cannot exceed 500 characters."
+  },
+  "pointer": {
+    "label": "Customer refund:",
+    "link": "View credit note {{number}}"
+  },
+  "sr": {
+    "status_changed": "Refund status: {{label}}"
+  }
+}

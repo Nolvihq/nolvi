@@ -37,6 +37,8 @@ const READ_TOOLS = REVIEWED_TOOLS.filter((name) => !WRITE_TOOLS.has(name));
 // Mots d'action interdits dans un nom ou une description d'outil : émettre, envoyer, signer, supprimer, annuler,
 // transmettre à une plateforme agréée restent dans Nolvi (D-11). Vérifiés dans les deux langues (I18N-01, D-24) :
 // les mots anglais comme mots entiers avec leurs formes (issued, sending, deleted...), les verbes français en sous-chaîne.
+// Phase 2 : le remboursement reste une action owner de l'interface (D-01, D-21). « refund » couvre refunds, refunded,
+// refunding ; « rembours » (sous-chaîne) couvre rembourser, remboursement, remboursé.
 const FORBIDDEN_WORDS = [
   "issue",
   "send",
@@ -49,8 +51,10 @@ const FORBIDDEN_WORDS = [
   "signer",
   "supprimer",
   "transmettre",
+  "refund",
+  "rembours",
 ];
-const FRENCH_FORBIDDEN = ["émettre", "envoyer", "signer", "supprimer", "transmettre"];
+const FRENCH_FORBIDDEN = ["émettre", "envoyer", "signer", "supprimer", "transmettre", "rembours"];
 const ENGLISH_FORBIDDEN = FORBIDDEN_WORDS.filter((word) => !FRENCH_FORBIDDEN.includes(word));
 
 // « issue » reconnaît issue, issues, issued, issuing ; « cancel » reconnaît canceled, cancelling, etc.

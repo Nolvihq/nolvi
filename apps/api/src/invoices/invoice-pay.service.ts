@@ -22,6 +22,7 @@ import {
   isPayablePaymentIntent,
 } from "@nolvi/payments";
 import { CollectionNoticeService } from "../einvoicing/collection-notice.service";
+import { RefundRowsWriter } from "../refunds/refund-rows.writer";
 import {
   buildKeyring,
   currentSecret,
@@ -43,12 +44,14 @@ import {
 //   token JAMAIS loggés (T-3-card / T-02-27).
 //
 // cancelPendingPayments (D-17) : à la création d'un avoir, annule best-effort les PaymentIntents en
-//   attente de la facture (Payments -> FAILED). Ne fait jamais échouer l'avoir.
+//   attente de la facture (Payments -> FAILED). Ne fait jamais échouer l'avoir. Retourne les ids des Payments encore
+//   PENDING (annulation non confirmée : prélèvement en cours) : le contrôleur les passe au remboursement (entrée B, 02-07).
 //
 // markInvoicePaid (INV-08, T-02-25) : sur payment_intent.succeeded d'un Payment portant invoiceId, la
 //   facture passe ISSUED->PAID forward-only + paidAt. IDEMPOTENT : updateMany gardé status='ISSUED' ->
 //   0 ligne si déjà PAID (rejouer l'event = no-op). Org résolue via le Payment (jamais metadata, T-3-iso).
-//   Si la facture est déjà avoirée, aucune transition, avertissement journalisé pour traitement humain.
+//   Si la facture est déjà avoirée, aucune transition : le paiement tardif est remboursé par une ligne Refund (entrée C,
+//   02-07) ; sans paiement identifié, avertissement journalisé pour traitement humain.
 //
 // markInvoicePaidManually (D-13) : l'owner marque payée une facture réglée hors Stripe (virement, chèque,
 //   autre) avec date et moyen. Même transition verrouillée que le webhook (transitionToPaid), mais ici chaque
@@ -110,6 +113,7 @@ export class InvoicePayService {
     @Inject(PaymentService) private readonly payments: PaymentService,
     @Inject(STRIPE_CLIENT) private readonly stripe: StripeLike,
     @Inject(CollectionNoticeService) private readonly collection: CollectionNoticeService,
+    @Inject(RefundRowsWriter) private readonly refundRows: RefundRowsWriter,
   ) {
     // PROD-02 : repli sur le secret legacy signalé une seule fois par boot (service singleton).
     const warning = legacyFallbackWarning(buildKeyring(process.env));
@@ -337,7 +341,7 @@ export class InvoicePayService {
 
   // D-17 : annule (best-effort) les PaymentIntents en attente d'une facture qui vient d'être avoirée.
   // Ne lève JAMAIS : l'avoir est déjà commité et ne doit pas échouer.
-  async cancelPendingPayments(orgId: string, invoiceId: string): Promise<void> {
+  async cancelPendingPayments(orgId: string, invoiceId: string): Promise<string[]> {
     let pending: PendingPaymentRow[];
     try {
       pending = (await forOrg(orgId).payment.findMany({
@@ -347,11 +351,13 @@ export class InvoicePayService {
       this.logger.warn(
         `Annulation des paiements en attente de la facture ${invoiceId} incomplète (avoir) : à vérifier`,
       );
-      return;
+      return [];
     }
+    const stillPending: string[] = [];
     for (const payment of pending) {
-      await this.cancelPendingPayment(orgId, invoiceId, payment);
+      if (!(await this.cancelPendingPayment(orgId, invoiceId, payment))) stillPending.push(payment.id);
     }
+    return stillPending;
   }
 
   // CR-02 : Payment FAILED uniquement après annulation CONFIRMÉE par Stripe. Sinon il reste PENDING :
@@ -360,7 +366,7 @@ export class InvoicePayService {
     orgId: string,
     invoiceId: string,
     payment: PendingPaymentRow,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       const cancelled = await this.stripe.paymentIntents.cancel(payment.stripePaymentIntentId);
       if (cancelled.status !== "canceled") {
@@ -371,7 +377,7 @@ export class InvoicePayService {
       this.logger.warn(
         `PaymentIntent de la facture ${invoiceId} non annulé (avoir) : à vérifier dans Stripe`,
       );
-      return;
+      return false;
     }
     try {
       await forOrg(orgId).payment.updateMany({
@@ -383,6 +389,8 @@ export class InvoicePayService {
         `Paiement de la facture ${invoiceId} annulé dans Stripe mais statut non mis à jour (avoir) : à vérifier`,
       );
     }
+    // Annulation confirmée par Stripe : aucun argent n'est en route, même si l'écriture locale a échoué.
+    return true;
   }
 
   // CR-03 : appelé pour chaque payment_intent.succeeded, y compris lorsque Stripe rejoue l'event après
@@ -391,10 +399,10 @@ export class InvoicePayService {
   async markInvoicePaidForPaymentIntent(paymentIntentId: string): Promise<void> {
     const payment = await basePrisma.payment.findUnique({
       where: { stripePaymentIntentId: paymentIntentId },
-      select: { orgId: true, invoiceId: true, status: true },
+      select: { id: true, orgId: true, invoiceId: true, status: true },
     });
     if (!payment?.invoiceId || payment.status !== "PAID") return;
-    await this.markInvoicePaid(payment.orgId, payment.invoiceId);
+    await this.markInvoicePaid(payment.orgId, payment.invoiceId, payment.id);
   }
 
   // INV-08 (T-02-25) : transition forward-only ISSUED->PAID, idempotente. updateMany gardé
@@ -402,7 +410,9 @@ export class InvoicePayService {
   // WR-07 : vérification d'avoir et transition sous verrou FOR UPDATE (comme createCreditNote) : un avoir
   // commité pendant la capture ne peut plus être ignoré.
   // D-17 : facture déjà avoirée -> pas de transition (le Payment reste PAID, trace de l'encaissement).
-  async markInvoicePaid(orgId: string, invoiceId: string): Promise<void> {
+  // Entrée C (02-07) : `paymentId` est le Payment PAID qui déclenche l'appel (webhook seulement) ; sur une facture déjà
+  // avoirée il devient une ligne de remboursement. Les appelants manuels ne le passent pas.
+  async markInvoicePaid(orgId: string, invoiceId: string, paymentId?: string): Promise<void> {
     await basePrisma.$transaction(async (tx) => {
       // forOrg ne scope pas le SQL brut (Pitfall 2) : orgId explicite.
       const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Invoice"
@@ -412,9 +422,14 @@ export class InvoicePayService {
 
       const creditNote = await tx.invoice.findFirst({ where: { correctedInvoiceId: invoiceId, orgId } });
       if (creditNote) {
-        this.logger.warn(
-          `Paiement reçu sur la facture ${invoiceId} annulée par un avoir : remboursement manuel requis`,
-        );
+        const scheduled = paymentId != null && (await this.scheduleLateRefund(tx, orgId, invoiceId, creditNote.id, paymentId));
+        if (scheduled) {
+          this.logger.log(`Paiement reçu sur la facture ${invoiceId} annulée par un avoir : remboursement automatique programmé`);
+        } else {
+          this.logger.warn(
+            `Paiement reçu sur la facture ${invoiceId} annulée par un avoir : remboursement manuel requis`,
+          );
+        }
         return;
       }
       const updated = await this.transitionToPaid(tx, orgId, invoiceId, new Date(), null);
@@ -431,6 +446,23 @@ export class InvoicePayService {
         }
       }
     });
+  }
+
+  // Entrée C : le Payment PAID qui arrive après l'avoir donne (ou réveille, ou rouvre) la ligne de remboursement, dans la
+  // transaction verrouillée de la facture. Le statut de la facture n'est jamais changé. true : un remboursement est dû.
+  private async scheduleLateRefund(
+    tx: BaseTransaction,
+    orgId: string,
+    invoiceId: string,
+    creditNoteId: string,
+    paymentId: string,
+  ): Promise<boolean> {
+    const paid = await tx.payment.findFirst({
+      where: { id: paymentId, orgId, invoiceId, status: "PAID" },
+      select: { amountCents: true },
+    });
+    if (paid == null) return false;
+    return this.refundRows.ensureForLatePayment(tx, { orgId, creditNoteId, invoiceId, paymentId, amountCents: paid.amountCents });
   }
 
   // D-13 : marquage manuel par l'owner. 404 cross-org (verrou orgId explicite), 400 avoir / DRAFT / date

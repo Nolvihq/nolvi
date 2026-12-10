@@ -21,6 +21,6 @@ export {
   derivePaymentToken,
   isPayablePaymentIntent,
 } from "./stripe.tokens";
-export type { StripeLike } from "./stripe.tokens";
+export type { StripeLike, StripeRefundLike, StripeDisputeLike } from "./stripe.tokens";
 
 export { stripeProvider } from "./stripe.provider";
