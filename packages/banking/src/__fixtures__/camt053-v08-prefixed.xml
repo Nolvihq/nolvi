@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ns:Document xmlns:ns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <ns:BkToCstmrStmt>
+    <ns:GrpHdr><ns:MsgId>STMT-V08</ns:MsgId><ns:CreDtTm>2026-12-10T06:00:00</ns:CreDtTm></ns:GrpHdr>
+    <ns:Stmt>
+      <ns:Id>S0001</ns:Id>
+      <ns:CreDtTm>2026-12-10T06:00:00</ns:CreDtTm>
+      <ns:Acct><ns:Id><ns:Othr><ns:Id>00012345678</ns:Id></ns:Othr></ns:Id></ns:Acct>
+      <ns:Ntry>
+        <ns:Amt Ccy="EUR">1200.00</ns:Amt>
+        <ns:CdtDbtInd>CRDT</ns:CdtDbtInd>
+        <ns:Sts><ns:Cd>BOOK</ns:Cd></ns:Sts>
+        <ns:BookgDt><ns:Dt>2026-12-05</ns:Dt></ns:BookgDt>
+        <ns:ValDt><ns:DtTm>2026-12-05T00:00:00</ns:DtTm></ns:ValDt>
+        <ns:AcctSvcrRef>REF0001</ns:AcctSvcrRef>
+        <ns:NtryDtls><ns:TxDtls>
+          <ns:RltdPties><ns:Dbtr><ns:Pty><ns:Nm>Soci&#233;t&#233; Exemple &amp; Fils</ns:Nm></ns:Pty></ns:Dbtr></ns:RltdPties>
+          <ns:RmtInf><ns:Ustrd><![CDATA[PAIEMENT FACTURE FA-2026-0001 & co]]></ns:Ustrd></ns:RmtInf>
+        </ns:TxDtls></ns:NtryDtls>
+      </ns:Ntry>
+      <ns:Ntry>
+        <ns:Amt Ccy="EUR">20.00</ns:Amt>
+        <ns:CdtDbtInd>DBIT</ns:CdtDbtInd>
+        <ns:Sts><ns:Cd>BOOK</ns:Cd></ns:Sts>
+        <ns:BookgDt><ns:Dt>2026-12-09</ns:Dt></ns:BookgDt>
+        <ns:ValDt><ns:Dt>2026-12-09</ns:Dt></ns:ValDt>
+      </ns:Ntry>
+    </ns:Stmt>
+  </ns:BkToCstmrStmt>
+</ns:Document>
