@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { BankMatchKind, BankTransactionStatus, type BankTransactionDto, type BankTransactionInvoiceDto } from "@nolvi/shared";
 import { describe, expect, it } from "vitest";
+import { BankBatchButton } from "./bank-batch-button";
 import { BankTransactionsTable, type BankTransactionsTableProps } from "./bank-transactions-table";
 
 // Liste des crédits reçus : rendu statique en français (sans DOM, les interactions sont couvertes à l'UAT).
@@ -124,5 +125,58 @@ describe("BankTransactionsTable en français", () => {
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;img");
+  });
+});
+
+describe("actions par crédit", () => {
+  it("propose valider et ignorer sur une ligne à vérifier", () => {
+    const html = render({ items: [REVIEW] });
+
+    expect(html).toContain("Valider");
+    expect(html).toContain("Ignorer");
+    expect(html).toContain("Choisir une facture");
+  });
+
+  it("propose seulement ignorer et choisir une facture sur un crédit sans correspondance", () => {
+    const html = render({ items: [UNMATCHED] });
+
+    expect(html).not.toContain("Valider");
+    expect(html).toContain("Ignorer");
+    expect(html).toContain("Choisir une facture");
+  });
+
+  it("n'offre aucune action sur un crédit déjà validé", () => {
+    const html = render({ items: [{ ...SAFE, status: BankTransactionStatus.CONFIRMED, confirmable: false }] });
+
+    expect(html).not.toContain("Ignorer");
+    expect(html).not.toContain("Choisir une facture");
+  });
+
+  it("affiche le refus du serveur sous la ligne concernée", () => {
+    const html = render({ rowErrors: { "t-review": "Facture déjà payée" } });
+
+    expect(html).toContain("Facture déjà payée");
+    expect(html).toContain('role="alert"');
+  });
+
+  it("désactive les contrôles d'une ligne en cours d'envoi", () => {
+    const html = render({ items: [REVIEW], pendingIds: new Set(["t-review"]) });
+
+    expect(html.match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("BankBatchButton", () => {
+  it("annonce le nombre de correspondances sûres cochées", () => {
+    const html = renderToStaticMarkup(<BankBatchButton count={3} pending={false} onConfirm={() => undefined} />);
+
+    expect(html).toContain("Valider les 3 correspondances sûres");
+    expect(html).not.toContain("disabled");
+  });
+
+  it("est désactivé sans correspondance cochée", () => {
+    const html = renderToStaticMarkup(<BankBatchButton count={0} pending={false} onConfirm={() => undefined} />);
+
+    expect(html).toContain("disabled");
   });
 });

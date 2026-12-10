@@ -3,6 +3,7 @@ import {
   BANK_CONFIRM_BATCH_MAX,
   BankMatchKind,
   BankTransactionStatus,
+  type BankConfirmBatchResultDto,
   type BankTransactionDto,
   type InvoiceListItemDto,
 } from "@nolvi/shared";
@@ -10,12 +11,14 @@ import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import {
   apiErrorMessage,
+  batchSummaryKey,
   batchIds,
   formatAmount,
   formatGap,
   initialSelection,
   matchLabelKey,
   openInvoiceChoices,
+  rowErrorsFrom,
   statusLabelKey,
   toggleSelection,
 } from "./model";
@@ -159,5 +162,41 @@ describe("formatAmount", () => {
     expect(formatAmount("1200.00", "EUR")).toMatch(/^1\s?200,00\s€$/);
     await i18n.changeLanguage("en");
     expect(formatAmount("1200.00", "EUR")).toBe("€1,200.00");
+  });
+});
+
+const MIXED: BankConfirmBatchResultDto = {
+  confirmed: 2,
+  failed: 1,
+  results: [
+    { id: "a", ok: true, invoiceId: "inv-a" },
+    { id: "b", ok: false, errorKey: "api.banking.already_paid", message: "Facture déjà payée" },
+    { id: "c", ok: true, invoiceId: "inv-c" },
+  ],
+};
+
+describe("batchSummaryKey", () => {
+  it("annonce un lot complet quand rien n'a échoué", () => {
+    expect(batchSummaryKey({ confirmed: 3, failed: 0, results: [] })).toBe("banking:batch.done");
+  });
+
+  it("annonce un lot partiel dès qu'un crédit est refusé", () => {
+    expect(batchSummaryKey(MIXED)).toBe("banking:batch.partial");
+  });
+
+  it.each(["fr", "en"])("les deux clés existent en %s", async (lang) => {
+    await i18n.changeLanguage(lang);
+    expect(i18n.exists("banking:batch.done", { count: 2 })).toBe(true);
+    expect(i18n.exists("banking:batch.partial")).toBe(true);
+  });
+});
+
+describe("rowErrorsFrom", () => {
+  it("associe chaque refus à son crédit et omet les succès", () => {
+    expect(rowErrorsFrom(MIXED)).toEqual({ b: "Facture déjà payée" });
+  });
+
+  it("renvoie un objet vide sans refus", () => {
+    expect(rowErrorsFrom({ confirmed: 1, failed: 0, results: [{ id: "a", ok: true, invoiceId: "x" }] })).toEqual({});
   });
 });
