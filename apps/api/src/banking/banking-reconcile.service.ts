@@ -21,7 +21,7 @@ import {
 import { I18nService } from "nestjs-i18n";
 import type { ApiLocale } from "../i18n/locale";
 import { translateExceptionBody, type I18nErrorBody } from "../i18n/translate-exception";
-import { InvoicePayService } from "../invoices/invoice-pay.service";
+import { InvoicePayService, type BaseTransaction } from "../invoices/invoice-pay.service";
 
 // Validation d'un crédit rapproché : la facture est marquée payée par virement par le chemin « marquer payée » existant
 // (verrou de ligne, refus, avis de recouvrement 212), puis le crédit passe à CONFIRMED. Ce service n'appelle jamais le
@@ -40,9 +40,9 @@ export class BankingReconcileService {
   /**
    * Valide un crédit ouvert contre la facture proposée, ou contre la facture choisie par l'owner (obligatoire pour un
    * crédit non rapproché). Un crédit à vérifier (REVIEW) se valide ici, jamais en lot : c'est une action explicite de
-   * l'owner. Ordre : facture payée d'abord (le verrou de ligne de la facture rend la validation idempotente : un double
-   * clic ou deux crédits pour une facture donnent un 409 au perdant), puis annulation des paiements en attente, puis
-   * crédit CONFIRMED.
+   * l'owner. Le crédit est réservé CONFIRMED dans la transaction qui paie la facture (verrou de ligne de la facture +
+   * mise à jour conditionnelle du crédit) : un double clic, deux crédits pour une facture ou un crédit pour deux
+   * factures donnent un 409 au perdant, qui ne paie rien. Les paiements carte en attente sont annulés ensuite.
    */
   async confirm(
     orgId: string,
@@ -134,20 +134,37 @@ export class BankingReconcileService {
     // refuserait la date. Un jour de valeur avant l'émission reste refusé par ce service (paid_date_before_issue).
     const today = parisToday(new Date());
     const paidAt = transaction.valueDate < today ? transaction.valueDate : today;
-    await this.invoicePay.markInvoicePaidManually(orgId, targetId, { paidAt, method: InvoicePaymentMethod.TRANSFER });
-    await this.invoicePay.cancelPendingPayments(orgId, targetId);
-    const confirmed = await this.banking.markConfirmed(orgId, transaction.id, targetId, userId);
-    if (!confirmed) {
-      // Le crédit a été décidé entre la lecture et ici. La facture, elle, est bien payée par ce virement : l'état reste
-      // cohérent (le crédit décidé garde sa décision), mais un humain doit pouvoir le retrouver.
-      this.logger.warn(
-        `Crédit décidé pendant sa validation org=${orgId} transaction=${transaction.id} facture=${targetId}`,
-      );
-    }
-    this.logger.log(
-      `Crédit validé org=${orgId} transaction=${transaction.id} facture=${targetId} appliqué=${confirmed}`,
+    // Le crédit est réservé (CONFIRMED) dans la transaction qui paie la facture, sous le verrou de celle-ci : un second
+    // appel sur le même crédit attend la fin du premier, ne trouve plus le crédit ouvert et échoue en 409 sans rien payer.
+    await this.invoicePay.markInvoicePaidManually(
+      orgId,
+      targetId,
+      { paidAt, method: InvoicePaymentMethod.TRANSFER },
+      (tx) => this.claimCredit(tx, orgId, userId, transaction.id, targetId),
     );
+    await this.invoicePay.cancelPendingPayments(orgId, targetId);
+    this.logger.log(`Crédit validé org=${orgId} transaction=${transaction.id} facture=${targetId}`);
     return targetId;
+  }
+
+  // Passe le crédit à CONFIRMED par une mise à jour conditionnelle sur les statuts ouverts : une seule ligne modifiée ou
+  // 409. Le SQL passe par le client de la transaction de paiement, avec l'orgId explicite dans le where.
+  private async claimCredit(
+    tx: BaseTransaction,
+    orgId: string,
+    userId: string,
+    transactionId: string,
+    invoiceId: string,
+  ): Promise<void> {
+    const claimed = await tx.bankTransaction.updateMany({
+      where: {
+        id: transactionId,
+        orgId,
+        status: { in: [BankTransactionStatus.SUGGESTED, BankTransactionStatus.UNMATCHED] },
+      },
+      data: { status: BankTransactionStatus.CONFIRMED, invoiceId, decidedById: userId, decidedAt: new Date() },
+    });
+    if (claimed.count !== 1) throw this.notConfirmable();
   }
 
   // La facture choisie est relue dans l'org (jamais un id étranger) et doit être dans la devise du crédit.

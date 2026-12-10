@@ -25,7 +25,8 @@ and credits per organization. Nx tags: `type:domain`, `scope:banking`.
 - `matchCredits(credits, invoices)`: pure decision table, safe / review / unmatched, with duplicate-claim downgrade.
 - `BankingService` (`src/banking.service.ts`): `recordImport`, `listMatchableCredits(orgId, importId?)` (every open
   credit of the org when `importId` is omitted), `applyMatches`, `getTransaction`, `listTransactions`,
-  `statementUpTo`, `markConfirmed`.
+  `statementUpTo`. The confirmation itself (credit set to CONFIRMED) runs inside the invoice payment transaction, in
+  `apps/api/src/banking/banking-reconcile.service.ts`.
 
 ## Org isolation notes
 

@@ -207,18 +207,6 @@ export class BankingService {
   }
 
   /**
-   * Passe un crédit encore ouvert à CONFIRMED avec sa facture et l'auteur de la décision. Conditionnel sur le statut :
-   * faux si le crédit a été validé ou ignoré entre-temps.
-   */
-  async markConfirmed(orgId: string, id: string, invoiceId: string, userId: string): Promise<boolean> {
-    const updated = await forOrg(orgId).bankTransaction.updateMany({
-      where: { id, orgId, status: { in: OPEN_STATUSES } },
-      data: { status: BankTransactionStatus.CONFIRMED, invoiceId, decidedById: userId, decidedAt: new Date() },
-    });
-    return updated.count > 0;
-  }
-
-  /**
    * Passe un crédit encore ouvert à IGNORED : la proposition (facture, nature, écart) est effacée, l'auteur et la date de
    * la décision sont enregistrés. Conditionnel sur le statut : faux si le crédit est validé, déjà ignoré ou absent.
    * Un ré-import ne le ramène pas : l'empreinte reste en base et le rapprochement ne touche que les crédits ouverts.
