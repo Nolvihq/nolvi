@@ -32,7 +32,9 @@ interface OpenFrame {
 }
 
 const FORBIDDEN_DECLARATION = /<!\s*(?:DOCTYPE|ENTITY)/i;
-const ATTRIBUTE = /([^\s=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+// Nom ancré au début d'un mot (précédé d'un blanc ou du début du texte) : sans cette ancre, chaque position d'un long
+// mot sans « = » relance un balayage jusqu'à la fin du mot, soit un temps quadratique sur une balise de 64 Ko.
+const ATTRIBUTE = /(?<![^\s])([^\s=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const REFERENCE = /&(?:#([0-9]+)|#[xX]([0-9a-fA-F]+)|([A-Za-z][A-Za-z0-9]*));|&/g;
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   amp: "&",
