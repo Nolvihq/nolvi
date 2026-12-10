@@ -518,6 +518,25 @@ describe("e2e BANK-04 : valider, choisir une facture, ignorer, valider en lot (P
       expect(await creditRow(credit.transactionId)).toMatchObject({ status: "CONFIRMED", invoiceId: credit.invoiceId });
     });
 
+    it("un crédit validé en même temps vers deux factures différentes : une seule payée, l'autre reste émise, 409 pour le perdant (T-05-38)", async () => {
+      const transactionId = await unmatchedCredit();
+      const first = await issuedInvoice();
+      const second = await issuedInvoice();
+
+      const results = await Promise.all([
+        confirm(transactionId, { invoiceId: first.id }),
+        confirm(transactionId, { invoiceId: second.id }),
+      ]);
+
+      expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
+      const statuses = [(await invoiceRow(first.id)).status, (await invoiceRow(second.id)).status].sort();
+      expect(statuses).toEqual(["ISSUED", "PAID"]);
+      const row = await creditRow(transactionId);
+      expect(row.status).toBe("CONFIRMED");
+      const winner = results[0].status === 200 ? first : second;
+      expect(row.invoiceId).toBe(winner.id);
+    });
+
     it("deux crédits qui proposent la même facture, validés ensemble : une seule réussit", async () => {
       const invoice = await issuedInvoice();
       sequence += 1;
