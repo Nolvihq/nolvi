@@ -63,23 +63,41 @@ export class BankingImportService {
     // La fin de période d'un relevé ne peut pas être dans le futur : la fraîcheur affichée au propriétaire en dépend.
     const today = parisToday(new Date());
     const periodTo = statement.periodTo > today ? today : statement.periodTo;
+    // Un relevé entièrement futur ramène la fin à aujourd'hui : le début ne peut pas la dépasser.
+    const periodFrom =
+      statement.periodFrom !== null && statement.periodFrom > periodTo ? periodTo : statement.periodFrom;
 
     const recorded = await this.banking.recordImport(orgId, {
       format: statement.format,
       accountLabel: statement.accountLabel,
-      periodFrom: statement.periodFrom,
+      periodFrom,
       periodTo,
       credits: fingerprintCredits(statement.credits),
       createdById: userId,
     });
 
-    // Rapprochement des crédits créés par cet import (le plan 05-08 l'étend à tous les crédits ouverts de l'org).
-    const created = await this.banking.listMatchableCredits(orgId, recorded.importId);
-    const results = matchCredits(created, await loadOpenInvoices(orgId));
+    // À chaque import, tous les crédits ouverts de l'org sont rapprochés de nouveau (CONTEXT « à chaque import ») :
+    // un virement arrivé avant sa facture trouve sa proposition, une proposition dont la facture a été payée entre-temps
+    // retombe, et deux virements pour une même facture, même venus de deux imports, passent à vérifier. L'ensemble est
+    // décidé en un seul appel pour que les doubles paiements soient vus. Un crédit validé ou ignoré n'est jamais relu :
+    // il a quitté UNMATCHED et SUGGESTED.
+    const [openCredits, createdCredits, invoices] = await Promise.all([
+      this.banking.listMatchableCredits(orgId),
+      this.banking.listMatchableCredits(orgId, recorded.importId),
+      loadOpenInvoices(orgId),
+    ]);
+    const results = matchCredits(openCredits, invoices);
     await this.banking.applyMatches(orgId, results);
+    // Les compteurs ne portent que sur les crédits créés par cet import.
+    const ownResults = new Map(
+      createdCredits.flatMap((credit) => {
+        const result = results.get(credit.id);
+        return result === undefined ? [] : [[credit.id, result] as const];
+      }),
+    );
 
     this.logger.log(
-      `Relevé importé org=${orgId} import=${recorded.importId} crédits=${statement.credits.length} créés=${recorded.created} doublons=${recorded.duplicates} sûrs=${countKind(results, "SAFE")}`,
+      `Relevé importé org=${orgId} import=${recorded.importId} crédits=${statement.credits.length} créés=${recorded.created} doublons=${recorded.duplicates} sûrs=${countKind(ownResults, "SAFE")} ouverts=${openCredits.length}`,
     );
     return {
       importId: recorded.importId,
@@ -90,9 +108,9 @@ export class BankingImportService {
       created: recorded.created,
       duplicates: recorded.duplicates,
       skippedNonCredit: statement.skippedNonCredit,
-      safe: countKind(results, "SAFE"),
-      review: countKind(results, "REVIEW"),
-      unmatched: countKind(results, "UNMATCHED"),
+      safe: countKind(ownResults, "SAFE"),
+      review: countKind(ownResults, "REVIEW"),
+      unmatched: countKind(ownResults, "UNMATCHED"),
     };
   }
 
