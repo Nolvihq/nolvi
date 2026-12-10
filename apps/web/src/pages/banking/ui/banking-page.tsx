@@ -121,15 +121,18 @@ export function BankingPage() {
     });
 
   // Une action sur un seul crédit : refus du serveur affiché sous la ligne, jamais en toast (il faut le relier à sa ligne).
-  const runRowAction = async (id: string, action: () => Promise<unknown>, successMessage: string) => {
+  // Renvoie vrai si l'action a abouti.
+  const runRowAction = async (id: string, action: () => Promise<unknown>, successMessage: string): Promise<boolean> => {
     setPending([id], true);
     setRowErrors((current) => withoutKey(current, id));
     try {
       await action();
       toast.success(successMessage);
+      return true;
     } catch (error) {
       const message = apiErrorMessage(error) ?? t("banking:table.action_failed");
       setRowErrors((current) => ({ ...current, [id]: message }));
+      return false;
     } finally {
       setPending([id], false);
     }
@@ -137,19 +140,27 @@ export function BankingPage() {
 
   const handleConfirm = async (target: ConfirmTarget) => {
     setConfirmPending(null);
-    await runRowAction(
+    const confirmed = await runRowAction(
       target.id,
       () => confirmOne.mutateAsync({ id: target.id, invoiceId: target.invoiceId }),
       t("banking:table.confirmed_toast"),
     );
-    setChosenInvoices((current) => withoutKey(current, target.id));
+    // Le choix de l'owner survit à un refus (409...) : il peut relire le motif sans re-choisir la facture.
+    if (confirmed) setChosenInvoices((current) => withoutKey(current, target.id));
   };
 
   // La confirmation nomme la facture : sans facture connue (liste pas encore chargée), rien n'est envoyé.
   const requestConfirm = (id: string) => {
     const item = items.find((candidate) => candidate.id === id);
     if (!item) return;
-    setConfirmPending(confirmTarget(item, chosenInvoices[id], invoiceChoices));
+    const target = confirmTarget(item, chosenInvoices[id], invoiceChoices);
+    // La facture choisie a quitté la liste des factures ouvertes (payée entre-temps) : on le dit au lieu de ne rien faire.
+    if (target === null && chosenInvoices[id] !== undefined) {
+      setChosenInvoices((current) => withoutKey(current, id));
+      setRowErrors((current) => ({ ...current, [id]: t("banking:table.chosen_invoice_gone") }));
+      return;
+    }
+    setConfirmPending(target);
   };
 
   const handleIgnore = (id: string) =>

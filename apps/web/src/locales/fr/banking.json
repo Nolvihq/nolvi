@@ -65,6 +65,7 @@
     "choose_invoice": "Choisir une facture",
     "no_open_invoice": "Aucune facture ouverte",
     "action_failed": "L'action a échoué. Réessayez.",
+    "chosen_invoice_gone": "La facture choisie n'est plus à payer (réglée entre-temps ?). Choisissez-en une autre.",
     "confirmed_toast": "Virement validé, facture payée.",
     "ignored_toast": "Virement ignoré.",
     "first_use_title": "Aucun relevé importé",

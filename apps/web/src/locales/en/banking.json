@@ -65,6 +65,7 @@
     "choose_invoice": "Choose an invoice",
     "no_open_invoice": "No open invoice",
     "action_failed": "The action failed. Try again.",
+    "chosen_invoice_gone": "The chosen invoice is no longer payable (settled in the meantime?). Choose another one.",
     "confirmed_toast": "Transfer confirmed, invoice paid.",
     "ignored_toast": "Transfer ignored.",
     "first_use_title": "No statement imported yet",
