@@ -60,8 +60,26 @@ export const CSV_COLUMN_ALIASES: Readonly<Record<CsvColumnRole, readonly string[
   currency: ["devise", "currency"],
 };
 
-/** Intitulés (sous forme normalisée) qui ne sont jamais un montant : soldes, frais, devise étrangère, taux de change. */
-export const CSV_HEADER_EXCLUSIONS: readonly string[] = ["solde", "balance", "fee", "frais", "foreign", "exchange"];
+/**
+ * Mots qui, dans un intitulé (sous forme normalisée), l'écartent des colonnes de montant : soldes, frais, devise
+ * étrangère, taux de change, et noms de tiers ou de moyens de paiement que les alias à préfixe `credit*` ou `debit*`
+ * attraperaient (`Creditor Name`, `Credit Card`, `Créditeur IBAN`). `Crédit (EUR)` et `Crédit euros` restent des montants.
+ */
+export const CSV_HEADER_EXCLUSIONS: readonly string[] = [
+  "solde",
+  "balance",
+  "fee",
+  "frais",
+  "foreign",
+  "exchange",
+  "creditor",
+  "debtor",
+  "name",
+  "nom",
+  "card",
+  "carte",
+  "iban",
+];
 
 /** Statuts de ligne ignorés (la ligne n'est pas un crédit réglé). Un statut inconnu ou vide ne fait rien perdre. */
 export const CSV_SKIPPED_STATUSES: ReadonlySet<string> = new Set([

@@ -173,6 +173,33 @@ describe("colonne de sens (montant non signé)", () => {
   });
 });
 
+describe("colonnes crédit et débit : un nom de tiers n'est jamais la colonne des montants (WR-06)", () => {
+  it.each([
+    ["Creditor Name"],
+    ["Creditor name"],
+    ["Créditeur nom"],
+    ["Credit Card"],
+    ["Carte de crédit"],
+    ["Créditeur IBAN"],
+  ])("lit la vraie colonne Crédit malgré une colonne %j placée avant", (header) => {
+    const text = [
+      `Date;${header};Crédit;Débit`,
+      "05/12/2026;ACME SARL;120,00;",
+      "06/12/2026;FOURNISSEUR;;40,00",
+    ].join("\n");
+    const statement = parseCsv(text);
+    expect(statement.credits.map((c) => c.amountCents)).toEqual([12_000]);
+    expect(statement.skippedNonCredit).toBe(1);
+  });
+
+  it("lit encore Crédit (EUR) et Crédit euros", () => {
+    for (const header of ["Date;Crédit (EUR);Débit (EUR)", "Date;Crédit euros;Débit euros"]) {
+      const statement = parseCsv([header, "05/12/2026;120,00;", "06/12/2026;;40,00"].join("\n"));
+      expect(statement.credits.map((c) => c.amountCents)).toEqual([12_000]);
+    }
+  });
+});
+
 describe("erreurs : aucune lecture partielle, la ligne fautive est nommée", () => {
   const HEADER = "Date;Libellé;Montant";
 
