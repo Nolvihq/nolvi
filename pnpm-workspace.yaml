@@ -25,3 +25,7 @@ overrides:
   # GHSA-m6qr-m48x-3xhh et GHSA-w3gc-668g-rf8f (injection sous Windows), corrigés en 7.1.1. À retirer quand
   # foreground-child et eslint exigent une version corrigée.
   "cross-spawn@>=7.0.0 <7.1.1": 7.1.2
+  # Un seul typescript dans le graphe : @prisma/client l'a en peer, et deux versions résolues (@nx/eslint tire 6.x)
+  # donnent deux copies du client, dont une jamais générée. Garde : tests/api-dependency-pins.spec.ts. Suivre la
+  # version de typescript du package.json racine.
+  typescript: ~5.9.3
