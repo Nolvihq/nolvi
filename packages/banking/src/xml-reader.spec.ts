@@ -99,6 +99,28 @@ describe("readXml : limites de taille", () => {
     expect(performance.now() - start).toBeLessThan(500);
   });
 
+  it("une balise juste sous la limite faite d'un long mot sans « = » est lue vite (T-05-16)", () => {
+    const token = "x".repeat(65_000);
+    const start = performance.now();
+    const root = readXml(`<a ${token}/>`);
+    expect(root.name).toBe("a");
+    expect(root.attrs).toEqual({});
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("plusieurs balises de ce type dans un même fichier restent sous 2 s (T-05-16)", () => {
+    const tag = `<i ${"x".repeat(65_000)}/>`;
+    const start = performance.now();
+    const root = readXml(`<r>${tag.repeat(5)}</r>`);
+    expect(root.children).toHaveLength(5);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it("les attributs normaux restent lus à l'identique, guillemets simples ou doubles", () => {
+    const root = readXml(`<a  b = "1" c='2'	d="3" xmlns:z="u" z:e="4"/>`);
+    expect(root.attrs).toEqual({ b: "1", c: "2", d: "3", e: "4" });
+  });
+
   it("lit un document plat de 5 Mo en moins de 2 s", () => {
     const item = `<i>${"x".repeat(40)}</i>`;
     const doc = `<r>${item.repeat(100_000)}</r>`;
