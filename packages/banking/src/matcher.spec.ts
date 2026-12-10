@@ -233,3 +233,61 @@ describe("matchCredits : table de décision (BANK-03)", () => {
     expect(pattern?.test("VIR AV2026-0001")).toBe(false);
   });
 });
+
+describe("matchCredits : double paiement d'une même facture", () => {
+  it("deux crédits sûrs pour la même facture passent tous deux à vérifier (duplicate_claim)", () => {
+    const results = matchCredits(
+      [credit("VIR FA-2026-0001", { id: "a" }), credit("RELANCE FA-2026-0001", { id: "b" })],
+      [INVOICE],
+    );
+    const expected = { kind: "REVIEW", invoiceId: "inv-1", gapCents: 0, reason: "duplicate_claim" };
+    expect(results.get("a")).toEqual(expected);
+    expect(results.get("b")).toEqual(expected);
+  });
+
+  it("un crédit sûr reste sûr quand l'autre crédit de la facture est à vérifier", () => {
+    const results = matchCredits(
+      [credit("VIR FA-2026-0001", { id: "a" }), credit("VIR FA-2026-0001", { id: "b", amountCents: 11_984 })],
+      [INVOICE],
+    );
+    expect(results.get("a")).toEqual({ kind: "SAFE", invoiceId: "inv-1" });
+    expect(results.get("b")).toMatchObject({ kind: "REVIEW", reason: "amount_gap" });
+  });
+
+  it("seule la paire de la facture réclamée deux fois est rétrogradée", () => {
+    const results = matchCredits(
+      [
+        credit("VIR FA-2026-0001", { id: "a1" }),
+        credit("VIR FA-2026-0001", { id: "a2" }),
+        credit("VIR FA-2026-0002", { id: "b", amountCents: 25_000 }),
+      ],
+      [INVOICE, SECOND],
+    );
+    expect(results.get("a1")).toMatchObject({ kind: "REVIEW", reason: "duplicate_claim", invoiceId: "inv-1" });
+    expect(results.get("a2")).toMatchObject({ kind: "REVIEW", reason: "duplicate_claim", invoiceId: "inv-1" });
+    expect(results.get("b")).toEqual({ kind: "SAFE", invoiceId: "inv-2" });
+  });
+
+  it.each(DECISION_CASES)("aucune facture n'est la cible de plusieurs SAFE, deux fois le même crédit : $name", ({ credit: input, invoices }) => {
+    const twin: MatchInput = { ...input, id: "tx-twin" };
+    const results = [...matchCredits([input, twin], invoices).values()];
+    const targets = results.flatMap((result) => (result.kind === "SAFE" ? [result.invoiceId] : []));
+    expect(new Set(targets).size).toBe(targets.length);
+  });
+
+  it("2 000 crédits contre 2 000 factures ouvertes se rapprochent en moins d'une seconde", () => {
+    const count = 2000;
+    const invoices = Array.from({ length: count }, (_, index) =>
+      invoice(`inv-${index}`, `FA-2026-${String(index + 1).padStart(4, "0")}`, { ttcCents: 10_000 + index }),
+    );
+    const credits = Array.from({ length: count }, (_, index) =>
+      credit(`VIR FA-2026-${String(index + 1).padStart(4, "0")}`, { id: `tx-${index}`, amountCents: 10_000 + index }),
+    );
+    const start = performance.now();
+    const results = matchCredits(credits, invoices);
+    const elapsedMs = performance.now() - start;
+    expect(results.size).toBe(count);
+    expect(results.get("tx-1999")).toEqual({ kind: "SAFE", invoiceId: "inv-1999" });
+    expect(elapsedMs).toBeLessThan(1000);
+  });
+});
