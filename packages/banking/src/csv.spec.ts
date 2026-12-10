@@ -225,4 +225,14 @@ describe("erreurs : aucune lecture partielle, la ligne fautive est nommée", () 
     const error = failureOf([HEADER, "05/12/2026;SECRET CLIENT;abc"].join("\n"));
     expect(error.message).toBe("csv_invalid_amount");
   });
+
+  it("guillemet ouvert jamais fermé : csv_unterminated_quote avec la ligne, jamais de crédits perdus (T-05-11)", () => {
+    const text = [HEADER, '05/12/2026;"FA-2026-0001 oops;10,00', "06/12/2026;B;20,00", "07/12/2026;C;30,00"].join("\n");
+    expectFailure(text, "csv_unterminated_quote", 2);
+  });
+
+  it("guillemet isolé au milieu d'un champ : lu littéralement, les trois lignes restent lues", () => {
+    const text = [HEADER, '05/12/2026;VIR "ACME;10,00', "06/12/2026;B;20,00", "07/12/2026;C;30,00"].join("\n");
+    expect(parseCsv(text).credits).toHaveLength(3);
+  });
 });

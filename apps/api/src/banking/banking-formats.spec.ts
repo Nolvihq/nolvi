@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BankImportResultDto, BankTransactionDto, BankTransactionListDto } from "@nolvi/shared";
+import frBanking from "../i18n/fr/banking.json";
 import { bootTestApp } from "../test-app";
 import { setActive, signup } from "../test-helpers/time-fixtures";
 
@@ -173,6 +174,21 @@ describe("e2e BANK-01/02 : tous les formats par HTTP (Postgres réel)", () => {
         label: "Facture FA-2026-0008",
       });
       expect(pick(items, "Invoice FA-2026-0009")).toMatchObject({ valueDate: "2026-12-08", amount: "100.00" });
+    });
+
+    it("guillemet ouvert jamais fermé : 400 csv_unterminated_quote avec la ligne, rien n'est écrit (T-05-11)", async () => {
+      const orgId = await freshOrg();
+      const csv = ["Date;Libellé;Montant", '05/12/2026;"FA-2026-0001 oops;10,00', "06/12/2026;B;20,00", "07/12/2026;C;30,00"].join("\n");
+      const form = new FormData();
+      form.append("file", new Blob([csv]), "export.csv");
+
+      const res = await fetch(`${app.baseUrl}/api/banking/imports`, { method: "POST", headers: { cookie: ownerCookie }, body: form });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { message: string };
+      expect(body.message).toBe(frBanking.parse.csv_unterminated_quote.replace("{line}", "2"));
+      expect(await app.basePrisma.bankStatementImport.count({ where: { orgId } })).toBe(0);
+      expect(await app.basePrisma.bankTransaction.count({ where: { orgId } })).toBe(0);
     });
   });
 });
