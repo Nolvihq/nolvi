@@ -1,7 +1,9 @@
 import type { InvoiceDetailDto, InvoiceListItemDto } from "@nolvi/shared";
 
-// Définition unique de ce qu'un client externe peut lire sur une facture : les outils MCP (list_invoices, get_invoice)
-// et l'API REST publique (/api/v1/invoices) importent ces filtres, ils ne peuvent donc pas diverger.
+// Ce qu'un client externe peut lire sur une facture. Le filtre de transmission est commun aux outils MCP (list_invoices,
+// get_invoice) et à l'API REST publique (/api/v1/invoices). Les filtres bancaires ne s'appliquent qu'à l'API REST : les
+// outils MCP renvoient `bank` et `bankTransferPending`, l'API publique jamais. Toute nouvelle route qui renvoie une
+// facture doit appeler explicitement ces filtres, aucune garde ne le fait à sa place.
 
 // D-13 : le statut de transmission à la PA n'est pas exposé aux assistants ni aux clés API, la surface reste figée.
 export function withoutTransmission(item: InvoiceListItemDto): Omit<InvoiceListItemDto, "transmission"> {

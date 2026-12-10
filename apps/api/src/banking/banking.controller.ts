@@ -66,7 +66,8 @@ export function bankFileFilter(
 
 // /api/banking (v1.4 phase 5) : rapprochement bancaire, derrière l'AuthGuard global, préfixe "api/".
 // Import et validation : owner seulement. Lecture : tout membre sauf viewer (le RolesGuard laisse passer un viewer
-// en GET, d'où la vérification explicite). Aucune surface API v1 ni MCP : le rapprochement n'y est pas exposé.
+// en GET, d'où la vérification explicite). Aucune surface API v1 : le rapprochement n'y est pas exposé. Les outils MCP ne
+// lisent que l'état bancaire d'une facture (relevé pris en compte, virement en attente), jamais les crédits.
 @Controller("api/banking")
 export class BankingController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
