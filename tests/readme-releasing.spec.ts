@@ -101,7 +101,7 @@ describe("README.md : structure, statut honnête et liens (OSS-05, D-08)", () =>
     expect(readme.split("\n").filter((line) => LONG_DASH.test(line))).toEqual([]);
     const status = section(readme, "Status");
     expect(status).toMatch(/v1\.3[^\n]*shipped/i);
-    expect(status).toMatch(/v1\.4[^\n]*in progress/i);
+    expect(status).toMatch(/v1\.4[^\n]*released/i);
   });
 
   it("renvoie vers le guide, la contribution, la sécurité, les notices, la licence et les Discussions", () => {

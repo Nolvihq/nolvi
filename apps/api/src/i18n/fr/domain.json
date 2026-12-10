@@ -41,6 +41,7 @@
     "only_draft_editable": "Seul un brouillon peut être modifié. Rouvrez d'abord la proposition.",
     "only_draft_deletable": "Seul un brouillon peut être supprimé. Rouvrez d'abord la proposition.",
     "only_sent_reopenable": "Seule une proposition envoyée et non signée peut être rouverte.",
+    "lines_need_review": "{count} ligne(s) du devis restent à vérifier : confirmez ou corrigez-les avant l'envoi.",
     "content_changed": "La proposition a changé depuis son affichage. Rechargez la page."
   },
   "projects": {

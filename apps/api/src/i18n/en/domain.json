@@ -41,6 +41,7 @@
     "only_draft_editable": "Only a draft can be edited. Reopen the proposal first.",
     "only_draft_deletable": "Only a draft can be deleted. Reopen the proposal first.",
     "only_sent_reopenable": "Only a sent and unsigned proposal can be reopened.",
+    "lines_need_review": "{count} quote line(s) still need review: confirm or correct them before sending.",
     "content_changed": "The proposal has changed since it was displayed. Reload the page."
   },
   "projects": {

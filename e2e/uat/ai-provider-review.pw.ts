@@ -98,7 +98,16 @@ test.describe("UAT statut du modèle et lignes à vérifier", () => {
     await expect(page.getByText(SINGULAR_NOTICE)).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
   });
 
-  test("le lien public de la proposition ne montre aucune pastille ni notice de vérification", async ({ browser }) => {
+  test("le lien public de la proposition ne montre aucune pastille ni notice de vérification", async ({ browser, page }) => {
+    // L'envoi est refusé (409) tant qu'une ligne reste à vérifier : on confirme la dernière ligne avant d'envoyer.
+    await page.goto(`/proposals/${proposal.id}`);
+    await expect(page.getByText(SINGULAR_NOTICE)).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await page.getByRole("button", { name: CHECK_LINE_LABEL }).click();
+    await expect(page.getByText(REVIEW_BADGE, { exact: true })).toHaveCount(0);
+    // Le rechargement prouve que la confirmation est enregistrée avant l'envoi.
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Exporter PDF" })).toBeVisible({ timeout: SLOW_UI_TIMEOUT_MS });
+    await expect(page.getByText(REVIEW_BADGE, { exact: true })).toHaveCount(0);
     const token = await sendProposal(owner, proposal.id);
     // Contexte vierge : le client qui ouvre le lien n'a pas de session Nolvi.
     const clientContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });

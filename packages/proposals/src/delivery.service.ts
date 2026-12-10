@@ -153,11 +153,22 @@ export class DeliveryService {
 
     const token = generateShareToken();
     const sent = await forOrg(orgId).$transaction(async (tx) => {
+      // Garde « lignes à vérifier » : un prix signalé hors grille ne part pas chez le client tant que
+      // l'utilisateur ne l'a pas confirmé ou corrigé (PATCH de la ligne). Lue dans la même transaction que
+      // l'envoi ; QuoteLine n'a pas d'orgId, la proposition de l'org est déjà prouvée par la lecture scopée.
+      const pending = await tx.quoteLine.count({ where: { proposalId: id, needsReview: true } });
+      if (pending > 0) throw linesNeedReview(pending);
       const written = await tx.proposal.updateMany({
-        where: { id, status: "DRAFT" } as never,
+        // La condition sur les lignes est dans l'écriture : un PATCH qui remet une ligne à vérifier entre le
+        // comptage et l'envoi ne laisse pas partir le devis.
+        where: { id, status: "DRAFT", lines: { none: { needsReview: true } } } as never,
         data: { shareTokenHash: hashToken(token), status: "SENT", sentAt: new Date() } as never,
       });
-      if (written.count === 0) return false;
+      if (written.count === 0) {
+        const flagged = await tx.quoteLine.count({ where: { proposalId: id, needsReview: true } });
+        if (flagged > 0) throw linesNeedReview(flagged);
+        return false;
+      }
       // ProposalEvent hors SCOPED_MODELS : la proposition scopée et verrouillée ci-dessus prouve l'org.
       await tx.proposalEvent.create({ data: { proposalId: id, type: "SENT" } as never });
       return true;
@@ -611,6 +622,15 @@ export class DeliveryService {
 // Calculée sur les valeurs lues en base (JSONB à ordre de clés stable), jamais sur une valeur venue du client.
 function hashContent(content: Record<string, unknown>): string {
   return createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
+function linesNeedReview(count: number): ConflictException {
+  return new ConflictException({
+    message: `${count} ligne(s) du devis restent à vérifier : confirmez ou corrigez-les avant l'envoi.`,
+    i18nKey: "domain.proposals.lines_need_review",
+    i18nArgs: { count },
+    count,
+  });
 }
 
 function contentChanged(): ConflictException {

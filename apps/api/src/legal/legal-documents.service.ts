@@ -5,6 +5,7 @@ import { ACCOUNT_ERROR_CODE, type LegalDocument, type LegalDocumentDto } from "@
 import { InstanceConfigService } from "../instance/instance-config.service";
 import type { ApiLocale } from "../i18n/locale";
 import { buildProcessors } from "./processors";
+import { hasUnfilledPlaceholder, NEUTRAL_TEXT } from "./placeholders";
 import { PRIVACY_EN_TEMPLATE } from "./templates/privacy.en.template";
 import { PRIVACY_TEMPLATE } from "./templates/privacy.template";
 import { TERMS_EN_TEMPLATE } from "./templates/terms.en.template";
@@ -59,6 +60,7 @@ async function readMountedFile(configuredPath: string): Promise<string> {
 @Injectable()
 export class LegalDocumentsService {
   private readonly logger = new Logger(LegalDocumentsService.name);
+  private readonly warned = new Set<LegalDocument>();
 
   constructor(@Inject(InstanceConfigService) private readonly instance: InstanceConfigService) {}
 
@@ -67,15 +69,35 @@ export class LegalDocumentsService {
   async get(document: LegalDocument, locale: ApiLocale = "fr"): Promise<LegalDocumentDto> {
     const config = this.instance.get();
     const filePath = config.legalFiles[document];
+    const markdown = this.guardUnfilled(
+      document,
+      locale,
+      filePath === null ? TEMPLATES[locale][document] : await this.readOperatorText(document, filePath),
+    );
     return {
       document,
       title: TITLES[locale][document],
       version: config.legalVersions[document],
-      markdown: filePath === null ? TEMPLATES[locale][document] : await this.readOperatorText(document, filePath),
-      isTemplate: filePath === null,
+      markdown,
+      isTemplate: filePath === null || markdown === NEUTRAL_TEXT[locale][document],
       // Toujours généré depuis la config, jamais lu du fichier de l'opérateur (D-24).
       processors: document === "privacy" ? buildProcessors(config, locale) : null,
     };
+  }
+
+  // En production, un texte qui garde un marqueur « à compléter » (modèle fourni par Nolvi ou fichier d'opérateur
+  // à moitié rempli) n'est jamais servi : un texte neutre le remplace et l'opérateur le lit dans le journal.
+  // Hors production, le modèle reste servi tel quel (démo, développement).
+  private guardUnfilled(document: LegalDocument, locale: ApiLocale, markdown: string): string {
+    if (process.env.NODE_ENV !== "production" || !hasUnfilledPlaceholder(markdown)) return markdown;
+    // Un seul avertissement par document : get() est appelé à chaque requête de la page publique.
+    if (!this.warned.has(document)) {
+      this.warned.add(document);
+      this.logger.warn(
+      `Texte légal ${document} non servi : il contient encore un marqueur à compléter. Montez un fichier rempli (LEGAL_${document === "terms" ? "TERMS" : "PRIVACY"}_FILE).`,
+    );
+    }
+    return NEUTRAL_TEXT[locale][document];
   }
 
   // Un fichier illisible n'est jamais remplacé par le modèle : l'erreur de montage doit se voir. Ni le

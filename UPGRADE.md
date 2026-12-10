@@ -240,9 +240,10 @@ The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you
 | `CAPTCHA_ENABLED` | `false` | No captcha on signup |
 | `QUOTA_AI_PER_MONTH`, `QUOTA_PDF_PER_MONTH` | empty | Unlimited in closed mode unless set (an explicit value applies in both modes); 20 AI generations and 50 PDFs per month per organisation by default in open mode |
 | `DEMO_ACCOUNT_EMAIL`, `DEMO_ACCOUNT_PASSWORD` | empty | No demo box. Set both on a public demo instance: the sign-in page then shows this account with copy buttons. The values are public (served by `GET /api/public/signup-config`), so use a throwaway account whose data is reset |
+| `DASHBOARD_RATE_LIMIT_PER_MIN` | `600` | Requests per minute and per signed-in user, all dashboard routes together; beyond it the API answers 429 |
 | `PDF_MAX_CONCURRENCY` | `2` | Maximum number of PDFs (proposals and invoices) rendered at the same time; the others wait their turn |
 | `LEGAL_TERMS_VERSION`, `LEGAL_PRIVACY_VERSION` | bundled version | Format `YYYY-MM-DD`; changing it asks every account to accept again |
-| `LEGAL_TERMS_FILE`, `LEGAL_PRIVACY_FILE` | empty | Bundled template, to be completed; otherwise the path of a Markdown file mounted in the container |
+| `LEGAL_TERMS_FILE`, `LEGAL_PRIVACY_FILE` | empty | Bundled template, to be completed (in production, a text that still holds a to-be-completed marker is replaced by a neutral notice); otherwise the path of a Markdown file mounted in the container |
 | `EXPORT_TTL_DAYS` | `7` | Validity of the export download links, from 1 to 30 days |
 | `PROCESSOR_{HOSTING,SMTP,STRIPE,AI}_{NAME,COUNTRY,ROLE}`, `PROCESSOR_AI_REGION` | empty | Processors shown in the privacy policy |
 | `AI_PROVIDER` | empty | AI disabled. Values: `anthropic`, `bedrock`, `openai-compatible` (see "AI: declared provider") |
@@ -387,7 +388,7 @@ After you edit the `Caddyfile`, validate it before restarting: `docker run --rm 
 
 ### Legal texts
 
-The terms of use and the privacy policy are templates. To replace them, mount a Markdown file read-only in the API container and give its path in `LEGAL_TERMS_FILE` and `LEGAL_PRIVACY_FILE`. Then change `LEGAL_TERMS_VERSION` and `LEGAL_PRIVACY_VERSION` (format `YYYY-MM-DD`): every account will have to accept the new version. Declare your processors with the `PROCESSOR_*` variables so that they appear in the privacy policy. Nolvi does not set a retention period and is not legal advice: these choices are your responsibility.
+The terms of use and the privacy policy are templates. To replace them, mount a Markdown file read-only in the API container and give its path in `LEGAL_TERMS_FILE` and `LEGAL_PRIVACY_FILE`. Then change `LEGAL_TERMS_VERSION` and `LEGAL_PRIVACY_VERSION` (format `YYYY-MM-DD`): every account will have to accept the new version. Declare your processors with the `PROCESSOR_*` variables so that they appear in the privacy policy. In production, Nolvi does not serve a text that still contains a marker such as `[to be completed by the operator]`: it logs a warning and shows a neutral notice until you mount a completed file. Nolvi does not set a retention period and is not legal advice: these choices are your responsibility.
 
 Mount each file directly: a file bind mount (`./cgu.md:/legal/cgu.md:ro`), not a Docker secret directory or a Kubernetes ConfigMap. These mounts expose the file through a symbolic link (`..data/`) that leaves the directory of the designated file; Nolvi refuses this case (protection against symbolic links to the outside) and the API answers 503 on the text concerned, permanently. When a text answers 503, the API logs carry a line `Texte légal indisponible : terms (ENOENT)` (legal text unavailable): the code is `ENOENT` (file missing), `EACCES` (read permission missing), `OUTSIDE_MOUNT` (symbolic link going out), `PATH_TRAVERSAL`, `NOT_A_FILE` or `TOO_LARGE` (more than 200 KB). The path never appears there.
 

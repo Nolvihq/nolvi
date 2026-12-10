@@ -17,7 +17,7 @@ self-hostable application, built for French and EU compliance.
 ![Backend: NestJS](https://img.shields.io/badge/backend-NestJS-e0234e)
 ![Frontend: React](https://img.shields.io/badge/frontend-React_19-61dafb)
 ![Database: Postgres](https://img.shields.io/badge/database-Postgres-336791)
-![Status: v1.3 shipped](https://img.shields.io/badge/status-v1.3_shipped-success)
+![Status: v1.4 shipped](https://img.shields.io/badge/status-v1.4_shipped-success)
 
 [Self-hosting](docs/self-hosting.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/nolvihq/nolvi/discussions) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
@@ -32,15 +32,16 @@ and an invoicing tool, each with its own copy of the client.
 - **One loop, one database.** Nolvi covers the loop from the first contact to the paid invoice, and the client
   follows their proposals, payments and project in a portal.
 - **Proposals from a brief.** The AI proposal engine turns a raw client brief into a proposal with a priced
-  quote, calibrated on your past won and lost proposals. You choose the AI provider and the model; there is no
+  quote, calibrated on your past won proposals. You choose the AI provider and the model; there is no
   default, and Nolvi runs without AI.
 - **French e-invoicing compliance.** Invoices carry Factur-X (PDF/A-3b with EN 16931 XML), follow the legal
-  numbering rules, and can be transmitted through an approved e-invoicing platform ahead of the French reform.
+  numbering rules. Transmission to an approved e-invoicing platform is built for the French reform, but not yet
+  connected to a platform in production (see [E-invoicing transmission](#e-invoicing-transmission)).
 - **Your data on your infrastructure.** Nolvi is AGPL-3.0 and runs with Docker Compose on your own server.
 
 ## Features
 
-Everything below is shipped in v1.3. See [CHANGELOG.md](CHANGELOG.md) for the details of each release.
+Everything below is shipped in v1.4. See [CHANGELOG.md](CHANGELOG.md) for the details of each release.
 
 ### CRM
 
@@ -51,7 +52,8 @@ Contacts, client organisations, deals with a kanban pipeline, CSV import. Client
 
 Rich-text proposal editor with templates and a pricing grid, AI generation of a priced proposal from a brief,
 PDF export, a public proposal link with view tracking and simple electronic signature (sealed by the server). Signing marks the deal as
-won and feeds the won and lost dataset. Several AI providers (`anthropic`, `bedrock`, `openai-compatible`) with
+won and feeds the dataset of won proposals that the AI uses as examples. Lost proposals are recorded with their
+reason, but the AI does not use them yet. Several AI providers (`anthropic`, `bedrock`, `openai-compatible`) with
 per-organisation settings and monthly quotas.
 
 ### Projects
@@ -74,8 +76,9 @@ EN 16931 XML, checked by veraPDF and schematron in CI. Monthly revenue and CSV e
 ### E-invoicing transmission
 
 Issued invoices can be transmitted to business clients through an approved platform (SUPER PDP), with lifecycle
-statuses and the collected status pushed back. Public-sector clients are routed through Chorus Pro. Both paths
-are proven by tests; they have not yet been run end to end with live platform accounts.
+statuses and the collected status pushed back. Public-sector clients are routed through Chorus Pro. This feature
+is ready and tested, but not yet connected to an approved platform in production: no run with live platform
+accounts has been done.
 
 ### Client portal
 
@@ -173,8 +176,39 @@ Tests use Vitest with Testcontainers against a real PostgreSQL.
 - **v1.2, time, invoicing and profitability: shipped** (2026-10-19).
 - **v1.3, compliance and distribution: shipped** (2026-11-29). E-invoicing transmission, Chorus Pro routing,
   the MCP server, several AI providers, protected signup and GDPR tools.
-- **v1.4: in progress.** Open-source readiness of this repository, refund on credit note, recurring billing,
-  and automatic issue and send of invoices.
+- **v1.4: released** (v1.4.0, 2026-12-05). Local disk storage and release artefacts for installs without Docker.
+  Later changes are listed under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
+
+## FAQ
+
+**Can I use Nolvi for my own agency for free?** Yes. The code is under AGPL-3.0: you can run it on your own server,
+for your own business, at no cost.
+
+**What does the AGPL ask of me?** If you modify Nolvi and let other people use your modified version over a
+network, you must offer them the source code of your modifications under the same licence. Running the
+unmodified code for your own team asks nothing more. This is a plain summary, not legal advice: the
+[LICENSE](LICENSE) text is the reference.
+
+**Can I charge clients for hosting Nolvi?** The AGPL does not forbid it. The same rule applies: the source of
+what you run, including your changes, stays available to the people who use it.
+
+**Why a Contributor License Agreement?** The Maintainer plans a separate proprietary `/ee` directory, which does
+not exist yet. The [CLA](.github/CLA.md) lets contributions to the AGPL core stay compatible with that plan. You
+keep the copyright on your contribution.
+
+**Does Nolvi work without AI?** Yes. There is no default AI provider: without one configured, the AI features
+are unavailable and the rest runs.
+
+**Does Nolvi send telemetry?** No analytics SDK is included in the application.
+
+**Does Nolvi back up my data?** No. Backups are yours to run; see
+[Backup and restore](docs/self-hosting.md#backup-and-restore).
+
+**Is e-invoicing transmission live?** The code is ready and tested, but not yet connected to an approved platform
+in production. See [E-invoicing transmission](#e-invoicing-transmission).
+
+**Is there a hosted version?** The Maintainer also operates a managed installation for agencies, through
+[SolidScale](https://solidscale.tech/nolvi).
 
 ## Community
 
