@@ -1,6 +1,6 @@
 # Nolvi Factur-X microservice
 
-Python 3.12 / FastAPI microservice that turns **precomputed** invoice data
+Python 3.13 / FastAPI microservice that turns **precomputed** invoice data
 (from the NestJS side — totals already rounded, never recomputed here) into a
 **Factur-X** file: a `PDF/A-3b` document with an embedded `EN16931` CII XML
 (`/AFRelationship = Alternative`).
@@ -26,7 +26,7 @@ payload -> WeasyPrint (base PDF/A-3b) -> factur-x embed (CII + XMP) -> veraPDF -
 ## Host development
 
 ```bash
-uv sync --frozen          # resolves against uv.lock (fetches managed CPython 3.12)
+uv sync --frozen          # resolves against uv.lock (fetches managed CPython 3.13)
 uv run pytest -x          # fast tests (health + payload); conformance auto-skips (no veraPDF on host)
 ```
 
