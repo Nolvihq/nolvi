@@ -9,7 +9,7 @@ import {
   type InvoiceListItemDto,
 } from "@nolvi/shared";
 import { ApiError } from "@/shared/api/client";
-import { formatNumber } from "@/shared/lib/format";
+import { EM_DASH, formatNumber } from "@/shared/lib/format";
 
 // Aides pures de l'écran Banque (testées sans DOM). Les clés de traduction sont des littéraux, résolues à l'affichage.
 
@@ -117,6 +117,12 @@ export function openInvoiceChoices(invoices: readonly InvoiceListItemDto[]): Inv
 /** Factures offertes pour un crédit : même devise seulement (le serveur refuse un écart de devise). */
 export function choicesForCurrency(choices: readonly InvoiceChoice[], currency: string): InvoiceChoice[] {
   return choices.filter((choice) => choice.currency === currency);
+}
+
+/** Libellé d'une facture dans le sélecteur : numéro, client et total dans la devise de la facture. */
+export function choiceLabel(choice: InvoiceChoice): string {
+  const total = choice.ttcTotal === null ? EM_DASH : formatAmount(choice.ttcTotal, choice.currency);
+  return `${choice.invoiceNumber} · ${choice.clientName ?? EM_DASH} · ${total}`;
 }
 
 export interface ConfirmTarget {

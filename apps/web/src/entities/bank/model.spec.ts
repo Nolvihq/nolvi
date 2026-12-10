@@ -18,6 +18,7 @@ import {
   EMPTY_SELECTION,
   syncSelection,
   choicesForCurrency,
+  choiceLabel,
   confirmTarget,
   type BankSelection,
   type InvoiceChoice,
@@ -244,6 +245,27 @@ describe("choicesForCurrency", () => {
     ]);
     expect(choicesForCurrency(choices, "EUR").map((choice) => choice.id)).toEqual(["eur"]);
     expect(choicesForCurrency(choices, "GBP")).toEqual([]);
+  });
+});
+
+describe("choiceLabel", () => {
+  const eur: InvoiceChoice = { id: "a", invoiceNumber: "FA-2026-0001", clientName: "Acme", ttcTotal: "1200.00", currency: "EUR" };
+
+  it("formate le total dans la devise de la facture, pas toujours en euros (WR-05)", () => {
+    const label = choiceLabel({ ...eur, currency: "USD" });
+    expect(label).toContain("FA-2026-0001");
+    expect(label).toContain("Acme");
+    expect(label).toMatch(/\$|USD/);
+    expect(label).not.toContain("€");
+  });
+
+  it("garde l'euro pour une facture en euros", () => {
+    expect(choiceLabel(eur)).toContain("€");
+  });
+
+  it("remplace le client et le total absents par un tiret cadratin", () => {
+    const label = choiceLabel({ ...eur, clientName: null, ttcTotal: null });
+    expect(label.split(" · ")).toEqual(["FA-2026-0001", "—", "—"]);
   });
 });
 

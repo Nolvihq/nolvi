@@ -5,8 +5,9 @@ import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { EM_DASH, formatDate, formatEur } from "@/shared/lib/format";
+import { EM_DASH, formatDate } from "@/shared/lib/format";
 import {
+  choiceLabel,
   choicesForCurrency,
   formatAmount,
   formatGap,
@@ -222,7 +223,7 @@ function BankRows({
                     )}
                     {rowChoices.map((choice) => (
                       <SelectItem key={choice.id} value={choice.id}>
-                        {choice.invoiceNumber} · {choice.clientName ?? EM_DASH} · {formatEur(choice.ttcTotal)}
+                        {choiceLabel(choice)}
                       </SelectItem>
                     ))}
                   </SelectContent>
