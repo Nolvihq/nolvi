@@ -1,6 +1,6 @@
 // Marqueurs laissés dans les modèles fournis par Nolvi et dans un fichier d'opérateur à moitié rempli.
 // Une liste fermée : un lien Markdown « [texte](url) » ou une case « [x] » ne compte pas.
-const PLACEHOLDER = /\[(?:à compléter|durée à compléter|nom de l'opérateur|adresse de contact|adresse|to be completed|duration to be completed|operator name|contact address|address)[^\]]*\](?!\()/i;
+const PLACEHOLDER = /\[(?:(?:à compléter|durée à compléter|to be completed|duration to be completed)[^\]]*|nom de l'opérateur|adresse de contact|adresse|operator name|contact address|address)\](?!\()/i;
 
 export function hasUnfilledPlaceholder(markdown: string): boolean {
   return PLACEHOLDER.test(markdown);

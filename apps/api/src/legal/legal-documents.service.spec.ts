@@ -41,6 +41,10 @@ describe("hasUnfilledPlaceholder", () => {
     expect(hasUnfilledPlaceholder(text)).toBe(true);
   });
 
+  it("laisse passer un crochet qui commence comme un marqueur sans en être un", () => {
+    expect(hasUnfilledPlaceholder("Écrire à [adresse e-mail] ou voir [address book].")).toBe(false);
+  });
+
   it("laisse passer un lien Markdown dont le texte ressemble à un marqueur", () => {
     expect(hasUnfilledPlaceholder("Écrire à [adresse de contact](mailto:dpo@example.com).")).toBe(false);
   });

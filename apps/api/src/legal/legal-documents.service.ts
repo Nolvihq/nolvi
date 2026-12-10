@@ -60,6 +60,7 @@ async function readMountedFile(configuredPath: string): Promise<string> {
 @Injectable()
 export class LegalDocumentsService {
   private readonly logger = new Logger(LegalDocumentsService.name);
+  private readonly warned = new Set<LegalDocument>();
 
   constructor(@Inject(InstanceConfigService) private readonly instance: InstanceConfigService) {}
 
@@ -89,9 +90,13 @@ export class LegalDocumentsService {
   // Hors production, le modèle reste servi tel quel (démo, développement).
   private guardUnfilled(document: LegalDocument, locale: ApiLocale, markdown: string): string {
     if (process.env.NODE_ENV !== "production" || !hasUnfilledPlaceholder(markdown)) return markdown;
-    this.logger.warn(
+    // Un seul avertissement par document : get() est appelé à chaque requête de la page publique.
+    if (!this.warned.has(document)) {
+      this.warned.add(document);
+      this.logger.warn(
       `Texte légal ${document} non servi : il contient encore un marqueur à compléter. Montez un fichier rempli (LEGAL_${document === "terms" ? "TERMS" : "PRIVACY"}_FILE).`,
     );
+    }
     return NEUTRAL_TEXT[locale][document];
   }
 
