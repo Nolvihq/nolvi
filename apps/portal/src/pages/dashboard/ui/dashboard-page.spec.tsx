@@ -7,6 +7,9 @@ import { DashboardPage } from "./dashboard-page";
 import * as api from "@/shared/lib/api";
 import i18n from "@/i18n";
 
+// Promesse jamais résolue : garde chaque section en état de chargement.
+const neverSettles = <T,>(): Promise<T> => new Promise<T>(() => undefined);
+
 // Mock portalApi
 vi.mock("@/shared/lib/api", () => ({
   portalApi: {
@@ -51,10 +54,10 @@ describe("DashboardPage", () => {
   });
 
   it("announces the four loading sections in French and English", async () => {
-    vi.mocked(api.portalApi.proposals).mockImplementation(() => new Promise(() => {}));
-    vi.mocked(api.portalApi.project).mockImplementation(() => new Promise(() => {}));
-    vi.mocked(api.portalApi.payments).mockImplementation(() => new Promise(() => {}));
-    vi.mocked(api.portalApi.files).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(api.portalApi.proposals).mockImplementation(() => neverSettles());
+    vi.mocked(api.portalApi.project).mockImplementation(() => neverSettles());
+    vi.mocked(api.portalApi.payments).mockImplementation(() => neverSettles());
+    vi.mocked(api.portalApi.files).mockImplementation(() => neverSettles());
 
     render(<DashboardPage />, { wrapper });
 
