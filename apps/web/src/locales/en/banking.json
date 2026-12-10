@@ -1,0 +1,77 @@
+{
+  "page": {
+    "title": "Bank",
+    "subtitle": "Import a statement and confirm the transfers you received.",
+    "import_button": "Import a statement",
+    "forbidden": "Restricted access",
+    "forbidden_body": "Received transfers are only visible to authorised members of the organisation.",
+    "load_error": "Unable to load the transfers.",
+    "retry_load": "Retry loading",
+    "pagination_label": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "page_of": "Page {{page}} of {{total}}"
+  },
+  "filter": {
+    "label": "Show",
+    "todo": "To process",
+    "suggested": "To confirm",
+    "unmatched": "No match",
+    "confirmed": "Confirmed",
+    "ignored": "Ignored"
+  },
+  "import": {
+    "title": "Import a statement",
+    "hint": "Accepted formats: CAMT.053, OFX and CSV. 5 MB maximum.",
+    "pick_file": "Choose a file",
+    "change": "Change file",
+    "cancel": "Cancel",
+    "submit": "Import",
+    "importing": "Importing…",
+    "close": "Close",
+    "too_large": "This file is larger than 5 MB.",
+    "bad_extension": "Unsupported format. Choose a CAMT.053, OFX or CSV file.",
+    "failed": "The import failed. Check the file.",
+    "summary": {
+      "credits_one": "{{count}} credit read",
+      "credits_other": "{{count}} credits read",
+      "created_one": "{{count}} new",
+      "created_other": "{{count}} new",
+      "duplicates_one": "{{count}} already imported",
+      "duplicates_other": "{{count}} already imported",
+      "safe_one": "{{count}} safe match",
+      "safe_other": "{{count}} safe matches",
+      "review_one": "{{count}} to review",
+      "review_other": "{{count}} to review",
+      "unmatched_one": "{{count}} unmatched",
+      "unmatched_other": "{{count}} unmatched"
+    }
+  },
+  "table": {
+    "select_row": "Select the transfer from {{payer}}",
+    "date": "Value date",
+    "amount": "Amount",
+    "payer": "Payer",
+    "label": "Label",
+    "status": "Status",
+    "invoice": "Proposed invoice",
+    "gap": "Gap",
+    "actions": "Actions",
+    "empty": "No transfer to display.",
+    "unknown_payer": "Unknown payer",
+    "settled": "Invoice already settled",
+    "validate": "Confirm",
+    "ignore": "Ignore",
+    "choose_invoice": "Choose an invoice"
+  },
+  "status": {
+    "unmatched": "No match",
+    "suggested": "To confirm",
+    "confirmed": "Confirmed",
+    "ignored": "Ignored"
+  },
+  "match": {
+    "safe": "Safe",
+    "review": "To review"
+  }
+}
