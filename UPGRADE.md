@@ -56,6 +56,10 @@ API keys start with `nolvi_live_` instead of `ksl_live_`, the prefix kept from t
 version is refused by the public API (`/api/v1`) and by the MCP server. Create a new key in Settings > API & webhooks,
 update the integrations and assistants that use it, then revoke the old one.
 
+## Python 3.13 for Factur-X
+
+The Factur-X image is now based on `python:3.13-slim` (instead of 3.12). With compose, rebuild it with `$COMPOSE build facturx` or pull the release image with `$COMPOSE pull facturx`. Without Docker, `uv sync --frozen --no-dev` in the extracted `facturx` directory downloads a managed CPython 3.13 and recreates the `.venv` that was built on 3.12.
+
 ## Node 24 images
 
 The API image is now based on `node:24-slim`, and the web and portal images build on `node:24-alpine` (instead of Node 22). Node 24 is the current long-term support line. Rebuild from source with `$COMPOSE build`, or pull the new release images with `$COMPOSE pull`. Installing from source still works with Node 22 or later.

@@ -111,7 +111,7 @@ pnpm exec vitest run --project root tests/i18n-parity.spec.ts tests/i18n-keys.sp
 
 Lint with `pnpm lint`.
 
-The Factur-X service is a separate Python 3.12 project outside the pnpm workspace, managed by
+The Factur-X service is a separate Python 3.13 project outside the pnpm workspace, managed by
 [uv](https://docs.astral.sh/uv/). Run its tests from its directory:
 
 ```bash

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Build provenance attestations for the release images and artefacts, checked with `gh attestation verify` (see
   [docs/self-hosting.md](docs/self-hosting.md)).
 
+### Changed
+- The Factur-X service runs on Python 3.13 (`python:3.13-slim`) instead of 3.12. See "Python 3.13 for Factur-X" in
+  [UPGRADE.md](UPGRADE.md).
+
 ## [1.4.0] - 2026-12-05
 
 Nolvi can now run without Docker and without S3.
