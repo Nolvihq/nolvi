@@ -60,6 +60,25 @@ interface InvoicePattern {
   pattern: RegExp;
 }
 
+// Toutes les positions où une année de quatre chiffres suivie d'une séquence pourrait commencer. L'anticipation
+// (lookahead) permet des départs qui se chevauchent (`2026 2027 0001` contient `2027 0001`).
+const YEAR_SEQUENCE_CANDIDATES = new RegExp(String.raw`(?=(?<![0-9])(\d{4})${SEPARATORS}(\d+)(?![0-9]))`, "g");
+
+/** Clé d'index d'un numéro : année et séquence collées, sans la série. */
+function yearSequenceKey(year: string, sequence: string): string {
+  return `${year}${sequence}`;
+}
+
+function amountKey(currency: string, cents: number): string {
+  return `${currency}|${cents}`;
+}
+
+function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list === undefined) map.set(key, [value]);
+  else list.push(value);
+}
+
 /** Une facture peut recevoir ce crédit : même devise, montant égal au centime, jour de valeur au plus tôt le jour d'émission. */
 function isExactCandidate(credit: MatchInput, invoice: OpenInvoice): boolean {
   return (
@@ -77,7 +96,7 @@ function amountOnly(invoiceId: string): MatchResult {
 function decide(
   credit: MatchInput,
   hits: readonly OpenInvoice[],
-  sameCurrency: readonly OpenInvoice[],
+  sameAmount: readonly OpenInvoice[],
 ): MatchResult {
   const [only] = hits;
   // Un seul numéro trouvé : le montant et la date départagent SAFE et « à vérifier ».
@@ -92,34 +111,58 @@ function decide(
   }
   // Plusieurs numéros : seul celui qui a le montant exact peut être proposé, et jamais comme sûr.
   // Aucun numéro : une seule facture ouverte de ce montant exact peut être proposée à vérifier.
-  const pool = hits.length >= 2 ? hits : sameCurrency;
+  const pool = hits.length >= 2 ? hits : sameAmount;
   const exact = pool.filter((invoice) => isExactCandidate(credit, invoice));
   const [single] = exact;
   return exact.length === 1 && single !== undefined ? amountOnly(single.id) : { kind: "UNMATCHED" };
 }
 
+/** Deux virements sûrs pour la même facture (paiement en double) : les deux attendent le propriétaire. */
+function downgradeDuplicateClaims(results: Map<string, MatchResult>): void {
+  const safeByInvoice = new Map<string, string[]>();
+  for (const [creditId, result] of results) {
+    if (result.kind === "SAFE") pushTo(safeByInvoice, result.invoiceId, creditId);
+  }
+  for (const [invoiceId, creditIds] of safeByInvoice) {
+    if (creditIds.length < 2) continue;
+    for (const creditId of creditIds) {
+      results.set(creditId, { kind: "REVIEW", invoiceId, gapCents: 0, reason: "duplicate_claim" });
+    }
+  }
+}
+
 /**
  * Classe chaque crédit : SAFE (un numéro, montant au centime, même devise, jour de valeur non antérieur à l'émission),
- * REVIEW (écart, montant seul, date antérieure) ou UNMATCHED. Le motif de chaque facture est construit
- * une seule fois par appel.
+ * REVIEW (écart, montant seul, date antérieure, double paiement) ou UNMATCHED. Les motifs et les index (année et
+ * séquence, montant) sont construits une seule fois par appel : un libellé ne teste que les factures dont les chiffres
+ * y figurent, pas toutes les factures ouvertes.
  */
 export function matchCredits(
   credits: readonly MatchInput[],
   invoices: readonly OpenInvoice[],
 ): Map<string, MatchResult> {
-  const patterns: InvoicePattern[] = invoices.flatMap((invoice) => {
+  const byNumber = new Map<string, InvoicePattern[]>();
+  const byAmount = new Map<string, OpenInvoice[]>();
+  for (const invoice of invoices) {
+    pushTo(byAmount, amountKey(invoice.currency, invoice.ttcCents), invoice);
+    const parts = INVOICE_NUMBER_FORMAT.exec(invoice.invoiceNumber);
     const pattern = invoiceNumberPattern(invoice.invoiceNumber);
-    return pattern === null ? [] : [{ invoice, pattern }];
-  });
+    if (parts === null || pattern === null) continue;
+    pushTo(byNumber, yearSequenceKey(parts[2] ?? "", parts[3] ?? ""), { invoice, pattern });
+  }
 
   const results = new Map<string, MatchResult>();
   for (const credit of credits) {
     const label = normalizeForMatch(credit.label);
-    const hits = patterns
-      .filter(({ invoice, pattern }) => invoice.currency === credit.currency && pattern.test(label))
-      .map(({ invoice }) => invoice);
-    const sameCurrency = invoices.filter((invoice) => invoice.currency === credit.currency);
-    results.set(credit.id, decide(credit, hits, sameCurrency));
+    const hits = new Map<string, OpenInvoice>();
+    for (const found of label.matchAll(YEAR_SEQUENCE_CANDIDATES)) {
+      for (const { invoice, pattern } of byNumber.get(yearSequenceKey(found[1] ?? "", found[2] ?? "")) ?? []) {
+        if (invoice.currency === credit.currency && pattern.test(label)) hits.set(invoice.id, invoice);
+      }
+    }
+    const sameAmount = byAmount.get(amountKey(credit.currency, credit.amountCents)) ?? [];
+    results.set(credit.id, decide(credit, [...hits.values()], sameAmount));
   }
+  downgradeDuplicateClaims(results);
   return results;
 }

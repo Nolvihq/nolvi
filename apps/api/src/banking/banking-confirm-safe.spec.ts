@@ -170,23 +170,28 @@ describe("e2e BANK-03 : correspondance sûre pré-cochée à l'import (Postgres 
       expect(row.status).toBe("ISSUED");
     });
 
-    it("un crédit de même montant sans numéro de facture dans le libellé reste UNMATCHED", async () => {
-      await issuedInvoice();
+    it("un crédit de même montant sans numéro de facture dans le libellé est à vérifier, jamais pré-coché", async () => {
+      const invoice = await issuedInvoice();
+      // Les autres tests de l'org laissent des factures de 120,00 ouvertes : une seule doit rester candidate.
+      await app.basePrisma.invoice.updateMany({
+        where: { orgId, status: "ISSUED", id: { not: invoice.id } },
+        data: { status: "PAID" },
+      });
 
       const body = await importCsv([`${frenchDate(today)};VIREMENT SANS REFERENCE;120,00`]);
 
-      expect(body).toMatchObject({ created: 1, safe: 0, review: 0, unmatched: 1 });
+      expect(body).toMatchObject({ created: 1, safe: 0, review: 1, unmatched: 0 });
       const listed = await listTransactions();
       const item = listed.items.find((candidate) => candidate.label === "VIREMENT SANS REFERENCE");
-      expect(item).toMatchObject({ status: "UNMATCHED", matchKind: null, invoice: null, confirmable: false });
+      expect(item).toMatchObject({ status: "SUGGESTED", matchKind: "REVIEW", invoice: { id: invoice.id } });
     });
 
-    it("un crédit dont le montant diffère de 16 centimes n'est pas pré-coché", async () => {
+    it("un crédit dont le montant diffère de 16 centimes n'est pas pré-coché : à vérifier avec l'écart", async () => {
       const invoice = await issuedInvoice();
 
       const body = await importCsv([`${frenchDate(today)};VIR ${invoice.invoiceNumber} ECART;119,84`]);
 
-      expect(body).toMatchObject({ created: 1, safe: 0, unmatched: 1 });
+      expect(body).toMatchObject({ created: 1, safe: 0, review: 1, unmatched: 0 });
     });
   });
 
