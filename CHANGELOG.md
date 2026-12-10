@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   webhooks. A key created before keys were linked to users can still read, but every write is refused, including
   `PATCH /api/v1/deals/{id}`: create a new key to write. See [docs/api/README.md](docs/api/README.md).
 
+### Fixed
+- A proposal quote with lines flagged "to review" (prices outside the pricing grid) can no longer be sent: sending
+  answers 409 until each flagged line is confirmed or corrected in the editor.
+- In production, a terms of use or privacy text that still contains a to-be-completed marker is no longer served.
+  A neutral notice replaces it and the API logs a warning.
+- The README no longer says that the AI is calibrated on lost proposals (only won proposals are used), states that
+  e-invoicing transmission is ready and tested but not connected to an approved platform in production, and has a
+  FAQ.
+
 ### Added
 - An `ee/` directory, under the Nolvi Enterprise License instead of the AGPL-3.0. It holds no paid feature yet. The
   free edition is unchanged and needs no key. The optional variable `NOLVI_LICENSE_KEY` can stay empty, and a refused
@@ -26,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   claim of the ID token to be true, unless the owner checks **Trust the identity provider's email**. The email domains
   of a provider must be proven by a DNS TXT record, from the settings page, before members can sign in: see
   [docs/self-hosting.md](docs/self-hosting.md#single-sign-on-oidc) and [UPGRADE.md](UPGRADE.md#single-sign-on-oidc).
+- A rate limit on the dashboard routes: 600 requests per minute and per signed-in user, set with
+  `DASHBOARD_RATE_LIMIT_PER_MIN`. Public routes, the client portal, `/api/v1` and MCP keep their own limits.
 - Build provenance attestations for the release images and artefacts, checked with `gh attestation verify` (see
   [docs/self-hosting.md](docs/self-hosting.md)).
 - Refunds on credit notes. Issuing a credit note on an invoice paid through Stripe refunds the collected amount to the
