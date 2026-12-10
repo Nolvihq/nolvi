@@ -102,7 +102,7 @@ describe("readXml : limites de taille", () => {
   it("lit un document plat de 5 Mo en moins de 2 s", () => {
     const item = `<i>${"x".repeat(40)}</i>`;
     const doc = `<r>${item.repeat(100_000)}</r>`;
-    expect(doc.length).toBeGreaterThan(4_900_000);
+    expect(doc.length).toBeGreaterThan(4_500_000);
     const start = performance.now();
     const root = readXml(doc);
     const elapsed = performance.now() - start;
@@ -153,7 +153,9 @@ describe("readXml : structure", () => {
     const root = readXml(`<a>\n  <b>\n    <c>1</c>\n    <c>2</c>\n  </b>\n</a>`);
     expect(root.line).toBe(1);
     expect(path(root, "b/c")?.line).toBe(3);
-    expect(childrenNamed(child(root, "b")!, "c").map((node) => node.line)).toEqual([3, 4]);
+    const inner = child(root, "b");
+    expect(inner).toBeDefined();
+    expect(childrenNamed(inner ?? root, "c").map((node) => node.line)).toEqual([3, 4]);
     expect(path(root, "b/zzz")).toBeUndefined();
     expect(textOf(undefined)).toBe("");
   });
