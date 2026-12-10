@@ -128,6 +128,16 @@ describe("parseOfx : refus", () => {
     expectFailure("<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKACCTFROM><ACCTID>12345678</BANKACCTFROM></STMTRS></OFX>", "no_statement_date");
   });
 
+  it("lit 50 000 transactions SGML sans temps quadratique, même sans balise fermante", () => {
+    const row = "<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261205<TRNAMT>1.00<FITID>F<NAME>CLIENT<MEMO>VIR\n";
+    const text = `<OFX><STMTRS><CURDEF>EUR<BANKACCTFROM><ACCTID>12345678</BANKACCTFROM><BANKTRANLIST>${row.repeat(50_000)}</BANKTRANLIST></STMTRS></OFX>`;
+    const start = performance.now();
+    const result = parseOfx(text);
+    const elapsed = performance.now() - start;
+    expect(result.credits).toHaveLength(50_000);
+    expect(elapsed).toBeLessThan(2000);
+  });
+
   it("refuse une charge XML hostile dans un OFX 2.x", () => {
     const text = fixture("ofx2.ofx").replace("<OFX>", `<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><OFX>`);
     expectFailure(text, "xml_forbidden_declaration");

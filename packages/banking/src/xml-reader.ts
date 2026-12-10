@@ -78,6 +78,21 @@ function decodeEntities(raw: string, fail: (code: BankParseErrorCode, at: number
   });
 }
 
+const LENIENT_REFERENCE = /&(?:#([0-9]+)|#[xX]([0-9a-fA-F]+)|([A-Za-z][A-Za-z0-9]*));/g;
+
+/**
+ * Décode les cinq entités nommées et les références numériques valides, et laisse tout le reste tel quel. Réservé aux
+ * valeurs de feuille d'un OFX 1.x (SGML), où une esperluette nue est courante ; jamais utilisé par `readXml`.
+ */
+export function decodeReferencesLeniently(raw: string): string {
+  if (!raw.includes("&")) return raw;
+  return raw.replace(LENIENT_REFERENCE, (match: string, decimal?: string, hex?: string, named?: string) => {
+    if (named !== undefined) return NAMED_ENTITIES[named] ?? match;
+    const value = decimal !== undefined ? Number(decimal) : parseInt(hex ?? "", 16);
+    return isValidCodePoint(value) ? String.fromCodePoint(value) : match;
+  });
+}
+
 function collapse(parts: readonly string[]): string {
   return parts.join("").replace(/\s+/g, " ").trim();
 }
