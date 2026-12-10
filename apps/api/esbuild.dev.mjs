@@ -1,12 +1,12 @@
-import { context } from "esbuild";
+import { build, context } from "esbuild";
 import { spawn } from "node:child_process";
 import { watch } from "node:fs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { readFile } from "node:fs/promises";
-import { transform as swcTransform } from "@swc/core";
 import { copyI18nCatalogues } from "./copy-i18n.mjs";
+import { buildEeIfPresent } from "./build-ee.mjs";
+import { apiBuildOptions, repoRoot } from "./esbuild-options.mjs";
 
 // Dev watch mode : même pipeline SWC que esbuild.mjs (decoratorMetadata) + restart auto via node:child_process.
 // Usage : node apps/api/esbuild.dev.mjs
@@ -14,7 +14,6 @@ import { copyI18nCatalogues } from "./copy-i18n.mjs";
 // Env : .env.local (priorité) puis .env — shell > .env.local > .env
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(here, "../..");
 
 function loadEnvFile(path) {
   try {
@@ -40,50 +39,6 @@ loadEnvFile(resolve(repoRoot, ".env.local"));
 loadEnvFile(resolve(repoRoot, ".env"));
 const outDir = resolve(here, "dist");
 
-const alias = {
-  "@nolvi/db": resolve(repoRoot, "packages/shared/db/src/index.ts"),
-  "@nolvi/auth": resolve(repoRoot, "packages/auth/src/index.ts"),
-  "@nolvi/shared": resolve(repoRoot, "packages/shared/src/index.ts"),
-  "@nolvi/crm": resolve(repoRoot, "packages/crm/src/index.ts"),
-  "@nolvi/proposals": resolve(repoRoot, "packages/proposals/src/index.ts"),
-  "@nolvi/ai": resolve(repoRoot, "packages/ai/src/index.ts"),
-  "@nolvi/einvoicing": resolve(repoRoot, "packages/einvoicing/src/index.ts"),
-};
-
-const swcDecoratorMetadataPlugin = {
-  name: "swc-decorator-metadata",
-  setup(buildApi) {
-    buildApi.onLoad({ filter: /\.ts$/ }, async (args) => {
-      const source = await readFile(args.path, "utf8");
-      const { code, map } = await swcTransform(source, {
-        filename: args.path,
-        sourceMaps: true,
-        jsc: {
-          target: "es2021",
-          parser: { syntax: "typescript", decorators: true },
-          transform: { legacyDecorator: true, decoratorMetadata: true },
-          keepClassNames: true,
-        },
-      });
-      const withMap = map
-        ? `${code}\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(map).toString("base64")}`
-        : code;
-      return { contents: withMap, loader: "js" };
-    });
-  },
-};
-
-const banner = {
-  js: [
-    "import { createRequire as __cr } from 'node:module';",
-    "import { fileURLToPath as __ftp } from 'node:url';",
-    "import { dirname as __dn } from 'node:path';",
-    "const require = __cr(import.meta.url);",
-    "const __filename = __ftp(import.meta.url);",
-    "const __dirname = __dn(__filename);",
-  ].join("\n"),
-};
-
 let nodeProc = null;
 let restarting = false;
 
@@ -103,22 +58,18 @@ function startNode() {
   });
 }
 
+// Options de production (alias, plugin SWC, banner, externes) : le dev ne les duplique plus.
 const ctx = await context({
-  bundle: true,
-  platform: "node",
-  format: "esm",
-  target: "node20",
-  packages: "external",
-  alias,
-  sourcemap: true,
-  banner,
-  plugins: [swcDecoratorMetadataPlugin],
+  ...apiBuildOptions,
   entryPoints: [resolve(here, "src/main.ts")],
   outfile: resolve(outDir, "main.js"),
 });
 
 // Catalogues i18n (fr/, en/) à côté du bundle : nestjs-i18n les lit au runtime depuis le dossier du bundle.
 await copyI18nCatalogues(outDir);
+// ee.js est construit une seule fois au démarrage, avec les options de production : le watcher ne couvre que src/main.ts.
+// Une modification dans ee/ demande donc de relancer le script de dev.
+await buildEeIfPresent({ build, options: apiBuildOptions, repoRoot, outDir });
 await ctx.watch();
 
 let debounce = null;

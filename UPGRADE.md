@@ -249,6 +249,7 @@ The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you
 | `AI_BASE_URL`, `AI_API_KEY`, `AI_AWS_REGION` | empty | Required depending on the declared provider |
 | `APP_ORIGIN` | `http://localhost` | Public origin of the application |
 | `EINVOICE_CREDENTIALS_KEYS` | empty | Keyring `kid:<64 hex>,kid:<64 hex>` that encrypts the credentials of the approved e-invoicing platform (PA). Without it, connecting to a PA answers that it is not configured; the API starts anyway |
+| `NOLVI_LICENSE_KEY` | empty | Free edition. Only an enterprise build reads the key. A refused or expired key logs one warning and changes nothing, and the API starts whatever the value |
 | `STORAGE_DRIVER` | empty | Means `s3` (MinIO or any S3-compatible service): nothing to do for a compose instance. `local` stores files on the API host disk under `STORAGE_LOCAL_DIR`, for installs without MinIO (see "File storage" in [docs/self-hosting.md](docs/self-hosting.md)) |
 | `STORAGE_LOCAL_DIR` | empty | Absolute path of the root of the `local` driver. Required when `STORAGE_DRIVER=local`, ignored otherwise |
 | `WEBHOOK_ALLOW_PRIVATE_TARGETS` | `false` | Outgoing webhooks only reach `https` URLs that resolve to public addresses. `true` also accepts `http` and private, loopback and link-local addresses (see "Outgoing webhooks: public https targets only") |
@@ -256,6 +257,10 @@ The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you
 | `STORAGE_LOCAL_MIN_FREE_BYTES` | empty | `local` driver only: free space, in bytes, kept on the partition. Below it uploads are refused with HTTP 507. Empty means 1 GiB, `0` turns the check off |
 
 The API now refuses to start in `s3` mode (the default) without `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`. Every compose instance already sets both, so nothing changes for it. Switching an existing instance from `s3` to `local` does not move the stored files: copy them out of the MinIO buckets first, or keep `s3`.
+
+## Enterprise edition directory (ee/)
+
+The repository now has an `ee/` directory with its own license (`ee/LICENSE`). The public images do not contain it, so a license key changes nothing on them. There is nothing to do when you update.
 
 ## AI: declared provider (AI_PROVIDER)
 

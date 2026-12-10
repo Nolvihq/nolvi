@@ -1,0 +1,7 @@
+{
+  "name": "ee-api",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "ee/api/src",
+  "projectType": "library",
+  "tags": ["type:ee", "scope:ee"]
+}

@@ -5,7 +5,9 @@ import { fileURLToPath } from "node:url";
 import {
   NOTICES_HEADER,
   assertInventoryFloor,
+  classifyEeProcess,
   classifyPython,
+  eeProcessFilters,
   effectiveLicense,
   evaluateExpression,
   extractSection,
@@ -17,6 +19,10 @@ import {
 //
 //   node scripts/licenses-audit.mjs check-npm      évalue tous les paquets du workspace pnpm (prod et dev) ;
 //                                                  code 1 si une licence est incompatible ou inconnue.
+//   node scripts/licenses-audit.mjs check-ee-process
+//                                                  EE-05 : fermeture de production du processus api (celui qui charge
+//                                                  dist/ee.js) ; liste les copylefts faibles et les choix OR. Le blocage
+//                                                  vient de check-npm (même règle) ; code 1 ici aussi, en second filet.
 //   node scripts/licenses-audit.mjs check-python <json>
 //                                                  même contrôle sur l'inventaire de scripts/python-licenses.py,
 //                                                  lu dans l'image Factur-X.
@@ -35,11 +41,14 @@ const MAX_BUFFER = 256 * 1024 * 1024;
 // servent qu'à refuser un inventaire vide ou tronqué, jamais à suivre la croissance des dépendances.
 const MIN_NPM_PACKAGES = 500;
 const MIN_NPM_PROD_PACKAGES = 300;
+// La sonde a donné 535 paquets pour le processus api : le plancher refuse seulement un inventaire vide ou tronqué.
+const MIN_API_PROD_PACKAGES = 300;
 
 // Inventaire npm : { "<licence>": [{ name, versions, license, homepage, ... }] } aplati en liste de paquets.
-function readNpmInventory(extraArgs) {
+// `leadingArgs` (ex. --filter) précède « licenses » : pnpm refuse un filtre placé après la sous-commande.
+function readNpmInventory(extraArgs, leadingArgs = []) {
   const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-  const result = spawnSync(pnpm, ["licenses", "list", ...extraArgs, "--json"], {
+  const result = spawnSync(pnpm, [...leadingArgs, "licenses", "list", ...extraArgs, "--json"], {
     cwd: repoRoot,
     encoding: "utf8",
     shell: process.platform === "win32",
@@ -114,6 +123,24 @@ function checkNpm() {
   return violations === 0 ? 0 : 1;
 }
 
+// EE-05 : le processus api charge dist/ee.js, aucune de ses dépendances de production ne doit être GPL ou AGPL seule.
+// Le blocage vient déjà de check-npm : il évalue tous les paquets du workspace avec la même règle, et la fermeture de
+// production de l'API en est un sous-ensemble. Cette commande ajoute le rapport (copylefts faibles chargés, choix OR) et
+// reste un second filet sur la seule fermeture de production.
+function checkEeProcess() {
+  const packages = assertInventoryFloor(readNpmInventory(["--prod"], eeProcessFilters()), MIN_API_PROD_PACKAGES, "npm (processus api)");
+  const { blocked, weakCopyleft, choices } = classifyEeProcess(packages);
+  console.log(`[licenses] processus api (charge ee) : ${packages.length} paquets de production`);
+  console.log(`[licenses] copyleft faible chargé (fichiers séparés, non modifiés) : ${weakCopyleft.length}`);
+  for (const entry of weakCopyleft) console.log(`  ${entry.name} | ${entry.license}`);
+  console.log(`[licenses] expressions OR utilisées sous leur branche permissive : ${choices.length}`);
+  for (const entry of choices) console.log(`  ${entry.name} | ${entry.license}`);
+  for (const v of blocked) {
+    console.error(`[licenses] VIOLATION ${v.name}@${(v.versions ?? []).join(",")} : "${v.license}" (${v.reason})`);
+  }
+  return blocked.length === 0 ? 0 : 1;
+}
+
 function checkPython([jsonPath]) {
   const packages = readPythonInventory(jsonPath);
   const violations = report("python (image Factur-X)", packages);
@@ -133,9 +160,9 @@ function write(args) {
 }
 
 const [command, ...args] = process.argv.slice(2);
-const commands = { "check-npm": checkNpm, "check-python": checkPython, write };
+const commands = { "check-npm": checkNpm, "check-ee-process": checkEeProcess, "check-python": checkPython, write };
 if (!commands[command]) {
-  console.error("Usage : node scripts/licenses-audit.mjs <check-npm | check-python <json> | write [--python-json <json>]>");
+  console.error("Usage : node scripts/licenses-audit.mjs <check-npm | check-ee-process | check-python <json> | write [--python-json <json>]>");
   process.exit(2);
 }
 try {

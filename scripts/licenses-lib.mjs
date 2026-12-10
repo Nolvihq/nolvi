@@ -313,6 +313,59 @@ export function isPlatformBinary(name) {
   return name === "fsevents" || PLATFORM_BINARY.test(name);
 }
 
+// --- Processus qui charge ee (EE-05) ---------------------------------------------------------------------------------
+// Le processus de l'API charge dist/ee.js : toute dépendance de production de l'API partage donc son espace avec du code
+// propriétaire. Un GPL ou un AGPL n'y a pas sa place ; un copyleft faible reste permis, en fichiers séparés et non
+// modifiés (le build d'ee.js refuse d'inliner du code tiers, plan 02.3-04).
+const WEAK_COPYLEFT_TOKEN = /\b(?:LGPL|MPL|EPL|CDDL)\b/i;
+const COPYLEFT_TOKEN = /\b(?:GPL|AGPL|LGPL|MPL|EPL|CDDL)\b/i;
+const OR_TOKEN = /\bOR\b/;
+
+const byName = (a, b) => compareText(a.name, b.name);
+
+/**
+ * Range les paquets de la fermeture de production de l'API : bloqués (aucune branche hors GPL, AGPL ou inconnue),
+ * copylefts faibles chargés, et expressions OR utilisées sous leur branche permissive. Fonction pure : l'entrée n'est
+ * pas modifiée, chaque liste est triée par nom.
+ * @param {{ name: string, versions?: string[], license?: string }[]} packages
+ * @param {Record<string, { license: string }>} [overrides]
+ * @returns {{
+ *   blocked: { name: string, versions?: string[], license: string, reason: string }[],
+ *   weakCopyleft: { name: string, license: string }[],
+ *   choices: { name: string, license: string }[],
+ * }}
+ */
+export function classifyEeProcess(packages, overrides = OVERRIDES) {
+  const blocked = [];
+  const weakCopyleft = [];
+  const choices = [];
+  for (const pkg of packages) {
+    const license = effectiveLicense(pkg.name, pkg.license, overrides);
+    const verdict = evaluateExpression(license);
+    if (!verdict.allowed) {
+      blocked.push({ name: pkg.name, versions: pkg.versions, license, reason: verdict.reason });
+    } else if (OR_TOKEN.test(license) && COPYLEFT_TOKEN.test(license)) {
+      choices.push({ name: pkg.name, license });
+    } else if (WEAK_COPYLEFT_TOKEN.test(license) && !isPlatformBinary(pkg.name)) {
+      weakCopyleft.push({ name: pkg.name, license });
+    }
+  }
+  return { blocked: blocked.sort(byName), weakCopyleft: weakCopyleft.sort(byName), choices: choices.sort(byName) };
+}
+
+// Paquets du workspace importés par apps/api/src sans figurer dans apps/api/package.json : ils résolvent par les chemins
+// de tsconfig.base.json, donc leurs dépendances sortent de « pnpm --filter api ». Épinglé par la garde de dérive de
+// tests/licenses.spec.ts, qui compare cette liste aux imports réels.
+export const EE_PROCESS_UNDECLARED_PACKAGES = Object.freeze(["@nolvi/invoicing"]);
+
+/**
+ * Arguments pnpm (à placer avant « licenses ») qui couvrent toute la fermeture du processus api.
+ * @returns {string[]}
+ */
+export function eeProcessFilters() {
+  return ["--filter", "api", ...EE_PROCESS_UNDECLARED_PACKAGES.flatMap((name) => ["--filter", name])];
+}
+
 // --- Rendu des mentions ----------------------------------------------------------------------------------------------
 const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 

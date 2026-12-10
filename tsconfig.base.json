@@ -27,7 +27,8 @@
       "@nolvi/portal": ["packages/portal/src/index.ts"],
       "@nolvi/ai": ["packages/ai/src/index.ts"],
       "@nolvi/einvoicing": ["packages/einvoicing/src/index.ts"],
-      "@nolvi/payments": ["packages/payments/src/index.ts"]
+      "@nolvi/payments": ["packages/payments/src/index.ts"],
+      "@nolvi/edition": ["packages/edition/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

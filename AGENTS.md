@@ -88,6 +88,10 @@ Guards (root project, run them with `pnpm exec vitest run --project root <file>`
 - Never add a `Co-Authored-By` trailer or any AI attribution to a commit or a pull request.
 - Never commit local tool configuration (for example `.claude/settings.local.json`): only
   `.claude/skills/` is versioned, and `tests/agent-ready.spec.ts` checks it.
+- `ee/` is proprietary (see `ee/LICENSE`). Do not create, edit, move or delete files under `ee/`, and do not copy
+  code between `ee/` and the free side, unless the maintainer asked for it explicitly in this task. Nothing outside
+  `ee/` may import from `ee/`: `tests/ee-boundary.spec.ts` checks it. The free edition must build and pass its tests
+  with `ee/` deleted (CI job `free-edition`).
 
 ## Tests
 

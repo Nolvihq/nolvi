@@ -242,6 +242,42 @@ describe("envValidationSchema — validation des secrets au boot", () => {
     });
   });
 
+  describe("NOLVI_LICENSE_KEY (phase 02.3, D6, D7)", () => {
+    const base = {
+      DATABASE_URL: "postgresql://localhost/test",
+      BETTER_AUTH_SECRET: "a".repeat(32),
+      STRIPE_SECRET_KEY: "sk_test_valid_key",
+      PORTAL_JWT_SECRET: "a".repeat(32),
+      WEBHOOK_ENCRYPTION_KEY: "a".repeat(64),
+      MINIO_ACCESS_KEY: "test-access",
+      MINIO_SECRET_KEY: "test-secret-not-for-prod",
+    };
+
+    it("accepte une variable absente", () => {
+      expect(envValidationSchema.validate(base).error).toBeUndefined();
+    });
+
+    it("traite la valeur vide comme absente", () => {
+      const result = envValidationSchema.validate({ ...base, NOLVI_LICENSE_KEY: "" });
+
+      expect(result.error).toBeUndefined();
+      expect(result.value.NOLVI_LICENSE_KEY).toBeUndefined();
+    });
+
+    it("n'impose ni longueur ni motif : une valeur de 10 000 caractères laisse l'API démarrer", () => {
+      const long = "a".repeat(10_000);
+
+      const result = envValidationSchema.validate({ ...base, NOLVI_LICENSE_KEY: long });
+
+      expect(result.error).toBeUndefined();
+      expect(result.value.NOLVI_LICENSE_KEY).toBe(long);
+    });
+
+    it("accepte une valeur qui ressemble à un jeton mais n'en est pas un", () => {
+      expect(envValidationSchema.validate({ ...base, NOLVI_LICENSE_KEY: "a.b.c" }).error).toBeUndefined();
+    });
+  });
+
   describe("STORAGE_DRIVER et STORAGE_LOCAL_DIR", () => {
     const withoutMinio = (() => {
       const { MINIO_ACCESS_KEY: _a, MINIO_SECRET_KEY: _s, ...rest } = validInput;

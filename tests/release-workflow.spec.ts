@@ -165,8 +165,26 @@ describe(".dockerignore (D-15, T-01-39)", () => {
     "tmp",
     ".env",
     "!.env.example",
+    "ee",
   ])("liste %s sur une ligne entière", (entry) => {
     expect(entries).toContain(entry);
+  });
+
+  // D8, T-02.3-08 : le dossier entreprise ne doit jamais entrer dans le contexte de l'image AGPL publique.
+  it("ne ré-inclut pas ee par une ligne de négation", () => {
+    expect(entries.filter((line) => line.startsWith("!ee"))).toEqual([]);
+  });
+
+  // Docker donne la priorité à <Dockerfile>.dockerignore sur le .dockerignore racine : un tel fichier suivi par Git
+  // pourrait ré-inclure ee/ sans que la ligne racine ne le montre. services/facturx/.dockerignore (racine de son propre
+  // contexte) n'est pas concerné.
+  it("ne suit aucun fichier .dockerignore propre à un Dockerfile", () => {
+    const listing = spawnSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    expect(listing.status, `git ls-files a échoué : ${listing.stderr}`).toBe(0);
+    const overrides = listing.stdout
+      .split(/\r?\n/)
+      .filter((file) => /(^|\/)([^/]+\.)?Dockerfile\.dockerignore$/.test(file));
+    expect(overrides).toEqual([]);
   });
 });
 

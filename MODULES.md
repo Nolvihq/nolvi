@@ -45,7 +45,24 @@ packages/
   portal/        @nolvi/portal   boundary marker only                       type:domain
   ai/            @nolvi/ai       proposal generation, AI providers          type:domain
   einvoicing/    @nolvi/einvoicing   PA transmission port, SUPER PDP adapter   type:domain  scope:einvoicing
+  edition/       @nolvi/edition  license check and ee extension contract   type:domain  scope:edition
 ```
+
+### Enterprise directory (ee/)
+
+`ee/` holds the paid features. It is not a package and it is not part of the free edition.
+
+- `ee/api` is an Nx project tagged `type:ee` and `scope:ee`. It never carries `type:domain`.
+  It is under the Nolvi Enterprise License (`ee/LICENSE`), and every source file has an SPDX
+  header that points to that license. `ee/LICENSE` and the JSON config files (`project.json`,
+  `tsconfig.json`) carry none, because JSON has no comments.
+- `ee/` may use the free edition: types from any `@nolvi/*` package (`import type` only) and
+  values from `@nolvi/shared`. A value import of another package would copy a free singleton
+  into `ee.js`.
+- No free file may import `ee/`, and no alias or path table may name it.
+  `tests/ee-boundary.spec.ts` enforces this, because the Nx rule is off for `apps/api`.
+- `ee/` is loaded at run time only, from `dist/ee.js`, and only after `@nolvi/edition`
+  validates `NOLVI_LICENSE_KEY`. Without a valid key the API runs as the free edition.
 
 Dependency rules (`eslint.config.mjs`, rule `@nx/enforce-module-boundaries`):
 

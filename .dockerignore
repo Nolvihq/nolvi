@@ -34,3 +34,7 @@ graphify-out
 .vscode
 .github
 e2e/artifacts
+
+# Enterprise edition: the proprietary ee/ directory never reaches the public AGPL image. A future enterprise image
+# will use its own Dockerfile and its own ignore file.
+ee

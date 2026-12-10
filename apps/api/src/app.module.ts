@@ -26,6 +26,7 @@ import {
   InvoicingService,
 } from "@nolvi/invoicing";
 import { PaymentService, stripeProvider } from "@nolvi/payments";
+import { EditionModule } from "./edition/edition.module";
 import { HealthController } from "./health/health.controller";
 import { ProjectsController } from "./projects/projects.controller";
 import { TasksController } from "./projects/tasks.controller";
@@ -123,6 +124,8 @@ import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers
     OrgAiModule,
     SsoModule,
     OnboardingModule,
+    // Édition (D5, D7) : dernier import, vide sans clé de licence valide ; ajoute le module entreprise sinon.
+    EditionModule.registerAsync(),
   ],
   controllers: [
     HealthController,

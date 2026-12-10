@@ -75,6 +75,9 @@ export const envValidationSchema = Joi.object({
       "string.pattern.base":
         "EINVOICE_CREDENTIALS_KEYS doit suivre le format kid:<64 caractères hexadécimaux>,kid:<64 caractères hexadécimaux>",
     }),
+  // Clé de licence de l'édition entreprise (phase 02.3, D6) : facultative, vide = absente. Elle est contrôlée par
+  // verifyLicenseKey et jamais par Joi : une clé longue ou cassée ne doit pas pouvoir empêcher le démarrage (D7).
+  NOLVI_LICENSE_KEY: Joi.string().empty("").optional(),
   // Pilote de stockage : s3 (MinIO ou tout service compatible S3, par défaut) ou local (disque de l'hôte de l'API,
   // pour une installation sans MinIO). Même normalisation que createStorageBackend (@nolvi/proposals) : espaces
   // retirés, vide = s3. Un nom inconnu est refusé au boot plutôt qu'à la première écriture.

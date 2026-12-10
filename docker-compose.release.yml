@@ -78,6 +78,8 @@ services:
       WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY}
       # Keyring for the approved platform credentials (optional, see UPGRADE.md)
       EINVOICE_CREDENTIALS_KEYS: ${EINVOICE_CREDENTIALS_KEYS:-}
+      # Enterprise edition license key (optional, empty means the free edition, see UPGRADE.md)
+      NOLVI_LICENSE_KEY: ${NOLVI_LICENSE_KEY:-}
       PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:5174}
       API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-100}
       # true lets outgoing webhooks reach http and private addresses (receiver on your own network). See UPGRADE.md.

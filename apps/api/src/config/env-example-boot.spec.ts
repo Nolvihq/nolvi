@@ -112,6 +112,7 @@ describe("boot réel avec les valeurs vides de .env.example", () => {
   const saved = new Map<string, string | undefined>();
   let app: Awaited<ReturnType<typeof bootTestApp>>;
   let warn: ReturnType<typeof vi.spyOn>;
+  let info: ReturnType<typeof vi.spyOn>;
 
   beforeAll(async () => {
     const emptyKeys = Object.entries(parseEnvExample())
@@ -125,11 +126,13 @@ describe("boot réel avec les valeurs vides de .env.example", () => {
     if (!saved.has("PAYMENT_LINK_SECRET")) saved.set("PAYMENT_LINK_SECRET", process.env.PAYMENT_LINK_SECRET);
     process.env.PAYMENT_LINK_SECRET = "";
     warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    info = vi.spyOn(Logger.prototype, "log");
     app = await bootTestApp();
   }, 120_000);
 
   afterAll(async () => {
     warn?.mockRestore();
+    info?.mockRestore();
     await app?.stop();
     for (const [key, value] of saved) {
       if (value === undefined) delete process.env[key];
@@ -151,5 +154,17 @@ describe("boot réel avec les valeurs vides de .env.example", () => {
   it("émet exactement un avertissement PAYMENT_LINK_SECRET absent", () => {
     const matching = warn.mock.calls.filter((call: unknown[]) => String(call[0]).includes("PAYMENT_LINK_SECRET absent"));
     expect(matching).toHaveLength(1);
+  });
+
+  it("reste en édition libre : une seule ligne Edition, de niveau info, et aucun avertissement Edition", () => {
+    // Nest range le contexte dans l'instance du Logger (this.context), pas dans les arguments : on lit mock.contexts.
+    const fromEdition = (spy: ReturnType<typeof vi.spyOn>): string[] =>
+      spy.mock.calls
+        .filter((_call: unknown[], index: number) => (spy.mock.contexts[index] as { context?: string }).context === "Edition")
+        .map((call: unknown[]) => String(call[0]));
+    const infoLines = fromEdition(info);
+    expect(infoLines).toHaveLength(1);
+    expect(infoLines[0]).toContain("free edition");
+    expect(fromEdition(warn)).toHaveLength(0);
   });
 });

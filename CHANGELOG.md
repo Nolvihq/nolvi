@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PATCH /api/v1/deals/{id}`: create a new key to write. See [docs/api/README.md](docs/api/README.md).
 
 ### Added
+- An `ee/` directory, under the Nolvi Enterprise License instead of the AGPL-3.0. It holds no paid feature yet. The
+  free edition is unchanged and needs no key. The optional variable `NOLVI_LICENSE_KEY` can stay empty, and a refused
+  or expired key only logs a warning: see [UPGRADE.md](UPGRADE.md#enterprise-edition-directory-ee). The README has
+  an AGPL FAQ.
 - Single sign-on with a generic OpenID Connect provider. The owner sets one provider per organization in **Settings >
   Single sign-on**, members of the organization sign in with **Sign in with SSO**, and password sign-in stays
   available. Accounts can optionally be created on first sign-in, as viewer or member. The self-hosting guide covers

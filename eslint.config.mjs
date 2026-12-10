@@ -65,6 +65,19 @@ export default [
                 "scope:db",
               ],
             },
+            {
+              // ee/ peut dépendre de l'édition libre, l'édition libre ne dépend jamais d'ee (D4). Aucune autre
+              // contrainte n'autorise scope:ee ni type:ee. Cette règle donne l'indication dans l'éditeur sous ee/ ;
+              // la garde qui compte est le spec racine tests/ee-boundary.spec.ts, car la règle est coupée pour apps/api.
+              sourceTag: "scope:ee",
+              onlyDependOnLibsWithTags: [
+                "scope:ee",
+                "type:shared",
+                "type:domain",
+                "type:domain-api",
+                "type:db",
+              ],
+            },
           ],
         },
       ],

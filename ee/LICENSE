@@ -1,0 +1,37 @@
+Nolvi Enterprise License
+SPDX-License-Identifier: LicenseRef-Nolvi-EE
+Copyright (c) 2026-present Anis Hammouche
+
+NOTICE: this text must be reviewed by a lawyer before the first paid feature ships in this directory.
+
+1. Scope
+
+   This license applies only to the content of the ee/ directory of the Nolvi repository (the "Software"). Everything outside ee/ is licensed under the GNU Affero General Public License, version 3 only (see the LICENSE file at the root of the repository). Nothing in this license changes the license of any file outside ee/.
+
+2. Development and testing
+
+   You may copy and modify the Software for development and testing purposes, without a subscription.
+
+3. Production use
+
+   Any use of the Software in production requires a valid agreement (subscription) with the copyright holder. A valid license key is the technical proof of such an agreement. Using the Software in production without a valid agreement is not permitted.
+
+4. Modifications and patches
+
+   Modifications, patches and any other change to the Software that you submit or share with the copyright holder remain the property of the copyright holder and follow the same terms as the Software.
+
+5. Restrictions
+
+   Except as allowed by this license or by a written agreement with the copyright holder, you may not copy, merge, publish, distribute, sublicense or sell the Software or any part of it.
+
+6. Third-party components
+
+   Third-party components used by or distributed with the Software keep their own licenses. This license does not change them.
+
+7. No warranty and limitation of liability
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE, TO THE EXTENT PERMITTED BY LAW.
+
+8. Governing law
+
+   This license is governed by French law, and the courts of France have jurisdiction.

@@ -1,3 +1,14 @@
+Nolvi is licensed under the GNU Affero General Public License, version 3 (AGPL-3.0),
+with one exception: the content of the `ee/` directory is not AGPL-3.0. It is source-available
+under the Nolvi Enterprise License in `ee/LICENSE`: you may read, copy and modify it for
+development and testing, and production use requires a valid license from the copyright holder.
+
+Everything outside `ee/` is AGPL-3.0, except third-party components, which keep their own
+licenses (see THIRD_PARTY_NOTICES).
+
+The AGPL-3.0 text below is unmodified.
+----------------------------------------------------------------------------------------
+
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
 
