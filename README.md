@@ -17,7 +17,7 @@ self-hostable application, built for French and EU compliance.
 ![Backend: NestJS](https://img.shields.io/badge/backend-NestJS-e0234e)
 ![Frontend: React](https://img.shields.io/badge/frontend-React_19-61dafb)
 ![Database: Postgres](https://img.shields.io/badge/database-Postgres-336791)
-![Status: v1.4 shipped](https://img.shields.io/badge/status-v1.4_shipped-success)
+![Status: v1.5 shipped](https://img.shields.io/badge/status-v1.5_shipped-success)
 
 [Self-hosting](docs/self-hosting.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/nolvihq/nolvi/discussions) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
@@ -41,7 +41,7 @@ and an invoicing tool, each with its own copy of the client.
 
 ## Features
 
-Everything below is shipped in v1.4. See [CHANGELOG.md](CHANGELOG.md) for the details of each release.
+Everything below is shipped in v1.5. See [CHANGELOG.md](CHANGELOG.md) for the details of each release.
 
 ### CRM
 
@@ -178,6 +178,8 @@ Tests use Vitest with Testcontainers against a real PostgreSQL.
 - **v1.3, compliance and distribution: shipped** (2026-11-29). E-invoicing transmission, Chorus Pro routing,
   the MCP server, several AI providers, protected signup and GDPR tools.
 - **v1.4: released** (v1.4.0, 2026-12-05). Local disk storage and release artefacts for installs without Docker.
+- **v1.5: released** (v1.5.0, 2026-12-11). Bank reconciliation, single sign-on (OIDC), refunds on credit notes,
+  and a public API for integrations (contacts, deals, invoices, time, webhooks, OpenAPI).
   Later changes are listed under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
 
 ## FAQ

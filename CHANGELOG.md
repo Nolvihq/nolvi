@@ -7,23 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- API keys now follow the role of their creator on every `/api/v1` route, as the MCP server already did. A key whose
-  creator left the organization is refused with 403 everywhere, including contacts, deals, projects, proposals and
-  webhooks. A key created by a viewer can still read but can no longer create contacts, deals or proposals, nor manage
-  webhooks. A key created before keys were linked to users can still read, but every write is refused, including
-  `PATCH /api/v1/deals/{id}`: create a new key to write. See [docs/api/README.md](docs/api/README.md).
+## [1.5.0] - 2026-12-11
 
-### Fixed
-- A proposal quote with lines flagged "to review" (prices outside the pricing grid) can no longer be sent: sending
-  answers 409 until each flagged line is confirmed or corrected in the editor.
-- In production, a terms of use or privacy text that still contains a to-be-completed marker is no longer served.
-  A neutral notice replaces it and the API logs a warning.
-- The README no longer says that the AI is calibrated on lost proposals (only won proposals are used), states that
-  e-invoicing transmission is ready and tested but not connected to an approved platform in production, and has a
-  FAQ.
+Bank reconciliation, single sign-on with OpenID Connect, refunds on credit notes, and a public API for integrations.
 
 ### Added
+- Bank reconciliation. The owner imports a bank statement (CAMT.053, OFX 1.x or 2.x, or CSV) on the new **Bank** page,
+  and Nolvi matches the incoming transfers with issued invoices. Sure matches come pre-checked, and marking an invoice
+  paid asks for a confirmation that names the invoice and the amount. The invoice page and the reminder dialogs say up
+  to which date the statement covers, so a client who already paid is not chased. The MCP tools `get_invoice` and
+  `list_invoices` return the bank status (a date and two flags, never the payer). The migration adds two tables.
 - An `ee/` directory, under the Nolvi Enterprise License instead of the AGPL-3.0. It holds no paid feature yet. The
   free edition is unchanged and needs no key. The optional variable `NOLVI_LICENSE_KEY` can stay empty, and a refused
   or expired key only logs a warning: see [UPGRADE.md](UPGRADE.md#enterprise-edition-directory-ee). The README has
@@ -62,8 +55,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   listing in the Claude connector directory: [docs/integrations/claude-connector.md](docs/integrations/claude-connector.md).
 
 ### Changed
+- API keys now follow the role of their creator on every `/api/v1` route, as the MCP server already did. A key whose
+  creator left the organization is refused with 403 everywhere, including contacts, deals, projects, proposals and
+  webhooks. A key created by a viewer can still read but can no longer create contacts, deals or proposals, nor manage
+  webhooks. A key created before keys were linked to users can still read, but every write is refused, including
+  `PATCH /api/v1/deals/{id}`: create a new key to write. See [docs/api/README.md](docs/api/README.md).
 - The Factur-X service runs on Python 3.13 (`python:3.13-slim`) instead of 3.12. See "Python 3.13 for Factur-X" in
   [UPGRADE.md](UPGRADE.md).
+
+### Fixed
+- A proposal quote with lines flagged "to review" (prices outside the pricing grid) can no longer be sent: sending
+  answers 409 until each flagged line is confirmed or corrected in the editor.
+- In production, a terms of use or privacy text that still contains a to-be-completed marker is no longer served.
+  A neutral notice replaces it and the API logs a warning.
+- The README no longer says that the AI is calibrated on lost proposals (only won proposals are used), states that
+  e-invoicing transmission is ready and tested but not connected to an approved platform in production, and has a
+  FAQ.
+- The CSV import file picker can be opened with the keyboard.
+- `GET /api/public/signup-config` answers with `Cache-Control: no-store`.
+- The French interface uses one spelling of "Email".
 
 ### Security
 - Outgoing webhooks only reach `https` URLs that resolve to public addresses. A URL pointing to the instance, a private
@@ -340,7 +350,8 @@ and tested.
 - Multi-tenant foundation (Better Auth organizations, row-level `orgId` scoping at
   the ORM, RBAC, cross-org negative tests).
 
-[Unreleased]: https://github.com/nolvihq/nolvi/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/nolvihq/nolvi/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/nolvihq/nolvi/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/nolvihq/nolvi/compare/v1.3.4...v1.4.0
 [1.3.4]: https://github.com/nolvihq/nolvi/compare/v1.3.3...v1.3.4
 [1.3.3]: https://github.com/nolvihq/nolvi/compare/v1.3.2...v1.3.3

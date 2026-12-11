@@ -499,8 +499,9 @@ describe("documents : règles ee pour agents et contributeurs (EE-06)", () => {
     expect(block).toContain("never depends on `ee/`");
   });
 
-  it("le CHANGELOG [Unreleased] annonce ee/, l'édition libre inchangée et NOLVI_LICENSE_KEY, avec un lien vers UPGRADE.md", () => {
-    const unreleased = headingBlock(readText("CHANGELOG.md"), "[Unreleased]", 2);
+  // ee/ est sorti en 1.5.0 : l'annonce vit dans la section de cette release, plus dans [Unreleased].
+  it("le CHANGELOG [1.5.0] annonce ee/, l'édition libre inchangée et NOLVI_LICENSE_KEY, avec un lien vers UPGRADE.md", () => {
+    const unreleased = headingBlock(readText("CHANGELOG.md"), "[1.5.0] - 2026-12-11", 2);
     for (const text of ["`ee/`", "NOLVI_LICENSE_KEY", "AGPL FAQ"]) expect(unreleased).toContain(text);
     const anchor = "UPGRADE.md#enterprise-edition-directory-ee";
     expect(unreleased).toContain(anchor);
