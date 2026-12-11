@@ -76,6 +76,13 @@ describe("GET /api/public/signup-config", () => {
     expect(JSON.stringify(body)).not.toContain("SECRETCODE");
   });
 
+  it("interdit la mise en cache de la réponse (Cache-Control: no-store)", async () => {
+    const res = await fetch(`${app.baseUrl}${URL_PATH}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("mode fermé : ouvre l'inscription au premier compte seulement", async () => {
     process.env.SIGNUP_MODE = "closed";
 
