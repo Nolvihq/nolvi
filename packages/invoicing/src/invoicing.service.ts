@@ -16,16 +16,12 @@ import {
   type AvailableDepositDto,
   type CreateInvoiceInput,
   type DeliveryAddress,
-  type DepositEmailStatus,
   type DepositRef,
   type DepositSnapshot,
   type InvoiceDto,
-  type InvoiceLineDto,
   type InvoiceLineInput,
   type InvoiceLineVatRateInput,
   type OperationCategory,
-  type PriorInvoiceRef,
-  type VatTotals,
   buildDepositInvoiceLines,
   defaultDueDate,
   depositLabelLocale,
@@ -42,6 +38,7 @@ import {
   type OrgTransaction,
 } from "./deposit-availability";
 import { assertDraft } from "./invoice-guards";
+import { toInvoiceDto, type IssueInvoiceRow } from "./invoice-issue.service";
 
 // WR-06 : quantité TIME = minutes / 60 en heures, 4 décimales (EN 16931 BT-129 l'autorise).
 // À 2 décimales, 1 min devenait 0.02 h (+20 %) ; à 4 : 0.0167 h.
@@ -83,56 +80,6 @@ export type UpdateInvoicePatch = {
 //
 // MONNAIE (Pitfall 2) : toute arithmétique monétaire passe par decimal.js — JAMAIS Number() sur
 // hourlyRate/unitPrice/quantity (dérive float IEEE-754). Au boundary, Decimal -> string.
-
-// Forme brute d'une ligne de facture telle que renvoyée par Prisma (Decimal = objet .toString()).
-type InvoiceLineRow = {
-  id: string;
-  sourceType: InvoiceSource;
-  timeEntryId: string | null;
-  description: string;
-  quantity: { toString(): string };
-  unitPrice: { toString(): string };
-  vatRate: { toString(): string };
-  position: number;
-};
-
-// Forme brute d'une facture (avec ses lignes incluses) renvoyée par forOrg(orgId).invoice.* .
-type InvoiceRow = {
-  id: string;
-  orgId: string;
-  projectId: string | null;
-  clientOrgId: string | null;
-  docType: string;
-  series: string;
-  status: string;
-  invoiceNumber: string | null;
-  issuedAt: Date | null;
-  dueDate: Date | null;
-  correctedInvoiceId: string | null;
-  vatSnapshot: unknown;
-  sellerSnapshot: unknown;
-  buyerSnapshot: unknown;
-  htTotal: { toString(): string } | null;
-  vatTotal: { toString(): string } | null;
-  ttcTotal: { toString(): string } | null;
-  currency: string;
-  facturxStatus: string | null;
-  facturxError: string | null; // raison du dernier échec Factur-X, null si DONE (D-GAP-03)
-  paidAt: Date | null;
-  lastReminderAt: Date | null;
-  reminderCount: number;
-  depositPaymentId: string | null;
-  depositSnapshot: unknown;
-  priorInvoiceRefs: unknown;
-  depositEmailStatus: string | null;
-  depositEmailAt: Date | null;
-  operationCategory: string | null;
-  deliveryAddress: unknown;
-  commitmentNumber?: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-  lines: InvoiceLineRow[];
-};
 
 // Entrée de temps réclamée (sous-ensemble nécessaire à la construction d'une ligne TIME).
 type ClaimedTimeEntryRow = {
@@ -288,7 +235,7 @@ export class InvoicingService {
           lines: { create: lines },
         } as never,
         include: { lines: true },
-      })) as InvoiceRow;
+      })) as IssueInvoiceRow;
 
       // 4. Claim atomique POOL (TIME-07). Le filtre `invoicedAt: null` + les verrous de ligne rendent
       //    deux claims concurrents disjoints. On étiquette avec invoice.id (UNIQUE) DANS le même update.
@@ -356,8 +303,8 @@ export class InvoicingService {
       const full = (await tx.invoice.findFirst({
         where: { id: invoice.id },
         include: { lines: true },
-      })) as InvoiceRow;
-      return this.toDto(full);
+      })) as IssueInvoiceRow;
+      return toInvoiceDto(full);
     });
   }
 
@@ -489,8 +436,8 @@ export class InvoicingService {
       const full = (await tx.invoice.findFirst({
         where: { id },
         include: { lines: true },
-      })) as InvoiceRow;
-      return this.toDto(full);
+      })) as IssueInvoiceRow;
+      return toInvoiceDto(full);
     });
   }
 
@@ -832,65 +779,5 @@ export class InvoicingService {
         });
       }
     });
-  }
-
-  // Map ligne brute -> DTO : Decimal -> string (Pitfall 2, précision monétaire).
-  private toLineDto(l: InvoiceLineRow): InvoiceLineDto {
-    return {
-      id: l.id,
-      sourceType: l.sourceType,
-      timeEntryId: l.timeEntryId ?? null,
-      description: l.description,
-      quantity: l.quantity.toString(),
-      unitPrice: l.unitPrice.toString(),
-      vatRate: l.vatRate.toString(),
-      position: l.position,
-    };
-  }
-
-  // Map facture brute -> DTO au boundary : Decimal -> string, dates -> ISO, overdue DÉRIVÉ (jamais stocké).
-  private toDto(inv: InvoiceRow): InvoiceDto {
-    const overdue =
-      inv.status === InvoiceStatus.ISSUED &&
-      inv.dueDate != null &&
-      inv.dueDate.getTime() < Date.now();
-
-    return {
-      id: inv.id,
-      orgId: inv.orgId,
-      projectId: inv.projectId ?? null,
-      clientOrgId: inv.clientOrgId ?? null,
-      docType: inv.docType as InvoiceDto["docType"],
-      series: inv.series as InvoiceDto["series"],
-      status: inv.status as InvoiceDto["status"],
-      invoiceNumber: inv.invoiceNumber ?? null,
-      issuedAt: inv.issuedAt != null ? inv.issuedAt.toISOString() : null,
-      dueDate: inv.dueDate != null ? inv.dueDate.toISOString() : null,
-      correctedInvoiceId: inv.correctedInvoiceId ?? null,
-      vatSnapshot: (inv.vatSnapshot as VatTotals | null) ?? null,
-      sellerSnapshot: inv.sellerSnapshot ?? null,
-      buyerSnapshot: inv.buyerSnapshot ?? null,
-      htTotal: inv.htTotal != null ? inv.htTotal.toString() : null,
-      vatTotal: inv.vatTotal != null ? inv.vatTotal.toString() : null,
-      ttcTotal: inv.ttcTotal != null ? inv.ttcTotal.toString() : null,
-      currency: inv.currency,
-      facturxStatus: inv.facturxStatus ?? null,
-      facturxError: inv.facturxError ?? null,
-      paidAt: inv.paidAt != null ? inv.paidAt.toISOString() : null,
-      lastReminderAt: inv.lastReminderAt != null ? inv.lastReminderAt.toISOString() : null,
-      reminderCount: inv.reminderCount,
-      depositPaymentId: inv.depositPaymentId ?? null,
-      depositSnapshot: (inv.depositSnapshot as DepositSnapshot | null) ?? null,
-      priorInvoiceRefs: (inv.priorInvoiceRefs as PriorInvoiceRef[] | null) ?? [],
-      depositEmailStatus: (inv.depositEmailStatus as DepositEmailStatus | null) ?? null,
-      depositEmailAt: inv.depositEmailAt != null ? inv.depositEmailAt.toISOString() : null,
-      operationCategory: (inv.operationCategory as OperationCategory | null) ?? null,
-      deliveryAddress: (inv.deliveryAddress as DeliveryAddress | null) ?? null,
-      commitmentNumber: inv.commitmentNumber ?? null,
-      overdue,
-      lines: [...inv.lines].sort((a, b) => a.position - b.position).map((l) => this.toLineDto(l)),
-      createdAt: inv.createdAt.toISOString(),
-      updatedAt: inv.updatedAt.toISOString(),
-    };
   }
 }

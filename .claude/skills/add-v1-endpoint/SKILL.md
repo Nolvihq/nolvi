@@ -20,12 +20,13 @@ Do not use it for an AI assistant tool (use `add-mcp-tool`) or for a web-app rou
 
 ## Steps
 
-1. **Create the controller** `apps/api/src/v1/v1-<resource>.controller.ts`. Copy the
-   decorator stack of `apps/api/src/v1/v1-projects.controller.ts` exactly:
-   `@Controller("api/v1/<resource>")`, `@AllowAnonymous()` (the API key replaces the
-   session), `@UseFilters(V1ExceptionFilter)`, `@UseGuards(ApiKeyGuard, ApiKeyThrottlerGuard)`
-   in that order (the throttler reads the key hash that `ApiKeyGuard` sets), and `@Throttle(...)`
-   driven by `API_RATE_LIMIT_PER_MIN`.
+1. **Create the controller** `apps/api/src/v1/v1-<resource>.controller.ts` and decorate it
+   with `@V1Controller("<resource>")` (`apps/api/src/v1/decorators/v1-controller.decorator.ts`),
+   like `apps/api/src/v1/v1-projects.controller.ts`. It applies `@Controller("api/v1/<resource>")`,
+   `@AllowAnonymous()` (the API key replaces the session), `@UseFilters(V1ExceptionFilter)`,
+   `@UseGuards(ApiKeyGuard, ApiKeyThrottlerGuard)` in that order (the throttler reads the key
+   hash that `ApiKeyGuard` sets), and `@Throttle(...)` driven by `API_RATE_LIMIT_PER_MIN`.
+   Do not rebuild that stack by hand.
 2. **Get the organization from the key only**: `@ApiOrg() orgId: string`
    (`apps/api/src/v1/decorators/api-org.decorator.ts`). Pass it to the domain service. Never
    accept an `orgId` in the path, query or body.

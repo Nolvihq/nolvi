@@ -8,6 +8,7 @@ import { basePrisma, forOrg } from "@nolvi/db";
 import { MCP_WRITE_SCOPE } from "@nolvi/shared";
 import { getMemberRole } from "../rbac/member-role";
 import { toApiLocale, type ApiLocale } from "../i18n/locale";
+import { findOauthConsent } from "./mcp-consent.service";
 import { toMcpRole, type McpPrincipal, type RequestWithMcp } from "./mcp-principal";
 
 // McpAuthGuard — authentifie /mcp (D-01). Seule l'authentification Bearer ouvre le MCP : le cookie de session web
@@ -155,15 +156,7 @@ export class McpAuthGuard implements CanActivate {
       where: { orgId_userId_clientId: { orgId, userId, clientId } },
     });
     if (!connection) return null;
-    const { adapter } = await auth.$context;
-    const consent = await adapter.findOne<{ scopes?: string[] }>({
-      model: "oauthConsent",
-      where: [
-        { field: "clientId", value: clientId },
-        { field: "userId", value: userId },
-        { field: "referenceId", value: orgId },
-      ],
-    });
+    const consent = await findOauthConsent(userId, clientId, orgId);
     if (!consent) return null;
 
     return {
