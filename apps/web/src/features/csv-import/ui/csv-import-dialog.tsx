@@ -46,12 +46,14 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0] ?? null;
     if (!selected) return;
+
     // Guard UI 5MB (T-6-13)
     if (selected.size > 5 * 1024 * 1024) {
       toast.error(t("organisations:import.toast.too_large"));
       e.target.value = "";
       return;
     }
+
     setFile(selected);
   };
 
@@ -90,31 +92,38 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("organisations:import.title")}</DialogTitle>
-          <p className="text-sm text-slate-500">{t("organisations:import.hint")}</p>
+          <p className="text-sm text-slate-500">
+            {t("organisations:import.hint")}
+          </p>
         </DialogHeader>
 
         {importState === "done" && result ? (
           <ImportSummary result={result} />
         ) : (
           <div className="flex flex-col gap-4">
-            {/* Zone drag dashed */}
-            <div
+            {/* Keyboard-accessible CSV file picker */}
+            <button
+              type="button"
               className="cursor-pointer rounded-lg border-2 border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 hover:border-slate-400"
               onClick={() => fileInputRef.current?.click()}
             >
               {file ? (
-                <span className="text-sm font-medium text-slate-900">{file.name}</span>
+                <span className="text-sm font-medium text-slate-900">
+                  {file.name}
+                </span>
               ) : (
                 t("organisations:import.pick_file")
               )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv"
-                className="hidden"
-                onChange={handleFileChange}
-              />
-            </div>
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv"
+              className="hidden"
+              onChange={handleFileChange}
+            />
+
             {file && (
               <button
                 type="button"
@@ -145,6 +154,7 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
               >
                 {t("organisations:import.cancel")}
               </Button>
+
               <Button
                 type="button"
                 onClick={handleImport}
@@ -169,13 +179,27 @@ export function CsvImportDialog({ open, onOpenChange }: CsvImportDialogProps) {
 
 function ImportSummary({ result }: { result: CsvImportResultDto }) {
   const { t } = useTranslation();
+
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm text-green-700">{t("organisations:import.summary.imported", { count: result.imported })}</p>
-      <p className="text-sm text-slate-500">{t("organisations:import.summary.skipped", { count: result.skipped })}</p>
+      <p className="text-sm text-green-700">
+        {t("organisations:import.summary.imported", {
+          count: result.imported,
+        })}
+      </p>
+
+      <p className="text-sm text-slate-500">
+        {t("organisations:import.summary.skipped", {
+          count: result.skipped,
+        })}
+      </p>
+
       {result.errors.length > 0 && (
         <div>
-          <p className="text-sm text-red-600">{t("organisations:import.summary.errors_title")}</p>
+          <p className="text-sm text-red-600">
+            {t("organisations:import.summary.errors_title")}
+          </p>
+
           <ul className="pl-2">
             {result.errors.map((err, i) => (
               <li key={i} className="text-xs font-mono text-red-500">
