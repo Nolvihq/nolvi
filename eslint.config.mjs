@@ -1,4 +1,5 @@
 import nx from "@nx/eslint-plugin";
+import reactHooks from "eslint-plugin-react-hooks";
 
 export default [
   ...nx.configs["flat/base"],
@@ -81,6 +82,17 @@ export default [
           ],
         },
       ],
+    },
+  },
+  {
+    // Règles des hooks React sur les deux front ends : un hook appelé sous condition casse le rendu (erreur) ;
+    // une dépendance manquante d'un useEffect ou d'un useMemo est signalée (avertissement). Seules ces deux
+    // règles sont actives, pas celles du React Compiler fournies par le preset recommandé de la v7.
+    files: ["apps/web/**/*.{ts,tsx}", "apps/portal/**/*.{ts,tsx}"],
+    plugins: { "react-hooks": reactHooks },
+    rules: {
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
     },
   },
   {
