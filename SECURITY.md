@@ -24,15 +24,15 @@ reasonable window to ship a fix before public disclosure.
 
 ## Supported Versions
 
-Nolvi is in active development. Security fixes target the latest release line (`1.4.x`)
+Nolvi is in active development. Security fixes target the latest release line (`1.5.x`)
 and `main`. Tagged releases are snapshots; fixes are not backported to older lines unless
 stated otherwise.
 
 | Version | Supported |
 |---------|-----------|
 | `main` | Yes |
-| `1.4.x` (latest release line) | Yes |
-| `1.3.x` and older | No, upgrade to the latest release |
+| `1.5.x` (latest release line) | Yes |
+| `1.4.x` and older | No, upgrade to the latest release |
 
 ## Scope
 

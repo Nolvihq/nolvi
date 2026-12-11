@@ -747,7 +747,7 @@ fonttools | MIT | http://github.com/fonttools/fonttools
 h11 | MIT | https://github.com/python-hyper/h11
 httpcore | BSD-3-Clause | https://www.encode.io/httpcore/
 httptools | MIT | https://github.com/MagicStack/httptools
-httpx | BSD | https://github.com/encode/httpx
+httpx | BSD-3-Clause | https://github.com/encode/httpx
 idna | BSD-3-Clause | https://github.com/kjd/idna
 iniconfig | MIT | https://github.com/pytest-dev/iniconfig
 iso4217 | LicenseRef-Public-Domain | https://github.com/dahlia/iso4217
@@ -756,7 +756,7 @@ lxml | BSD-3-Clause | https://lxml.de/
 MarkupSafe | BSD-3-Clause | https://github.com/pallets/markupsafe/
 opentelemetry-api | Apache-2.0 | https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api
 packaging | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging
-pillow | MIT-CMU | https://python-pillow.github.io
+pillow | MIT-CMU | https://python-pillow.org
 pluggy | MIT | -
 pycparser | BSD-3-Clause | https://github.com/eliben/pycparser
 pydantic | MIT | https://github.com/pydantic/pydantic
