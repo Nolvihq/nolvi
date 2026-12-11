@@ -11,7 +11,7 @@ import {
 const SCHEMA = readFileSync(new URL("../../db/prisma/schema.prisma", import.meta.url), "utf8");
 
 function prismaEnumMembers(name: string): string[] {
-  const match = new RegExp(`enum ${name} \{([^}]*)\}`).exec(SCHEMA);
+  const match = new RegExp(`enum ${name} \\{([^}]*)\\}`).exec(SCHEMA);
   if (!match) throw new Error(`enum ${name} introuvable dans schema.prisma`);
   return match[1]
     .split(/\r?\n/)

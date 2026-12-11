@@ -14,11 +14,14 @@ interface ProposalEditorProps {
   initialContent: unknown;
   // Appelé à chaque édition avec le JSON courant -> l'appelant schedule l'autosave (argument, pas closure).
   onChange: (bodyJson: unknown) => void;
+  // Lu une fois au montage, comme le contenu : l'appelant remonte l'éditeur quand le statut change.
+  readOnly?: boolean;
 }
 
-export function ProposalEditor({ initialContent, onChange }: ProposalEditorProps) {
+export function ProposalEditor({ initialContent, onChange, readOnly = false }: ProposalEditorProps) {
   const editor = useEditor({
     extensions: PROPOSAL_EXTENSIONS,
+    editable: !readOnly,
     // Initialisé UNE fois : Tiptap est uncontrolled, on ne pousse pas `content` à chaque render.
     content: (initialContent as object | null) ?? undefined,
     editorProps: {
@@ -34,7 +37,7 @@ export function ProposalEditor({ initialContent, onChange }: ProposalEditorProps
 
   return (
     <div>
-      <Toolbar editor={editor} />
+      {!readOnly && <Toolbar editor={editor} />}
       <div className="rounded-lg border border-slate-200 bg-white p-6">
         <EditorContent editor={editor} />
       </div>

@@ -3,6 +3,7 @@ import { ValidationPipe } from "@nestjs/common";
 import { startPostgres } from "../../../../tests/setup/testcontainers";
 import { applyMigrations } from "../../../../tests/setup/migrations";
 import { generateTestP12 } from "../test-cert";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // e2e WON ATOMIQUE (AI-01, Phase 6) — Postgres RÉEL (Testcontainers) + signature PAdES RÉELLE (cert
 // de TEST generateTestP12) + $transaction RÉEL. SEUL StorageService est stubbé (pattern Phase 5).
@@ -10,8 +11,8 @@ import { generateTestP12 } from "../test-cert";
 // Prouve :
 //  1. À la signature, un ProposalOutcome(WON) est créé DANS la même $transaction que SIGNED + deal WON
 //     (atomique) ; outcome.decidedAt == proposal.signedAt ; context.amount == grandTotal du devis.
-//  2. SNAPSHOT IMMUABLE : muter une QuoteLine APRÈS signature (PATCH :id/lines/:lineId) change le
-//     grandTotal du devis MAIS context.amount de l'outcome reste INCHANGÉ (figé à la résolution).
+//  2. SNAPSHOT IMMUABLE : PATCH :id/lines/:lineId après signature -> 409 ; une mutation directe en base ne
+//     change pas context.amount (jamais recalculé).
 //  3. IDEMPOTENCE : re-POST /sign -> 1 SEUL ProposalOutcome (basePrisma.proposalOutcome.count == 1).
 //  4. NO-PII : context contient EXACTEMENT { amount, lineCount, deliverableCount, bodyTextLength } —
 //     aucune clé name/email (RGPD T-6-pii).
@@ -35,7 +36,7 @@ class StorageStub {
     /* no-op : pas de MinIO en test */
   }
   async putSignedPdf(proposalId: string, pdf: Buffer): Promise<string> {
-    const key = `proposals/${proposalId}/signed.pdf`;
+    const key = `proposals/${proposalId}/signed-test.pdf`;
     this.store.set(key, pdf);
     return key;
   }
@@ -143,7 +144,7 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
     return fetch(`${baseUrl}/api/public/proposals/${token}/sign`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ signerName: name, signerEmail: `${name.toLowerCase()}@client.test`, consent: true }),
+      body: JSON.stringify({ signerName: name, signerEmail: `${name.toLowerCase()}@client.test`, consent: true, contentHash: await contentHashOf(baseUrl, token) }),
     });
   }
 
@@ -152,6 +153,8 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
     process.env.DATABASE_URL = pg.uri;
     process.env.BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? "test-secret-not-for-prod-min32-padding";
     process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
+    process.env.MINIO_ACCESS_KEY = process.env.MINIO_ACCESS_KEY ?? "test-minio-access";
+    process.env.MINIO_SECRET_KEY = process.env.MINIO_SECRET_KEY ?? "test-minio-secret-not-for-prod";
     process.env.BETTER_AUTH_URL = "http://localhost";
     // Boot inline sans bootTestApp : le mode d'inscription par défaut est fermé, ces specs inscrivent des comptes.
     process.env.SIGNUP_MODE = "open";
@@ -245,7 +248,7 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
     expect(outcome!.context.lineCount).toBe(1);
   });
 
-  it("2. SNAPSHOT IMMUABLE : muter une QuoteLine après signature change le grandTotal mais PAS context.amount de l'outcome", async () => {
+  it("2. SNAPSHOT IMMUABLE : une QuoteLine signée est refusée en modification (409) et sa mutation en base ne change PAS context.amount", async () => {
     const { proposalId, token, lineId } = await preparedProposal(cookieA, dealAId);
     const signRes = await sign(token, "Bob");
     expect(signRes.status).toBe(200);
@@ -256,15 +259,15 @@ describe("e2e WON atomique (AI-01) — ProposalOutcome(WON) dans la $transaction
     } | null;
     expect(before!.context.amount).toBe("100.00");
 
-    // Muter la ligne APRÈS coup : quantity 2 -> 100 (100 × 50 = 5000.00).
-    const patchRes = await fetch(`${baseUrl}/api/proposals/${proposalId}/lines/${lineId}`, {
+    // Une ligne signée n'est plus modifiable par l'API.
+    const refused = await fetch(`${baseUrl}/api/proposals/${proposalId}/lines/${lineId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", cookie: cookieA },
       body: JSON.stringify({ quantity: 100 }),
     });
-    expect(patchRes.status).toBe(200);
-    const patched = (await patchRes.json()) as { grandTotal: string };
-    expect(patched.grandTotal).toBe("5000.00"); // le DEVIS a changé
+    expect(refused.status).toBe(409);
+    // Mutation directe en base (quantity 2 -> 100) : l'issue figée n'est jamais recalculée.
+    await basePrisma.quoteLine.update({ where: { id: lineId }, data: { quantity: 100 } });
 
     // L'OUTCOME n'a PAS changé : snapshot figé, recalculé jamais.
     const after = (await basePrisma.proposalOutcome.findUnique({ where: { proposalId } })) as {

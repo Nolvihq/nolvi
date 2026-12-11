@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import Stripe from "stripe";
 import { bootTestApp } from "../test-app";
 import { PaymentService, STRIPE_CLIENT } from "@nolvi/payments";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // e2e RED spec — PAY-03/04/05 / T-3-sig / T-3-replay / T-3-iso
 // Wave 0 : handleWebhookEvent est un stub "not implemented" → ces tests ÉCHOUENT.
@@ -41,7 +42,7 @@ function buildSignedWebhookRequest(
   stripe: Stripe,
   piId: string,
   orgId: string,
-  type: string = "payment_intent.succeeded",
+  type = "payment_intent.succeeded",
   eventId?: string,
 ) {
   const payload = JSON.stringify({
@@ -178,7 +179,7 @@ describe("e2e POST /api/webhooks/stripe (PAY-03/04 / D-16 / T-3-sig / T-3-replay
     await fetch(`${app.baseUrl}/api/public/proposals/${token}/sign`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ signerName: "Signer", signerEmail: "signer@test.com", consent: true }),
+      body: JSON.stringify({ signerName: "Signer", signerEmail: "signer@test.com", consent: true, contentHash: await contentHashOf(app.baseUrl, token) }),
     });
     // Scopé sur CETTE proposition : chaque test crée son projet (un findFirst par org renverrait le projet d'un autre test).
     const project = await app.basePrisma.project.findFirst({ where: { proposalId: proposal.id } });

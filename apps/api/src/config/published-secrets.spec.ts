@@ -72,3 +72,22 @@ describe("valeurs de test publiques de ci.yml (D-14)", () => {
     expect(PUBLISHED_SECRET_VALUES.WEBHOOK_ENCRYPTION_KEY).toContain("a".repeat(64));
   });
 });
+
+describe("MINIO_SECRET_KEY selon le pilote de stockage", () => {
+  it("est refusée en mode s3, que STORAGE_DRIVER soit absent, vide ou s3", () => {
+    for (const env of [{}, { STORAGE_DRIVER: "" }, { STORAGE_DRIVER: "s3" }]) {
+      expect(findPublishedSecrets({ ...env, MINIO_SECRET_KEY: "changeme-minio" })).toEqual(["MINIO_SECRET_KEY"]);
+    }
+  });
+
+  it("est ignorée en mode local (valeur inutilisée par le pilote disque)", () => {
+    expect(findPublishedSecrets({ STORAGE_DRIVER: "local", MINIO_SECRET_KEY: "changeme-minio" })).toEqual([]);
+    expect(findPublishedSecrets({ STORAGE_DRIVER: " local ", MINIO_SECRET_KEY: "changeme-minio" })).toEqual([]);
+  });
+
+  it("n'exempte pas les autres secrets gardés en mode local", () => {
+    expect(
+      findPublishedSecrets({ STORAGE_DRIVER: "local", MINIO_SECRET_KEY: "changeme-minio", WEBHOOK_ENCRYPTION_KEY: "a".repeat(64) }),
+    ).toEqual(["WEBHOOK_ENCRYPTION_KEY"]);
+  });
+});

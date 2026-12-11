@@ -29,6 +29,7 @@
     "size_mb": "{{value}} MB"
   },
   "footer": "Powered by Nolvi",
+  "loading_label": "Loading…",
   "magic_link": {
     "loading_label": "Verifying…"
   },

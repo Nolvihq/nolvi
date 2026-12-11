@@ -37,7 +37,12 @@
     "line_not_found": "Ligne introuvable dans la proposition.",
     "deal_id_not_found": "dealId introuvable dans l'organisation.",
     "template_not_found": "Template introuvable dans l'organisation.",
-    "grid_item_not_found": "Élément de grille introuvable dans l'organisation."
+    "grid_item_not_found": "Élément de grille introuvable dans l'organisation.",
+    "only_draft_editable": "Seul un brouillon peut être modifié. Rouvrez d'abord la proposition.",
+    "only_draft_deletable": "Seul un brouillon peut être supprimé. Rouvrez d'abord la proposition.",
+    "only_sent_reopenable": "Seule une proposition envoyée et non signée peut être rouverte.",
+    "lines_need_review": "{count} ligne(s) du devis restent à vérifier : confirmez ou corrigez-les avant l'envoi.",
+    "content_changed": "La proposition a changé depuis son affichage. Rechargez la page."
   },
   "projects": {
     "not_found_in_org": "Projet introuvable dans l'organisation.",

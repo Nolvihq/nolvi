@@ -11,4 +11,5 @@ export * from "./pdf.service";
 export * from "./proposals.service";
 export * from "./signing.service";
 export * from "./storage.service";
+export { InsufficientStorageError } from "./local-disk-storage.backend";
 export * from "./delivery.service";

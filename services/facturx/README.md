@@ -1,6 +1,6 @@
 # Nolvi Factur-X microservice
 
-Python 3.12 / FastAPI microservice that turns **precomputed** invoice data
+Python 3.13 / FastAPI microservice that turns **precomputed** invoice data
 (from the NestJS side — totals already rounded, never recomputed here) into a
 **Factur-X** file: a `PDF/A-3b` document with an embedded `EN16931` CII XML
 (`/AFRelationship = Alternative`).
@@ -26,7 +26,7 @@ payload -> WeasyPrint (base PDF/A-3b) -> factur-x embed (CII + XMP) -> veraPDF -
 ## Host development
 
 ```bash
-uv sync --frozen          # resolves against uv.lock (fetches managed CPython 3.12)
+uv sync --frozen          # resolves against uv.lock (fetches managed CPython 3.13)
 uv run pytest -x          # fast tests (health + payload); conformance auto-skips (no veraPDF on host)
 ```
 
@@ -54,6 +54,17 @@ uv run uvicorn app.main:app --port 8000
 
 The service is best-effort: NestJS calls it **after** the legal issuance commit,
 never gating its own boot on it (FX-03).
+
+## Configuration
+
+The following environment variables configure the Factur-X service and its NestJS client:
+
+| Variable | Read by | Default | Effect |
+|---|---|---|---|
+| `FACTURX_MAX_BODY_BYTES` | Factur-X service | `1048576` (1 MiB) | Maximum request body size in bytes. Requests exceeding this limit return HTTP 413. The value is parsed as an integer at import time, so a non-integer value prevents the service from starting. |
+| `FACTURX_BASE_ENGINE` | Factur-X service | `weasyprint` | Base PDF/A-3b rendering engine. Set to `ghostscript` to use Ghostscript. Any other value falls back to WeasyPrint. |
+| `FACTURX_URL` | NestJS client | None | URL of the Factur-X service. If unset, generation is skipped and the invoice receives `facturxStatus=FAILED`. |
+| `FACTURX_TIMEOUT_MS` | NestJS client | `10000` | Request timeout in milliseconds. Invalid or non-positive values fall back to the default of 10000 ms. |
 
 ## Failure reasons and remediation (FAILED)
 

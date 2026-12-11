@@ -1,5 +1,6 @@
 import { expect, vi } from "vitest";
 import type { bootTestApp } from "../test-app";
+import { contentHashOf } from "./public-proposal";
 
 // Helpers e2e partagés (temps / grille) : sessions réelles Better Auth, Postgres réel, aucun mock.
 // Nom volontairement hors `.spec.ts` : fichier d'aide, pas une suite.
@@ -146,7 +147,7 @@ export async function seedProject(app: TestApp, cookie: string): Promise<string>
   await fetch(`${app.baseUrl}/api/public/proposals/${token}/sign`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client.test", consent: true }),
+    body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client.test", consent: true, contentHash: await contentHashOf(app.baseUrl, token) }),
   });
 
   const project = await app.basePrisma.project.findFirst({ where: { proposalId: proposal.id } });

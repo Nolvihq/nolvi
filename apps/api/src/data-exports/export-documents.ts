@@ -317,7 +317,7 @@ async function addProposals(
       continue;
     }
     if (signature) {
-      // Défense en profondeur : la clé d'un PDF signé est `proposals/{id}/signed.pdf` ; toute autre forme
+      // Défense en profondeur : la clé d'un PDF signé commence par `proposals/{id}/` ; toute autre forme
       // (ligne altérée visant l'objet d'une autre org) n'est pas lue.
       const ownKey = signature.signedPdfKey.startsWith(`proposals/${proposal.id}/`);
       const pdf = ownKey

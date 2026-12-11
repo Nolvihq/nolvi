@@ -23,6 +23,7 @@
       "name_required": "Your name is required.",
       "email_invalid": "Enter a valid email address.",
       "unavailable": "Signing is temporarily unavailable. Try again later.",
+      "content_changed": "The proposal has changed since it was displayed. Reload the page before signing.",
       "generic": "Could not sign the proposal. Try again."
     },
     "success": {

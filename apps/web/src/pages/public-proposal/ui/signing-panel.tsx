@@ -33,9 +33,10 @@ type SignFormValues = z.infer<typeof signFormSchema>;
 
 interface SigningPanelProps {
   token: string;
+  contentHash: string;
 }
 
-export function SigningPanel({ token }: SigningPanelProps) {
+export function SigningPanel({ token, contentHash }: SigningPanelProps) {
   const { t } = useTranslation();
   const [result, setResult] = useState<SignResult | null>(null);
   const signMutation = useSignProposal(token);
@@ -64,7 +65,7 @@ export function SigningPanel({ token }: SigningPanelProps) {
 
   const onSubmit = (data: SignFormValues) => {
     signMutation.mutate(
-      { signerName: data.signerName.trim(), signerEmail: data.signerEmail.trim(), consent: true },
+      { signerName: data.signerName.trim(), signerEmail: data.signerEmail.trim(), consent: true, contentHash },
       { onSuccess: (res) => setResult(res) },
     );
   };
@@ -176,11 +177,14 @@ function SignSuccess({ token, result }: { token: string; result: SignResult }) {
   );
 }
 
-// Message d'erreur SOBRE (sans leak serveur) : on distingue le cert absent (503) d'un échec générique
+// Message d'erreur SOBRE (sans leak serveur) : on distingue le cert absent (503) et le contenu changé (409) d'un échec générique
 // via PublicApiError.status, sans exposer de détail backend.
 function errorCopy(error: unknown): string {
   if (error instanceof PublicApiError && error.status === 503) {
     return i18n.t("public-proposal:signing.errors.unavailable");
+  }
+  if (error instanceof PublicApiError && error.status === 409) {
+    return i18n.t("public-proposal:signing.errors.content_changed");
   }
   return i18n.t("public-proposal:signing.errors.generic");
 }

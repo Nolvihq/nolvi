@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { VatRegimeField } from "@/features/legal-identity-form/ui/vat-regime-field";
 import { i18n } from "./index";
 import { NAMESPACES } from "./resources";
@@ -33,18 +33,18 @@ describe("registre des catalogues", () => {
 
 describe("instance partagée", () => {
   it("démarre en fr et rend le libellé français de VatRegimeField", () => {
-    const html = renderToStaticMarkup(<VatRegimeField value="NORMAL" onChange={() => {}} />);
+    const html = renderToStaticMarkup(<VatRegimeField value="NORMAL" onChange={vi.fn()} />);
     expect(i18n.language).toBe("fr");
     expect(html).toContain("Régime de TVA");
   });
 
   it("rend le libellé anglais après changeLanguage(en) puis restaure fr", async () => {
     await i18n.changeLanguage("en");
-    const html = renderToStaticMarkup(<VatRegimeField value="NORMAL" onChange={() => {}} />);
+    const html = renderToStaticMarkup(<VatRegimeField value="NORMAL" onChange={vi.fn()} />);
     expect(html).toContain("VAT regime");
     expect(html).not.toContain("Régime de TVA");
     await i18n.changeLanguage("fr");
-    expect(renderToStaticMarkup(<VatRegimeField value="NORMAL" onChange={() => {}} />)).toContain("Régime de TVA");
+    expect(renderToStaticMarkup(<VatRegimeField value="NORMAL" onChange={vi.fn()} />)).toContain("Régime de TVA");
   });
 
   it("résout la mention de franchise en fr", () => {

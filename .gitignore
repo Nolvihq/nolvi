@@ -60,3 +60,5 @@ test-results/
 
 # Évaluation IA live (AI-SPEC §5) : brouillons complets pour la revue humaine, jamais commités
 packages/ai/evals/out/
+
+.nx/migrate-runs

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { createIssuableClient, seedIssuableIdentity } from "../test-helpers/legal-fixtures";
 import { setActive, signup, type SignedUp, type TestApp } from "../test-helpers/time-fixtures";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // Régression D-09 (obligation légale) : quotas IA et PDF à 0 et IA coupée pour l'org, la facturation et les
 // liens clients répondent comme avant. Un seul boot ; le contrôle final (PDF de proposition authentifié -> 429)
@@ -97,7 +98,7 @@ describe("D-09 : quotas atteints et IA coupée ne bloquent jamais la facturation
     const signed = await fetch(`${app.baseUrl}/api/public/proposals/${token}/sign`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client.test", consent: true }),
+      body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client.test", consent: true, contentHash: await contentHashOf(app.baseUrl, token) }),
     });
     expect([200, 201]).toContain(signed.status);
   });

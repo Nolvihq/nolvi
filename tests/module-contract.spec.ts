@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { moduleSpecifiers } from "./support/module-specifiers";
 
 // Vérification CI du contrat de module public décrit dans MODULES.md (AGR-01, D-19).
 // Lecture du système de fichiers seulement : aucune base, aucun réseau. Périmètre : packages/* ; les applications
@@ -72,22 +73,8 @@ export function isAllowedImport(fromPkg: string, specifier: string, packagesDir:
   return target === SHARED || target === DB || target === PROPOSALS;
 }
 
-// Spécificateurs de module d'un source TypeScript : import/export ... from, import("..."), require("..."), import "...".
-// Les commentaires sont retirés d'abord pour qu'une mention en prose ne compte pas.
-export function moduleSpecifiers(source: string): string[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\/|(^|[^:\\])\/\/.*$/gm, "$1");
-  const patterns = [
-    /\bfrom\s*["']([^"']+)["']/g,
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /\bimport\s*["']([^"']+)["']/g,
-  ];
-  const found = new Set<string>();
-  for (const pattern of patterns) {
-    for (const match of code.matchAll(pattern)) found.add(match[1]);
-  }
-  return [...found];
-}
+// moduleSpecifiers vit dans tests/support/module-specifiers.ts (partagé avec tests/ee-boundary.spec.ts) ; réexporté ici.
+export { moduleSpecifiers };
 
 export function importsOf(file: string): string[] {
   return moduleSpecifiers(readFileSync(file, "utf8"));

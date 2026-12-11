@@ -62,5 +62,13 @@
     "copy_aria": "Copy the link",
     "manual_hint": "Automatic copy is unavailable. Copy the link manually.",
     "file_signed_suffix": "signed"
+  },
+  "reopen": {
+    "action": "Reopen as draft",
+    "title": "Reopen this proposal?",
+    "body": "It becomes an editable draft again. The link already given to the client will stop working: send them the new one.",
+    "cancel": "Cancel",
+    "confirm": "Reopen",
+    "error": "The proposal could not be reopened."
   }
 }

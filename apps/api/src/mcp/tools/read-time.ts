@@ -17,6 +17,7 @@ export function registerTimeReadTools(server: McpServer, ctx: McpToolContext, pr
   server.registerTool(
     "list_time_entries",
     {
+      title: i18n.t("tools.list_time_entries.display_title"),
       description: i18n.t("tools.list_time_entries.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
         page: z.number().int().min(1).optional().describe(i18n.t("inputs.page")),
@@ -53,6 +54,7 @@ export function registerTimeReadTools(server: McpServer, ctx: McpToolContext, pr
   server.registerTool(
     "get_profitability",
     {
+      title: i18n.t("tools.get_profitability.display_title"),
       description: i18n.t("tools.get_profitability.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
         page: z.number().int().min(1).optional().describe(i18n.t("tools.get_profitability.page")),

@@ -128,9 +128,13 @@ export async function createProject(owner: APIRequestContext, options: ProjectOp
   const sent = await ok<{ token: string }>(await owner.post(`/api/proposals/${proposal.id}/send`), "envoi de la proposition");
   const signer = await request.newContext({ baseURL: WEB_ORIGIN });
   try {
+    const { contentHash } = await ok<{ contentHash: string }>(
+      await signer.get(`/api/public/proposals/${sent.token}`),
+      "lecture du lien public",
+    );
     await ok(
       await signer.post(`/api/public/proposals/${sent.token}/sign`, {
-        data: { signerName: "Bob", signerEmail: "bob@client-uat.test", consent: true },
+        data: { signerName: "Bob", signerEmail: "bob@client-uat.test", consent: true, contentHash },
       }),
       "signature",
     );

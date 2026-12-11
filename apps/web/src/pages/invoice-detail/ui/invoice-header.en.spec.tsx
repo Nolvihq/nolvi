@@ -37,6 +37,7 @@ const INVOICE = {
   collectedAmountTtc: null,
   depositsDeducted: [],
   lines: [],
+  bank: { statementUpTo: null, transferPending: false, statementBeforeDueDate: false },
 } as unknown as InvoiceDetailDto;
 
 function render(invoice: InvoiceDetailDto = INVOICE): string {
@@ -83,6 +84,40 @@ describe("InvoiceMeta en anglais", () => {
     expect(html).toContain("5 jour(s) de retard");
     expect(html).toContain("2 relance(s) · dernière le 08/12/2026");
     expect(html).toContain("Facture d&#x27;origine :");
+  });
+});
+
+describe("InvoiceMeta, fraîcheur du relevé bancaire (BANK-05)", () => {
+  const withStatement = {
+    ...INVOICE,
+    bank: { statementUpTo: "2026-11-30", transferPending: false, statementBeforeDueDate: true },
+  } as unknown as InvoiceDetailDto;
+
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
+  });
+  afterEach(async () => {
+    await i18n.changeLanguage("fr");
+  });
+
+  it("facture émise : la ligne de fraîcheur est en anglais avec la date du relevé", () => {
+    const html = render(withStatement);
+
+    expect(html).toContain("Bank statement taken into account up to 30/11/2026");
+    expect(html).not.toContain("Relevé");
+  });
+
+  it("facture payée : la ligne de fraîcheur reste affichée", () => {
+    const html = render({ ...withStatement, status: "PAID", paidAt: "2026-12-01T09:00:00.000Z" } as unknown as InvoiceDetailDto);
+
+    expect(html).toContain("Bank statement taken into account up to 30/11/2026");
+  });
+
+  it("un brouillon n'affiche aucune ligne de fraîcheur", () => {
+    const html = render({ ...withStatement, status: "DRAFT", issuedAt: null } as unknown as InvoiceDetailDto);
+
+    expect(html).not.toContain("Bank statement");
+    expect(html).not.toContain("No statement imported");
   });
 });
 

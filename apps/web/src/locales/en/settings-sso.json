@@ -1,0 +1,150 @@
+{
+  "page": {
+    "title": "Single sign-on",
+    "intro": "Let your organization's members sign in with your OpenID Connect provider (Authentik, Authelia). Password sign-in stays available.",
+    "load_error": "Could not load the SSO setting."
+  },
+  "empty": {
+    "title": "No SSO provider configured",
+    "body": "Add your OpenID Connect provider so members can sign in with their work account. An organization has one provider.",
+    "cta": "Set up SSO"
+  },
+  "actions": {
+    "create": "Save provider",
+    "saving": "Saving…",
+    "save": "Save changes",
+    "cancel_create": "Cancel setup",
+    "cancel_edit": "Discard changes",
+    "edit": "Edit provider",
+    "delete": "Delete provider",
+    "copy": "Copy redirect URI",
+    "verify": "Verify",
+    "verifying": "Verifying…"
+  },
+  "form": {
+    "title_create": "Set up SSO",
+    "title_edit": "Edit provider",
+    "trusted_origin_notice": "The instance administrator must first allow your provider's address in <code>BETTER_AUTH_TRUSTED_ORIGINS</code>, then restart the API. See the SSO section of the self-hosting guide."
+  },
+  "fields": {
+    "required": "This field is required.",
+    "provider_id": {
+      "label": "Provider ID",
+      "placeholder": "acme",
+      "help": "3 to 32 characters: lowercase letters, digits and hyphens. Permanent: it is part of the redirect address and cannot be changed later.",
+      "error_format": "Use 3 to 32 characters: lowercase letters, digits and hyphens."
+    },
+    "issuer": {
+      "label": "Issuer URL",
+      "placeholder": "https://auth.example.com/application/o/nolvi/",
+      "help": "The https address of your provider, without the /.well-known path.",
+      "error_format": "Enter a valid https address."
+    },
+    "client_id": {
+      "label": "Client ID",
+      "help_edit": "Current: ends with {{lastFour}}. Leave empty to keep it."
+    },
+    "client_secret": {
+      "label": "Client secret",
+      "help_create": "Paste the secret from your provider. It is never displayed again.",
+      "help_edit": "Leave empty to keep the current secret."
+    },
+    "domains": {
+      "label": "Allowed email domains",
+      "placeholder": "example.com, example.org",
+      "help": "Only addresses on these domains can sign in with SSO. Separate them with commas.",
+      "error_format": "Enter domain names without @, for example example.com.",
+      "verify_create": "After saving, you will prove each domain with a DNS TXT record.",
+      "verify_edit": "Adding, removing or changing a domain asks for a new DNS proof: SSO sign-in is refused until it is made."
+    },
+    "trust_idp_email": {
+      "label": "Trust the identity provider's email",
+      "help": "When unchecked, Nolvi accepts an address only if your provider declares it verified (email_verified in the id_token). Check it only if your provider does not send it and you control the addresses it issues."
+    },
+    "jit": {
+      "label": "Create accounts on first sign-in",
+      "help": "Off: only people who are already members of the organization can sign in.",
+      "notice": "Anyone whose address matches these domains and who authenticates with your provider gets an account, even if sign-ups are closed on this instance."
+    },
+    "jit_role": {
+      "label": "Role of new accounts",
+      "help": "Viewer: read only. Member: can also create and edit data. Never owner."
+    },
+    "redirect_uri": {
+      "label": "Redirect URI",
+      "help": "Register this address with your provider before testing sign-in.",
+      "placeholder_empty": "Enter an ID to see the address."
+    }
+  },
+  "toast": {
+    "copied": "Address copied.",
+    "copy_failed": "Copy failed. Select the address and copy it by hand.",
+    "created": "SSO provider saved.",
+    "updated": "Changes saved.",
+    "deleted": "SSO provider deleted.",
+    "domains_verified": "Domains verified. SSO sign-in is open.",
+    "dns_copied": "Copied to the clipboard.",
+    "dns_copy_failed": "Copy failed. Select the text and copy it by hand."
+  },
+  "detail": {
+    "title": "SSO provider",
+    "provider_id": "ID",
+    "issuer": "Issuer",
+    "client_id": "Client ID",
+    "client_id_value": "Ends with {{lastFour}}",
+    "secret": "Client secret",
+    "secret_value": "Saved, never shown",
+    "domains": "Domains",
+    "trust_idp_email": "Identity provider email",
+    "trust_idp_email_on": "Accepted as is",
+    "trust_idp_email_off": "Verification required",
+    "jit": "Account creation",
+    "jit_off": "Off",
+    "jit_on": "On, role {{role}}",
+    "domains_status": "DNS verification",
+    "domains_verified": "Verified",
+    "domains_pending": "To verify"
+  },
+  "verification": {
+    "title": "Domain verification",
+    "intro": "Prove that you control each allowed domain: publish the TXT record below in its DNS zone, then click Verify.",
+    "notice": "Until the domains are verified, SSO sign-in is refused for everyone: no existing account is linked and no account is created. Password sign-in is not affected.",
+    "type_label": "Type",
+    "type_value": "TXT",
+    "name_label": "Name for {{domain}}",
+    "value_label": "Value",
+    "value_help": "The same value for every domain. It expires after a few days: if it changes, update your records.",
+    "propagation": "DNS propagation can take a few minutes. Once the domains are verified, you may remove the records.",
+    "copy_name": "Copy the name for {{domain}}",
+    "copy_value": "Copy the TXT value",
+    "loading": "Loading the TXT record"
+  },
+  "dialogs": {
+    "delete": {
+      "title": "Delete the SSO provider?",
+      "body": "The provider <code>{{providerId}}</code> will be deleted and nobody will be able to sign in with this SSO any more. Members signed in through this SSO are signed out. Accounts already created stay: their owners sign in with a password, which they can set with \"Forgot password\" if needed. You can configure another provider afterwards.",
+      "cancel": "Keep provider",
+      "confirm": "Delete provider",
+      "pending": "Deleting…"
+    }
+  },
+  "errors": {
+    "provider_id_taken": "This ID is already used on this instance. Pick another one.",
+    "provider_id_reserved": "This ID is reserved. Pick another one.",
+    "provider_exists": "Your organization already has an SSO provider. Reload the page.",
+    "origin_not_allowed": "This instance is not allowed to reach this provider. Ask its administrator to add the issuer address to BETTER_AUTH_TRUSTED_ORIGINS, then restart the API.",
+    "discovery_failed": "Could not read the provider configuration at this address. Check the issuer and that the provider is reachable from the server.",
+    "no_signing_keys": "The provider publishes no signing key. With Authentik, attach a signing key (RS256) to the application.",
+    "identity_locked": "The client ID can no longer change: members are already linked to this provider. Delete the provider, then create it again.",
+    "forbidden": "Only the owner can change SSO.",
+    "rate_limited": "Too many attempts. Try again in a few minutes.",
+    "generic": "Could not save the provider. Try again.",
+    "delete_failed": "Could not delete the provider. Try again.",
+    "domain_verification_failed": "TXT record not found or different. Check it in the DNS zone of each domain, then try again: propagation can take a few minutes.",
+    "domain_verification_failed_for": "TXT record not found or different for {{domain}}. Check it in its DNS zone, then try again: propagation can take a few minutes.",
+    "domain_already_verified": "The domains of this provider are already verified.",
+    "domain_verification_expired": "The verification token expired. The new value is shown above: update your TXT records, then try again.",
+    "verify_generic": "Could not verify the domains. Try again.",
+    "verify_load": "Could not load the TXT record to publish."
+  }
+}

@@ -20,8 +20,12 @@ export interface RequestWithApiOrg {
   };
   apiOrgId?: string;
   apiKeyHash?: string;
+  // Identifiant de la ligne ApiKey (jamais la clé ni son hash) : journal d'audit des écritures, lu par @ApiKeyId().
+  apiKeyId?: string;
   // Langue de l'organisation de la clé (defaultLocale) : langue des erreurs v1 quand la requête n'en demande aucune.
   apiOrgLocale?: ApiLocale;
+  // Créateur de la clé (null pour une clé historique sans utilisateur) : lu par @ApiKeyUser().
+  apiKeyUserId?: string | null;
 }
 
 @Injectable()
@@ -54,7 +58,9 @@ export class ApiKeyGuard implements CanActivate {
     // Injecter l'identité sur la requête pour les controllers et le throttler.
     req.apiOrgId = apiKey.orgId;
     req.apiKeyHash = keyHash;
+    req.apiKeyId = apiKey.id;
     req.apiOrgLocale = toApiLocale(apiKey.org.defaultLocale);
+    req.apiKeyUserId = apiKey.userId;
 
     return true;
   }

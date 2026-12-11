@@ -14,6 +14,7 @@ const INVALID_TOKEN = "INVALID_TOKEN";
 const SITE_ORIGIN = "http://x";
 const ALLOWED_PATHS: ReadonlySet<string> = new Set([VERIFY_PATH]);
 // Espaces, caractères de contrôle (dont tab/CR/LF) et antislash : refusés avant même l'analyse.
+// eslint-disable-next-line no-control-regex -- refuser les caractères de contrôle est le but de cette garde
 const FORBIDDEN_CHARS = /[\s\u0000-\u001f\u007f-\u009f\\]/;
 
 // Cible de la redirection pour un lien sans jeton, ou null si `callback` n'est pas un chemin autorisé.

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // e2e statut + tâches (PROJ-05, T-2-transition, T-2-iso tâche) — Postgres RÉEL via bootTestApp.
 //
@@ -116,7 +117,7 @@ describe("e2e statut + tâches", () => {
     await fetch(`${app.baseUrl}/api/public/proposals/${token}/sign`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ signerName: "Carol", signerEmail: "carol@client.test", consent: true }),
+      body: JSON.stringify({ signerName: "Carol", signerEmail: "carol@client.test", consent: true, contentHash: await contentHashOf(app.baseUrl, token) }),
     });
 
     const project = await app.basePrisma.project.findFirst({ where: { proposalId: proposal.id } });

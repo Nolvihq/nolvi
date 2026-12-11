@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { validateWindow, type InvoiceDetailDto, type InvoiceListItemDto } from "@nolvi/shared";
+import { validateWindow } from "@nolvi/shared";
+import { withoutTransmission, withoutTransmissionFlags } from "../../invoices/public-invoice-view";
 import type { McpPrincipal } from "../mcp-principal";
 import type { McpI18n, McpToolContext } from "../mcp-tool-context";
 import { MCP_NOT_FOUND_MESSAGE, McpToolError, READ_TOOL_ANNOTATIONS, runTool } from "../run-tool";
@@ -24,29 +25,11 @@ function assertYmd(value: string | undefined): void {
   if (!YMD_PATTERN.test(value) || !validateWindow(value, value).ok) throw new McpToolError(INVALID_DATE_MESSAGE);
 }
 
-// D-13 : le statut de transmission à la PA n'est pas exposé aux assistants, la surface des outils reste figée.
-function withoutTransmission(item: InvoiceListItemDto): Omit<InvoiceListItemDto, "transmission"> {
-  const copy = { ...item };
-  delete copy.transmission;
-  return copy;
-}
-
-// 07-06 : les drapeaux de pré-validation et de routage public sont faits pour le web ; la surface MCP reste figée.
-const WEB_ONLY_DETAIL_FIELDS: ReadonlySet<string> = new Set(["transmissionRulesApply", "dueDateRequired", "publicRoutingMode"]);
-
-function withoutTransmissionFlags(
-  detail: InvoiceDetailDto,
-): Omit<InvoiceDetailDto, "transmissionRulesApply" | "dueDateRequired" | "publicRoutingMode"> {
-  return Object.fromEntries(Object.entries(detail).filter(([key]) => !WEB_ONLY_DETAIL_FIELDS.has(key))) as Omit<
-    InvoiceDetailDto,
-    "transmissionRulesApply" | "dueDateRequired" | "publicRoutingMode"
-  >;
-}
-
 export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext, principal: McpPrincipal, i18n: McpI18n): void {
   server.registerTool(
     "list_invoices",
     {
+      title: i18n.t("tools.list_invoices.display_title"),
       description: i18n.t("tools.list_invoices.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
         page: z.number().int().min(1).optional().describe(i18n.t("inputs.page")),
@@ -66,6 +49,7 @@ export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "get_invoice",
     {
+      title: i18n.t("tools.get_invoice.display_title"),
       description: i18n.t("tools.get_invoice.description"),
       inputSchema: z.object({
         invoiceId: z.string().describe(i18n.t("inputs.invoice_id")),
@@ -84,6 +68,7 @@ export function registerInvoiceReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "list_billable_time",
     {
+      title: i18n.t("tools.list_billable_time.display_title"),
       description:
         i18n.t("tools.list_billable_time.description"),
       inputSchema: z.object({

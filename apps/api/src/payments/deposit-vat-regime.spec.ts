@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // e2e CR-01 / D-GAP-04 — le Total du devis suit la règle de la facture (HT = Σ bases par taux arrondies
 // en NORMAL), de bout en bout : rendu public (GET :token) ET base de l'acompte Stripe (sign()).
@@ -129,7 +130,7 @@ describe("e2e quote grandTotal = règle facture (CR-01 / D-GAP-04 : rendu public
     const sign = await post(`/api/public/proposals/${token}/sign`, "", {
       signerName: "Jean Dupont",
       signerEmail: "jean@dupont.fr",
-      consent: true,
+      consent: true, contentHash: await contentHashOf(app.baseUrl, token),
     });
     expect(sign.status).toBe(200);
 
@@ -156,7 +157,7 @@ describe("e2e quote grandTotal = règle facture (CR-01 / D-GAP-04 : rendu public
     const sign = await post(`/api/public/proposals/${token}/sign`, "", {
       signerName: "Jean Dupont",
       signerEmail: "jean@dupont.fr",
-      consent: true,
+      consent: true, contentHash: await contentHashOf(app.baseUrl, token),
     });
     expect(sign.status).toBe(200);
 

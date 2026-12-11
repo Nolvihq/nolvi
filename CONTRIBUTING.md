@@ -111,7 +111,7 @@ pnpm exec vitest run --project root tests/i18n-parity.spec.ts tests/i18n-keys.sp
 
 Lint with `pnpm lint`.
 
-The Factur-X service is a separate Python 3.12 project outside the pnpm workspace, managed by
+The Factur-X service is a separate Python 3.13 project outside the pnpm workspace, managed by
 [uv](https://docs.astral.sh/uv/). Run its tests from its directory:
 
 ```bash
@@ -155,6 +155,12 @@ in English.
 Push your branch to your fork and open a pull request against `main`. Fill in the template: what changes and why, the
 related issue, how to test, and the checklist. Keep the pull request focused; a large change is easier to review in
 several pull requests.
+
+### The `ee/` directory
+
+`ee/` holds source-available code under the Nolvi Enterprise License, not the AGPL. Pull requests from outside the
+maintainer team do not touch `ee/` unless the maintainer has agreed to it in an issue first. A pull request that
+changes `ee/` without that agreement is closed. The free edition never depends on `ee/`.
 
 ### CLA
 

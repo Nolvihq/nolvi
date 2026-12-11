@@ -1,0 +1,40 @@
+{
+  "upload": {
+    "no_file": "Aucun fichier reçu. Joignez un relevé bancaire au format CAMT.053, OFX ou CSV."
+  },
+  "read": {
+    "forbidden": "Votre rôle ne permet pas de consulter le rapprochement bancaire."
+  },
+  "transactions": {
+    "invalid_query": "Paramètres de recherche invalides.",
+    "not_found": "Transaction bancaire introuvable.",
+    "not_confirmable": "Ce crédit ne peut pas être confirmé dans son état actuel.",
+    "invoice_required": "Choisissez la facture à marquer payée.",
+    "invoice_not_found": "Facture introuvable.",
+    "currency_mismatch": "La devise du crédit ne correspond pas à celle de la facture.",
+    "not_safe": "Seules les correspondances sûres peuvent être validées en lot.",
+    "not_ignorable": "Ce crédit ne peut pas être ignoré dans son état actuel."
+  },
+  "parse": {
+    "empty_file": "Le fichier est vide.",
+    "unknown_format": "Format de relevé non reconnu. Importez un fichier CAMT.053, OFX ou CSV.",
+    "xml_forbidden_declaration": "Le fichier XML contient une déclaration interdite (DOCTYPE ou ENTITY) à la ligne {line}.",
+    "xml_malformed": "Le fichier XML est mal formé à la ligne {line} (élément {element}).",
+    "xml_unknown_entity": "Le fichier XML contient une entité inconnue à la ligne {line}.",
+    "xml_invalid_character": "Le fichier XML contient un caractère invalide à la ligne {line}.",
+    "xml_too_complex": "Le fichier XML est trop complexe à la ligne {line} (profondeur ou nombre d'éléments excessif).",
+    "camt_no_statement": "Aucun relevé CAMT.053 trouvé dans le fichier.",
+    "camt_invalid_value": "Valeur invalide dans l'élément {element} à la ligne {line}.",
+    "ofx_credit_card_unsupported": "Les relevés de carte bancaire OFX ne sont pas pris en charge. Importez le relevé de compte.",
+    "ofx_no_statement": "Aucun relevé de compte trouvé dans le fichier OFX.",
+    "ofx_invalid_value": "Valeur invalide dans la balise {element} à la ligne {line}.",
+    "csv_header_not_found": "Colonnes date et montant introuvables dans le fichier CSV.",
+    "csv_invalid_amount": "Montant illisible à la ligne {line}.",
+    "csv_ambiguous_amount": "Montant ambigu à la ligne {line} : le séparateur décimal ou de milliers est incertain.",
+    "csv_invalid_date": "Date illisible à la ligne {line}.",
+    "csv_missing_value": "Valeur manquante à la ligne {line}.",
+    "csv_unterminated_quote": "Guillemet ouvert jamais fermé à la ligne {line} : le fichier est refusé pour ne perdre aucun crédit.",
+    "amount_too_precise": "Montant avec plus de deux décimales à la ligne {line}.",
+    "no_statement_date": "Impossible de déterminer la date de fin du relevé."
+  }
+}

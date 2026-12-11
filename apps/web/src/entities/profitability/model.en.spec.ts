@@ -48,7 +48,7 @@ describe("entities/profitability/model en anglais", () => {
 
   it("revient au français après restauration de la langue", async () => {
     await i18n.changeLanguage("fr");
-    const plain = (value: string): string => value.replace(/[  ]/g, " ");
+    const plain = (value: string): string => value.replace(/[\u202f\u00a0]/g, " ");
     expect(plain(formatEur("1234.5"))).toBe("1 234,50 €");
     expect(plain(formatPct("32.5"))).toBe("32,5 %");
     const result = memberProfileFormSchema.safeParse({ weeklyCapacityHours: "0", costRate: "" });

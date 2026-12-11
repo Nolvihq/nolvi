@@ -26,9 +26,36 @@ export interface StripeLike {
       automatic_payment_methods?: { enabled: boolean; allow_redirects?: "never" | "always" };
       metadata?: Record<string, string>;
     }, options?: { idempotencyKey?: string }): Promise<{ id: string; client_secret: string | null }>;
-    retrieve(id: string): Promise<{ id: string; client_secret: string | null; status?: string }>;
+    // Phase 2 remboursement : `expand` charge la charge la plus récente (canal du paiement d'origine).
+    retrieve(
+      id: string,
+      params?: { expand?: string[] },
+    ): Promise<{
+      id: string;
+      client_secret: string | null;
+      status?: string;
+      latest_charge?: string | { payment_method_details?: { type?: string } | null } | null;
+    }>;
     // Annulation best-effort d'un PaymentIntent en attente (avoir sur facture, D-17).
     cancel(id: string): Promise<{ id: string; status?: string }>;
+  };
+  // Phase 2 remboursement sur avoir : seules les méthodes appelées sont typées.
+  refunds: {
+    create(
+      params: {
+        payment_intent: string;
+        amount: number;
+        reason?: "requested_by_customer";
+        metadata?: Record<string, string>;
+      },
+      options?: { idempotencyKey?: string },
+    ): Promise<StripeRefundLike>;
+    list(params: { payment_intent: string; limit?: number }): Promise<{ data: StripeRefundLike[]; has_more?: boolean }>;
+    retrieve(id: string): Promise<StripeRefundLike>;
+    cancel(id: string): Promise<StripeRefundLike>;
+  };
+  disputes: {
+    list(params: { payment_intent: string; limit?: number }): Promise<{ data: StripeDisputeLike[] }>;
   };
   webhooks: {
     constructEvent(
@@ -41,6 +68,21 @@ export interface StripeLike {
       secret: string;
     }): string;
   };
+}
+
+// Remboursement Stripe tel que lu par l'API. `status` reste une chaîne libre : une valeur inconnue est tolérée.
+export interface StripeRefundLike {
+  id: string;
+  status: string | null;
+  amount: number;
+  payment_intent: string | { id: string } | null;
+  failure_reason?: string | null;
+  metadata?: Record<string, string> | null;
+}
+
+export interface StripeDisputeLike {
+  id: string;
+  status: string;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { Equals, IsBoolean, IsEmail, IsNotEmpty, IsString, MaxLength } from "class-validator";
+import { Equals, IsBoolean, IsEmail, IsNotEmpty, IsString, Matches, MaxLength } from "class-validator";
 
 // DTO de signature publique (DELIV-03) — défini ICI (frontière du module public) mais consommé par
 // le Plan 05-03 (POST /api/public/proposals/:token/sign). Validé par le ValidationPipe global
@@ -18,4 +18,8 @@ export class SignProposalDto {
   @IsBoolean()
   @Equals(true)
   consent!: boolean;
+
+  // Empreinte du contenu affiché (PublicProposalDto.contentHash) : refus si la proposition a changé depuis.
+  @Matches(/^[0-9a-f]{64}$/)
+  contentHash!: string;
 }

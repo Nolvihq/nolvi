@@ -19,6 +19,7 @@ export function registerCatalogReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "list_deals",
     {
+      title: i18n.t("tools.list_deals.display_title"),
       description: i18n.t("tools.list_deals.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
         page: z.number().int().min(1).optional().describe(i18n.t("inputs.page")),
@@ -36,6 +37,7 @@ export function registerCatalogReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "list_pricing_items",
     {
+      title: i18n.t("tools.list_pricing_items.display_title"),
       description: i18n.t("tools.list_pricing_items.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
         page: z.number().int().min(1).optional().describe(i18n.t("inputs.page")),

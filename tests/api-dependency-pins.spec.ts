@@ -102,3 +102,26 @@ describe("dérive des versions entre apps/api et les paquets du monorepo", () =>
     expect(manifests.length, "aucun package.json trouvé sous packages/ : la lecture du disque est cassée").toBeGreaterThan(0);
   });
 });
+
+// @prisma/client a typescript en peer. Si apps/api et packages/shared/db le résolvent avec deux typescript différents,
+// pnpm crée deux copies du client : `prisma generate` n'en remplit qu'une et l'API démarre sur l'autre
+// (« Named export 'PrismaClient' not found », harness UAT de #162 et #163).
+describe("une seule instance de @prisma/client dans pnpm-lock.yaml", () => {
+  type Importer = { dependencies?: Record<string, { version: string }> };
+
+  it("apps/api et packages/shared/db résolvent la même copie", async () => {
+    // Arrange
+    const { parse } = await import("yaml");
+    const lock = parse(readFileSync(join(ROOT, "pnpm-lock.yaml"), "utf8")) as { importers: Record<string, Importer> };
+    const resolved = (importer: string): string | undefined =>
+      lock.importers[importer]?.dependencies?.["@prisma/client"]?.version;
+
+    // Act
+    const api = resolved("apps/api");
+    const db = resolved("packages/shared/db");
+
+    // Assert
+    expect(db, "@prisma/client absent de packages/shared/db dans le lockfile").toBeDefined();
+    expect(api, "deux copies de @prisma/client : aligner le typescript résolu (override dans pnpm-workspace.yaml)").toBe(db);
+  });
+});

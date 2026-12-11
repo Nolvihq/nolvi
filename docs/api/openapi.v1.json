@@ -1,0 +1,2674 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nolvi public REST API",
+    "version": "1.0.0",
+    "description": "Public REST API of a Nolvi instance. Every request except the retrieval of this document must carry an API key as a Bearer token: `Authorization: Bearer nolvi_live_...`. Every JSON answer uses the envelope `{ success, data, error, meta }`, except the answers of the webhook routes, which keep their original raw shape (the error answers of those routes still use the envelope). Lists are paginated with `page` and `limit`, and `meta` carries `total`, `page` and `limit`; the two webhook lists are bare arrays without pagination.",
+    "license": {
+      "name": "AGPL-3.0-only"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "variables": {
+        "baseUrl": {
+          "default": "https://nolvi.example.com",
+          "description": "Your Nolvi instance"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/contacts": {
+      "get": {
+        "operationId": "listContacts",
+        "summary": "List or search contacts",
+        "description": "Returns the contacts of the organization of the key, newest first. `q` is a case-insensitive substring search on the name and the email; the characters `%` and `_` are matched literally, not as wildcards.",
+        "tags": ["Contacts"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Text searched in the name and the email. At most 200 characters and no NUL character, otherwise the request is refused with 400.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[^\\u0000]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of contacts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Contact"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "post": {
+        "operationId": "pushContact",
+        "summary": "Create a contact, or return the existing one",
+        "description": "Creates a contact from a lead pushed by an external tool. The email is the key: when a contact with this email already exists in the organization it is returned with `created: false` and status 200. A valid `siren` also creates the client company.",
+        "tags": ["Contacts"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushContactRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A contact with this email already existed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ContactPushResult"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The contact was created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ContactPushResult"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/contacts/{id}": {
+      "get": {
+        "operationId": "getContact",
+        "summary": "Get a contact",
+        "description": "Returns one contact. An unknown id, an id of another organization and a malformed id all answer the same 404.",
+        "tags": ["Contacts"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identifier (UUID) of the contact.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The contact.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Contact"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/deals": {
+      "get": {
+        "operationId": "listDeals",
+        "summary": "List deals",
+        "description": "Returns the deals of the organization of the key, paginated.",
+        "tags": ["Deals"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of deals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Deal"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createDeal",
+        "summary": "Create a deal",
+        "description": "Creates a deal for an existing contact of the organization. No webhook event is emitted for a deal created through the API.",
+        "tags": ["Deals"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDealRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The deal was created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Deal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/deals/{id}": {
+      "get": {
+        "operationId": "getDeal",
+        "summary": "Get a deal",
+        "description": "Returns one deal. An unknown id or an id of another organization answers 404.",
+        "tags": ["Deals"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identifier (UUID) of the deal.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Deal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateDeal",
+        "summary": "Update a deal",
+        "description": "Changes the `title`, the `status` and the `amount` of a deal. Send at least one of them. Any other field is ignored: the contact, the position and the organization cannot be changed. Moving the deal to `LOST` records the lost outcome of its pending proposal, as the web application does; sending `LOST` again for a deal that is already `LOST` records nothing more. The role of the user who created the key is read again on every request: a former member (`api.v1.creator_not_member`), a read-only member (`api.v1.viewer_creator`) and a key created before keys were linked to users (`api.v1.legacy_key_no_user`) are all refused with 403. An unknown id, an id of another organization and a malformed id all answer 404.",
+        "tags": ["Deals"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identifier (UUID) of the deal.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchDealRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated deal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Deal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The user who created the API key is no longer a member of the organization (reason `api.v1.creator_not_member`). Create a new key. Or: The API key was created by a read-only member (reason `api.v1.viewer_creator`). The role is read again on every request, so a demotion takes effect immediately. Or: The API key is not linked to any user (reason `api.v1.legacy_key_no_user`). Create a new key. The `error.code` is always `forbidden`; the translated message tells the reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "summary": "List projects",
+        "description": "Returns the projects of the organization of the key, paginated, read only. The hourly rate is internal and never published.",
+        "tags": ["Projects"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of projects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Project"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}": {
+      "get": {
+        "operationId": "getProject",
+        "summary": "Get a project",
+        "description": "Returns one project with its payments. An unknown id or an id of another organization answers 404.",
+        "tags": ["Projects"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identifier (UUID) of the project.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Project"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/proposals": {
+      "get": {
+        "operationId": "listProposals",
+        "summary": "List proposals",
+        "description": "Returns the proposals of the organization of the key, paginated. Internal markers on the lines are not published.",
+        "tags": ["Proposals"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of proposals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Proposal"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createProposal",
+        "summary": "Create a draft proposal",
+        "description": "Creates a proposal in `DRAFT` status for a deal of the organization. Only `dealId`, `title` and `bodyJson` are applied; lines cannot be sent. The API never sends or signs a proposal.",
+        "tags": ["Proposals"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProposalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The draft proposal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Proposal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/proposals/{id}": {
+      "get": {
+        "operationId": "getProposal",
+        "summary": "Get a proposal",
+        "description": "Returns one proposal with its lines. An unknown id or an id of another organization answers 404.",
+        "tags": ["Proposals"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identifier (UUID) of the proposal.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The proposal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Proposal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/invoices": {
+      "get": {
+        "operationId": "listInvoices",
+        "summary": "List invoices",
+        "description": "Read only. Returns the invoices and credit notes of the organization, paginated, with the same fields as the `list_invoices` tool of the MCP server: the transmission status is not published. There is no route to issue, send, sign, delete or transmit an invoice. The role of the user who created the key is read again on every request: a former member is refused with 403 (`api.v1.creator_not_member`), while a read-only member and a key created before keys were linked to users can read.",
+        "tags": ["Invoices"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "Only the invoices of this project.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "overdueOnly",
+            "in": "query",
+            "required": false,
+            "description": "`true` keeps the overdue invoices only. `false` or absent returns every invoice. Any other value is refused with 400.",
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of invoices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/InvoiceListItem"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The user who created the API key is no longer a member of the organization (reason `api.v1.creator_not_member`). Create a new key. The `error.code` is always `forbidden`; the translated message tells the reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/{id}": {
+      "get": {
+        "operationId": "getInvoice",
+        "summary": "Get an invoice",
+        "description": "Read only. Returns one invoice with its lines, with the same fields as the `get_invoice` tool of the MCP server: the transmission status, the refund plan and the flags made for the web application are not published. An unknown id, an id of another organization and a malformed id all answer the same 404. The role of the user who created the key is read again on every request: a former member is refused with 403 (`api.v1.creator_not_member`), while a read-only member and a key created before keys were linked to users can read.",
+        "tags": ["Invoices"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identifier (UUID) of the invoice.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invoice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/InvoiceDetail"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The user who created the API key is no longer a member of the organization (reason `api.v1.creator_not_member`). Create a new key. The `error.code` is always `forbidden`; the translated message tells the reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/time-entries": {
+      "get": {
+        "operationId": "listTimeEntries",
+        "summary": "List time entries",
+        "description": "Returns the time entries of the user who created the key, most recent first, without the internal hourly rate. Only an owner key may read another member's entries with `userId`; any other key gets 404 for it. A key created before keys were linked to users gets an empty page. `from` and `to` go together and cover at most 12 months, otherwise the answer is 400. The list is capped at 1000 entries before pagination, so `meta.total` never exceeds 1000. The role of the user who created the key is read again on every request: a former member is refused with 403 (`api.v1.creator_not_member`), while a read-only member and a key created before keys were linked to users can read.",
+        "tags": ["Time entries"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First day of the period, `YYYY-MM-DD`. Send it with `to`.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last day of the period, `YYYY-MM-DD`. Send it with `from`.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "description": "Only the entries of this project.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only the entries in this approval status.",
+            "schema": {
+              "type": "string",
+              "enum": ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"]
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "description": "Another member whose entries to read. Reserved to owner keys. At most 64 characters.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of time entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/TimeEntry"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The user who created the API key is no longer a member of the organization (reason `api.v1.creator_not_member`). Create a new key. The `error.code` is always `forbidden`; the translated message tells the reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTimeEntry",
+        "summary": "Log time",
+        "description": "Creates a `DRAFT` time entry on a project, in the name of the user who created the key, as the `log_time` tool of the MCP server does. Only `projectId`, `date`, `durationMinutes` and `description` are applied. The hourly rate is set by the server and not returned. A project that is not active answers 400 and a project of another organization answers 404. The role of the user who created the key is read again on every request: a key not linked to a user (`api.v1.legacy_key_no_user`), a read-only creator (`api.v1.viewer_creator`) and a former member (`api.v1.creator_not_member`) are all refused with 403.",
+        "tags": ["Time entries"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTimeEntryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The time entry was created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/CreatedTimeEntry"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The user who created the API key is no longer a member of the organization (reason `api.v1.creator_not_member`). Create a new key. Or: The API key was created by a read-only member (reason `api.v1.viewer_creator`). The role is read again on every request, so a demotion takes effect immediately. Or: The API key is not linked to any user (reason `api.v1.legacy_key_no_user`). Create a new key. The `error.code` is always `forbidden`; the translated message tells the reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks": {
+      "post": {
+        "operationId": "createWebhookEndpoint",
+        "summary": "Subscribe to events",
+        "description": "Registers an endpoint that receives the selected events. The URL must use https and resolve to a public address: a URL pointing to a loopback, private, link-local or reserved address answers 400, unless the instance sets `WEBHOOK_ALLOW_PRIVATE_TARGETS=true`. The signing `secret` is returned once, here, and never again: store it. Each delivery is a POST of the JSON event with the headers `X-Nolvi-Event`, `X-Nolvi-Timestamp` (Unix time in milliseconds), `X-Nolvi-Signature` (HMAC-SHA256 of the body, deprecated) and `X-Nolvi-Signature-V2` (HMAC-SHA256 of `<timestamp>.<event>.<body>`, where `<event>` is the value of `X-Nolvi-Event`; both signatures are sent as `sha256=<hex>`). This route keeps its original raw answer: no `{ success, data }` envelope. The error answers use the envelope as everywhere else.",
+        "tags": ["Webhooks"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWebhookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The endpoint, with its secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listWebhookEndpoints",
+        "summary": "List webhook endpoints",
+        "description": "Returns every endpoint of the organization, without its secret, as a bare array. This route keeps its original raw answer: no `{ success, data }` envelope. The error answers use the envelope as everywhere else.",
+        "tags": ["Webhooks"],
+        "responses": {
+          "200": {
+            "description": "The endpoints.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookEndpoint"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/{id}": {
+      "patch": {
+        "operationId": "toggleWebhookEndpoint",
+        "summary": "Enable or disable a webhook endpoint",
+        "description": "Sets `active` on an endpoint. The answer is an empty 200, also when no endpoint of the organization has this id. This route keeps its original raw answer: no `{ success, data }` envelope. The error answers use the envelope as everywhere else.",
+        "tags": ["Webhooks"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identifier (UUID) of the webhook endpoint.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleWebhookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change was applied. The body is empty."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWebhookEndpoint",
+        "summary": "Delete a webhook endpoint",
+        "description": "Deletes an endpoint and its deliveries. An unknown id or an id of another organization answers 404. This is the only delete of the API: it never deletes an invoice, a proposal or a credit note. This route keeps its original raw answer: no `{ success, data }` envelope. The error answers use the envelope as everywhere else.",
+        "tags": ["Webhooks"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identifier (UUID) of the webhook endpoint.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The endpoint was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessFlag"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/deliveries": {
+      "get": {
+        "operationId": "listWebhookDeliveries",
+        "summary": "List webhook deliveries",
+        "description": "Returns the 50 most recent deliveries of the organization, newest first, as a bare array. There is no pagination. This route keeps its original raw answer: no `{ success, data }` envelope. The error answers use the envelope as everywhere else.",
+        "tags": ["Webhooks"],
+        "responses": {
+          "200": {
+            "description": "The deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookDelivery"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/deliveries/{id}/replay": {
+      "post": {
+        "operationId": "replayWebhookDelivery",
+        "summary": "Replay a webhook delivery",
+        "description": "Sends the stored event of a delivery again to its endpoint, with a new timestamp and new signatures. An unknown id or an id of another organization answers 404. This route keeps its original raw answer: no `{ success, data }` envelope. The error answers use the envelope as everywhere else.",
+        "tags": ["Webhooks"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identifier (UUID) of the delivery.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The delivery was sent again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessFlag"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/openapi.json": {
+      "get": {
+        "operationId": "getOpenApiDocument",
+        "summary": "Get this OpenAPI document",
+        "description": "Returns the OpenAPI 3.1 description of the public REST API. No API key is needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The OpenAPI document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Meta"]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "API key created in the settings of your organization. Keys start with nolvi_live_."
+      }
+    },
+    "schemas": {
+      "PaginationMeta": {
+        "type": "object",
+        "required": ["total", "page", "limit"],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "Number of items over all pages."
+          },
+          "page": {
+            "type": "integer",
+            "description": "Current page, starting at 1."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Page size."
+          }
+        }
+      },
+      "SuccessEnvelope": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "description": "The payload of the operation."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          }
+        }
+      },
+      "PaginatedEnvelope": {
+        "type": "object",
+        "required": ["success", "data", "meta"],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "type": "array",
+            "items": {}
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": ["success", "error"],
+        "properties": {
+          "success": {
+            "const": false
+          },
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["unauthorized", "forbidden", "not_found", "rate_limited", "bad_request", "validation_error", "error"]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Contact": {
+        "type": "object",
+        "required": ["id", "name", "email", "organizationName", "clientOrgId", "createdAt", "updatedAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "organizationName": {
+            "type": ["string", "null"]
+          },
+          "clientOrgId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ContactPushResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Contact"
+          },
+          {
+            "type": "object",
+            "required": ["created"],
+            "properties": {
+              "created": {
+                "type": "boolean",
+                "description": "`true` when the contact was created, `false` when it already existed."
+              }
+            }
+          }
+        ]
+      },
+      "Deal": {
+        "type": "object",
+        "required": ["id", "title", "contactId", "status", "amount", "position", "clientOrgId", "createdAt", "updatedAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "contactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["LEAD", "PROPOSAL_SENT", "WON", "LOST"]
+          },
+          "amount": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string, for example `1500.00`, or null."
+          },
+          "position": {
+            "type": "integer",
+            "description": "Order of the deal in its status column."
+          },
+          "clientOrgId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Project": {
+        "type": "object",
+        "required": ["id", "title", "status", "budgetSnapshot", "dealId", "clientOrgId", "createdAt", "updatedAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ACTIVE", "COMPLETED", "CANCELLED"]
+          },
+          "budgetSnapshot": {
+            "type": "object",
+            "description": "The budget frozen when the proposal was signed.",
+            "required": ["total", "currency", "signedAt", "lines"],
+            "properties": {
+              "total": {
+                "type": "string",
+                "description": "Total excluding VAT."
+              },
+              "ttcTotal": {
+                "type": "string",
+                "description": "Total including VAT. Absent on projects signed before it was stored."
+              },
+              "currency": {
+                "type": "string"
+              },
+              "signedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["label", "qty", "unitPrice", "lineTotal"],
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "qty": {
+                      "type": "string"
+                    },
+                    "unitPrice": {
+                      "type": "string"
+                    },
+                    "lineTotal": {
+                      "type": "string"
+                    },
+                    "vatRate": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "dealId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientOrgId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payments": {
+            "type": "array",
+            "description": "Payments of the project. Present on the detail route only.",
+            "items": {
+              "type": "object",
+              "required": ["id", "kind", "status", "amountCents", "currency"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["DEPOSIT", "BALANCE", "INVOICE"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["PENDING", "PAID", "FAILED"]
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "currency": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Proposal": {
+        "type": "object",
+        "required": [
+          "id",
+          "dealId",
+          "title",
+          "bodyJson",
+          "status",
+          "lines",
+          "grandTotal",
+          "vatTotals",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dealId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "bodyJson": {
+            "type": "object",
+            "description": "The rich text document of the proposal (ProseMirror JSON)."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "SENT", "SIGNED"]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "description", "quantity", "unitPrice", "lineTotal", "position", "vatRate"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "string"
+                },
+                "unitPrice": {
+                  "type": "string"
+                },
+                "lineTotal": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "integer"
+                },
+                "vatRate": {
+                  "type": "string",
+                  "description": "Rate as a decimal string, for example `0.2000`."
+                }
+              }
+            }
+          },
+          "grandTotal": {
+            "type": "string",
+            "description": "Total excluding VAT."
+          },
+          "vatTotals": {
+            "type": "object",
+            "required": ["ht", "tva", "ttc", "regime", "legalMention"],
+            "properties": {
+              "ht": {
+                "type": "string"
+              },
+              "tva": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["rate", "amount"],
+                  "properties": {
+                    "rate": {
+                      "type": "number"
+                    },
+                    "amount": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "ttc": {
+                "type": "string"
+              },
+              "regime": {
+                "type": "string",
+                "enum": ["FRANCHISE", "NORMAL", "INTRACOM"]
+              },
+              "legalMention": {
+                "type": ["string", "null"]
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WebhookEndpoint": {
+        "type": "object",
+        "required": ["id", "url", "events", "active", "createdAt", "updatedAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["deal.created", "proposal.signed", "project.created", "payment.received"]
+            }
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WebhookEndpointCreated": {
+        "type": "object",
+        "required": ["id", "url", "events", "active", "secret"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["deal.created", "proposal.signed", "project.created", "payment.received"]
+            }
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Signing secret. Shown once, in this answer only."
+          }
+        }
+      },
+      "WebhookDelivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "webhookEndpointId",
+          "event",
+          "status",
+          "responseCode",
+          "attemptCount",
+          "deliveredAt",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "webhookEndpointId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["PENDING", "DELIVERED", "FAILED"]
+          },
+          "responseCode": {
+            "type": ["integer", "null"],
+            "description": "HTTP status of the last attempt, null while no answer was received."
+          },
+          "attemptCount": {
+            "type": "integer"
+          },
+          "deliveredAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SuccessFlag": {
+        "type": "object",
+        "required": ["success"],
+        "properties": {
+          "success": {
+            "const": true
+          }
+        }
+      },
+      "PushContactRequest": {
+        "type": "object",
+        "required": ["name", "email"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "description": "Trimmed and lowercased. Identifies the contact in the organization."
+          },
+          "siren": {
+            "type": "string",
+            "description": "SIREN (9 digits) or SIRET (14 digits) with a valid check digit. Spaces, dots and dashes are removed."
+          },
+          "organizationName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Name of the client company, used with `siren`."
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Used only together with `siren`."
+          }
+        }
+      },
+      "CreateDealRequest": {
+        "type": "object",
+        "required": ["title", "contactId", "status"],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "contactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["LEAD", "PROPOSAL_SENT", "WON", "LOST"]
+          },
+          "amount": {
+            "type": ["number", "null"],
+            "minimum": 0
+          }
+        }
+      },
+      "PatchDealRequest": {
+        "type": "object",
+        "description": "At least one field is required. Other fields are ignored.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "status": {
+            "type": "string",
+            "enum": ["LEAD", "PROPOSAL_SENT", "WON", "LOST"]
+          },
+          "amount": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 9999999999.99,
+            "description": "At most two decimals. `null` clears the amount."
+          }
+        }
+      },
+      "CreateProposalRequest": {
+        "type": "object",
+        "required": ["dealId", "title", "bodyJson"],
+        "properties": {
+          "dealId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "bodyJson": {
+            "type": "object",
+            "description": "The rich text document (ProseMirror JSON)."
+          }
+        }
+      },
+      "CreateWebhookRequest": {
+        "type": "object",
+        "required": ["url", "events"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "HTTP or HTTPS URL that receives the events."
+          },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": ["deal.created", "proposal.signed", "project.created", "payment.received"]
+            }
+          }
+        }
+      },
+      "ToggleWebhookRequest": {
+        "type": "object",
+        "required": ["active"],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InvoiceListItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "docType",
+          "series",
+          "invoiceNumber",
+          "issuedAt",
+          "dueDate",
+          "htTotal",
+          "vatTotal",
+          "ttcTotal",
+          "currency",
+          "overdue",
+          "lastReminderAt",
+          "reminderCount",
+          "facturxStatus",
+          "facturxError",
+          "createdAt",
+          "clientOrgId",
+          "clientName",
+          "projectId",
+          "projectTitle",
+          "correctedInvoiceId",
+          "hasCreditNote",
+          "hasBudgetLines",
+          "isDeposit"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "ISSUED", "PAID"]
+          },
+          "docType": {
+            "type": "string",
+            "enum": ["INVOICE", "CREDIT_NOTE"]
+          },
+          "series": {
+            "type": "string",
+            "enum": ["FA", "AV"]
+          },
+          "invoiceNumber": {
+            "type": ["string", "null"]
+          },
+          "issuedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "dueDate": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "htTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "vatTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "ttcTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Derived: issued and past its due date."
+          },
+          "lastReminderAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "reminderCount": {
+            "type": "integer"
+          },
+          "facturxStatus": {
+            "type": ["string", "null"]
+          },
+          "facturxError": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clientOrgId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": ["string", "null"]
+          },
+          "projectId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "projectTitle": {
+            "type": ["string", "null"]
+          },
+          "correctedInvoiceId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "For a credit note, the invoice it corrects."
+          },
+          "hasCreditNote": {
+            "type": "boolean"
+          },
+          "hasBudgetLines": {
+            "type": "boolean"
+          },
+          "isDeposit": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InvoiceDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "orgId",
+          "projectId",
+          "clientOrgId",
+          "docType",
+          "series",
+          "status",
+          "invoiceNumber",
+          "issuedAt",
+          "dueDate",
+          "correctedInvoiceId",
+          "vatSnapshot",
+          "sellerSnapshot",
+          "buyerSnapshot",
+          "operationCategory",
+          "deliveryAddress",
+          "commitmentNumber",
+          "htTotal",
+          "vatTotal",
+          "ttcTotal",
+          "currency",
+          "facturxStatus",
+          "facturxError",
+          "paidAt",
+          "lastReminderAt",
+          "reminderCount",
+          "depositPaymentId",
+          "depositSnapshot",
+          "priorInvoiceRefs",
+          "depositEmailStatus",
+          "depositEmailAt",
+          "overdue",
+          "lines",
+          "createdAt",
+          "updatedAt",
+          "clientName",
+          "projectTitle",
+          "correctedInvoiceNumber",
+          "creditNoteId",
+          "creditNoteNumber",
+          "paymentMethod",
+          "isDeposit",
+          "collectedAt",
+          "collectedAmountTtc",
+          "roundingGapCents",
+          "citedBy",
+          "autoEmail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "clientOrgId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "docType": {
+            "type": "string",
+            "enum": ["INVOICE", "CREDIT_NOTE"]
+          },
+          "series": {
+            "type": "string",
+            "enum": ["FA", "AV"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "ISSUED", "PAID"]
+          },
+          "invoiceNumber": {
+            "type": ["string", "null"]
+          },
+          "issuedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "dueDate": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "correctedInvoiceId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "vatSnapshot": {
+            "type": ["object", "null"],
+            "description": "Totals frozen at issue: `ht`, `tva` (rate, amount, base), `ttc`, `regime`, `legalMention`."
+          },
+          "sellerSnapshot": {
+            "type": ["object", "null"],
+            "description": "Identity of the seller frozen at issue."
+          },
+          "buyerSnapshot": {
+            "type": ["object", "null"],
+            "description": "Identity of the buyer frozen at issue."
+          },
+          "operationCategory": {
+            "type": ["string", "null"],
+            "enum": ["GOODS", "SERVICES", "MIXED", null]
+          },
+          "deliveryAddress": {
+            "type": ["object", "null"],
+            "description": "Optional delivery address: `street`, `postalCode`, `city`, `country`."
+          },
+          "commitmentNumber": {
+            "type": ["string", "null"]
+          },
+          "htTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "vatTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "ttcTotal": {
+            "type": ["string", "null"],
+            "description": "Decimal amount as a string."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "facturxStatus": {
+            "type": ["string", "null"]
+          },
+          "facturxError": {
+            "type": ["string", "null"]
+          },
+          "paidAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "lastReminderAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "reminderCount": {
+            "type": "integer"
+          },
+          "depositPaymentId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "depositSnapshot": {
+            "type": ["object", "null"],
+            "description": "Deposit collection frozen on a deposit invoice."
+          },
+          "priorInvoiceRefs": {
+            "type": "array",
+            "description": "Deposit invoices cited by a final invoice.",
+            "items": {
+              "type": "object",
+              "required": ["number", "issuedAt"],
+              "properties": {
+                "number": {
+                  "type": "string"
+                },
+                "issuedAt": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "depositEmailStatus": {
+            "type": ["string", "null"],
+            "enum": ["PENDING", "SENT", "FAILED", "NO_SMTP", "NO_RECIPIENT", null]
+          },
+          "depositEmailAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Derived: issued and past its due date."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "sourceType", "timeEntryId", "description", "quantity", "unitPrice", "vatRate", "position"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sourceType": {
+                  "type": "string",
+                  "enum": ["BUDGET", "TIME", "FREE", "DEPOSIT"]
+                },
+                "timeEntryId": {
+                  "type": ["string", "null"],
+                  "format": "uuid"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "string"
+                },
+                "unitPrice": {
+                  "type": "string"
+                },
+                "vatRate": {
+                  "type": "string",
+                  "description": "Rate as a decimal string."
+                },
+                "position": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clientName": {
+            "type": ["string", "null"]
+          },
+          "projectTitle": {
+            "type": ["string", "null"]
+          },
+          "correctedInvoiceNumber": {
+            "type": ["string", "null"]
+          },
+          "creditNoteId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "creditNoteNumber": {
+            "type": ["string", "null"]
+          },
+          "paymentMethod": {
+            "type": ["string", "null"],
+            "enum": ["TRANSFER", "CHECK", "OTHER", null]
+          },
+          "isDeposit": {
+            "type": "boolean"
+          },
+          "collectedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "collectedAmountTtc": {
+            "type": ["string", "null"]
+          },
+          "roundingGapCents": {
+            "type": ["integer", "null"]
+          },
+          "citedBy": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "invoiceNumber"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "invoiceNumber": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          },
+          "autoEmail": {
+            "type": ["object", "null"],
+            "description": "Automatic deposit email: `status` and `at`."
+          }
+        }
+      },
+      "TimeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "taskId",
+          "userId",
+          "date",
+          "durationMinutes",
+          "description",
+          "billable",
+          "status",
+          "approvedById",
+          "approvedAt",
+          "invoicedAt",
+          "createdAt",
+          "updatedAt",
+          "projectTitle",
+          "taskTitle",
+          "userName",
+          "userEmail",
+          "invoiceStatus"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Day of the work as midnight UTC, for example `2026-04-06T00:00:00.000Z`."
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "billable": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"]
+          },
+          "approvedById": {
+            "type": ["string", "null"]
+          },
+          "approvedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "invoicedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Set once the entry is on an invoice; the entry is then locked."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "projectTitle": {
+            "type": "string"
+          },
+          "taskTitle": {
+            "type": ["string", "null"]
+          },
+          "userName": {
+            "type": ["string", "null"]
+          },
+          "userEmail": {
+            "type": ["string", "null"]
+          },
+          "invoiceStatus": {
+            "type": ["string", "null"],
+            "enum": ["DRAFT", "ISSUED", "PAID", null],
+            "description": "Status of the invoice that bills the entry, null when it is not billed."
+          }
+        }
+      },
+      "CreatedTimeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "taskId",
+          "userId",
+          "date",
+          "durationMinutes",
+          "description",
+          "billable",
+          "status",
+          "approvedById",
+          "approvedAt",
+          "invoicedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Day of the work as midnight UTC, for example `2026-04-06T00:00:00.000Z`."
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "billable": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"]
+          },
+          "approvedById": {
+            "type": ["string", "null"]
+          },
+          "approvedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "invoicedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Set once the entry is on an invoice; the entry is then locked."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateTimeEntryRequest": {
+        "type": "object",
+        "required": ["projectId", "date", "durationMinutes"],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Day of the work, `YYYY-MM-DD`."
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "description": {
+            "type": ["string", "null"],
+            "maxLength": 2000
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The request is malformed or a parameter is invalid.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "The API key is missing, malformed or revoked.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The API key is valid but its creator may not do this. Reasons: the creator is no longer a member of the organization (`api.v1.creator_not_member`), the creator is a read-only member and the route writes (`api.v1.viewer_creator`), or the key is not linked to any user and the route writes (`api.v1.legacy_key_no_user`). The role is read again on every request. The `error.code` is always `forbidden`; the translated message tells the reason.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "The resource does not exist in your organization.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "The rate limit of the API key is reached. The counter is kept per route and per key, not shared across routes. The default is 100 requests per minute (set by the operator of the instance); the webhook routes have their own fixed limit of 20 per minute, whatever the operator sets.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before the next request.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "required": false,
+        "description": "Page number, starting at 1. At most 100000, otherwise the request is refused with 400.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "default": 1
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Page size, from 1 to 100. A larger value is refused with 400.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Contacts",
+      "description": "Search, read and push contacts."
+    },
+    {
+      "name": "Deals",
+      "description": "Read, create and update deals."
+    },
+    {
+      "name": "Projects",
+      "description": "Read projects."
+    },
+    {
+      "name": "Proposals",
+      "description": "Read proposals and create drafts."
+    },
+    {
+      "name": "Invoices",
+      "description": "Read invoices. Read only."
+    },
+    {
+      "name": "Time entries",
+      "description": "Read and log time."
+    },
+    {
+      "name": "Webhooks",
+      "description": "Manage webhook endpoints and deliveries."
+    },
+    {
+      "name": "Meta",
+      "description": "The description of this API."
+    }
+  ]
+}

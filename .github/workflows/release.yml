@@ -10,8 +10,12 @@
 # images : les images poussées sont exactement celles testées dans ce job, et le jeton d'écriture n'existe que là.
 #
 # Mêmes commandes que le dry run local (scripts/release-dry-run.sh) : scripts/release.mjs version et notes,
-# scripts/release-images.sh, scripts/release-smoke.sh. Aucune installation pnpm : la garde de checkout propre de
-# release-images.sh refuse tout fichier non suivi dans le checkout.
+# scripts/release-images.sh, scripts/release-smoke.sh, puis les artefacts pour une installation sans Docker :
+# scripts/release-artefacts.sh (quatre tarballs et SHA256SUMS, tirés des images testées) et
+# scripts/release-artefacts-smoke.sh (contrôle de contenu, démarrage de l'API sur Debian 12). Les deux jobs les
+# construisent et les contrôlent ; seul publish les joint au brouillon, derrière la même garde. Aucune installation
+# pnpm sur le runner : la garde de checkout propre de release-images.sh refuse tout fichier non suivi dans le
+# checkout, et les artefacts sont écrits dans RUNNER_TEMP, hors du checkout.
 #
 # Le tag et les entrées n'arrivent dans les scripts que par env: (jamais d'expression dans un run), et
 # scripts/release.mjs valide le tag (vX.Y ou vX.Y.Z) avant tout usage.
@@ -56,7 +60,7 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -76,14 +80,25 @@ jobs:
       - name: Smoke à froid et exercice opérateur
         run: bash scripts/release-smoke.sh "$VERSION"
 
+      - name: Artefacts sans Docker
+        run: bash scripts/release-artefacts.sh "$VERSION" "$RUNNER_TEMP/artefacts"
+
+      - name: Smoke des artefacts (Debian 12)
+        run: bash scripts/release-artefacts-smoke.sh "$VERSION" "$RUNNER_TEMP/artefacts"
+
   publish:
     name: publish
     if: ${{ vars.NOLVI_RELEASE_PUBLISH == 'true' && (github.event_name == 'push' || inputs.publish) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # id-token, attestations et artifact-metadata : attestations de provenance (actions/attest), signées par
+    # Sigstore avec le jeton OIDC du job, uniquement dans ce job.
     permissions:
       contents: write
       packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,7 +106,7 @@ jobs:
           persist-credentials: false
           fetch-tags: true
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -116,16 +131,24 @@ jobs:
       - name: Smoke à froid et exercice opérateur
         run: bash scripts/release-smoke.sh "$VERSION"
 
+      - name: Artefacts sans Docker
+        run: bash scripts/release-artefacts.sh "$VERSION" "$RUNNER_TEMP/artefacts"
+
+      - name: Smoke des artefacts (Debian 12)
+        run: bash scripts/release-artefacts-smoke.sh "$VERSION" "$RUNNER_TEMP/artefacts"
+
       # Avant tout push : un brouillon est invisible, et la création vérifie le tag (--verify-tag). Si elle échoue
-      # (release déjà existante, tag absent), aucune image publique n'est sortie sans release. GitHub renomme un
-      # asset dont le nom commence par un point (.env.example deviendrait default.env.example) : le modèle
-      # d'environnement est publié sous le nom nolvi.env.example, celui que docs/self-hosting.md télécharge.
+      # (release déjà existante, tag absent), aucune image publique n'est sortie sans release. Une seule commande
+      # crée le brouillon avec les trois fichiers d'installation, les quatre artefacts et SHA256SUMS ; si un envoi
+      # échoue en cours, un brouillon partiel peut rester (invisible) et le job s'arrête avant toute image. GitHub
+      # renomme un asset dont le nom commence par un point (.env.example deviendrait default.env.example) : le modèle d'environnement est publié sous le nom nolvi.env.example, celui que
+      # docs/self-hosting.md télécharge.
       - name: Release brouillon
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp .env.example "$RUNNER_TEMP/nolvi.env.example"
-          gh release create "$RELEASE_TAG" --draft --verify-tag --title "Nolvi $VERSION" --notes-file "$RUNNER_TEMP/notes.md" docker-compose.release.yml "$RUNNER_TEMP/nolvi.env.example" Caddyfile
+          gh release create "$RELEASE_TAG" --draft --verify-tag --title "Nolvi $VERSION" --notes-file "$RUNNER_TEMP/notes.md" docker-compose.release.yml "$RUNNER_TEMP/nolvi.env.example" Caddyfile "$RUNNER_TEMP/artefacts/"*
 
       - name: Connexion à GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -139,3 +162,52 @@ jobs:
           args=(--confirm-push)
           if [ "$IS_LATEST" = "true" ]; then args+=(--latest); fi
           bash scripts/release-push.sh "$VERSION" "${args[@]}"
+
+      # Attestations de provenance (SLSA), après le push : elles entrent dans le journal public de Sigstore, donc rien
+      # n'est attesté avant que le brouillon et les images existent. Les images sont attestées par l'empreinte que le
+      # registre a renvoyée au push, les artefacts par SHA256SUMS, le fichier même que la release publie.
+      - name: Empreintes des images poussées
+        id: digests
+        run: |
+          for service in api web portal facturx; do
+            image="ghcr.io/nolvihq/nolvi-${service}"
+            digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "${image}:${VERSION}" | grep "^${image}@" | head -n 1 | cut -d@ -f2)"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "[release] empreinte du registre introuvable pour ${image}:${VERSION}" >&2
+              exit 1
+            fi
+            echo "${service}=${digest}" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Attestation de l'image api
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/nolvihq/nolvi-api
+          subject-digest: ${{ steps.digests.outputs.api }}
+          push-to-registry: true
+
+      - name: Attestation de l'image web
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/nolvihq/nolvi-web
+          subject-digest: ${{ steps.digests.outputs.web }}
+          push-to-registry: true
+
+      - name: Attestation de l'image portal
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/nolvihq/nolvi-portal
+          subject-digest: ${{ steps.digests.outputs.portal }}
+          push-to-registry: true
+
+      - name: Attestation de l'image facturx
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/nolvihq/nolvi-facturx
+          subject-digest: ${{ steps.digests.outputs.facturx }}
+          push-to-registry: true
+
+      - name: Attestation des artefacts sans Docker
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/artefacts/SHA256SUMS

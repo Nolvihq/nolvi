@@ -109,6 +109,15 @@ export class ProposalsController {
     return { ...result, url };
   }
 
+  // Rouvre une proposition envoyée et non signée : elle redevient un brouillon, son lien public est annulé.
+  @Post(":id/reopen")
+  async reopen(
+    @Session() session: UserSession<typeof auth>,
+    @Param("id") id: string,
+  ): Promise<{ status: string }> {
+    return this.delivery.reopenProposal(requireOrg(session), id);
+  }
+
   // DELIV-02 : timeline des events (SENT/OPENED/VIEWED) d'une proposition de l'org. Déclaré AVANT
   // :id pour que "/:id/events" ne soit pas capté par la route paramétrée "/:id".
   @Get(":id/events")

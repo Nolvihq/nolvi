@@ -332,6 +332,13 @@ describe("UPGRADE.md : secrets d'exemple refusés et service portail (D-14)", ()
     for (const secret of secrets) expect(refused, secret).toContain(`| \`${secret}\` |`);
   });
 
+  it("passe toujours un fichier compose ($COMPOSE ou -f) : une installation de release n'a pas de docker-compose.yml (WR-02)", () => {
+    expect(composeLinesWithoutFile(upgrade)).toEqual([]);
+    expect(bashLines(upgrade).some((line) => line.startsWith("$COMPOSE exec api node apps/api/dist/cli.js reset-password "))).toBe(
+      true,
+    );
+  });
+
   it("documente le service portal et les ports Caddy", () => {
     const portal = section(upgrade, "Portal service and Caddy ports");
     for (const token of ["portal", "PORTAL_APP_URL", "CADDY_HTTP_PORT", "CADDY_HTTPS_PORT", "CADDY_PORTAL_PORT"]) {
@@ -349,12 +356,26 @@ describe("UPGRADE.md : secrets d'exemple refusés et service portail (D-14)", ()
 describe("SECURITY.md : versions maintenues", () => {
   const security = read("SECURITY.md");
 
-  it("nomme 1.3.x comme dernière ligne de release et ne maintient plus 1.2.x", () => {
-    expect(section(security, "Supported Versions")).toContain("`1.3.x`");
-    const supported = section(security, "Supported Versions")
-      .split("\n")
-      .filter((line) => line.includes("1.2.x") && /\|\s*Yes\s*\|/.test(line));
-    expect(supported).toEqual([]);
+  // La ligne maintenue vient de NOLVI_VERSION : la prochaine release mineure fait échouer ce test tant que le tableau
+  // de SECURITY.md ne nomme pas la nouvelle ligne.
+  it("nomme la ligne de NOLVI_VERSION comme seule ligne de release maintenue, en plus de main", () => {
+    const declared = /export const NOLVI_VERSION = "(\d+)\.(\d+)\.\d+[^"]*"/.exec(read("packages/shared/src/version.ts"));
+    if (!declared) throw new Error("NOLVI_VERSION introuvable dans packages/shared/src/version.ts");
+    const line = `${declared[1]}.${declared[2]}.x`;
+    const advice = `mettre à jour Supported Versions dans SECURITY.md au commit de release (ligne attendue : ${line})`;
+    const supportedText = section(security, "Supported Versions");
+    expect(supportedText, advice).toContain(`latest release line (\`${line}\`)`);
+    const rows = supportedText.split("\n").filter((row) => row.trim().startsWith("|"));
+    const isYes = (row: string): boolean => row.trim().replace(/\|$/, "").split("|").pop()?.trim() === "Yes";
+    const supportedRows = rows.filter(isYes);
+    expect(
+      supportedRows.some((row) => row.includes(`\`${line}\``)),
+      advice,
+    ).toBe(true);
+    expect(
+      supportedRows.filter((row) => !row.includes(`\`${line}\``) && !row.includes("`main`")),
+      advice,
+    ).toEqual([]);
   });
 
   it("n'a aucun tiret long", () => {

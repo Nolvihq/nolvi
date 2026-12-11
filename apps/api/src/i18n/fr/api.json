@@ -31,6 +31,7 @@
     "client_not_found": "ClientOrg introuvable.",
     "portal_file_missing": "Aucun fichier reçu ou type MIME non supporté.",
     "portal_file_too_large": "Fichier trop volumineux (max 25 Mo).",
+    "storage_insufficient": "Espace de stockage insuffisant, réessayez plus tard.",
     "contact_not_found_in_this_org": "Contact introuvable dans cette organisation.",
     "contact_not_found": "Contact introuvable dans l'organisation.",
     "client_not_found_in_org": "ClientOrg introuvable dans l'organisation."
@@ -111,5 +112,40 @@
       "client_secret_empty": "clientSecret ne peut pas être vide",
       "client_secret_max": "clientSecret ne doit pas dépasser 500 caractères"
     }
+  },
+  "refunds": {
+    "not_found": "Avoir introuvable dans l'organisation.",
+    "mark_not_allowed": "Ce remboursement ne peut plus être marqué comme fait à la main.",
+    "retry_not_allowed": "Ce remboursement ne peut pas être relancé.",
+    "state_changed": "Le statut du remboursement a changé. Vérifiez-le avant de recommencer.",
+    "stripe_unverifiable": "Stripe ne répond pas : impossible de vérifier qu'aucun remboursement n'est parti. Réessayez plus tard.",
+    "date_out_of_range": "La date doit être comprise entre l'émission de l'avoir et aujourd'hui."
+  },
+  "v1": {
+    "creator_not_member": "Le créateur de cette clé API n'est plus membre de l'organisation. Créez une nouvelle clé.",
+    "viewer_creator": "Cette clé API a été créée par un membre en lecture seule : cette opération lui est refusée.",
+    "legacy_key_no_user": "Cette clé API n'est rattachée à aucun utilisateur : créez une nouvelle clé pour écrire des données.",
+    "empty_patch": "Indiquez au moins un champ à modifier : title, status ou amount."
+  },
+  "webhooks": {
+    "target_invalid": "L'URL du webhook doit être une adresse http ou https valide.",
+    "target_https_required": "L'URL du webhook doit utiliser https.",
+    "target_private_address": "Cette URL de webhook vise une adresse du réseau privé ou local."
+  },
+  "sso": {
+    "provider_id_taken": "Cet identifiant est déjà utilisé sur l'instance. Choisissez-en un autre.",
+    "provider_id_reserved": "Cet identifiant est réservé. Choisissez-en un autre.",
+    "provider_exists": "Votre organisation a déjà un fournisseur SSO. Rechargez la page.",
+    "origin_not_allowed": "Cette instance n'est pas autorisée à joindre ce fournisseur. Demandez à son administrateur d'ajouter l'adresse de l'émetteur à BETTER_AUTH_TRUSTED_ORIGINS, puis de redémarrer l'API.",
+    "discovery_failed": "Impossible de lire la configuration du fournisseur à cette adresse. Vérifiez l'émetteur et que le fournisseur est joignable depuis le serveur.",
+    "no_signing_keys": "Le fournisseur ne publie aucune clé de signature. Avec Authentik, associez une clé de signature (RS256) à l'application.",
+    "identity_locked": "L'identifiant client ne peut plus changer : des comptes sont déjà liés à ce fournisseur.",
+    "invalid_issuer": "Saisissez une adresse https valide pour l'émetteur.",
+    "invalid_domains": "Indiquez entre 1 et 10 domaines d'email valides, sans joker ni schéma.",
+    "not_found": "Aucun fournisseur SSO n'est configuré pour cette organisation.",
+    "generic": "La configuration du fournisseur SSO a échoué. Réessayez, ou consultez les journaux du serveur.",
+    "domain_verification_failed": "Enregistrement TXT introuvable ou différent. Vérifiez-le dans la zone DNS de chaque domaine, puis réessayez : la propagation peut prendre quelques minutes.",
+    "domain_already_verified": "Les domaines de ce fournisseur sont déjà vérifiés.",
+    "domain_verification_expired": "Le jeton de vérification a expiré. Rechargez la page pour obtenir la nouvelle valeur, puis mettez à jour vos enregistrements TXT."
   }
 }

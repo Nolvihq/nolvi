@@ -1,0 +1,7 @@
+{
+  "name": "edition",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/edition/src",
+  "projectType": "library",
+  "tags": ["type:domain", "scope:edition"]
+}

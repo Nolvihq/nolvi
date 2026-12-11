@@ -4,3 +4,5 @@ docker-entrypoint.sh text eol=lf
 Dockerfile text eol=lf
 # Lue ligne par ligne par scripts/check-private-history.sh et tests/repo-hygiene.spec.ts : un CR casse la comparaison.
 scripts/private-paths.txt text eol=lf
+# Recopié par scripts/init-env.mjs puis sourcé par sh : un CR finirait dans chaque valeur (PAYMENT_LINK_KID=v1 suivi d'un CR est refusé).
+.env.example text eol=lf

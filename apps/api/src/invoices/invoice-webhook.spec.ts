@@ -579,15 +579,16 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
       expect((await publicPayment(first.paymentToken)).status).toBe(404);
     });
 
-    it("D-17 : paiement capturé sur une facture déjà avoirée -> reste ISSUED, warn remboursement manuel", async () => {
+    it("D-17 : paiement capturé sur une facture déjà avoirée -> reste ISSUED, remboursement automatique programmé (02-07)", async () => {
       const warn = vi.spyOn(Logger.prototype, "warn");
+      const info = vi.spyOn(Logger.prototype, "log");
       const invoiceId = await issueInvoice(cookie);
       expect((await payLink(cookie, invoiceId)).status).toBe(201);
       const payment = await app.basePrisma.payment.findFirstOrThrow({ where: { invoiceId } });
       const original = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
 
       // Avoir inséré directement : simule la course (avoir commité entre l'émission du PI et la capture).
-      await app.basePrisma.invoice.create({
+      const creditNote = await app.basePrisma.invoice.create({
         data: {
           orgId,
           docType: "CREDIT_NOTE",
@@ -604,7 +605,14 @@ describe("e2e INV-08 — invoice PAID sync via Stripe webhook (real Postgres)", 
 
       const after = await app.basePrisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
       expect(after.status).toBe("ISSUED");
-      expect(warn.mock.calls.map((c) => String(c[0])).join("\n")).toContain("remboursement manuel");
+      // 02-07, entrée C : l'argent encaissé après l'avoir devient une ligne de remboursement, plus un simple avertissement.
+      expect(await app.basePrisma.refund.findUnique({ where: { creditNoteId: creditNote.id } })).toMatchObject({
+        status: "QUEUED",
+        paymentId: payment.id,
+        invoiceId,
+      });
+      expect(info.mock.calls.map((c) => String(c[0])).join("\n")).toContain("remboursement automatique programmé");
+      expect(warn.mock.calls.map((c) => String(c[0])).join("\n")).not.toContain("remboursement manuel");
     });
 
     it("régression : paiement capturé sur une facture non avoirée -> PAID", async () => {

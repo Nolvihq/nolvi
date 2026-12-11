@@ -13,3 +13,4 @@ export { describeError, formatLoggedError } from "./describe-error";
 export { createAltchaChallenge, altchaSecretFromEnv } from "./captcha";
 export { oauthPlugins, mcpResourceUrl, oauthIssuerUrl } from "./oauth";
 export { guardOAuthRegistration, isAllowedRedirectUri } from "./guard-oauth-registration";
+export { ssoRedirectUri } from "./sso";

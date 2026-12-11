@@ -115,10 +115,13 @@ async function seedProject(app: TestApp, cookie: string, orgId: string, clientOr
   };
   await post(app, cookie, `/api/proposals/${proposal.id}/lines`, { description: "Conception", quantity: 1, unitPrice: 100, position: 0 }, "ligne devis");
   const sent = (await post(app, cookie, `/api/proposals/${proposal.id}/send`, undefined, "envoi proposition")) as { token: string };
+  const view = await fetch(`${app.baseUrl}/api/public/proposals/${sent.token}`);
+  await ensureStatus(view, [200], "lecture du lien public");
+  const { contentHash } = (await view.json()) as { contentHash: string };
   const sign = await fetch(`${app.baseUrl}/api/public/proposals/${sent.token}/sign`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client-uat.test", consent: true }),
+    body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client-uat.test", consent: true, contentHash }),
   });
   await ensureStatus(sign, [200, 201], "signature proposition");
 

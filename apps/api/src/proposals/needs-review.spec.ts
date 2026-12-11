@@ -97,6 +97,16 @@ describe("e2e needsReview (D-07 : génération, DTO interne, DTO public, PATCH �
       body: JSON.stringify(body),
     });
 
+  const sendProposal = (proposalId: string) =>
+    fetch(`${app.baseUrl}/api/proposals/${proposalId}/send`, { method: "POST", headers: json(owner.cookie) });
+
+  // Lève le marqueur de chaque ligne signalée, comme le fait l'utilisateur dans l'éditeur.
+  async function confirmFlaggedLines(proposal: ProposalBody): Promise<void> {
+    for (const line of proposal.lines.filter((l) => l.needsReview)) {
+      expect((await patchLine(proposal.id, line.id, { needsReview: false })).status).toBe(200);
+    }
+  }
+
   // Toutes les clés de l'objet JSON, à tous les niveaux (objets et tableaux imbriqués).
   function collectKeys(value: unknown, into: Set<string> = new Set()): Set<string> {
     if (Array.isArray(value)) {
@@ -144,14 +154,42 @@ describe("e2e needsReview (D-07 : génération, DTO interne, DTO public, PATCH �
     expect(Number(line?.unitPrice)).toBe(45);
   });
 
-  it("le DTO public du lien client ne contient needsReview à aucun niveau, la ligne reste marquée en interne", async () => {
+  it("l'envoi est refusé en 409 tant qu'une ligne est à vérifier, la proposition reste un brouillon", async () => {
+    const proposal = await generate();
+
+    const res = await sendProposal(proposal.id);
+
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as { message: string; count?: number };
+    expect(body.message).toMatch(/vérifier|review/);
+    const after = (await (await fetch(`${app.baseUrl}/api/proposals/${proposal.id}`, { headers: { cookie: owner.cookie } })).json()) as { status: string };
+    expect(after.status).toBe("DRAFT");
+  });
+
+  it("l'envoi réussit une fois la ligne signalée confirmée", async () => {
+    const proposal = await generate();
+    expect((await sendProposal(proposal.id)).status).toBe(409);
+
+    await confirmFlaggedLines(proposal);
+    const res = await sendProposal(proposal.id);
+
+    expect([200, 201]).toContain(res.status);
+    expect(((await res.json()) as { token: string | null }).token).toEqual(expect.any(String));
+  });
+
+  it("l'envoi réussit aussi quand la ligne signalée est corrigée par un nouveau prix", async () => {
+    const proposal = await generate();
+    const offGrid = proposal.lines.find((l) => l.needsReview) as LineBody;
+    expect((await patchLine(proposal.id, offGrid.id, { unitPrice: 45, needsReview: false })).status).toBe(200);
+
+    expect([200, 201]).toContain((await sendProposal(proposal.id)).status);
+  });
+
+  it("le DTO public du lien client ne contient needsReview à aucun niveau", async () => {
     const proposal = await generate();
     expect(proposal.lines.some((l) => l.needsReview)).toBe(true);
-
-    const sent = await fetch(`${app.baseUrl}/api/proposals/${proposal.id}/send`, {
-      method: "POST",
-      headers: json(owner.cookie),
-    });
+    await confirmFlaggedLines(proposal);
+    const sent = await sendProposal(proposal.id);
     expect([200, 201]).toContain(sent.status);
     const { token } = (await sent.json()) as { token: string };
 
@@ -161,21 +199,15 @@ describe("e2e needsReview (D-07 : génération, DTO interne, DTO public, PATCH �
     expect(publicBody.lines.length).toBeGreaterThan(0);
     expect(collectKeys(publicBody).has("needsReview")).toBe(false);
     expect(JSON.stringify(publicBody)).not.toContain("needsReview");
-
-    const internal = await fetch(`${app.baseUrl}/api/proposals/${proposal.id}`, { headers: { cookie: owner.cookie } });
-    const internalBody = (await internal.json()) as ProposalBody;
-    expect(internalBody.lines.some((l) => l.needsReview)).toBe(true);
   });
 
-  it("l'export PDF et le PDF public d'une proposition avec une ligne marquée réussissent", async () => {
+  it("l'export PDF d'un brouillon avec une ligne marquée réussit, puis le PDF public une fois envoyé", async () => {
     const proposal = await generate();
-    const sent = await fetch(`${app.baseUrl}/api/proposals/${proposal.id}/send`, {
-      method: "POST",
-      headers: json(owner.cookie),
-    });
+    const internalPdf = await fetch(`${app.baseUrl}/api/proposals/${proposal.id}/pdf`, { headers: { cookie: owner.cookie } });
+    await confirmFlaggedLines(proposal);
+    const sent = await sendProposal(proposal.id);
     const { token } = (await sent.json()) as { token: string };
 
-    const internalPdf = await fetch(`${app.baseUrl}/api/proposals/${proposal.id}/pdf`, { headers: { cookie: owner.cookie } });
     const publicPdf = await fetch(`${app.baseUrl}/api/public/proposals/${token}/pdf`);
 
     expect(internalPdf.status).toBe(200);

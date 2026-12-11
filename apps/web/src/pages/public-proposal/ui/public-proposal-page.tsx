@@ -85,14 +85,15 @@ function ResolvedProposal({ token, proposal }: { token: string; proposal: Public
           {proposal.title}
         </h1>
 
-        <ProposalRender proposal={proposal} token={token} />
-
-        <Separator className="my-8 bg-slate-200" />
-
+        {/* Déjà signée : le document de référence est le PDF signé, pas un rendu du contenu courant. */}
         {signedOnLoad ? (
           <AlreadySigned token={token} />
         ) : (
-          <SigningPanel token={token} />
+          <>
+            <ProposalRender proposal={proposal} token={token} />
+            <Separator className="my-8 bg-slate-200" />
+            <SigningPanel token={token} contentHash={proposal.contentHash} />
+          </>
         )}
       </div>
       <PublicFooter />

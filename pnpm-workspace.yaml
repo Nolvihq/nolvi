@@ -16,3 +16,26 @@ packageExtensions:
   "@hookform/resolvers":
     peerDependencies:
       zod: "*"
+
+# nx 22.7.x épingle axios 1.18.1 exactement (GHSA-r4gj-5m52-g5wh, corrigé en 1.20.0). À retirer dès que nx
+# épingle une version corrigée.
+overrides:
+  "axios@<1.20.0": 1.21.1
+  # prisma (via @prisma/dev puis foreground-child) et eslint tirent cross-spawn 7.0.6 : GHSA-ghv9-86vm-4v8m,
+  # GHSA-m6qr-m48x-3xhh et GHSA-w3gc-668g-rf8f (injection sous Windows), corrigés en 7.1.1. À retirer quand
+  # foreground-child et eslint exigent une version corrigée.
+  "cross-spawn@>=7.0.0 <7.1.1": 7.1.2
+  # Un seul typescript dans le graphe : @prisma/client l'a en peer, et deux versions résolues (@nx/eslint tire 6.x)
+  # donnent deux copies du client, dont une jamais générée. Garde : tests/api-dependency-pins.spec.ts. Suivre la
+  # version de typescript du package.json racine.
+  typescript: ~5.9.3
+  # Avis `pnpm audit --prod` du 2026-12-10 sur des dépendances transitives, corrigés dans la même version majeure.
+  # À retirer quand les paquets parents (prisma, better-auth, puppeteer, @modelcontextprotocol/node, @tiptap/html)
+  # exigent une version corrigée. Non traités ici car la correction est une autre version majeure :
+  # decode-uri-component et stream-json (minio), deepmerge-ts (prisma), zod 3 de puppeteer, mysql2 de prisma (pilote
+  # non utilisé), @hono/node-server 2.x. vite (peer de vitest, outil de test) n'est pas atteint par un
+  # override.
+  "effect@<3.22.1": 3.22.1
+  "source-map-js@<1.2.2": 1.2.4
+  "@hono/node-server@<1.19.18": 1.19.18
+  "valibot@<1.4.2": 1.4.2

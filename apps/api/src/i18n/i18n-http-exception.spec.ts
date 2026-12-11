@@ -39,7 +39,9 @@ class ProbeController {
   }
 
   @Post("validate")
-  validate(@Body() _body: PingDto): void {}
+  validate(@Body() _body: PingDto): void {
+    // Corps vide voulu : seule la validation du DTO compte.
+  }
 }
 
 describe("I18nHttpExceptionFilter", () => {

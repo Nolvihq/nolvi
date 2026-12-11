@@ -1,8 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
-import { createHmac } from "node:crypto";
 import { basePrisma, db } from "@nolvi/db";
 import { decryptWebhookSecret } from "./webhook-crypto";
+import { signWebhookPayload } from "./webhook-signature";
+import { postWebhook } from "./webhook-target";
 import type {
   DealCreatedEvent,
   ProposalSignedEvent,
@@ -20,12 +21,17 @@ import type {
 // immédiatement avant la signature HMAC. Jamais loggé, jamais retourné.
 //
 // Sécurité (T-5-spoof) : HMAC-SHA256 du body JSON → X-Nolvi-Signature: sha256=<hmac>.
+// Sécurité (T-02.1-10) : X-Nolvi-Signature-V2 signe `${horodatage}.${événement}.${body}` (voir webhook-signature.ts).
 //
 // Sécurité (T-5-dos-slow) : AbortSignal.timeout(10_000) — 10s timeout par requête.
+//
+// Sécurité (MD-04) : postWebhook refuse une cible privée à la connexion et ne suit aucune redirection (3xx → FAILED).
 //
 // Pitfall 2 : WebhookDelivery hors SCOPED_MODELS → basePrisma direct (jamais forOrg().webhookDelivery).
 //
 // FOUND-05 : ce listener est dans apps/api — les packages domain ne connaissent pas ce module.
+
+const DELIVERY_TIMEOUT_MS = 10_000;
 
 type AnyEndpoint = {
   id: string;
@@ -116,36 +122,41 @@ export class WebhookDispatchListener {
     const body = JSON.stringify(payload);
     const ts = Date.now().toString();
 
-    // T-5-webhook-secret : déchiffrement AES-256-GCM uniquement ici, pour la signature.
-    const secret = decryptWebhookSecret(endpoint.secret);
-    const hmac = createHmac("sha256", secret).update(body).digest("hex");
-
     try {
-      const res = await fetch(endpoint.url, {
-        method: "POST",
-        headers: {
+      // T-5-webhook-secret : déchiffrement AES-256-GCM uniquement ici, pour la signature. Dans le try (LO-04) : un secret
+      // illisible (WEBHOOK_ENCRYPTION_KEY changée, valeur corrompue) marque la livraison FAILED au lieu de la laisser
+      // PENDING, et n'interrompt pas la livraison aux autres endpoints de l'organisation.
+      const secret = decryptWebhookSecret(endpoint.secret);
+      const signatures = signWebhookPayload(secret, ts, event, body);
+      const status = await postWebhook(
+        endpoint.url,
+        {
           "Content-Type": "application/json",
           "X-Nolvi-Event": event,
           "X-Nolvi-Timestamp": ts,
-          // T-5-spoof : signature Stripe-like (sha256=<hmac>)
-          "X-Nolvi-Signature": `sha256=${hmac}`,
+          // T-5-spoof : signature Stripe-like (sha256=<hmac>), valeur historique conservée.
+          "X-Nolvi-Signature": signatures.legacy,
+          // T-02.1-10 : V2 lie l'horodatage et l'événement au corps (anti-rejeu et anti-relabellisation côté récepteur).
+          "X-Nolvi-Signature-V2": signatures.v2,
         },
         body,
         // T-5-dos-slow : 10s timeout — le listener ne bloque pas la requête source.
-        signal: AbortSignal.timeout(10_000),
-      });
+        DELIVERY_TIMEOUT_MS,
+      );
+      const isDelivered = status >= 200 && status < 300;
 
       await basePrisma.webhookDelivery.update({
         where: { id: delivery.id },
         data: {
-          status: res.ok ? "DELIVERED" : "FAILED",
-          responseCode: res.status,
+          status: isDelivered ? "DELIVERED" : "FAILED",
+          responseCode: status,
           attemptCount: 1,
-          deliveredAt: res.ok ? new Date() : null,
+          deliveredAt: isDelivered ? new Date() : null,
         },
       });
     } catch {
-      // Timeout ou erreur réseau → FAILED (T-5-dos-slow).
+      // Timeout, erreur réseau, cible refusée (MD-04) ou secret illisible → FAILED (T-5-dos-slow). Aucun détail de l'erreur n'est journalisé :
+      // elle peut venir du déchiffrement du secret.
       await basePrisma.webhookDelivery.update({
         where: { id: delivery.id },
         data: {

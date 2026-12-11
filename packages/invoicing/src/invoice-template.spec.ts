@@ -507,7 +507,7 @@ describe("PDF facture : variantes anglaises (avoir, acompte, solde) et PDF absen
 });
 
 describe("PDF facture : mentions de paiement du Code de commerce (D-17)", () => {
-  const normalize = (d: InvoiceDto): string => html(d).replace(/[  ]/g, " ");
+  const normalize = (d: InvoiceDto): string => html(d).replace(/[\u00a0\u202f]/g, " ");
   const FR = [
     "En cas de retard de paiement, pénalités au taux de trois fois le taux d'intérêt légal.",
     "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €.",

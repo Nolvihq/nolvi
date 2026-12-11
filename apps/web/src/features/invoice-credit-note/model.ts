@@ -1,14 +1,9 @@
-import type { InvoiceDocType, InvoiceLineDto, InvoiceStatus } from "@nolvi/shared";
+import type { InvoiceDocType, InvoiceLineDto } from "@nolvi/shared";
 import { i18n } from "@/shared/i18n";
 import { isDepositDeductionLine } from "@/entities/invoice/model";
 
 // Logique pure du dialog d'avoir (testable en node, sans DOM).
-// WR-08 : un avoir sur une facture déjà payée n'enregistre aucun remboursement ; le propriétaire est
-// prévenu que le remboursement du client reste à faire hors de Nolvi.
-
-export function creditNoteRefundWarning(status: InvoiceStatus): string | null {
-  return status === "PAID" ? i18n.t("invoice-issue:credit_note.refund_warning") : null;
-}
+// L'avis de remboursement (D-01) vient de `refundPlanNotice` (entities/refund), pas d'ici.
 
 /** D-20, D-21 : notices propres aux acomptes sous celles du dialogue d'avoir ; aucune pour une autre facture. */
 export function creditNoteDepositNotices(inv: {

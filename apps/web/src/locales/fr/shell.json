@@ -8,6 +8,7 @@
     "time": "Temps",
     "profitability": "Rentabilité",
     "invoices": "Factures",
+    "banking": "Banque",
     "proposals": "Propositions",
     "dataset": "Dataset IA",
     "pricing": "Tarifs",
@@ -18,6 +19,7 @@
     "legal": "Identité légale",
     "branding": "Branding",
     "ai": "IA & quotas",
+    "sso": "Connexion SSO",
     "data": "Données & RGPD"
   },
   "legal_links": {

@@ -11,7 +11,7 @@ vi.mock("@/shared/api/public-client", () => ({
   publicApi: { get: vi.fn(), post: vi.fn(), getBlob: vi.fn() },
 }));
 
-const INPUT: SignInput = { signerName: "Jeanne Martin", signerEmail: "jeanne@example.com", consent: true };
+const INPUT: SignInput = { signerName: "Jeanne Martin", signerEmail: "jeanne@example.com", consent: true, contentHash: "a".repeat(64) };
 
 const SENT_PROPOSAL = { title: "Refonte", status: "SENT" } as PublicProposal;
 

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n } from "@/shared/i18n";
 import { CheckEmailCard } from "./check-email-card";
 
@@ -15,7 +15,7 @@ afterEach(async () => {
 function render(isOAuthFlow: boolean): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <CheckEmailCard email="ana@example.com" isOAuthFlow={isOAuthFlow} onUseAnotherAddress={() => {}} />
+      <CheckEmailCard email="ana@example.com" isOAuthFlow={isOAuthFlow} onUseAnotherAddress={vi.fn()} />
     </QueryClientProvider>,
   );
 }

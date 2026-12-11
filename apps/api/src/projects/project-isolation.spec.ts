@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // e2e isolation projets cross-org (PROJ-04, T-2-iso) — Postgres RÉEL via bootTestApp, AUCUN mock.
 //
@@ -114,7 +115,7 @@ describe("e2e isolation projets cross-org", () => {
     await fetch(`${app.baseUrl}/api/public/proposals/${token}/sign`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client.test", consent: true }),
+      body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client.test", consent: true, contentHash: await contentHashOf(app.baseUrl, token) }),
     });
 
     const project = await app.basePrisma.project.findFirst({ where: { proposalId: proposal.id } });

@@ -121,7 +121,7 @@ export class PublicProposalsController {
     try {
       result = await this.delivery.signProposal(
         token,
-        { signerName: dto.signerName, signerEmail: dto.signerEmail },
+        { signerName: dto.signerName, signerEmail: dto.signerEmail, contentHash: dto.contentHash },
         { ip: clientIp(req) },
       );
     } catch (err: unknown) {
@@ -172,10 +172,7 @@ export class PublicProposalsController {
     // @nolvi/proposals ne connaît pas EventEmitter2 (domain->infrastructure interdit).
     // On émet uniquement sur first-sign (alreadySigned = false).
     if (!result.alreadySigned && result.orgId) {
-      // proposalId : result expose proposalId via la shape SignProposalResult (DELIV-03).
-      // Si absent du résultat (champ optionnel), on ne peut pas émettre — guard défensif.
-      const proposalId = (result as { proposalId?: string }).proposalId;
-
+      const { proposalId } = result;
       if (proposalId) {
         this.events.emit("proposal.signed", {
           proposalId,
@@ -185,11 +182,11 @@ export class PublicProposalsController {
       }
 
       // project.created est émis si le projet a été créé lors de la signature (PROJ-01).
-      if (result.projectId) {
+      if (proposalId && result.projectId) {
         this.events.emit("project.created", {
           projectId: result.projectId,
           orgId: result.orgId,
-          proposalId: proposalId ?? token, // fallback : token identifie la proposition
+          proposalId,
           createdAt: new Date().toISOString(),
         } satisfies ProjectCreatedEvent);
       }

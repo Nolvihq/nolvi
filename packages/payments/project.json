@@ -1,0 +1,7 @@
+{
+  "name": "payments",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/payments/src",
+  "projectType": "library",
+  "tags": ["type:domain", "scope:payments"]
+}

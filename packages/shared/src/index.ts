@@ -87,3 +87,12 @@ export * from "./contracts/einvoicing";
 
 // Version du produit, source unique de la version annoncée par le serveur MCP (05 IN-06).
 export * from "./version";
+
+// v1.4 Phase 2 : contrat du remboursement sur avoir (statuts, canaux, codes d'échec bornés).
+export * from "./contracts/refund";
+
+// v1.4 Phase 02.2 : contrat de la connexion unique OIDC (identifiant de fournisseur, domaines, rôles de création à la volée, DTO).
+export * from "./contracts/sso";
+
+// v1.4 Phase 5 : contrat du rapprochement bancaire (limites, statuts, DTO des relevés et des crédits).
+export * from "./contracts/banking";

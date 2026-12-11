@@ -25,3 +25,6 @@
 # Security policy and licence.
 /SECURITY.md @assinscreedFC
 /LICENSE @assinscreedFC
+
+# Enterprise edition: proprietary directory, no external change without agreement.
+/ee/ @assinscreedFC

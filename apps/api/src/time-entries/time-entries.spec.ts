@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // e2e TIME-ENTRIES workflow (TIME-01/08) + SIREN ClientOrg (FX-04) — Postgres RÉEL, AUCUN mock.
 //
@@ -105,7 +106,7 @@ describe("e2e /api/time-entries (workflow approbation TIME-08 + SIREN FX-04 — 
     await fetch(`${app.baseUrl}/api/public/proposals/${token}/sign`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client.test", consent: true }),
+      body: JSON.stringify({ signerName: "Bob", signerEmail: "bob@client.test", consent: true, contentHash: await contentHashOf(app.baseUrl, token) }),
     });
 
     const project = await app.basePrisma.project.findFirst({ where: { proposalId: proposal.id } });

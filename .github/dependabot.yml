@@ -1,12 +1,23 @@
-# Grouped version updates. Dependabot reads this file from the default branch only.
+# Grouped version and security updates. Dependabot reads this file from the default branch only.
 #
-# Exact pins: the repository pins exact versions on purpose. "versioning-strategy:
-# increase" makes Dependabot raise the specifier to the new version and keep its style,
-# instead of widening it to a range.
+# Version specifiers: the manifests mix exact versions and caret ranges. "versioning-strategy:
+# increase" raises each specifier to the new version and keeps its style: an exact version stays
+# exact, a caret range stays a caret range, and Dependabot never widens an exact pin into a range.
+# pnpm-lock.yaml records every resolved version.
+#
+# npm is declared on "/" only: from there Dependabot reads pnpm-workspace.yaml and updates every
+# workspace manifest together with the root pnpm-lock.yaml. Declaring the workspace folders as well
+# opens pull requests without the lockfile, and `pnpm install --frozen-lockfile` rejects them.
 #
 # One pull request per dependency: "group-by: dependency-name" updates the same
 # dependency in every workspace manifest at once, so apps/api and the packages never
 # drift apart (tests/api-dependency-pins.spec.ts fails on drift and is the safety net).
+#
+# Security updates: "group-by" applies to version updates only, so the "npm-security-updates" group
+# ("applies-to: security-updates") batches the security updates of this entry into one pull request.
+# Dependabot also opens security updates for workspace manifests this file does not declare (for
+# example /apps/api and /packages/proposals). Grouping those across directories depends on the
+# repository setting "Grouped security updates" (Settings, Advanced Security), not on this file.
 #
 # Cooldown: a new release waits 7 days before Dependabot proposes it, a buffer against
 # compromised or yanked releases (supply chain).
@@ -16,19 +27,26 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directories:
-      - "/"
-      - "/apps/*"
-      - "/packages/*"
-      - "/packages/shared/*"
+    directory: "/"
     schedule:
       interval: weekly
     versioning-strategy: increase
     cooldown:
       default-days: 7
     groups:
+      # Nx needs nx and every @nx/* package on the same version: they move in one pull request.
+      # Dependabot puts a dependency in the first group that matches it, so this group comes first.
+      # A new Nx major still needs `nx migrate` by hand.
+      nx:
+        patterns:
+          - "nx"
+          - "@nx/*"
       npm-dependencies:
         group-by: dependency-name
+        patterns:
+          - "*"
+      npm-security-updates:
+        applies-to: security-updates
         patterns:
           - "*"
 
@@ -49,6 +67,14 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Base images move on purpose, not through a bot. node: a new major is a runtime change (and odd
+    # majors are not LTS). nginx: the Dockerfiles stay on the stable branch (even minor, such as
+    # 1.30); an odd minor is the mainline branch.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "nginx"
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: docker-compose
     directory: "/"
@@ -56,6 +82,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # A Postgres major needs a dump and restore (or pg_upgrade) on every existing instance:
+    # it ships by hand, with its steps in UPGRADE.md.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
 
   # Keeps the full commit SHA pins of the actions (with their version comment) fresh.
   - package-ecosystem: github-actions

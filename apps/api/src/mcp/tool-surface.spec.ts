@@ -37,6 +37,8 @@ const READ_TOOLS = REVIEWED_TOOLS.filter((name) => !WRITE_TOOLS.has(name));
 // Mots d'action interdits dans un nom ou une description d'outil : émettre, envoyer, signer, supprimer, annuler,
 // transmettre à une plateforme agréée restent dans Nolvi (D-11). Vérifiés dans les deux langues (I18N-01, D-24) :
 // les mots anglais comme mots entiers avec leurs formes (issued, sending, deleted...), les verbes français en sous-chaîne.
+// Phase 2 : le remboursement reste une action owner de l'interface (D-01, D-21). « refund » couvre refunds, refunded,
+// refunding ; « rembours » (sous-chaîne) couvre rembourser, remboursement, remboursé.
 const FORBIDDEN_WORDS = [
   "issue",
   "send",
@@ -49,8 +51,10 @@ const FORBIDDEN_WORDS = [
   "signer",
   "supprimer",
   "transmettre",
+  "refund",
+  "rembours",
 ];
-const FRENCH_FORBIDDEN = ["émettre", "envoyer", "signer", "supprimer", "transmettre"];
+const FRENCH_FORBIDDEN = ["émettre", "envoyer", "signer", "supprimer", "transmettre", "rembours"];
 const ENGLISH_FORBIDDEN = FORBIDDEN_WORDS.filter((word) => !FRENCH_FORBIDDEN.includes(word));
 
 // « issue » reconnaît issue, issues, issued, issuing ; « cancel » reconnaît canceled, cancelling, etc.
@@ -79,6 +83,7 @@ interface SchemaNode {
 }
 interface ToolListing {
   name: string;
+  title?: string;
   description?: string;
   annotations?: Record<string, unknown>;
   inputSchema: SchemaNode;
@@ -151,7 +156,7 @@ describe("surface d'outils MCP figée (MCP-03, D-11)", () => {
       const tools = await listTools(key());
       expect(tools).toHaveLength(17);
       for (const tool of tools) {
-        const found = forbiddenIn(`${tool.name} ${tool.description ?? ""}`, locale);
+        const found = forbiddenIn(`${tool.name} ${tool.title ?? ""} ${tool.description ?? ""}`, locale);
         expect(found, `${tool.name} (${locale}) contient un mot d'action interdit`).toEqual([]);
       }
     },
@@ -174,6 +179,10 @@ describe("surface d'outils MCP figée (MCP-03, D-11)", () => {
       const sibling = french.find((candidate) => candidate.name === tool.name);
       expect(tool.description, tool.name).not.toBe(sibling?.description);
       expect(tool.description, tool.name).not.toMatch(/^mcp./);
+      // Titre lisible (répertoire Claude) : présent, traduit, sans clé de catalogue.
+      expect(tool.title, tool.name).toBeTruthy();
+      expect(tool.title, tool.name).not.toBe(sibling?.title);
+      expect(tool.title, tool.name).not.toMatch(/^(tools|mcp)\./);
       expect(undescribedProperties(tool.inputSchema, tool.name)).toEqual([]);
       for (const text of describedTexts(tool.inputSchema)) expect(text, tool.name).not.toMatch(/^mcp.|^[a-z_]+(.[a-z_]+)+$/);
     }
@@ -192,6 +201,14 @@ describe("surface d'outils MCP figée (MCP-03, D-11)", () => {
       } else {
         expect(tool.annotations, tool.name).toEqual({ readOnlyHint: true, openWorldHint: false });
       }
+    }
+  });
+
+  it("organisation francophone : chaque outil a un titre lisible, sans clé de catalogue", async () => {
+    for (const tool of await listTools(fullKey)) {
+      expect(typeof tool.title, tool.name).toBe("string");
+      expect(tool.title?.trim(), tool.name).toBeTruthy();
+      expect(tool.title, tool.name).not.toMatch(/^(tools|mcp)\./);
     }
   });
 

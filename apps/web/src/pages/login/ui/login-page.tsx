@@ -34,7 +34,9 @@ import { ALTCHA_CHALLENGE_URL, AltchaWidget, type AltchaState } from "@/features
 import { ResendFeedback } from "@/features/resend-verification-email/ui/resend-verification";
 import { CheckEmailCard } from "./check-email-card";
 import { DemoAccountBox } from "./demo-account-box";
+import { SsoFailedNotice, SsoSignIn } from "./sso-sign-in";
 import { hasOAuthQuery, resumeOAuthUrl } from "../lib/oauth-flow";
+import { isSsoFailedReturn } from "../lib/sso-sign-in";
 
 // Page login/signup — hors AppShell (pas de sidebar, pas de session requise).
 // Les onglets suivent la config publique (instance ouverte, fermée vide, fermée avec comptes).
@@ -407,12 +409,14 @@ function AuthForm({ tab, config, onVerificationPending }: AuthFormProps) {
 function LoginNotices() {
   const { t } = useTranslation();
   const [params] = useSearchParams();
+  const { search } = useLocation();
   const messages = [
     params.get("deleted") === "1" ? t("auth:login.notice_deleted") : null,
     params.get("reset") === "1" ? t("auth:login.notice_reset") : null,
   ].filter((message): message is string => message !== null);
   return (
     <>
+      {isSsoFailedReturn(search) && <SsoFailedNotice />}
       {messages.map((message) => (
         <p key={message} role="status" className={`mb-6 ${NOTICE_CLASS}`}>
           {message}
@@ -489,6 +493,7 @@ export function LoginPage() {
       {active === "login" && configQuery.data?.demoAccount && <DemoAccountBox account={configQuery.data.demoAccount} />}
 
       <AuthForm tab={active} config={configQuery.data} onVerificationPending={setPendingVerificationEmail} />
+      {active === "login" && <SsoSignIn />}
     </AuthCard>
   );
 }

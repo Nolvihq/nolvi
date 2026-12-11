@@ -7,6 +7,110 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- API keys now follow the role of their creator on every `/api/v1` route, as the MCP server already did. A key whose
+  creator left the organization is refused with 403 everywhere, including contacts, deals, projects, proposals and
+  webhooks. A key created by a viewer can still read but can no longer create contacts, deals or proposals, nor manage
+  webhooks. A key created before keys were linked to users can still read, but every write is refused, including
+  `PATCH /api/v1/deals/{id}`: create a new key to write. See [docs/api/README.md](docs/api/README.md).
+
+### Fixed
+- A proposal quote with lines flagged "to review" (prices outside the pricing grid) can no longer be sent: sending
+  answers 409 until each flagged line is confirmed or corrected in the editor.
+- In production, a terms of use or privacy text that still contains a to-be-completed marker is no longer served.
+  A neutral notice replaces it and the API logs a warning.
+- The README no longer says that the AI is calibrated on lost proposals (only won proposals are used), states that
+  e-invoicing transmission is ready and tested but not connected to an approved platform in production, and has a
+  FAQ.
+
+### Added
+- An `ee/` directory, under the Nolvi Enterprise License instead of the AGPL-3.0. It holds no paid feature yet. The
+  free edition is unchanged and needs no key. The optional variable `NOLVI_LICENSE_KEY` can stay empty, and a refused
+  or expired key only logs a warning: see [UPGRADE.md](UPGRADE.md#enterprise-edition-directory-ee). The README has
+  an AGPL FAQ.
+- Single sign-on with a generic OpenID Connect provider. The owner sets one provider per organization in **Settings >
+  Single sign-on**, members of the organization sign in with **Sign in with SSO**, and password sign-in stays
+  available. Accounts can optionally be created on first sign-in, as viewer or member. The self-hosting guide covers
+  Authentik and Authelia and the new `BETTER_AUTH_TRUSTED_ORIGINS` passthrough. Nolvi requires the `email_verified`
+  claim of the ID token to be true, unless the owner checks **Trust the identity provider's email**. The email domains
+  of a provider must be proven by a DNS TXT record, from the settings page, before members can sign in: see
+  [docs/self-hosting.md](docs/self-hosting.md#single-sign-on-oidc) and [UPGRADE.md](UPGRADE.md#single-sign-on-oidc).
+- A rate limit on the dashboard routes: 600 requests per minute and per signed-in user, set with
+  `DASHBOARD_RATE_LIMIT_PER_MIN`. Public routes, the client portal, `/api/v1` and MCP keep their own limits.
+- Build provenance attestations for the release images and artefacts, checked with `gh attestation verify` (see
+  [docs/self-hosting.md](docs/self-hosting.md)).
+- Refunds on credit notes. Issuing a credit note on an invoice paid through Stripe refunds the collected amount to the
+  original payment method, the status shows on the credit note, and invoices paid outside Stripe get a refund to do
+  that the owner marks as done. Add the Stripe events `refund.updated`, `refund.failed`, `charge.dispute.created` and
+  `charge.dispute.closed` to your webhook endpoint: see "Refunds on credit notes" in [UPGRADE.md](UPGRADE.md).
+- `PATCH /api/v1/deals/{id}` changes the title, the amount and the status of a deal. Moving a deal to `LOST` records the
+  lost outcome, as the web application does. The role of the user who created the key is checked on every request:
+  a former member, a viewer or a key without a creator is refused. See [docs/api/README.md](docs/api/README.md).
+- Contacts over the API: `GET /api/v1/contacts` searches the name and the email with pagination, and
+  `GET /api/v1/contacts/{id}` reads one contact.
+- Invoices over the API, read only: `GET /api/v1/invoices` and `GET /api/v1/invoices/{id}`, with the same fields as
+  the MCP tools. A former member's key is refused.
+- Time over the API: `GET /api/v1/time-entries` lists the entries of the user who created the key (up to 1000
+  entries) and `POST /api/v1/time-entries` logs time as a draft entry. Responses never carry the hourly rate. Writes are
+  refused for a viewer, a former member and a key created before keys were linked to users.
+- Webhook deliveries carry `X-Nolvi-Signature-V2`, the HMAC-SHA256 of `<X-Nolvi-Timestamp>.<X-Nolvi-Event>.<body>`, so a
+  receiver can reject a replayed or relabelled delivery. The timestamp is in milliseconds. `X-Nolvi-Signature` is unchanged, deprecated, and stays
+  until at least v2.0. See "Verifying signatures" in [docs/api/README.md](docs/api/README.md).
+- The OpenAPI 3.1 description of the public API, served without a key at `GET /api/v1/openapi.json` and kept in
+  [docs/api/openapi.v1.json](docs/api/openapi.v1.json). A test fails when a route and the document disagree.
+- A title on each of the 17 MCP tools, and a guide to connect Claude to your instance, with what remains before a
+  listing in the Claude connector directory: [docs/integrations/claude-connector.md](docs/integrations/claude-connector.md).
+
+### Changed
+- The Factur-X service runs on Python 3.13 (`python:3.13-slim`) instead of 3.12. See "Python 3.13 for Factur-X" in
+  [UPGRADE.md](UPGRADE.md).
+
+### Security
+- Outgoing webhooks only reach `https` URLs that resolve to public addresses. A URL pointing to the instance, a private
+  network or the cloud metadata service answers 400, the address is checked again when each delivery connects, and
+  redirects are no longer followed. An instance that delivers to its own network sets
+  `WEBHOOK_ALLOW_PRIVATE_TARGETS=true`. See "Outgoing webhooks: public https targets only" in [UPGRADE.md](UPGRADE.md).
+
+## [1.4.0] - 2026-12-05
+
+Nolvi can now run without Docker and without S3.
+
+### Added
+- Local disk storage. With `STORAGE_DRIVER=local` and `STORAGE_LOCAL_DIR`, the API keeps signed proposals, invoices,
+  e-invoicing copies, exports and portal files on its own disk, so MinIO is no longer needed. The default is still
+  `s3`: a compose instance needs no change. See "File storage" in [docs/self-hosting.md](docs/self-hosting.md).
+- Prebuilt release artefacts for installs without Docker: the API (Debian 12, Node.js 24), the dashboard, the portal
+  and the Factur-X service, as tarballs with a `SHA256SUMS` file. Every release carries them. See
+  [docs/self-hosting.md](docs/self-hosting.md).
+
+### Changed
+- Outside tests, the client portal only accepts its session cookie, and its token algorithm is pinned to HS256.
+- The MinIO image in the compose files moves to a newer digest.
+
+### Fixed
+- Screen readers now announce the loading states of the dashboard (#109, by kr-subh).
+
+### Security
+- `node-forge` 1.4.4 (GHSA-w73w-hhm4-q25p).
+- Transitive dependencies with known advisories updated.
+- `react-router` 7.18.7 in the dashboard and the portal (GHSA-mjj8-rxh9-q8f5, GHSA-8wpx-2pj4-ggvx). `axios` 1.21.1
+  through a pnpm override, development tooling only: `nx` pins a vulnerable version (GHSA-r4gj-5m52-g5wh).
+
+## [1.3.4] - 2026-12-03
+
+Proposal lifecycle fixes.
+
+### Changed
+- Only a draft proposal can be edited or deleted. A sent proposal can be reopened as a draft from its editor: the link
+  already given to the client stops working and the next send creates a new one.
+- The signature request carries a fingerprint of the displayed content. A proposal page that was already open in a
+  browser before the upgrade must be reloaded before signing.
+- The public link of a signed proposal serves the stored signed PDF.
+
+### Fixed
+- The `proposal.signed` webhook is sent, and `project.created` carries the id of the proposal.
+- Each signature attempt stores its PDF under its own key, so two simultaneous attempts cannot overwrite each other.
+
 ## [1.3.3] - 2026-12-01
 
 Pre-launch release: wording fixes and load protection.
@@ -236,7 +340,9 @@ and tested.
 - Multi-tenant foundation (Better Auth organizations, row-level `orgId` scoping at
   the ORM, RBAC, cross-org negative tests).
 
-[Unreleased]: https://github.com/nolvihq/nolvi/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/nolvihq/nolvi/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/nolvihq/nolvi/compare/v1.3.4...v1.4.0
+[1.3.4]: https://github.com/nolvihq/nolvi/compare/v1.3.3...v1.3.4
 [1.3.3]: https://github.com/nolvihq/nolvi/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/nolvihq/nolvi/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/nolvihq/nolvi/compare/v1.3...v1.3.1

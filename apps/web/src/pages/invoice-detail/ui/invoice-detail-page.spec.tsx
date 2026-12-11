@@ -40,6 +40,7 @@ function invoice(over: Partial<InvoiceDetailDto>): InvoiceDetailDto {
     dueDateRequired: true,
     transmissionRulesApply: false,
     lines: [{ id: "l1" }],
+    bank: { statementUpTo: null, transferPending: false, statementBeforeDueDate: false },
     ...over,
   } as unknown as InvoiceDetailDto;
 }

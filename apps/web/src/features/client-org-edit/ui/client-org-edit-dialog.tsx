@@ -111,7 +111,7 @@ export function ClientOrgEditDialog({
   useEffect(() => {
     if (!open) return;
     reset(toDefaults(clientOrg));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // clientOrg hors dépendances : un refetch ne doit pas écraser la saisie en cours.
   }, [open, reset]);
 
   const { mutate, isPending } = useUpdateClientOrg(clientOrg.id);

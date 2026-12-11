@@ -1,26 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { citedRefusalEntries, creditNoteDepositNotices, creditNoteRefundWarning } from "./model";
-
-describe("creditNoteRefundWarning (WR-08)", () => {
-  it("facture PAID -> avertissement de remboursement manuel", () => {
-    expect(creditNoteRefundWarning("PAID")).toBe(
-      "Cette facture est déjà payée : le remboursement est à effectuer manuellement.",
-    );
-  });
-
-  it("facture ISSUED ou DRAFT -> aucun avertissement", () => {
-    expect(creditNoteRefundWarning("ISSUED")).toBeNull();
-    expect(creditNoteRefundWarning("DRAFT")).toBeNull();
-  });
-});
+import { citedRefusalEntries, creditNoteDepositNotices } from "./model";
 
 describe("creditNoteDepositNotices (D-20, D-21)", () => {
   const plain = { sourceType: "TIME", quantity: "2.0000" } as const;
   const deduction = { sourceType: "DEPOSIT", quantity: "-1.0000" } as const;
 
-  it("acompte -> l'acompte ne sera plus déductible, remboursement hors Nolvi", () => {
+  it("acompte -> l'acompte ne sera plus déductible, sans mention d'un remboursement manuel (D-07)", () => {
     expect(creditNoteDepositNotices({ isDeposit: true, docType: "INVOICE", lines: [plain] })).toEqual([
-      "L'acompte ne sera plus déductible. Le remboursement du client reste à faire hors de Nolvi.",
+      "L'acompte ne sera plus déductible.",
     ]);
   });
 

@@ -85,6 +85,12 @@ const SIREN_DIGITS = 9;
 // L'attente du verrou advisory compte dans le timeout interactif Prisma (5 s par défaut) : marge pour une rafale.
 const PUSH_TX_OPTIONS = { maxWait: 5_000, timeout: 10_000 };
 
+// Prisma passe `contains` tel quel à un ILIKE où `%` et `_` restent des jokers (le test « q=% » de
+// v1-contacts-read.spec.ts le prouve) : on échappe antislash, `%` et `_` avec l'antislash, échappement par défaut d'ILIKE.
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 function toContactDto(row: ContactRow): ContactDto {
   return {
     id: row.id,
@@ -155,6 +161,35 @@ export class CrmService {
       orderBy: { createdAt: "desc" },
     });
     return rows.map((r) => toContactDto(r as ContactRow));
+  }
+
+  // API publique v1 : liste paginée avec recherche q (sous-chaîne, insensible à la casse) sur le nom et l'email.
+  // Filtre, tri et pagination tournent en base (skip/take + count avec le même where), jamais en mémoire.
+  // Le tri secondaire sur id garde les pages stables quand deux contacts ont le même createdAt.
+  async searchContacts(
+    orgId: string,
+    opts: { q?: string; page: number; limit: number },
+  ): Promise<{ items: ContactDto[]; total: number }> {
+    const q = escapeLikePattern(opts.q?.trim() ?? "");
+    const where = q
+      ? {
+          OR: [
+            { name: { contains: q, mode: "insensitive" as const } },
+            { email: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {};
+    const db = forOrg(orgId);
+    const [rows, total] = await Promise.all([
+      db.contact.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        skip: (opts.page - 1) * opts.limit,
+        take: opts.limit,
+      }),
+      db.contact.count({ where }),
+    ]);
+    return { items: rows.map((r) => toContactDto(r as ContactRow)), total };
   }
 
   async getContact(orgId: string, id: string): Promise<ContactDto | null> {

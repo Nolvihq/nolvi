@@ -1,5 +1,6 @@
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
+import type { InvoiceBankInfoDto } from "@nolvi/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,6 +13,7 @@ import {
 } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
+import { BankFreshnessNotice } from "@/entities/bank/ui/bank-freshness-notice";
 import { useRecordReminder } from "@/entities/invoice/api";
 
 // Relance en mode "record-only" (B-13) : aucune notification n'est envoyée, la copie le dit explicitement
@@ -19,11 +21,13 @@ import { useRecordReminder } from "@/entities/invoice/api";
 
 interface ReminderDialogProps {
   invoiceId: string;
+  /** État bancaire calculé par le serveur : affiché avant la confirmation, ne bloque jamais la relance. */
+  bank: InvoiceBankInfoDto;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function ReminderDialog({ invoiceId, open, onOpenChange }: ReminderDialogProps) {
+export function ReminderDialog({ invoiceId, bank, open, onOpenChange }: ReminderDialogProps) {
   const { t } = useTranslation();
   const { mutate, isPending } = useRecordReminder();
 
@@ -54,6 +58,7 @@ export function ReminderDialog({ invoiceId, open, onOpenChange }: ReminderDialog
           <AlertDialogTitle>{t("invoice-payment:reminder.title")}</AlertDialogTitle>
           <AlertDialogDescription>{t("invoice-payment:reminder.description")}</AlertDialogDescription>
         </AlertDialogHeader>
+        <BankFreshnessNotice bank={bank} variant="reminder" />
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button variant="outline" disabled={isPending}>

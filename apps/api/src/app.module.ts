@@ -18,6 +18,7 @@ import {
 import { AiProposalService, PROPOSAL_GENERATOR, createProposalGenerator, readAiProviderConfig } from "@nolvi/ai";
 import { ProjectsService } from "@nolvi/projects";
 import { TimerService, TimetrackService } from "@nolvi/timetrack";
+import { BankingService } from "@nolvi/banking";
 import {
   CreditNoteService,
   FacturxClientService,
@@ -26,6 +27,7 @@ import {
   InvoicingService,
 } from "@nolvi/invoicing";
 import { PaymentService, stripeProvider } from "@nolvi/payments";
+import { EditionModule } from "./edition/edition.module";
 import { HealthController } from "./health/health.controller";
 import { ProjectsController } from "./projects/projects.controller";
 import { TasksController } from "./projects/tasks.controller";
@@ -50,6 +52,9 @@ import { PortalIssueController } from "./portal/portal-issue.controller";
 import { PortalController } from "./portal/portal.controller";
 import { PortalFilesController } from "./contacts/portal-files.controller";
 import { TimeEntriesController } from "./time-entries/time-entries.controller";
+import { BankingController } from "./banking/banking.controller";
+import { BankingImportService } from "./banking/banking-import.service";
+import { BankingReconcileService } from "./banking/banking-reconcile.service";
 import { TimerController } from "./timer/timer.controller";
 import { TimeAggregateService } from "./time-entries/time-aggregate.service";
 import { TimeEntriesReadService } from "./time-entries/time-entries-read.service";
@@ -79,13 +84,17 @@ import { JobsModule } from "./jobs/jobs.module";
 import { MailModule } from "./mail/mail.module";
 import { InstanceModule } from "./instance/instance.module";
 import { OrgAiModule } from "./org-ai/org-ai.module";
+import { SsoModule } from "./sso/sso.module";
 import { OnboardingModule } from "./onboarding/onboarding.module";
+import { DashboardThrottleModule } from "./throttle/dashboard-throttle.module";
 import { CrmOverviewService } from "./crm/crm-overview.service";
 import { OrgDeletionController } from "./org-deletion/org-deletion.controller";
 import { OrgDeletionService } from "./org-deletion/org-deletion.service";
 import { DATA_EXPORTS_CONTROLLERS, DATA_EXPORTS_PROVIDERS } from "./data-exports/data-exports.providers";
 import { MCP_CONTROLLERS, MCP_PROVIDERS } from "./mcp/mcp.providers";
+import { V1_APP_CONTROLLERS } from "./v1/v1-app.controllers";
 import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvoicing.providers";
+import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers";
 
 // App shell NestJS (FOUND-02/03). AuthModule.forRoot monte l'instance Better Auth (source
 // canonique org) + installe un AuthGuard GLOBAL : toutes les routes sont protégées par défaut.
@@ -94,8 +103,8 @@ import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvo
 // CRM (Phase 2) : ContactsController + DealsController (api/contacts, api/deals) injectent CrmService
 // (@nolvi/crm), enregistré comme provider pour que le DI NestJS le résolve.
 // ThrottlerModule.forRoot : rate-limit in-memory (mono-instance self-host v0, RESEARCH A1). Le
-// ThrottlerGuard est appliqué de façon CIBLÉE via @UseGuards sur le contrôleur public uniquement
-// (pas en APP_GUARD global) -> les routes authentifiées du dashboard ne sont pas throttlées.
+// ThrottlerGuard est appliqué de façon CIBLÉE via @UseGuards sur les contrôleurs publics. Les routes à session
+// du dashboard ont une limite large par utilisateur (DashboardThrottleModule, APP_GUARD).
 //
 // Module Project (Phase 2, Plan 03) : ProjectsController (GET list/detail/tasks, PATCH status) +
 // TasksController (PATCH done) injectent ProjectsService (@nolvi/projects). Kysely reads,
@@ -118,7 +127,11 @@ import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvo
     RbacModule,
     InstanceModule,
     OrgAiModule,
+    SsoModule,
     OnboardingModule,
+    DashboardThrottleModule,
+    // Édition (D5, D7) : dernier import, vide sans clé de licence valide ; ajoute le module entreprise sinon.
+    EditionModule.registerAsync(),
   ],
   controllers: [
     HealthController,
@@ -144,11 +157,14 @@ import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvo
     PortalFilesController,
     TimeEntriesController,
     TimerController,
+    BankingController,
     InvoicesController,
     ProfitabilityController,
     ...DATA_EXPORTS_CONTROLLERS,
     ...MCP_CONTROLLERS,
+    ...V1_APP_CONTROLLERS,
     ...EINVOICING_CONTROLLERS,
+    ...REFUND_CONTROLLERS,
     OrgDeletionController,
   ],
   // PROPOSAL_GENERATOR (token DI Symbol) : fournisseur déclaré par AI_PROVIDER, lu au démarrage (D-12, D-13) ;
@@ -168,6 +184,9 @@ import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvo
     AiGenerationService,
     ProjectsService,
     TimetrackService,
+    BankingService,
+    BankingImportService,
+    BankingReconcileService,
     TimerService,
     TimeAggregateService,
     TimeEntriesReadService,
@@ -200,6 +219,7 @@ import { EINVOICING_CONTROLLERS, EINVOICING_PROVIDERS } from "./einvoicing/einvo
     ...DATA_EXPORTS_PROVIDERS,
     ...MCP_PROVIDERS,
     ...EINVOICING_PROVIDERS,
+    ...REFUND_PROVIDERS,
     OrgDeletionService,
   ],
 })

@@ -5,6 +5,7 @@ import frCommon from "../../locales/fr/common.json";
 import frSettingsVat from "../../locales/fr/settings-vat.json";
 import frVat from "../../locales/fr/vat.json";
 import frEinvoicing from "../../locales/fr/einvoicing.json";
+import frRefund from "../../locales/fr/refund.json";
 import frShell from "../../locales/fr/shell.json";
 import frAuth from "../../locales/fr/auth.json";
 import frOnboarding from "../../locales/fr/onboarding.json";
@@ -32,12 +33,15 @@ import frOrganisations from "../../locales/fr/organisations.json";
 import frSettingsApi from "../../locales/fr/settings-api.json";
 import frSettingsAssistants from "../../locales/fr/settings-assistants.json";
 import frSettingsAi from "../../locales/fr/settings-ai.json";
+import frSettingsSso from "../../locales/fr/settings-sso.json";
 import frSettingsData from "../../locales/fr/settings-data.json";
 import frSettingsBranding from "../../locales/fr/settings-branding.json";
+import frBanking from "../../locales/fr/banking.json";
 import enCommon from "../../locales/en/common.json";
 import enSettingsVat from "../../locales/en/settings-vat.json";
 import enVat from "../../locales/en/vat.json";
 import enEinvoicing from "../../locales/en/einvoicing.json";
+import enRefund from "../../locales/en/refund.json";
 import enShell from "../../locales/en/shell.json";
 import enAuth from "../../locales/en/auth.json";
 import enOnboarding from "../../locales/en/onboarding.json";
@@ -65,14 +69,17 @@ import enOrganisations from "../../locales/en/organisations.json";
 import enSettingsApi from "../../locales/en/settings-api.json";
 import enSettingsAssistants from "../../locales/en/settings-assistants.json";
 import enSettingsAi from "../../locales/en/settings-ai.json";
+import enSettingsSso from "../../locales/en/settings-sso.json";
 import enSettingsData from "../../locales/en/settings-data.json";
 import enSettingsBranding from "../../locales/en/settings-branding.json";
+import enBanking from "../../locales/en/banking.json";
 
 export const NAMESPACES = [
   "common",
   "settings-vat",
   "vat",
   "einvoicing",
+  "refund",
   "shell",
   "auth",
   "onboarding",
@@ -100,8 +107,10 @@ export const NAMESPACES = [
   "settings-api",
   "settings-assistants",
   "settings-ai",
+  "settings-sso",
   "settings-data",
   "settings-branding",
+  "banking",
 ] as const;
 
 export type Namespace = (typeof NAMESPACES)[number];
@@ -111,6 +120,7 @@ const fr: Record<Namespace, object> = {
   "settings-vat": frSettingsVat,
   "vat": frVat,
   "einvoicing": frEinvoicing,
+  "refund": frRefund,
   "shell": frShell,
   "auth": frAuth,
   "onboarding": frOnboarding,
@@ -138,8 +148,10 @@ const fr: Record<Namespace, object> = {
   "settings-api": frSettingsApi,
   "settings-assistants": frSettingsAssistants,
   "settings-ai": frSettingsAi,
+  "settings-sso": frSettingsSso,
   "settings-data": frSettingsData,
   "settings-branding": frSettingsBranding,
+  "banking": frBanking,
 };
 
 const en: Record<Namespace, object> = {
@@ -147,6 +159,7 @@ const en: Record<Namespace, object> = {
   "settings-vat": enSettingsVat,
   "vat": enVat,
   "einvoicing": enEinvoicing,
+  "refund": enRefund,
   "shell": enShell,
   "auth": enAuth,
   "onboarding": enOnboarding,
@@ -174,8 +187,10 @@ const en: Record<Namespace, object> = {
   "settings-api": enSettingsApi,
   "settings-assistants": enSettingsAssistants,
   "settings-ai": enSettingsAi,
+  "settings-sso": enSettingsSso,
   "settings-data": enSettingsData,
   "settings-branding": enSettingsBranding,
+  "banking": enBanking,
 };
 
 export const resources: Record<"fr" | "en", Record<Namespace, object>> = { fr, en };

@@ -23,6 +23,7 @@ export function registerProjectReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "list_projects",
     {
+      title: i18n.t("tools.list_projects.display_title"),
       description: i18n.t("tools.list_projects.description", { pageSize: MCP_PAGE_SIZE }),
       inputSchema: z.object({
         page: z.number().int().min(1).optional().describe(i18n.t("inputs.page")),
@@ -42,6 +43,7 @@ export function registerProjectReadTools(server: McpServer, ctx: McpToolContext,
   server.registerTool(
     "get_project",
     {
+      title: i18n.t("tools.get_project.display_title"),
       description: i18n.t("tools.get_project.description"),
       inputSchema: z.object({
         projectId: z.string().describe(i18n.t("inputs.project_id")),

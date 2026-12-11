@@ -25,12 +25,14 @@ export class ClientPortalGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<RequestWithPortalContact>();
 
-    // Extraire le token : cookie portal_session EN PRIORITÉ, sinon Authorization: Bearer (tests e2e).
+    // Extraire le token : cookie portal_session seul en production. Le repli Authorization: Bearer sert
+    // uniquement aux specs e2e (NODE_ENV=test) ; fermé par défaut, y compris si NODE_ENV est absent.
     // T-4-enum : 401 uniforme si aucun token présent.
     const cookieToken = extractPortalCookie(request);
-    const bearerToken = request.headers.authorization?.startsWith("Bearer ")
-      ? request.headers.authorization.slice(7)
-      : undefined;
+    const bearerToken =
+      process.env.NODE_ENV === "test" && request.headers.authorization?.startsWith("Bearer ")
+        ? request.headers.authorization.slice(7)
+        : undefined;
     const token = cookieToken ?? bearerToken;
     if (!token) {
       throw new UnauthorizedException();
@@ -38,7 +40,7 @@ export class ClientPortalGuard implements CanActivate {
 
     try {
       const secret = new TextEncoder().encode(process.env.PORTAL_JWT_SECRET);
-      const { payload } = await jwtVerify(token, secret);
+      const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
 
       // Vérifier scope + claims obligatoires (T-4-enum : erreur de claims = même 401).
       if (

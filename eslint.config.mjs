@@ -20,7 +20,12 @@ export default [
           allow: [
             "../../../../tests/setup/testcontainers",
             "../../../tests/setup/testcontainers",
+            "../../../../tests/setup/migrations",
+            "../../../tests/setup/migrations",
           ],
+          // Les specs d'intégration chargent @nolvi/db par import() après avoir fixé DATABASE_URL : ce chargement
+          // différé n'interdit pas l'import statique dans les services.
+          checkDynamicDependenciesExceptions: ["@nolvi/db"],
           depConstraints: [
             {
               // L'app shell (api) câble les modules : peut dépendre des domaines + db + shared.
@@ -58,6 +63,19 @@ export default [
                 "scope:auth",
                 "scope:shared",
                 "scope:db",
+              ],
+            },
+            {
+              // ee/ peut dépendre de l'édition libre, l'édition libre ne dépend jamais d'ee (D4). Aucune autre
+              // contrainte n'autorise scope:ee ni type:ee. Cette règle donne l'indication dans l'éditeur sous ee/ ;
+              // la garde qui compte est le spec racine tests/ee-boundary.spec.ts, car la règle est coupée pour apps/api.
+              sourceTag: "scope:ee",
+              onlyDependOnLibsWithTags: [
+                "scope:ee",
+                "type:shared",
+                "type:domain",
+                "type:domain-api",
+                "type:db",
               ],
             },
           ],

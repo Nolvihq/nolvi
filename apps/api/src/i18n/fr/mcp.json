@@ -30,30 +30,38 @@
   },
   "tools": {
     "list_projects": {
-      "description": "Liste les projets de l'organisation connectée, du plus récent au plus ancien, {pageSize} par page."
+      "description": "Liste les projets de l'organisation connectée, du plus récent au plus ancien, {pageSize} par page.",
+      "display_title": "Lister les projets"
     },
     "get_project": {
-      "description": "Donne le détail d'un projet de l'organisation connectée : statut, budget, paiements."
+      "description": "Donne le détail d'un projet de l'organisation connectée : statut, budget, paiements.",
+      "display_title": "Lire un projet"
     },
     "list_proposals": {
-      "description": "Liste les propositions commerciales de l'organisation connectée, de la plus récente à la plus ancienne, {pageSize} par page."
+      "description": "Liste les propositions commerciales de l'organisation connectée, de la plus récente à la plus ancienne, {pageSize} par page.",
+      "display_title": "Lister les propositions"
     },
     "get_proposal": {
-      "description": "Donne le détail d'une proposition de l'organisation connectée : corps, lignes, totaux et TVA."
+      "description": "Donne le détail d'une proposition de l'organisation connectée : corps, lignes, totaux et TVA.",
+      "display_title": "Lire une proposition"
     },
     "list_invoices": {
-      "description": "Liste les factures de l'organisation connectée, de la plus récente à la plus ancienne, {pageSize} par page. Filtres : projet, factures en retard.",
+      "description": "Liste les factures de l'organisation connectée, de la plus récente à la plus ancienne, {pageSize} par page. Filtres : projet, factures en retard. Chaque facture indique si un virement reçu attend une validation.",
+      "display_title": "Lister les factures",
       "project_id": "Ne garder que les factures de ce projet (identifiant de list_projects).",
       "overdue_only": "Vrai : uniquement les factures émises en retard de paiement."
     },
     "get_invoice": {
-      "description": "Donne le détail d'une facture de l'organisation connectée : lignes, totaux, statut, client, avoir lié."
+      "description": "Donne le détail d'une facture de l'organisation connectée : lignes, totaux, statut, client, avoir lié, et l'état bancaire : date jusqu'à laquelle le relevé bancaire est pris en compte, virement reçu en attente de validation, relevé antérieur à l'échéance.",
+      "display_title": "Lire une facture"
     },
     "list_billable_time": {
-      "description": "Liste le temps facturable d'un projet de l'organisation connectée : saisies approuvées, facturables et pas encore facturées, avec le montant HT indicatif. Utile pour préparer une facture."
+      "description": "Liste le temps facturable d'un projet de l'organisation connectée : saisies approuvées, facturables et pas encore facturées, avec le montant HT indicatif. Utile pour préparer une facture.",
+      "display_title": "Lister le temps facturable"
     },
     "list_time_entries": {
       "description": "Liste les saisies de temps de l'utilisateur connecté, de la plus récente à la plus ancienne, {pageSize} par page. Seul le propriétaire de l'organisation peut lire celles d'un autre membre. Une période se donne avec from et to ensemble (AAAA-MM-JJ, 12 mois au plus).",
+      "display_title": "Lister les saisies de temps",
       "from": "Première date incluse, format AAAA-MM-JJ. À donner avec to.",
       "to": "Dernière date incluse, format AAAA-MM-JJ. À donner avec from.",
       "project_id": "Ne garder que les saisies de ce projet.",
@@ -62,40 +70,48 @@
     },
     "get_profitability": {
       "description": "Donne la rentabilité des projets de l'organisation connectée (budget, coût, valeur du temps, facturé, marge), {pageSize} par page, ou celle d'un seul projet. Réservé au propriétaire de l'organisation.",
+      "display_title": "Lire la rentabilité",
       "page": "Numéro de page, à partir de 1. Ignoré si projectId est donné.",
       "project_id": "Identifiant d'un projet. Absent : tous les projets."
     },
     "list_deals": {
       "description": "Liste les deals (opportunités commerciales) de l'organisation connectée, du plus récent au plus ancien, {pageSize} par page. L'identifiant d'un deal est requis pour créer un brouillon de proposition.",
+      "display_title": "Lister les deals",
       "status": "Ne garder que ce statut : LEAD, PROPOSAL_SENT, WON, LOST."
     },
     "list_pricing_items": {
-      "description": "Liste la grille tarifaire de l'organisation connectée (nom, prix unitaire HT, unité), {pageSize} par page. Référencer un article par son identifiant (id) dans create_proposal_draft applique le prix de la grille à la ligne."
+      "description": "Liste la grille tarifaire de l'organisation connectée (nom, prix unitaire HT, unité), {pageSize} par page. Référencer un article par son identifiant (id) dans create_proposal_draft applique le prix de la grille à la ligne.",
+      "display_title": "Lister le catalogue de prix"
     },
     "create_proposal_draft": {
       "description": "Enregistre un brouillon de proposition commerciale que vous rédigez vous-même, pour un deal de l'organisation connectée : titre, sections et lignes de devis. Les lignes qui référencent un article de la grille prennent son nom et son prix ; les autres sont marquées « à vérifier » dans Nolvi. La proposition reste un brouillon que l'utilisateur relit dans Nolvi.",
+      "display_title": "Créer un brouillon de proposition",
       "title": "Titre de la proposition, 200 caractères au plus.",
       "sections": "Corps de la proposition : sections avec titre, paragraphes et puces. Tableau vide : corps vide.",
       "lines": "Lignes de devis, dans l'ordre. Tableau vide : proposition sans ligne."
     },
     "generate_proposal_draft": {
       "description": "Fait rédiger par l'IA de Nolvi un brouillon de proposition à partir d'un brief, pour un deal de l'organisation connectée. Consomme une unité du quota mensuel d'IA de l'organisation. Si l'IA est coupée, non configurée ou le quota atteint, utilisez create_proposal_draft. La proposition reste un brouillon.",
+      "display_title": "Générer un brouillon de proposition",
       "brief": "Brief du client, en texte libre, 20 000 caractères au plus."
     },
     "update_proposal_draft": {
       "description": "Modifie une proposition de l'organisation connectée tant qu'elle est un brouillon : titre, sections et lignes (les lignes fournies remplacent toutes les lignes existantes). Une proposition qui n'est plus un brouillon est refusée. Les lignes hors grille tarifaire sont marquées « à vérifier » dans Nolvi.",
+      "display_title": "Modifier un brouillon de proposition",
       "title": "Nouveau titre, 200 caractères au plus. Absent : inchangé.",
       "sections": "Nouveau corps, remplace le corps existant. Absent : inchangé.",
       "lines": "Nouvelles lignes de devis, remplacent toutes les lignes existantes. Absent : inchangées."
     },
     "log_time": {
       "description": "Enregistre une saisie de temps de l'utilisateur connecté sur un projet actif de l'organisation. La durée se donne en minutes entières. La saisie doit être approuvée par le propriétaire de l'organisation avant d'être facturable. Aucun chronomètre.",
+      "display_title": "Saisir du temps",
       "date": "Jour travaillé, format AAAA-MM-JJ.",
       "duration_minutes": "Durée en minutes entières, de 1 à 1440.",
       "what_done": "Ce qui a été fait, 2000 caractères au plus."
     },
     "create_invoice_draft": {
       "description": "Prépare un brouillon de facture pour l'organisation connectée, avec les mêmes règles que l'interface : budget du projet, temps approuvé non facturé, lignes libres, acomptes à déduire, TVA par ligne. La facture reste un brouillon que l'utilisateur relit dans Nolvi.",
+      "display_title": "Créer un brouillon de facture",
       "project_id": "Identifiant du projet facturé, tel que renvoyé par list_projects.",
       "client_org_id": "Identifiant du client de l'organisation à facturer.",
       "due_date": "Date d'échéance, format ISO 8601 (ex. 2026-12-31T00:00:00.000Z).",
@@ -106,6 +122,7 @@
     },
     "update_invoice_draft": {
       "description": "Modifie une facture de l'organisation connectée tant qu'elle est un brouillon : échéance, client, lignes libres (les lignes fournies remplacent toutes les lignes libres), taux de TVA des lignes de budget et de temps, acomptes. Une facture qui n'est plus un brouillon est refusée.",
+      "display_title": "Modifier un brouillon de facture",
       "due_date": "Nouvelle date d'échéance, format ISO 8601. Absent : inchangée.",
       "client_org_id": "Nouveau client de l'organisation. Absent : inchangé.",
       "free_lines": "Nouvelles lignes libres, remplacent toutes les lignes libres existantes. Absent : inchangées.",

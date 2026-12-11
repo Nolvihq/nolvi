@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { forOrg } from "@nolvi/db";
 import { PdfService } from "./pdf.service";
 import type {
@@ -30,13 +30,15 @@ import { grandTotal, lineTotal } from "./money";
 // vers PricingItem. Modifier la grille ne mute jamais une ligne existante.
 //
 // SCOPING QuoteLine : QuoteLine n'est PAS dans SCOPED_MODELS (pas de colonne orgId). On l'accède
-// TOUJOURS via sa Proposal parente forOrg-scopée : nested writes (proposal.update { lines: {...} })
+// TOUJOURS via sa Proposal parente forOrg-scopée : écritures dans la transaction de writeDraft
 // et nested read (proposal.findUnique include lines). Une proposal d'une autre org est invisible
 // sous forOrg(orgId) -> ses lignes sont inatteignables (isolation prouvée par le parent).
 //
 // MONNAIE (T-3-math) : lineTotal/grandTotal via money.ts (decimal.js). Decimal -> string au boundary.
 
 type DecimalLike = { toString(): string };
+
+type DraftTransaction = Parameters<Parameters<ReturnType<typeof forOrg>["$transaction"]>[0]>[0];
 
 type QuoteLineRow = {
   id: string;
@@ -284,27 +286,17 @@ export class ProposalsService {
   }
 
   async updateProposal(orgId: string, id: string, input: UpdateProposalInput): Promise<ProposalDto> {
-    await this.assertProposalInOrg(orgId, id);
-
     const data: Record<string, unknown> = {};
     if (input.title !== undefined) data.title = input.title;
     if (input.bodyJson !== undefined) data.bodyJson = input.bodyJson;
-
-    const [row, vatRegime] = await Promise.all([
-      forOrg(orgId).proposal.update({
-        where: { id },
-        data: data as never,
-        include: INCLUDE_LINES as never,
-      }),
-      readOrgVatRegime(orgId),
-    ]);
-    return toProposalDto(row as unknown as ProposalRow, vatRegime);
+    await this.assertProposalInOrg(orgId, id);
+    return this.writeDraft(orgId, id, data);
   }
 
   // Modification d'un brouillon par l'assistant (D-10) : titre, corps et lignes (remplacement complet) seulement tant
   // que la proposition est un brouillon. L'écriture est conditionnelle (`status: "DRAFT"` dans le where de l'updateMany)
   // et le remplacement des lignes vit dans la MÊME transaction : une proposition envoyée entre la lecture et
-  // l'écriture touche 0 ligne et rien n'est modifié. Les méthodes web (updateProposal, lignes) ne changent pas.
+  // l'écriture touche 0 ligne et rien n'est modifié. Les méthodes web suivent la même règle (writeDraft).
   async updateDraftContent(
     orgId: string,
     id: string,
@@ -342,39 +334,66 @@ export class ProposalsService {
     return toProposalDto(row as unknown as ProposalRow, await readOrgVatRegime(orgId));
   }
 
+  // Seul un brouillon se supprime : une proposition envoyée se rouvre d'abord, une proposition signée se conserve.
   async deleteProposal(orgId: string, id: string): Promise<void> {
     await this.assertProposalInOrg(orgId, id);
     // Cascade delete des lignes via le schéma (QuoteLine.proposalId onDelete: Cascade).
-    await forOrg(orgId).proposal.delete({ where: { id } });
+    const deleted = await forOrg(orgId).proposal.deleteMany({ where: { id, status: "DRAFT" } as never });
+    if (deleted.count === 0) {
+      throw new ConflictException({
+        message: "Seul un brouillon peut être supprimé.",
+        i18nKey: "domain.proposals.only_draft_deletable",
+      });
+    }
+  }
+
+  // Écriture d'un brouillon : la condition de statut est dans l'updateMany, qui verrouille la proposition jusqu'à la fin
+  // de la transaction. Une proposition envoyée entre la lecture et l'écriture touche 0 ligne : 409, rien n'est modifié.
+  // QuoteLine n'a pas d'orgId : la proposition parente, scopée et verrouillée, prouve l'org.
+  private async writeDraft(
+    orgId: string,
+    id: string,
+    data: Record<string, unknown>,
+    writeLines?: (tx: DraftTransaction) => Promise<void>,
+  ): Promise<ProposalDto> {
+    const row = await forOrg(orgId).$transaction(async (tx) => {
+      const written = await tx.proposal.updateMany({
+        where: { id, status: "DRAFT" } as never,
+        data: { ...data, updatedAt: new Date() } as never,
+      });
+      if (written.count === 0) return null;
+      await writeLines?.(tx);
+      return tx.proposal.findFirst({ where: { id }, include: INCLUDE_LINES as never });
+    });
+    if (!row) {
+      throw new ConflictException({
+        message: "Seul un brouillon peut être modifié.",
+        i18nKey: "domain.proposals.only_draft_editable",
+      });
+    }
+    return toProposalDto(row as unknown as ProposalRow, await readOrgVatRegime(orgId));
   }
 
   // === Quote lines (nested sous Proposal) ===
-  // Toujours médiées par la Proposal forOrg-scopée : on mute via proposal.update { lines: {...} }.
+  // Toujours médiées par la Proposal forOrg-scopée, dans la transaction de writeDraft.
   // La Proposal d'une autre org est invisible (assertProposalInOrg -> 404) ; ses lignes inatteignables.
 
   async addQuoteLine(orgId: string, proposalId: string, input: QuoteLineInput): Promise<ProposalDto> {
     await this.assertProposalInOrg(orgId, proposalId);
     // SNAPSHOT : on COPIE description/quantity/unitPrice/position fournis (aucune FK PricingItem).
-    const [row, vatRegime] = await Promise.all([
-      forOrg(orgId).proposal.update({
-        where: { id: proposalId },
+    return this.writeDraft(orgId, proposalId, {}, async (tx) => {
+      await tx.quoteLine.create({
         data: {
-          lines: {
-            create: {
-              description: input.description,
-              quantity: input.quantity,
-              unitPrice: input.unitPrice,
-              position: input.position,
-              vatRate: input.vatRate ?? 0.20,
-              needsReview: input.needsReview ?? false,
-            },
-          },
+          proposalId,
+          description: input.description,
+          quantity: input.quantity,
+          unitPrice: input.unitPrice,
+          position: input.position,
+          vatRate: input.vatRate ?? 0.20,
+          needsReview: input.needsReview ?? false,
         } as never,
-        include: INCLUDE_LINES as never,
-      }),
-      readOrgVatRegime(orgId),
-    ]);
-    return toProposalDto(row as unknown as ProposalRow, vatRegime);
+      });
+    });
   }
 
   async updateQuoteLine(
@@ -395,31 +414,17 @@ export class ProposalsService {
     // Persisté tel que reçu : le service ne déduit rien (la levée côté web est décidée par l'écran).
     if (input.needsReview !== undefined) data.needsReview = input.needsReview;
 
-    // Update nested : la ligne est ciblée VIA sa Proposal scopée (lines.update where id).
-    const [row, vatRegime] = await Promise.all([
-      forOrg(orgId).proposal.update({
-        where: { id: proposalId },
-        data: { lines: { update: { where: { id: lineId }, data } } } as never,
-        include: INCLUDE_LINES as never,
-      }),
-      readOrgVatRegime(orgId),
-    ]);
-    return toProposalDto(row as unknown as ProposalRow, vatRegime);
+    return this.writeDraft(orgId, proposalId, {}, async (tx) => {
+      await tx.quoteLine.update({ where: { id: lineId, proposalId }, data: data as never });
+    });
   }
 
   async deleteQuoteLine(orgId: string, proposalId: string, lineId: string): Promise<ProposalDto> {
     await this.assertProposalInOrg(orgId, proposalId);
     await this.assertLineInProposal(orgId, proposalId, lineId);
-
-    const [row, vatRegime] = await Promise.all([
-      forOrg(orgId).proposal.update({
-        where: { id: proposalId },
-        data: { lines: { delete: { id: lineId } } } as never,
-        include: INCLUDE_LINES as never,
-      }),
-      readOrgVatRegime(orgId),
-    ]);
-    return toProposalDto(row as unknown as ProposalRow, vatRegime);
+    return this.writeDraft(orgId, proposalId, {}, async (tx) => {
+      await tx.quoteLine.delete({ where: { id: lineId, proposalId } });
+    });
   }
 
   async reorderQuoteLines(orgId: string, proposalId: string, orderedIds: string[]): Promise<ProposalDto> {
@@ -434,23 +439,12 @@ export class ProposalsService {
         });
       }
     }
-    // Réécrit les positions selon l'ordre fourni (nested updates via la Proposal scopée).
-    const [row, vatRegime] = await Promise.all([
-      forOrg(orgId).proposal.update({
-        where: { id: proposalId },
-        data: {
-          lines: {
-            update: orderedIds.map((id, index) => ({
-              where: { id },
-              data: { position: index },
-            })),
-          },
-        } as never,
-        include: INCLUDE_LINES as never,
-      }),
-      readOrgVatRegime(orgId),
-    ]);
-    return toProposalDto(row as unknown as ProposalRow, vatRegime);
+    // Réécrit les positions selon l'ordre fourni.
+    return this.writeDraft(orgId, proposalId, {}, async (tx) => {
+      for (const [position, id] of orderedIds.entries()) {
+        await tx.quoteLine.update({ where: { id, proposalId }, data: { position } });
+      }
+    });
   }
 
   // === Templates ===

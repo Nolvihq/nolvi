@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatEur } from "./format-eur";
 
-const norm = (s: string): string => s.replace(/[  ]/g, " ");
+const norm = (s: string): string => s.replace(/[\u00a0\u202f]/g, " ");
 
 describe("formatEur", () => {
   it("formate en fr-FR avec 2 décimales", () => {

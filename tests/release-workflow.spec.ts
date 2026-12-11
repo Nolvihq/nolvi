@@ -165,8 +165,26 @@ describe(".dockerignore (D-15, T-01-39)", () => {
     "tmp",
     ".env",
     "!.env.example",
+    "ee",
   ])("liste %s sur une ligne entière", (entry) => {
     expect(entries).toContain(entry);
+  });
+
+  // D8, T-02.3-08 : le dossier entreprise ne doit jamais entrer dans le contexte de l'image AGPL publique.
+  it("ne ré-inclut pas ee par une ligne de négation", () => {
+    expect(entries.filter((line) => line.startsWith("!ee"))).toEqual([]);
+  });
+
+  // Docker donne la priorité à <Dockerfile>.dockerignore sur le .dockerignore racine : un tel fichier suivi par Git
+  // pourrait ré-inclure ee/ sans que la ligne racine ne le montre. services/facturx/.dockerignore (racine de son propre
+  // contexte) n'est pas concerné.
+  it("ne suit aucun fichier .dockerignore propre à un Dockerfile", () => {
+    const listing = spawnSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    expect(listing.status, `git ls-files a échoué : ${listing.stderr}`).toBe(0);
+    const overrides = listing.stdout
+      .split(/\r?\n/)
+      .filter((file) => /(^|\/)([^/]+\.)?Dockerfile\.dockerignore$/.test(file));
+    expect(overrides).toEqual([]);
   });
 });
 
@@ -214,7 +232,14 @@ describe(".github/workflows/release.yml (D-04)", () => {
   const raw = read(WORKFLOW);
   const workflow = parse(raw) as Workflow;
   const GATE = "vars.NOLVI_RELEASE_PUBLISH == 'true'";
-  const PIPELINE = ["scripts/release.mjs version", "scripts/release.mjs notes", "scripts/release-images.sh", "scripts/release-smoke.sh"];
+  const PIPELINE = [
+    "scripts/release.mjs version",
+    "scripts/release.mjs notes",
+    "scripts/release-images.sh",
+    "scripts/release-smoke.sh",
+    "scripts/release-artefacts.sh",
+    "scripts/release-artefacts-smoke.sh",
+  ];
   const runOf = (job: WorkflowJob): string[] => job.steps.map((step) => step.run ?? "");
   const indexOf = (job: WorkflowJob, needle: string): number => runOf(job).findIndex((run) => run.includes(needle));
   const RELEASE_ENV_ASSET = "nolvi.env.example";
@@ -236,7 +261,29 @@ describe(".github/workflows/release.yml (D-04)", () => {
     expect(publish.if).toContain(GATE);
     expect(inner(dryRun.if)).toBe(`!(${inner(publish.if)})`);
     expect(dryRun.permissions).toEqual({ contents: "read" });
-    expect(publish.permissions).toEqual({ contents: "write", packages: "write" });
+    expect(publish.permissions).toEqual({
+      contents: "write",
+      packages: "write",
+      "id-token": "write",
+      attestations: "write",
+      "artifact-metadata": "write",
+    });
+  });
+
+  it("publish atteste les quatre images et les artefacts après le push, le dry-run n'atteste rien", () => {
+    const { "dry-run": dryRun, publish } = workflow.jobs;
+    const push = indexOf(publish, "scripts/release-push.sh");
+    const attestations = publish.steps
+      .map((step, index) => ({ step, index }))
+      .filter(({ step }) => (step.uses ?? "").startsWith("actions/attest@"));
+    const images = attestations.map(({ step }) => step.with?.["subject-name"]).filter(Boolean);
+    const checksums = attestations.map(({ step }) => step.with?.["subject-checksums"]).filter(Boolean);
+
+    expect(attestations.every(({ index }) => index > push)).toBe(true);
+    expect(images.sort()).toEqual(["api", "facturx", "portal", "web"].map((s) => `ghcr.io/nolvihq/nolvi-${s}`));
+    expect(attestations.filter(({ step }) => step.with?.["subject-name"]).every(({ step }) => step.with?.["push-to-registry"] === true)).toBe(true);
+    expect(checksums).toEqual(["${{ runner.temp }}/artefacts/SHA256SUMS"]);
+    expect(JSON.stringify(dryRun)).not.toMatch(/actions\/attest|id-token/);
   });
 
   it.each(["dry-run", "publish"])("le job %s appelle les mêmes scripts que le dry run local, dans l'ordre", (name) => {
@@ -251,12 +298,15 @@ describe(".github/workflows/release.yml (D-04)", () => {
   it("seul publish se connecte à GHCR, crée la release brouillon puis pousse, tout après le smoke", () => {
     const { "dry-run": dryRun, publish } = workflow.jobs;
     const smoke = indexOf(publish, "scripts/release-smoke.sh");
+    const artefactsSmoke = indexOf(publish, "scripts/release-artefacts-smoke.sh");
     const login = publish.steps.findIndex((step) => (step.uses ?? "").startsWith("docker/login-action@"));
     const push = indexOf(publish, "scripts/release-push.sh");
     const draft = indexOf(publish, "gh release create");
 
     expect(JSON.stringify(dryRun)).not.toMatch(/docker\/login-action|release-push\.sh|gh release/);
     expect(draft).toBeGreaterThan(smoke);
+    // Les artefacts sont construits et contrôlés avant la création du brouillon qui les joint.
+    expect(draft).toBeGreaterThan(artefactsSmoke);
     // MD-01 : le brouillon (qui vérifie le tag) existe avant la première image publique.
     expect(login).toBeGreaterThan(draft);
     expect(push).toBeGreaterThan(login);
@@ -282,6 +332,21 @@ describe(".github/workflows/release.yml (D-04)", () => {
 
     for (const part of ["--draft", "--verify-tag", "--notes-file", "docker-compose.release.yml", RELEASE_ENV_ASSET, "Caddyfile"]) {
       expect(line, part).toContain(part);
+    }
+  });
+
+  it("la création du brouillon joint les artefacts sans Docker, et seul le job publish les envoie", () => {
+    const { "dry-run": dryRun, publish } = workflow.jobs;
+    const line = runOf(publish).find((run) => run.includes("gh release create")) ?? "";
+
+    expect(line).toContain('"$RUNNER_TEMP/artefacts/"*');
+    expect(JSON.stringify(dryRun)).not.toContain("gh release");
+    // Les deux jobs écrivent au même endroit : ce que publish joint est ce que le smoke de ce job a contrôlé.
+    for (const job of [dryRun, publish]) {
+      const build = runOf(job).find((run) => run.includes("scripts/release-artefacts.sh")) ?? "";
+      const check = runOf(job).find((run) => run.includes("scripts/release-artefacts-smoke.sh")) ?? "";
+      expect(build).toContain('"$RUNNER_TEMP/artefacts"');
+      expect(check).toContain('"$RUNNER_TEMP/artefacts"');
     }
   });
 
@@ -322,7 +387,13 @@ describe("publication jamais appelée par le dry run (D-04)", () => {
       .split(/\r?\n/)
       .filter((line) => !/^\s*#/.test(line));
 
-  it.each(["scripts/release-dry-run.sh", "scripts/release-smoke.sh"])("%s ne pousse ni ne se connecte", (rel) => {
+  it.each([
+    "scripts/release-dry-run.sh",
+    "scripts/release-smoke.sh",
+    "scripts/release-artefacts.sh",
+    "scripts/release-artefacts-smoke.sh",
+    "scripts/release-api-artefact.sh",
+  ])("%s ne pousse ni ne se connecte", (rel) => {
     expect(codeLines(rel).filter((line) => /release-push\.sh|docker push|docker login/.test(line))).toEqual([]);
   });
 

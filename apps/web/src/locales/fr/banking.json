@@ -1,0 +1,114 @@
+{
+  "page": {
+    "title": "Banque",
+    "subtitle": "Importez un relevé et validez les virements reçus.",
+    "import_button": "Importer un relevé",
+    "forbidden": "Accès réservé",
+    "forbidden_body": "Les virements reçus ne sont visibles que par les membres autorisés de l'organisation.",
+    "load_error": "Impossible de charger les virements.",
+    "retry_load": "Réessayer le chargement",
+    "pagination_label": "Pagination",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "page_of": "Page {{page}} sur {{total}}"
+  },
+  "filter": {
+    "label": "Afficher",
+    "todo": "À traiter",
+    "suggested": "À valider",
+    "unmatched": "Sans correspondance",
+    "confirmed": "Validées",
+    "ignored": "Ignorées"
+  },
+  "import": {
+    "title": "Importer un relevé",
+    "hint": "Formats acceptés : CAMT.053, OFX et CSV. 5 Mo au maximum.",
+    "pick_file": "Choisir un fichier",
+    "change": "Changer de fichier",
+    "cancel": "Annuler",
+    "submit": "Importer",
+    "importing": "Import en cours…",
+    "close": "Fermer",
+    "too_large": "Ce fichier dépasse 5 Mo.",
+    "bad_extension": "Format non pris en charge. Choisissez un fichier CAMT.053, OFX ou CSV.",
+    "failed": "L'import a échoué. Vérifiez le fichier.",
+    "summary": {
+      "credits_one": "{{count}} crédit lu",
+      "credits_other": "{{count}} crédits lus",
+      "created_one": "{{count}} nouveau",
+      "created_other": "{{count}} nouveaux",
+      "duplicates_one": "{{count}} déjà importé",
+      "duplicates_other": "{{count}} déjà importés",
+      "safe_one": "{{count}} correspondance sûre",
+      "safe_other": "{{count}} correspondances sûres",
+      "review_one": "{{count}} à vérifier",
+      "review_other": "{{count}} à vérifier",
+      "unmatched_one": "{{count}} sans correspondance",
+      "unmatched_other": "{{count}} sans correspondance"
+    }
+  },
+  "table": {
+    "select_row": "Sélectionner le virement de {{payer}}",
+    "date": "Date de valeur",
+    "amount": "Montant",
+    "payer": "Payeur",
+    "label": "Libellé",
+    "status": "Statut",
+    "invoice": "Facture proposée",
+    "gap": "Écart",
+    "actions": "Actions",
+    "empty": "Aucun virement à afficher.",
+    "unknown_payer": "Payeur inconnu",
+    "settled": "Facture déjà réglée",
+    "validate": "Valider",
+    "ignore": "Ignorer",
+    "choose_invoice": "Choisir une facture",
+    "no_open_invoice": "Aucune facture ouverte",
+    "action_failed": "L'action a échoué. Réessayez.",
+    "chosen_invoice_gone": "La facture choisie n'est plus à payer (réglée entre-temps ?). Choisissez-en une autre.",
+    "confirmed_toast": "Virement validé, facture payée.",
+    "ignored_toast": "Virement ignoré.",
+    "first_use_title": "Aucun relevé importé",
+    "first_use_body": "Importez un relevé bancaire (CAMT.053, OFX ou CSV) : les virements reçus apparaîtront ici avec la facture qui leur correspond.",
+    "loading_invoices": "Chargement des factures…"
+  },
+  "status": {
+    "unmatched": "Sans correspondance",
+    "suggested": "À valider",
+    "confirmed": "Validée",
+    "ignored": "Ignorée"
+  },
+  "match": {
+    "safe": "Sûre",
+    "review": "À vérifier"
+  },
+  "batch": {
+    "confirm_title_one": "Valider {{count}} correspondance sûre ?",
+    "confirm_title_other": "Valider les {{count}} correspondances sûres ?",
+    "confirm_body": "Chaque facture concernée passera en payée par virement, à la date de valeur du crédit. Cette action est irréversible.",
+    "cancel": "Annuler",
+    "confirm": "Valider",
+    "button_one": "Valider {{count}} correspondance sûre",
+    "button_other": "Valider les {{count}} correspondances sûres",
+    "done_one": "{{count}} correspondance validée.",
+    "done_other": "{{count}} correspondances validées.",
+    "partial": "{{confirmed}} validées, {{failed}} refusées. Le motif est indiqué sous chaque ligne concernée."
+  },
+  "freshness": {
+    "up_to": "Relevé bancaire pris en compte jusqu'au {{date}}",
+    "none": "Aucun relevé importé",
+    "pending": "Virement reçu, à valider",
+    "open_bank": "Ouvrir la page Banque",
+    "pending_reminder": "Virement reçu, à valider : vérifiez la page Banque avant de relancer.",
+    "warning_before_due": "Le relevé est antérieur à l'échéance : un paiement récent peut ne pas y figurer.",
+    "warning_none": "Aucun relevé importé : le paiement n'a pas pu être vérifié."
+  },
+  "confirm": {
+    "title": "Marquer la facture {{invoice}} payée ?",
+    "body": "Le virement de {{amount}} sera rapproché de la facture {{invoice}}. La facture sera marquée payée par virement, à la date de valeur du crédit. Cette action est irréversible.",
+    "total": "Total de la facture : {{total}}.",
+    "gap": "Écart entre le virement et la facture : {{gap}}. La facture sera tout de même marquée payée en entier.",
+    "cancel": "Annuler",
+    "confirm": "Marquer payée"
+  }
+}

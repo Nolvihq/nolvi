@@ -13,7 +13,9 @@ const SECRET = "secret-sentinelle-a91f33";
 @Controller("connect-probe")
 class ProbeController {
   @Put()
-  connect(@Body() _body: ConnectEInvoiceDto): void {}
+  connect(@Body() _body: ConnectEInvoiceDto): void {
+    // Corps vide voulu : seule la validation du DTO compte.
+  }
 }
 
 describe("ConnectEInvoiceDto : messages localisés sans écho du secret", () => {

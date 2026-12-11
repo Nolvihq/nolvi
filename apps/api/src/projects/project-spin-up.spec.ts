@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // e2e spin-up projet (PROJ-01/02/03) — Postgres RÉEL via bootTestApp, AUCUN mock.
 //
@@ -135,7 +136,7 @@ describe("e2e spin-up projet (real Postgres)", () => {
       body: JSON.stringify({
         signerName: "Alice",
         signerEmail: "alice@client.test",
-        consent: true,
+        consent: true, contentHash: await contentHashOf(app.baseUrl, token),
       }),
     });
   }
@@ -227,12 +228,15 @@ describe("e2e spin-up projet (real Postgres)", () => {
     const snapBefore = before!.budgetSnapshot as { total: string };
     expect(snapBefore.total).toBe("100.00");
 
-    // Muter la QuoteLine après signature (quantity 2 -> 100).
-    await fetch(`${app.baseUrl}/api/proposals/${proposalId}/lines/${lineId}`, {
+    // Une ligne signée n'est plus modifiable par l'API.
+    const refused = await fetch(`${app.baseUrl}/api/proposals/${proposalId}/lines/${lineId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", cookie: cookieA },
       body: JSON.stringify({ quantity: 100 }),
     });
+    expect(refused.status).toBe(409);
+    // Mutation directe en base (quantity 2 -> 100) : le snapshot n'est jamais recalculé.
+    await app.basePrisma.quoteLine.update({ where: { id: lineId }, data: { quantity: 100 } });
 
     // Le snapshot du projet ne doit PAS avoir changé.
     const after = await app.basePrisma.project.findFirst({ where: { proposalId } });

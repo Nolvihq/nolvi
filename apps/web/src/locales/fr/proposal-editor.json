@@ -62,5 +62,13 @@
     "copy_aria": "Copier le lien",
     "manual_hint": "Copie automatique indisponible : copiez le lien manuellement.",
     "file_signed_suffix": "signee"
+  },
+  "reopen": {
+    "action": "Rouvrir en brouillon",
+    "title": "Rouvrir cette proposition ?",
+    "body": "Elle redevient un brouillon modifiable. Le lien déjà transmis au client ne fonctionnera plus : envoyez-lui le nouveau.",
+    "cancel": "Annuler",
+    "confirm": "Rouvrir",
+    "error": "Impossible de rouvrir la proposition."
   }
 }

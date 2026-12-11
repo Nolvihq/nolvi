@@ -303,6 +303,6 @@ describe("formatEurosFr", () => {
   });
 
   it("utilise une espace simple, jamais d'espace insécable", () => {
-    expect(formatEurosFr("1200.00")).not.toMatch(/[  ]/);
+    expect(formatEurosFr("1200.00")).not.toMatch(/[\u00a0\u202f]/);
   });
 });

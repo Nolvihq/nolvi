@@ -2,13 +2,15 @@
 
 This document describes how to upgrade an existing self-hosted instance (v1.2 to v1.3, and the release after 1.3.0). The full install, backup and update procedure is in [docs/self-hosting.md](docs/self-hosting.md).
 
+The commands below use `$COMPOSE`: set it first, as shown in [Before any update](#before-any-update), even if you jump straight to a section.
+
 Some startup errors and log lines are still written in French. They are quoted word for word in code spans, so that you can search your logs for them.
 
 ## Before any update
 
 Back up the database and the MinIO volume. Nolvi does not make any backup automatically.
 
-The commands below use `$COMPOSE`, defined in [docs/self-hosting.md](docs/self-hosting.md#backup-and-restore) on the compose file of your install, for example `COMPOSE="docker compose -f docker-compose.release.yml --env-file .env"`. They are the commands the release smoke runs.
+Every stack command of this document uses `$COMPOSE`, defined in [docs/self-hosting.md](docs/self-hosting.md#backup-and-restore) on the compose file of your install, for example `COMPOSE="docker compose -f docker-compose.release.yml --env-file .env"`. The backup and restore commands of that section are the ones the release smoke runs.
 
 ```bash
 $COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > nolvi-db.dump
@@ -54,9 +56,13 @@ API keys start with `nolvi_live_` instead of `ksl_live_`, the prefix kept from t
 version is refused by the public API (`/api/v1`) and by the MCP server. Create a new key in Settings > API & webhooks,
 update the integrations and assistants that use it, then revoke the old one.
 
+## Python 3.13 for Factur-X
+
+The Factur-X image is now based on `python:3.13-slim` (instead of 3.12). With compose, rebuild it with `$COMPOSE build facturx` or pull the release image with `$COMPOSE pull facturx`. Without Docker, `uv sync --frozen --no-dev` in the extracted `facturx` directory downloads a managed CPython 3.13 and recreates the `.venv` that was built on 3.12.
+
 ## Node 24 images
 
-The API image is now based on `node:24-slim`, and the web and portal images build on `node:24-alpine` (instead of Node 22). Node 24 is the current long-term support line. Rebuild the images: `docker compose build`, or pull the new release images. Installing from source still works with Node 22 or later.
+The API image is now based on `node:24-slim`, and the web and portal images build on `node:24-alpine` (instead of Node 22). Node 24 is the current long-term support line. Rebuild from source with `$COMPOSE build`, or pull the new release images with `$COMPOSE pull`. Installing from source still works with Node 22 or later.
 
 ## Redis service removed
 
@@ -130,14 +136,14 @@ Possible causes of a code 2: a column or table added by hand, a modified index, 
 
 What to do after a code 2:
 
-1. read the message in `docker compose logs api`: it describes the difference found;
+1. read the message in `$COMPOSE logs api`: it describes the difference found;
 2. restore the backup, or undo the manual change that caused the difference;
 3. if the instance is on v1.1, follow the next section;
-4. run `docker compose up -d` again.
+4. run `$COMPOSE up -d` again.
 
 ## Exit code 3: invalid configuration
 
-An exit code 3 means a required setting is missing or invalid. `docker compose logs api` names it, for example `BETTER_AUTH_URL` (the public URL of the instance, `https://...`) or `DATABASE_URL`. The entrypoint does not retry the migration: each start stops at once with the message, with no retry loop inside the container. Because `restart: unless-stopped` applies, Docker keeps restarting the container, with a growing delay, until the setting is fixed. Read `docker compose logs api`, fix `.env`, then run `docker compose up -d` again.
+An exit code 3 means a required setting is missing or invalid. `$COMPOSE logs api` names it, for example `BETTER_AUTH_URL` (the public URL of the instance, `https://...`) or `DATABASE_URL`. The entrypoint does not retry the migration: each start stops at once with the message, with no retry loop inside the container. Because `restart: unless-stopped` applies, Docker keeps restarting the container, with a growing delay, until the setting is fixed. Read `$COMPOSE logs api`, fix `.env`, then run `$COMPOSE up -d` again.
 
 ## Instances still on v1.1
 
@@ -156,15 +162,66 @@ On deployment, the collected revenue of past months rises once. Deposits and bal
 
 The API applies the migrations itself when its container starts. Do not run `prisma migrate deploy` by hand while the old API is still running, and stop any second instance before you start v1.3.
 
-If a deposit is nevertheless collected by an earlier version on a database that is already migrated (second instance, migration run by hand, temporary return to the v1.2 image), it is attached to the historical deposits at the next API start. It is counted in its month of collection (the last update date of the payment), without a deposit invoice, and it appears in "Deposits to deduct" as a deposit without an invoice. The number of attached payments appears in `docker compose logs api`.
+If a deposit is nevertheless collected by an earlier version on a database that is already migrated (second instance, migration run by hand, temporary return to the v1.2 image), it is attached to the historical deposits at the next API start. It is counted in its month of collection (the last update date of the payment), without a deposit invoice, and it appears in "Deposits to deduct" as a deposit without an invoice. The number of attached payments appears in `$COMPOSE logs api`.
 
 Such a deposit must be deducted from the balance of the project. Issuing a balance that does not deduct it is refused, and the issue dialog offers "Deduct from this invoice". Review the draft balances after a start whose logs report attached deposits. Deposits collected before the upgrade and marked by the migration do not trigger this refusal. A balance that was already a draft at the time of the upgrade can therefore go out without deducting them: check each of these drafts before you issue it.
 
 The columns concerned in the `Payment` table are `legacyUninvoiced` (historical deposit without an invoice) and `legacySweptAt` (date of the attachment at start, empty for a deposit marked by the migration).
 
+## Refunds on credit notes
+
+Issuing a credit note on an invoice paid through Stripe now refunds the collected amount to the original payment method, once. The credit note button is the owner's consent, and the dialog says what will happen before the click. The refund is always for the full collected amount: partial refunds do not exist. An invoice paid outside Stripe (transfer, cheque, cash) gets a "refund to do" entry on the credit note instead, which the owner marks as done once the money has been returned.
+
+### Stripe dashboard
+
+Add these four events to the existing webhook endpoint: `refund.updated`, `refund.failed`, `charge.dispute.created` and `charge.dispute.closed`. The events `payment_intent.succeeded` and `payment_intent.payment_failed` are already there. If you use a restricted API key, grant it Refunds (write) and Disputes (read).
+
+Without `STRIPE_WEBHOOK_SECRET`, or without these events, refunds still work: a reconcile job runs every ten minutes and updates the status of each pending refund from Stripe. Webhooks only make the status change faster.
+
+### Upgrade behaviour
+
+Credit notes issued before this version are never refunded by Nolvi, whether or not the invoice was paid through Stripe. Refund those by hand if needed.
+
+### Money facts to know
+
+- Stripe does not return its processing fees when a payment is refunded. The customer gets the full amount back, the fees stay with Stripe.
+- A SEPA Direct Debit refund can fail weeks after it was accepted, and the customer can also dispute the debit with their bank. Check Stripe before you refund the same customer by hand, or you may credit them twice.
+- Stripe refuses refunds on payments older than about six months. Nolvi then creates a "refund to do" entry instead.
+
+### Assistants and API keys
+
+Assistants connected through MCP and clients using an API key cannot trigger, read or be notified about refunds. Refunds stay an owner action in the Nolvi interface, and no outbound webhook event is sent for them.
+
+## Single sign-on (OIDC)
+
+Members can sign in with an OpenID Connect identity provider that the owner of the organization sets up in **Settings > Single sign-on**. The walkthrough, with Authentik and Authelia, is in [docs/self-hosting.md](docs/self-hosting.md#single-sign-on-oidc).
+
+- **Database.** The `ssoProvider` table is created by the Better Auth migrations when the API starts. There is nothing to run.
+- **Trusted origins.** An identity provider is only reached when its origin is in `BETTER_AUTH_TRUSTED_ORIGINS`, and the API must be restarted after the change. The compose files now pass this variable to the `api` service (empty by default, which changes nothing). If you use your own compose file, add `BETTER_AUTH_TRUSTED_ORIGINS: ${BETTER_AUTH_TRUSTED_ORIGINS:-}` to the `api` environment. List only the identity provider of the organization: each listed origin is also trusted for CSRF checks.
+- **Client secret and backups.** The client secret of each provider is stored in clear text in the database (`ssoProvider.oidcConfig`). The API never returns it and never writes it to the logs, but a database dump contains it. Treat database backups as sensitive, as they already are for sessions and accounts.
+- **Identity provider email.** Nolvi now requires the `email_verified` claim of the ID token to be true before it links an existing member or creates a just-in-time account. A new option, **Trust the identity provider's email**, turns the check off for the provider. It is unchecked by default. For example, an Authentik provider that sends `email_verified` as false (the default since authentik 2025.10), or an Authelia client that keeps `email_verified` out of the ID token, refuses every SSO sign-in until the owner checks the box or you fix the claim on the identity provider side. The refusals appear in the API log with the reason `sso_email_unverified`. See [docs/self-hosting.md](docs/self-hosting.md#authentik).
+- **Domain verification.** The email domains of each provider must be proven with a DNS TXT record before anyone signs in with SSO. The `domainVerified` column is added by the Better Auth migrations when the API starts. A provider starts unverified and refuses every SSO sign-in until the owner publishes the records and clicks **Verify** in **Settings > Single sign-on**. Password sign-in is unaffected. A provider needs both the verified domains and, if its identity provider does not declare the email verified, the option described in **Identity provider email** above. See [docs/self-hosting.md](docs/self-hosting.md#verify-the-domains).
+- **Just-in-time accounts.** Off by default. When the owner turns them on, they are not subject to `SIGNUP_MODE`: anyone who authenticates with an address on an allowed domain joins the organization as viewer (default) or member, never as owner.
+- **SAML.** Not available in this edition.
+
+## Outgoing webhooks: public https targets only
+
+A webhook endpoint now has to use `https` and resolve to a public address. Registering a URL that points to the
+instance, a private network, a link-local address (such as `169.254.169.254`) or another reserved range answers 400.
+The check runs again when each delivery connects, and redirects are no longer followed. Deliveries never go through a
+proxy set in the environment. If your network forces outbound traffic through a proxy, give the proxy its own list of
+allowed destinations.
+
+Endpoints registered before the update are kept. Those that point to `http` or to a private address get `FAILED`
+deliveries and receive nothing. Check `GET /api/v1/webhooks` after the update:
+
+- move a public receiver to `https`;
+- if a receiver is on your own network on purpose (n8n on the LAN, for example), set
+  `WEBHOOK_ALLOW_PRIVATE_TARGETS=true` in `.env` and restart the API.
+
 ## Node 22 image
 
-The API image is now based on `node:22-slim` (instead of `node:20-slim`). Rebuild the image: `docker compose build api`. For local development, use Node 22.
+The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you install from source, rebuild the image: `$COMPOSE build api`. With the release images, pull it: `$COMPOSE pull api`. For local development, use Node 22.
 
 ## New environment variables
 
@@ -183,15 +240,28 @@ The API image is now based on `node:22-slim` (instead of `node:20-slim`). Rebuil
 | `CAPTCHA_ENABLED` | `false` | No captcha on signup |
 | `QUOTA_AI_PER_MONTH`, `QUOTA_PDF_PER_MONTH` | empty | Unlimited in closed mode unless set (an explicit value applies in both modes); 20 AI generations and 50 PDFs per month per organisation by default in open mode |
 | `DEMO_ACCOUNT_EMAIL`, `DEMO_ACCOUNT_PASSWORD` | empty | No demo box. Set both on a public demo instance: the sign-in page then shows this account with copy buttons. The values are public (served by `GET /api/public/signup-config`), so use a throwaway account whose data is reset |
+| `DASHBOARD_RATE_LIMIT_PER_MIN` | `600` | Requests per minute and per signed-in user, all dashboard routes together; beyond it the API answers 429 |
 | `PDF_MAX_CONCURRENCY` | `2` | Maximum number of PDFs (proposals and invoices) rendered at the same time; the others wait their turn |
 | `LEGAL_TERMS_VERSION`, `LEGAL_PRIVACY_VERSION` | bundled version | Format `YYYY-MM-DD`; changing it asks every account to accept again |
-| `LEGAL_TERMS_FILE`, `LEGAL_PRIVACY_FILE` | empty | Bundled template, to be completed; otherwise the path of a Markdown file mounted in the container |
+| `LEGAL_TERMS_FILE`, `LEGAL_PRIVACY_FILE` | empty | Bundled template, to be completed (in production, a text that still holds a to-be-completed marker is replaced by a neutral notice); otherwise the path of a Markdown file mounted in the container |
 | `EXPORT_TTL_DAYS` | `7` | Validity of the export download links, from 1 to 30 days |
 | `PROCESSOR_{HOSTING,SMTP,STRIPE,AI}_{NAME,COUNTRY,ROLE}`, `PROCESSOR_AI_REGION` | empty | Processors shown in the privacy policy |
 | `AI_PROVIDER` | empty | AI disabled. Values: `anthropic`, `bedrock`, `openai-compatible` (see "AI: declared provider") |
 | `AI_BASE_URL`, `AI_API_KEY`, `AI_AWS_REGION` | empty | Required depending on the declared provider |
 | `APP_ORIGIN` | `http://localhost` | Public origin of the application |
 | `EINVOICE_CREDENTIALS_KEYS` | empty | Keyring `kid:<64 hex>,kid:<64 hex>` that encrypts the credentials of the approved e-invoicing platform (PA). Without it, connecting to a PA answers that it is not configured; the API starts anyway |
+| `NOLVI_LICENSE_KEY` | empty | Free edition. Only an enterprise build reads the key. A refused or expired key logs one warning and changes nothing, and the API starts whatever the value |
+| `STORAGE_DRIVER` | empty | Means `s3` (MinIO or any S3-compatible service): nothing to do for a compose instance. `local` stores files on the API host disk under `STORAGE_LOCAL_DIR`, for installs without MinIO (see "File storage" in [docs/self-hosting.md](docs/self-hosting.md)) |
+| `STORAGE_LOCAL_DIR` | empty | Absolute path of the root of the `local` driver. Required when `STORAGE_DRIVER=local`, ignored otherwise |
+| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | `false` | Outgoing webhooks only reach `https` URLs that resolve to public addresses. `true` also accepts `http` and private, loopback and link-local addresses (see "Outgoing webhooks: public https targets only") |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | empty | No extra trusted origin in production, the local development origins (`http://localhost:5173,http://localhost:5174`) otherwise. List the origin of your SSO identity provider here (see "Single sign-on (OIDC)") |
+| `STORAGE_LOCAL_MIN_FREE_BYTES` | empty | `local` driver only: free space, in bytes, kept on the partition. Below it uploads are refused with HTTP 507. Empty means 1 GiB, `0` turns the check off |
+
+The API now refuses to start in `s3` mode (the default) without `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`. Every compose instance already sets both, so nothing changes for it. Switching an existing instance from `s3` to `local` does not move the stored files: copy them out of the MinIO buckets first, or keep `s3`.
+
+## Enterprise edition directory (ee/)
+
+The repository now has an `ee/` directory with its own license (`ee/LICENSE`). The public images do not contain it, so a license key changes nothing on them. There is nothing to do when you update.
 
 ## AI: declared provider (AI_PROVIDER)
 
@@ -262,7 +332,7 @@ This section describes what the phase changes for the operator. The bundled lega
 
 ### Signup mode: `SIGNUP_MODE`
 
-- **`closed` (default)**: an instance without any account prints an installation code in `docker compose logs api`. Enter it on the sign-in page to create the first account. The code changes at every API restart as long as no account exists, and stops working once the first account is created. After that, signup is closed.
+- **`closed` (default)**: an instance without any account prints an installation code in `$COMPOSE logs api`. Enter it on the sign-in page to create the first account. The code changes at every API restart as long as no account exists, and stops working once the first account is created. After that, signup is closed.
 - **`open`**: trial instance, open to anyone. This mode requires an SMTP server: without `SMTP_HOST`, the API refuses to start with `SIGNUP_MODE=open exige un serveur SMTP : renseignez SMTP_HOST ou passez SIGNUP_MODE=closed.` (SMTP is required in open mode: set `SMTP_HOST` or switch to `SIGNUP_MODE=closed`) and exits with a non-zero code. The default quotas are 20 AI generations and 50 PDFs per month per organisation; override them with `QUOTA_AI_PER_MONTH` and `QUOTA_PDF_PER_MONTH`.
 
 ### Existing accounts
@@ -271,10 +341,10 @@ On the first start, accounts that already exist are marked "email verified" once
 
 ### Resetting a password without SMTP
 
-Without SMTP, the "Forgot password" link sends nothing. An administrator with access to the container resets the password with one command:
+Without SMTP, the "Forgot password" link sends nothing. An administrator with access to the container resets the password with one command. `$COMPOSE` is the compose command of your install, defined in [Before any update](#before-any-update):
 
 ```bash
-docker compose exec api node apps/api/dist/cli.js reset-password <email>
+$COMPOSE exec api node apps/api/dist/cli.js reset-password <email>
 ```
 
 The command replaces the password, closes all sessions of the account and prints a single line on the terminal: `Nouveau mot de passe pour <email> : <password>` (new password for the account). This password is not written to any application log: note it, pass it to the person and ask them to change it. Do not redirect the output of the command to a file or to a log. The command also deletes the reset links still pending for this account. When `SMTP_HOST` is set, the command refuses: the user goes through "Forgot password" on the sign-in page.
@@ -318,7 +388,7 @@ After you edit the `Caddyfile`, validate it before restarting: `docker run --rm 
 
 ### Legal texts
 
-The terms of use and the privacy policy are templates. To replace them, mount a Markdown file read-only in the API container and give its path in `LEGAL_TERMS_FILE` and `LEGAL_PRIVACY_FILE`. Then change `LEGAL_TERMS_VERSION` and `LEGAL_PRIVACY_VERSION` (format `YYYY-MM-DD`): every account will have to accept the new version. Declare your processors with the `PROCESSOR_*` variables so that they appear in the privacy policy. Nolvi does not set a retention period and is not legal advice: these choices are your responsibility.
+The terms of use and the privacy policy are templates. To replace them, mount a Markdown file read-only in the API container and give its path in `LEGAL_TERMS_FILE` and `LEGAL_PRIVACY_FILE`. Then change `LEGAL_TERMS_VERSION` and `LEGAL_PRIVACY_VERSION` (format `YYYY-MM-DD`): every account will have to accept the new version. Declare your processors with the `PROCESSOR_*` variables so that they appear in the privacy policy. In production, Nolvi does not serve a text that still contains a marker such as `[to be completed by the operator]`: it logs a warning and shows a neutral notice until you mount a completed file. Nolvi does not set a retention period and is not legal advice: these choices are your responsibility.
 
 Mount each file directly: a file bind mount (`./cgu.md:/legal/cgu.md:ro`), not a Docker secret directory or a Kubernetes ConfigMap. These mounts expose the file through a symbolic link (`..data/`) that leaves the directory of the designated file; Nolvi refuses this case (protection against symbolic links to the outside) and the API answers 503 on the text concerned, permanently. When a text answers 503, the API logs carry a line `Texte légal indisponible : terms (ENOENT)` (legal text unavailable): the code is `ENOENT` (file missing), `EACCES` (read permission missing), `OUTSIDE_MOUNT` (symbolic link going out), `PATH_TRAVERSAL`, `NOT_A_FILE` or `TOO_LARGE` (more than 200 KB). The path never appears there.
 

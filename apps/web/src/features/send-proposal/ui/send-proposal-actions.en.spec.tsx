@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n } from "@/shared/i18n";
 import { SendProposalActions } from "./send-proposal-actions";
 
@@ -9,7 +9,7 @@ import { SendProposalActions } from "./send-proposal-actions";
 function render(status: "DRAFT" | "SENT" | "SIGNED"): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <SendProposalActions proposalId="p1" status={status} title="Site" flush={async () => {}} />
+      <SendProposalActions proposalId="p1" status={status} title="Site" flush={vi.fn()} />
     </QueryClientProvider>,
   );
 }
@@ -29,6 +29,12 @@ describe("SendProposalActions en anglais", () => {
 
   it("propose de copier le lien client une fois envoyée", () => {
     expect(render("SENT")).toContain("Copy the client link");
+  });
+
+  it("propose de rouvrir une proposition envoyée, et elle seule", () => {
+    expect(render("SENT")).toContain("Reopen as draft");
+    expect(render("DRAFT")).not.toContain("Reopen as draft");
+    expect(render("SIGNED")).not.toContain("Reopen as draft");
   });
 
   it("propose le PDF signé une fois signée", () => {

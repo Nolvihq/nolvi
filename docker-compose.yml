@@ -21,7 +21,7 @@ services:
 
   minio:
     # minio/minio is no longer published on Docker Hub: Chainguard image pinned by digest (only `latest` is free).
-    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    image: cgr.dev/chainguard/minio@sha256:a297e7c5e7f9f28dc7915cccf952f9a0acda26a1e22f667a502b1c751eee7096
     # The old image ran as root: without this, an existing miniodata volume is not writable (uid 65532).
     user: "0:0"
     restart: unless-stopped
@@ -50,6 +50,8 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL}
+      # Extra trusted origins, for example the SSO identity provider. Empty keeps the default.
+      BETTER_AUTH_TRUSTED_ORIGINS: ${BETTER_AUTH_TRUSTED_ORIGINS:-}
       PORT: 3000
       # MinIO (signed PDF storage, DELIV-03): endpoint = compose service name, internal network.
       # ACCESS/SECRET via .env (= ROOT_USER/PASSWORD or dedicated keys); never hardcoded (T-5-secret-cfg).
@@ -74,8 +76,12 @@ services:
       WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY}
       # Keyring for the approved platform credentials (optional, see UPGRADE.md)
       EINVOICE_CREDENTIALS_KEYS: ${EINVOICE_CREDENTIALS_KEYS:-}
+      # Enterprise edition license key (optional, empty means the free edition, see UPGRADE.md)
+      NOLVI_LICENSE_KEY: ${NOLVI_LICENSE_KEY:-}
       PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:5174}
       API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-100}
+      # true lets outgoing webhooks reach http and private addresses (receiver on your own network). See UPGRADE.md.
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: ${WEBHOOK_ALLOW_PRIVATE_TARGETS:-false}
       APP_ORIGIN: ${APP_ORIGIN:-}
       # Extra OAuth redirects of the MCP connectors (exact URIs separated by commas, empty by default).
       MCP_OAUTH_REDIRECT_URIS: ${MCP_OAUTH_REDIRECT_URIS:-}

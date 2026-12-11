@@ -37,6 +37,8 @@ export interface PublicProposal {
   locale: "fr" | "en";
   status: string;
   vatTotals: VatTotalsDto;
+  // Empreinte du contenu affiché, renvoyée telle quelle à la signature (409 si la proposition a changé).
+  contentHash: string;
 }
 
 // Réponse de POST /api/public/proposals/:token/sign (Plan 05-03). `alreadySigned` distingue le cas
@@ -51,6 +53,7 @@ export interface SignInput {
   signerName: string;
   signerEmail: string;
   consent: boolean;
+  contentHash: string;
 }
 
 // Lecture de la proposition par token. 404 (token inconnu/révoqué/expiré) -> remonte la PublicApiError

@@ -8,6 +8,7 @@
     "time": "Time",
     "profitability": "Profitability",
     "invoices": "Invoices",
+    "banking": "Bank",
     "proposals": "Proposals",
     "dataset": "AI dataset",
     "pricing": "Pricing",
@@ -18,6 +19,7 @@
     "legal": "Legal identity",
     "branding": "Branding",
     "ai": "AI & quotas",
+    "sso": "Single sign-on",
     "data": "Data & GDPR"
   },
   "legal_links": {

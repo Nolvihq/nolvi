@@ -45,7 +45,25 @@ packages/
   portal/        @nolvi/portal   boundary marker only                       type:domain
   ai/            @nolvi/ai       proposal generation, AI providers          type:domain
   einvoicing/    @nolvi/einvoicing   PA transmission port, SUPER PDP adapter   type:domain  scope:einvoicing
+  banking/       @nolvi/banking   bank statement import, matching         type:domain  scope:banking
+  edition/       @nolvi/edition  license check and ee extension contract   type:domain  scope:edition
 ```
+
+### Enterprise directory (ee/)
+
+`ee/` holds the paid features. It is not a package and it is not part of the free edition.
+
+- `ee/api` is an Nx project tagged `type:ee` and `scope:ee`. It never carries `type:domain`.
+  It is under the Nolvi Enterprise License (`ee/LICENSE`), and every source file has an SPDX
+  header that points to that license. `ee/LICENSE` and the JSON config files (`project.json`,
+  `tsconfig.json`) carry none, because JSON has no comments.
+- `ee/` may use the free edition: types from any `@nolvi/*` package (`import type` only) and
+  values from `@nolvi/shared`. A value import of another package would copy a free singleton
+  into `ee.js`.
+- No free file may import `ee/`, and no alias or path table may name it.
+  `tests/ee-boundary.spec.ts` enforces this, because the Nx rule is off for `apps/api`.
+- `ee/` is loaded at run time only, from `dist/ee.js`, and only after `@nolvi/edition`
+  validates `NOLVI_LICENSE_KEY`. Without a valid key the API runs as the free edition.
 
 Dependency rules (`eslint.config.mjs`, rule `@nx/enforce-module-boundaries`):
 
@@ -141,6 +159,18 @@ an organization, and call the same domain services as the web app.
 key; controllers read it with `@ApiOrg()` and pass it to `forOrg`. Responses use the
 envelope of `v1/api-response.ts`.
 
+A controller that only needs services of `V1Module` is declared there. One that needs a service
+provided flat in `AppModule` (invoices, time tracking) goes into `V1_APP_CONTROLLERS`
+(`apps/api/src/v1/v1-app.controllers.ts`), which `AppModule` spreads into its controllers.
+Every key-authenticated route checks the role of the creator of the key with `requireApiKeyCreator`
+(`apps/api/src/v1/api-key-principal.ts`), before it reads or writes anything: the role is read again on each call, a
+former member is refused everywhere, and a viewer or a key without a creator can read but not write.
+`apps/api/src/v1/v1-creator-guard.spec.ts` checks every route listed in its table: add each new route to it.
+
+The contract is the OpenAPI document `docs/api/openapi.v1.json`, served at `GET /api/v1/openapi.json`.
+It is maintained by hand: a new route must be described in it, and
+`apps/api/src/v1/openapi-parity.spec.ts` fails when a mounted route and the document disagree.
+
 **MCP server, `/mcp`.** Tools are registered per request in `McpServerFactory` from
 `apps/api/src/mcp/tools/*`.
 
@@ -149,12 +179,19 @@ envelope of `v1/api-response.ts`.
   work.
 - Every tool body runs inside `runTool` (`apps/api/src/mcp/run-tool.ts`): access control,
   output sanitising, size bounds, error mapping, and an audit row for writes.
+- Every tool has a localized title (`tools.<name>.display_title` in the French and English
+  catalogues of `apps/api/src/i18n`), next to its description.
 - Read tools carry `READ_TOOL_ANNOTATIONS`, write tools `WRITE_TOOL_ANNOTATIONS`. A tool
   without `readOnlyHint: true` is hidden from a read-only connection.
 - Tools create and edit drafts only. Issuing, sending, signing, deleting and transmitting
-  stay in the Nolvi UI. Tool names and descriptions do not use those verbs.
+  business documents (proposals, invoices, credit notes, contracts) stay in the Nolvi UI.
+  Tool names and descriptions do not use those verbs.
 - `apps/api/src/mcp/tool-surface.spec.ts` freezes the list of tools. A new tool fails it
   until a reviewer adds the tool to `REVIEWED_TOOLS`.
+
+The public REST API follows the same rule for business documents. Two routes act on data that is
+not a business document and are allowed: `DELETE /api/v1/webhooks/{id}` removes a webhook endpoint
+(configuration) and `PATCH /api/v1/deals/{id}` edits a deal (CRM data).
 
 E-invoicing (connecting a platform, sending, retrying) is a Nolvi UI action only, owner-only, and is not
 exposed through `/api/v1` or MCP (checked by `apps/api/src/einvoicing/agent-surface.spec.ts`).

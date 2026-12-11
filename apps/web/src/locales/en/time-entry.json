@@ -84,13 +84,13 @@
     "billable": "Billable",
     "stop_and_start": "Stop and start this timer",
     "start": "Start the timer",
-    "running_note": "A timer is already running on ‘{{project}}’. Starting it here stops that timer and creates its entry."
+    "running_note": "A timer is already running on “{{project}}”. Starting it here stops that timer and creates its entry."
   },
   "submit_week": {
     "button": "Submit the week",
     "title": "Submit the week?",
-    "confirm_one": "{{count}} entry, {{duration}} in total, will become ‘Submitted’. It cannot be edited again unless the owner rejects it.",
-    "confirm_other": "{{count}} entries, {{duration}} in total, will become ‘Submitted’. They cannot be edited again unless the owner rejects them.",
+    "confirm_one": "{{count}} entry, {{duration}} in total, will become “Submitted”. It cannot be edited again unless the owner rejects it.",
+    "confirm_other": "{{count}} entries, {{duration}} in total, will become “Submitted”. They cannot be edited again unless the owner rejects them.",
     "back": "Back to the grid"
   }
 }

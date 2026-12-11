@@ -1,7 +1,9 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { db } from "@nolvi/db";
 import { StorageService } from "@nolvi/proposals";
 import { safeLogoUrl } from "@nolvi/shared";
+import type { Readable } from "node:stream";
+import { portalFileDownloadPath } from "./portal-file-download";
 import type { PortalProposalDto } from "./dto/portal-proposals.dto";
 import type { PortalProjectDto, PortalTaskDto } from "./dto/portal-project.dto";
 import type { PortalPaymentDto } from "./dto/portal-payments.dto";
@@ -19,6 +21,8 @@ import type { OrgBrandingDto } from "./dto/portal-branding.dto";
 
 @Injectable()
 export class PortalDataService {
+  private readonly logger = new Logger(PortalDataService.name);
+
   // @Inject explicite (esbuild n'émet pas design:paramtypes — CLAUDE.md pattern).
   constructor(@Inject(StorageService) private readonly storage: StorageService) {}
 
@@ -99,6 +103,7 @@ export class PortalDataService {
   // PORT-05 : fichiers portail du contact (double WHERE contactId + orgId — T-8-idor).
   // JAMAIS forOrg ici (Pitfall 3 RESEARCH) — isolation par double WHERE Kysely uniquement.
   // URL présignée générée pour chaque fichier (TTL 300s) — JAMAIS loggée (T-8-presign).
+  // Pilote disque : pas d'URL présignée (null), le lien est la route authentifiée GET /portal/files/:id/download.
   async listFiles(contactId: string, orgId: string): Promise<PortalFileDto[]> {
     const rows = await db
       .selectFrom("PortalFile")
@@ -117,9 +122,38 @@ export class PortalDataService {
         contentType: row.contentType,
         sizeBytes: row.sizeBytes,
         uploadedAt: row.uploadedAt instanceof Date ? row.uploadedAt.toISOString() : String(row.uploadedAt),
-        presignedUrl: await this.storage.presignedGetObject(row.objectKey),
+        presignedUrl: (await this.storage.presignedGetObject(row.objectKey)) ?? portalFileDownloadPath(row.id),
       })),
     );
+  }
+
+  // Téléchargement d'un fichier partagé, diffusé par l'API (T-qgh-02). Triple WHERE id + contactId + orgId : le contact
+  // et l'org viennent du JWT portail, jamais de la requête, donc le fichier d'un autre contact ou d'une autre org est
+  // introuvable (même règle d'isolation que listFiles, pas de forOrg ici — T-8-idor). La clé de stockage vient de la
+  // ligne en base, jamais de l'URL. Retourne null si le fichier est inconnu, étranger ou illisible (404 côté route).
+  async getFileForDownload(
+    fileId: string,
+    contactId: string,
+    orgId: string,
+  ): Promise<{ filename: string; contentType: string; sizeBytes: number; stream: Readable } | null> {
+    const row = await db
+      .selectFrom("PortalFile")
+      .where("id", "=", fileId)
+      .where("contactId", "=", contactId)
+      .where("orgId", "=", orgId)
+      .select(["filename", "contentType", "sizeBytes", "objectKey"])
+      .executeTakeFirst();
+    if (!row) return null;
+
+    try {
+      const stream = await this.storage.getPortalFileStream(row.objectKey);
+      return { filename: row.filename, contentType: row.contentType, sizeBytes: row.sizeBytes, stream };
+    } catch (error) {
+      // Seulement l'id du fichier et le code d'erreur : ni la clé d'objet ni un chemin disque (T-qgh-07).
+      const code = (error as { code?: unknown } | null)?.code;
+      this.logger.warn(`Fichier portail ${fileId} illisible dans le stockage (code ${typeof code === "string" ? code : "inconnu"}).`);
+      return null;
+    }
   }
 
   // PORT-07 : branding de l'org (logo + brandColor) — scopé par orgId du JWT portail (T-8-brand-iso).

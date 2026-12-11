@@ -70,7 +70,14 @@ export interface BootTestAppOptions {
 
 // Crons de la facturation électronique, arrêtés dans toute app de test : ils tournent chaque minute et
 // rendraient les specs non déterministes. Les specs de job appellent run() directement (précédent invoice-export.spec.ts).
-const EINVOICE_CRON_NAMES = ["einvoice-dispatch", "einvoice-poll", "einvoice-reconcile", "einvoice-collection"];
+const EINVOICE_CRON_NAMES = [
+  "einvoice-dispatch",
+  "einvoice-poll",
+  "einvoice-reconcile",
+  "einvoice-collection",
+  "refund-dispatch",
+  "refund-reconcile",
+];
 
 const TEST_SMTP_HOST = "smtp.nolvi.test";
 // Joi .email() refuse le TLD .test (liste IANA) : example.com est accepté.
@@ -112,6 +119,10 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   // STRIPE_SECRET_KEY requis au boot par ConfigModule (env.validation, SC4). Clé factice de test
   // (jamais un vrai secret) pour que l'AppModule s'instancie en e2e — la prod l'exige toujours.
   process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod";
+  // MINIO_ACCESS_KEY et MINIO_SECRET_KEY requis au boot en mode s3 (env.validation). Valeurs factices de test :
+  // StorageService est remplacé par un stub, aucune connexion MinIO n'a lieu.
+  process.env.MINIO_ACCESS_KEY = process.env.MINIO_ACCESS_KEY ?? "test-minio-access";
+  process.env.MINIO_SECRET_KEY = process.env.MINIO_SECRET_KEY ?? "test-minio-secret-not-for-prod";
   // PORTAL_JWT_SECRET requis au boot par env.validation (Joi min 32 required). Secret de test
   // déterministe (jamais un vrai secret ; CLAUDE.md security) — distinct de BETTER_AUTH_SECRET.
   process.env.PORTAL_JWT_SECRET = process.env.PORTAL_JWT_SECRET ?? "test-portal-secret-32chars-minimum-ok";
@@ -183,6 +194,7 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
   //   HMAC-SHA256 sur le payload + tolérance timestamp 5 min). Cela permet aux specs webhook d'utiliser
   //   generateTestHeaderString + constructEvent avec le même secret de test (WEBHOOK_SECRET).
   const stripeForWebhooks = new Stripe(process.env.STRIPE_SECRET_KEY ?? "sk_test_not_for_prod");
+  let stubRefundSeq = 0;
   const defaultStripeStub = opts.stripeClient ?? {
     paymentIntents: {
       create: async (_params: unknown) => ({
@@ -196,6 +208,21 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
       // D-17 : annulation des PaymentIntents en attente à la création d'un avoir.
       cancel: async (id: string) => ({ id, status: "canceled" }),
     },
+    // Phase 2 remboursement : doublure déterministe, sans réseau (aucun `status` sur paymentIntents.retrieve ci-dessus :
+    // les specs de lien de paiement comptent sur isPayablePaymentIntent pour un statut absent).
+    refunds: {
+      create: async (params: { amount: number; payment_intent: string; metadata?: Record<string, string> }) => ({
+        id: `re_test_stub_${++stubRefundSeq}`,
+        status: "succeeded",
+        amount: params.amount,
+        payment_intent: params.payment_intent,
+        metadata: params.metadata ?? {},
+      }),
+      list: async (_params: unknown) => ({ data: [] }),
+      retrieve: async (id: string) => ({ id, status: "succeeded", amount: 0, payment_intent: null, metadata: {} }),
+      cancel: async (id: string) => ({ id, status: "canceled", amount: 0, payment_intent: null }),
+    },
+    disputes: { list: async (_params: unknown) => ({ data: [] }) },
     webhooks: stripeForWebhooks.webhooks,
   };
 
@@ -206,7 +233,7 @@ export async function bootTestApp(opts: BootTestAppOptions = {}): Promise<Booted
     readonly store = new Map<string, Buffer>();
     async onModuleInit(): Promise<void> { /* pas de MinIO en test */ }
     async putSignedPdf(proposalId: string, pdf: Buffer): Promise<string> {
-      const key = `proposals/${proposalId}/signed.pdf`;
+      const key = `proposals/${proposalId}/signed-test.pdf`;
       this.store.set(key, pdf);
       return key;
     }

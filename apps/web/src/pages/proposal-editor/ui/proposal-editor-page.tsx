@@ -38,8 +38,9 @@ export function ProposalEditorPage() {
   if (isPending) return <EditorSkeleton />;
   if (isError || !proposal) return <EditorError onRetry={() => refetch()} />;
 
-  // key=id : remonte l'éditeur (content init-once) si on navigue vers une autre proposition.
-  return <LoadedEditor key={proposal.id} proposal={proposal} aiGenerated={aiGenerated} />;
+  // key=id+statut : remonte l'éditeur (content init-once) si on navigue vers une autre proposition, et le recale sur le
+  // contenu du serveur quand elle se verrouille (envoi) ou se rouvre.
+  return <LoadedEditor key={`${proposal.id}:${proposal.status}`} proposal={proposal} aiGenerated={aiGenerated} />;
 }
 
 function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerated: boolean }) {
@@ -49,6 +50,8 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
   const [title, setTitle] = useState(proposal.title);
   const { exportPdf, isExporting } = useExportPdf(proposal.id, title, autosave.flush);
   const statusMeta = PROPOSAL_STATUS_META[proposal.status];
+  // Seul un brouillon se modifie (le serveur refuse le reste en 409).
+  const readOnly = proposal.status !== "DRAFT";
   // D-03 : le bouton d'envoi pointe vers l'avertissement quand il est affiché (jamais désactivé pour autant).
   const noticeTitleId = useId();
   const noticeShown = useDepositNoticeReadiness(proposal.id, proposal.status) !== null;
@@ -81,12 +84,13 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
         <input
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
+          readOnly={readOnly}
           placeholder={t("proposal-editor:pages.untitled_proposal")}
           className="min-w-0 flex-1 basis-48 border-0 bg-transparent px-0 text-xl font-semibold tracking-tight text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
         />
         <Badge className={cn(statusMeta.badge)}>{statusMeta.label}</Badge>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 lg:gap-4">
-          <AutosaveIndicator state={autosave.state} />
+          {!readOnly && <AutosaveIndicator state={autosave.state} />}
           <SendProposalActions
             proposalId={proposal.id}
             status={proposal.status}
@@ -105,10 +109,13 @@ function LoadedEditor({ proposal, aiGenerated }: { proposal: Proposal; aiGenerat
 
       <div className="flex flex-col gap-8 px-8 py-8 lg:flex-row">
         <div className="min-w-0 flex-1">
-          <ProposalEditor initialContent={initialBody} onChange={onBodyChange} />
+          <ProposalEditor initialContent={initialBody} onChange={onBodyChange} readOnly={readOnly} />
         </div>
         <div className="flex flex-col gap-8 lg:w-[420px] lg:shrink-0">
-          <QuoteBuilder proposal={proposal} />
+          {/* fieldset disabled : désactive nativement tous les champs et boutons du devis. */}
+          <fieldset disabled={readOnly} className="min-w-0">
+            <QuoteBuilder proposal={proposal} />
+          </fieldset>
           <ProposalTimeline proposalId={proposal.id} status={proposal.status} />
         </div>
       </div>

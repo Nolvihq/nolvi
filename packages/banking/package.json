@@ -1,0 +1,16 @@
+{
+  "name": "@nolvi/banking",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@nestjs/common": "12.6.3",
+    "@nolvi/db": "workspace:*",
+    "papaparse": "5.5.3"
+  },
+  "devDependencies": {
+    "@types/papaparse": "^5.5.2"
+  }
+}

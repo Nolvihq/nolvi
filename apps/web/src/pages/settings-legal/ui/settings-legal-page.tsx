@@ -110,7 +110,6 @@ function LegalForm({ initial }: LegalFormProps) {
     setErrors({});
     setContactEmail(savedContactEmail);
     setContactEmailError(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     savedContactEmail,
     initial.siret,

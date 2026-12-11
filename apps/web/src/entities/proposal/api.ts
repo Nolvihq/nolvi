@@ -235,6 +235,20 @@ export function useSendProposal(id: string) {
   });
 }
 
+// Rouvre une proposition envoyée : elle redevient un brouillon et son lien client est annulé par le serveur.
+export function useReopenProposal(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation<{ status: string }, unknown, void>({
+    mutationFn: () => api.post<{ status: string }>(`/proposals/${id}/reopen`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: PROPOSALS_KEY }),
+    onError: () => {
+      toast.error(i18n.t("proposal-editor:reopen.error"));
+      // Signée entre-temps, par exemple : l'écran reprend l'état du serveur.
+      void queryClient.invalidateQueries({ queryKey: proposalKey(id) });
+    },
+  });
+}
+
 // Timeline (DELIV-02) : passive, ne bloque jamais l'éditeur. Refetch au focus pour capter les
 // ouvertures/vues du client. `enabled` permet à l'appelant de ne charger que SENT/SIGNED si voulu.
 export function useProposalEvents(id: string, enabled = true) {

@@ -23,6 +23,7 @@
       "name_required": "Votre nom est requis.",
       "email_invalid": "Adresse email invalide.",
       "unavailable": "La signature est momentanément indisponible. Réessayez plus tard.",
+      "content_changed": "La proposition a changé depuis son affichage. Rechargez la page avant de signer.",
       "generic": "Impossible de signer la proposition. Réessayez."
     },
     "success": {

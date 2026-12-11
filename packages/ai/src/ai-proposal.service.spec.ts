@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GeneratedProposal, ProposalGenerator } from "./proposal-generator";
 
 // @nolvi/db et @nolvi/proposals ne sont pas résolus par la config vitest du package (aucune base ici) :
@@ -25,8 +25,16 @@ function generatorReturning(output: GeneratedProposal): ProposalGenerator {
   return { generate: async () => output };
 }
 
-async function serviceFor(output: GeneratedProposal) {
-  const { AiProposalService } = await import("./ai-proposal.service");
+// Le module du service (et ses dépendances) se charge une fois ici, hors du délai de 5 s d'un test : sur une
+// machine chargée, ce premier chargement à froid dépassait ce délai et faisait échouer le premier test.
+const IMPORT_TIMEOUT_MS = 60_000;
+let AiProposalService: typeof import("./ai-proposal.service").AiProposalService;
+
+beforeAll(async () => {
+  ({ AiProposalService } = await import("./ai-proposal.service"));
+}, IMPORT_TIMEOUT_MS);
+
+function serviceFor(output: GeneratedProposal) {
   return new AiProposalService(generatorReturning(output), { createProposal } as never);
 }
 
@@ -53,7 +61,7 @@ describe("AiProposalService.generateForDeal : assainissement à l'écriture (07.
   });
 
   it("persiste un titre sans caractère invisible quand le scope du modèle en contient", async () => {
-    const service = await serviceFor(hostileOutput());
+    const service = serviceFor(hostileOutput());
 
     await service.generateForDeal("org-1", "deal-1", "brief");
 
@@ -63,7 +71,7 @@ describe("AiProposalService.generateForDeal : assainissement à l'écriture (07.
   });
 
   it("persiste un corps et des lignes sans caractère invisible", async () => {
-    const service = await serviceFor(hostileOutput());
+    const service = serviceFor(hostileOutput());
 
     await service.generateForDeal("org-1", "deal-1", "brief");
 
@@ -74,7 +82,7 @@ describe("AiProposalService.generateForDeal : assainissement à l'écriture (07.
   });
 
   it("garde le titre borné à 200 caractères", async () => {
-    const service = await serviceFor({ ...hostileOutput(), scope: "x".repeat(500) });
+    const service = serviceFor({ ...hostileOutput(), scope: "x".repeat(500) });
 
     await service.generateForDeal("org-1", "deal-1", "brief");
 

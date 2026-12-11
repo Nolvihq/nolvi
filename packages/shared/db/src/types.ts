@@ -206,6 +206,63 @@ export const InvoiceCollectionNoticeStatus = {
     NOT_DUE: "NOT_DUE"
 } as const;
 export type InvoiceCollectionNoticeStatus = (typeof InvoiceCollectionNoticeStatus)[keyof typeof InvoiceCollectionNoticeStatus];
+export const RefundStatus = {
+    QUEUED: "QUEUED",
+    BLOCKED: "BLOCKED",
+    SUBMITTING: "SUBMITTING",
+    PENDING: "PENDING",
+    SUCCEEDED: "SUCCEEDED",
+    FAILED: "FAILED",
+    MANUAL_REQUIRED: "MANUAL_REQUIRED",
+    MANUAL_DONE: "MANUAL_DONE",
+    NOT_REQUIRED: "NOT_REQUIRED"
+} as const;
+export type RefundStatus = (typeof RefundStatus)[keyof typeof RefundStatus];
+export const RefundBlockReason = {
+    DISPUTE_OPEN: "DISPUTE_OPEN",
+    DISPUTE_LOST: "DISPUTE_LOST",
+    PAYMENT_UNSETTLED: "PAYMENT_UNSETTLED"
+} as const;
+export type RefundBlockReason = (typeof RefundBlockReason)[keyof typeof RefundBlockReason];
+export const RefundChannel = {
+    CARD: "CARD",
+    SEPA_DEBIT: "SEPA_DEBIT",
+    OTHER: "OTHER"
+} as const;
+export type RefundChannel = (typeof RefundChannel)[keyof typeof RefundChannel];
+export const RefundEventKind = {
+    CREATED: "CREATED",
+    SUBMITTED: "SUBMITTED",
+    PENDING: "PENDING",
+    SUCCEEDED: "SUCCEEDED",
+    FAILED: "FAILED",
+    BLOCKED: "BLOCKED",
+    RESUMED: "RESUMED",
+    NOT_REQUIRED: "NOT_REQUIRED",
+    RETRIED: "RETRIED",
+    MANUAL_MARKED: "MANUAL_MARKED",
+    DISPUTE_NOTED: "DISPUTE_NOTED",
+    STRIPE_CANCELED: "STRIPE_CANCELED"
+} as const;
+export type RefundEventKind = (typeof RefundEventKind)[keyof typeof RefundEventKind];
+export const BankStatementFormat = {
+    CAMT053: "CAMT053",
+    OFX: "OFX",
+    CSV: "CSV"
+} as const;
+export type BankStatementFormat = (typeof BankStatementFormat)[keyof typeof BankStatementFormat];
+export const BankTransactionStatus = {
+    UNMATCHED: "UNMATCHED",
+    SUGGESTED: "SUGGESTED",
+    CONFIRMED: "CONFIRMED",
+    IGNORED: "IGNORED"
+} as const;
+export type BankTransactionStatus = (typeof BankTransactionStatus)[keyof typeof BankTransactionStatus];
+export const BankMatchKind = {
+    SAFE: "SAFE",
+    REVIEW: "REVIEW"
+} as const;
+export type BankMatchKind = (typeof BankMatchKind)[keyof typeof BankMatchKind];
 export type ApiKey = {
     id: string;
     orgId: string;
@@ -215,6 +272,37 @@ export type ApiKey = {
     revokedAt: Timestamp | null;
     createdAt: Generated<Timestamp>;
     userId: string | null;
+};
+export type BankStatementImport = {
+    id: string;
+    orgId: string;
+    format: BankStatementFormat;
+    accountLabel: string | null;
+    periodFrom: Timestamp | null;
+    periodTo: Timestamp;
+    creditCount: number;
+    createdById: string;
+    createdAt: Generated<Timestamp>;
+};
+export type BankTransaction = {
+    id: string;
+    orgId: string;
+    importId: string;
+    valueDate: Timestamp;
+    amountCents: number;
+    currency: Generated<string>;
+    label: string;
+    payerName: string | null;
+    bankRef: string | null;
+    fingerprint: string;
+    status: Generated<BankTransactionStatus>;
+    matchKind: BankMatchKind | null;
+    gapCents: number | null;
+    invoiceId: string | null;
+    decidedById: string | null;
+    decidedAt: Timestamp | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
 };
 export type ClientOrg = {
     id: string;
@@ -590,6 +678,44 @@ export type QuoteLine = {
     position: number;
     needsReview: Generated<boolean>;
 };
+export type Refund = {
+    id: string;
+    orgId: string;
+    creditNoteId: string;
+    invoiceId: string;
+    paymentId: string | null;
+    status: RefundStatus;
+    blockReason: RefundBlockReason | null;
+    amountCents: number;
+    currency: Generated<string>;
+    channel: RefundChannel | null;
+    stripeRefundId: string | null;
+    attempts: Generated<number>;
+    keyAttempt: Generated<number>;
+    nextAttemptAt: Timestamp | null;
+    lockedUntil: Timestamp | null;
+    submitStartedAt: Timestamp | null;
+    failureCode: string | null;
+    lastCheckedAt: Timestamp | null;
+    succeededAt: Timestamp | null;
+    manualDate: Timestamp | null;
+    manualMethod: InvoicePaymentMethod | null;
+    manualNote: string | null;
+    manualByUserId: string | null;
+    createdAt: Generated<Timestamp>;
+    updatedAt: Timestamp;
+};
+export type RefundEvent = {
+    id: string;
+    orgId: string;
+    refundId: string;
+    kind: RefundEventKind;
+    stripeEventId: string | null;
+    actorUserId: string | null;
+    code: string | null;
+    occurredAt: Generated<Timestamp>;
+    createdAt: Generated<Timestamp>;
+};
 export type Signature = {
     id: string;
     proposalId: string;
@@ -674,6 +800,8 @@ export type WebhookEndpoint = {
 };
 export type DB = {
     ApiKey: ApiKey;
+    BankStatementImport: BankStatementImport;
+    BankTransaction: BankTransaction;
     ClientOrg: ClientOrg;
     Contact: Contact;
     Deal: Deal;
@@ -704,6 +832,8 @@ export type DB = {
     ProposalOutcome: ProposalOutcome;
     ProposalTemplate: ProposalTemplate;
     QuoteLine: QuoteLine;
+    Refund: Refund;
+    RefundEvent: RefundEvent;
     Signature: Signature;
     Task: Task;
     TimeEntry: TimeEntry;

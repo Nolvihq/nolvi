@@ -18,12 +18,16 @@ beforeAll(async () => {
 let Exempt: typeof PlainController;
 
 class PlainController {
-  handler(): void {}
+  handler(): void {
+    // Corps vide voulu : seules les métadonnées comptent.
+  }
 }
 // Décorée au chargement (le décorateur vient de l'import dynamique ci-dessus).
 function decorateExempt(): typeof PlainController {
   class ExemptController {
-    handler(): void {}
+    handler(): void {
+      // Corps vide voulu : seules les métadonnées comptent.
+    }
   }
   AllowPendingTerms()(ExemptController);
   return ExemptController;
@@ -31,7 +35,9 @@ function decorateExempt(): typeof PlainController {
 // Même clé que @AllowAnonymous() de @thallesp/nestjs-better-auth.
 @SetMetadata("PUBLIC", true)
 class PublicController {
-  handler(): void {}
+  handler(): void {
+    // Corps vide voulu : seules les métadonnées comptent.
+  }
 }
 
 type Controller = typeof PlainController | typeof PublicController;

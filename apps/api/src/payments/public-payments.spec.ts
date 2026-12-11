@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 import { STRIPE_CLIENT } from "@nolvi/payments";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // e2e RED spec — PAY-02 / T-3-enum
 // Wave 0 : getPublicPaymentByToken est un stub "not implemented" → ces tests ÉCHOUENT.
@@ -111,7 +112,7 @@ describe("e2e GET /api/public/payments/:token (PAY-02 / T-3-enum — RED Wave 0)
     const signRes = await fetch(`${app.baseUrl}/api/public/proposals/${shareToken}/sign`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ signerName: "Client Sign", signerEmail: "sign@client.fr", consent: true }),
+      body: JSON.stringify({ signerName: "Client Sign", signerEmail: "sign@client.fr", consent: true, contentHash: await contentHashOf(app.baseUrl, shareToken) }),
     });
     expect(signRes.status).toBe(200);
     const { paymentToken } = (await signRes.json()) as { paymentToken?: string };

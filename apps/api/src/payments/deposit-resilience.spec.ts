@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bootTestApp } from "../test-app";
 import { STRIPE_CLIENT } from "@nolvi/payments";
 import { toCents } from "@nolvi/shared";
+import { contentHashOf } from "../test-helpers/public-proposal";
 
 // e2e RED spec — PAY-01 / T-3-amount / T-3-resilience
 // Wave 0 : PaymentService.createDeposit est un stub "not implemented" → ces tests ÉCHOUENT.
@@ -141,7 +142,7 @@ describe("e2e deposit resilience (PAY-01 / T-3-amount / T-3-resilience — RED W
     const signRes = await fetch(`${app.baseUrl}/api/public/proposals/${token}/sign`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ signerName: "Jean Dupont", signerEmail: "jean@dupont.fr", consent: true }),
+      body: JSON.stringify({ signerName: "Jean Dupont", signerEmail: "jean@dupont.fr", consent: true, contentHash: await contentHashOf(app.baseUrl, token) }),
     });
     expect(signRes.status).toBe(200);
 
@@ -196,7 +197,7 @@ describe("e2e deposit resilience (PAY-01 / T-3-amount / T-3-resilience — RED W
     const signRes = await fetch(`${app.baseUrl}/api/public/proposals/${token}/sign`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ signerName: "Jane Doe", signerEmail: "jane@doe.fr", consent: true }),
+      body: JSON.stringify({ signerName: "Jane Doe", signerEmail: "jane@doe.fr", consent: true, contentHash: await contentHashOf(app.baseUrl, token) }),
     });
     // Résilience : sign retourne 200 même si Stripe échoue
     expect(signRes.status).toBe(200);
