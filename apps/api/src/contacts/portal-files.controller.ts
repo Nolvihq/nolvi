@@ -108,6 +108,7 @@ export class PortalFilesController {
     const record = await forOrg(orgId).portalFile.create({
       data: {
         id: fileId,
+        orgId,
         contactId,
         filename: file.originalname,
         objectKey,
