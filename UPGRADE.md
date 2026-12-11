@@ -241,7 +241,7 @@ The API image is now based on `node:22-slim` (instead of `node:20-slim`). If you
 | `QUOTA_AI_PER_MONTH`, `QUOTA_PDF_PER_MONTH` | empty | Unlimited in closed mode unless set (an explicit value applies in both modes); 20 AI generations and 50 PDFs per month per organisation by default in open mode |
 | `DEMO_ACCOUNT_EMAIL`, `DEMO_ACCOUNT_PASSWORD` | empty | No demo box. Set both on a public demo instance: the sign-in page then shows this account with copy buttons. The values are public (served by `GET /api/public/signup-config`), so use a throwaway account whose data is reset |
 | `DASHBOARD_RATE_LIMIT_PER_MIN` | `600` | Requests per minute and per signed-in user, all dashboard routes together; beyond it the API answers 429 |
-| `PDF_MAX_CONCURRENCY` | `2` | Maximum number of PDFs (proposals and invoices) rendered at the same time; the others wait their turn |
+| `PDF_MAX_CONCURRENCY` | `2` | Maximum number of PDFs (proposals and invoices) rendered at the same time; the others wait their turn. If set, it must be a whole number of at least 1, or the API refuses to start |
 | `LEGAL_TERMS_VERSION`, `LEGAL_PRIVACY_VERSION` | bundled version | Format `YYYY-MM-DD`; changing it asks every account to accept again |
 | `LEGAL_TERMS_FILE`, `LEGAL_PRIVACY_FILE` | empty | Bundled template, to be completed (in production, a text that still holds a to-be-completed marker is replaced by a neutral notice); otherwise the path of a Markdown file mounted in the container |
 | `EXPORT_TTL_DAYS` | `7` | Validity of the export download links, from 1 to 30 days |
