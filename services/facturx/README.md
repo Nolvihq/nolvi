@@ -5,6 +5,8 @@ Python 3.13 / FastAPI microservice that turns **precomputed** invoice data
 **Factur-X** file: a `PDF/A-3b` document with an embedded `EN16931` CII XML
 (`/AFRelationship = Alternative`).
 
+To run it without the rest of Nolvi, see [Factur-X service on its own](../../docs/facturx-api.md).
+
 It lives **outside** the pnpm/Nx workspace (`services/facturx/`) and is managed
 by [`uv`](https://docs.astral.sh/uv/).
 
