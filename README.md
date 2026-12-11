@@ -181,8 +181,8 @@ Tests use Vitest with Testcontainers against a real PostgreSQL.
 
 ## FAQ
 
-**Can I use Nolvi for my own agency for free?** Yes. The code is under AGPL-3.0: you can run it on your own server,
-for your own business, at no cost.
+**Can I use Nolvi for my own agency for free?** Yes. Everything outside `ee/` is under AGPL-3.0, and Nolvi runs
+without `ee/`: you can run it on your own server, for your own business, at no cost.
 
 **What does the AGPL ask of me?** If you modify Nolvi and let other people use your modified version over a
 network, you must offer them the source code of your modifications under the same licence. Running the
@@ -192,9 +192,9 @@ unmodified code for your own team asks nothing more. This is a plain summary, no
 **Can I charge clients for hosting Nolvi?** The AGPL does not forbid it. The same rule applies: the source of
 what you run, including your changes, stays available to the people who use it.
 
-**Why a Contributor License Agreement?** The Maintainer plans a separate proprietary `/ee` directory, which does
-not exist yet. The [CLA](.github/CLA.md) lets contributions to the AGPL core stay compatible with that plan. You
-keep the copyright on your contribution.
+**Why a Contributor License Agreement?** The repository also holds an `ee/` directory under a separate,
+source-available license (see [What is `ee/`?](#what-is-ee)). The [CLA](.github/CLA.md) lets contributions to the
+AGPL core stay compatible with it. You keep the copyright on your contribution.
 
 **Does Nolvi work without AI?** Yes. There is no default AI provider: without one configured, the AI features
 are unavailable and the rest runs.
