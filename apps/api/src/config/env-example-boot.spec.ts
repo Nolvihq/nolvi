@@ -31,9 +31,9 @@ describe(".env.example", () => {
       PORTAL_JWT_SECRET: "a".repeat(32),
       WEBHOOK_ENCRYPTION_KEY: "a".repeat(64),
     };
-    expect(input.SMTP_HOST).toBe("");
-    expect(input.MAIL_FROM).toBe("");
-    expect(input.PAYMENT_LINK_SECRET).toBe("");
+    expect(fromExample.SMTP_HOST).toBe("");
+    expect(fromExample.MAIL_FROM).toBe("");
+    expect(fromExample.PAYMENT_LINK_SECRET).toBe("");
     const result = envValidationSchema.validate(input);
     expect(result.error).toBeUndefined();
   });
