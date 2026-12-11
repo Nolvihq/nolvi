@@ -14,8 +14,7 @@ import {
 import { formatNumber } from "@/shared/lib/format";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { useOccupancy } from "@/entities/profitability/api";
 import { EM_DASH, formatEur, formatHoursFromMinutes, formatPct } from "@/entities/profitability/model";
@@ -26,7 +25,6 @@ import { isForbidden } from "./owner-only-state";
 // Occupation > 100 % : chiffre en amber, jamais plafonné ; seule la barre est clampée visuellement.
 // Le coût horaire n'est rendu que dans la colonne dédiée (jamais title/aria-label/tooltip).
 
-const SKELETON_ROWS = 5;
 const FULL_BAR_PCT = 100;
 
 interface TeamTabProps {
@@ -195,21 +193,5 @@ function OccupancyCell({ pct, fillClass }: { pct: string | null; fillClass: stri
 }
 
 function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="ml-auto h-4 w-24" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-24" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-48", "h-4 w-20", "ml-auto h-4 w-24", "h-4 w-24", "h-4 w-24", "h-4 w-24"]} />;
 }

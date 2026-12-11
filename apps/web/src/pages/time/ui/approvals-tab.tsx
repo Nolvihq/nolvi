@@ -23,7 +23,6 @@ import {
 } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
-import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import { toast } from "@/shared/ui/sonner";
 import {
@@ -34,13 +33,13 @@ import {
 } from "@/entities/time-entry/api";
 import { BATCH_CONCURRENCY, runInBatches } from "@/entities/time-entry/model";
 import { EM_DASH, formatDate } from "@/shared/lib/format";
+import { DescriptionCell, EntriesLoadingState, ProjectTaskCell } from "./entry-cells";
 
 // Onglet « À approuver » (TIME-05, D-14, 05-UI-SPEC Surface 7). Rendu uniquement pour un owner confirmé ;
 // le serveur reste l'autorité (assertOwner sur la file, l'approbation et le rejet).
 // A-10 : file triée par date croissante, plafonnée à 200 côté serveur. A-11 : rejet sans motif.
 // A-12 : lot = appels unitaires (5 en parallèle), non atomique ; les échecs restent cochés.
 
-const SKELETON_ROWS = 5;
 const YMD_LENGTH = 10;
 const APPROVALS_LIMIT = 200;
 const ACTION_BUTTON_CLASS = "px-2";
@@ -98,7 +97,7 @@ export function ApprovalsTab() {
     <div>
       <TableContainer>
         {isPending ? (
-          <LoadingState />
+          <EntriesLoadingState />
         ) : isError ? (
           <PageError
             onRetry={() => refetch()}
@@ -182,7 +181,6 @@ function ApprovalRow({ entry, checked, busy, onToggle, onDecide }: ApprovalRowPr
   const { t } = useTranslation();
   const date = formatDate(entry.date.slice(0, YMD_LENGTH));
   const member = entry.userName ?? entry.userEmail ?? EM_DASH;
-  const description = entry.description?.trim() ? entry.description : null;
   return (
     <TableRow className="h-11" data-state={checked ? "selected" : undefined}>
       <TableCell>
@@ -198,17 +196,8 @@ function ApprovalRow({ entry, checked, busy, onToggle, onDecide }: ApprovalRowPr
         {entry.userName && entry.userEmail && <p className="text-xs text-slate-500">{entry.userEmail}</p>}
       </TableCell>
       <TableCell className="tabular-nums">{date}</TableCell>
-      <TableCell>
-        <p className="text-sm font-semibold text-slate-900">{entry.projectTitle}</p>
-        <p className="text-xs text-slate-500">{entry.taskTitle ?? t("time:grid.no_task")}</p>
-      </TableCell>
-      <TableCell>
-        {description ? (
-          <p className="max-w-xs truncate">{description}</p>
-        ) : (
-          <span className="text-slate-400">{EM_DASH}</span>
-        )}
-      </TableCell>
+      <ProjectTaskCell entry={entry} />
+      <DescriptionCell entry={entry} />
       <TableCell className="text-right font-semibold tabular-nums">
         {formatDuration(entry.durationMinutes)}
       </TableCell>
@@ -314,18 +303,6 @@ function EmptyState() {
       <Check className="h-10 w-10 text-slate-300" />
       <p className="text-sm font-semibold text-slate-900">{t("time:approvals.empty_title")}</p>
       <p className="text-sm text-slate-500">{t("time:approvals.empty_body")}</p>
-    </div>
-  );
-}
-
-function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div key={i} className="flex items-center border-b border-slate-100 px-4 last:border-0">
-          <Skeleton className="h-11 w-full" />
-        </div>
-      ))}
     </div>
   );
 }

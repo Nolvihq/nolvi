@@ -12,8 +12,7 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { Button } from "@/shared/ui/button";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import { ClientOrgDialog } from "@/features/create-client-org/ui/client-org-dialog";
 import { useClientOrgs } from "@/entities/client-org/api";
 import { formatDate } from "@/shared/lib/format";
@@ -73,19 +72,7 @@ export function OrganisationsPage() {
 }
 
 function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-4 w-32" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows rows={SKELETON_ROWS} cells={["h-4 w-48", "h-4 w-32"]} />;
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {

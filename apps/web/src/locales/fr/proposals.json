@@ -84,8 +84,7 @@
     "dismiss": "Masquer"
   },
   "toast": {
-    "created": "Proposition créée",
-    "deleted": "Proposition supprimée"
+    "created": "Proposition créée"
   },
   "errors": {
     "save_failed": "Échec de l'enregistrement. Réessayez.",

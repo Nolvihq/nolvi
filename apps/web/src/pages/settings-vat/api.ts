@@ -39,6 +39,28 @@ export function useOrgSettings() {
   });
 }
 
+// PATCH /api/orgs/me/settings partagé avec la page branding : `toError` transforme (statut, message du serveur)
+// en l'erreur typée de l'appelant.
+export async function patchOrgSettings<TError>(
+  input: object,
+  toError: (status: number, message: string) => TError,
+): Promise<OrgSettings> {
+  const res = await fetch("/api/orgs/me/settings", {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { message?: string | string[] };
+    const rawMessage = Array.isArray(body.message) ? body.message[0] : (body.message ?? "");
+    throw toError(res.status, typeof rawMessage === "string" ? rawMessage : "Unknown error");
+  }
+
+  return res.json() as Promise<OrgSettings>;
+}
+
 export interface UpdateOrgSettingsError {
   message: string;
   isVatNumberInvalid: boolean;
@@ -49,34 +71,14 @@ export function useUpdateOrgSettings() {
   const qc = useQueryClient();
 
   return useMutation<OrgSettings, UpdateOrgSettingsError, UpdateOrgSettingsInput>({
-    mutationFn: async (input) => {
-      const res = await fetch("/api/orgs/me/settings", {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(input),
-      });
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({})) as { message?: string | string[] };
-        const rawMessage = Array.isArray(body.message) ? body.message[0] : (body.message ?? "");
+    mutationFn: (input) =>
+      patchOrgSettings(input, (status, message): UpdateOrgSettingsError => {
         // defaultVatRate contient "vat" : l'exclure du test n° TVA pour ne pas confondre les deux erreurs.
-        const isDefaultVatRateInvalid =
-          res.status === 400 && typeof rawMessage === "string" && rawMessage.includes("defaultVatRate");
+        const isDefaultVatRateInvalid = status === 400 && message.includes("defaultVatRate");
         const isVatNumberInvalid =
-          res.status === 400 &&
-          typeof rawMessage === "string" &&
-          !isDefaultVatRateInvalid &&
-          rawMessage.toLowerCase().includes("vat");
-        throw {
-          message: typeof rawMessage === "string" ? rawMessage : "Unknown error",
-          isVatNumberInvalid,
-          isDefaultVatRateInvalid,
-        } satisfies UpdateOrgSettingsError;
-      }
-
-      return res.json() as Promise<OrgSettings>;
-    },
+          status === 400 && !isDefaultVatRateInvalid && message.toLowerCase().includes("vat");
+        return { message, isVatNumberInvalid, isDefaultVatRateInvalid };
+      }),
     onSuccess: (data) => {
       qc.setQueryData(QUERY_KEY, data);
       // Régime et numéro de TVA sont des entrées de l'état de préparation.

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { portalApi } from "@/shared/lib/api";
 import { BRANDING_QUERY_KEY } from "@/shared/lib/branding-query";
-import { usePortalLang } from "@/shared/lib/use-portal-lang";
+import { LanguageToggle } from "@/shared/ui/language-toggle";
 import { Error401Page } from "@/pages/error-401/ui/error-401-page";
 
 // Screen 1 — Magic-link exchange (/?token=<token>).
@@ -17,7 +17,6 @@ export function MagicLinkPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
-  const { lang, switchPortalLang } = usePortalLang();
   const [state, setState] = useState<"loading" | "error">("loading");
 
   useEffect(() => {
@@ -62,29 +61,7 @@ export function MagicLinkPage() {
           <Skeleton className="mt-4 h-4 w-64" aria-hidden="true" />
           <Skeleton className="mt-6 h-11 w-full" aria-hidden="true" />
         </div>
-
-        {/* Toggle FR/EN — Surface 4 (07-UI-SPEC) */}
-        <div
-            role="group"
-            aria-label={t("common:language.switch_label")}
-            className="mt-4 flex justify-center gap-3 text-xs text-slate-500"
-          >
-          <button
-            aria-pressed={lang === "fr"}
-            className={`underline-offset-2 ${lang === "fr" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
-            onClick={() => switchPortalLang("fr")}
-          >
-            {t("common:lang_toggle.fr")}
-          </button>
-          <span aria-hidden="true">·</span>
-          <button
-            aria-pressed={lang === "en"}
-            className={`underline-offset-2 ${lang === "en" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
-            onClick={() => switchPortalLang("en")}
-          >
-            {t("common:lang_toggle.en")}
-          </button>
-        </div>
+        <LanguageToggle />
       </div>
     </div>
   );

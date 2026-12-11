@@ -5,26 +5,17 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { Skeleton } from "@/shared/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/shared/ui/table";
 import { useClientOrgOverview } from "@/entities/client-org/api";
+import {
+  OverviewDealsSection,
+  OverviewStatusSection,
+  type OverviewLabels,
+} from "@/entities/client-org/ui/overview-sections";
 import { ClientOrgEditDialog } from "@/features/client-org-edit/ui/client-org-edit-dialog";
 import { useActiveRole } from "@/shared/lib/use-is-owner";
-import { EM_DASH, formatEur } from "@/shared/lib/format";
+import { EM_DASH } from "@/shared/lib/format";
 import { computeLegalChecklist } from "@nolvi/shared";
-import type {
-  ClientOrgDto,
-  OverviewDealDto,
-  OverviewProposalDto,
-  OverviewProjectDto,
-} from "@nolvi/shared";
+import type { ClientOrgDto } from "@nolvi/shared";
 
 // Vue 360 d'une organisation cliente (/organisations/:id). CRM-07.
 // 3 sections agrégées (Deals / Propositions / Projets) en lecture seule.
@@ -51,6 +42,13 @@ export function OrganisationDetailPage() {
   }
 
   const { clientOrg, contactCount, dealCount, deals, proposals, projects } = overview;
+
+  const overviewLabels: OverviewLabels = {
+    colTitle: t("organisations:detail.col_title"),
+    colStatus: t("organisations:detail.col_status"),
+    colAmount: t("organisations:detail.col_amount"),
+    empty: t("organisations:detail.empty_section"),
+  };
 
   return (
     <div>
@@ -79,41 +77,17 @@ export function OrganisationDetailPage() {
         clientOrg={clientOrg}
       />
 
-      {/* Section Deals associés */}
-      <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("organisations:detail.section_deals")}</h2>
-        <TableContainer>
-          {deals.length === 0 ? (
-            <EmptySectionState />
-          ) : (
-            <DealsTable deals={deals} />
-          )}
-        </TableContainer>
-      </section>
-
-      {/* Section Propositions */}
-      <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("organisations:detail.section_proposals")}</h2>
-        <TableContainer>
-          {proposals.length === 0 ? (
-            <EmptySectionState />
-          ) : (
-            <ProposalsTable proposals={proposals} />
-          )}
-        </TableContainer>
-      </section>
-
-      {/* Section Projets */}
-      <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("organisations:detail.section_projects")}</h2>
-        <TableContainer>
-          {projects.length === 0 ? (
-            <EmptySectionState />
-          ) : (
-            <ProjectsTable projects={projects} />
-          )}
-        </TableContainer>
-      </section>
+      <OverviewDealsSection heading={t("organisations:detail.section_deals")} labels={overviewLabels} deals={deals} />
+      <OverviewStatusSection
+        heading={t("organisations:detail.section_proposals")}
+        labels={overviewLabels}
+        rows={proposals}
+      />
+      <OverviewStatusSection
+        heading={t("organisations:detail.section_projects")}
+        labels={overviewLabels}
+        rows={projects}
+      />
     </div>
   );
 }
@@ -175,79 +149,6 @@ export function LegalInfoCard({ clientOrg }: { clientOrg: ClientOrgDto }) {
       </dl>
     </section>
   );
-}
-
-function DealsTable({ deals }: { deals: OverviewDealDto[] }) {
-  const { t } = useTranslation();
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("organisations:detail.col_title")}</TableHead>
-          <TableHead>{t("organisations:detail.col_status")}</TableHead>
-          <TableHead className="text-right">{t("organisations:detail.col_amount")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {deals.map((deal) => (
-          <TableRow key={deal.id} className="h-10">
-            <TableCell className="font-medium">{deal.title}</TableCell>
-            <TableCell className="text-slate-500">{deal.status}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatEur(deal.amount)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function ProposalsTable({ proposals }: { proposals: OverviewProposalDto[] }) {
-  const { t } = useTranslation();
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("organisations:detail.col_title")}</TableHead>
-          <TableHead>{t("organisations:detail.col_status")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {proposals.map((p) => (
-          <TableRow key={p.id} className="h-10">
-            <TableCell className="font-medium">{p.title}</TableCell>
-            <TableCell className="text-slate-500">{p.status}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function ProjectsTable({ projects }: { projects: OverviewProjectDto[] }) {
-  const { t } = useTranslation();
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("organisations:detail.col_title")}</TableHead>
-          <TableHead>{t("organisations:detail.col_status")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {projects.map((p) => (
-          <TableRow key={p.id} className="h-10">
-            <TableCell className="font-medium">{p.title}</TableCell>
-            <TableCell className="text-slate-500">{p.status}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function EmptySectionState() {
-  const { t } = useTranslation();
-  return <p className="py-4 text-center text-sm text-slate-400">{t("organisations:detail.empty_section")}</p>;
 }
 
 function LoadingState() {

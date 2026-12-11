@@ -14,8 +14,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,7 +42,6 @@ import { useContacts } from "@/entities/contact/api";
 // pilote la queryKey de useDeals -> refetch SERVEUR GET /api/deals?status=. 4 états + empty filtré
 // (statut sans deal -> "Aucun deal avec ce statut" SANS CTA, distinct du no-data empty). Dialog create/edit.
 
-const SKELETON_ROWS = 5;
 const ALL_TAB = "ALL";
 
 function isDealStatus(value: string | null): value is DealStatus {
@@ -267,22 +265,7 @@ export function DealsPage() {
 }
 
 function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="ml-auto h-4 w-20" />
-          <Skeleton className="h-4 w-24" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-40", "h-4 w-32", "h-4 w-24", "ml-auto h-4 w-20", "h-4 w-24"]} />;
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {

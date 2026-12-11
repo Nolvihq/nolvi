@@ -11,8 +11,7 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { Button } from "@/shared/ui/button";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import { ContactDialog } from "@/features/create-contact/ui/contact-dialog";
 import { CsvImportDialog } from "@/features/csv-import/ui/csv-import-dialog";
 import { EInvoicingReadinessCard } from "@/widgets/einvoicing-readiness-card/ui/einvoicing-readiness-card";
@@ -25,8 +24,6 @@ import type { Contact } from "@/entities/contact/model";
 // 4 états obligatoires (loading skeleton / empty+CTA / error+retry / populated) + Dialog create/edit.
 // Le clic sur une ligne ouvre le Dialog en mode édition ; le CTA en-tête en mode création.
 // CRM-09 : bouton "Importer des contacts" (variant outline) déclenche CsvImportDialog.
-
-const SKELETON_ROWS = 5;
 
 export function ContactsPage() {
   const { t } = useTranslation();
@@ -102,20 +99,7 @@ export function ContactsPage() {
 }
 
 function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-4 w-56" />
-          <Skeleton className="h-4 w-32" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-40", "h-4 w-56", "h-4 w-32"]} />;
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BellRing, CircleCheck, Download, FileMinus, Link2, Send, Trash2 } from "lucide-react";
 import type { ClientOrgDto, InvoiceDetailDto } from "@nolvi/shared";
@@ -69,13 +69,16 @@ const MARK_PAID_REASON_ID = "mark-paid-disabled-reason";
 const PAY_LINK_REASON_ID = "pay-link-disabled-reason";
 
 interface DisabledWithReasonProps {
-  id: string;
+  /** Identifiant stable du texte sr-only quand un test s'y réfère ; sinon un identifiant généré. */
+  id?: string;
   reason: string;
   children: ReactNode;
 }
 
 // Bouton désactivé expliqué (B-04) : Tooltip sur un span focusable + texte sr-only relié par aria-describedby.
-function DisabledWithReason({ id, reason, children }: DisabledWithReasonProps) {
+export function DisabledWithReason({ id: fixedId, reason, children }: DisabledWithReasonProps) {
+  const generatedId = useId();
+  const id = fixedId ?? generatedId;
   return (
     <TooltipProvider>
       <Tooltip>
@@ -144,19 +147,9 @@ function CreditNoteButton({ flags, onClick }: CreditNoteButtonProps) {
 
   const reason = creditNoteReason(flags.creditNoteDisabledReason);
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-flex" tabIndex={0} aria-describedby={CREDIT_NOTE_REASON_ID}>
-            {button}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>{reason}</TooltipContent>
-      </Tooltip>
-      <span id={CREDIT_NOTE_REASON_ID} className="sr-only">
-        {reason}
-      </span>
-    </TooltipProvider>
+    <DisabledWithReason id={CREDIT_NOTE_REASON_ID} reason={reason}>
+      {button}
+    </DisabledWithReason>
   );
 }
 
