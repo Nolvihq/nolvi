@@ -71,7 +71,8 @@ force when it was created, and invoiced entries are locked.
 Invoices from a fixed budget, from billable time or from free lines; gap-free numbering with a separate
 credit-note series; deposit invoices deducted per VAT rate; VAT per rate group; payment links and overdue
 reminders; a blocking legal checklist before issue. A Python service produces Factur-X PDF/A-3b files with
-EN 16931 XML, checked by veraPDF and schematron in CI. Monthly revenue and CSV exports for accountants.
+EN 16931 XML, checked by veraPDF and schematron in CI. The service also runs on its own, for any app that needs
+Factur-X files: see [Factur-X service on its own](docs/facturx-api.md). Monthly revenue and CSV exports for accountants.
 
 ### E-invoicing transmission
 
