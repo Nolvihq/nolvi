@@ -6,17 +6,8 @@ import { AuthModule } from "@thallesp/nestjs-better-auth";
 import { auth } from "@nolvi/auth";
 import { envValidationSchema } from "./config/env.validation";
 import { i18nModuleConfig } from "./i18n/i18n.module";
-import { CrmService } from "@nolvi/crm";
-import {
-  DeliveryService,
-  OutcomeService,
-  PdfService,
-  ProposalsService,
-  SigningService,
-  StorageService,
-} from "@nolvi/proposals";
+import { DomainServicesModule } from "./domain-services.module";
 import { AiProposalService, PROPOSAL_GENERATOR, createProposalGenerator, readAiProviderConfig } from "@nolvi/ai";
-import { ProjectsService } from "@nolvi/projects";
 import { TimerService, TimetrackService } from "@nolvi/timetrack";
 import { BankingService } from "@nolvi/banking";
 import {
@@ -120,6 +111,7 @@ import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 20 }]),
     EventEmitterModule.forRoot({ wildcard: false, delimiter: ".", verboseMemoryLeak: false, ignoreErrors: false }),
     i18nModuleConfig,
+    DomainServicesModule,
     V1Module,
     WebhooksOutboundModule,
     JobsModule,
@@ -171,18 +163,10 @@ import { REFUND_CONTROLLERS, REFUND_PROVIDERS } from "./refunds/refund.providers
   // sans AI_PROVIDER, un générateur qui lève AiUnavailableError (503). En test e2e, on l'override
   // par FakeProposalGenerator (.overrideProvider) — la SEULE I/O fakée (la DB reste réelle).
   providers: [
-    CrmService,
     CrmOverviewService,
-    PdfService,
-    ProposalsService,
     ProposalDepositReadinessService,
-    SigningService,
-    StorageService,
-    DeliveryService,
-    OutcomeService,
     AiProposalService,
     AiGenerationService,
-    ProjectsService,
     TimetrackService,
     BankingService,
     BankingImportService,
