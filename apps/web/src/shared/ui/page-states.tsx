@@ -46,6 +46,28 @@ export function ForbiddenCard({ icon: Icon = Lock, heading, body }: ForbiddenCar
   );
 }
 
+const DEFAULT_SKELETON_ROWS = 5;
+
+interface SkeletonRowsProps {
+  /** Classes de chaque cellule fantôme d'une ligne (largeurs propres au tableau). */
+  cells: string[];
+  rows?: number;
+}
+
+export function SkeletonRows({ cells, rows = DEFAULT_SKELETON_ROWS }: SkeletonRowsProps) {
+  return (
+    <div>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0">
+          {cells.map((cell, j) => (
+            <Skeleton key={j} className={cell} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 interface SkeletonFormProps {
   fields?: number;
 }

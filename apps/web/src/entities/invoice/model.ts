@@ -15,7 +15,7 @@ import type {
   MissingLegalField,
   OperationCategory,
 } from "@nolvi/shared";
-import { ApiError } from "@/shared/api/client";
+import { ApiError, apiErrorCode } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { roleFlags } from "@/shared/lib/use-is-owner";
 import { formatDate, formatEur, formatNumber, MINUS_SIGN } from "@/shared/lib/format";
@@ -237,15 +237,6 @@ export function mutationErrorMessage(
 ): string {
   if (error instanceof ApiError) return byStatus[error.status] ?? fallback;
   return fallback;
-}
-
-/** Code métier du corps d'erreur (jamais le statut seul, D-20, D-22) ; null si absent ou d'un autre type. */
-export function apiErrorCode(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return null;
-  const body = error.body;
-  if (typeof body !== "object" || body === null) return null;
-  const code = (body as { code?: unknown }).code;
-  return typeof code === "string" ? code : null;
 }
 
 function errorBodyField(error: unknown, code: string, field: string): unknown {

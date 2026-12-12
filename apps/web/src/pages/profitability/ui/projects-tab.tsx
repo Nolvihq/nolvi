@@ -13,8 +13,7 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { Badge } from "@/shared/ui/badge";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import { PROJECT_STATUS_META } from "@/entities/project/status";
 import { useProjectsProfitability } from "@/entities/profitability/api";
 import {
@@ -29,7 +28,6 @@ import { isForbidden } from "./owner-only-state";
 // fenêtre. Coût partiel (D-06) : le coût et les marges affichent « — » + heures sans coût interne,
 // jamais un coût partiel présenté comme un coût. Pas de ligne de total (aucune somme côté UI).
 
-const SKELETON_ROWS = 5;
 const LINK_FOCUS_CLASS =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400";
 
@@ -168,22 +166,9 @@ function MarginCell({ amount, pct }: { amount: string | null; pct: string | null
 
 function LoadingState() {
   return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="ml-auto h-4 w-24" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-24" />
-        </div>
-      ))}
-    </div>
+    <SkeletonRows
+      cells={["h-4 w-48", "h-4 w-20", "ml-auto h-4 w-24", "h-4 w-24", "h-4 w-24", "h-4 w-24", "h-4 w-24"]}
+    />
   );
 }
 

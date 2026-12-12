@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   Body,
-  Controller,
   Get,
   Inject,
   NotFoundException,
@@ -11,19 +10,14 @@ import {
   Post,
   Query,
 } from "@nestjs/common";
-import { Throttle } from "@nestjs/throttler";
-import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
-import { UseFilters, UseGuards } from "@nestjs/common";
 import { CrmService } from "@nolvi/crm";
 import { OutcomeService } from "@nolvi/proposals";
 import type { DealInput } from "@nolvi/shared";
-import { ApiKeyGuard } from "./guards/api-key.guard";
-import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
+import { V1Controller } from "./decorators/v1-controller.decorator";
 import { ApiKeyId, ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
 import { McpAuditService } from "../mcp/mcp-audit.service";
 import { recordV1Write, V1_AUDIT_TOOLS } from "./v1-audit";
-import { V1ExceptionFilter } from "./v1-exception.filter";
 import { PaginationDto } from "./dto/pagination.dto";
 import { ok, paginated } from "./api-response";
 import { PatchDealV1Dto } from "./dto/patch-deal.dto";
@@ -49,11 +43,7 @@ import { CreateDealDto } from "../deals/dto/create-deal.dto";
 // OutcomeService.recordLostForDeal quand le statut passe à LOST. Aucun événement n'est émis, comme le PATCH web. Chaque modification laisse
 // une ligne d'audit `v1.patch_deal` (MD-03).
 // Id inconnu, d'une autre organisation ou mal formé : le même 404.
-@Controller("api/v1/deals")
-@AllowAnonymous()
-@UseFilters(V1ExceptionFilter)
-@UseGuards(ApiKeyGuard, ApiKeyThrottlerGuard)
-@Throttle({ default: { ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN ?? 100) } })
+@V1Controller("deals")
 export class V1DealsController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(

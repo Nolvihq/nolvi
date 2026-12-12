@@ -11,32 +11,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/shared/ui/alert-dialog";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { Skeleton } from "@/shared/ui/skeleton";
 import { PageError } from "@/shared/ui/page-states";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { cn } from "@/shared/lib/utils";
 import { useActiveRole } from "@/shared/lib/use-is-owner";
 import {
-  useDeleteTimeEntry,
   useSubmitTimeEntry,
   useTimeEntries,
   type TimeEntriesParams,
 } from "@/entities/time-entry/api";
 import { billingBadge, canActOnList, isEditableEntry, lockReason } from "@/entities/time-entry/model";
 import { LOCK_TOOLTIPS, rejectedTooltip, TIME_ENTRY_STATUS_META } from "@/entities/time-entry/status";
-import { EM_DASH, formatDate } from "@/shared/lib/format";
+import { formatDate } from "@/shared/lib/format";
+import { DeleteEntryDialog } from "./delete-entry-dialog";
+import { DescriptionCell, EntriesLoadingState, ProjectTaskCell } from "./entry-cells";
 import { EditEntryDialog } from "./edit-entry-dialog";
 
 // Onglet « Liste » (TIME-05, D-04, 05-UI-SPEC Surface 6) : saisies de la semaine affichée.
@@ -44,7 +34,6 @@ import { EditEntryDialog } from "./edit-entry-dialog";
 // Les actions n'apparaissent que si !readOnly (membre consulté, D-10) et !isViewer ; le serveur reste
 // l'autorité (403 -> toast « verrouillée » + rafraîchissement, géré par les hooks).
 
-const SKELETON_ROWS = 5;
 const YMD_LENGTH = 10;
 const TOOLTIP_DELAY_MS = 300;
 const ACTION_BUTTON_CLASS = "w-9 px-0";
@@ -60,7 +49,6 @@ export function EntriesList({ params, readOnly }: EntriesListProps) {
   const { isViewer } = useActiveRole();
   const [editing, setEditing] = useState<TimeEntryViewDto | null>(null);
   const [pendingDelete, setPendingDelete] = useState<TimeEntryViewDto | null>(null);
-  const deleteEntry = useDeleteTimeEntry();
   const submitEntry = useSubmitTimeEntry();
 
   const canAct = canActOnList({ readOnly, isViewer, isPlaceholderData });
@@ -69,7 +57,7 @@ export function EntriesList({ params, readOnly }: EntriesListProps) {
     <div>
       <TableContainer className={cn(isPlaceholderData && "pointer-events-none opacity-60")}>
         {isPending ? (
-          <LoadingState />
+          <EntriesLoadingState />
         ) : isError ? (
           <PageError
             onRetry={() => refetch()}
@@ -119,47 +107,7 @@ export function EntriesList({ params, readOnly }: EntriesListProps) {
         }}
       />
 
-      <AlertDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingDelete(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("time:popover.delete_title")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {pendingDelete
-                ? t("time:popover.delete_description", {
-                    duration: formatDuration(pendingDelete.durationMinutes),
-                    project: pendingDelete.projectTitle,
-                    date: formatDate(pendingDelete.date.slice(0, YMD_LENGTH)),
-                  })
-                : ""}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel asChild>
-              <Button variant="outline" disabled={deleteEntry.isPending}>
-                {t("time:popover.keep")}
-              </Button>
-            </AlertDialogCancel>
-            <AlertDialogAction asChild>
-              <Button
-                className={cn("bg-red-600 text-white hover:bg-red-600/90")}
-                disabled={deleteEntry.isPending}
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (!pendingDelete) return;
-                  deleteEntry.mutate(pendingDelete.id, { onSuccess: () => setPendingDelete(null) });
-                }}
-              >
-                {t("time:popover.delete_confirm")}
-              </Button>
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteEntryDialog entry={pendingDelete} onClose={() => setPendingDelete(null)} />
     </div>
   );
 }
@@ -176,21 +124,11 @@ interface EntryRowProps {
 
 function EntryRow({ entry, canAct, readOnly, submitting, onEdit, onSubmit, onDelete }: EntryRowProps) {
   const { t } = useTranslation();
-  const description = entry.description?.trim() ? entry.description : null;
   return (
     <TableRow className="h-11">
       <TableCell className="tabular-nums">{formatDate(entry.date.slice(0, YMD_LENGTH))}</TableCell>
-      <TableCell>
-        <p className="text-sm font-semibold text-slate-900">{entry.projectTitle}</p>
-        <p className="text-xs text-slate-500">{entry.taskTitle ?? t("time:grid.no_task")}</p>
-      </TableCell>
-      <TableCell>
-        {description ? (
-          <p className="max-w-xs truncate">{description}</p>
-        ) : (
-          <span className="text-slate-400">{EM_DASH}</span>
-        )}
-      </TableCell>
+      <ProjectTaskCell entry={entry} />
+      <DescriptionCell entry={entry} />
       <TableCell className="text-right font-semibold tabular-nums">
         {formatDuration(entry.durationMinutes)}
       </TableCell>
@@ -303,18 +241,6 @@ function EmptyState() {
       <Clock className="h-10 w-10 text-slate-300" />
       <p className="text-sm font-semibold text-slate-900">{t("time:grid.empty_title")}</p>
       <p className="text-sm text-slate-500">{t("time:entries.empty_body")}</p>
-    </div>
-  );
-}
-
-function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div key={i} className="flex items-center border-b border-slate-100 px-4 last:border-0">
-          <Skeleton className="h-11 w-full" />
-        </div>
-      ))}
     </div>
   );
 }

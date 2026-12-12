@@ -10,8 +10,7 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { Badge } from "@/shared/ui/badge";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import { useOutcomes } from "@/entities/outcome/api";
 import { OUTCOME_KIND_META } from "@/entities/outcome/status";
 import { EM_DASH, formatDate, formatEur } from "@/shared/lib/format";
@@ -90,20 +89,10 @@ export function DatasetPage() {
 
 function LoadingState() {
   return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="ml-auto h-4 w-20" />
-          <Skeleton className="h-4 w-12" />
-        </div>
-      ))}
-    </div>
+    <SkeletonRows
+      rows={SKELETON_ROWS}
+      cells={["h-4 w-48", "h-4 w-16", "h-4 w-24", "ml-auto h-4 w-20", "h-4 w-12"]}
+    />
   );
 }
 

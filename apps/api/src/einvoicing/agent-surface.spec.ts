@@ -86,7 +86,8 @@ describe("surface des agents : l'e-invoicing n'y entre pas (D-13)", () => {
     expect(controllers.length).toBeGreaterThan(0);
     for (const file of controllers) {
       const code = stripComments(readFileSync(file, "utf8"));
-      const prefixes = [...code.matchAll(/@Controller\(\s*["']([^"']*)["']\s*\)/g)].map((match) => match[1]);
+      // @V1Controller("x") monte sous api/v1/x : son segment ne commence pas par api/einvoicing, il échoue donc ici.
+      const prefixes = [...code.matchAll(/@(?:V1)?Controller\(\s*["']([^"']*)["']\s*\)/g)].map((match) => match[1]);
       expect(prefixes.length, `${file} sans @Controller`).toBeGreaterThan(0);
       for (const prefix of prefixes) {
         expect(prefix.startsWith("api/einvoicing"), `${file} : ${prefix}`).toBe(true);

@@ -78,19 +78,6 @@ export function useUpdateProposalSilent(id: string) {
   });
 }
 
-export function useDeleteProposal(onSuccess?: () => void) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => api.del<void>(`/proposals/${id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: PROPOSALS_KEY });
-      toast.success(i18n.t("proposals:toast.deleted"));
-      onSuccess?.();
-    },
-    onError: () => toast.error(i18n.t("proposals:errors.delete_failed")),
-  });
-}
-
 // === Génération IA (POST /api/proposals/generate, Plan 04-02/03) ===
 // Le serveur a déjà persisté une Proposal DRAFT (corps + lignes) -> on reçoit une ProposalDto standard.
 // Trois classes d'échec distinctes pour l'UI (04-UI-SPEC, 05-UI-SPEC S5) :

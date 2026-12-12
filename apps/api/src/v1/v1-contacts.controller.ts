@@ -1,6 +1,5 @@
 import {
   Body,
-  Controller,
   Get,
   HttpStatus,
   Inject,
@@ -10,17 +9,11 @@ import {
   Post,
   Query,
   Res,
-  UseFilters,
-  UseGuards,
 } from "@nestjs/common";
-import { Throttle } from "@nestjs/throttler";
-import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { CrmService } from "@nolvi/crm";
-import { ApiKeyGuard } from "./guards/api-key.guard";
-import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
+import { V1Controller } from "./decorators/v1-controller.decorator";
 import { ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
-import { V1ExceptionFilter } from "./v1-exception.filter";
 import { PushContactDto } from "./dto/push-contact.dto";
 import { ContactsQueryV1Dto } from "./dto/contacts-query.dto";
 import { ok, paginated } from "./api-response";
@@ -46,11 +39,7 @@ import { ok, paginated } from "./api-response";
 // Rôle du créateur de la clé (requireApiKeyCreator, relu à chaque appel, avant toute lecture ou écriture) : un ex-membre
 // est refusé (403) partout ; les lectures acceptent un lecteur et une clé historique sans utilisateur ; le POST refuse
 // un lecteur et une clé historique.
-@Controller("api/v1/contacts")
-@AllowAnonymous()
-@UseFilters(V1ExceptionFilter)
-@UseGuards(ApiKeyGuard, ApiKeyThrottlerGuard)
-@Throttle({ default: { ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN ?? 100) } })
+@V1Controller("contacts")
 export class V1ContactsController {
   constructor(@Inject(CrmService) private readonly crm: CrmService) {}
 
