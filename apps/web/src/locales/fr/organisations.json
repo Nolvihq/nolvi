@@ -116,10 +116,10 @@
       "failed": "L'importation a échoué. Vérifiez le format du fichier."
     },
     "summary": {
-      "imported_one": "{{count}} contact(s) importé(s)",
-      "imported_other": "{{count}} contact(s) importé(s)",
-      "skipped_one": "{{count}} ignoré(s) (déjà existants)",
-      "skipped_other": "{{count}} ignoré(s) (déjà existants)",
+      "imported_one": "{{count}} contact importé",
+      "imported_other": "{{count}} contacts importés",
+      "skipped_one": "{{count}} ignoré (déjà existant)",
+      "skipped_other": "{{count}} ignorés (déjà existants)",
       "errors_title": "Erreurs :"
     }
   },
