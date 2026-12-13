@@ -78,6 +78,15 @@ describe("assertWebhookUrlAllowed (enregistrement)", () => {
   });
 
   it.each([
+    "http://n8n:5678/webhook/abc",
+    "http://n8n-e2e:5678/webhook/abc",
+  ])("refuse %s sans cibles privées autorisées", async (url) => {
+    await expect(assertWebhookUrlAllowed(url)).rejects.toMatchObject({
+      reason: "https_required",
+    });
+  });
+
+  it.each([
     "https://127.0.0.1/hook",
     "https://[::1]/hook",
     "https://169.254.169.254/latest/meta-data",
@@ -103,6 +112,16 @@ describe("assertWebhookUrlAllowed (enregistrement)", () => {
   it("accepte http et une adresse privée quand WEBHOOK_ALLOW_PRIVATE_TARGETS=true", async () => {
     withAllowPrivate("true");
     await expect(assertWebhookUrlAllowed("http://127.0.0.1:5678/webhook")).resolves.toBeUndefined();
+  });
+
+  it.each([
+    "http://n8n:5678/webhook/abc",
+    "http://n8n-e2e:5678/webhook/abc",
+    "http://localhost:5678/webhook/abc",
+    "https://localhost/webhook/abc",
+  ])("accepte l'enregistrement de %s avec WEBHOOK_ALLOW_PRIVATE_TARGETS=true", async (url) => {
+    withAllowPrivate("true");
+    await expect(assertWebhookUrlAllowed(url)).resolves.toBeUndefined();
   });
 });
 
