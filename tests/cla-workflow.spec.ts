@@ -1,3 +1,4 @@
+
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,7 @@ interface WorkflowStep {
 interface WorkflowJob {
   if?: string;
   permissions?: Record<string, string>;
+  "timeout-minutes"?: number;
   steps: WorkflowStep[];
 }
 interface Workflow {
@@ -35,6 +37,15 @@ const jobs = Object.values(workflow.jobs);
 const claStep = (): WorkflowStep => workflow.jobs.cla.steps[0];
 
 describe("cla.yml : déclencheurs et permissions (D-13)", () => {
+  it("sets a reasonable timeout for the CLA job", () => {
+    // Arrange
+    const timeout = workflow.jobs.cla["timeout-minutes"];
+
+    // Assert
+    expect(timeout).toBeGreaterThan(0);
+    expect(timeout).toBeLessThanOrEqual(15);
+  });
+
   it("écoute pull_request_target (opened, reopened, closed, synchronize) et issue_comment (created)", () => {
     // Arrange / Act
     const triggers = workflow.on;
