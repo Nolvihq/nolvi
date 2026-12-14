@@ -9,7 +9,10 @@ import { WEBHOOK_EVENTS } from "../webhook-events";
 //    de noms d'événements connus → 400 si vide ou inconnu.
 
 export class CreateWebhookEndpointDto {
-  @IsUrl({}, { message: "url must be a valid URL" })
+  @IsUrl(
+    { protocols: ["http", "https"], require_protocol: true, require_tld: false },
+    { message: "url must be a valid URL" },
+  )
   url!: string;
 
   @IsArray()
