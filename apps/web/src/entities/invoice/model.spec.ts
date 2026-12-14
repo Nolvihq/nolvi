@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ApiError } from "@/shared/api/client";
+import { ApiError, apiErrorCode } from "@/shared/api/client";
 import type { InvoiceDetailDto, InvoiceListItemDto } from "@nolvi/shared";
 import {
-  apiErrorCode,
   autoEmailNotice,
   canCorrectDepositRate,
   canIssue,

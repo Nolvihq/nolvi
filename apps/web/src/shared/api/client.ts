@@ -25,6 +25,15 @@ export class ApiError extends Error {
   }
 }
 
+/** Code métier du corps d'erreur (jamais le statut seul, D-20, D-22) ; null si absent ou d'un autre type. */
+export function apiErrorCode(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  const body = error.body;
+  if (typeof body !== "object" || body === null) return null;
+  const code = (body as { code?: unknown }).code;
+  return typeof code === "string" ? code : null;
+}
+
 /** 403 de la garde API des CGU : l'utilisateur doit accepter la version en vigueur (code TERMS_PENDING). */
 export function isTermsPendingError(error: unknown): boolean {
   if (!(error instanceof ApiError) || error.status !== 403) return false;

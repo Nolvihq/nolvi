@@ -7,8 +7,6 @@ import {
 } from "@nestjs/common";
 import { forOrg, type OrgScopedCreate, type Prisma } from "@nolvi/db";
 import {
-  TIME_ENTRY_ERROR_KEYS,
-  TIME_ENTRY_ERRORS,
   TIMER_ERROR_KEYS,
   TIMER_ERRORS,
   TimerState,
@@ -73,28 +71,14 @@ export class TimerService {
   ): Promise<StartTimerResultDto> {
     try {
       return await forOrg(orgId).$transaction(async (tx) => {
-        const project = await tx.project.findFirst({ where: { id: input.projectId } });
-        if (!project) {
-          throw new NotFoundException({
-            message: TIMER_ERRORS.PROJECT_NOT_FOUND,
-            i18nKey: TIMER_ERROR_KEYS.PROJECT_NOT_FOUND,
-          });
-        }
-        if ((project as { status: string }).status !== "ACTIVE") {
+        const project = await this.timetrack.requireProject(tx, input.projectId);
+        if (project.status !== "ACTIVE") {
           throw new BadRequestException({
             message: TIMER_ERRORS.PROJECT_NOT_ACTIVE,
             i18nKey: TIMER_ERROR_KEYS.PROJECT_NOT_ACTIVE,
           });
         }
-        if (input.taskId) {
-          const task = await tx.task.findFirst({ where: { id: input.taskId, projectId: input.projectId } });
-          if (!task) {
-            throw new BadRequestException({
-              message: TIME_ENTRY_ERRORS.TASK_NOT_IN_PROJECT,
-              i18nKey: TIME_ENTRY_ERROR_KEYS.TASK_NOT_IN_PROJECT,
-            });
-          }
-        }
+        await this.timetrack.assertTaskInProject(tx, input.projectId, input.taskId);
 
         const existing = (await tx.timerSession.findFirst({ where: { userId } })) as TimerRow | null;
         const stopped = existing ? await this.finishSession(tx, userId, existing, now) : null;

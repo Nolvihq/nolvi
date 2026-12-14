@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { AlertCircle, AlertTriangle, ChevronDown, ExternalLink, FileMinus, Loader2, RotateCw } from "lucide-react";
@@ -12,7 +12,6 @@ import type {
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { formatDateTime } from "@/shared/lib/format";
 import { useStatusAnnouncement } from "@/shared/lib/use-status-announcement";
 import { useInvoiceTransmission, useResendCollection, useRetryTransmission } from "@/entities/einvoicing/transmission-api";
@@ -29,7 +28,7 @@ import type { InvoiceActionFlags } from "@/entities/invoice/model";
 import { CreditNoteDialog } from "@/features/invoice-credit-note/ui/credit-note-dialog";
 import { LegalMissingList } from "@/widgets/legal-missing-list/ui/legal-missing-list";
 import { buyerChorusRefs } from "../lib/chorus-references";
-import { creditNoteReason } from "./invoice-actions";
+import { creditNoteReason, DisabledWithReason } from "./invoice-actions";
 
 // Carte « Transmission à la plateforme » de la fiche facture (06-UI-SPEC S4, S4a, S4b, EINV-03, EINV-05, D-11, D-12).
 // Hors brouillon, seulement si le DTO porte une transmission. Le web met en forme ce que l'API renvoie :
@@ -64,26 +63,6 @@ const FAILED_BODY_KEYS: Record<string, string> = {
 
 // L'épuisement des essais est le seul échec rouge ; les autres échecs invitent à agir (ambre).
 const RED_FAILURES = new Set(["RETRIES_EXHAUSTED", "FILE_ALTERED"]);
-
-// Bouton désactivé expliqué : Tooltip sur un span focusable + texte sr-only relié par aria-describedby (B-04).
-function DisabledWithReason({ reason, children }: { reason: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-flex" tabIndex={0} aria-describedby={id}>
-            {children}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>{reason}</TooltipContent>
-      </Tooltip>
-      <span id={id} className="sr-only">
-        {reason}
-      </span>
-    </TooltipProvider>
-  );
-}
 
 // L'empreinte est rendue en police mono au milieu de la phrase traduite : on coupe le texte à la place du jeton.
 function FrozenLine({ hash }: { hash: string }) {

@@ -85,5 +85,7 @@ COPY tests ./tests
 
 EXPOSE 8000
 
-# Default: serve the API. Test entrypoint (CI): `uv run pytest`.
-CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Default: serve the API straight from the synced venv. `uv run` would stay resident as a parent
+# process for the container's whole life (extra memory, no benefit). Test entrypoint (CI): `uv run pytest`.
+ENV PATH="/app/.venv/bin:$PATH"
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

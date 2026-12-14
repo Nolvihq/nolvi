@@ -15,12 +15,12 @@ import {
   AlertDialogTitle,
 } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
+import { apiErrorCode } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
 import { EM_DASH, formatDate, formatNumber } from "@/shared/lib/format";
 import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
 import { INVOICES_KEY, useIssueInvoice, useUpdateInvoice } from "@/entities/invoice/api";
 import {
-  apiErrorCode,
   depositDraftIdFromError,
   isBalanceInvoice,
   isDepositDeductionLine,

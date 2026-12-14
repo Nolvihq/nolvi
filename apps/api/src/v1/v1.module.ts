@@ -1,15 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ThrottlerModule } from "@nestjs/throttler";
-import { CrmService } from "@nolvi/crm";
-import {
-  DeliveryService,
-  OutcomeService,
-  PdfService,
-  ProposalsService,
-  SigningService,
-  StorageService,
-} from "@nolvi/proposals";
-import { ProjectsService } from "@nolvi/projects";
+import { DomainServicesModule } from "../domain-services.module";
 import { McpAuditService } from "../mcp/mcp-audit.service";
 import { ApiKeyService } from "./api-key.service";
 import { ApiKeyGuard } from "./guards/api-key.guard";
@@ -27,18 +18,15 @@ import { V1OpenApiController } from "./v1-openapi.controller";
 // Lue à l'initialisation du module (dynamic import via useFactory) pour permettre l'override en test
 // (v1-deals.spec.ts pose API_RATE_LIMIT_PER_MIN=5 avant bootTestApp → dynamic import).
 //
-// Domain services fournis explicitement (CrmService, ProposalsService, ProjectsService + deps) :
-// AppModule et V1Module ne partagent PAS les providers automatiquement (pas de SharedModule) —
-// il faut les déclarer ici pour que le DI NestJS les résolve dans les controllers v1.
-//
-// ProposalsService nécessite ses dépendances (PdfService, SigningService, StorageService,
-// DeliveryService, OutcomeService) — miroir du provider set dans AppModule.
+// Services de domaine (CrmService, ProposalsService, ProjectsService + deps) : importés de DomainServicesModule,
+// la même instance qu'AppModule (un seul Chromium, un seul client MinIO).
 //
 // V1OpenApiController : GET /api/v1/openapi.json, spec OpenAPI publique sans clé (INT-05).
 //
 // Guards exportés : ApiKeyGuard + ApiKeyThrottlerGuard pour consommation inter-module.
 @Module({
   imports: [
+    DomainServicesModule,
     ThrottlerModule.forRootAsync({
       useFactory: () => {
         const limit = parseInt(process.env.API_RATE_LIMIT_PER_MIN ?? "100", 10);
@@ -58,15 +46,6 @@ import { V1OpenApiController } from "./v1-openapi.controller";
     ApiKeyService,
     ApiKeyGuard,
     ApiKeyThrottlerGuard,
-    // Domain services (explicit — not auto-shared from AppModule)
-    CrmService,
-    ProposalsService,
-    PdfService,
-    SigningService,
-    StorageService,
-    DeliveryService,
-    OutcomeService,
-    ProjectsService,
     // Journal d'audit des écritures par clé (MD-03) : sans état, une instance par module.
     McpAuditService,
   ],

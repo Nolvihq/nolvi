@@ -1,5 +1,5 @@
 import { MCP_ERROR_CODE, sanitizeUntrustedText } from "@nolvi/shared";
-import { ApiError } from "@/shared/api/client";
+import { ApiError, apiErrorCode } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 
 // Logique pure du consentement OAuth (MCP-04, D-01, D-02, D-03, D-11). Elle met en forme ce que l'API renvoie :
@@ -101,15 +101,6 @@ export function consentRights(role: ConsentRole, requestedWrite: boolean): Conse
   };
 }
 
-// Le web n'affiche jamais un message du serveur : il lit le seul `code` du corps d'erreur (contrat du plan 06).
-function errorCode(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return null;
-  const body = error.body;
-  if (typeof body !== "object" || body === null) return null;
-  const code = (body as { code?: unknown }).code;
-  return typeof code === "string" ? code : null;
-}
-
 const HTTP_SERVER_ERROR = 500;
 
 export type ConsentLoadState = "loading" | "ready" | "invalid" | "no-org" | "network-error" | "unknown-error";
@@ -127,7 +118,7 @@ export function consentLoadState({ hasQuery, isPending, hasData, error }: Consen
   if (!hasQuery) return "invalid";
   if (isPending) return "loading";
   if (hasData) return "ready";
-  const code = errorCode(error);
+  const code = apiErrorCode(error);
   if (code === MCP_ERROR_CODE.CONSENT_INVALID) return "invalid";
   if (code === MCP_ERROR_CODE.NO_ORGANIZATION) return "no-org";
   const isNetworkFailure = !(error instanceof ApiError) || error.status >= HTTP_SERVER_ERROR;
@@ -136,7 +127,7 @@ export function consentLoadState({ hasQuery, isPending, hasData, error }: Consen
 
 /** Échec de la décision : les codes connus changent d'écran, tout autre échec garde le bloc d'erreur et les boutons. */
 export function consentSubmitFailure(error: unknown): ConsentSubmitFailure {
-  const code = errorCode(error);
+  const code = apiErrorCode(error);
   if (code === MCP_ERROR_CODE.MCP_DISABLED) return "disabled";
   if (code === MCP_ERROR_CODE.CONSENT_INVALID) return "invalid";
   if (code === MCP_ERROR_CODE.NO_ORGANIZATION) return "no-org";

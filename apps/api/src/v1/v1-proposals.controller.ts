@@ -1,6 +1,5 @@
 import {
   Body,
-  Controller,
   Get,
   Inject,
   NotFoundException,
@@ -8,15 +7,10 @@ import {
   Post,
   Query,
 } from "@nestjs/common";
-import { Throttle } from "@nestjs/throttler";
-import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
-import { UseFilters, UseGuards } from "@nestjs/common";
 import { ProposalsService } from "@nolvi/proposals";
-import { ApiKeyGuard } from "./guards/api-key.guard";
-import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
+import { V1Controller } from "./decorators/v1-controller.decorator";
 import { ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
-import { V1ExceptionFilter } from "./v1-exception.filter";
 import { PaginationDto } from "./dto/pagination.dto";
 import { ok, paginated } from "./api-response";
 import { CreateProposalDto } from "../proposals/dto/create-proposal.dto";
@@ -40,11 +34,7 @@ function toPublicProposal<T extends ProposalWithLines>(proposal: T) {
 //
 // Rôle du créateur de la clé : relu à chaque appel (requireApiKeyCreator). Ex-membre : 403 partout ; lecteur et clé
 // historique : lectures permises ; le POST les refuse.
-@Controller("api/v1/proposals")
-@AllowAnonymous()
-@UseFilters(V1ExceptionFilter)
-@UseGuards(ApiKeyGuard, ApiKeyThrottlerGuard)
-@Throttle({ default: { ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN ?? 100) } })
+@V1Controller("proposals")
 export class V1ProposalsController {
   constructor(@Inject(ProposalsService) private readonly proposals: ProposalsService) {}
 

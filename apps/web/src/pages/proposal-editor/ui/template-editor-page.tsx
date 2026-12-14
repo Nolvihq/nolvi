@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { EditorError } from "./editor-error";
 import { useTemplate, useUpdateTemplateBodySilent } from "@/entities/template/api";
 import type { Template } from "@/entities/template/model";
 import { ProposalEditor } from "@/features/proposal-editor/ui/editor";
@@ -25,7 +25,7 @@ export function TemplateEditorPage() {
   const { data: template, isPending, isError, refetch } = useTemplate(id);
 
   if (isPending) return <TemplateSkeleton />;
-  if (isError || !template) return <TemplateError onRetry={() => refetch()} />;
+  if (isError || !template) return <EditorError onRetry={() => refetch()} />;
 
   return <LoadedTemplateEditor key={template.id} template={template} />;
 }
@@ -108,19 +108,6 @@ function TemplateSkeleton() {
       <div className="px-8 py-8">
         <Skeleton className="mx-auto h-[60vh] max-w-3xl" />
       </div>
-    </div>
-  );
-}
-
-function TemplateError({ onRetry }: { onRetry: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-center">
-      <p className="text-sm font-semibold text-red-600">{t("common:states.error.heading")}</p>
-      <p className="text-sm text-slate-500">{t("common:states.error.body")}</p>
-      <Button variant="outline" onClick={onRetry}>
-        {t("common:states.error.retry")}
-      </Button>
     </div>
   );
 }

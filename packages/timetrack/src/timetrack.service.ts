@@ -87,27 +87,37 @@ export class TimetrackService {
     });
   }
 
-  // D-05 : chemin de création UNIQUE avec snapshot (hourlyRate + costRate), réutilisable par le timer
-  // dans SA transaction (pas de transaction propre ici). orgId est injecté par forOrg (withOrgData) — ne
-  // PAS le mettre dans data. Un projectId hors org -> findFirst scopé null -> 404 (IDOR). Un taskId doit
-  // appartenir au projet (Task n'est pas scopée org : le contrôle projet ci-dessus prouve l'org).
-  async createWithin(tx: Tx, userId: string, input: TimeEntryInput): Promise<TimeEntryDto> {
-    const project = await tx.project.findFirst({ where: { id: input.projectId } });
+  // Projet de l'org courante (forOrg) ou 404 : un projectId hors org ressort comme introuvable (IDOR).
+  async requireProject(tx: Tx, projectId: string) {
+    const project = await tx.project.findFirst({ where: { id: projectId } });
     if (!project) {
       throw new NotFoundException({
         message: TIMER_ERRORS.PROJECT_NOT_FOUND,
         i18nKey: TIMER_ERROR_KEYS.PROJECT_NOT_FOUND,
       });
     }
-    if (input.taskId) {
-      const task = await tx.task.findFirst({ where: { id: input.taskId, projectId: input.projectId } });
-      if (!task) {
-        throw new BadRequestException({
-          message: TIME_ENTRY_ERRORS.TASK_NOT_IN_PROJECT,
-          i18nKey: TIME_ENTRY_ERROR_KEYS.TASK_NOT_IN_PROJECT,
-        });
-      }
+    return project;
+  }
+
+  // Une tâche facultative doit appartenir au projet visé, sinon 400.
+  async assertTaskInProject(tx: Tx, projectId: string, taskId: string | null | undefined): Promise<void> {
+    if (!taskId) return;
+    const task = await tx.task.findFirst({ where: { id: taskId, projectId } });
+    if (!task) {
+      throw new BadRequestException({
+        message: TIME_ENTRY_ERRORS.TASK_NOT_IN_PROJECT,
+        i18nKey: TIME_ENTRY_ERROR_KEYS.TASK_NOT_IN_PROJECT,
+      });
     }
+  }
+
+  // D-05 : chemin de création UNIQUE avec snapshot (hourlyRate + costRate), réutilisable par le timer
+  // dans SA transaction (pas de transaction propre ici). orgId est injecté par forOrg (withOrgData) — ne
+  // PAS le mettre dans data. Un projectId hors org -> findFirst scopé null -> 404 (IDOR). Un taskId doit
+  // appartenir au projet (Task n'est pas scopée org : le contrôle projet ci-dessus prouve l'org).
+  async createWithin(tx: Tx, userId: string, input: TimeEntryInput): Promise<TimeEntryDto> {
+    const project = await this.requireProject(tx, input.projectId);
+    await this.assertTaskInProject(tx, input.projectId, input.taskId);
     const profile = await tx.memberProfile.findFirst({ where: { userId } });
     const payload: OrgScopedCreate<Prisma.TimeEntryUncheckedCreateInput> = {
       projectId: input.projectId,

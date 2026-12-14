@@ -1,6 +1,6 @@
 import type { OrgExportDto, OrgExportListDto } from "@nolvi/shared";
 import { ACCOUNT_ERROR_CODE } from "@nolvi/shared";
-import { ApiError } from "@/shared/api/client";
+import { ApiError, apiErrorCode } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 import { formatDateParis } from "@/entities/invoice/model";
 
@@ -82,18 +82,12 @@ function viewForCode(code: string): DeletionErrorView | undefined {
   }
 }
 
-function errorCode(error: ApiError): string | null {
-  if (typeof error.body !== "object" || error.body === null) return null;
-  const { code } = error.body as { code?: unknown };
-  return typeof code === "string" ? code : null;
-}
-
 /** Phrase d'un refus de suppression. Le message du serveur n'est jamais repris. */
 export function deletionErrorView(error: unknown): DeletionErrorView {
   if (error instanceof ApiError) {
     if (error.status === HTTP_TOO_MANY_REQUESTS) return unscoped(i18n.t("settings-data:delete.errors.too_many_attempts"));
     if (error.status === HTTP_SERVICE_UNAVAILABLE) return unscoped(i18n.t("settings-data:delete.errors.unavailable"));
-    const code = errorCode(error);
+    const code = apiErrorCode(error);
     const known = code === null ? undefined : viewForCode(code);
     if (known) return known;
   }

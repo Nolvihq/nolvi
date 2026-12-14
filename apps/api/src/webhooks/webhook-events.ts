@@ -14,8 +14,6 @@ export const WEBHOOK_EVENTS = [
   "payment.received",
 ] as const;
 
-export type WebhookEventName = (typeof WEBHOOK_EVENTS)[number];
-
 // ---------------------------------------------------------------------------
 // Typed payload interfaces — champs whitelistés, aucune fuite cross-tenant
 // ---------------------------------------------------------------------------

@@ -1,21 +1,15 @@
 import {
-  Controller,
   Get,
   Inject,
   NotFoundException,
   Param,
   Query,
 } from "@nestjs/common";
-import { Throttle } from "@nestjs/throttler";
-import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
-import { UseFilters, UseGuards } from "@nestjs/common";
 import { ProjectsService } from "@nolvi/projects";
 import type { ProjectDto } from "@nolvi/shared";
-import { ApiKeyGuard } from "./guards/api-key.guard";
-import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
+import { V1Controller } from "./decorators/v1-controller.decorator";
 import { ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
-import { V1ExceptionFilter } from "./v1-exception.filter";
 import { PaginationDto } from "./dto/pagination.dto";
 import { ok, paginated } from "./api-response";
 
@@ -38,11 +32,7 @@ function toPublicProject(project: ProjectDto): PublicProject {
   return rest;
 }
 
-@Controller("api/v1/projects")
-@AllowAnonymous()
-@UseFilters(V1ExceptionFilter)
-@UseGuards(ApiKeyGuard, ApiKeyThrottlerGuard)
-@Throttle({ default: { ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN ?? 100) } })
+@V1Controller("projects")
 export class V1ProjectsController {
   constructor(@Inject(ProjectsService) private readonly projects: ProjectsService) {}
 

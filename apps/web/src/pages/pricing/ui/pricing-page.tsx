@@ -27,8 +27,7 @@ import {
   AlertDialogTitle,
 } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
 import { EM_DASH, formatEur } from "@/shared/lib/format";
 import { PricingItemDialog } from "@/features/create-pricing-item/ui/pricing-item-dialog";
@@ -43,8 +42,6 @@ import type { PricingItem } from "@/entities/pricing-item/model";
 // Dialog edit, 4 états obligatoires. Suppression via AlertDialog snapshot-rassurant ("Les devis
 // existants ne sont pas affectés (valeurs figées)") déclenchée depuis un DropdownMenu de ligne.
 // Réutilise VERBATIM le pattern Data Table + Create/Edit Dialog de Phase 2.
-
-const SKELETON_ROWS = 5;
 
 export function PricingPage() {
   const { t } = useTranslation();
@@ -176,20 +173,7 @@ export function PricingPage() {
 }
 
 function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="ml-auto h-4 w-24" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-40", "h-4 w-20", "ml-auto h-4 w-24"]} />;
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {

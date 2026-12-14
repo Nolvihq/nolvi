@@ -15,12 +15,12 @@ import {
   AlertDialogTitle,
 } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
+import { apiErrorCode } from "@/shared/api/client";
 import { toast } from "@/shared/ui/sonner";
 import { CLIENT_ORGS_KEY } from "@/entities/client-org/api";
 import { formatEur } from "@/shared/lib/format-eur";
 import { useCreateCreditNote } from "@/entities/invoice/api";
 import {
-  apiErrorCode,
   citedByFromError,
   legalMissingFromError,
   mutationErrorMessage,

@@ -3,9 +3,10 @@
 // vérifie un vrai export à la recette.
 
 import { parseAmountToCents } from "./amount";
-import { maxDay, parseBankDate } from "./date";
+import { parseBankDate } from "./date";
 import { BankParseError, type BankParseErrorCode } from "./errors";
-import { LABEL_MAX_LENGTH, PAYER_MAX_LENGTH, cleanText, maskAccountId } from "./normalize";
+import { LABEL_MAX_LENGTH, PAYER_MAX_LENGTH, cleanText } from "./normalize";
+import { mergeStatementReads, type StatementRead } from "./statement-merge";
 import type { ParsedCredit, ParsedStatement } from "./types";
 import { child, childrenNamed, decodeReferencesLeniently, lineOfOffset, path, readXml } from "./xml-reader";
 
@@ -39,14 +40,6 @@ interface RawStatement {
   at: Location;
   header: Partial<Record<HeaderTag, Leaf>>;
   transactions: RawTransaction[];
-}
-
-interface StatementRead {
-  accountId: string | null;
-  credits: ParsedCredit[];
-  skipped: number;
-  periodFrom: string | null;
-  periodTo: string | null;
 }
 
 function failure(code: BankParseErrorCode, at: Location, element: string, text: string): BankParseError {
@@ -213,21 +206,5 @@ export function parseOfx(text: string): ParsedStatement {
   if (statements.length === 0) throw new BankParseError("ofx_no_statement");
 
   const reads = statements.map((statement) => readStatementBlock(statement, text));
-  let periodFrom: string | null = null;
-  let periodTo: string | null = null;
-  for (const read of reads) {
-    if (read.periodFrom !== null && (periodFrom === null || read.periodFrom < periodFrom)) periodFrom = read.periodFrom;
-    if (read.periodTo !== null) periodTo = periodTo === null ? read.periodTo : maxDay(periodTo, read.periodTo);
-  }
-  if (periodTo === null) throw new BankParseError("no_statement_date");
-
-  const firstAccount = reads[0]?.accountId ?? null;
-  return {
-    format: "OFX",
-    accountLabel: firstAccount === null ? null : maskAccountId(firstAccount),
-    periodFrom,
-    periodTo,
-    credits: reads.flatMap((read) => read.credits),
-    skippedNonCredit: reads.reduce((total, read) => total + read.skipped, 0),
-  };
+  return mergeStatementReads("OFX", reads);
 }

@@ -16,7 +16,7 @@ import { i18n } from "@/shared/i18n";
 import { toAppLanguage } from "@/shared/i18n/language";
 import { formatNumber, intlLocale } from "@/shared/lib/format";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import {
   ChartContainer,
   ChartLegend,
@@ -32,7 +32,6 @@ import { isForbidden } from "./owner-only-state";
 // Onglet CA (PROFIT-02, 04-UI-SPEC Surface 2). Les totaux KPI viennent du serveur : l'UI ne somme jamais
 // de montants. `Number()` ne sert qu'au dessin des barres ; tooltips et tableau affichent la chaîne d'origine.
 
-const SKELETON_ROWS = 5;
 const CHART_HEIGHT_CLASS = "h-[280px] w-full";
 const Y_AXIS_WIDTH = 64;
 const BAR_GAP = 4;
@@ -253,16 +252,7 @@ function LoadingState() {
       </div>
       <Skeleton className="mb-6 h-[280px] w-full rounded-lg" />
       <TableContainer>
-        {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-          <div
-            key={i}
-            className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-          >
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="ml-auto h-4 w-24" />
-            <Skeleton className="h-4 w-24" />
-          </div>
-        ))}
+        <SkeletonRows cells={["h-4 w-32", "ml-auto h-4 w-24", "h-4 w-24"]} />
       </TableContainer>
     </div>
   );

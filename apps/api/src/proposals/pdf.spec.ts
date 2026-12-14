@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootTestApp } from "../test-app";
 
 // e2e PDF (PROP-07) — Postgres RÉEL + Chromium RÉEL via test-app.ts, AUCUN mock du PDF (CLAUDE.md :
-// ne pas mocker les vraies I/O). bootTestApp boote l'AppModule qui inclut PdfService -> son
-// onModuleInit lance Puppeteer (Chromium téléchargé en dev hôte, /usr/bin/chromium en conteneur).
+// ne pas mocker les vraies I/O). bootTestApp boote l'AppModule qui inclut PdfService -> le premier rendu
+// lance Puppeteer (Chromium téléchargé en dev hôte, /usr/bin/chromium en conteneur).
 //
 // Prouve :
 //  - GET /api/proposals/:id/pdf -> 200, Content-Type application/pdf, body non vide commençant par "%PDF"
@@ -13,7 +13,7 @@ import { bootTestApp } from "../test-app";
 //
 // GATING : en dev hôte, Puppeteer utilise le Chromium qu'il a téléchargé (pas de skip attendu). Si
 // l'environnement ne peut PAS lancer Chromium du tout (CI minimal sans browser ET sans
-// PUPPETEER_EXECUTABLE_PATH), le boot de l'app échouerait sur onModuleInit — documenté dans le SUMMARY.
+// PUPPETEER_EXECUTABLE_PATH), les rendus PDF de ce fichier échouent (le boot de l'app, lui, passe).
 
 const SIGNUP = "/api/auth/sign-up/email";
 const CREATE_ORG = "/api/auth/organization/create";

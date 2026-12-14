@@ -4,9 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/shared/ui/tabs";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import {
   Table,
   TableBody,
@@ -35,8 +34,6 @@ import { DeleteEndpointDialog } from "@/features/delete-webhook-endpoint/ui/dele
 // Structure FSD couche `pages`. 3 onglets : Clés API / Endpoints / Livraisons.
 // isViewer = rôle membre lu via useSessionRole — UI gating défense en profondeur uniquement
 // (le RolesGuard serveur est l'autorité — T-5-ui-viewer).
-
-const SKELETON_ROWS = 5;
 
 // ─── Panel 1: Clés API ────────────────────────────────────────────────────────
 
@@ -331,51 +328,15 @@ function DeliveriesPanel({ isViewer }: DeliveriesPanelProps) {
 // ─── Shared loading / empty / error states ────────────────────────────────────
 
 function KeysLoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div key={i} className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="ml-auto h-4 w-20" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-32", "h-4 w-28", "h-4 w-20", "h-4 w-16", "ml-auto h-4 w-20"]} />;
 }
 
 function EndpointsLoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div key={i} className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0">
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-4 w-10" />
-          <Skeleton className="ml-auto h-4 w-20" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-48", "h-4 w-40", "h-4 w-10", "ml-auto h-4 w-20"]} />;
 }
 
 function DeliveriesLoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div key={i} className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-4 w-10" />
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="ml-auto h-4 w-16" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-24", "h-4 w-32", "h-4 w-16", "h-4 w-10", "h-4 w-28", "ml-auto h-4 w-16"]} />;
 }
 
 interface EmptyStateProps {

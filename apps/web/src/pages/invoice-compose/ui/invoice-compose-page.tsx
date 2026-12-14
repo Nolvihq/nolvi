@@ -12,7 +12,8 @@ import { toast } from "@/shared/ui/sonner";
 import { useClientOrgs } from "@/entities/client-org/api";
 import { useAvailableDeposits, useCreateInvoice, useInvoices } from "@/entities/invoice/api";
 import { AVAILABLE_DEPOSITS_KEY, INVOICES_KEY } from "@/entities/invoice/keys";
-import { apiErrorCode, conflictInvoiceId, mutationErrorMessage } from "@/entities/invoice/model";
+import { apiErrorCode } from "@/shared/api/client";
+import { conflictInvoiceId, mutationErrorMessage } from "@/entities/invoice/model";
 import {
   legalIdentityUnavailableMessage,
   selectionRequiredMessage,

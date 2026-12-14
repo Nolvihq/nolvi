@@ -1,5 +1,5 @@
 import type { OrgExportDto, OrgExportListDto } from "@nolvi/shared";
-import { ApiError } from "@/shared/api/client";
+import { ApiError, apiErrorCode } from "@/shared/api/client";
 import { i18n, toAppLanguage } from "@/shared/i18n";
 import { formatNumber, intlLocale } from "@/shared/lib/format";
 
@@ -213,12 +213,6 @@ const PERIOD_INVALID = "PERIOD_INVALID";
 
 function smtpMessage(): string {
   return i18n.t("settings-data:exports.errors.smtp");
-}
-
-function apiErrorCode(error: unknown): string | null {
-  if (!(error instanceof ApiError) || typeof error.body !== "object" || error.body === null) return null;
-  const { code } = error.body as { code?: unknown };
-  return typeof code === "string" ? code : null;
 }
 
 /** 409 EXPORT_IN_PROGRESS : un export est déjà en préparation, l'état de la liste suffit à le dire. */

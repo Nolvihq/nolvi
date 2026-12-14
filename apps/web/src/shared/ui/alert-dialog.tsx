@@ -7,7 +7,6 @@ import { cn } from "@/shared/lib/utils";
 // destructive en variante red-600. Radix garantit le focus-trap + a11y (role alertdialog).
 
 export const AlertDialog = AlertDialogPrimitive.Root;
-export const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
 export const AlertDialogCancel = AlertDialogPrimitive.Cancel;
 export const AlertDialogAction = AlertDialogPrimitive.Action;
 

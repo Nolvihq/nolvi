@@ -30,8 +30,6 @@ export const projectStatusFormSchema = z.object({
   status: z.enum(PROJECT_STATUS_VALUES as [ProjectStatus, ...ProjectStatus[]]),
 });
 
-export type ProjectStatusFormValues = z.output<typeof projectStatusFormSchema>;
-
 // --- Taux horaire du projet (D-01, D-04, D-05, D-18) -------------------------------------------------
 // Le taux reste une chaîne Decimal de bout en bout : jamais de Number, le serveur est l'autorité.
 

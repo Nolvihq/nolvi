@@ -35,8 +35,7 @@ import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
 import { EM_DASH, formatDate } from "@/shared/lib/format";
 import { useProposals, useCreateProposal } from "@/entities/proposal/api";
@@ -53,7 +52,6 @@ import { AiDisabledHint, AiDisabledNotice } from "@/features/generate-proposal/u
 // + titre) -> useCreateProposal (corps vide) -> navigate vers l'éditeur. Row -> /proposals/:id.
 // Le nom du deal est résolu côté web (le contrat serveur ne renvoie que dealId — pattern Phase 2).
 
-const SKELETON_ROWS = 5;
 const EMPTY_BODY_JSON = { type: "doc", content: [] };
 
 export function ProposalsPage() {
@@ -287,21 +285,7 @@ function CreateProposalDialog({
 }
 
 function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="ml-auto h-4 w-24" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-48", "h-4 w-32", "h-4 w-20", "ml-auto h-4 w-24"]} />;
 }
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {

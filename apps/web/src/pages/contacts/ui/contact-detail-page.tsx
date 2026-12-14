@@ -4,23 +4,18 @@ import { useTranslation } from "react-i18next";
 import { Upload, Loader2, FileText, Image, Archive, File } from "lucide-react";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Badge } from "@/shared/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/shared/ui/table";
 import { toast } from "@/shared/ui/sonner";
 import { i18n } from "@/shared/i18n";
-import { formatDate, formatEur } from "@/shared/lib/format";
+import { formatDate } from "@/shared/lib/format";
 import { useActiveRole } from "@/shared/lib/use-is-owner";
 import { PortalAccessSection } from "@/features/portal-access/ui/portal-access-section";
 import { useContactOverview } from "@/entities/client-org/api";
+import {
+  OverviewDealsSection,
+  OverviewStatusSection,
+  type OverviewLabels,
+} from "@/entities/client-org/ui/overview-sections";
 import { ActivityTimeline } from "@/features/deal-activity/ui/activity-timeline";
-import type { OverviewDealDto, OverviewProposalDto, OverviewProjectDto } from "@nolvi/shared";
 
 // Vue 360 d'un contact (/contacts/:id). CRM-07.
 // Header nom + email + badge ClientOrg violet (si rattaché).
@@ -54,6 +49,13 @@ export function ContactDetailPage() {
   // NE PAS passer undefined ni un dealId hardcodé à ActivityTimeline.
   const mostRecentDealId = deals[0]?.id ?? null;
 
+  const overviewLabels: OverviewLabels = {
+    colTitle: t("crm:contacts.detail.col_title"),
+    colStatus: t("crm:contacts.detail.col_status"),
+    colAmount: t("crm:contacts.detail.col_amount"),
+    empty: t("crm:contacts.detail.empty_section"),
+  };
+
   return (
     <div>
       <header className="mb-8">
@@ -66,41 +68,17 @@ export function ContactDetailPage() {
         </div>
       </header>
 
-      {/* Section Deals */}
-      <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("crm:contacts.detail.deals_heading")}</h2>
-        <TableContainer>
-          {deals.length === 0 ? (
-            <EmptySectionState />
-          ) : (
-            <DealsTable deals={deals} />
-          )}
-        </TableContainer>
-      </section>
-
-      {/* Section Propositions */}
-      <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("crm:contacts.detail.proposals_heading")}</h2>
-        <TableContainer>
-          {proposals.length === 0 ? (
-            <EmptySectionState />
-          ) : (
-            <ProposalsTable proposals={proposals} />
-          )}
-        </TableContainer>
-      </section>
-
-      {/* Section Projets */}
-      <section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-700">{t("crm:contacts.detail.projects_heading")}</h2>
-        <TableContainer>
-          {projects.length === 0 ? (
-            <EmptySectionState />
-          ) : (
-            <ProjectsTable projects={projects} />
-          )}
-        </TableContainer>
-      </section>
+      <OverviewDealsSection heading={t("crm:contacts.detail.deals_heading")} labels={overviewLabels} deals={deals} />
+      <OverviewStatusSection
+        heading={t("crm:contacts.detail.proposals_heading")}
+        labels={overviewLabels}
+        rows={proposals}
+      />
+      <OverviewStatusSection
+        heading={t("crm:contacts.detail.projects_heading")}
+        labels={overviewLabels}
+        rows={projects}
+      />
 
       {/* Section Activité — ActivityTimeline du deal le plus récent.
           mostRecentDealId null = contact sans deal = empty-state ; pas de crash, pas d'appel /deals/undefined/activities. */}
@@ -121,81 +99,6 @@ export function ContactDetailPage() {
       {/* Accès portail (D-06.4, Surface 4 UI-SPEC) : écriture, masqué pour le viewer */}
       {!isViewer && <PortalAccessSection contact={{ id: contact.id, email: contact.email }} />}
     </div>
-  );
-}
-
-function DealsTable({ deals }: { deals: OverviewDealDto[] }) {
-  const { t } = useTranslation();
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("crm:contacts.detail.col_title")}</TableHead>
-          <TableHead>{t("crm:contacts.detail.col_status")}</TableHead>
-          <TableHead className="text-right">{t("crm:contacts.detail.col_amount")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {deals.map((deal) => (
-          <TableRow key={deal.id} className="h-10">
-            <TableCell className="font-medium">{deal.title}</TableCell>
-            <TableCell className="text-slate-500">{deal.status}</TableCell>
-            <TableCell className="text-right tabular-nums">{formatEur(deal.amount)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function ProposalsTable({ proposals }: { proposals: OverviewProposalDto[] }) {
-  const { t } = useTranslation();
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("crm:contacts.detail.col_title")}</TableHead>
-          <TableHead>{t("crm:contacts.detail.col_status")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {proposals.map((p) => (
-          <TableRow key={p.id} className="h-10">
-            <TableCell className="font-medium">{p.title}</TableCell>
-            <TableCell className="text-slate-500">{p.status}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function ProjectsTable({ projects }: { projects: OverviewProjectDto[] }) {
-  const { t } = useTranslation();
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("crm:contacts.detail.col_title")}</TableHead>
-          <TableHead>{t("crm:contacts.detail.col_status")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {projects.map((p) => (
-          <TableRow key={p.id} className="h-10">
-            <TableCell className="font-medium">{p.title}</TableCell>
-            <TableCell className="text-slate-500">{p.status}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function EmptySectionState() {
-  const { t } = useTranslation();
-  return (
-    <p className="py-4 text-center text-sm text-slate-400">{t("crm:contacts.detail.empty_section")}</p>
   );
 }
 

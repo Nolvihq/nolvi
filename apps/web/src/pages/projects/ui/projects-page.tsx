@@ -11,8 +11,7 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { Badge } from "@/shared/ui/badge";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import { EM_DASH, formatDate, formatNumber } from "@/shared/lib/format";
 import { useProjects } from "@/entities/project/api";
 import { PROJECT_STATUS_META } from "@/entities/project/status";
@@ -21,8 +20,6 @@ import { PROJECT_STATUS_META } from "@/entities/project/status";
 // Pattern identique à deals-page : header h1, TableContainer, 4 états (loading/error/empty/data).
 // Pas de filtre ni de CTA "Nouveau projet" — les projets sont créés automatiquement à la signature.
 // Clic sur ligne → /projects/:id (navigate, pas de dialog).
-
-const SKELETON_ROWS = 5;
 
 // Montant et date passent par shared/lib/format : les formateurs sont construits à l'appel dans la langue active.
 function formatBudget(total: string, currency: string): string {
@@ -97,22 +94,7 @@ export function ProjectsPage() {
 }
 
 function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="ml-auto h-4 w-24" />
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-24" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-48", "h-4 w-20", "ml-auto h-4 w-24", "h-4 w-32", "h-4 w-24"]} />;
 }
 
 function EmptyState() {

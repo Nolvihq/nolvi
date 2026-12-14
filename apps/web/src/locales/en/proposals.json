@@ -84,8 +84,7 @@
     "dismiss": "Dismiss"
   },
   "toast": {
-    "created": "Proposal created",
-    "deleted": "Proposal deleted"
+    "created": "Proposal created"
   },
   "errors": {
     "save_failed": "Could not save. Try again.",

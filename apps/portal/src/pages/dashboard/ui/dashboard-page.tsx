@@ -8,7 +8,7 @@ import { buttonVariants } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Separator } from "@/shared/ui/separator";
 import { portalApi, PortalUnauthorizedError, type PortalFileDto } from "@/shared/lib/api";
-import { usePortalLang } from "@/shared/lib/use-portal-lang";
+import { LanguageToggle } from "@/shared/ui/language-toggle";
 import { formatFileSize, formatMoney } from "@/shared/lib/format";
 import { PROPOSAL_STATUS_META } from "@/entities/proposal/status";
 import { PROJECT_STATUS_META } from "@/entities/project/status";
@@ -48,7 +48,6 @@ function usePortalQuery<T>(key: string, fn: () => Promise<T>) {
 
 export function DashboardPage() {
   const { t } = useTranslation();
-  const { lang, switchPortalLang } = usePortalLang();
 
   const proposalsQuery = usePortalQuery("proposals", portalApi.proposals);
   const projectQuery = usePortalQuery("project", portalApi.project);
@@ -299,29 +298,7 @@ export function DashboardPage() {
 
         <footer className="mt-8 text-center text-xs text-slate-500">
           <p>{t("portal:footer")}</p>
-
-          {/* Toggle FR/EN — Surface 4 (07-UI-SPEC) */}
-          <div
-            role="group"
-            aria-label={t("common:language.switch_label")}
-            className="mt-4 flex justify-center gap-3 text-xs text-slate-500"
-          >
-            <button
-              aria-pressed={lang === "fr"}
-              className={`underline-offset-2 ${lang === "fr" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
-              onClick={() => switchPortalLang("fr")}
-            >
-              {t("common:lang_toggle.fr")}
-            </button>
-            <span aria-hidden="true">·</span>
-            <button
-              aria-pressed={lang === "en"}
-              className={`underline-offset-2 ${lang === "en" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
-              onClick={() => switchPortalLang("en")}
-            >
-              {t("common:lang_toggle.en")}
-            </button>
-          </div>
+          <LanguageToggle />
         </footer>
       </main>
     </div>

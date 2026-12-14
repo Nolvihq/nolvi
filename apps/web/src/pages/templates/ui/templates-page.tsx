@@ -44,8 +44,7 @@ import {
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
-import { Skeleton } from "@/shared/ui/skeleton";
-import { PageError } from "@/shared/ui/page-states";
+import { PageError, SkeletonRows } from "@/shared/ui/page-states";
 import { cn } from "@/shared/lib/utils";
 import { i18n } from "@/shared/i18n";
 import { formatDate } from "@/shared/lib/format";
@@ -65,8 +64,6 @@ import { useDeals } from "@/entities/deal/api";
 // jamais hardcodé : une proposition appartient à un deal) -> navigate vers l'éditeur (Plan 05) + toast.
 // DropdownMenu par ligne : Renommer (Dialog) + Supprimer (AlertDialog). CTA "Nouveau template" crée un
 // template vierge puis navigue vers l'éditeur de template (Plan 05). 4 états obligatoires.
-
-const SKELETON_ROWS = 5;
 
 export function TemplatesPage() {
   const { t } = useTranslation();
@@ -390,20 +387,7 @@ function RenameTemplateDialog({ template, onOpenChange }: RenameTemplateDialogPr
 }
 
 function LoadingState() {
-  return (
-    <div>
-      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-4 border-b border-slate-100 px-4 last:border-0"
-        >
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="ml-auto h-4 w-40" />
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonRows cells={["h-4 w-48", "h-4 w-24", "ml-auto h-4 w-40"]} />;
 }
 
 function EmptyState({ onCreate, disabled }: { onCreate: () => void; disabled: boolean }) {

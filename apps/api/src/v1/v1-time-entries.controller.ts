@@ -1,18 +1,14 @@
-import { BadRequestException, Body, Controller, Get, Inject, NotFoundException, Post, Query, UseFilters, UseGuards } from "@nestjs/common";
-import { Throttle } from "@nestjs/throttler";
-import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
+import { BadRequestException, Body, Get, Inject, NotFoundException, Post, Query } from "@nestjs/common";
 import { validateWindow, type TimeEntryViewDto } from "@nolvi/shared";
 import { TimetrackService } from "@nolvi/timetrack";
 import { TimeEntriesReadService } from "../time-entries/time-entries-read.service";
 import { CreateTimeEntryDto } from "../time-entries/dto/create-time-entry.dto";
 import { ListTimeEntriesQuery } from "../time-entries/dto/list-time-entries.query";
-import { ApiKeyGuard } from "./guards/api-key.guard";
-import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
+import { V1Controller } from "./decorators/v1-controller.decorator";
 import { ApiKeyId, ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
 import { McpAuditService } from "../mcp/mcp-audit.service";
 import { recordV1Write, V1_AUDIT_TOOLS } from "./v1-audit";
-import { V1ExceptionFilter } from "./v1-exception.filter";
 import { ok, paginated } from "./api-response";
 import { PaginationDto } from "./dto/pagination.dto";
 
@@ -44,11 +40,7 @@ function withoutHourlyRate<T extends { hourlyRate: string }>(entry: T): Omit<T, 
 //
 // Enregistré dans AppModule (V1_APP_CONTROLLERS) et non dans V1Module : TimeEntriesReadService est un provider plat
 // d'AppModule. Isolation org : l'orgId ne vient que de @ApiOrg().
-@Controller("api/v1/time-entries")
-@AllowAnonymous()
-@UseFilters(V1ExceptionFilter)
-@UseGuards(ApiKeyGuard, ApiKeyThrottlerGuard)
-@Throttle({ default: { ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN ?? 100) } })
+@V1Controller("time-entries")
 export class V1TimeEntriesController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(

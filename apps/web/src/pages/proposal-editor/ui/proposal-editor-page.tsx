@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Download } from "lucide-react";
 import { Button } from "@/shared/ui/button";
+import { EditorError } from "./editor-error";
 import { Badge } from "@/shared/ui/badge";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { cn } from "@/shared/lib/utils";
@@ -135,19 +136,6 @@ function EditorSkeleton() {
         <Skeleton className="h-[60vh] flex-1" />
         <Skeleton className="h-[60vh] lg:w-[420px]" />
       </div>
-    </div>
-  );
-}
-
-function EditorError({ onRetry }: { onRetry: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-center">
-      <p className="text-sm font-semibold text-red-600">{t("common:states.error.heading")}</p>
-      <p className="text-sm text-slate-500">{t("common:states.error.body")}</p>
-      <Button variant="outline" onClick={onRetry}>
-        {t("common:states.error.retry")}
-      </Button>
     </div>
   );
 }

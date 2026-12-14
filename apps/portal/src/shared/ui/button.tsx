@@ -1,6 +1,4 @@
-import * as React from "react";
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@/shared/lib/utils";
+import { cva } from "class-variance-authority";
 
 // Button — composant shadcn/ui (couche `shared/ui` de la FSD). Câblé pour la page magic-link
 // (04-UI-SPEC §Design System). Aucune logique métier.
@@ -22,16 +20,3 @@ export const buttonVariants = cva(
     defaultVariants: { variant: "default", size: "default" },
   },
 );
-
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {}
-
-export function Button({ className, variant, size, ...props }: ButtonProps) {
-  return (
-    <button
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
-  );
-}

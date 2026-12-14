@@ -1,13 +1,12 @@
 import { LinkIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { usePortalLang } from "@/shared/lib/use-portal-lang";
+import { LanguageToggle } from "@/shared/ui/language-toggle";
 
 // Screen 3 — Écran 401 uniforme (anti-énumération T-4-ui-enum).
 // Même message exact pour token inconnu, expiré, ou déjà consommé.
 // Aucun bouton retry, aucun input. Focus initial sur h1 (accessibilité).
 export function Error401Page() {
   const { t } = useTranslation();
-  const { lang, switchPortalLang } = usePortalLang();
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -25,29 +24,7 @@ export function Error401Page() {
         </p>
         <footer className="mt-8 text-xs text-slate-500">
           <p>{t("portal:footer")}</p>
-
-          {/* Toggle FR/EN — Surface 4 (07-UI-SPEC) */}
-          <div
-            role="group"
-            aria-label={t("common:language.switch_label")}
-            className="mt-4 flex justify-center gap-3 text-xs text-slate-500"
-          >
-            <button
-              aria-pressed={lang === "fr"}
-              className={`underline-offset-2 ${lang === "fr" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
-              onClick={() => switchPortalLang("fr")}
-            >
-              {t("common:lang_toggle.fr")}
-            </button>
-            <span aria-hidden="true">·</span>
-            <button
-              aria-pressed={lang === "en"}
-              className={`underline-offset-2 ${lang === "en" ? "font-semibold text-slate-900 underline" : "hover:underline"}`}
-              onClick={() => switchPortalLang("en")}
-            >
-              {t("common:lang_toggle.en")}
-            </button>
-          </div>
+          <LanguageToggle />
         </footer>
       </main>
     </div>

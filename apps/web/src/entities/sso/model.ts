@@ -9,7 +9,7 @@ import {
   type SsoProviderDto,
   type UpdateSsoProviderInput,
 } from "@nolvi/shared";
-import { ApiError } from "@/shared/api/client";
+import { ApiError, apiErrorCode } from "@/shared/api/client";
 import { i18n } from "@/shared/i18n";
 
 // Règles pures du formulaire SSO (SSO-01) : format, erreurs d'API, état de la page. Aucun message du serveur
@@ -52,17 +52,9 @@ export type SsoErrorMessageKey =
   | "settings-sso:errors.rate_limited"
   | "settings-sso:errors.generic";
 
-function errorCode(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return null;
-  const body = error.body;
-  if (typeof body !== "object" || body === null) return null;
-  const code = (body as { code?: unknown }).code;
-  return typeof code === "string" ? code : null;
-}
-
 // Clés littérales : les garde-fous i18n lisent chaque clé, aucune n'est construite à partir du code reçu.
 export function ssoErrorMessageKey(error: unknown): SsoErrorMessageKey {
-  switch (errorCode(error)) {
+  switch (apiErrorCode(error)) {
     case SSO_ERROR_CODE.PROVIDER_ID_TAKEN:
       return "settings-sso:errors.provider_id_taken";
     case SSO_ERROR_CODE.PROVIDER_ID_RESERVED:
@@ -113,7 +105,7 @@ function failedDomain(error: unknown, domains: readonly string[]): string | null
 // Le texte du serveur n'est jamais affiché : la clé vient du code et du statut. Le domaine du corps est une donnée non
 // fiable, gardée seulement si elle est l'un des domaines du fournisseur. Clés littérales pour les gardes i18n.
 export function ssoVerificationError(error: unknown, domains: readonly string[]): SsoVerificationError {
-  switch (errorCode(error)) {
+  switch (apiErrorCode(error)) {
     case SSO_ERROR_CODE.DOMAIN_VERIFICATION_FAILED: {
       const domain = failedDomain(error, domains);
       return domain === null
@@ -138,7 +130,7 @@ export type SsoField = "providerId" | "issuer" | "clientId" | "clientSecret" | "
 
 // Champ à marquer invalide et à focaliser quand l'erreur du serveur le désigne.
 export function ssoErrorField(error: unknown): "providerId" | "issuer" | "clientId" | null {
-  switch (errorCode(error)) {
+  switch (apiErrorCode(error)) {
     case SSO_ERROR_CODE.IDENTITY_LOCKED:
       return "clientId";
     case SSO_ERROR_CODE.PROVIDER_ID_TAKEN:

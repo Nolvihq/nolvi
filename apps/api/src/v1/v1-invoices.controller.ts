@@ -1,6 +1,4 @@
-import { Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Query, UseFilters, UseGuards } from "@nestjs/common";
-import { Throttle } from "@nestjs/throttler";
-import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
+import { Get, Inject, NotFoundException, Param, ParseUUIDPipe, Query } from "@nestjs/common";
 import { InvoicesReadService } from "../invoices/invoices-read.service";
 import {
   withoutBankDetailState,
@@ -8,11 +6,9 @@ import {
   withoutTransmission,
   withoutTransmissionFlags,
 } from "../invoices/public-invoice-view";
-import { ApiKeyGuard } from "./guards/api-key.guard";
-import { ApiKeyThrottlerGuard } from "./guards/api-key-throttler.guard";
 import { ApiOrg } from "./decorators/api-org.decorator";
+import { V1Controller } from "./decorators/v1-controller.decorator";
 import { ApiKeyUser, requireApiKeyCreator } from "./api-key-principal";
-import { V1ExceptionFilter } from "./v1-exception.filter";
 import { ok, paginated } from "./api-response";
 import { InvoicesQueryV1Dto } from "./dto/invoices-query.dto";
 
@@ -31,11 +27,7 @@ import { InvoicesQueryV1Dto } from "./dto/invoices-query.dto";
 //
 // Isolation org (T-02.1-20) : l'orgId ne vient que de @ApiOrg(). Id inconnu, d'une autre organisation ou mal formé :
 // le même 404.
-@Controller("api/v1/invoices")
-@AllowAnonymous()
-@UseFilters(V1ExceptionFilter)
-@UseGuards(ApiKeyGuard, ApiKeyThrottlerGuard)
-@Throttle({ default: { ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN ?? 100) } })
+@V1Controller("invoices")
 export class V1InvoicesController {
   // @Inject explicite : esbuild (build + vitest) n'émet pas design:paramtypes -> token DI requis.
   constructor(@Inject(InvoicesReadService) private readonly invoicesRead: InvoicesReadService) {}

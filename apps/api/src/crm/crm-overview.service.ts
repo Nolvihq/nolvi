@@ -65,56 +65,7 @@ export class CrmOverviewService {
           : String(contactRow.updatedAt),
     };
 
-    // Deals du contact dans l'org (double isolation contactId + orgId).
-    // orderBy createdAt desc : garantit deals[0] = deal le plus récent (l'UI 360 monte
-    // ActivityTimeline sur deals[0]?.id — sans tri, l'ordre Postgres est non déterministe).
-    const dealRows = await db
-      .selectFrom("Deal")
-      .where("Deal.contactId", "=", contactId)
-      .where("Deal.orgId", "=", orgId)
-      .select(["Deal.id", "Deal.title", "Deal.status", "Deal.amount"])
-      .orderBy("Deal.createdAt", "desc")
-      .execute();
-
-    const deals: OverviewDealDto[] = dealRows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      status: row.status as OverviewDealDto["status"],
-      // Decimal -> string au boundary (Pitfall 2)
-      amount: row.amount != null ? String(row.amount) : null,
-    }));
-
-    // Propositions via innerJoin Deal (pas de Proposal.contactId — Pitfall 4 T-6-12).
-    // Double isolation : Deal.contactId + Proposal.orgId.
-    const proposalRows = await db
-      .selectFrom("Proposal")
-      .innerJoin("Deal", "Deal.id", "Proposal.dealId")
-      .where("Deal.contactId", "=", contactId)
-      .where("Proposal.orgId", "=", orgId)
-      .select(["Proposal.id", "Proposal.title", "Proposal.status"])
-      .execute();
-
-    const proposals: OverviewProposalDto[] = proposalRows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      status: row.status,
-    }));
-
-    // Projets via innerJoin Deal (pas de Project.contactId — Pitfall 4).
-    // Double isolation : Deal.contactId + Project.orgId.
-    const projectRows = await db
-      .selectFrom("Project")
-      .innerJoin("Deal", "Deal.id", "Project.dealId")
-      .where("Deal.contactId", "=", contactId)
-      .where("Project.orgId", "=", orgId)
-      .select(["Project.id", "Project.title", "Project.status"])
-      .execute();
-
-    const projects: OverviewProjectDto[] = projectRows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      status: row.status,
-    }));
+    const { deals, proposals, projects } = await this.loadLinked(orgId, "contactId", contactId);
 
     return { contact, deals, proposals, projects };
   }
@@ -167,52 +118,7 @@ export class CrmOverviewService {
           : String(clientOrgRow.createdAt),
     };
 
-    // Deals rattachés à la ClientOrg (double isolation clientOrgId + orgId).
-    const dealRows = await db
-      .selectFrom("Deal")
-      .where("Deal.clientOrgId", "=", clientOrgId)
-      .where("Deal.orgId", "=", orgId)
-      .select(["Deal.id", "Deal.title", "Deal.status", "Deal.amount"])
-      .orderBy("Deal.createdAt", "desc")
-      .execute();
-
-    const deals: OverviewDealDto[] = dealRows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      status: row.status as OverviewDealDto["status"],
-      amount: row.amount != null ? String(row.amount) : null,
-    }));
-
-    // Propositions via innerJoin Deal WHERE Deal.clientOrgId (Pitfall 4 — via Deal).
-    // Double isolation : Deal.clientOrgId + Proposal.orgId.
-    const proposalRows = await db
-      .selectFrom("Proposal")
-      .innerJoin("Deal", "Deal.id", "Proposal.dealId")
-      .where("Deal.clientOrgId", "=", clientOrgId)
-      .where("Proposal.orgId", "=", orgId)
-      .select(["Proposal.id", "Proposal.title", "Proposal.status"])
-      .execute();
-
-    const proposals: OverviewProposalDto[] = proposalRows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      status: row.status,
-    }));
-
-    // Projets via innerJoin Deal WHERE Deal.clientOrgId (Pitfall 4 — via Deal).
-    const projectRows = await db
-      .selectFrom("Project")
-      .innerJoin("Deal", "Deal.id", "Project.dealId")
-      .where("Deal.clientOrgId", "=", clientOrgId)
-      .where("Project.orgId", "=", orgId)
-      .select(["Project.id", "Project.title", "Project.status"])
-      .execute();
-
-    const projects: OverviewProjectDto[] = projectRows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      status: row.status,
-    }));
+    const { deals, proposals, projects } = await this.loadLinked(orgId, "clientOrgId", clientOrgId);
 
     // contactCount : contacts rattachés à la ClientOrg dans l'org.
     const contactCountResult = await db
@@ -226,5 +132,54 @@ export class CrmOverviewService {
     const dealCount = deals.length;
 
     return { clientOrg, contactCount, dealCount, deals, proposals, projects };
+  }
+
+  // Deals, propositions et projets rattachés à un contact ou à une ClientOrg. Double isolation : la clé de
+  // rattachement du Deal + orgId. Proposal et Project n'ont pas de contactId ni de clientOrgId (Pitfall 4,
+  // T-6-12) : ils passent par innerJoin Deal.
+  private async loadLinked(
+    orgId: string,
+    key: "contactId" | "clientOrgId",
+    id: string,
+  ): Promise<{ deals: OverviewDealDto[]; proposals: OverviewProposalDto[]; projects: OverviewProjectDto[] }> {
+    const dealKey = `Deal.${key}` as const;
+
+    // orderBy createdAt desc : garantit deals[0] = deal le plus récent (l'UI 360 monte
+    // ActivityTimeline sur deals[0]?.id — sans tri, l'ordre Postgres est non déterministe).
+    const dealRows = await db
+      .selectFrom("Deal")
+      .where(dealKey, "=", id)
+      .where("Deal.orgId", "=", orgId)
+      .select(["Deal.id", "Deal.title", "Deal.status", "Deal.amount"])
+      .orderBy("Deal.createdAt", "desc")
+      .execute();
+
+    const proposalRows = await db
+      .selectFrom("Proposal")
+      .innerJoin("Deal", "Deal.id", "Proposal.dealId")
+      .where(dealKey, "=", id)
+      .where("Proposal.orgId", "=", orgId)
+      .select(["Proposal.id", "Proposal.title", "Proposal.status"])
+      .execute();
+
+    const projectRows = await db
+      .selectFrom("Project")
+      .innerJoin("Deal", "Deal.id", "Project.dealId")
+      .where(dealKey, "=", id)
+      .where("Project.orgId", "=", orgId)
+      .select(["Project.id", "Project.title", "Project.status"])
+      .execute();
+
+    return {
+      deals: dealRows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        status: row.status as OverviewDealDto["status"],
+        // Decimal -> string au boundary (Pitfall 2)
+        amount: row.amount != null ? String(row.amount) : null,
+      })),
+      proposals: proposalRows.map((row) => ({ id: row.id, title: row.title, status: row.status })),
+      projects: projectRows.map((row) => ({ id: row.id, title: row.title, status: row.status })),
+    };
   }
 }

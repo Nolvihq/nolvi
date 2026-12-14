@@ -138,17 +138,7 @@ export class ProjectsService {
       data: { status },
     });
 
-    const deal = await db
-      .selectFrom("Deal")
-      .where("orgId", "=", orgId)
-      .where("id", "=", updated.dealId)
-      .select("clientOrgId")
-      .executeTakeFirst();
-
-    return toProjectDto({
-      ...(updated as unknown as ProjectRow),
-      dealClientOrgId: deal?.clientOrgId ?? null,
-    });
+    return this.toDtoWithDeal(orgId, updated);
   }
 
   // G1 (D-01, D-04) : taux horaire du projet + rattrapage des saisies sentinelles.
@@ -177,6 +167,11 @@ export class ProjectsService {
       return next;
     });
 
+    return this.toDtoWithDeal(orgId, updated);
+  }
+
+  // Projet mis à jour -> DTO, avec le client du deal d'origine (lecture Kysely, scopée par orgId).
+  private async toDtoWithDeal(orgId: string, updated: { dealId: string }): Promise<ProjectDto> {
     const deal = await db
       .selectFrom("Deal")
       .where("orgId", "=", orgId)

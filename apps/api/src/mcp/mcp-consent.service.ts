@@ -49,6 +49,19 @@ function isClientError(error: unknown): boolean {
   return typeof status === "number" && status >= 400 && status < 500;
 }
 
+// Consentement OAuth d'une personne pour un client dans une organisation (référence = orgId) ; null s'il n'existe pas.
+export async function findOauthConsent(userId: string, clientId: string, orgId: string) {
+  const { adapter } = await auth.$context;
+  return adapter.findOne<{ scopes?: string[] }>({
+    model: "oauthConsent",
+    where: [
+      { field: "clientId", value: clientId },
+      { field: "userId", value: userId },
+      { field: "referenceId", value: orgId },
+    ],
+  });
+}
+
 @Injectable()
 export class McpConsentService {
   private readonly logger = new Logger(McpConsentService.name);
@@ -178,15 +191,6 @@ export class McpConsentService {
   }
 
   private async grantedScopes(userId: string, clientId: string, orgId: string): Promise<string[]> {
-    const { adapter } = await auth.$context;
-    const consent = await adapter.findOne<{ scopes?: string[] }>({
-      model: "oauthConsent",
-      where: [
-        { field: "clientId", value: clientId },
-        { field: "userId", value: userId },
-        { field: "referenceId", value: orgId },
-      ],
-    });
-    return consent?.scopes ?? [];
+    return (await findOauthConsent(userId, clientId, orgId))?.scopes ?? [];
   }
 }
