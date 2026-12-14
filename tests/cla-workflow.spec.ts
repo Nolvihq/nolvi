@@ -1,3 +1,4 @@
+
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,7 @@ interface WorkflowStep {
 interface WorkflowJob {
   if?: string;
   permissions?: Record<string, string>;
+  "timeout-minutes"?: number;
   steps: WorkflowStep[];
 }
 interface Workflow {
@@ -57,6 +59,15 @@ describe("cla.yml : déclencheurs et permissions (D-13)", () => {
       "pull-requests": "write",
       statuses: "write",
     });
+  });
+
+  it("sets a reasonable timeout for the CLA job", () => {
+    // Arrange
+    const timeout = workflow.jobs.cla["timeout-minutes"];
+
+    // Assert
+    expect(timeout).toBeGreaterThan(0);
+    expect(timeout).toBeLessThanOrEqual(15);
   });
 
   it("filtre le job sur la phrase de signature, recheck et l'événement pull_request_target", () => {

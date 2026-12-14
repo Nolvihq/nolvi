@@ -30,6 +30,7 @@ jobs:
   cla:
     name: cla
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Le job ne tourne que sur la phrase de signature, sur `recheck` ou sur un evenement de pull request.
     # Les pull requests ouvertes par Dependabot ou Renovate sont ignorees : leurs commits n'ont pas d'auteur GitHub
     # (un bot n'est pas un User en GraphQL), l'action retient alors le committer `web-flow`, absent de l'allowlist.
