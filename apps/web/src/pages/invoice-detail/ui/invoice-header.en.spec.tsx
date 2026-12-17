@@ -81,8 +81,8 @@ describe("InvoiceMeta en anglais", () => {
     expect(html).toContain("Échéance");
     expect(html).toContain("Aucun client");
     expect(html).toContain("Livraison de biens");
-    expect(html).toContain("5 jour(s) de retard");
-    expect(html).toContain("2 relance(s) · dernière le 08/12/2026");
+    expect(html).toContain("5 jours de retard");
+    expect(html).toContain("2 relances · dernière le 08/12/2026");
     expect(html).toContain("Facture d&#x27;origine :");
   });
 });
@@ -176,6 +176,27 @@ describe("InvoiceMeta, références Chorus Pro figées (D-15)", () => {
   it("un brouillon n'affiche pas les références figées", () => {
     expect(render({ ...issuedPublic, status: "DRAFT", issuedAt: null } as unknown as InvoiceDetailDto)).not.toContain(
       "Commitment number",
+    );
+  });
+});
+
+describe("invoice-detail pluriels français", () => {
+  it("accorde le singulier (1) et le pluriel (2) pour days_late, reminders_summary et ignored", () => {
+    expect(i18n.t("invoice-detail:header.days_late", { count: 1 })).toBe("1 jour de retard");
+    expect(i18n.t("invoice-detail:header.days_late", { count: 2 })).toBe("2 jours de retard");
+
+    expect(
+      i18n.t("invoice-detail:header.reminders_summary", { count: 1, date: "08/12/2026" }),
+    ).toBe("1 relance · dernière le 08/12/2026");
+    expect(
+      i18n.t("invoice-detail:header.reminders_summary", { count: 2, date: "08/12/2026" }),
+    ).toBe("2 relances · dernière le 08/12/2026");
+
+    expect(i18n.t("invoice-detail:page.ignored", { count: 1 })).toBe(
+      "1 saisie sélectionnée était déjà facturée et n'a pas été ajoutée à ce brouillon.",
+    );
+    expect(i18n.t("invoice-detail:page.ignored", { count: 2 })).toBe(
+      "2 saisies sélectionnées étaient déjà facturées et n'ont pas été ajoutées à ce brouillon.",
     );
   });
 });
