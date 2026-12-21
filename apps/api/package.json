@@ -59,7 +59,7 @@
     "minio": "8.0.7",
     "nestjs-i18n": "10.8.4",
     "nodemailer": "10.1.7",
-    "papaparse": "5.5.3",
+    "papaparse": "5.7.1",
     "pdf-lib": "1.17.1",
     "pg": "8.21.0",
     "puppeteer": "25.1.0",
