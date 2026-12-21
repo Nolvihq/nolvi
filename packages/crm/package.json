@@ -7,7 +7,7 @@
   "types": "src/index.ts",
   "dependencies": {
     "@nestjs/common": "12.6.3",
-    "papaparse": "5.5.3"
+    "papaparse": "5.7.1"
   },
   "devDependencies": {
     "@types/papaparse": "^5.5.2"
